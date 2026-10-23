@@ -1,0 +1,219 @@
+{
+  "account": {
+    "privateJwk": {
+      "crv": "P-256",
+      "d": "DTaweQoD7eu9u449S1YMbm4epHxMxm_Rt7mYWEBHZv8",
+      "kty": "EC",
+      "x": "W4sAr4Clbeml0YIMsEmvmOf03BVTjXs_hSdNH324sq8",
+      "y": "m8WeYAQOaX1B9Eq4RJnKFWejMTzxkwc0snEyiAoK2YY"
+    },
+    "publicJwk": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "W4sAr4Clbeml0YIMsEmvmOf03BVTjXs_hSdNH324sq8",
+      "y": "m8WeYAQOaX1B9Eq4RJnKFWejMTzxkwc0snEyiAoK2YY"
+    }
+  },
+  "binding": "EkIvsAv0Fyeg26d7b0kRjNoV9Q9w4F1U7B5oGoyrITg/xNTwYJ6NUu5VaRdama3i1oIVVv7yE1+S11rLZxG1Kg==",
+  "bindingPayload": "aregoland-account-device-binding:v1:525f9821b27d921d928e7a98",
+  "cert": "dJIpOfs9/Ye2PG8raEfar96RigrHomHJ+ev3ShjNJGTuzEK4wr1O/OHGZupL9FTfFZ094qTmVYt2SPv7O7Oofw==",
+  "certPayload": "aregoland-account-key-cert:v1:{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"W4sAr4Clbeml0YIMsEmvmOf03BVTjXs_hSdNH324sq8\",\"y\":\"m8WeYAQOaX1B9Eq4RJnKFWejMTzxkwc0snEyiAoK2YY\"}",
+  "derive": {
+    "hex": "8957bd535c13b2011baa02c75c89a930507c35ed8eaba63f274b414819bfbaf4",
+    "info": "aregoland/group-move/v1|haus-kern",
+    "length": 32
+  },
+  "device": {
+    "deviceId": "525f9821b27d921d928e7a98",
+    "publicJwk": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "cQHX8ACt6GkbkbNrw3S_oT5qQI2qbRQgYNeUcQlGU30",
+      "y": "qU1_XsljvlnuYE4R3_rD3lMo8JqFr1cs0frHKQ6KeOs"
+    }
+  },
+  "deviceIds": [
+    {
+      "deviceId": "525f9821b27d921d928e7a98",
+      "publicJwk": {
+        "crv": "P-256",
+        "kty": "EC",
+        "x": "cQHX8ACt6GkbkbNrw3S_oT5qQI2qbRQgYNeUcQlGU30",
+        "y": "qU1_XsljvlnuYE4R3_rD3lMo8JqFr1cs0frHKQ6KeOs"
+      }
+    },
+    {
+      "deviceId": "b9e4bca09d1cbe90f287000a",
+      "publicJwk": {
+        "crv": "P-256",
+        "kty": "EC",
+        "x": "W4sAr4Clbeml0YIMsEmvmOf03BVTjXs_hSdNH324sq8",
+        "y": "m8WeYAQOaX1B9Eq4RJnKFWejMTzxkwc0snEyiAoK2YY"
+      }
+    },
+    {
+      "deviceId": "7ba9cb54460b1b72ef0f12e9",
+      "publicJwk": {
+        "crv": "P-256",
+        "kty": "EC",
+        "x": "lEtB9hSEIE9CKArpdcz99mk66i8gbS5qskUntqZXts4",
+        "y": "ibQqm6ePJGe-BBnvVyrRVCEhF8cqYUeIf5ZSV3UL8RQ"
+      }
+    }
+  ],
+  "format": "account-core",
+  "lines": [
+    {
+      "frameKey": "cab04649d9299ce89bf2445fbe933896ae835af290b9227ea5b0d9c73e66d509",
+      "nonce": "core-nonce-1",
+      "proof": {
+        "auth_v": 3,
+        "binding": "zX307yZnXTpl/o+KniWPbAb/cu55rrQHMXLyNB0wyG0abowdQ8f5fFvhGUpulM/yuuiFlOg4SQzz8R51AM/oBQ==",
+        "deviceId": "525f9821b27d921d928e7a98",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "cQHX8ACt6GkbkbNrw3S_oT5qQI2qbRQgYNeUcQlGU30",
+          "y": "qU1_XsljvlnuYE4R3_rD3lMo8JqFr1cs0frHKQ6KeOs"
+        },
+        "session_jwk": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "L4TnaoRgyLyQ_IGIDuIivrUoCsNv9ouGNaCLEcmZ-3g",
+          "y": "ntTEnarIe36_Mx8I-VmSZIRKkN85X7WJNZaDcFdkpvQ"
+        },
+        "signature": "S7390q9XZ9+Y6pvHJ9CmPqLFkNYzB4DZrpEewYKa5s9UvtfKYUgT0S7WZoTKd66X0SSudKLyfI2zBn11MWiWPw==",
+        "timestamp": "1792584000000"
+      },
+      "purpose": "auth"
+    },
+    {
+      "frameKey": "",
+      "nonce": "core-nonce-2",
+      "proof": {
+        "auth_v": 3,
+        "binding": "FIB2QzOotsda1Go8hFCip8s/AEVBC7yNhZFpS6GjnDGlJgCK1gBltVXVAIj+bxZmObOBSVfs7ed4XzaIk2DFiA==",
+        "deviceId": "525f9821b27d921d928e7a98",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "cQHX8ACt6GkbkbNrw3S_oT5qQI2qbRQgYNeUcQlGU30",
+          "y": "qU1_XsljvlnuYE4R3_rD3lMo8JqFr1cs0frHKQ6KeOs"
+        },
+        "session_jwk": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "L4TnaoRgyLyQ_IGIDuIivrUoCsNv9ouGNaCLEcmZ-3g",
+          "y": "ntTEnarIe36_Mx8I-VmSZIRKkN85X7WJNZaDcFdkpvQ"
+        },
+        "signature": "S7390q9XZ9+Y6pvHJ9CmPqLFkNYzB4DZrpEewYKa5s9UvtfKYUgT0S7WZoTKd66X0SSudKLyfI2zBn11MWiWPw==",
+        "timestamp": "1792584000000"
+      },
+      "purpose": "join"
+    },
+    {
+      "frameKey": "",
+      "nonce": "core-nonce-3",
+      "proof": {
+        "auth_v": 3,
+        "binding": "HxqGC2ROIEl1ti3LY2kstgeM44Y6zqZG7w6Z2+9vi6FQNWYbLtyA9sX9MJU28qIzSF6JCVUpSK185q7ZrLOZqg==",
+        "deviceId": "d96d9a93d48e924160663838",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "E5eyz39u8JnBlIWPQ93zQ-ZBZIEBJOu3YRzbJMcUZAs",
+          "y": "CJijsV4mB5cUtB36-ekgH5IHIuQkTM-yA5caAvjeuC8"
+        },
+        "session_jwk": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "L4TnaoRgyLyQ_IGIDuIivrUoCsNv9ouGNaCLEcmZ-3g",
+          "y": "ntTEnarIe36_Mx8I-VmSZIRKkN85X7WJNZaDcFdkpvQ"
+        },
+        "signature": "JgTc3lTNO4ENa/ffv0safWecHKdwT0Vhc/aJ/YtP+QTf2qwt4QE2mjvKZeBporA71KctZ2XX4kcd189RJhUpPw==",
+        "timestamp": "1792584000000"
+      },
+      "purpose": "auth-identity"
+    }
+  ],
+  "note": "Device ids, identity signatures (software and a WA1 hull around a software key), the account-key certificate, binding, derivation and succession, proof records, line proofs, a server frame, pairing acks and a sender-key message made by the core (core/src/formats/account.rs) for the web app to check. Written by `cargo run --example account_vectors`.",
+  "pairingAck": {
+    "device": "vC3qOOF-RIESdgF3591ITS6A_7o91OesRLN3U-Zr2kY",
+    "deviceTarget": "7ba9cb54460b1b72ef0f12e9",
+    "joined": "Ga3DIVeWqDCTQnSONhapocm4HoQwAp8J0FOXMiBTLfg",
+    "joinedData": "aregoland/device-add-joined-key/v1|525f9821b27d921d928e7a98|7ba9cb54460b1b72ef0f12e9|7ba9cb54460b1b72ef0f12e9",
+    "joinedId": "7ba9cb54460b1b72ef0f12e9",
+    "joinedPublicJwk": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "lEtB9hSEIE9CKArpdcz99mk66i8gbS5qskUntqZXts4",
+      "y": "ibQqm6ePJGe-BBnvVyrRVCEhF8cqYUeIf5ZSV3UL8RQ"
+    },
+    "joinedSignature": "Js59ybXIlTVRisb6q4O9xNM5CXD7L+ADYbagK4FSMhxrFASMwf0euNFCi2WB6/z2LLGedaeGDnw/p9r0oGNFpA==",
+    "nest": "KM-rACZGIr2obpe4KOq1uUE79DSqq3dR3h4gRvP-j-Q",
+    "nestTarget": "AC-7BA9-CB54-460B-1B72-EF0F-12E9",
+    "nonce": "J43jQoYPsS8yoQlIO-601MFecMga5vRj91xZh4hY1bY",
+    "scannerId": "525f9821b27d921d928e7a98"
+  },
+  "proofRecord": {
+    "first": {
+      "commit": "6f3847e54b1a1d0610690a71f1d46199b5fc60a684a2b48bb21c40937f1ed0ae",
+      "fp": "429ade4840f302d99f1b9ff7b81aea305ed672eba7f8e764714b11f0eb011187",
+      "reveals": [],
+      "v": 1
+    },
+    "proofA": {
+      "source": "self",
+      "value": "wxyz-2345 6789-abcd-efgh-jkmn"
+    },
+    "proofB": {
+      "source": "wallet",
+      "value": " Wallet:Kern "
+    },
+    "renewed": {
+      "commit": "ea52d32568612aba2a31ec32c78fd909b99ffb66a189c748261355963c38e074",
+      "fp": "4c134f25efed218abf2205d73331afab2015d19b357d23626a393ab72df2723e",
+      "reveals": [
+        "621387da4a84c7aa292e5dcc22eab33e2459c96b1bbf6f9326b6fae5ae8cf8a4"
+      ],
+      "v": 1
+    }
+  },
+  "senderKey": {
+    "key": "vAbyC8bnoxJ50XYVb1hGCfPF+BuTrvJKyeK08m5DpsU=",
+    "sealed": {
+      "ct": "R/9vWAncBxjurkzAuKwyKVZ5teCAgJZzERXOrgPZ2zH5oTWQ+xPn5OT9NfbWwcAP6/GzwMiGU44=",
+      "iv": "mnl3R6RrwsbbfVDK"
+    },
+    "text": "Raum-Nachricht vom Kern – äöüß ✓"
+  },
+  "serverFrame": {
+    "attested": "{\"type\":\"inbox_msg\",\"id\":\"core-1\",\"payload\":\"Grüße \\\"vom\\\" Kern\",\"srv\":\"cdc3f88257b6c83ef7f9d500fde4d86253d644c7ab905f1e9caaa6bb96680f8a\"}",
+    "frameKey": "cab04649d9299ce89bf2445fbe933896ae835af290b9227ea5b0d9c73e66d509",
+    "text": "{\"type\":\"inbox_msg\",\"id\":\"core-1\",\"payload\":\"Grüße \\\"vom\\\" Kern\"}"
+  },
+  "signature": {
+    "data": "aregoland-core|Grüße vom Kern|1792584000000",
+    "software": "HixUcomw6AqQrgKnNzRr6Az4TP8JbuGhHvk7CFvIVrnro7l6A9aLWdbwZdjqsdjtELysNqMUrM52gfT0CIwb9w==",
+    "webauthn": "WA1:eyJzIjoiTUVRQ0lBZ1hhMVpuYmZzamdhRDBMZTRtSzZnSHlkMG5KQVpBNExoZ3BCa0JSdXpaQWlBX0RvM29kYmV0T3EyRVh1YkpRV0JhOUJuVWJ5bXdvbnpwb1B0QVhMYnBNdyIsImEiOiJkbkJEWXJHd1JFWHRodmk0S2pGdnFaaXJSRUVab0owTTgxNzJSS0NQOFFNRkFBQUFBQSIsImMiOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lRV0ZLTkVWMlZucExNRlZqVTNCTWNISlNjWFJCVDJad2RHVnFPRmxHZWpSc2IxZEhXazVXYWpsMVRTSXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZWEJ3TG1GeVpXZHZiR0Z1WkM1bGRTSXNJbU55YjNOelQzSnBaMmx1SWpwbVlXeHpaWDAifQ"
+  },
+  "succession": {
+    "at": "2026-10-23T08:00:00.000Z",
+    "kind": "merge",
+    "next": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "b2e-SN_vjV7k3TmqOlQ3MrToEKZasrFlvHPAHRgwMPQ",
+      "y": "3SvwBLHPs8B_5l8o5lei9EYFQdn-eamdU1ZQ41-_lS8"
+    },
+    "nextSig": "EQpyES8Xlj7EKS8NBHCQWyns/24V3K7SUeaFdmRfXCVX6zgBb5tjQnccHEuaf2Ey4VHezeKM3KIwVpQjzNnGlw==",
+    "prev": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "W4sAr4Clbeml0YIMsEmvmOf03BVTjXs_hSdNH324sq8",
+      "y": "m8WeYAQOaX1B9Eq4RJnKFWejMTzxkwc0snEyiAoK2YY"
+    },
+    "prevSig": "z5pmpjkDyYxJn4sb72oBZEQ5BKBV+hnhv6P9yT6glD97RBjYFXDtfqYBvlpl8VbmU5UABBJ/G7HEFf6XhmzRUA==",
+    "v": 1
+  }
+}

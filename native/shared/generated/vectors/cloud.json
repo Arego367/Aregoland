@@ -10,6 +10,27 @@
     "note": "BKv1: \"BKv1\" | iv(12) | AES-256-GCM(ciphertext+tag). Key = HKDF-SHA-256(utf8(accountSecret), salt \"aregoland-cloud-backup-key\", info \"v1\").",
     "plaintext": "7b22706f74223a22636f6e7461637473222c226974656d73223a5b312c322c335d7d"
   },
+  "chunks": {
+    "loose": {
+      "blob": "424b7631524a2a286606fc97cefb7b2ca503d343406a6eaadd7d644051c07f1e2f70a994fe6b6f02a9761f25ac7316e792a662b5e80f17e127d89eeab63c9a0e4a208cb8dff204e90a6d950aad22f63372856c06be77d94220e24a1f6f3e4620382b51b8",
+      "index": 1,
+      "payload": "1938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e6",
+      "total": 3
+    },
+    "manifest": "424b76310b046722c060c7274f61c7e228d92f216bab73f32f1d4ae88a8064a44000bdf449866d9d898271cbe2cceb6e34698027609ebe308ad5f5e601c6537f69333ba614a0c7ea61f08fbb14a3bc4f194c452dddc9cb4514a4973a08ee9cf07d5fea0f2878faf960b35a512e329fe08f9bccc1913dfa187f8159ebd886861ad3c3d2dd67d77cd069d2185033bbea3c2335575b3b0c24bfa1c13e6b24c2644467448918f0fe0eac6e9254a10827",
+    "manifestJson": "{\"v\":1,\"itemId\":\"foto-0001\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AL-CLOUD-DEVICE-0001\",\"size\":300,\"chunkSize\":8388608,\"parts\":1}",
+    "manifestKey": "Aregoland-Dateien/Fotos/media/photo/Zm90by0wMDAx.1792584000000.QUwtQ0xPVUQtREVWSUNFLTAwMDE.bcv1",
+    "meta": {
+      "deviceId": "AL-CLOUD-DEVICE-0001",
+      "itemId": "foto-0001",
+      "updatedAt": "2026-10-21T12:00:00.000Z"
+    },
+    "note": "A large backup item (uploadChunkedBinary): every part is a BKv1 package of \"ABP1\" | objectId(16) | u32be(index) | u32be(total) | payload, objectId = SHA-256(utf8(manifestKey))[0..16]; the manifest (written last, at manifestKey) is a BKv1 package of JSON {v,itemId,updatedAt,deviceId,size,chunkSize,parts}. `loose` is part 1 of 3 sealed on its own (encodeChunkPart + encryptBackupBlob).",
+    "objectId": "c102e15e21222bdaf6c0b027458bebd9",
+    "part": "424b7631071a2d89e48b09ab3a254a01dae69dd535011b25d9b2bb8ddd2b381e0bf82ccc7752d8329612a52bab53fe0f8eee9a05d8682d2b6441d904a97332e46f5769b766d5fb216fef2ca335b8be546716235426399bc54955919f4fc5733d71127c3131ccf3e9627c272360389fd1f76e6cbd2a1eb9268616eb9d4785c245977ef757031b2b767b720c2bf84faf22e0ef3fbde295677dd6e18562fabfe4a610ef25d8cdc19f876615a91befe1844d8d1f6039ee34a21b1b9c120b07be468fb31e0a3ce4f1d3e370c4b04d2bf2c78247c6db1c860745fc1d356010aae7af3c2dbf3ef4df8acf94313688effeef40f6e23cdd5190f8352b23bc35c6edad504bc332828c8b88a9360f0270725e42de5e9f8876bef4166ec582f802a3f74ecafec53c66c1950d31ecd38033597ae256380a1f5cf72d4b2fcd459d23b64c743816bca4bfc58480a15285c7ff64dd190f5933515b859741a14a072e0e2ddd8ce18c2c7f93011b1b6a60",
+    "partKey": "Aregoland-Teile/Fotos/media/photo/Zm90by0wMDAx.1792584000000.QUwtQ0xPVUQtREVWSUNFLTAwMDE/000000000.bpv1",
+    "plaintext": "1837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e206"
+  },
   "file": {
     "blob": "57437632f8f2797efafc31a2dfa526670030c85d0d3407f37299b2b497dbcd6abae41762457801c90bc8e99a394dd5ea99bd23fc0e9570a292aae2006b39b25fb07f7ec87a976d13603f9ffafadc003078a7b036079804be5fd5f9b769ca41d7fa2bba5b42d6a8769a2cce0080714c2a278f4a1cb6b69c7fe03f781979e620aa4f0350c7cc70eba95c89289d82aa604ae83224220670ec208216c68a2dc3e0b6d1b5c7e9d1e13161242923fcd17543ade81c62b3bb582fc4adb34de5169b8210e20cf77eec2b53d97ae0b722ec04b63e4562fcba6bc40f7ad944ecd97edd1bb33416ea5489319ad84df18aa82d0597793fb6f790bac88327bfeb236ebfc47c8d7d7b582f6d5c055b1a6395053ceb1134c635bbc5c17a81e3cecd3465571dcbacf8aedbadf4d6d060d0cfe9a96575c9acef5d04519ce5d11964108af21cc17d41a598c9410862a8ba621fa86f7582f4665e864646a01ebd510464798cc5e260cddaf927d7a1ab634d20077849d9cb99399920d7b8bee3dc8fdfa73207d317b0350e9436fef4e109b408e191a87a4cf77ec44c3526a650326f9b352705461ee2e1ef77695b2747dbad93c6160cdba03d6fe558fd6bd87f1ba8ec999766062f6455aea2218c84f7d3dbf6fcbe01b637807da5cd088afe0ab75d1bca5ee0a8796cc9ff60623bb9377044f654cbd0874dfd402239ac8b2082eba0a35248eae4d225b37a7bd00beceec880891177131b1d9fd2c796fe87a6673ee9d3def39d505f2c9c5fb3af753e5cd84a0a1a34098fe4a2416c11a5de44bd46a6d6295b12f1135cf43a36492fb7ff836e793b4dec9bbce5f8297ca32684356d2e00bef11f5cbb46c3aaf14e0b76248999a2ab37b8f14f495271dbd13fb5c36246a6c4757a508de90b67d8d0499c7b58e6328ff8ab5c139611",
     "fileKey": "b5e9323f9e2f8fd20f6a88be3e206bf1e1d8fc1bb47b7c6a0ac7a692ba6cab5a",
@@ -17,6 +38,16 @@
     "plaintext": "1635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4"
   },
   "format": "cloud",
+  "masterCopy": {
+    "copy": "55355aeca789911eb10e6ab3d0a48853f0d8362ac3b398b6a2e0dc69a9ddefe7ebcba9a5b2cebcf7d8179ef1265161f7326ed07968d3758996ba0960",
+    "deviceId": "AL-CLOUD-DEVICE-0002",
+    "masterKey": "1a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea",
+    "name": {
+      "plaintext": "Kopie.txt",
+      "stored": "enc:wn1:kyRXHf35bhHQYZu0kuLwuyzbthuHfPbzyia7PrgXbvOsrK1YBA=="
+    },
+    "note": "ck/master-<deviceId> in the shell's file store: iv(12) | AES-256-GCM(raw master key, 32 bytes). Key = HKDF-SHA-256(utf8(accountSecret), salt \"aregoland-cloud-masterkey-wrap\", info \"v1\"). `name` is enc:wn1: under this master key."
+  },
   "name": {
     "note": "enc:wn1: + base64(iv(12) | AES-GCM(master key, utf8(name)))",
     "plaintext": "Urlaub 2026.jpg",
@@ -60,6 +91,7 @@
   },
   "sources": [
     "src/app/lib/cloud-crypto.ts",
+    "src/app/lib/cloud-backup-chunks.ts",
     "src/app/lib/cross-owner-crypto.ts"
   ]
 }

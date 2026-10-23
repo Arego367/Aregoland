@@ -1,0 +1,151 @@
+{
+  "ack": {
+    "from": "AL-SYNC-LAPTOP-0002",
+    "note": "The laptop's sealed receipt for envelopes.outbox, sent back to the phone.",
+    "ob": "afa6b38c-1d4e-4885-8b36-a5ecab756aba",
+    "plaintext": "{\"_ack\":{\"ob\":\"afa6b38c-1d4e-4885-8b36-a5ecab756aba\",\"from\":\"AL-SYNC-LAPTOP-0002\",\"to\":\"AL-SYNC-PHONE-0001\"}}",
+    "to": "AL-SYNC-PHONE-0001",
+    "wire": "{\"_dsack2\":1,\"sender\":\"AL-SYNC-LAPTOP-0002\",\"iv\":\"f5pQywCyDkR3M6+F\",\"ciphertext\":\"83NhhxHsJZAV0EuuTu/fLObtzf4McBM3bj93qzMaYXxGraBHwMK91tTwiPYFG7wed3ym9xe2zW3t16C/ezi2k3sM/15aswBrqFIf/C9UUz+01Mk1YGyLgN3xbTrWu0PHYLZKYJT5x0yZBlp8MtgbsrcQcOh1qYfkOOj24ws=\"}"
+  },
+  "envelopes": {
+    "outbox": {
+      "event": {
+        "at": 1792583940000,
+        "id": "c-0001",
+        "item": {
+          "id": "c-0001",
+          "n": 3,
+          "name": "Jörg Ünal",
+          "none": null,
+          "note": "Ä\"\\/ <>&",
+          "ok": true,
+          "tags": [
+            "familie",
+            "nähe"
+          ]
+        },
+        "op": "upsert",
+        "origin": "Telefon",
+        "pot": "contacts",
+        "ts": "2026-10-21T12:00:00.000Z",
+        "type": "sync_change",
+        "updatedAt": "2026-10-21T11:59:00.000Z"
+      },
+      "eventJson": "{\"type\":\"sync_change\",\"pot\":\"contacts\",\"op\":\"upsert\",\"id\":\"c-0001\",\"item\":{\"id\":\"c-0001\",\"name\":\"Jörg Ünal\",\"tags\":[\"familie\",\"nähe\"],\"note\":\"Ä\\\"\\\\/ <>&\",\"n\":3,\"ok\":true,\"none\":null},\"updatedAt\":\"2026-10-21T11:59:00.000Z\",\"at\":1792583940000,\"origin\":\"Telefon\",\"ts\":\"2026-10-21T12:00:00.000Z\"}",
+      "note": "Outbox change (broadcast): wire id = ob, `ob` in the clear and in `_bind`.",
+      "ob": "afa6b38c-1d4e-4885-8b36-a5ecab756aba",
+      "plaintext": "{\"type\":\"sync_change\",\"pot\":\"contacts\",\"op\":\"upsert\",\"id\":\"c-0001\",\"item\":{\"id\":\"c-0001\",\"name\":\"Jörg Ünal\",\"tags\":[\"familie\",\"nähe\"],\"note\":\"Ä\\\"\\\\/ <>&\",\"n\":3,\"ok\":true,\"none\":null},\"updatedAt\":\"2026-10-21T11:59:00.000Z\",\"at\":1792583940000,\"origin\":\"Telefon\",\"ts\":\"2026-10-21T12:00:00.000Z\",\"_bind\":{\"id\":\"afa6b38c-1d4e-4885-8b36-a5ecab756aba\",\"sender\":\"AL-SYNC-PHONE-0001\",\"ob\":\"afa6b38c-1d4e-4885-8b36-a5ecab756aba\"}}",
+      "wire": "{\"id\":\"afa6b38c-1d4e-4885-8b36-a5ecab756aba\",\"sender\":\"AL-SYNC-PHONE-0001\",\"iv\":\"RUj6mhbvv/o3p7ft\",\"ciphertext\":\"PHjRr8glcyNyb8fLhP3E1hMPHeZ/OmSbe32quYfrhGYA9bP5Lgfwlp5dLSQkiEQhwPkdNU5MA/KSKpwqTxC+7JVKMkA9UbP5z979RqqY2/U5QKMxF0hylTwP0LziS3sJf7+Mb6pIWqN0H9m6E9KG+3smIsOV2tRkFxvnFsAsf6R2Z5+C5re84LA7d3ccTcuehamOrkNeVsCyZe0UNg4VNLb6ATupQih1+LpX+S1OXclxOG2uvuLqLMhGqCxgFcePY+B3vb01+3Zx/lJBS4o8Ab3lUgzKmap0pvYX7yic4ZPpt0EttLI82neE7cx5lqrBNDukGJlNi8dVZt1CW10kQV7GxNXPJU6YMa97osOaAP1qMAKrCTX0vDHBzVChgibN2tbD4JHKz+NDYgFnxWqqwvSvHJk5ph0ssp+bZ0ZBG4j3YPsKuGKzF0adez36LKS7Xe0njTJ28bsV58TlyxG1rxIveT6ODfj2GozWbSc0LAA/l4WR3QbJUI4Z3AVbCa0SRYpD/YyPd/e1Thm/WQBFI7VwcNg3R1JbskMYt0zimmRkl1JPxghAX94CXSdX4H7Jjf1F2eHXvvri5A==\",\"ob\":\"afa6b38c-1d4e-4885-8b36-a5ecab756aba\"}"
+    },
+    "remove": {
+      "event": {
+        "id": "c-0002",
+        "op": "remove",
+        "origin": "Telefon",
+        "pot": "contacts",
+        "ts": "2026-10-21T12:00:00.000Z",
+        "type": "sync_change",
+        "updatedAt": "2026-10-21T11:58:00.000Z"
+      },
+      "eventJson": "{\"type\":\"sync_change\",\"pot\":\"contacts\",\"op\":\"remove\",\"id\":\"c-0002\",\"updatedAt\":\"2026-10-21T11:58:00.000Z\",\"origin\":\"Telefon\",\"ts\":\"2026-10-21T12:00:00.000Z\"}",
+      "note": "Outbox removal.",
+      "ob": "71a9b6e9-2f8a-4db5-8fa5-62169037738b",
+      "plaintext": "{\"type\":\"sync_change\",\"pot\":\"contacts\",\"op\":\"remove\",\"id\":\"c-0002\",\"updatedAt\":\"2026-10-21T11:58:00.000Z\",\"origin\":\"Telefon\",\"ts\":\"2026-10-21T12:00:00.000Z\",\"_bind\":{\"id\":\"71a9b6e9-2f8a-4db5-8fa5-62169037738b\",\"sender\":\"AL-SYNC-PHONE-0001\",\"ob\":\"71a9b6e9-2f8a-4db5-8fa5-62169037738b\"}}",
+      "wire": "{\"id\":\"71a9b6e9-2f8a-4db5-8fa5-62169037738b\",\"sender\":\"AL-SYNC-PHONE-0001\",\"iv\":\"oj2u8Wu8O01voY0h\",\"ciphertext\":\"a2gb2ORWWsFwSbFBxo/Kz4KliHGAlixYw7QwmEcKvU/+2aYn54oJ6jCrZGGQiMk+EoVqJwNX3sWDlEXQwzutw3Y60bVHurs57q+ymJMFwkmc4HuG0Fj9SOWhKsRoL0nO2N6ftIWailwK3HTymsguNrEFgtOm+98iCMfijJbmvBd7v0+uV6m0vpieOUJb//ikeRCKm/iXdiAo41gIkK8L+gJ8uizNRUiwdSmc4gtIOXCbp42db18Cxr/ZVmLg9XoUpjhfQKHwmyGQ1dRf1/olIMrvxKAMbQTQsxXH+E6OOQwFx6T0f/iIal9XJiubLRlgFQTZlhsspFQgARM8BWKnZgpDKyfAmCIDLmYi5RLbISpRdQIDA2VTwop8bLA76Fsy8D8svpxX8vyXb+24LA==\",\"ob\":\"71a9b6e9-2f8a-4db5-8fa5-62169037738b\"}"
+    },
+    "request": {
+      "event": {
+        "since": null,
+        "ts": "2026-10-21T12:00:00.000Z",
+        "type": "sync_state_request"
+      },
+      "eventJson": "{\"type\":\"sync_state_request\",\"since\":null,\"ts\":\"2026-10-21T12:00:00.000Z\"}",
+      "note": "A snapshot request (sendEventTo path): no `ob`.",
+      "ob": null,
+      "plaintext": "{\"type\":\"sync_state_request\",\"since\":null,\"ts\":\"2026-10-21T12:00:00.000Z\",\"_bind\":{\"id\":\"16e514cc-fdaf-477c-828e-4a4b2ac3cf0c\",\"sender\":\"AL-SYNC-PHONE-0001\",\"ob\":null}}",
+      "wire": "{\"id\":\"16e514cc-fdaf-477c-828e-4a4b2ac3cf0c\",\"sender\":\"AL-SYNC-PHONE-0001\",\"iv\":\"TvNGAog5ClnnYdZP\",\"ciphertext\":\"EAHgvTfyJ7r2XEpQAlpzg1G2FSTtNVDuqDbHk9fCrIGTcwlpFn20iKAf7Ixsz6RjhE/rPHuzsyF5e2iUOyYw02MrZVvKWkfKtngOYEzggEF9mUTUjx/ptr+L+Pk0/Lhq8Wtn9epMmXpMA33fjo4ilftJvs3ToHQXjiXXtDAwDRuCe3BZim3vORc/7EGLAKjSGFzRbsz7YpOaJeu+CAdxU+ikKIMYS+89YJrEnpyX8VDXrB5UIeMbHA==\"}"
+    },
+    "volatile": {
+      "event": {
+        "at": 1792583940000,
+        "id": "c-0001",
+        "item": {
+          "id": "c-0001",
+          "n": 3,
+          "name": "Jörg Ünal",
+          "none": null,
+          "note": "Ä\"\\/ <>&",
+          "ok": true,
+          "tags": [
+            "familie",
+            "nähe"
+          ]
+        },
+        "op": "upsert",
+        "origin": "Telefon",
+        "pot": "contacts",
+        "ts": "2026-10-21T12:00:00.000Z",
+        "type": "sync_change",
+        "updatedAt": "2026-10-21T11:59:00.000Z",
+        "vol": true
+      },
+      "eventJson": "{\"type\":\"sync_change\",\"pot\":\"contacts\",\"op\":\"upsert\",\"id\":\"c-0001\",\"item\":{\"id\":\"c-0001\",\"name\":\"Jörg Ünal\",\"tags\":[\"familie\",\"nähe\"],\"note\":\"Ä\\\"\\\\/ <>&\",\"n\":3,\"ok\":true,\"none\":null},\"updatedAt\":\"2026-10-21T11:59:00.000Z\",\"at\":1792583940000,\"origin\":\"Telefon\",\"ts\":\"2026-10-21T12:00:00.000Z\",\"vol\":true}",
+      "note": "Live-only change (vol): fresh random id, no `ob`; `_bind.ob` is null.",
+      "ob": null,
+      "plaintext": "{\"type\":\"sync_change\",\"pot\":\"contacts\",\"op\":\"upsert\",\"id\":\"c-0001\",\"item\":{\"id\":\"c-0001\",\"name\":\"Jörg Ünal\",\"tags\":[\"familie\",\"nähe\"],\"note\":\"Ä\\\"\\\\/ <>&\",\"n\":3,\"ok\":true,\"none\":null},\"updatedAt\":\"2026-10-21T11:59:00.000Z\",\"at\":1792583940000,\"origin\":\"Telefon\",\"ts\":\"2026-10-21T12:00:00.000Z\",\"vol\":true,\"_bind\":{\"id\":\"63f0061b-468c-4090-9f9e-9b5f367de0e2\",\"sender\":\"AL-SYNC-PHONE-0001\",\"ob\":null}}",
+      "wire": "{\"id\":\"63f0061b-468c-4090-9f9e-9b5f367de0e2\",\"sender\":\"AL-SYNC-PHONE-0001\",\"iv\":\"WkQFf0Xy3qx7VVmK\",\"ciphertext\":\"g0HwlehOok06sOEKMwQSBXxg6C6NYEb+5wEq+e6fYoEOEKjnQra74/NzI5Zop3Vyg65JoPOXodxIFJpAf32p0ZMwDP/ivF9J96FCdbm1XU3MIqdQLWfielKDs8VhG/lt8czxOl8zaPtnXMEGOse2SWlLtbRiob/v0U1e1xx15490B4+xoQZAfWBLJrYwO/oRMRth3uEUoyw2JyRL957+oyZKI5ga4p4pURCKa4vD+d1B7kgDv2klnT/AQ99rtYnCbTO7d9fpptvozDdRDaAV/Uh+7mlcST+HaT99WWXNo85jG7Iq1AamtokOfM1OayfrOnxoWeJaZjGDPsO8O+ARAl2Bq4j+72khuS5Dr28c9oqPzFIsKCQ25LfkC/8M9rSUE0Hbpes4VqTUAVjOF7snAQCury13pmY5yikwzyH16l0CdceoVHhuAn+YkGCABonPiKKhBxhnPfUG0E9snGqf7z8snDi6mpfuv6CtTcEPM7dZnlL3JxZAKLmVmxnJDRcokvtqUYXGJjYj0FMXvjt7nFv/lId/291bwy7ENQrvdicWbZc=\"}"
+    }
+  },
+  "format": "device-sync",
+  "legacy": {
+    "event": {
+      "id": "c-0002",
+      "op": "remove",
+      "origin": "Telefon",
+      "pot": "contacts",
+      "ts": "2026-10-21T12:00:00.000Z",
+      "type": "sync_change",
+      "updatedAt": "2026-10-21T11:58:00.000Z"
+    },
+    "note": "Envelope of a pre-2943 sender: no `_bind`. Readable; its receipt is the clear {_dsack, sender}.",
+    "ob": "bb974f5c-7ba0-4b59-8679-428087c963f4",
+    "wire": "{\"id\":\"bb974f5c-7ba0-4b59-8679-428087c963f4\",\"sender\":\"AL-SYNC-PHONE-0001\",\"iv\":\"K3HUhz0A8YO72M34\",\"ciphertext\":\"CZ202EyiX6mKbMLvXpYJZg7kkmBUSlCLU/WxIECQMA8fglYa5A/Jn7GpLpi107UQU8tSw9G0/cYzYSbJ6K2Oo/7S/LKDpAxrRsIsrlX+67BHw+LRYpV4ag3egy2Soof+0EHFfvk9whfokdDn0yEV+HJLQ73TJJay6PBNiJ8lr0SXDyQwi8+rlnxYwOWqz8GcyxPsUfDks31gscn+sMHFZgIJd/qMomEJbLSCzJ0=\",\"ob\":\"bb974f5c-7ba0-4b59-8679-428087c963f4\"}"
+  },
+  "material": {
+    "accountSecret": "PVx7mrnY9xs6WXiXttX0GDdWdZSz0vEVNFNykbDP7hI",
+    "channelId": "4BKG3VdMLbM6x5CwFAeHtCnVxFcQwy7G",
+    "eudiHash": "c0798c6d9d17938b801e83d8004bb5f1c5d43fa42fcb4e3608d193c82825021d",
+    "keyHex": "ff3d884254940a6021bd8b834b55aa1fc3bfec1e69ab67e33a9aaecee9ef6cff",
+    "keyHexNote": "keyHex is node HKDF over the same inputs (the app key is non-extractable); every envelope here was decrypted with it.",
+    "prevAccountSecret": "Pl18m7rZ-Bw7WnmYt9b1GThXdpW00_IWNVRzkrHQ7xM",
+    "prevKeyHex": "c275bd043fd17a2719514729ead9ea5b75b3767f3d4cc779a805cc2acdd8afb8"
+  },
+  "note": "Functions cut out of the sources and run unchanged (tests/harness/source-reader.mjs). channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt utf8(\"aregoland-device-sync-channel\"), info utf8(\"v1\"), 32))[0..32]; key = HKDF-SHA-256(utf8(accountSecret), salt utf8(\"aregoland-device-sync-key\"), info utf8(\"v1\"), 32), AES-256-GCM, 12-byte IV, no AAD. Envelope plaintext = utf8(JSON.stringify({...event, _bind:{id, sender, ob}})); wire = JSON.stringify({id, sender, iv(base64), ciphertext(base64 ct‖tag)}) + ob when set. Receipt plaintext = JSON.stringify({_ack:{ob, from, to}}), wire = JSON.stringify({_dsack2:1, sender, iv, ciphertext}).",
+  "pairRoom": {
+    "note": "dsrtc: + base64url(SHA-256(utf8(channelId + \"|\" + sorted([own, peer]).join(\"|\"))))[0..32] — the same from both sides.",
+    "own": "AL-SYNC-PHONE-0001",
+    "peer": "AL-SYNC-LAPTOP-0002",
+    "prefix": "dsrtc:",
+    "room": "dsrtc:3GFQlNKPxvAYTr7nha9KYNiJ_vD5i8hM",
+    "roomFromPeer": "dsrtc:3GFQlNKPxvAYTr7nha9KYNiJ_vD5i8hM"
+  },
+  "prevKeyEnvelope": {
+    "event": {
+      "id": "c-0002",
+      "op": "remove",
+      "origin": "Telefon",
+      "pot": "contacts",
+      "ts": "2026-10-21T12:00:00.000Z",
+      "type": "sync_change",
+      "updatedAt": "2026-10-21T11:58:00.000Z"
+    },
+    "note": "Sealed under the previous account secret (prevKeyHex): opens only in the grace window, never with keyHex.",
+    "wire": "{\"id\":\"cf12888c-b259-44c0-b698-1660c0224b07\",\"sender\":\"AL-SYNC-PHONE-0001\",\"iv\":\"t6hG6XRBB1Qm/lIr\",\"ciphertext\":\"EFeGlXFuDS5pGLJ74eoQ18ayOyJWsxBMfDHGYYhyI6IRLu11sD8plrz3V8yvMYvw8vXpEaBh1ghYmsQ/UFWd1qLN5lWS+iZSTSexHjuWgZPNd5aanFBfMbdZs8PJ5geVgbh3MqGZGiJBYmsWqZ5GWopkhStfjMlcE3RYk0cjY5E09dH5DaDGNnNuiOUCdk7GTFqmPiFmgWCFrPvCd1/NyW1jkiJ1oa3vg7kXHp2BtggGKm7LcV3f6JSkP1hJuKUQJKf94ody+cyRGGc1824OOHYf1uc8pVCrjcfNFfET1OzUuxMmWouZg5iuCOVnTPD2repo1IgP4rLE+7p6cx60W0444lfcozh0xb/g\"}"
+  },
+  "receiver": "AL-SYNC-LAPTOP-0002",
+  "sender": "AL-SYNC-PHONE-0001",
+  "sources": [
+    "src/app/lib/device-sync.ts (deriveSyncMaterial, encryptEvent, decryptEvent, sealAck, openAck, DeviceSyncManager.encodeEnvelope/sendAck/handleIncomingFrame/openEnvelope)",
+    "src/app/lib/device-sync-mesh.ts (pairRoom)"
+  ]
+}

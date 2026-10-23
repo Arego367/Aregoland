@@ -5,11 +5,12 @@
  * and the seal-key certificate a hardware-account device publishes so these
  * envelopes can reach it (`src/app/lib/device-seal-key.ts`, identity form).
  */
+import { readFileSync } from 'node:fs';
 import { decryptGuardianSettingPayload, encryptGuardianSettingPayload } from '../../../src/app/lib/guardian-settings-crypto';
 import { openGuardianRelay, sealForRecipients } from '../../../src/app/lib/guardian-relay-crypto';
 import { canonicalSealJwk, verifySealCert } from '../../../src/app/lib/device-seal-key';
 import { deriveDeviceIdFromJwk, signData } from '../../../src/app/auth/crypto';
-import { installEnv, p256FromScalar, pattern, type Env } from './env';
+import { installEnv, p256FromScalar, pattern, unb64, type Env } from './env';
 
 const CHILD = { deviceId: 'AL-CHILD-0001', ...p256FromScalar(pattern(32, 40)) };
 const GUARDIAN_A = { deviceId: 'AL-GUARDIAN-0001', ...p256FromScalar(pattern(32, 41)) };
@@ -44,20 +45,22 @@ export async function build() {
   const env = installEnv('guardian');
   try {
     const setting = await encryptGuardianSettingPayload(CHILD.deviceId, CHILD.publicJwk, SETTING);
+    const settingEphemeral = env.generated.filter((g) => g.algorithm === 'ECDH').at(-1)?.privateJwk ?? null;
     const relay = await sealForRecipients(
       [{ deviceId: GUARDIAN_A.deviceId, jwk: GUARDIAN_A.publicJwk }, { deviceId: GUARDIAN_B.deviceId, jwk: GUARDIAN_B.publicJwk }],
       RELAY,
     );
+    const relayEphemerals = env.generated.filter((g) => g.algorithm === 'ECDH').slice(-2).map((g) => g.privateJwk ?? null);
     return {
       format: 'guardian',
       sources: ['src/app/lib/guardian-settings-crypto.ts', 'src/app/lib/guardian-relay-crypto.ts', 'src/app/lib/device-seal-key.ts', 'src/app/lib/cross-owner-crypto.ts'],
       setting: {
         note: 'base64(PWv1 blob, cloud.json) of utf8(setting JSON), sealed for the child device. A payload that is not PWv1 is read as plaintext (old form).',
-        child: CHILD, plaintext: SETTING, payload: setting,
+        child: CHILD, ephemeralPrivateJwk: settingEphemeral, plaintext: SETTING, payload: setting,
       },
       relay: {
         note: 'One base64 PWv1 envelope per guardian device. Plaintext is padded to 2048 bytes: u32be(len) | utf8(JSON) | zeros.',
-        guardians: [GUARDIAN_A, GUARDIAN_B], payload: RELAY, sealed: relay,
+        guardians: [GUARDIAN_A, GUARDIAN_B], payload: RELAY, payloadJson: JSON.stringify(RELAY), ephemeralPrivateJwks: relayEphemerals, sealed: relay,
       },
       sealCert: await sealCert(),
     };
@@ -79,6 +82,34 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
     }
     const ok = await verifySealCert(doc.sealCert.deviceId, doc.sealCert.identityPublicJwk, doc.sealCert.cert);
     if (!ok) bad.push('guardian: verifySealCert refuses the seal certificate');
+  } finally {
+    env.restore();
+  }
+  return bad;
+}
+
+/**
+ * The other way (3642k): `guardian-core.json` holds a setting, a relay and an
+ * identity-form seal certificate made by the native core
+ * (`core/examples/guardian_vectors.rs`; its signature is RFC 6979). Written once and
+ * committed — the core draws its randomness from the system — and opened and
+ * verified here with the web app's own functions.
+ */
+export const core = {
+  async build() {
+    return JSON.parse(readFileSync(new URL('../../../native/shared/generated/vectors/guardian-core.json', import.meta.url), 'utf-8'));
+  },
+  check: (doc: never) => checkCore(doc),
+};
+
+async function checkCore(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
+  const bad = (await check(doc).catch((e: unknown) => [`guardian: the web check threw (${String(e)})`])).map((m) => m.replace(/^guardian:/, 'guardian-core:'));
+  const env = installEnv('guardian-core|check');
+  try {
+    const later = { ...doc.sealCert.cert, at: doc.sealCert.cert.at + 1 };
+    if (await verifySealCert(doc.sealCert.deviceId, doc.sealCert.identityPublicJwk, later)) bad.push('guardian-core: a seal certificate with another time verifies');
+    // Every envelope is the padded size: PWv1 header 81 + 2048 + GCM tag 16.
+    if (doc.relay.sealed.some((s) => unb64(s).length !== 81 + 2048 + 16)) bad.push('guardian-core: a relay envelope is not the padded size');
   } finally {
     env.restore();
   }

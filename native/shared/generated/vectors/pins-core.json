@@ -1,0 +1,85 @@
+{
+  "appLock": {
+    "pin": "735190",
+    "stored": {
+      "pin": {
+        "hashB64": "UJ0p3cPCxu5f2eS53KgjSWN+LG2zxiYn/kmSURQMrcQ=",
+        "iters": 200000,
+        "saltB64": "OhMy4cdxma6YrlZALeVMAw=="
+      }
+    }
+  },
+  "eudi": [
+    {
+      "fingerprint": "429ade4840f302d99f1b9ff7b81aea305ed672eba7f8e764714b11f0eb011187",
+      "proof": {
+        "source": "self",
+        "value": "wxyz-2345 6789-abcd-efgh-jkmn"
+      },
+      "recoveryId": "fIMtVp_YT_1uqMFoDEygas21atVov3_WNZmED_MCSNQ",
+      "sealed": "VVcmwjlDkHhKhR9Bcj20EPkVc4tl9xhJ2IDPR5A+p+k+V4P/8DdbPKhLspjAmSKfW7pI1NhBjXjzB3dtiq1aw5AOkHRJYxDf2wFBcCGqBsuPFOopfozvwbfMwxLXO2vqfhayWtxd8LNsTPCDyfU9A+zLm3PMfBBSRYFCfCZquEqt5fVQZCZXbcwFRDZ9vgXarHpUbRsuV2Bw7bkLQwJ97v0OWpklr++HCs/WvMGJSgZfa2CKtlkeLg==",
+      "vaultFingerprint": "be155070f032180bd944ba30ea8c651983730f0244f62b26c8b525dd46ef9afa",
+      "vaultJson": "{\"v\":1,\"eudi_hash\":\"eh-core-0001\",\"account_secret\":\"a2Vybi1rb250by1nZWhlaW1uaXM\",\"guardian_ids\":[\"g-zwei\",\"g-eins\"],\"created_at\":\"2026-10-23T08:00:00.000Z\"}"
+    },
+    {
+      "fingerprint": "4fec0e5c01121971657285c5b3abb0760a9ad602e685b2c0be34cd53eda5bfd1",
+      "proof": {
+        "source": "wallet",
+        "value": " Wallet:Ünïcode-Nachweis "
+      },
+      "recoveryId": "FTIxOegOIaWo9iCZ3ivxTvvTkHMqo4f6p3GNQ8d3d0Q",
+      "sealed": "2+N8G+Do87tUCbq1ak1aNh8JQapKzVJn+mm8iUOUt9izieGf/9UMYknOO214ML8AvD0UIrmrfW0I2aHCUsYlZz5xi3sOJWcqq5Tny4EIZTaTb+2dI3x27HOTWQHwEJj0KwlRLSuRm0TsX8a9Fv8KA6/5jOTNek+Lz2mmh347OKdgCFNXKU3trACtFx1YeefEX9892NM2VzoLnrr5A5ImEskXLRh0m7IA66dUut4HkkbBcgXIPBKRmzmllCjM/D6jHrAaloT1w36nPOst4OPj31CnJEKLguxpjYU8mWvKwiGZNBDrBmJl/U070VG1ll6YvbsiPa3rYlsVxv9sWZmUXJjvANGI08i9NHglTX/n5gzy/1UTqthKlOfEjIIDZIqalsvv6ENogTZG4SBbayz6+ytfNIBl9lJ8MKuLOwLDGk0FgrcsuIoVHW6sC4ePErhPWBjEVmvKiGVZkzF8CMt1ckl3kMl6f6O+UXjF+dQu5j+SK6t5sD73aBLOjIyhm/0Q0Lx6HCGN36HqOvAyilJ6DRWKuN1YoBq+M6aLi+aBiD+rvEVRqrGgotQnBbjeKqN8IU1aFTk0fa0QtmGs4laidT8+HePI5F6RP92wjtFs2Ztq2ClHL5oajqWXn2T+2mFKfaPF9cHGrO+Qj93NQMnVC3RgKxufVnVcUBdbuCHel+2TJXequSiJqHRoc1YsbO/CQ5B3PZ4AiNPOpbOdCkOUi4Yjaz19IGRcqaaEMdccdjIbB/ufvdgcSWxlUIHga7Pfx7+C4I7M7xIXP+6011PGp51OhrcXKoC3oHD1/XgbY7EMSWJZ1OJvd6Rw7/cGU9IngpRR3PrAUg0ZrWlPU8cmhxONRMiLzmx6zqx1aWzYJ0UEsf28rMMSt1hxRTAHoYTFKaKbVzTCYp2777rCtU6j8sNLveke0vfFFvZxKtuAHKwXRNzUCGxz56/Ys/ReJrD71OBDZStUB3WFlQBACn1+pAQ8jKiQD1wlEzQq3vo7vFCZNRKPOpyKjrxA+4jmVJvuOK2MmgYo4/NV1D5uShdkunMKgUn4ZROgW9MUa/eGK6mIaERXRUClQZvc/2g70KyvhAYemQnWxZ6GIHfUAsz+SiZocHhFNI+0C/syg/r3HC0UkUV0/Z6p+D/qKxKlCKb7uL0sHARy+2vaO0zT1UfH7QVg",
+      "vaultFingerprint": "d4adef8db384fc6e54a7ec6fc4b4a7b19621ed743af6f98204372d286f4b21c3",
+      "vaultJson": "{\"v\":1,\"eudi_hash\":\"eh-core-0001\",\"account_secret\":\"a2Vybi1rb250by1nZWhlaW1uaXM\",\"guardian_ids\":[\"g-zwei\",\"g-eins\"],\"created_at\":\"2026-10-23T08:00:00.000Z\",\"identities\":[{\"id\":\"p-b\",\"profile_root\":\"root-b\",\"account_secret\":\"as-b\",\"recovery_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"VSa0mgwlwzyMhMOSkhkThNQ-tg6lyGZM4dkyXZww134\",\"y\":\"eO7fMM7zlDe4_dbnK8hw16CIzE6GGCBI0ZR8MZLa1qg\",\"d\":\"qCB1Zu7OutUCqS5Oy0YBU_hLTCjEwADJ735c4Jg0W9A\",\"ext\":true},\"nickname\":\"Bä \\\"Zwei\\\"\",\"created_at\":\"2026-10-23T08:00:00.000Z\",\"hidden\":true},{\"id\":\"p-a\",\"profile_root\":\"root-a\",\"account_secret\":\"as-a\",\"recovery_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ISxyp7id9gazi3pyihPJ_1B_-2yofSH9yCvb78k6LvE\",\"y\":\"8ACvhkIjPAKbnTsoUE-Y02kkQqkW1WVqBpKPlGDfIyM\",\"d\":\"7nsaOY-7XgYMizLApXZY0Oakt2wnThpm-0w2WEwpyY0\",\"ext\":true},\"nickname\":\"Eins\\n\",\"created_at\":\"2026-10-23T08:00:00.000Z\",\"hidden\":false}]}"
+    }
+  ],
+  "format": "pins-core",
+  "nestKeyHalf": [
+    {
+      "codeS1": "k2m9qp",
+      "half": "V7V58A",
+      "publicJwk": {
+        "crv": "P-256",
+        "kty": "EC",
+        "x": "oSe9vyLwrnpXxrH2MA6NaoWi-iT_VPhunyuJskOC7V8",
+        "y": "Q6jZRRqQNRawFX4jQpDdRy6wGtGble9z0z9AyypHgfI"
+      }
+    },
+    {
+      "codeS1": "ZZZZZZ",
+      "half": "6SE6WU",
+      "publicJwk": {
+        "crv": "P-256",
+        "kty": "EC",
+        "x": "UfT92xIyfFPb-fmqv9bPTP9pMfVOh7t86XlfqlxacrE",
+        "y": "wn_eLOA6TBW80GFQYAQW9FtTAXBIgoDnUz_4jYtdScE"
+      }
+    }
+  ],
+  "note": "Short-code values, EUDI recovery vaults, PIN records and Nest key halves made by the core (core/src/formats/pins.rs) for the web app to open. Written by `cargo run --example pins_vectors`.",
+  "reportsPin": {
+    "pin": "24681357",
+    "stored": {
+      "hashB64": "5FIZgmOgtB2e2TpigskAAHx6dXGgVTf8zZnNV6Ia7go=",
+      "iters": 200000,
+      "saltB64": "m65BgdzWTSN3/VuI2lx9/Q=="
+    }
+  },
+  "shortCode": [
+    {
+      "code": "K7QX2M",
+      "plaintext": "Lisa Müller 🌻",
+      "sealed": "enc:sc1:j9gVK6OI+GX2nJax/j59+OJ/nAZ+FQNXsXtHSXQzkqfTJv2ITtISPr2Ml5xk"
+    },
+    {
+      "code": " ab cd ef ",
+      "plaintext": "Kurzname",
+      "sealed": "enc:sc1:wDgVAD1nqWxeiUIwK9npdfcukPepDrOAGQxYFDUblg+1w9DY"
+    },
+    {
+      "code": "ß9",
+      "plaintext": "",
+      "sealed": "enc:sc1:MmqoP7bdXkUzcy7R9sB5YN7EU+v0CxOs06s8ow=="
+    }
+  ]
+}

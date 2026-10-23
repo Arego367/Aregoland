@@ -95,12 +95,11 @@ pub mod sqlite {
     use std::path::Path;
     use std::sync::Mutex;
 
-    use aes_gcm::aead::{Aead, KeyInit, Payload};
-    use aes_gcm::{Aes256Gcm, Nonce};
     use rusqlite::{params, Connection, OptionalExtension};
     use zeroize::Zeroizing;
 
     use super::{Store, StoreError};
+    use crate::crypto::{self, CryptoError};
     use crate::doors::{KeyFamily, LocalKey};
 
     /// Format byte in front of every sealed value: v1 = 12-byte nonce, then
@@ -109,7 +108,7 @@ pub mod sqlite {
 
     pub struct SqliteStore {
         db: Mutex<Connection>,
-        cipher: Aes256Gcm,
+        seal_key: Zeroizing<[u8; 32]>,
     }
 
     fn backend(e: rusqlite::Error) -> StoreError {
@@ -134,17 +133,13 @@ pub mod sqlite {
             db.pragma_update(None, "journal_mode", "WAL").map_err(backend)?;
             db.execute_batch("CREATE TABLE IF NOT EXISTS kv (name TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL) WITHOUT ROWID;")
                 .map_err(backend)?;
-            let key = Zeroizing::new(*seal_key);
-            Ok(SqliteStore { db: Mutex::new(db), cipher: Aes256Gcm::new((&*key).into()) })
+            Ok(SqliteStore { db: Mutex::new(db), seal_key: Zeroizing::new(*seal_key) })
         }
 
         fn seal(&self, name: &str, value: &[u8]) -> Result<Vec<u8>, StoreError> {
-            let mut nonce = [0u8; 12];
-            getrandom::getrandom(&mut nonce).map_err(|e| StoreError::Backend(e.to_string()))?;
-            let ct = self
-                .cipher
-                .encrypt(Nonce::from_slice(&nonce), Payload { msg: value, aad: name.as_bytes() })
-                .map_err(|_| StoreError::Sealed("seal failed".into()))?;
+            let nonce = crypto::random::<12>().map_err(|e| StoreError::Backend(e.to_string()))?;
+            let ct = crypto::aes_gcm_encrypt(&self.seal_key[..], &nonce, name.as_bytes(), value)
+                .map_err(|e: CryptoError| StoreError::Sealed(e.to_string()))?;
             let mut out = Vec::with_capacity(1 + 12 + ct.len());
             out.push(SEAL_V1);
             out.extend_from_slice(&nonce);
@@ -156,8 +151,8 @@ pub mod sqlite {
             if sealed.len() < 1 + 12 + 16 || sealed[0] != SEAL_V1 {
                 return Err(StoreError::Sealed(format!("{name}: unknown seal format")));
             }
-            self.cipher
-                .decrypt(Nonce::from_slice(&sealed[1..13]), Payload { msg: &sealed[13..], aad: name.as_bytes() })
+            crypto::aes_gcm_decrypt(&self.seal_key[..], &sealed[1..13], name.as_bytes(), &sealed[13..])
+                .map(|v| v.to_vec())
                 .map_err(|_| StoreError::Sealed(name.to_string()))
         }
     }

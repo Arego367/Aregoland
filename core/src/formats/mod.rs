@@ -1,0 +1,18 @@
+//! The core's own sealed formats (N2, 3642k), byte for byte what the web app
+//! writes and reads — each module names its TS source and its vector file
+//! under `native/shared/generated/vectors/` (card 0.131), and proves both
+//! directions: it opens and reproduces the web's vectors, and the web app's
+//! own functions open what it writes (`<x>-core.json`).
+
+pub mod account;
+pub mod cloud;
+pub mod cross_owner;
+pub mod device_sync;
+pub mod guardian;
+pub mod handover;
+pub mod nest;
+pub mod p2p;
+pub mod pins;
+pub mod sealed_store;
+pub mod space;
+pub mod vault;

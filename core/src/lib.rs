@@ -6,7 +6,9 @@
 
 // The frame every module of N2 stands on (3642j): the doors as types, the
 // profile store, the world rule and the view-model contract.
+pub mod crypto;
 pub mod doors;
+pub mod formats;
 pub mod store;
 pub mod viewmodel;
 pub mod world;

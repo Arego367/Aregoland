@@ -4,7 +4,18 @@
     "iv": "Uyr5RluR03KOWFIM",
     "plaintext": "{\"t\":\"have\",\"hash\":\"abababababababababababababababababababababababababababababababab\"}"
   },
+  "emptyPiece": {
+    "ct": "ZkLbdXIFWtaUT7JR+9KlVQ==",
+    "iv": "lnpJ/FqsTT8EfHS5",
+    "wireBody": "967a49fc5aac4d3f047c74b96642db7572055ad6944fb251fbd2a555"
+  },
   "format": "nest",
+  "held": {
+    "hash": "de020e1564ff6220f3f7195302814efd6919673a7fe46818833f0bab76c5ac60",
+    "nest": "https://nest.example:8443",
+    "nonceHex": "d3ffc2526f194d9babbfce064b643fdd",
+    "proof": "bc22236cb137b7c6ada3a684e1fc0cf2907c9fccb0e6fb058f536c1df5890361"
+  },
   "material": {
     "accountSecret": "vector-account-secret-0002",
     "authToken": "T1v9E_FOerg_9ZIp0r6s4vJjkV-kUPifAk3u1gj443A",
@@ -12,7 +23,7 @@
     "eudiHash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
     "key": "d438fb0979c411579412a7df56caebb5703e56244a987808233e8eac0245feca"
   },
-  "note": "channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt \"aregoland-nest-byte-channel\", info \"v1\", 32))[0..32]; key = HKDF(utf8(accountSecret), salt \"aregoland-nest-byte-key\"); authToken = base64url(HKDF(utf8(accountSecret), salt \"aregoland-nest-byte-auth\")). AES-256-GCM, 12-byte IV, tag appended. A piece on the wire (nest-piece-client seal) is iv | ciphertext+tag. Signature header: \"Nest-Sig t=<ms>,s=<hex HMAC-SHA-256(key = utf8(authToken), \"<METHOD>\\n<path+query>\\n<t>\")>\".",
+  "note": "channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt \"aregoland-nest-byte-channel\", info \"v1\", 32))[0..32]; key = HKDF(utf8(accountSecret), salt \"aregoland-nest-byte-key\"); authToken = base64url(HKDF(utf8(accountSecret), salt \"aregoland-nest-byte-auth\")). AES-256-GCM, 12-byte IV, tag appended. A piece on the wire (nest-piece-client seal) is iv | ciphertext+tag. Signature header: \"Nest-Sig t=<ms>,s=<hex HMAC-SHA-256(key = utf8(authToken), \"<METHOD>\\n<path+query>\\n<t>\")>\". Held proof (GET /nest/held/<hash>?n=<nonceHex>, nonce = 16 random bytes): hex(HMAC-SHA-256(key = utf8(authToken), \"nest-held\\n<hash>\\n<nonceHex>\")).",
   "piece": {
     "ct": "+i2Qw63VjSQca3kRV3AdN4eJd7oOphfNANW664YJ/FlMg87r8HmluCYtxS+NKKvFsZ0hQD0Xl6j0e4mCNVXdPy9tJ4M9q1BO28kV9o98jr0vc9u1Sxz2AVzqnlR8AlQ4Od9b8UYHQSCcbpXJRp9MTh7709hVi8pdOqj6Bn9i8GblLYzCHyV/AY9C5pEKLcIVMC5jLQuocB5jEmRyRkb7twOcvTBYAWIA87w8VoPBzFgrbqev/LV5bJWK7nX2J60HJMyaJK4JZO73b7SEuyUT6QRHFV/dkXP1Gy8lv70tuNqUA8xeIswF6iosF2AzikjsDYwN3seQttwXA+tsNkrmJyL13KJUvYovEYQsrLcy7O4wULdOgtgw57bX/Hsf2T76ZR6Tn1ytCxVVsMwEr+uEdiwCJYZWENjgvTwxfGfudTaNrE35ZRY3p5rN4Y+6HAIiXDj3q4ruRa6GYao8Gu0xIul3UVRJI6cj3zPyV7Yf9lA/w/71+e7f+1GwPe1KVXecOoCOx6behKD/N9RNUOMYFOjmgJPoRWM87PXQ3b32BqL8wbqgO9xTlCF/70FGm1XEvLBHNpXScRoaCqDZHbuKTofVJtrfvQwBl1kx4bUxMJZa6aGQhR9F/OpDFghirMq0pTvJkO4yecvEmOfI7++2+CEUi0CH7VJbRwk5UmuRJYiUzh673y3j0kJSOHhh3sPGthGlz2OXpVPq9kVj3MjxyToWlgntWBsuT2RvOwIGESU5eAgbLDczM9Kt0ovDzBakRVFq+LcPmOMgaS4+Zm5qZrgQCkZG0iRbk4UB2zH2QLtFhHDxg6BuxFv5Kj8EdM0pnNoR1XjZR2vL2xbNR2mftDu2+wuTNscVbZ6VbGYKsGpES7wdoFcpPcB46JEaqpIDoqlgCdMTRB+cc3q1/LfMAM6IFYJV0NZ5SA53m6c1KhNDoQucTOG73CXs1lZbX9yu+3mssU/xzBvScmhL/82C+iW5zFV5plmRkaZfjcJf7AOeqCfsFVDezg980vaG8WyhrR4+iE3kF7PYTTKz+3YYWeieUDiGIV2QSS8yKceb8fOTsNQIKjM4eLvYd0NpVnqKz2biIssK4qI+C/cIYpvdC2xxkLa0YUMcFbMSGQCzHXRoRo8WbUCrJXfHasek4YLZyWEJbzSaWKrhdcJ+Z4ycJ+Cam39As8eXtLciGlsxFCdI+MfmHdmOYnR8UQkOrTMeLbd6W/JdOzEd3zKBbDttIaOhgB4533DpD2H+Iz1YPCl7S4CZcGg/suc5jjiGa2td2rv1r9usl5EeveHgqzf1+flnf3ecQr2jX/I9DF8Bc0YdVqzIEl2NEPNOdVRxEJVWCnbbKj0Ydzw=",
     "iv": "EE1ebys5pAkzh9h5",
@@ -30,6 +41,7 @@
     "src/app/lib/nest/nest-byte-crypto.ts",
     "src/app/lib/nest/nest-auth.ts",
     "src/app/lib/nest/nest-piece-client.ts",
-    "daemon/nest/nest-byte-crypto.js"
+    "daemon/nest/nest-byte-crypto.js",
+    "daemon/nest/byte-server.js"
   ]
 }

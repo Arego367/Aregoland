@@ -1,0 +1,180 @@
+{
+  "appLock": {
+    "note": "localStorage aregoland_app_lock = {pin: {saltB64, hashB64, iters}}: hash = PBKDF2-SHA-256(utf8(pin), 16-byte salt, iters, 32 bytes), compared in constant time. New PINs: 6+ digits.",
+    "pin": "482915",
+    "stored": {
+      "pin": {
+        "hashB64": "bbFSsqbteSgB74RAA/D7LaKf8kUbonBr4/Z6yBysPq4=",
+        "iters": 200000,
+        "saltB64": "mcvtmJFKwHgZDuutW9GLzA=="
+      }
+    }
+  },
+  "eudi": {
+    "normalize": [
+      {
+        "isSelf": true,
+        "normalized": "ABCDEFGHJKMNPQRSTUVWXYZ2",
+        "source": "self",
+        "value": "abcd-efgh jkmn-pqrs-tuvw-xyz2"
+      },
+      {
+        "isSelf": false,
+        "normalized": "ABCDEFGHSS",
+        "source": "self",
+        "value": " abcd\tefgh　ß-"
+      },
+      {
+        "isSelf": false,
+        "normalized": "Wallet-Nachweis:Ä1b2",
+        "source": "wallet",
+        "value": "  Wallet-Nachweis:Ä1b2  "
+      },
+      {
+        "isSelf": false,
+        "normalized": "WALLET",
+        "source": "wallet",
+        "value": "﻿WALLET "
+      },
+      {
+        "isSelf": false,
+        "normalized": "ABCDEFGH",
+        "source": "self",
+        "value": "abcd efgh "
+      },
+      {
+        "isSelf": false,
+        "normalized": " Wallet ",
+        "source": "wallet",
+        "value": " Wallet "
+      },
+      {
+        "isSelf": false,
+        "normalized": "ABCDEFGHJKMNPQRSTUVWXYZ1",
+        "source": "self",
+        "value": "ABCD-EFGH-JKMN-PQRS-TUVW-XYZ1"
+      }
+    ],
+    "note": "normalized: self → trim, upper case, drop whitespace and \"-\"; wallet → trim. root = PBKDF2-SHA-256(utf8(normalized), salt utf8(\"aregoland/eudi-recovery/v1\"), 200000, 32). recoveryId = base64url(HKDF-SHA-256(root, salt utf8(\"aregoland-eudi-recovery-id\"), info utf8(\"v1\"), 32)); key = HKDF-SHA-256(root, salt utf8(\"aregoland-eudi-recovery-key\"), info utf8(\"v1\"), 32) — non-extractable in the app, so it is proven by the sealed vault. sealed vault = base64(iv(12) ‖ AES-256-GCM(utf8(JSON.stringify(vault)))). proof fp = SHA-256 hex of utf8(source|normalized). vault fp = SHA-256 hex of utf8(eudi_hash|account_secret|sorted guardian_ids joined \",\" [+ \"|\" + identities sorted by id, each id:profile_root:account_secret:recovery_jwk.d:hidden(1/0), joined \",\"]).",
+    "self": {
+      "fingerprint": "a1d115d2e49af37ffaa54c374303c47f7541212d61633dc6caf7f6db7c804a5f",
+      "proof": {
+        "source": "self",
+        "value": "abcd-efgh jkmn-pqrs-tuvw-xyz2"
+      },
+      "recoveryId": "KExg2cGYcJ-bEF675mbO8v2tul_97ET1Y7eRWi2TyD8",
+      "sealed": "8ZK+UjU6RGF14d/GJsO/K7YTU0Gi2Orbzj9BVqiwkm9rJ8IopqtHKYXbYn3jA0G+HvZPyekwpqYv9sKdxzLPBPQueq6h8PDUVxlgKrcbzYLyAyPCubT7PGVUyxMwguP9VhDUDvV3LWa9hyTHKm3+SPb5YQQBNXaCJIGJyRCKuCncAfBTbTTx4fOjxWTdLcc9memvd/54s2w/wVFKSquN71IPwz6v05anB+TixbAmZ/iCXLcv1iotNS6oLz0CQqfE2mjPEvJS6VMALw==",
+      "vault": {
+        "account_secret": "c2VjcmV0LWtvbnRvLWdlaGVpbW5pcw",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "eh-0123456789abcdef",
+        "guardian_ids": [
+          "b-guardian",
+          "a-guardian"
+        ],
+        "v": 1
+      },
+      "vaultFingerprint": "ac0c4573d826a83748b9ee43e2cfbc308aece433375ee82455620e9dc8d9f6c7",
+      "vaultJson": "{\"v\":1,\"eudi_hash\":\"eh-0123456789abcdef\",\"account_secret\":\"c2VjcmV0LWtvbnRvLWdlaGVpbW5pcw\",\"guardian_ids\":[\"b-guardian\",\"a-guardian\"],\"created_at\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    "wallet": {
+      "fingerprint": "58b51b70c156902aae369903f38cfb05d948543fad4d86cbb7118ec2b79fd94c",
+      "proof": {
+        "source": "wallet",
+        "value": "  Wallet-Nachweis:Ä1b2  "
+      },
+      "recoveryId": "hecGHodR_yyETif6q4gGiL80_fhk1I5zfxc5ctJp9Lw",
+      "sealed": "vdbyE5vcF7jcjvm0LyDhqE7/uKeQ1z0DKw4nGKzAgIPP/p5SGttxDbvbprUQbUb2OGpaHMyJOgfuxxuAw0xHNiyc7ocGWxcksX5WwtgCRhW2J0gNSqwFcpKgqeXOXU2YHdCqM7z8yPuI3sc2AMwBmioXypagQtEsyOUzpjzqdUjdNB+8YU515SGPvlZ8229xMabsnErouXOZxnypOw8gB0ne+BtMxW28u33AtnjeZJ2IYIJUxh9WT2HspcQUekbkeBLgUVFLsJbl0eHufO+lakWD5lPs0WduBayKvEf+xpHba7pVmv0ses5W4WXi109nWuIkUIaH3WWCShmBF00NcbGa9+ASD85n5lYmG+16DE4PXwaYTReGvHsXIFXhiZ5HTgf2UQ4M8JM4RwUaldFZgxipvHTPxsRPkk7IV5ORx47EkwD0JUAfmT+zAWf/pRuIP613CydVFnFBRRRA390GSYbWs3d74JsiScAXkcO9AcKDDGlIp1s3DyCM6pPEZ101o2daJ5diTrzJ6Oi9n6z2CvjpjJ6OQqZgzRFfiqwAEnVcKrPabyENzlDmXzyGqyymyV3gwW1hEnGX/TFK8z0CN2Jps4QJojXcXUSBxBFQI9tDH6TD8x5QC6hCEy4eSHnXaksYEKpVdHI7rTV1HlYGuly3LUeaiPdnGI3rvY7Z3yoONJQfe7WCdyTy2hDt5il8oH0EA29kvE3856BanNkFJZ+eHCOR13zAQbSVd0wFb1tyqHrzrZimUcc0ZTwRDkaDLML8YbXLvqoH0HStB/a7DBsD9iIrFI/Oj59UIV6+SokiIJre2z7Gww/h6NW4fCCnIysXNXJBdbmtBKF5+wIlbCsyd4zBfaUG6JN7GtHLZkq7eg1W3KpiN1Ghs0ZJdI2O1XKs8rr4JhvbXXRJJwsV0AFl9agvJw1Mdpw/2VnPJd6UX5WlunjUsexgXlJQK1iWLXN2COb3YDF7t3PBjhqtf75YggFdo6xYCfHpxHrwx7glU8mNMFGUcqATMszyk1R5lwSYO2nW1dZLn0Ch6YI5HDx0gnH5U4KNx9bVJNsiwIA/MT02T6qib8EmrPm4IBya62aa3O14sgivb1/fEHu3Wu1fQJPxTPTpzhkVRAqtrTIIeUa8snwXx19I6ABdfgp7g2e5/of1leCcLEuheeL1/ilfZaDbekC8n0Tubu1wM9E=",
+      "vault": {
+        "account_secret": "c2VjcmV0LWtvbnRvLWdlaGVpbW5pcw",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "eh-0123456789abcdef",
+        "guardian_ids": [
+          "b-guardian",
+          "a-guardian"
+        ],
+        "identities": [
+          {
+            "account_secret": "as-2",
+            "created_at": "2026-10-21T12:00:00.000Z",
+            "hidden": true,
+            "id": "p-zwei",
+            "nickname": "Zwei",
+            "profile_root": "root-2",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "PVx7mrnY9xs6WXiXttX0GDdWdZSz0vEVNFNykbDP7hM",
+              "ext": true,
+              "kty": "EC",
+              "x": "a3VKNKV154OLvJ0rNEleE76liElj6wB6-BOp8mJYHNs",
+              "y": "8y6ClvtzW9Gn-3AGOtrmB4k-Qt7zEIbeh_RIabohDd4"
+            }
+          },
+          {
+            "account_secret": "as-1",
+            "created_at": "2026-10-21T12:00:00.000Z",
+            "hidden": false,
+            "id": "p-eins",
+            "nickname": "Eins",
+            "profile_root": "root-1",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "PFt6mbjX9ho5WHeWtdTzFzZVdJOy0fAUM1JxkK_O7RI",
+              "ext": true,
+              "kty": "EC",
+              "x": "shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws",
+              "y": "cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw"
+            }
+          }
+        ],
+        "v": 1
+      },
+      "vaultFingerprint": "377390fae2ef098241a806a3292d6466618c75e912676cbcb2c29c714538e5bc",
+      "vaultJson": "{\"v\":1,\"eudi_hash\":\"eh-0123456789abcdef\",\"account_secret\":\"c2VjcmV0LWtvbnRvLWdlaGVpbW5pcw\",\"guardian_ids\":[\"b-guardian\",\"a-guardian\"],\"created_at\":\"2026-10-21T12:00:00.000Z\",\"identities\":[{\"id\":\"p-zwei\",\"profile_root\":\"root-2\",\"account_secret\":\"as-2\",\"recovery_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a3VKNKV154OLvJ0rNEleE76liElj6wB6-BOp8mJYHNs\",\"y\":\"8y6ClvtzW9Gn-3AGOtrmB4k-Qt7zEIbeh_RIabohDd4\",\"d\":\"PVx7mrnY9xs6WXiXttX0GDdWdZSz0vEVNFNykbDP7hM\",\"ext\":true},\"nickname\":\"Zwei\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"hidden\":true},{\"id\":\"p-eins\",\"profile_root\":\"root-1\",\"account_secret\":\"as-1\",\"recovery_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws\",\"y\":\"cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw\",\"d\":\"PFt6mbjX9ho5WHeWtdTzFzZVdJOy0fAUM1JxkK_O7RI\",\"ext\":true},\"nickname\":\"Eins\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"hidden\":false}]}"
+    }
+  },
+  "format": "pins",
+  "iterations": {
+    "appLockPin": 200000,
+    "eudiRoot": 200000,
+    "nestKeyHalf": 200000,
+    "reportsPin": 200000,
+    "shortCode": 200000
+  },
+  "nestKeyHalf": {
+    "codeS1": "h4tw9p",
+    "half": "3A8MWM",
+    "note": "PBKDF2-SHA-256(raw P-256 point (65), salt utf8(\"aregoland/nest-code-s/v1|\" + code S1 upper-cased), 200000, 4 bytes) as a big-endian u32; 6 characters, each the top 5 bits of what is left, from ABCDEFGHJKLMNPQRSTUVWXYZ23456789.",
+    "publicJwk": {
+      "crv": "P-256",
+      "ext": true,
+      "kty": "EC",
+      "x": "NuL6MDPUg43j8R-tJ8Nu6i6_9NnCgdP8-KW-aH9hPkU",
+      "y": "ZxRvepoRX4703eMdXFbJWuk7WEncXtTeknVUoo4lCIE"
+    }
+  },
+  "reportsPin": {
+    "note": "localStorage aregoland_reports_pin = {saltB64, hashB64, iters}, same derivation as the app lock.",
+    "pin": "90817263",
+    "stored": {
+      "hashB64": "gV3Zx7cutoZR5mQrterQq+/SzCf87xw9kt4eVFQ9yS0=",
+      "iters": 200000,
+      "saltB64": "a2Mxj/QOAMZCRLToEpPoIg=="
+    }
+  },
+  "shortCode": {
+    "code": "K7QX2M",
+    "note": "\"enc:sc1:\" + base64(iv(12) ‖ AES-256-GCM(ct ‖ tag)) of utf8(text), no AAD; key = PBKDF2-SHA-256(utf8(code upper-cased, whitespace removed), salt utf8(\"aregoland/short-code/sc1\"), 200000, 32 bytes). A value without the prefix is old plain text and reads as it is.",
+    "plaintext": "Lisa Müller 🌻",
+    "sealed": "enc:sc1:Ip64Zq1VzX18FlQZGLxhkE5ikqrvrSRF/7hzijKuF57Yu/9SCjZ9QM4KBdw8",
+    "typedCode": " k7qx 2m "
+  },
+  "sources": [
+    "src/app/lib/short-code-crypto.ts",
+    "src/app/auth/eudi-recovery.ts",
+    "src/app/auth/readable-secret.ts",
+    "src/app/auth/app-lock.ts",
+    "src/app/auth/reports-pin.ts",
+    "src/app/lib/nest-pairing.ts"
+  ]
+}

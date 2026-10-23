@@ -90,7 +90,10 @@ let vault: OpenVault | null = null;
 const rawListeners = new Set<(rawKey: string) => void>();
 
 const utf8Encoder = new TextEncoder();
-const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+// ignoreBOM: a value that starts with U+FEFF is the person's text, not a byte-
+// order mark — without it the decoder dropped that character on every read
+// (found by the core's vault vectors, 3642k; the core keeps it).
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 // ── Encoding ────────────────────────────────────────────────────────────────
 

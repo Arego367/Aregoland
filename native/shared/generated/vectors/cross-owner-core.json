@@ -1,0 +1,23 @@
+{
+  "blob": {
+    "blob": "505776310413f89fe2528ac2d5d3553b91b5adf0d3c96728e0ecbe72f485adef9c24c46715fb3bcb98f05963df4b3165145f5235142593d5751eda0420546a1955fce58661d1cf8ba19ab28649ff219f630625f882392fdba7c1b1014adcf8cd35c5ac7f30a70fdb96917cf3d600fb34de79355ace0740a4df878097dd2ce7661ff36a08a19f9b218c76eff10fb527e9be20a67d4bc556ad9f1a0c73abb9c5fd445fc362588304e381be9eb6592984e988e2a7b55f8c4d34ff1b4f0ddc401274c2b29d8b8bf6c226369965ae6108e4f0ac1afb9b954578c76ad94637b5ff18077cae6807bc99bfc6e2c7f0ff85df31b7af547ef7b357295fc72a4d28a8d734d97c18ec03f19b8aaceb8c2525823078aef4b47694fad25c73ca8fba89526c360b52a6607ae81c677d6916e9ca8f374454be8bb55c4534b178451d8b9ff5408e59c31fd8c2f9eb5b74fe16c6dbff9f8a7cea29cd1935412c67e979b8eaaa56533bf95eb41376b013b2a52d3269ff77f09a2a01d3cae3a015c15fb8ff3e832b02b9edff3d8a623e31347cc31af013",
+    "plaintext": "001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae9"
+  },
+  "format": "cross-owner-core",
+  "name": {
+    "plaintext": "Befund März.pdf",
+    "stored": "enc:pw1:UFd2MQRo2StSmM+xO82yXXDuSnPPLOsB7ReT3DuPtfPFFuZvtJHDrMmV36kivkFi24Kv9mfPDN05P1dDTXg/lBNyq6kZyznj2REmQl74WPEowtaOMeMEKlTtJBKrzplw1Ex39FvgtcD2YFdos3y/eOU="
+  },
+  "note": "PWv1 and enc:pw1: sealed by the core (core/src/formats/cross_owner.rs) for the web app to open. Written by `cargo run --example cross_owner_vectors`.",
+  "recipient": {
+    "deviceId": "AL-CORE-RECIPIENT-0001",
+    "privateJwk": {
+      "crv": "P-256",
+      "d": "ebT6yRlZ8VHvt_eKtsaQ7pY3BZKOg-BJwJ5Ufn2fmus",
+      "ext": true,
+      "kty": "EC",
+      "x": "IHa1xAR3Yc0vLTIfuOQdGbRxqcIbg4ar99D1a7s2vEs",
+      "y": "kWmp5-p6isMxvxE3LJKZjzFea1Hk8SxktqUTvv1qS9k"
+    }
+  }
+}

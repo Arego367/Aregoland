@@ -46,6 +46,13 @@ mod 251. JWKs are P-256 (`kty` EC); private ones carry `d`.
 | `mls-core.json` | the other way: the core joins the web group by external commit and speaks, and founds its own group that adds the web device, with a message, a key update and a message after it (`cargo run --example mls_vectors -- line`, committed once, passed through); `pnpm build` opens all of it with ts-mls |
 | `olm-core.json` | the other way: a line the native core wrote (`cargo run --example olm_vectors` in `core/`, same layout), committed once — vodozemac takes its randomness from the system there, so the writer passes it through unchanged — and opened on every `pnpm build` by the same check as `olm.json`, with the web app's own functions |
 
+| `device-sync.json` | own-device sync (3642k): channel id and key from the account secret, the AES-GCM envelope with its `_bind`, the sealed `_dsack2` receipt and the clear one, the pair room |
+| `p2p.json` | the P2P line's ECDH layer (3642k): the `ek` JWK of offer/answer, the derived session key, the sealed `id` frame and a relay frame |
+| `account.json` | identity and proofs (3642k): device id, signatures in software and the WebAuthn `WA1:` hull, the account key chain and its succession, proof records, line proofs, the server frame MAC, pairing ack proofs, sender keys |
+| `pins.json` | keys from codes and PINs (3642k): the short code seal, the EUDI recovery vault and its fingerprints, app-lock and reports PIN records, the Nest key half — at the app's real iteration counts |
+| `handover.json` | a complete handover (card 0.132, 3642k): index, segments and parts with their digests, every value tag, a long string with a lone surrogate and a binary over the inline limit as parts, plus `localStore` |
+| `<x>-core.json` | the other way (3642k), for `vault`, `nest`, `sealed-store`, `cloud`, `cross-owner`, `space`, `guardian`, `device-sync`, `p2p`, `account`, `pins`: values sealed or signed by the core (`cargo run --example <x>_vectors` in `core/`, its randomness from the system, so written once and passed through), opened on every `pnpm build` with the web app's own functions |
+
 ## Not covered yet, and why
 
 * **What MLS keys** (space bodies `SCv2`, names `enc:sn2:`, the cloud exporter)

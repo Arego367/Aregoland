@@ -1,0 +1,55 @@
+{
+  "fn1": {
+    "plaintext": "Befund März",
+    "stored": "enc:fn1:fk-ADv6-RUeaTcXYrsn:75Ga/qeYl/m1R/cGLVYjylqv5H9eDwv9LsTSHUU1qKsDwGulEGPf7A=="
+  },
+  "fn2": {
+    "folderId": "folder-core-0001",
+    "kind": "file-name",
+    "note": "The folder key above as the house's name key (folder id __space-names__).",
+    "plaintext": "Grillfest 2026.jpg",
+    "recordId": "file-core-0001",
+    "spaceId": "space-core-0001",
+    "stored": "enc:fn2:fk-ADv6-RUeaTcXYrsn:Se+GO2nOJ6DdNMhlAmZs8sP6GaTvty8MuIu9rueTO9TBIauLH1NWy/0xbFoylQ=="
+  },
+  "folderKey": {
+    "keyBytes": "7e6d969802db181b06b7c94be0e6ac4bd571767829b04e7cb8a14d8b8a15f4cb",
+    "keyId": "fk-ADv6-RUeaTcXYrsn",
+    "recipient": {
+      "deviceId": "AL-CORE-MEMBER-0001",
+      "privateJwk": {
+        "crv": "P-256",
+        "d": "AGwTpSBRRXyH7Jg5QL4MvroU4a2CHqjp0kox8Rcz1X0",
+        "ext": true,
+        "kty": "EC",
+        "x": "R613-2Y8m8RdkI7mnY8f5IsDfYIoYrl_4u3QjHCCe48",
+        "y": "GIIBGXEEZug9YbkVYilbKE4LwPDG1569KT-5TR80OmE"
+      },
+      "publicJwk": {
+        "crv": "P-256",
+        "ext": true,
+        "kty": "EC",
+        "x": "R613-2Y8m8RdkI7mnY8f5IsDfYIoYrl_4u3QjHCCe48",
+        "y": "GIIBGXEEZug9YbkVYilbKE4LwPDG1569KT-5TR80OmE"
+      }
+    },
+    "wrapped": "UFd2MQSiZULGr8YPy9yyjA7CIh80G8tkhWZzSJYZI4+5Bm78lsn0JEJDpyO4neZiNfKtYiucb7va3FPmFnljco3T/GQ3TgH5fbDLUNo5ZenqINCrJJyJQW0O+R5GtdQjiPFoV7KLI040cvJ0x3cqnrcnbdC0CkNPqq/+8gnej2mqSTv7N+dLqIPtaQgZyWJ2EQX6FC4="
+  },
+  "format": "space-core",
+  "note": "The space formats sealed by the core (core/src/formats/space.rs) for the web app to open. Written by `cargo run --example space_vectors`; the layout is space.json's, plus fn2.",
+  "sfv1": {
+    "aad": "636f72652d616164",
+    "blob": "534676311d37260975e7ad48f7ea5129f41a091be16fc4d8703df1062e0d13f77514a8bc913e6608165c7bff266603e2f9e4b6ab8c23466cce2d6a3b75f1bab4ca691c6c35a293819292086ff91854bf15deee41e793178ef34fc4e9ae984230f4a1be96186ea2d41f14f0c47814bbc250c1bd33150a56f3bd631209be1e90ff8a54dbb671bc828c374462083b1a17aca532e40f545df4c286212a728ab6e4a38d710c2b8f2ccf90cac3c5bf2f12d04f3221714df6fb5fbb9a0bfed00e4cf738c102e2a46dc853b731be0513c810ca57fecb6ed635d184b906d3be66c2a9e328e4532b8a6ca4a6301f4f609895c09151bd0ad4767af98fa352abec47dbd66824acb2ac6d966fdedfe930996a85a83de84428adf246d59f0b6eb76fdb129bd55def466c62c278ca4a13644653ba5577eefd5232e7046f9d9d290a863f136ca6c051e9b4f140181dbee011c5fc",
+    "blobWithAad": "53467631c0d562c1ad8676e622bd18166a1ace575e5714a508cbcd901579265cea1a17413fbc6e6bd0585403353890ba20c0339e165624ea021047723d68dd81fb93df6b615da9ec7b27f00512cb0e87d2fbcecbb8187faa9448e66a305541511a8dfcbd7d96bbb24cab4423dfa104bf15301e2f580ff7378f2a959fe2cb9cb6eb7223fb45ff81663b6cc08e5099ae6810ad5db17b51d0356f4a4be86106bd3899597985396d254707b77adc2a933167078dd1cf8646e919ba67da078f5ee90006735d4a3533595946648f86fc5cb36a37124c0f1508f36d97ad43ae4c79138f960cf887853ad6c6dc7943523e6241a8b80c15708df19b31645e9aae11cef4e0dcaeeafaccf2fe8432e66c3e1dd05279812cd1997ffac8b01121b94cc6dc398c33e305a542352a61fa08146b370b4bcca1a8c06ccb9ae341958915fefa4f79f93a713d593d430ccbcf02fb5f",
+    "plaintext": "1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c"
+  },
+  "sfv2": {
+    "aad": "[\"aregoland/space-cloud/aad/v2\",\"file\",\"space-core-0001\",\"folder-core-0001\",\"file-core-0001\"]",
+    "blob": "53467632353a29551bf728fd7fe633c57a5232ba651bbb6c7d980ee0eff4839ec632fea7eaf533b25e2e243d49e070708bb4fee51e98679417a7c7f75e182962f4967d1ac12dc1de6af93dbc13662a44466e5d6caceded03df9200564e7b40f3d929cbc0fb4d326bc4e3e7eb9b95ec9d0fa4ffa98f1f103a8d79ca7ebcb8a6e5f7446b11e1faf5d1ec67f21d893a279d515d987e7793d637ca777767687cc406dca3c8babadcd7ec9072e0349758c73b08f37ee98b73d9c116daa85d282f6a971cf27a152b35a194a4f575e869f51e82d70118e4bb69c43ca33274a520a5734759afa391f9d609c6c317f682bc04416bd135a9ec518760e3ad129b86a5069207f3f3d38ec24f664ecf7ea150323605da55ec10649819c4daa408700388ef57d0cceb2431504b6faf6f1e14e568ef037d00bfd3edf9b3202207a805969b6f4ef556d53035ed9e6701a8e4381a",
+    "fileId": "file-core-0001",
+    "folderId": "folder-core-0001",
+    "kind": "file",
+    "plaintext": "1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c",
+    "spaceId": "space-core-0001"
+  }
+}

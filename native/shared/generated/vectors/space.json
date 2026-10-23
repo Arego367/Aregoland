@@ -5,6 +5,14 @@
     "stored": "enc:fn1:fk--cEszkmsCI5zwrFD:wVbDjgQMloLngBpqeA9/mlSOGcgdmyhDjr52olNNjq+tSFrwKFUrluXdZ7Y="
   },
   "folderKey": {
+    "ephemeralPrivateJwk": {
+      "crv": "P-256",
+      "d": "Lx9-64HLX-FTcTa75ytVGEhG2phEgOpjuad1KDi3ifM",
+      "ext": true,
+      "kty": "EC",
+      "x": "QL3YAzvjiXPFqBTOszZoCGkWYezv6fq2YBp5CxZUAyE",
+      "y": "DDQ-yGHbGwaLy9t6v9RIN0BnH60zdq87E4sBR_eviFQ"
+    },
     "keyBytes": "0163d7692887ca463fb41bb2c8616b28ffd02d451c30f4039eeabce808b18492",
     "keyId": "fk--cEszkmsCI5zwrFD",
     "note": "keyId = \"fk-\" + base64url(12 random bytes); key = 32 random bytes. Wrapped payload = u8(len(utf8(keyId))) | utf8(keyId) | key, sealed as PWv1 (cloud.json) for the member device, base64.",

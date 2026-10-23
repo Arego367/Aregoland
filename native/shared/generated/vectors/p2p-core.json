@@ -1,0 +1,69 @@
+{
+  "format": "p2p-core",
+  "idFrames": [
+    {
+      "frame": "{\"t\":\"id\",\"ct\":\"RDHivq/gdvIB+KiHYWYzabb42CbNGqpWVeK65ctLZU4XgLy1Uc6pRDoo/9lspxgo3rH313o0eCxd/OfShhm9oTulvyhuHc6o6dtYKSrH80xgohfLvu6ptfSG/8G/98LXuNrelGvUyb1dguCrLMoKscJJMeDWoAY5FUEchmEJMqRYCOzqe6awRRFq29IXfZqY0ldX1iOPOAKI8keYyw==\"}",
+      "from": "initiator",
+      "plaintext": "{\"compactWire\":1,\"deliveryCapable\":true,\"deviceId\":\"c0a1e0000000000000000001\",\"note\":\"Kern → Web, ä\\\"\\\\\",\"signalCapable\":true}",
+      "relay": {
+        "payload": "{\"t\":\"id\",\"ct\":\"RDHivq/gdvIB+KiHYWYzabb42CbNGqpWVeK65ctLZU4XgLy1Uc6pRDoo/9lspxgo3rH313o0eCxd/OfShhm9oTulvyhuHc6o6dtYKSrH80xgohfLvu6ptfSG/8G/98LXuNrelGvUyb1dguCrLMoKscJJMeDWoAY5FUEchmEJMqRYCOzqe6awRRFq29IXfZqY0ldX1iOPOAKI8keYyw==\"}",
+        "type": "id_relay"
+      }
+    },
+    {
+      "frame": "{\"t\":\"id\",\"ct\":\"7mx2c3EjnR8MajAR8zR9HIXr2OShxP+CXWb+cQS1oLitbHI9JLZV/oEC3HRgJkA8bawnghDFp4KdK1y9BBQN30DbFs2gPO7L5rPY3b3hTdZRkz3HmiW0VHA=\"}",
+      "from": "responder",
+      "plaintext": "{\"deviceId\":\"c0a1e0000000000000000002\",\"signalCapable\":false}",
+      "relay": {
+        "payload": "{\"t\":\"id\",\"ct\":\"7mx2c3EjnR8MajAR8zR9HIXr2OShxP+CXWb+cQS1oLitbHI9JLZV/oEC3HRgJkA8bawnghDFp4KdK1y9BBQN30DbFs2gPO7L5rPY3b3hTdZRkz3HmiW0VHA=\"}",
+        "type": "id_relay"
+      }
+    }
+  ],
+  "initiator": {
+    "ek": {
+      "crv": "P-256",
+      "ext": true,
+      "key_ops": [],
+      "kty": "EC",
+      "x": "tFcL5lgsOFQxJEukgxbL7dQrod8mVZeZdStonxssrqU",
+      "y": "0ZzVYKKqaRSX1vE313fdM2AJrQAiqTQlbzF0jRxpE0c"
+    },
+    "privateJwk": {
+      "crv": "P-256",
+      "d": "aM9nqMQD2gtVtNgKD8C-iAM_Ht-u-8mwyMtz2JJ2xOI",
+      "ext": true,
+      "kty": "EC",
+      "x": "tFcL5lgsOFQxJEukgxbL7dQrod8mVZeZdStonxssrqU",
+      "y": "0ZzVYKKqaRSX1vE313fdM2AJrQAiqTQlbzF0jRxpE0c"
+    }
+  },
+  "note": "A P2P line on the ECDH layer made by the core (core/src/formats/p2p.rs) for the web app to read with deriveSessionKey and decryptForConn. Written by `cargo run --example p2p_vectors`.",
+  "responder": {
+    "ek": {
+      "crv": "P-256",
+      "ext": true,
+      "key_ops": [],
+      "kty": "EC",
+      "x": "oQnOVxBPkdzswCs6VW-4EIcBsUg6bpy08ow7b6Yr11U",
+      "y": "4KRoqs5F1eBRivZ8geh6UowSo8lr_ddPpciKhY2fdno"
+    },
+    "privateJwk": {
+      "crv": "P-256",
+      "d": "SrjCiuxUgajBPhDfqxeiZqcXvjEmPU8OTj0iQYTZBUI",
+      "ext": true,
+      "kty": "EC",
+      "x": "oQnOVxBPkdzswCs6VW-4EIcBsUg6bpy08ow7b6Yr11U",
+      "y": "4KRoqs5F1eBRivZ8geh6UowSo8lr_ddPpciKhY2fdno"
+    }
+  },
+  "tagged": {
+    "frame": "{\"t\":\"msg_ack\",\"ct\":\"nj3r1UkQf0uPRMHKLZ+BT8rxtkg/fipNdh7rHx3L4HQyhWTen/UCoSrrmqnLB5BdE7PZbQL3dOwRRjyfEdA=\"}",
+    "plaintext": "{\"type\":\"msg_ack\",\"id\":\"m-core-1\"}",
+    "t": "msg_ack"
+  },
+  "untagged": {
+    "frame": "{\"ct\":\"UBZc/C7zFA0rZukWszi4IabQIZa3pMvN45ESkRQUfaG8yugvJRNciiE51sIRNA==\"}",
+    "plaintext": "hallo vom Kern ✓"
+  }
+}

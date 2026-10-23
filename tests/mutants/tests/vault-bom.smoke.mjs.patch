@@ -1,0 +1,11 @@
+--- a/src/app/lib/vault/local-vault.ts
++++ b/src/app/lib/vault/local-vault.ts
+@@ -93,7 +93,7 @@
+ // ignoreBOM: a value that starts with U+FEFF is the person's text, not a byte-
+ // order mark — without it the decoder dropped that character on every read
+ // (found by the core's vault vectors, 3642k; the core keeps it).
+-const utf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
++const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+ 
+ // ── Encoding ────────────────────────────────────────────────────────────────
+ 

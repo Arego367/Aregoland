@@ -9,6 +9,7 @@
  * `MirrorSealKey.kt`) — there is no TypeScript side to write a vector from; the
  * native apps keep that code.
  */
+import { readFileSync } from 'node:fs';
 import {
   atRestKey, forgetAtRestKeyForTests, openBlob, openBytes, openText, sealBlob, sealBytes, sealText,
 } from '../../../src/app/lib/media-at-rest';
@@ -80,11 +81,105 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
     if (plainText !== doc.text.plaintext) bad.push('sealed-store: openText does not give the text back');
     const one = await openBlob(new Blob([unhex(doc.blobOneSegment.sealed)]), doc.blobOneSegment.aad, '');
     if (hex(new Uint8Array(await one.arrayBuffer())) !== doc.blobOneSegment.plaintext) bad.push('sealed-store: openBlob (one segment) differs');
-    const empty = await openBlob(new Blob([unhex(doc.blobEmpty.sealed)]), doc.blobEmpty.aad, '');
-    if (empty.size !== 0) bad.push('sealed-store: openBlob (empty) differs');
+    const empty = await attempt(openBlob(new Blob([unhex(doc.blobEmpty.sealed)]), doc.blobEmpty.aad, ''));
+    if (!empty || empty.size !== 0) bad.push('sealed-store: openBlob (empty) differs');
     const decoded = decodeIdbValue(doc.idbMirrorValue.encoded);
     if (JSON.stringify(encodeIdbValue(decoded)) !== JSON.stringify(doc.idbMirrorValue.encoded)) bad.push('sealed-store: decodeIdbValue does not invert encodeIdbValue');
     void utf8;
+  } finally {
+    env.restore();
+  }
+  return bad;
+}
+
+/**
+ * The other way (3642k): `sealed-store-core.json`, written by the core
+ * (`cargo run --example sealed_store_vectors` in `core/`) under the at-rest
+ * key of `sealed-store.json`, committed once and opened here with the web
+ * app's own functions. The two-segment blob goes by its IVs and hash (4 MiB
+ * of hex would not fit): the app seals the same plaintext from the core's
+ * IVs, must hit the core's hash — so it wrote the core's bytes — and opens them.
+ */
+export const core = {
+  async build() {
+    return JSON.parse(readFileSync(new URL('../../../native/shared/generated/vectors/sealed-store-core.json', import.meta.url), 'utf-8'));
+  },
+  check: (doc: never) => checkCore(doc),
+};
+
+interface CoreDoc {
+  atRestKey: string;
+  bytes: { aad: string; plaintext: string; iv: string; data: string };
+  text: { aad: string; plaintext: string; iv: string; data: string };
+  blobOneSegment: { aad: string; plaintext: string; sealed: string };
+  blobEmpty: { aad: string; sealed: string };
+  blobTwoSegments: { aad: string; plaintextPattern: { length: number; salt: number }; ivs: string[]; sealedLength: number; sealedSha256: string };
+  idbMirrorValue: { encoded: unknown };
+}
+
+/** `sealBlob` with the app made to draw the given IVs, one per segment. */
+async function sealBlobFrom(ivs: string[], plain: Uint8Array<ArrayBuffer>, aad: string): Promise<Uint8Array> {
+  const draw = crypto.getRandomValues;
+  const queue = ivs.map(unhex);
+  crypto.getRandomValues = (<T extends ArrayBufferView | null>(arr: T): T => {
+    const next = queue.shift();
+    if (!next || !arr || arr.byteLength !== next.length) throw new Error('vectors: the app draws other randomness than one IV per segment');
+    new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength).set(next);
+    return arr;
+  }) as typeof crypto.getRandomValues;
+  try {
+    return new Uint8Array(await (await sealBlob(new Blob([plain]), aad)).arrayBuffer());
+  } finally {
+    crypto.getRandomValues = draw;
+  }
+}
+
+/** JSON with the members of every object sorted — the core writes them sorted. */
+function canonical(v: unknown): string {
+  return JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, (x as Record<string, unknown>)[k]]))
+    : x));
+}
+
+const refuses = async (p: Promise<unknown>): Promise<boolean> => p.then(() => false, () => true);
+/** The value, or null where the app refuses it — a failure sentence, not a throw. */
+const attempt = async <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
+export async function checkCore(doc: CoreDoc): Promise<string[]> {
+  const bad: string[] = [];
+  if ((await loadKey()) !== doc.atRestKey) bad.push('sealed-store-core: written under another key than the stand-in\'s at-rest key');
+  const env = installEnv('sealed|core-check');
+  try {
+    const small = { iv: unhex(doc.bytes.iv), data: unhex(doc.bytes.data).slice().buffer };
+    const plainBytes = await attempt(openBytes(small, doc.bytes.aad));
+    if (!plainBytes || hex(plainBytes) !== doc.bytes.plaintext) bad.push('sealed-store-core: openBytes does not open the core\'s value');
+    if (!(await refuses(openBytes(small, `${doc.bytes.aad}x`)))) bad.push('sealed-store-core: openBytes opens the core\'s value under another record');
+    const text = { iv: unhex(doc.text.iv), data: unhex(doc.text.data).slice().buffer };
+    if ((await attempt(openText(text, doc.text.aad))) !== doc.text.plaintext) bad.push('sealed-store-core: openText does not open the core\'s text');
+    const one = unhex(doc.blobOneSegment.sealed);
+    const opened = await attempt(openBlob(new Blob([one]), doc.blobOneSegment.aad, ''));
+    if (!opened || hex(new Uint8Array(await opened.arrayBuffer())) !== doc.blobOneSegment.plaintext) bad.push('sealed-store-core: openBlob does not open the core\'s blob');
+    if (!(await refuses(openBlob(new Blob([one.subarray(0, one.length - 1)]), doc.blobOneSegment.aad, '')))) bad.push('sealed-store-core: openBlob opens the core\'s blob cut short');
+    const empty = await attempt(openBlob(new Blob([unhex(doc.blobEmpty.sealed)]), doc.blobEmpty.aad, ''));
+    if (!empty || empty.size !== 0) bad.push('sealed-store-core: openBlob does not open the core\'s empty blob');
+    const two = doc.blobTwoSegments;
+    const twoPlain = pattern(two.plaintextPattern.length, two.plaintextPattern.salt);
+    const twoSealed = await attempt(sealBlobFrom(two.ivs, twoPlain, two.aad));
+    if (!twoSealed || twoSealed.length !== two.sealedLength || sha256hex(twoSealed) !== two.sealedSha256) {
+      bad.push('sealed-store-core: sealBlob from the core\'s IVs does not write the core\'s two-segment blob');
+    } else {
+      const twoOpened = await attempt(openBlob(new Blob([twoSealed]), two.aad, ''));
+      if (!twoOpened || sha256hex(new Uint8Array(await twoOpened.arrayBuffer())) !== sha256hex(twoPlain)) bad.push('sealed-store-core: openBlob does not open the core\'s two-segment blob');
+      const firstOnly = twoSealed.subarray(0, 12 + SEGMENT + 16);
+      if (!(await refuses(openBlob(new Blob([firstOnly]), two.aad, '')))) bad.push('sealed-store-core: openBlob opens the core\'s two-segment blob without its last segment');
+    }
+
+    const decoded = decodeIdbValue(doc.idbMirrorValue.encoded) as Record<string, unknown>;
+    const sample = mirrorSample();
+    if (!(decoded.ab instanceof ArrayBuffer) || hex(decoded.ab) !== hex(sample.ab)) bad.push('sealed-store-core: the core\'s __ab is no ArrayBuffer of the sample');
+    if (!(decoded.u8 instanceof Uint8Array) || hex(decoded.u8) !== hex(sample.u8)) bad.push('sealed-store-core: the core\'s __u8 is no Uint8Array of the sample');
+    if (canonical(encodeIdbValue(sample)) !== canonical(doc.idbMirrorValue.encoded)) bad.push('sealed-store-core: the core encodes the mirror sample otherwise');
+    if (canonical(encodeIdbValue(decoded)) !== canonical(doc.idbMirrorValue.encoded)) bad.push('sealed-store-core: decodeIdbValue does not invert the core\'s encoding');
   } finally {
     env.restore();
   }

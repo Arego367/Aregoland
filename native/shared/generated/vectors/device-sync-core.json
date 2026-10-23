@@ -1,0 +1,91 @@
+{
+  "ack": {
+    "from": "AL-CORE-DEVICE-0001",
+    "ob": "315d4a29-6c2b-48ce-ba61-1733a971548b",
+    "to": "AL-WEB-DEVICE-0002",
+    "wire": "{\"_dsack2\":1,\"sender\":\"AL-CORE-DEVICE-0001\",\"iv\":\"kjZD2PYWM+y/g5k9\",\"ciphertext\":\"vOh+X3GPKjtvNRces3IiUWRP4H5t/HoKkRd6DcZUiZtYSEYI+WIRNihyuuTwo9aazt4Jq5XfK+f7GqqwtimLF8l3PkQdIpKyDJ/Ez7an5CWg5RNdQ9X5bslUW1HzmlFKtupUO8SIr7PWE5dUOi11NXJb+smOp1v5vP8bvzw=\"}"
+  },
+  "envelopes": {
+    "outbox": {
+      "event": {
+        "id": "c-core-1",
+        "item": {
+          "id": "c-core-1",
+          "n": 7,
+          "name": "Zoë Ğül",
+          "none": null,
+          "note": "Ä\"\\/ <>&\n\u0001",
+          "ok": false
+        },
+        "op": "upsert",
+        "origin": "Kern",
+        "pot": "contacts",
+        "ts": "2026-10-23T09:00:01.000Z",
+        "type": "sync_change",
+        "updatedAt": "2026-10-23T09:00:00.000Z"
+      },
+      "eventJson": "{\"id\":\"c-core-1\",\"item\":{\"id\":\"c-core-1\",\"n\":7,\"name\":\"Zoë Ğül\",\"none\":null,\"note\":\"Ä\\\"\\\\/ <>&\\n\\u0001\",\"ok\":false},\"op\":\"upsert\",\"origin\":\"Kern\",\"pot\":\"contacts\",\"ts\":\"2026-10-23T09:00:01.000Z\",\"type\":\"sync_change\",\"updatedAt\":\"2026-10-23T09:00:00.000Z\"}",
+      "ob": "c1ec62ac-9983-49fe-b905-b7fcbed06142",
+      "wire": "{\"id\":\"c1ec62ac-9983-49fe-b905-b7fcbed06142\",\"sender\":\"AL-CORE-DEVICE-0001\",\"iv\":\"Yejc2V1t0TYtMy9I\",\"ciphertext\":\"R37S0sIz6Koo4VS1F+yu9aSSsKZ1NwM/Ii9TvgtzlVX5Q8st5La1+mh3vk0URQLuHlabUlL7U3LAQkLHYrsolmCQ3hnNu7jKeY9/Y36XjEopUIgUjghdB/vTRJr11rQijrsBvfsiItduSnLNtcc1fPa20KETINur6ls3hWKPGJEsEQ5OjwGk+zLjKRh/6nKq0YptD5G/NkMNtB1hbbQpiS5fssvHJgVXVhxT+fu3ZxTPFXy3siIxupirX1O8aZRYS5uC5AdSF32eivx6wC56X8VcvI24HdbNLiO/6DfvB9rxX+qidh+/TOhcDixubXjlbknB2b3lMQsxu+Gf4z8WeA9jhAysvnV+itQNW8BieIjR/ZODGLZnk2qeLGs+qb/xxU0YB3qTWU+UKcbOHzKoMKXgdPbmZYDFDgc5J2+CE2r388HU+jb2cjMiXrlFX+sp29DYwVPcqO8NU99FCM/NBaF7FsHgzYcPMNofFEC8qR7e2gVkB43KFMS3AwuqsiqTOnO2SA7rXcwB4o2jW1lTEDaCGEk=\",\"ob\":\"c1ec62ac-9983-49fe-b905-b7fcbed06142\"}"
+    },
+    "remove": {
+      "event": {
+        "id": "c-core-2",
+        "op": "remove",
+        "origin": "Kern",
+        "pot": "contacts",
+        "ts": "2026-10-23T09:00:01.000Z",
+        "type": "sync_change",
+        "updatedAt": "2026-10-23T09:00:00.000Z"
+      },
+      "eventJson": "{\"id\":\"c-core-2\",\"op\":\"remove\",\"origin\":\"Kern\",\"pot\":\"contacts\",\"ts\":\"2026-10-23T09:00:01.000Z\",\"type\":\"sync_change\",\"updatedAt\":\"2026-10-23T09:00:00.000Z\"}",
+      "ob": "3b510f62-3ced-4252-91c9-de12aada6a95",
+      "wire": "{\"id\":\"3b510f62-3ced-4252-91c9-de12aada6a95\",\"sender\":\"AL-CORE-DEVICE-0001\",\"iv\":\"gklUbH4EcnIvtilG\",\"ciphertext\":\"Izr+87tWCjNn8i4dh5zqAlHmC2zRD6Z9sURBhsAtWyDRd1EujLGY5jLRVx5Hwzq2WdOb6z7jMG1lK1E/q3MCOKnv00FjnXT76CpVrmC0gffJZFoMVhgB3PEnntUXyIf60IRHQWczSA3BHJVbiVQn4FlA+4Ko8cneG+b42QSt90dAYjBmglw1ek0xIcfPnNka0BkEr+XY5Gf/lwHXcaXB5X2mIJa0EyR1xpTYQKpWdaW9oC12123HxP0529dQN0+/h7b9mEbvVkCnB+aI77/RXpc2CWdoOHI+Cnr0fiNp+dctKCXym+1cqYQ6qzFdDFaCQvisW+/SsOI2ZppHfNyMbEHpTEIJuInqhhiArMWU9ZYkrAd8LyOC2ltV+v+iPyTFtOjRtt7DFoI3p0zmOA==\",\"ob\":\"3b510f62-3ced-4252-91c9-de12aada6a95\"}"
+    },
+    "request": {
+      "event": {
+        "since": null,
+        "ts": "2026-10-23T09:00:01.000Z",
+        "type": "sync_state_request"
+      },
+      "eventJson": "{\"since\":null,\"ts\":\"2026-10-23T09:00:01.000Z\",\"type\":\"sync_state_request\"}",
+      "ob": null,
+      "wire": "{\"id\":\"a1195f34-1c8c-45a0-8f0b-c47c9f310025\",\"sender\":\"AL-CORE-DEVICE-0001\",\"iv\":\"UkVj/J0IW0/rtps1\",\"ciphertext\":\"Kw1glcDd2IixvRqhZ/XSHChZ8aNvX34p24SxkEK2ufGOcXfR4VsdkQw4jc23JfVRZ4VaQ7ZImBZuS2qvNjUNTsoKtL3vwsezZn/r/CPNUBXKQN0wGaNi3KFsRo2xI4MY6JBjJ7yS1AwyRya+6Ie/5Weba/QsglMlLDwL/A5TeJhHTPPhwWLFPxe03c8852cXqXl4WfRLcIkHxi048idDwvHRLOm8XfyVc/GjJ2GH0B+nyq3JuM+eOzs=\"}"
+    },
+    "volatile": {
+      "event": {
+        "id": "c-core-1",
+        "item": {
+          "id": "c-core-1",
+          "name": "Zoë"
+        },
+        "op": "upsert",
+        "origin": "Kern",
+        "pot": "contacts",
+        "ts": "2026-10-23T09:00:01.000Z",
+        "type": "sync_change",
+        "updatedAt": "2026-10-23T09:00:00.000Z",
+        "vol": true
+      },
+      "eventJson": "{\"id\":\"c-core-1\",\"item\":{\"id\":\"c-core-1\",\"name\":\"Zoë\"},\"op\":\"upsert\",\"origin\":\"Kern\",\"pot\":\"contacts\",\"ts\":\"2026-10-23T09:00:01.000Z\",\"type\":\"sync_change\",\"updatedAt\":\"2026-10-23T09:00:00.000Z\",\"vol\":true}",
+      "ob": null,
+      "wire": "{\"id\":\"37da898b-c65d-4172-a969-fbce79f561fe\",\"sender\":\"AL-CORE-DEVICE-0001\",\"iv\":\"V3TBZOkBYaKMcyaZ\",\"ciphertext\":\"zSts6xx3APXbuwZ3ooSrTTXF+LugLp3rto8pLY6BAQHoijo3xeTAVz1C+Zhd1D0Tq9nqP9ZLVYHzgKusWE7apN1yYZrAI1jsfJNW//+2voyqsUVcm8ocpkZstTaOcGpxzfg8chFLOgELcZ8ir0GJy78iA268eFsPCnW5YMxGHdHCJ8vfldjytV0wbZ65H2xBGebbRXGdWEbpQ9HZjoB3zstAceg+iX1zsdFA9XxB3MxFOCihLTDAszMFBAxAChn7tNXpS/rGZ4GZGiN0ZuEbZ83ft4AX9ZltUFh0oCiYjoW9yL65tK22hbhg08wpjTe1kpaHYiYiL5Chvur/SLb1hMIiBIv5QdiVEVhJ3H4TzY1jbDtudDy12/81W+Im1BFD8eA8UdfJoccCpx9bXFe/8ysUdmAs6UFyVogSXt8=\"}"
+    }
+  },
+  "format": "device-sync-core",
+  "material": {
+    "accountSecret": "E8GDZaEAe8o7TnIrr_EUoA6JRhU6wavcSnEPC8VjkRU",
+    "channelId": "ToopYhhj5GhwsiEsy6N99UTjj8cq7q0Q",
+    "eudiHash": "97c8fc7094a8820ad350f8ff961ae833c3f8f2aa5bad1f07aa992651a4f08162",
+    "keyHex": "b2be6624887c27dd7cb1de246d24aef76df65fd403873cd5ac21512164265ce5"
+  },
+  "note": "Envelopes and a sealed receipt made by the core (core/src/formats/device_sync.rs) for the web app to open with DeviceSyncManager.handleIncomingFrame. Written by `cargo run --example device_sync_vectors`.",
+  "pairRoom": {
+    "own": "AL-CORE-DEVICE-0001",
+    "peer": "AL-WEB-DEVICE-0002",
+    "prefix": "dsrtc:",
+    "room": "dsrtc:q9sBg8cf1wJta4fofShRbXTcEAf3JpcW"
+  },
+  "receiver": "AL-WEB-DEVICE-0002",
+  "sender": "AL-CORE-DEVICE-0001"
+}
