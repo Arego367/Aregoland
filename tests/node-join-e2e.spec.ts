@@ -204,7 +204,7 @@ async function handHouse(page: Page, spaceId: string, out: string[], until: stri
   }, { message: 'the node holds the house', timeout: 90_000, intervals: [3000] }).toBe(true);
 }
 
-test.fixme('3510gm: a code „als Gast" while only the node is there — the joiner gets the whole house', async ({ browser }) => {
+test('3510gm: a code „als Gast" while only the node is there — the joiner gets the whole house', async ({ browser }) => {
   test.setTimeout(400_000);
   const A = await geraet(browser);
   const E = await geraet(browser);

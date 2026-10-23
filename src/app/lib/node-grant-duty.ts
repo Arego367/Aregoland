@@ -6,7 +6,8 @@
  * withdrawal for every granted node that is gone, keeps them in the house
  * (`Space.nodeGrants`, travels to the members with the house state) and posts
  * them to the server. A grant the server does not hold yet (an earlier post
- * failed) is posted again. Touch-free: without an account-key certificate
+ * failed) is posted again, and so is one the server holds without its
+ * signature (kept stripped before 3510gs — a joiner could not check it). Touch-free: without an account-key certificate
  * nothing is signed and the next run tries again.
  *
  * 3278f: a new grant goes to the members at once (the house state carries it)
@@ -82,7 +83,8 @@ export async function maintainNodeGrants(
     for (const g of grants) {
       const row = byId.get(g.node_id);
       if (!row && !g.active) continue; // gone and withdrawn — nothing left to tell
-      if (row && row.grant_issued_at === g.issued_at) continue;
+      // 3510gs: a copy the server kept stripped (before 3510gs) is completed.
+      if (row && row.grant_issued_at === g.issued_at && (!g.active || !!(row.grant as { account_signature?: unknown } | undefined)?.account_signature)) continue;
       if (await postNodeGrant(g, identity.deviceId, signingKey)) posted++;
     }
     return { signed: signed.length, posted };

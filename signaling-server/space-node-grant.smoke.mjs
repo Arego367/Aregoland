@@ -9,6 +9,11 @@
 //   3. not on the founder's own doors: it connects no server (claim →
 //      not_space_admin) and asks for no founder hand-over
 //   4. a withdrawal or the node's removal ends it
+//   1b. (3510gs, Aras 3510gr) the grant is kept whole — the founder's public
+//      material and signature stand in the node list as posted, private key
+//      parts never; a grant without that material is refused (400); a copy
+//      kept stripped before 3510gs is completed by the same stamp, once; the
+//      node removed, the grant goes with it
 //
 // Run: `node signaling-server/space-node-grant.smoke.mjs`.
 
@@ -335,6 +340,29 @@ try {
     return (await res.json()).nodes ?? [];
   })();
   expect(liste.find((n) => n.id === K.node.id)?.grant_issued_at === t, 'the node list names the stamp the server holds');
+  {
+    const g = liste.find((n) => n.id === K.node.id)?.grant;
+    expect(!!g && g.account_signature === 's' && g.founder_account_key_cert === 'c' && g.founder_account_key_jwk?.x === gruender.jwk.x
+      && g.founder_identity_public_key_jwk?.y === gruender.jwk.y && g.founder_identity_public_key_jwk?.d === undefined,
+      '3510gs: the node list carries the whole grant — public material and signature');
+    let t2 = t + 1;
+    let r2 = await grantPosten(gruender, K, HAUS, grantOf(K, HAUS, true, t2, { account_signature: undefined }));
+    expect(r2.status === 400 && r2.body.error === 'grant_format', '3510gs: a grant without its signature → 400 grant_format');
+    r2 = await grantPosten(gruender, K, HAUS, grantOf(K, HAUS, true, t2, { founder_account_key_jwk: { ...gruender.jwk, d: 'secret' } }));
+    expect(r2.status === 400, '3510gs: a key with a private part → 400');
+    // A copy kept before 3510gs: stripped of the founder's material.
+    const { default: Database } = await import('better-sqlite3');
+    const db = new Database(TEST_DB);
+    const row = db.prepare('SELECT grant_json FROM space_nodes WHERE id = ?').get(K.node.id);
+    const stripped = JSON.parse(row.grant_json);
+    for (const k of ['founder_identity_public_key_jwk', 'founder_account_key_jwk', 'founder_account_key_cert', 'account_signature']) delete stripped[k];
+    db.prepare('UPDATE space_nodes SET grant_json = ? WHERE id = ?').run(JSON.stringify(stripped), K.node.id);
+    db.close();
+    r2 = await grantPosten(gruender, K, HAUS, grantOf(K, HAUS, true, t));
+    expect(r2.status === 200, '3510gs: a stripped copy is completed by the same stamp');
+    r2 = await grantPosten(gruender, K, HAUS, grantOf(K, HAUS, true, t));
+    expect(r2.status === 409 && r2.body.error === 'stale_grant', '3510gs: once whole, the same stamp again → 409 stale_grant');
+  }
 
   console.log('\n── the granted node acts for the founder ──');
   expect(await knotenListe(K, HAUS) === 200, 'it publishes the house lists, signed with its node key');
@@ -374,6 +402,13 @@ try {
   const del = await fetch(`${BASE}/space-node/${encodeURIComponent(K.node.id)}`, { method: 'DELETE', headers: { ...JSON_H, 'x-aregoland-id': gruender.id },
     body: JSON.stringify({ revoked_by: gruender.id, timestamp: dts, signature: await sign(gruender.priv, `revoke|${K.node.id}|${gruender.id}|${dts}`) }) });
   expect(del.status === 200 && await knotenListe(K, HAUS) !== 200, 'removed, the node acts no more');
+  {
+    const { default: Database } = await import('better-sqlite3');
+    const db = new Database(TEST_DB);
+    const row = db.prepare('SELECT grant_json, status FROM space_nodes WHERE id = ?').get(K.node.id);
+    db.close();
+    expect(row?.status === 'revoked' && row.grant_json === null, '3510gs: removed, its grant with the founder\'s public material goes too');
+  }
 } catch (err) {
   fail++;
   console.error('✗ run aborted:', err);

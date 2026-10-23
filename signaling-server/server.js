@@ -15523,6 +15523,15 @@ async function joinKeyText(userId, jwk) {
   return text;
 }
 
+// 3510gs: a public P-256 key in its canonical form, or null. The grant's
+// signature fields are base64 strings of a signature's size.
+const NODE_GRANT_SIG_MAX = 512;
+function publicEcJwk(j) {
+  if (!j || typeof j !== 'object' || j.kty !== 'EC' || j.crv !== 'P-256' || typeof j.x !== 'string' || typeof j.y !== 'string'
+    || j.x.length > 64 || j.y.length > 64 || j.d !== undefined) return null;
+  return { kty: 'EC', crv: 'P-256', x: j.x, y: j.y };
+}
+
 // 3510do: the node that answered a join request and its grant as the server
 // holds it — what the asker's app checks against the founder it asked.
 function joinResponseNodeFields(nodeId) {
@@ -23334,7 +23343,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const key = g?.node_key_jwk;
       if (!g || g.v !== 1 || g.space_id !== String(space_id) || g.node_id !== String(node_id)
         || typeof g.active !== 'boolean' || typeof g.issued_at !== 'number' || !Number.isFinite(g.issued_at)
-        || !key || typeof key.x !== 'string' || typeof key.y !== 'string' || typeof g.founder_id !== 'string') {
+        || !key || typeof key.x !== 'string' || typeof key.y !== 'string' || typeof g.founder_id !== 'string'
+        // 3510gs: the founder's public material — a joiner checks the grant from us.
+        || !publicEcJwk(g.founder_identity_public_key_jwk) || !publicEcJwk(g.founder_account_key_jwk)
+        || typeof g.founder_account_key_cert !== 'string' || !g.founder_account_key_cert || g.founder_account_key_cert.length > NODE_GRANT_SIG_MAX
+        || typeof g.account_signature !== 'string' || !g.account_signature || g.account_signature.length > NODE_GRANT_SIG_MAX) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'grant_format' }));
         return;
@@ -23357,7 +23370,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT public_key, status, kind, scoped_rooms, grant_issued_at FROM space_nodes WHERE id = ? AND space_id = ?`,
+        `SELECT public_key, status, kind, scoped_rooms, grant_issued_at, grant_json FROM space_nodes WHERE id = ? AND space_id = ?`,
         [String(node_id), String(space_id)]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -23365,8 +23378,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'node_not_found' }));
         return;
       }
-      const [publicKeyJson, status, kind, scoped, storedIssuedAt] = rows[0].values[0];
-      if (typeof storedIssuedAt === 'number' && g.issued_at <= storedIssuedAt) {
+      const [publicKeyJson, status, kind, scoped, storedIssuedAt, storedGrantJson] = rows[0].values[0];
+      // 3510gs: a copy kept before 3510gs (without the founder's signature) is
+      // completed by the same grant again — the same stamp, now whole.
+      let storedWhole = true;
+      try { storedWhole = !!JSON.parse(String(storedGrantJson ?? 'null'))?.account_signature; } catch { storedWhole = true; }
+      const completes = !storedWhole && g.issued_at === storedIssuedAt;
+      if (typeof storedIssuedAt === 'number' && g.issued_at <= storedIssuedAt && !completes) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'stale_grant' }));
         return;
@@ -23381,12 +23399,21 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           return;
         }
       }
-      // Kept: only what this server reads — never the founder's keys and
-      // certificate inside the grant (the server holds no account keys, 374);
-      // members get the full record with the house state.
+      // 3510gs (Aras 3510gr, way A): kept whole — the founder-signed grant with
+      // its public material (the founder device's public key, the account's
+      // public key, its certificate, the signature), so that whoever joins
+      // while only the node is there can check it against the founder it asks
+      // (3510do, 3510eo). Public keys only, never a private one; the account's
+      // public key says nothing the device list of the account does not.
+      // Only these fields, keys in their canonical form. A removed node's row
+      // lets go of it (the revocations below set grant_json NULL).
       const kept = {
         v: 1, space_id: g.space_id, node_id: g.node_id, founder_id: g.founder_id,
         node_key_jwk: { kty: 'EC', crv: 'P-256', x: key.x, y: key.y }, active: g.active, issued_at: g.issued_at,
+        founder_identity_public_key_jwk: publicEcJwk(g.founder_identity_public_key_jwk),
+        founder_account_key_jwk: publicEcJwk(g.founder_account_key_jwk),
+        founder_account_key_cert: g.founder_account_key_cert,
+        account_signature: g.account_signature,
       };
       db.run(
         `UPDATE space_nodes SET grant_json = ?, grant_active = ?, grant_issued_at = ? WHERE id = ? AND space_id = ?`,
@@ -23686,7 +23713,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = ?, olm_bundle = NULL WHERE id = ?`,
+        `UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = ?, olm_bundle = NULL, grant_json = NULL, grant_active = 0 WHERE id = ?`,
         [nowIso, String(revokedBy), nodeId]
       );
       cutRevokedNodeLines(nodeId);
@@ -37768,7 +37795,7 @@ wss.on('connection', (ws, req) => {
             const endgueltig = !setter || loadChannelReaderSet(node.space_id, HELPER_ACL_CHANNEL) !== null;
             if (endgueltig) {
               try {
-                db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL, olm_bundle = NULL WHERE id = ? AND status = 'active'`,
+                db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL, olm_bundle = NULL, grant_json = NULL, grant_active = 0 WHERE id = ? AND status = 'active'`,
                   [new Date().toISOString(), node.id]);
               } catch {}
               ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
