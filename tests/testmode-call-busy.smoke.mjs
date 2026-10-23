@@ -164,6 +164,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok((await leaveStrayChat(c2, partnersSet)) && leftNow === 1, 'a partner\'s chat stands open with no call → left [core]');
   openNow = 'stranger';
   ok(!(await leaveStrayChat(c2, partnersSet)) && leftNow === 1, 'a chat with someone else stays');
+  // 3522r: paused, a person drives the device — a partner's chat they opened stays.
+  const { setPausedByPerson } = await import('../src/app/lib/testmode/partner-half.ts');
+  openNow = 'gross1';
+  setPausedByPerson(true);
+  ok(!(await leaveStrayChat(c2, partnersSet)) && leftNow === 1, 'test run paused → a partner\'s chat stays open');
+  setPausedByPerson(false);
+  ok((await leaveStrayChat(c2, partnersSet)) && leftNow === 2, 'resumed → left again on the tick');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');

@@ -20,7 +20,7 @@ import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
 import { partners } from '@/app/lib/testmode/peer';
 import { reloadForNewCode } from '@/app/lib/testmode/new-code';
-import { servingPartnerCall } from '@/app/lib/testmode/partner-half';
+import { servingPartnerCall, setPausedByPerson } from '@/app/lib/testmode/partner-half';
 import { fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 
@@ -191,6 +191,7 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () 
 
 function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | null): void {
   loop?.stop();
+  setPausedByPerson(false);
   set({ role, running: true, pausedAt: null, next: null });
   if (startStage !== 'started') {
     startStage = 'started';
@@ -231,11 +232,13 @@ export function pauseTestRun(now = Date.now()): void {
   const next = state.current?.scenario ?? null;
   loop?.stop();
   loop = null;
+  setPausedByPerson(true);
   set({ running: false, pausedAt: now, current: null, next });
 }
 
 export function resumeTestRun(): void {
   if (state.running || !state.role || !state.caps) return;
+  setPausedByPerson(false);
   go(state.role, new Set(state.caps), state.next);
 }
 

@@ -1,0 +1,135 @@
+# 3522 P99 (card 4): several pictures go in one pick, each as its own message.
+# A = the picking phone (the Galaxy), B = receiver (an emulator); both in one
+# world, contacts, both in the Kreis group {group}. The run seeds three
+# pictures and a PDF (and five more for the leave-at-once part) on A and takes
+# them off at its end. A is recorded during each pick. What arrived is checked
+# at B by name (a picture by its file name, the PDF by its row) and shown in
+# the screenshots; „none twice" is read from them and from `screen`.
+#   adb-steps devices/steps/3522-p99.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
+#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
+# abundle as in 3522-p98.txt: A is the picking phone and needs 3522b; B only receives.
+#
+pkg {bpkg}
+on {b}
+launch
+sleep 8
+tap? Zurück|Back
+# a device in the test world: pause its loop (a real-world device has none)
+tap? Testlauf ansehen
+tap? Anhalten
+tap? Zurück|Back
+reach Menschen|People
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toA}|Chat mit {toA}
+pkg {apkg}
+on {a}
+launch
+sleep 8
+tap? Zurück|Back
+# a device in the test world: pause its loop (a real-world device has none)
+tap? Testlauf ansehen
+tap? Anhalten
+tap? Zurück|Back
+reach Menschen|People
+bundle {abundle}
+# a new bundle reloads the app, and the Testlauf screen opens over it again
+tap? Zurück|Back
+gone Testlauf 10
+seed-image kz99a{n} 1
+seed-image kz99b{n} 1
+seed-image kz99c{n} 1
+seed-pdf kz99d{n}
+seed-image kz99g{n} 1
+seed-image kz99h{n} 1
+seed-image kz99i{n} 1
+seed-image kz99j{n} 1
+seed-image kz99k{n} 1
+seed-pdf kz99e{n}
+seed-image kz99f{n} 1
+#
+# ── Run 1: three pictures and a PDF in the 1:1 chat ──────────────────────────
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toB}|Chat mit {toB}
+record-start p99-chat
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
+sleep 5
+shot chat-sent
+record-stop
+pkg {bpkg}
+on {b}
+wait kz99a{n}.jpg 120
+wait kz99b{n}.jpg 120
+wait kz99c{n}.jpg 120
+wait~ kz99d{n}.pdf 120
+shot chat-arrived
+screen
+#
+# ── Run 2: a picture, a PDF in the Kreis group ───────────────────────────────
+reach Kreis|Circle
+tap~ {group}
+tap? Chat öffnen|Open chat
+pkg {apkg}
+on {a}
+reach Kreis|Circle
+tap~ {group}
+tap? Chat öffnen|Open chat
+record-start p99-group
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz99f{n}.jpg,kz99e{n}.pdf
+sleep 5
+shot group-sent
+record-stop
+pkg {bpkg}
+on {b}
+wait kz99f{n}.jpg 120
+wait~ kz99e{n}.pdf 120
+shot group-arrived
+screen
+#
+# ── Run 3: five pictures, and the chat left at once ──────────────────────────
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toA}|Chat mit {toA}
+pkg {apkg}
+on {a}
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toB}|Chat mit {toB}
+record-start p99-leave
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz99g{n}.jpg,kz99h{n}.jpg,kz99i{n}.jpg,kz99j{n}.jpg,kz99k{n}.jpg
+back
+sleep 5
+shot leave-list
+record-stop
+# what A's chat holds must arrive at B - compare the two screenshots
+tap~ Open chat with {toB}|Chat mit {toB}
+sleep 3
+shot leave-chat-a
+screen
+pkg {bpkg}
+on {b}
+sleep 60
+shot leave-chat-b
+screen
+#
+# ── both loops run again ─────────────────────────────────────────────────────
+reach Menschen|People
+tap? Testlauf ansehen
+tap? Weiter
+tap? Zurück|Back
+pkg {apkg}
+on {a}
+reach Menschen|People
+tap? Testlauf ansehen
+tap? Weiter
+tap? Zurück|Back

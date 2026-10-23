@@ -1,0 +1,131 @@
+# 3522 P98 (card 4): a tapped „Neue Datei" opens the chat, and the picture
+# shows there - with the app swiped away, with it in the background, and in a
+# Kreis group. A = receiver (the Galaxy), B = sender (an emulator); both in one
+# world, contacts of each other, both in the Kreis group {group}. B picks
+# a 6 MB picture through the system picker (seeded by the run, taken off at
+# its end). A is recorded from before the tap until the picture shows
+# (p98-<run>-<serial>.mp4). Both test loops are paused for the run and resumed
+# at its end; a run that fails between leaves them paused (Testlauf → Weiter).
+#   adb-steps devices/steps/3522-p98.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
+#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
+# abundle: `dev`, or the hash of a build that holds 3522b+3522l (the Galaxy's
+# store app on 23.10: the seat build 0a331980 - it holds both). B only sends one
+# picture per run; its bundle does not matter. A and B must be in one world
+# (the laptop's emulators are real-world accounts: then A is the store app).
+#
+# ── A: pause the loop, check the bundle ──────────────────────────────────────
+pkg {apkg}
+on {a}
+launch
+sleep 8
+tap? Zurück|Back
+# a device in the test world: pause its loop (a real-world device has none)
+tap? Testlauf ansehen
+tap? Anhalten
+tap? Zurück|Back
+reach Menschen|People
+bundle {abundle}
+# a new bundle reloads the app, and the Testlauf screen opens over it again
+tap? Zurück|Back
+gone Testlauf 10
+reach Menschen|People
+# ── B: pause the loop, seed three pictures (B only sends: any bundle) ────────
+pkg {bpkg}
+on {b}
+launch
+sleep 8
+tap? Zurück|Back
+# a device in the test world: pause its loop (a real-world device has none)
+tap? Testlauf ansehen
+tap? Anhalten
+tap? Zurück|Back
+reach Menschen|People
+seed-image kz98a{n} 6
+seed-image kz98b{n} 6
+seed-image kz98c{n} 6
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toA}|Chat mit {toA}
+#
+# ── Run 1: A swiped away, 1:1 chat ───────────────────────────────────────────
+pkg {apkg}
+on {a}
+close
+clear-shade
+pkg {bpkg}
+on {b}
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz98a{n}.jpg
+pkg {apkg}
+on {a}
+expect-some 120
+record-start p98-closed
+open-notice
+wait {toB} 30
+shot closed-landed
+wait kz98a{n}.jpg 180
+shot closed-picture
+mark
+expect-none 20
+record-stop
+#
+# ── Run 2: A in the background (not swiped away), 1:1 chat ───────────────────
+home
+clear-shade
+pkg {bpkg}
+on {b}
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz98b{n}.jpg
+pkg {apkg}
+on {a}
+expect-some 120
+record-start p98-background
+open-notice
+wait {toB} 30
+shot background-landed
+wait kz98b{n}.jpg 180
+shot background-picture
+mark
+expect-none 20
+record-stop
+#
+# ── Run 3: A swiped away, the picture in the Kreis group ─────────────────────
+close
+clear-shade
+pkg {bpkg}
+on {b}
+reach Kreis|Circle
+tap~ {group}
+tap? Chat öffnen|Open chat
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz98c{n}.jpg
+pkg {apkg}
+on {a}
+expect-some 120
+record-start p98-group
+open-notice
+wait~ {group} 30
+shot group-landed
+wait kz98c{n}.jpg 180
+shot group-picture
+mark
+expect-none 20
+record-stop
+#
+# ── both loops run again ─────────────────────────────────────────────────────
+reach Menschen|People
+tap? Testlauf ansehen
+tap? Weiter
+tap? Zurück|Back
+pkg {bpkg}
+on {b}
+reach Menschen|People
+tap? Testlauf ansehen
+tap? Weiter
+tap? Zurück|Back

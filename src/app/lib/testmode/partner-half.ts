@@ -137,6 +137,14 @@ export function callerDevice(roomId: string | undefined, myId: string): string |
 }
 
 /**
+ * 3522r: the test run is paused — a person (or a step file on the laptop)
+ * drives this device now. A partner's chat they opened stays open: the tick
+ * left it within 30 s, in the middle of picking a file to send there.
+ */
+let pausedByPerson = false;
+export function setPausedByPerson(paused: boolean): void { pausedByPerson = paused; }
+
+/**
  * 3489: a partner's chat left open here (a call taken, ended before its line
  * stood, …) makes that partner's next call ring inside the chat, without the
  * banner nothing here takes — red at „Klingeln bestätigt › Ring-Timeout". Left
@@ -146,7 +154,7 @@ export async function leaveStrayChat(
   calls: { openChat(): string | null; inCall(): boolean; leave(): void } = getTestBridge().calls,
   ids?: Set<string>,
 ): Promise<boolean> {
-  if (serving || holdsChat(ownCall) || calls.inCall()) return false;
+  if (pausedByPerson || serving || holdsChat(ownCall) || calls.inCall()) return false;
   const open = calls.openChat();
   if (!open) return false;
   if (!(ids ?? await partnerIds()).has(open)) return false;

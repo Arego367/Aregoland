@@ -33,6 +33,7 @@
 #   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
+#   tap-start @ <a>        the leftmost one (a nameless „+" left of the voice button)
 #   tap-field <label>      the text input nearest below <label> (a code field's
 #                          six boxes have no text; tap it, then `type`);
 #                          `tap-field~ <part>` by a part of the label,
@@ -56,6 +57,7 @@
 #                          move the focus in a WebView, they do not scroll it)
 #   shot <name>            screenshot into the result (<name>-<serial>.png)
 #   screen                 list the texts on the screen and the focused window
+#   dump                   the raw screen XML into the result (dump-<serial>.xml)
 #   shade                  list the app's notifications (id, title, text)
 #   mark                   notices standing now count as OLD for the expectations
 #                          below (`logcat-start` and `clear-shade` set it too)
@@ -77,6 +79,28 @@
 #   logcat-start           clear the device log (and `mark`)
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
+#   record-start [name]    record the screen of this device (3522r) - half size, low
+#                          bit rate, so the file stays small for the way back; Android
+#                          ends a recording after 180 s by itself (record-stop and
+#                          record-start again for a longer run)
+#   record-stop            end it and put it into the result (<name>-<serial>.mp4);
+#                          a run that fails or ends keeps what was recorded the same way
+#   seed-image <name> [MB] put a picture of about MB megabytes (default 6; noise, so it
+#                          does not shrink) as Download/<name>.jpg on the device and
+#                          tell the media store - for a sender who has to pick a big photo
+#   seed-pdf <name>        a one-page PDF as Download/<name>.pdf
+#                          (everything seeded is taken off the device at the end of the run)
+#   hold <text>            long press on it (like tap: waits, scrolls into view)
+#   pick <a>[,<b>,...]     in the system file picker the app opened (Dateien/Files,
+#                          photo picker): choose these files by name; several = long
+#                          press on the first, tap the others, then its Auswaehlen/Select.
+#                          Looks in Recent first, then opens Downloads. Waits until the
+#                          picker is gone and the app is in front again
+#   bundle dev|live|<hash> the web bundle the app shows (Einstellungen: the line
+#                          "Version: <hash>" at the end) must be dev's (live's) current
+#                          buildCommit from /version, or start with <hash>; stops on a
+#                          mismatch and says both. Opens Einstellungen itself from the
+#                          dashboard header and goes back out of them
 #
 # Message notices are the wake-up notices of WakeupNotifier: ids 0x7460
 # (message) and 0x7461 (file), the same in both Android shells.
@@ -248,7 +272,7 @@ function Ui-Nodes {
 		}
 		$vis = [bool]$box
 		if (-not $box) { $box = $n }
-		$out += [pscustomobject]@{ text = $n.text; desc = $n.desc; vis = $vis; click = $n.click; edit = $n.edit; x = [int](($box.l + $box.r) / 2); y = [int](($box.t + $box.b) / 2); top = $box.t; bottom = $box.b }
+		$out += [pscustomobject]@{ text = $n.text; desc = $n.desc; vis = $vis; click = $n.click; edit = $n.edit; x = [int](($box.l + $box.r) / 2); y = [int](($box.t + $box.b) / 2); top = $box.t; bottom = $box.b; left = $box.l; right = $box.r }
 	}
 	return $out
 }
@@ -270,7 +294,9 @@ function Find-Node([string]$want, [bool]$contains, [bool]$visible = $false) {
 				if (-not $v) { continue }
 				foreach ($f in $forms) {
 					if ($contains) { if ($v -like "*$f*") { return $n } }
-					elseif ($pass -eq 1) { if ($v -eq $f) { return $n } }
+					# `?` stands for one letter: this file is read as ANSI by Windows
+					# PowerShell, so a label in it is written without umlauts (Ausw?hlen).
+					elseif ($pass -eq 1) { if ($v -eq $f -or ($f.Contains('?') -and $v -like $f)) { return $n } }
 					elseif ($v -like "* $f") { return $n }
 				}
 			}
@@ -416,6 +442,103 @@ function Show-Notices($list) {
 # What `net off` / `grant location` changed, per device - put back by Restore-All.
 $script:netBack = @{}
 $script:locationBack = @{}
+# 3522r: running recordings (serial -> name) and seeded files (serial -> paths).
+$script:recOf = @{}
+$script:seedsOf = @{}
+
+# Stop a device's recording and fetch it. Android finalises the file on SIGINT
+# (kill -2); a recording that already hit its 180 s is fetched as it is.
+function Record-Stop([string]$serial) {
+	$name = $script:recOf[$serial]
+	if (-not $name) { return }
+	$script:recOf.Remove($serial)
+	$remote = "/sdcard/kz-rec-$name.mp4"
+	& $adb -s $serial shell 'p=$(pidof screenrecord); [ -n "$p" ] && kill -2 $p' 2>&1 | Out-Null
+	for ($i = 0; $i -lt 20; $i++) {
+		if (-not ((& $adb -s $serial shell pidof screenrecord 2>$null | Out-String).Trim())) { break }
+		Start-Sleep -Milliseconds 500
+	}
+	Start-Sleep -Seconds 1
+	$f = Join-Path $env:KZ_RESULT "$name-$serial.mp4"
+	& $adb -s $serial pull $remote $f 2>&1 | Out-Null
+	& $adb -s $serial shell rm -f $remote 2>&1 | Out-Null
+	if (Test-Path $f) { Say ("  recording $name-$serial.mp4 ({0:N1} MB)" -f ((Get-Item $f).Length / 1MB)) }
+	else { Say "  recording $name on ${serial}: no file came back" }
+}
+
+function Media-Scan([string]$serial, [string]$remote) {
+	& $adb -s $serial shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$remote" 2>&1 | Out-Null
+	& $adb -s $serial shell content call --uri content://media --method scan_volume --arg external_primary 2>&1 | Out-Null
+}
+
+function Seed-Push([string]$local, [string]$fileName) {
+	$remote = "/sdcard/Download/$fileName"
+	$out = & $adb -s $script:dev push $local $remote 2>&1 | Out-String
+	Remove-Item -Path $local -ErrorAction SilentlyContinue
+	if ($out -notmatch 'pushed|file pushed|\d+ files? pushed') { Fail "could not put $fileName on $($script:dev): $($out.Trim())" }
+	Adb shell touch $remote | Out-Null
+	Media-Scan $script:dev $remote
+	if (-not $script:seedsOf.ContainsKey($script:dev)) { $script:seedsOf[$script:dev] = @() }
+	$script:seedsOf[$script:dev] += $remote
+}
+
+# A JPEG of random pixels: it does not compress, so its size is what was asked
+# (a photo of a white wall would shrink to a few hundred KB).
+function New-NoiseJpeg([string]$path, [double]$mb) {
+	Add-Type -AssemblyName System.Drawing
+	$perPixel = 2.4
+	for ($round = 0; $round -lt 3; $round++) {
+		$px = $mb * 1MB / $perPixel
+		$w = [int][Math]::Sqrt($px * 4 / 3); $h = [int]($w * 3 / 4)
+		$bmp = New-Object System.Drawing.Bitmap $w, $h, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+		$rect = New-Object System.Drawing.Rectangle 0, 0, $w, $h
+		$data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::WriteOnly, $bmp.PixelFormat)
+		$bytes = New-Object byte[] ($data.Stride * $h)
+		(New-Object System.Random).NextBytes($bytes)
+		[System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $data.Scan0, $bytes.Length)
+		$bmp.UnlockBits($data)
+		$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+		$ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+		$ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]92)
+		$bmp.Save($path, $codec, $ep)
+		$bmp.Dispose()
+		$got = (Get-Item $path).Length
+		if ($got -ge $mb * 1MB * 0.9) { break }
+		$perPixel = $perPixel * $got / ($mb * 1MB)
+	}
+}
+
+# A one-page PDF with a line of text, offsets counted so a reader opens it.
+function New-TinyPdf([string]$path, [string]$line) {
+	$objs = @(
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+		'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+		$null,
+		'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+	)
+	$stream = "BT /F1 24 Tf 72 760 Td ($line) Tj ET"
+	$objs[3] = "<< /Length $($stream.Length) >>`nstream`n$stream`nendstream"
+	$sb = New-Object System.Text.StringBuilder
+	[void]$sb.Append("%PDF-1.4`n")
+	$offsets = @()
+	for ($i = 0; $i -lt $objs.Count; $i++) {
+		$offsets += $sb.Length
+		[void]$sb.Append("$($i + 1) 0 obj`n$($objs[$i])`nendobj`n")
+	}
+	$xref = $sb.Length
+	[void]$sb.Append("xref`n0 $($objs.Count + 1)`n0000000000 65535 f `n")
+	foreach ($o in $offsets) { [void]$sb.Append(('{0:D10} 00000 n `n' -f $o)) }
+	[void]$sb.Append("trailer`n<< /Size $($objs.Count + 1) /Root 1 0 R >>`nstartxref`n$xref`n%%EOF`n")
+	[System.IO.File]::WriteAllText($path, $sb.ToString(), [System.Text.Encoding]::ASCII)
+}
+
+# The system picker in front? (DocumentsUI on every Android, the photo picker of
+# the media provider from Android 13.)
+function Picker-Front {
+	$w = Adb shell dumpsys window
+	return ($w -match 'mCurrentFocus=Window\{\S+ \S+ (com\.(google\.)?android\.(documentsui|providers\.media\S*|photopicker\S*)|com\.android\.providers\.downloads\.ui)/')
+}
 
 function Net-On([string]$serial) {
 	$was = $script:netBack[$serial]
@@ -427,6 +550,15 @@ function Net-On([string]$serial) {
 }
 
 function Restore-All {
+	foreach ($serial in @($script:recOf.Keys)) { Record-Stop $serial }
+	foreach ($serial in @($script:seedsOf.Keys)) {
+		foreach ($r in $script:seedsOf[$serial]) {
+			& $adb -s $serial shell rm -f $r 2>&1 | Out-Null
+			Media-Scan $serial $r
+		}
+		Say "  seeded files taken off $serial ($($script:seedsOf[$serial].Count))"
+	}
+	$script:seedsOf = @{}
 	foreach ($serial in @($script:netBack.Keys)) { Net-On $serial }
 	foreach ($serial in @($script:locationBack.Keys)) {
 		& $adb -s $serial shell cmd location set-location-enabled false 2>&1 | Out-Null
@@ -596,6 +728,21 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if ($again.y -le $safeBottom) { $node = $again } else { Start-Sleep -Milliseconds 400 }
 			}
 			Adb shell input tap $node.x $node.y | Out-Null
+			Start-Sleep -Milliseconds 1200
+		}
+		'tap-start' {
+			# tap-start @ <anchor>: the leftmost clickable element in the anchor's
+			# row - the chat's „+" beside the voice button, in a bundle that leaves
+			# it nameless (3522r, emulator-5556 on the store app).
+			Need-Dev
+			if ($rest -notmatch '^@\s+(.+)$') { Fail 'tap-start wants: tap-start @ <anchor>' }
+			$anchorText = $Matches[1]
+			$anchor = Find-Scrolled $anchorText $false
+			if (-not $anchor) { Fail "no '$anchorText' on the screen" }
+			$row = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $anchor.y -and $_.bottom -ge $anchor.y })
+			if ($row.Count -eq 0) { Fail "nothing clickable in the row of '$anchorText'" }
+			$best = $row | Sort-Object { $_.x } | Select-Object -First 1
+			Adb shell input tap $best.x $best.y | Out-Null
 			Start-Sleep -Milliseconds 1200
 		}
 		'tap-end' {
@@ -797,6 +944,15 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Say "  on screen: $(Screen-Texts)"
 		}
 		'shade' { Need-Dev; Say "  notifications: $(Show-Notices (Shade))" }
+		'dump' {
+			# The raw screen as uiautomator sees it (dump-<serial>.xml) - for a
+			# label the dump carries in another attribute than text/content-desc.
+			Need-Dev
+			[void](Ui-Nodes)
+			$f = Join-Path $env:KZ_RESULT "dump-$($script:dev).xml"
+			& $adb -s $script:dev pull /sdcard/kz-ui.xml $f 2>&1 | Out-Null
+			Say "  dump-$($script:dev).xml"
+		}
 		'expect-none' {
 			Need-Dev
 			$until = (Get-Date).AddSeconds([int]$rest)
@@ -922,6 +1078,153 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
 			Say "  logcat: $($lines.Count) lines (logcat-$($script:dev).txt)"
 			foreach ($l in ($lines | Select-Object -Last 8)) { Say "    $l" }
+		}
+		'record-start' {
+			Need-Dev
+			if ($script:recOf[$script:dev]) { Fail "$($script:dev) records already ($($script:recOf[$script:dev]))" }
+			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'recording' }
+			# Half the screen (a multiple of 16, what every encoder takes) at 1.5
+			# Mbit/s: about 11 MB for the full 180 s instead of a few hundred.
+			$size = Screen-Size
+			$w = [int]([Math]::Floor($size[0] / 2 / 16) * 16); $h = [int]([Math]::Floor($size[1] / 2 / 16) * 16)
+			$remote = "/sdcard/kz-rec-$name.mp4"
+			Adb shell "rm -f $remote; nohup screenrecord --time-limit 180 --bit-rate 1500000 --size ${w}x${h} $remote >/dev/null 2>&1 &" | Out-Null
+			Start-Sleep -Seconds 2
+			if (-not ((Adb shell pidof screenrecord).Trim())) {
+				# Some encoders refuse a scaled size: then the native one.
+				Adb shell "nohup screenrecord --time-limit 180 --bit-rate 1500000 $remote >/dev/null 2>&1 &" | Out-Null
+				Start-Sleep -Seconds 2
+				if (-not ((Adb shell pidof screenrecord).Trim())) { Fail "screenrecord does not start on $($script:dev)" }
+			}
+			$script:recOf[$script:dev] = $name
+			Say "  recording $name on $($script:dev) (${w}x${h}, at most 180 s)"
+		}
+		'record-stop' {
+			Need-Dev
+			if (-not $script:recOf[$script:dev]) { Fail "$($script:dev) records nothing (record-start first)" }
+			Record-Stop $script:dev
+		}
+		'seed-image' {
+			Need-Dev
+			$parts = @($rest -split '\s+' | Where-Object { $_ })
+			if ($parts.Count -lt 1 -or $parts[0] -notmatch '^[A-Za-z0-9_.-]+$') { Fail 'seed-image wants: seed-image <name> [MB]' }
+			$mb = 6.0; if ($parts.Count -ge 2) { $mb = [double]::Parse($parts[1], [Globalization.CultureInfo]::InvariantCulture) }
+			$local = Join-Path ([IO.Path]::GetTempPath()) "kz-seed-$($parts[0]).jpg"
+			New-NoiseJpeg $local $mb
+			$len = (Get-Item $local).Length
+			Seed-Push $local "$($parts[0]).jpg"
+			Say ("  Download/{0}.jpg on {1} ({2:N1} MB)" -f $parts[0], $script:dev, ($len / 1MB))
+		}
+		'seed-pdf' {
+			Need-Dev
+			if ($rest -notmatch '^[A-Za-z0-9_.-]+$') { Fail 'seed-pdf wants: seed-pdf <name>' }
+			$local = Join-Path ([IO.Path]::GetTempPath()) "kz-seed-$rest.pdf"
+			New-TinyPdf $local "Testlauf $rest"
+			Seed-Push $local "$rest.pdf"
+			Say "  Download/$rest.pdf on $($script:dev)"
+		}
+		'hold' {
+			Need-Dev
+			$node = Find-Scrolled $rest $false
+			if (-not $node) { Fail "no '$rest' on the screen" }
+			Adb shell input swipe $node.x $node.y $node.x $node.y 900 | Out-Null
+			Start-Sleep -Milliseconds 1200
+		}
+		'pick' {
+			Need-Dev
+			$names = @($rest -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+			if ($names.Count -eq 0) { Fail 'pick wants: pick <file>[,<file>...]' }
+			# An emulator takes its time: the picker's window stands blank (no
+			# focus) for 20 s and more before its list comes (3522r, emulator-5554).
+			$until = (Get-Date).AddSeconds(45)
+			while (-not (Picker-Front) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 700 }
+			if (-not (Picker-Front)) { Fail "no system file picker in front after 45 s (the app's + / file button first)" }
+			# Recent lists what the media store knows; if the first file is not
+			# there, Downloads (where seed-* put it) through the side menu.
+			$first = $null
+			$until = (Get-Date).AddSeconds(8)
+			while (-not $first -and (Get-Date) -lt $until) { $first = Find-Node $names[0] $false $true; if (-not $first) { Start-Sleep -Milliseconds 800 } }
+			if (-not $first) {
+				$menu = Find-Node 'Root-Verzeichnis anzeigen|Stammverzeichnisse anzeigen|Show roots|Navigationsleiste ?ffnen|Open navigation drawer' $false $true
+				if ($menu) { Adb shell input tap $menu.x $menu.y | Out-Null; Start-Sleep -Seconds 2 }
+				$dl = Find-Node 'Downloads|Download' $false $true
+				if ($dl) { Adb shell input tap $dl.x $dl.y | Out-Null; Start-Sleep -Seconds 2 }
+			}
+			for ($i = 0; $i -lt $names.Count; $i++) {
+				$node = Find-Scrolled $names[$i] $false
+				if (-not $node) { Fail "the picker shows no '$($names[$i])' (Recent and Downloads looked at)" }
+				if ($names.Count -gt 1 -and $i -eq 0) { Adb shell input swipe $node.x $node.y $node.x $node.y 900 | Out-Null }
+				else { Adb shell input tap $node.x $node.y | Out-Null }
+				Start-Sleep -Milliseconds 900
+			}
+			if ($names.Count -gt 1) {
+				# The picker counts what is chosen („2 ausgewählt" / „2 selected").
+				# A picker opened for ONE file keeps one: the second tap replaced
+				# the first (3522r: the store app before 3522b has no `multiple`).
+				Start-Sleep -Milliseconds 800
+				$count = $null
+				foreach ($n in (Ui-Nodes)) { if ($n.text -match '^(\d+)\s+(ausgew.hlt|selected)') { $count = [int]$Matches[1]; break } }
+				if ($count -ne $null -and $count -ne $names.Count) { Fail "the picker holds $count of $($names.Count) chosen files - the app opened it for one file only (an app bundle without multi-select?)" }
+				$ok = Find-Node 'Ausw?hlen|Select|?ffnen|Open|Fertig|Done|Hinzuf?gen|Add' $false $true
+				if (-not $ok) { Fail "the picker shows no Auswaehlen/Select button after choosing $($names.Count) files" }
+				Adb shell input tap $ok.x $ok.y | Out-Null
+			}
+			$until = (Get-Date).AddSeconds(15)
+			while ((Picker-Front) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 700 }
+			if (Picker-Front) { Fail 'the picker is still open after choosing' }
+			Start-Sleep -Seconds 2
+			Follow-Front
+			Say "  picked $($names -join ', ')"
+		}
+		'bundle' {
+			Need-Dev
+			$want = $rest
+			$known = @()
+			if ($rest -eq 'dev' -or $rest -eq 'live') {
+				$url = if ($rest -eq 'dev') { 'https://dev.aregoland.eu/version' } else { 'https://app.aregoland.eu/version' }
+				[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+				$known = @()
+				try { $v = Invoke-RestMethod -Uri $url -TimeoutSec 20; $want = $v.buildCommit; if ($v.knownCommits) { $known = @($v.knownCommits) } } catch { Fail "could not ask $url : $($_.Exception.Message)" }
+				if (-not $want) { Fail "$url names no buildCommit" }
+			}
+			if ($want -notmatch '^[0-9a-f]{6,40}$') { Fail 'bundle wants: bundle dev | live | <commit hash>' }
+			$readVersion = { foreach ($n in (Ui-Nodes)) { if ($n.text -match '^Version:\s*([0-9a-f]{6,40})') { return $Matches[1] } }; return $null }
+			$have = & $readVersion
+			$opened = $false
+			if (-not $have) {
+				$opened = $true
+				# Not on Einstellungen yet: the header menu (named „Menü" - an older
+				# bundle leaves the avatar nameless, then the round button at the
+				# top right), then its „Einstellungen".
+				$menu = Find-Node 'Men?|Menu' $false $true
+				if (-not $menu) {
+					$size = Screen-Size
+					$menu = @(Ui-Nodes | Where-Object {
+						$_.click -and $_.vis -and -not $_.text -and -not $_.desc -and
+						$_.top -lt ($size[1] * 0.4) -and $_.x -gt ($size[0] * 0.7) -and
+						[Math]::Abs(($_.right - $_.left) - ($_.bottom - $_.top)) -lt (($_.bottom - $_.top) * 0.25)
+					} | Sort-Object { $_.top } | Select-Object -First 1)
+					if ($menu.Count -eq 0) { $menu = $null } else { $menu = $menu[0] }
+				}
+				if (-not $menu) { Fail 'no header menu to reach Einstellungen from (go to Einstellungen first)' }
+				Adb shell input tap $menu.x $menu.y | Out-Null
+				Start-Sleep -Seconds 2
+				$set = Find-Node 'Einstellungen|Settings' $false $true
+				if (-not $set) { Fail 'the header menu shows no Einstellungen/Settings' }
+				Adb shell input tap $set.x $set.y | Out-Null
+				Start-Sleep -Seconds 3
+			}
+			for ($k = 0; $k -lt 8 -and -not $have; $k++) {
+				$have = & $readVersion
+				if (-not $have) { Swipe-Page 'down' }
+			}
+			if (-not $have) { Fail "no 'Version: <hash>' line at the end of Einstellungen" }
+			# dev also names the commits whose bundle is the same as its own (knownCommits).
+			$same = @(@($want) + @($known | Where-Object { $_ }) | Where-Object { $_.StartsWith($have) -or $have.StartsWith($_) })
+			if ($same.Count -eq 0) { Fail "the app carries bundle $have, $rest is $($want.Substring(0, [Math]::Min(12, $want.Length)))" }
+			Say "  bundle $have = $rest"
+			# Opened here, closed here: the steps go on where they stood.
+			if ($opened) { Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 2 }
 		}
 		default { Fail "line ${nr}: unknown step '$cmd'" }
 	}
