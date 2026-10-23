@@ -39,7 +39,7 @@
 // ── Der Schlüssel ───────────────────────────────────────────────────────────
 //
 // Der PRIVATE Teil steht als `FOUNDER_TRANSFER_SIGNING_KEY` in der Umgebung
-// (PKCS8, base64) — derselbe Weg wie `AREGOLAND_ADMIN_TOKEN` und `CREDENTIAL_KEY`
+// (PKCS8, base64) — derselbe Weg wie `AREGOLAND_ADMIN_TOKEN`
 // (`--env-file` an `aregoland-signaling.service`). Er wird AUF DER MASCHINE
 // erzeugt und verlässt sie nicht.
 //
