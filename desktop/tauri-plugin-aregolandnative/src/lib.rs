@@ -39,6 +39,7 @@ use tauri::{
 };
 
 mod commands;
+pub mod key_world;
 mod error;
 mod models;
 

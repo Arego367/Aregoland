@@ -25,10 +25,14 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
 
     static let name = "aregolandIpc"
 
-    private let store: AppStore = {
+    /// One file store per world (3461x): the test world's folder is its own.
+    private static func makeStore(_ world: ShellWorld) -> AppStore {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return AppStore(root: support.appendingPathComponent(AppStore.dirName, isDirectory: true))
-    }()
+        return AppStore(root: support.appendingPathComponent(world.storeDir(AppStore.dirName), isDirectory: true))
+    }
+    private let liveStore = IpcHandler.makeStore(.live)
+    private lazy var testStore = IpcHandler.makeStore(.test)
+    private var store: AppStore { ShellWorld.current == .test ? testStore : liveStore }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -59,6 +63,11 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private static func dispatch(_ cmd: String, _ args: [String: Any], _ store: AppStore) async throws -> Any? {
+        // 3461x: what the test world may not reach, it is told the shell lacks.
+        let plugin = "plugin:aregolandnative|"
+        if cmd.hasPrefix(plugin), !ShellWorld.current.allowsPlugin(String(cmd.dropFirst(plugin.count))) {
+            throw CommandError("command \(cmd) not found")
+        }
         switch cmd {
         case "plugin:aregolandnative|shell_info":
             return shellInfo()
@@ -117,7 +126,7 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             return nil
         #endif
         // N4 (3501, card 0.13/0.132): the seal of the IndexedDB mirror and the
-        // handover file, a keychain key (MirrorSealKey.swift).
+        // handover file, a keychain key (MirrorSealKey.swift). Not in the test world.
         case "plugin:aregolandnative|mirror_seal":
             return ["dataB64": try MirrorSealKey.seal(try str(args, "dataB64"))]
         case "plugin:aregolandnative|mirror_open":
@@ -143,11 +152,24 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             return try await nativeHttp(request)
         case "ota_staged_version", "ota_check_now":
             return nil
-        #if TEST_APP
-        // 3653d: the test app's page asks whether it runs in the test app.
+        // 3461x: the two worlds. `set_world` loads the other world's page in the same view.
         case "get_world":
-            return "test"
-        #endif
+            return ShellWorld.current.rawValue
+        case "set_world":
+            guard let to = ShellWorld(rawValue: try str(args, "world")) else { throw CommandError("invalid args: world") }
+            // 3461z: the own-data copy goes along into the test world's store only.
+            if let copy = args["copy"] as? String, ShellWorld.current == .live, to == .test {
+                let bytes = Data(copy.utf8)
+                guard bytes.count <= 8 * 1024 * 1024 else { throw CommandError("copy_too_large") }
+                try makeStore(.test).write("testwelt/kopie.json", bytes, append: false)
+            }
+            if to != ShellWorld.current {
+                await MainActor.run {
+                    ShellWorld.save(to)
+                    ShellEvents.shared.webView?.load(URLRequest(url: ShellOrigin.startURL))
+                }
+            }
+            return nil
         default:
             throw CommandError("command \(cmd) not found")
         }

@@ -4,7 +4,7 @@
 // Handy.“) — the shell's twin of scripts/check-store-bundle.mjs.
 //
 // The test app is the same source built with the test switch (Tauri:
-// AREGOLAND_TEST_APP=1 → cfg test_app; Kotlin shell: flavor `testapp`; Apple:
+// AREGOLAND_TEST_APP=1 → cfg test_app; Kotlin shell: flavor `devapp`; Apple:
 // target AregolandTest, TEST_APP). Its code names dev's start page and answers
 // `get_world`; the store build's code does neither, and nothing anywhere still
 // answers the switch's `set_world`. This reads the built thing as bytes —
@@ -122,7 +122,7 @@ if (isMain) {
   if (bad) {
     console.error(testApp
       ? "\nThe counter-check failed (card 0.130, 3653d)."
-      : "\nThe store shell carries test-app code (card 0.130, 3653d): keep it behind the test switch (cfg test_app, flavor testapp, TEST_APP).");
+      : "\nThe store shell carries test-app code (card 0.130, 3653d): keep it behind the test switch (cfg test_app, flavor devapp, TEST_APP).");
     process.exit(1);
   }
   console.log(`✓ ${testApp ? "test app" : "store shell"} ${path}: ${r.files} files read, markers as they must be`);

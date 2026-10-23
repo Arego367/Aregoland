@@ -23,9 +23,8 @@ pub struct ShellInfo {
     pub device_model: Option<String>,
     pub fcm_available: bool,
     pub hardware_keystore: bool,
-    /// 2952mm/3653d: this install's Keystore holds one world's keys only (the
-    /// test app is an install of its own) — set by the plugin's `shell_info`
-    /// command, not by Kotlin.
+    /// 2952mm: the test world has its own Keystore namespace (key_world) —
+    /// set by the plugin's `shell_info` command, not by Kotlin.
     #[serde(default)]
     pub keystore_world_scoped: bool,
     pub root_detected: bool,

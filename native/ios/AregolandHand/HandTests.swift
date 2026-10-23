@@ -78,7 +78,7 @@ final class Hand {
     static let system = "com.apple.systemuiserver"
     #endif
     /// apps whose state is asked to find the one in front (iOS has no call for it)
-    static let known = ["eu.aregoland.app", "eu.aregoland.app.test", "com.apple.Preferences", "com.apple.mobilesafari",
+    static let known = ["eu.aregoland.app", "com.apple.Preferences", "com.apple.mobilesafari",
                         "com.apple.camera", "com.apple.mobilecal", "com.apple.MobileSMS",
                         "com.apple.mobilephone", "com.apple.Maps"]
 

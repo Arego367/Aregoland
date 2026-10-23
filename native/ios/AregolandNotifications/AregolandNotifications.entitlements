@@ -5,7 +5,7 @@
 	<!-- The texts, switches, quiet hours and wake key the app keeps for it (NotifShared, 3375ac). -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)$(AREGOLAND_SHARED_GROUP)</string>
+		<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
 	</array>
 </dict>
 </plist>

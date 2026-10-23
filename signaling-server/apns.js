@@ -27,9 +27,7 @@ import { createPrivateKey, sign as cryptoSign } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { sealWake } from './wake-seal.js';
 
-// 3653d: dev serves the test app only (eu.aregoland.app.test, card 0.130) — its
-// own bundle id is its push topic; live serves the real app.
-export const APNS_TOPIC = (process.env.INSTANCE_ID || 'prod').toLowerCase() === 'dev' ? 'eu.aregoland.app.test' : 'eu.aregoland.app';
+export const APNS_TOPIC = 'eu.aregoland.app';
 export const APNS_PROVIDERS = Object.freeze(['apns', 'apns-dev']);
 // 3375cl: the PushKit token of the iPhone app — a token of its own, for calls
 // alone (CallKit). Kept apart from APNS_PROVIDERS on purpose: every other

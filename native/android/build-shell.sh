@@ -85,13 +85,13 @@ log "web bundle (vite build → dist/)…"
 # 3041n/3346: the NativeHttp guard and picker checks run first in the same Gradle call — red
 # there, no APK.
 # 3653d: two flavors from one source — `store` (the real app, eu.aregoland.app.kotlin)
-# and `testapp` (the test app, ….test, page = dev). The store APK is checked to
+# and `devapp` (the test app, ….test, page = dev). The store APK is checked to
 # carry nothing of the test app (scripts/check-store-shell.mjs), the test APK
 # the other way round.
-log "checkNativeHttpGuard + checkMediaPickerChoice + assembleStoreDebug + assembleTestappDebug…"
-"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleStoreDebug assembleTestappDebug
+log "checkNativeHttpGuard + checkMediaPickerChoice + assembleStoreDebug + assembleDevappDebug…"
+"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleStoreDebug assembleDevappDebug
 APK="${PROJECT}/app/build/outputs/apk/store/debug/app-store-debug.apk"
-TEST_APK="${PROJECT}/app/build/outputs/apk/testapp/debug/app-testapp-debug.apk"
+TEST_APK="${PROJECT}/app/build/outputs/apk/devapp/debug/app-devapp-debug.apk"
 [[ -f "${APK}" ]] || fail "no APK at ${APK}"
 [[ -f "${TEST_APK}" ]] || fail "no APK at ${TEST_APK}"
 node "${REPO_ROOT}/scripts/check-store-shell.mjs" "${APK}" || fail "the store APK carries the test app (3653d)"

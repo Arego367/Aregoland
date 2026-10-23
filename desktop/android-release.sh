@@ -56,8 +56,6 @@
 #                                       key here, no hand-over file.
 #   AREGOLAND_FORGEJO_ENV               the release token (build-android's home).
 set -euo pipefail
-# 3653d: a release is the store app, never the test app (card 0.130).
-unset AREGOLAND_TEST_APP
 
 # Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs (1481).
 #
@@ -882,12 +880,6 @@ fi
 if [[ "${build_aab}" == true ]]; then
   collect "${OUT_BASE}/bundle/universalRelease/*.aab" "AAB"
 fi
-
-# 3653d (card 0.130): what goes to Play or the download carries nothing of the
-# test app — no dev start page, no `get_world`, no `set_world`.
-for f in "${ARTIFACTS[@]}"; do
-  node "${REPO_ROOT}/scripts/check-store-shell.mjs" "$f" || fail "$(basename "$f") trägt Test-App-Code (scripts/check-store-shell.mjs, 3653d)"
-done
 
 # Schritt 6a — 2980c: unsigniert gebaut → jede Datei über die Tür des
 # Signier-Kontos. Die Antwort ist die signierte Datei (APK zip-ausgerichtet +

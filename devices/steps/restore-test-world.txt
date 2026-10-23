@@ -1,27 +1,27 @@
-# Bring a device (back) into the test world with a role (3495ab, 3653d): since
-# 3653 the test world is an app of its own — the TEST APP (eu.aregoland.app.test
-# from the Tauri build, eu.aregoland.app.kotlin.test from the Kotlin shell),
-# whose page is dev's. Install it first (install-apk <run>; the seat build's
-# kind android-test or shell). It starts with a NEW test account - load a saved
+# Bring a device (back) into the test world with a role, after it left it
+# (3495ab). The app starts anew there with a NEW test account - load a saved
 # test profile afterwards if the old state is wanted (Testlauf -> Testprofile).
 # Before: the role must be free. A role the old account still holds shows
 # "Vergeben" with a disabled button - free it on the KZ first:
 #   kz-host action app dev-testrolle freigeben <role id, e.g. kind>
-#   adb-steps devices/steps/restore-test-world.txt a=RZGL618P50X role=Kind pkg=eu.aregoland.app.test
+#   adb-steps devices/steps/restore-test-world.txt a=RZGL618P50X role=Kind
 # Give role as its German name (Kind, Elternteil, Freund, Großelternteil -
 # the last one inside this file, arguments take no umlaut).
 on {a}
-pkg {pkg}
+reach Menschen|People
+world live
+tap Menschen|People
+tap-end @ Menschen|People
+tap Hilfe|Help
+tap~ Diagnose
+tap Testumgebung starten
+tap Neu starten
+sleep 10
 launch
-sleep 15
-# A fresh test app starts at the language choice and the welcome (the same
-# first-run taps as 3495-link-device.txt); on a test app with its account
-# these taps find nothing and pass.
-tap? Deutsch
-tap? Weiter|Continue
-tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.|I have read the privacy policy and agree to my data being processed as described there.
-tap? Weiter|Continue
-tap? Erlauben|Allow
+# A test world that never had an account starts at its own onboarding
+# (3495ct: the store app's test world after the handover from the Kotlin
+# shell): new account, adult tier - the role sets the age itself afterwards.
+# On a test world with its account these taps find nothing and pass.
 tap? Neues Konto anlegen
 tap? Erwachsen
 tap? Weiter
@@ -29,6 +29,4 @@ wait Testrolle wählen 90
 tap-row Übernehmen @ {role}
 wait~ Testumgebung 60
 world test
-sleep 20
-screen
 shot test-world

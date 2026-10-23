@@ -2,9 +2,8 @@
 # tier screen „Was willst du ausprobieren?" or the role picker - and take the
 # role. Run when restore-test-world.txt ended with „Testrolle wählen did not
 # appear"; it does not leave the test world and creates no second account.
-#   adb-steps devices/steps/test-world-finish.txt a=RZGL618P50X role=Kind pkg=eu.aregoland.app.test
-# pkg: the test app whose onboarding stopped (3653d: eu.aregoland.app.test or
-# eu.aregoland.app.kotlin.test; the runner's default is the Kotlin shell).
+#   adb-steps devices/steps/test-world-finish.txt a=RZGL618P50X role=Kind pkg=eu.aregoland.app
+# pkg: the app whose test world stopped (the runner's default is the Kotlin shell).
 on {a}
 pkg {pkg}
 launch

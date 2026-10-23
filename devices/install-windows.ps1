@@ -14,16 +14,10 @@ if ($args.Count -ge 1 -and $args[0] -match '^[0-9]+$') {
 	. (Join-Path $PSScriptRoot 'seat-build-download.ps1')
 	if (-not (Get-SeatBuild $args[0] '*-setup.exe')) { exit 2 }
 }
-# 3653d: `install-windows <run> test` takes the TEST APP's installer (the seat
-# build's kind windows-test, aregoland-test-windows-*), installed beside the real app.
-$test = ($args.Count -ge 2 -and $args[1] -eq 'test')
-$setups = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*-setup.exe' -ErrorAction SilentlyContinue |
-	Where-Object { $_.Name.StartsWith('aregoland-test-') -eq $test })
+$setups = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*-setup.exe' -ErrorAction SilentlyContinue)
 if ($setups.Count -eq 0) { 'no installer: give the run number, or send a folder with artifacts\*-setup.exe'; exit 2 }
 $setup = $setups[0]
-# Only the app being replaced is stopped: both carry the same exe name, the test app lives under "Aregoland Test".
-Get-Process -Name 'aregoland*' -ErrorAction SilentlyContinue | Where-Object { ($_.Path -like '*Aregoland Test*') -eq $test } |
-	ForEach-Object { "stopping $($_.ProcessName) ($($_.Id))"; Stop-Process -Id $_.Id -Force }
+Get-Process -Name 'aregoland*' -ErrorAction SilentlyContinue | ForEach-Object { "stopping $($_.ProcessName) ($($_.Id))"; Stop-Process -Id $_.Id -Force }
 "installing $($setup.Name)"
 $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
 "setup exit $($p.ExitCode)"

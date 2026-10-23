@@ -23,6 +23,8 @@
     "allow-app-storage-delete",
     "allow-app-storage-rename",
     "allow-app-storage-list",
-    "allow-regal-answer"
+    "allow-regal-answer",
+    "allow-get-world",
+    "allow-set-world"
   ]
 }

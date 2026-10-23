@@ -79,13 +79,12 @@ udid=$(idevice_id -l 2>/dev/null | head -1)
 [ -n "$udid" ] || { say "no iPhone on the cable"; exit 0; }
 procs=$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)
 springboard=$(printf '%s\n' "$procs" | awk '/\/SpringBoard\.app\/SpringBoard *$/ { print $1; exit }')
-# 3653d: the test app (eu.aregoland.app.test) is what runs the test run
-app=$(printf '%s\n' "$procs" | awk '/\/AregolandTest\.app\/AregolandTest *$/ { print $1; exit }')
+app=$(printf '%s\n' "$procs" | awk '/\/Aregoland\.app\/Aregoland *$/ { print $1; exit }')
 [ -n "$springboard" ] || { say "no process list from the iPhone"; exit 0; }
 before=$(cat "$STATE" 2>/dev/null)
 [ "$springboard" = "$before" ] && [ -n "$app" ] && exit 0
 why="SpringBoard ${before:-unknown} → $springboard, app ${app:-not running}"
-if out=$(xcrun devicectl device process launch --device "$udid" eu.aregoland.app.test 2>&1); then
+if out=$(xcrun devicectl device process launch --device "$udid" eu.aregoland.app 2>&1); then
 	echo "$springboard" >"$STATE"
 	say "started the app ($why)"
 else

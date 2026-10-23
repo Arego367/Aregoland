@@ -20,14 +20,6 @@
 #                      (3640a), then rebuilt as WebAssembly and compared byte
 #                      for byte with the copy the web app commits (3534c,
 #                      scripts/core-wasm.sh --check); no web bundle needed
-#             android-test, windows-test, linux-test
-#                      the TEST APP of that shell (3653d, card 0.130): the same
-#                      source built with AREGOLAND_TEST_APP=1 under its own
-#                      identifier (tauri.android-test.conf.json / tauri.test.conf.json),
-#                      page = dev; files named aregoland-test-*. `shell` builds
-#                      the Kotlin shell's test app beside its store one anyway.
-#           Every store artifact is checked to carry nothing of the test app,
-#           every test artifact the other way round (scripts/check-store-shell.mjs).
 #   out-dir one folder per run: <kind>.log, the built files, summary
 #
 # Run by .forgejo/workflows/seat-build.yml as `build-check`, an account
@@ -142,29 +134,13 @@ kind_android() {
 	local apk
 	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" || return 1
 	ablegen android "$apk" "aregoland-tauri-debug-$SHORT.apk"
-}
-
-# 3653d: the test app — its own identifier, so gen/android is made for it.
-kind_android_test() {
-	cd "$TAURI_DIR" || return 1
-	export AREGOLAND_TEST_APP=1
-	rm -rf gen/android
-	cargo tauri android init --config tauri.android-test.conf.json || return 1
-	cargo tauri icon icons/icon.png || return 1
-	cargo tauri android build --apk --debug --target aarch64 --config tauri.android-test.conf.json || return 1
-	local apk
-	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
-	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" --test || return 1
-	ablegen android-test "$apk" "aregoland-test-tauri-debug-$SHORT.apk"
 }
 
 kind_shell() {
 	SHELL_APK_OUT="$OUT" bash "$REPO_ROOT/native/android/build-shell.sh" || return 1
 	local f
-	for f in "$OUT"/aregoland-kotlin-test-*.apk "$OUT"/aregoland-kotlin-testapp-*.apk; do
+	for f in "$OUT"/aregoland-kotlin-test-*.apk; do
 		[ -f "$f" ] && log "artifact shell $(basename "$f") $(stat -c %s "$f") $(sha256sum "$f" | cut -d' ' -f1)"
 	done
 	return 0
@@ -180,21 +156,7 @@ kind_windows() {
 	local f
 	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | head -n 1)
 	[ -n "$f" ] || { log "no *-setup.exe under target/x86_64-pc-windows-msvc/release/bundle/nsis"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe || return 1
 	ablegen windows "$f" "aregoland-windows-$SHORT-setup.exe"
-}
-
-kind_windows_test() {
-	cd "$TAURI_DIR" || return 1
-	export AREGOLAND_TEST_APP=1
-	cargo tauri icon icons/icon.png || return 1
-	rm -f target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
-	cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc --config tauri.test.conf.json || return 1
-	local f
-	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | head -n 1)
-	[ -n "$f" ] || { log "no *-setup.exe under target/x86_64-pc-windows-msvc/release/bundle/nsis"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe --test || return 1
-	ablegen windows-test "$f" "aregoland-test-windows-$SHORT-setup.exe"
 }
 
 kind_msix() {
@@ -208,7 +170,6 @@ kind_msix() {
 		cargo tauri build --no-bundle --runner cargo-xwin --target x86_64-pc-windows-msvc --config "$ohne_updater" || return 1
 	local exe=target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe
 	[ -f "$exe" ] || { log "no $exe"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$exe" || return 1
 	exe=$(realpath "$exe")
 	local tmp
 	tmp=$(mktemp -d) || return 1
@@ -235,33 +196,19 @@ kind_linux() {
 	local f
 	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | head -n 1)
 	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/release/aregoland-desktop || return 1
 	ablegen linux "$f" "aregoland-linux-$SHORT.AppImage"
 }
 
-kind_linux_test() {
-	cd "$TAURI_DIR" || return 1
-	export AREGOLAND_TEST_APP=1
-	cargo tauri icon icons/icon.png || return 1
-	rm -f target/release/bundle/appimage/*.AppImage
-	cargo tauri build --bundles appimage --config tauri.test.conf.json || return 1
-	local f
-	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | head -n 1)
-	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/release/aregoland-desktop --test || return 1
-	ablegen linux-test "$f" "aregoland-test-linux-$SHORT.AppImage"
-}
-
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_android_test kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm
+export -f log ablegen kind_rust kind_android kind_shell kind_windows kind_msix kind_linux kind_wasm
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | android-test | shell | windows | windows-test | msix | linux | linux-test | wasm) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, android-test, shell, windows, windows-test, msix, linux, linux-test, wasm)"; log "RESULT red"; exit 2 ;;
+		rust | android | shell | windows | msix | linux | wasm) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, shell, windows, msix, linux, wasm)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -280,24 +227,24 @@ schluss() { # kind rc seconds
 	fi
 }
 
-if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[android-test]:-}${gewollt[windows]:-}${gewollt[windows-test]:-}${gewollt[msix]:-}${gewollt[linux]:-}${gewollt[linux-test]:-}" ]]; then
+if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[windows]:-}${gewollt[msix]:-}${gewollt[linux]:-}" ]]; then
 	t=$SECONDS
 	( web ) >"$OUT/web.log" 2>&1
 	rc=$?
 	schluss web "$rc" $((SECONDS - t))
 	if [ "$rc" -ne 0 ]; then
 		log "the web bundle is red — rust, android, windows, msix and linux need it and were not built"
-		unset 'gewollt[rust]' 'gewollt[android]' 'gewollt[android-test]' 'gewollt[windows]' 'gewollt[windows-test]' 'gewollt[msix]' 'gewollt[linux]' 'gewollt[linux-test]'
+		unset 'gewollt[rust]' 'gewollt[android]' 'gewollt[windows]' 'gewollt[msix]' 'gewollt[linux]'
 	fi
 fi
 
-for k in rust android android-test shell windows windows-test msix linux linux-test wasm; do
+for k in rust android shell windows msix linux wasm; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"
 	# Each kind in its own bash (its cd stays inside), 45 min at most; the log
 	# goes to the file, the artifact lines to the job log as well.
-	timeout -k 60s 2700s bash -c "kind_${k//-/_}" >"$OUT/$k.log" 2>&1
+	timeout -k 60s 2700s bash -c "kind_$k" >"$OUT/$k.log" 2>&1
 	rc=$?
 	[ "$rc" -eq 124 ] && echo "[seat-build] $k ran over 45 min and was stopped" >>"$OUT/$k.log"
 	grep '^\[seat-build\] artifact ' "$OUT/$k.log" || true

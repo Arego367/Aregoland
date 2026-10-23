@@ -12,7 +12,7 @@ import java.io.File
 /**
  * The store app's variant (3653d, card 0.130; Aras 3653a: no test part on a
  * person's device). Its page is the embedded bundle, nothing else; it answers
- * no test command. The test app's twin is src/testapp/…/AppVariant.kt — the
+ * no test command. The test app's twin is src/devapp/…/AppVariant.kt — the
  * same names, so the shell's main code never asks which one it is.
  */
 object AppVariant {

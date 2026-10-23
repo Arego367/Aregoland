@@ -94,6 +94,13 @@ struct SetRemindersPayload {
     reminders_json: String,
 }
 
+/// 3489ga: which world's wake key the page gets.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PushWakeKeyPayload {
+    test: bool,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AliasPayload {
@@ -245,17 +252,9 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(r.token)
     }
 
-    pub fn get_push_wake_key(&self) -> crate::Result<String> {
-        let r: PushWakeKeyResult = self.0.run_mobile_plugin("getPushWakeKey", ())?;
+    pub fn get_push_wake_key(&self, test: bool) -> crate::Result<String> {
+        let r: PushWakeKeyResult = self.0.run_mobile_plugin("getPushWakeKey", PushWakeKeyPayload { test })?;
         Ok(r.key)
-    }
-
-    /// 3653d: what the switch „Testumgebung" left in this install (its test
-    /// world's wake key, Keystore keys and dev's page storage) goes — called
-    /// once per start by the store app, never by the test app.
-    pub fn forget_test_world(&self) -> crate::Result<()> {
-        self.0.run_mobile_plugin::<serde_json::Value>("forgetTestWorld", ())?;
-        Ok(())
     }
 
     pub fn set_quiet_hours(&self, windows_json: String) -> crate::Result<()> {

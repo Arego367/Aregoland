@@ -40,9 +40,6 @@ targets:
       base:
         PRODUCT_NAME: Aregoland
         PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app
-        # 3653d: the names the test app's target sets otherwise (Info.plist, entitlements)
-        AREGOLAND_DISPLAY_NAME: Aregoland
-        AREGOLAND_SHARED_GROUP: eu.aregoland.shared
         INFOPLIST_FILE: AregolandShell/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -78,75 +75,6 @@ targets:
       base:
         PRODUCT_NAME: AregolandNotifications
         PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.notifications
-        AREGOLAND_SHARED_GROUP: eu.aregoland.shared
-        INFOPLIST_FILE: AregolandNotifications/Info.plist
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_ENTITLEMENTS: AregolandNotifications/AregolandNotifications.entitlements
-        TARGETED_DEVICE_FAMILY: "1,2"
-        SKIP_INSTALL: YES
-  AregolandTest:
-    # 3653d (card 0.130; Aras 3653a: „die Test-App nur nachbauen vom Original
-    # und diese eine Funktion einfügen"): the same shell, compiled with
-    # TEST_APP — its page is https://dev.aregoland.eu, it answers get_world,
-    # keeps the iPhone awake and the page inspectable (TestApp.swift). Its own
-    # bundle id and keychain group, so the system keeps it apart from the real
-    # app on the same device. The embed step runs as for the store app — it
-    # brings the IPC shim and the notification texts; the bundle beside them
-    # is never shown. Built for the test devices only
-    # (devices/apple-testworld.sh), never archived or uploaded.
-    type: application
-    supportedDestinations: [iOS, macOS]
-    sources:
-      - path: AregolandShell
-        excludes: ["*.entitlements"]
-      - path: AregolandShared
-    dependencies:
-      - target: AregolandTestNotifications
-        destinationFilters: [iOS]
-    preBuildScripts:
-      - name: Embed web bundle
-        script: '"${SRCROOT}/scripts/embed-web-bundle.sh"'
-        basedOnDependencyAnalysis: false
-    settings:
-      base:
-        PRODUCT_NAME: AregolandTest
-        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.test
-        AREGOLAND_DISPLAY_NAME: Aregoland Test
-        AREGOLAND_SHARED_GROUP: eu.aregoland.test.shared
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) TEST_APP
-        INFOPLIST_FILE: AregolandShell/Info.plist
-        GENERATE_INFOPLIST_FILE: YES
-        ENABLE_USER_SCRIPT_SANDBOXING: NO
-        TARGETED_DEVICE_FAMILY: "1,2"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_CFBundleDisplayName: Aregoland Test
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.social-networking
-        "INFOPLIST_KEY_LSRequiresIPhoneOS[sdk=iphoneos*]": YES
-        "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]": YES
-        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone[sdk=iphoneos*]": UIInterfaceOrientationPortrait
-        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad[sdk=iphoneos*]": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": AregolandShell/Aregoland-iOS.entitlements
-        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": AregolandShell/Aregoland-macOS.entitlements
-        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
-      configs:
-        Debug:
-          APS_ENVIRONMENT: development
-        Release:
-          APS_ENVIRONMENT: production
-  AregolandTestNotifications:
-    # The test app's notification extension (3653d): the store one's code under
-    # the test app's ids and keychain group.
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: AregolandNotifications
-        excludes: ["*.entitlements"]
-      - path: AregolandShared
-    settings:
-      base:
-        PRODUCT_NAME: AregolandTestNotifications
-        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.test.notifications
-        AREGOLAND_SHARED_GROUP: eu.aregoland.test.shared
         INFOPLIST_FILE: AregolandNotifications/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: AregolandNotifications/AregolandNotifications.entitlements
@@ -182,10 +110,6 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": AregolandHand/AregolandHand-macOS.entitlements
         "ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*]": YES
 schemes:
-  AregolandTest:
-    build:
-      targets:
-        AregolandTest: all
   AregolandHand:
     build:
       targets:

@@ -82,18 +82,18 @@ android {
     }
 
     // 3653d (card 0.130): one source, two apps. `store` is the real app — its
-    // page the embedded bundle, nothing of the test world in it; `testapp` is
+    // page the embedded bundle, nothing of the test world in it; `devapp` is
     // the test app beside it (its own package, so its own data, Keystore and
     // push token), whose page is https://dev.aregoland.eu. What differs lives
     // only in src/<flavor>/…/AppVariant.kt; the store-shell check
     // (scripts/check-store-shell.mjs) holds the store APK free of the test one's.
-    // „testapp", not „test": a flavor may not start with „test" (unit tests).
+    // „devapp" (its page is dev's): a flavor name may not start with „test".
     flavorDimensions += "app"
     productFlavors {
         create("store") {
             dimension = "app"
         }
-        create("testapp") {
+        create("devapp") {
             dimension = "app"
             applicationIdSuffix = ".test"
         }

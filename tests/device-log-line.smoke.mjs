@@ -56,7 +56,7 @@ ok(ev?.detail?.fresh === 2 && ev.detail.to === "list", `3 two fresh unread chats
 const D = "desktop/tauri-plugin-aregolandnative/";
 ok(read(D + "build.rs").includes('"log_line"'), "4 build.rs");
 ok(read(D + "permissions/default.toml").includes('"allow-log-line"'), "4 permissions");
-ok(read("desktop/src-tauri/test-app/android.json").includes('"aregolandnative:default"'), "4 the test app's page gets every plugin command (3653d)");
+ok(read("desktop/src-tauri/capabilities/test-world-android.json").includes('"aregolandnative:allow-log-line"'), "4 test-world capability");
 ok(read(D + "src/lib.rs").includes("commands::log_line"), "4 lib.rs");
 ok(/fn log_line<R: Runtime>/.test(read(D + "src/commands.rs")), "4 commands.rs");
 ok(read(D + "src/mobile.rs").includes('"logLine"'), "4 mobile.rs");

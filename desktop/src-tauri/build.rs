@@ -74,28 +74,13 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
 
-    // 3653d — the test app (card 0.130): built with AREGOLAND_TEST_APP=1, it
-    // shows dev's page and answers `get_world` (src/test_app.rs, cfg
-    // `test_app`). Without the variable nothing of it is compiled — the store
-    // app's binary carries neither the module nor the command's name.
-    println!("cargo::rustc-check-cfg=cfg(test_app)");
-    println!("cargo:rerun-if-env-changed=AREGOLAND_TEST_APP");
-    let test_app = match std::env::var("AREGOLAND_TEST_APP").as_deref() {
-        Ok("1") => true,
-        Ok("") | Ok("0") | Err(_) => false,
-        Ok(other) => panic!("AREGOLAND_TEST_APP is 0 or 1, not {other:?}"),
-    };
-    if test_app {
-        println!("cargo:rustc-cfg=test_app");
-    }
-
     // 3461db — the app commands in an app manifest: a REMOTE page (the test
-    // app's https://dev.aregoland.eu, test-app/*.json) may call an app command
-    // only when a capability grants its `allow-<command>` permission; without
-    // the manifest Tauri refused every one of them (second Linux run:
-    // get_world never answered). Since a manifest exists, the local
+    // world's https://dev.aregoland.eu, capabilities/test-world.json) may call
+    // an app command only when a capability grants its `allow-<command>`
+    // permission; without the manifest Tauri refused every one of them (second
+    // Linux run: get_world never answered). Since a manifest exists, the local
     // capabilities list the commands too (default.json, mobile.json).
-    let mut commands = vec![
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
         "desktop_get_root_folder",
         "desktop_set_root_folder",
         "desktop_write_file",
@@ -117,12 +102,8 @@ fn main() {
         "desktop_set_behavior",
         "desktop_present_window",
         "regal_answer",
-    ];
-    if test_app {
-        commands.push("get_world");
-    }
-    // AppManifest wants a 'static list; a build script ends right after.
-    let commands: &'static [&'static str] = Box::leak(commands.into_boxed_slice());
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(commands)))
+        "get_world",
+        "set_world",
+    ])))
     .expect("tauri build")
 }

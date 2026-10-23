@@ -63,15 +63,13 @@ import urllib.request
 DEVICES = ("iphone", "mac", "galaxy", "emu1", "emu2")
 APPLE = ("iphone", "mac")
 ALIASES = {
-    "iphone": {"aregoland": "eu.aregoland.app", "aregoland-test": "eu.aregoland.app.test", "settings": "com.apple.Preferences",
+    "iphone": {"aregoland": "eu.aregoland.app", "settings": "com.apple.Preferences",
                "safari": "com.apple.mobilesafari", "system": "com.apple.springboard",
                "springboard": "com.apple.springboard", "camera": "com.apple.camera"},
-    "mac": {"aregoland": "eu.aregoland.app", "aregoland-test": "eu.aregoland.app.test", "settings": "com.apple.systempreferences",
+    "mac": {"aregoland": "eu.aregoland.app", "settings": "com.apple.systempreferences",
             "safari": "com.apple.Safari", "system": "com.apple.systemuiserver",
             "finder": "com.apple.finder"},
     "android": {"aregoland": "eu.aregoland.app", "aregoland-kotlin": "eu.aregoland.app.kotlin",
-                # 3653d: the test apps (page = dev), beside the real ones
-                "aregoland-test": "eu.aregoland.app.test", "aregoland-kotlin-test": "eu.aregoland.app.kotlin.test",
                 "settings": "com.android.settings", "system": "com.android.systemui",
                 "camera": "com.sec.android.app.camera"},
 }

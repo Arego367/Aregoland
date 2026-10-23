@@ -1,0 +1,35 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "test-world",
+  "description": "3461y — the test world: with the switch „Testumgebung“ the main window shows https://dev.aregoland.eu (card 0.130). Only that origin, core IPC and the native plugin's stubs (on the desktop they answer „no phone shell“, 3461cq); which app commands it may call decides the shell itself (src/shell_world.rs `admit`: the app store of the test world, the native http path, the world pair) — no root folder, no updater, no window behaviour, no dialog.",
+  "platforms": [
+    "linux",
+    "macOS",
+    "windows"
+  ],
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://dev.aregoland.eu",
+      "https://dev.aregoland.eu/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "aregolandnative:default",
+    "allow-app-storage-write",
+    "allow-app-storage-read",
+    "allow-app-storage-stat",
+    "allow-app-storage-delete",
+    "allow-app-storage-rename",
+    "allow-app-storage-list",
+    "allow-native-http-request",
+    "allow-ota-staged-version",
+    "allow-ota-check-now",
+    "allow-regal-answer",
+    "allow-get-world",
+    "allow-set-world"
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "test-world-android",
+  "description": "3461ef — the test world on Android: the main window shows https://dev.aregoland.eu (card 0.130). Only that origin; the app commands of the test world (src/shell_world.rs `admit` decides them again) and of the native plugin only what holds no real-world state — the same list as the Kotlin shell's TEST_PLUGIN_COMMANDS (native/android/.../core/ShellWorld.kt): the hardware key only in the test world's own Keystore namespace (2952mm: the plugin prefixes every alias, key_world.rs), no photo backup, no widgets, no autofill or passkeys, the push wake key only as the test world's own (3489ga: the plugin picks it by the asking page, key_world.rs), no quiet hours or notification switches. A command missing here is answered as missing, so the page falls back as on a shell without it.",
+  "platforms": [
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://dev.aregoland.eu",
+      "https://dev.aregoland.eu/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "aregolandnative:allow-shell-info",
+    "aregolandnative:allow-get-fcm-token",
+    "aregolandnative:allow-get-push-wake-key",
+    "aregolandnative:allow-call-readiness",
+    "aregolandnative:allow-open-full-screen-intent-settings",
+    "aregolandnative:allow-battery-unrestricted",
+    "aregolandnative:allow-request-battery-unrestricted",
+    "aregolandnative:allow-request-notification-permission",
+    "aregolandnative:allow-notification-permission-state",
+    "aregolandnative:allow-open-notification-settings",
+    "aregolandnative:allow-has-media-permissions",
+    "aregolandnative:allow-request-media-permissions",
+    "aregolandnative:allow-get-location",
+    "aregolandnative:allow-reverse-geocode",
+    "aregolandnative:allow-start-ringtone",
+    "aregolandnative:allow-stop-ringtone",
+    "aregolandnative:allow-set-incoming-caller-name",
+    "aregolandnative:allow-notify-call-screen-visible",
+    "aregolandnative:allow-notify-call-ended",
+    "aregolandnative:allow-cancel-incoming-call-notification",
+    "aregolandnative:allow-notify-missed-call-caller",
+    "aregolandnative:allow-enrich-wakeup",
+    "aregolandnative:allow-withdraw-wakeup",
+    "aregolandnative:allow-clear-read-wakeup",
+    "aregolandnative:allow-log-line",
+    "aregolandnative:allow-register-listener",
+    "aregolandnative:allow-remove-listener",
+    "aregolandnative:allow-set-call-audio-mode",
+    "aregolandnative:allow-set-full-brightness",
+    "aregolandnative:allow-has-hardware-key",
+    "aregolandnative:allow-generate-hardware-key",
+    "aregolandnative:allow-sign-with-hardware-key",
+    "aregolandnative:allow-delete-hardware-key",
+    "allow-app-storage-write",
+    "allow-app-storage-read",
+    "allow-app-storage-stat",
+    "allow-app-storage-delete",
+    "allow-app-storage-rename",
+    "allow-app-storage-list",
+    "allow-native-http-request",
+    "allow-ota-staged-version",
+    "allow-ota-check-now",
+    "allow-regal-answer",
+    "allow-get-world",
+    "allow-set-world"
+  ]
+}

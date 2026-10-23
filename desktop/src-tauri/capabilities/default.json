@@ -38,6 +38,8 @@
     "allow-desktop-get-behavior",
     "allow-desktop-set-behavior",
     "allow-desktop-present-window",
-    "allow-regal-answer"
+    "allow-regal-answer",
+    "allow-get-world",
+    "allow-set-world"
   ]
 }
