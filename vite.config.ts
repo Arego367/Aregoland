@@ -18,6 +18,8 @@ import { completeLocale, type LocaleNode } from './src/i18n/locale-complete'
 import { schreiben as schreibeLocalesManifest, SOURCE as LOCALE_SOURCE } from './scripts/gen-locales'
 // Der eingebettete Bedienungs-Index — ebenfalls eine Quelle fuer Bau und Pruefung.
 import { schreiben as schreibeBedienungIndex } from './scripts/gen-bedienung-index'
+// The third-party list for the „Lizenzen" page (3640f).
+import { LICENCES_FILE, buildLicenceList, packageOf, serviceWorkerRoots, stylesheetRoots } from './scripts/licences'
 // Projekt-Ordner. `__dirname` gibt es nur, wenn diese Datei als CommonJS
 // geladen wird — Vite tut das, ein Node-Import nicht. Der Rückfall hält die
 // Konfiguration importierbar, damit eine Prüfung nachsehen kann, ob die
@@ -1138,6 +1140,60 @@ function fotoTextDateienPlugin(): Plugin {
   }
 }
 
+/**
+ * The third-party list for the „Lizenzen" page (3640f, Native-Umbau.md §1.5):
+ * `dist/licences.json`, made from the modules Rollup really put into the app's
+ * chunks plus the service worker's (`scripts/licences.ts`). A package without
+ * a licence or a licence text fails the build. Only the app's own build (the
+ * one with the `main` entry) writes it. The dev server has no bundle to read:
+ * it answers with the service worker's packages and the direct dependencies.
+ */
+function licencesPlugin(): Plugin {
+  return {
+    name: 'aregoland-licences',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if ((req.url ?? '').split('?')[0] !== `/${LICENCES_FILE}`) return next()
+        try {
+          const pkg = JSON.parse(readFileSync(path.join(projectDir, 'package.json'), 'utf-8')) as { dependencies?: Record<string, string> }
+          const roots = new Set(await serviceWorkerRoots(projectDir))
+          for (const name of Object.keys(pkg.dependencies ?? {})) {
+            const root = path.join(projectDir, 'node_modules', name)
+            if (existsSync(path.join(root, 'package.json'))) roots.add(root)
+          }
+          const list = buildLicenceList({ projectDir, commit: gitHashFull, webRoots: roots })
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(list))
+        } catch (e) {
+          next(e)
+        }
+      })
+    },
+    async generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter(
+        (o): o is Extract<typeof o, { type: 'chunk' }> => o.type === 'chunk',
+      )
+      if (!chunks.some((c) => c.isEntry && c.name === 'main')) return
+      const roots = new Set<string>()
+      for (const chunk of chunks) {
+        for (const id of chunk.moduleIds) {
+          const p = packageOf(id)
+          if (p) roots.add(p.root)
+        }
+      }
+      for (const root of await serviceWorkerRoots(projectDir)) roots.add(root)
+      for (const root of stylesheetRoots(projectDir)) roots.add(root)
+      // Copied out of node_modules as assets, not as modules (OCR files).
+      for (const file of Object.values(FOTO_TEXT_DATEIEN)) {
+        const p = packageOf(file)
+        if (p) roots.add(p.root)
+      }
+      const list = buildLicenceList({ projectDir, commit: gitHashFull, webRoots: roots })
+      this.emitFile({ type: 'asset', fileName: LICENCES_FILE, source: JSON.stringify(list) })
+    },
+  }
+}
+
 function oeffentlicheSeiteBauenPlugin(): Plugin {
   let outDir = '';
   let root = '';
@@ -1542,6 +1598,7 @@ export default defineConfig(({ command }) => ({
     // unangetastet (führender Unterstrich), aber wer zuerst dransteht, gewinnt.
     oeffentlicheSeiteDevPlugin(),
     startPayloadGuardPlugin(),
+    licencesPlugin(),
     bedienungIndexPlugin(),
     i18nLocalesPlugin(),
     react(),

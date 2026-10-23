@@ -670,6 +670,7 @@ export default tseslint.config(
       // Wrappers around `fetch` itself: they pass requests on, they send nothing of their own.
       "src/app/auth/device-lock.ts", // holds requests while the device is locked
       "src/app/lib/bundle-integrity.ts", // checks the bundle's own files
+      "src/app/lib/licences.ts", // the bundle's own `licences.json` (3640m), never the server
       "src/app/lib/diagnostics.ts", // the network probe counts requests
       "src/sw.ts", // the service worker passes the page's requests on
       // Identity and device of this account.

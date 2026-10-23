@@ -94,8 +94,9 @@ scripts/core-wasm.sh --check
 ```
 
 It rebuilds into a scratch folder from `core/Cargo.lock` (`--locked`) and compares every
-file, including `MANIFEST.json` (the SHA-256 of each) and `THIRD-PARTY.md` (the crates in it
-with their licences). The checkout path and the cargo cache do not matter: both are mapped
+file, including `MANIFEST.json` (the SHA-256 of each), `THIRD-PARTY.md` (the crates in it
+with their licences) and `THIRD-PARTY.json` (the same crates with their licence files, which
+the web app's third-party list `licences.json` is built from). The checkout path and the cargo cache do not matter: both are mapped
 out of the module (`--remap-path-prefix`); a build from another path was compared and was
 identical. `pnpm build` checks the files against `MANIFEST.json` on every build; our build
 server reruns the full check on request (seat build kind `wasm`).

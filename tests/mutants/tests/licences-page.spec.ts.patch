@@ -1,0 +1,12 @@
+diff --git a/src/app/components/LicencesTab.tsx b/src/app/components/LicencesTab.tsx
+--- a/src/app/components/LicencesTab.tsx	2026-10-23 11:55:19.830908670 +0200
++++ b/src/app/components/LicencesTab.tsx	2026-10-23 11:55:19.834526372 +0200
+@@ -108,7 +108,7 @@
+     <>
+       {ownRows.length > 0 && <Group title={t("help.licencesGroupOwn")}>{ownRows}</Group>}
+       {core.length > 0 && <Group title={t("help.licencesGroupCore", { count: core.length })}>{rows("core", core)}</Group>}
+-      {web.length > 0 && <Group title={t("help.licencesGroupWeb", { count: web.length })}>{rows("web", web)}</Group>}
++      {web.length >= 0 && <Group title={t("help.licencesGroupWeb", { count: web.length })}>{rows("web", web)}</Group>}
+     </>
+   );
+ }

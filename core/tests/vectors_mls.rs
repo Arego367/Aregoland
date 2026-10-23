@@ -5,8 +5,9 @@
 //!
 //! The core device AL-KERN (its state in `mls-core-client.json`) opens the
 //! web's Welcome, sees the members the web added, reads every application
-//! message with its sender, takes the commit that removes two web devices and
-//! reads what Alice says after it. The core's own files (`mls-core.json`,
+//! message with its sender, takes the two commits that each remove one web
+//! device (the case ts-mls fixed in 1.6.4, cover 3645) and reads what Alice
+//! says after each. The core's own files (`mls-core.json`,
 //! `mls-core-client.json`) hold well-formed messages. And one measured gap
 //! is pinned: ts-mls' GroupInfo does not open here (external_pub without the
 //! RFC 9420 length prefix) — when this test turns red there, ts-mls changed
@@ -44,6 +45,7 @@ fn the_web_group_opens_in_the_core() {
     assert_eq!(g.members(), ["AL-WEB-A", "AL-KERN", "AL-WEB-C", "AL-WEB-E"]);
     let messages = web["messages"].as_array().unwrap();
     let mut saw_commit = false;
+    let mut commits = 0usize;
     for (i, m) in messages.iter().enumerate() {
         let got = g.process(&client, &unhex(m["hex"].as_str().unwrap())).unwrap();
         match m["kind"].as_str().unwrap() {
@@ -54,14 +56,16 @@ fn the_web_group_opens_in_the_core() {
             ),
             "commit" => {
                 saw_commit = true;
+                commits += 1;
                 assert_eq!(got, Processed::Commit { epoch: m["epoch"].as_u64().unwrap(), still_member: true }, "message {i}");
-                assert_eq!(g.members(), ["AL-WEB-A", "AL-KERN"], "the commit removed Carol and Erin");
+                assert_eq!(g.members().len(), 4 - commits, "message {i}: the commit removed one device");
             }
             k => panic!("message {i}: unknown kind {k}"),
         }
         assert_eq!(g.epoch(), m["epoch"].as_u64().unwrap(), "message {i}: epoch");
     }
     assert!(saw_commit, "the line holds a commit");
+    assert_eq!(g.members(), ["AL-WEB-A", "AL-KERN"], "Carol and Erin are out");
 }
 
 #[test]

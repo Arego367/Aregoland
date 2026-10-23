@@ -64,9 +64,13 @@ manifest "$scratch/out" >"$scratch/out/MANIFEST.json"
 
 # The crates inside the module, with their licences (Apache-2.0 §4 and the MIT
 # and BSD notices travel with what we ship). From Cargo.lock, wasm32 only.
+# THIRD-PARTY.md is the readable list; THIRD-PARTY.json carries the same rows
+# with each crate's licence files, for the web app's „Lizenzen" page (3640f) —
+# the land gate builds without the cargo registry, so the texts travel here.
 ( cd "$CORE" && cargo metadata --format-version 1 --locked --filter-platform wasm32-unknown-unknown ) |
 	python3 -c '
-import json, sys
+import hashlib, json, os, sys
+out = sys.argv[1]
 d = json.load(sys.stdin)
 pk = {p["id"]: p for p in d["packages"]}
 nodes = {n["id"]: n for n in d["resolve"]["nodes"]}
@@ -80,28 +84,52 @@ while todo:
     for dep in nodes[i]["deps"]:
         if any(k["kind"] in (None, "normal") for k in dep["dep_kinds"]):
             todo.append(dep["pkg"])
-rows = sorted((pk[i]["name"], pk[i]["version"], pk[i].get("license") or "see crate", pk[i].get("repository") or "") for i in seen if i != root)
-print("# Third-party crates in the WebAssembly core")
-print()
-print("Written by `scripts/core-wasm.sh` (3534c) from `core/Cargo.lock`. Every crate the module")
-print("`aregoland_core_bg.wasm` is built from (build-time macros included), with its licence as")
-print("the crate declares it. The licence texts are in each crate at its source.")
-print()
-print("| Crate | Version | Licence | Source |")
-print("| --- | --- | --- | --- |")
-for name, version, lic, repo in rows:
-    print(f"| {name} | {version} | {lic} | {repo} |")
-' >"$scratch/out/THIRD-PARTY.md"
+rows = sorted((pk[i]["name"], pk[i]["version"], pk[i].get("license") or "see crate", pk[i].get("repository") or "", i) for i in seen if i != root)
+with open(os.path.join(out, "THIRD-PARTY.md"), "w") as f:
+    f.write("# Third-party crates in the WebAssembly core\n\n")
+    f.write("Written by `scripts/core-wasm.sh` (3534c) from `core/Cargo.lock`. Every crate the module\n")
+    f.write("`aregoland_core_bg.wasm` is built from (build-time macros included), with its licence as\n")
+    f.write("the crate declares it. The licence texts are in each crate at its source.\n\n")
+    f.write("| Crate | Version | Licence | Source |\n| --- | --- | --- | --- |\n")
+    for name, version, lic, repo, _ in rows:
+        f.write(f"| {name} | {version} | {lic} | {repo} |\n")
+def licence_files(p):
+    base = os.path.dirname(p["manifest_path"])
+    names = set()
+    for n in os.listdir(base):
+        u = n.upper()
+        if u.startswith(("LICENSE", "LICENCE", "COPYING", "UNLICENSE", "COPYRIGHT", "NOTICE")) and os.path.isfile(os.path.join(base, n)):
+            names.add(n)
+    if p.get("license_file"):
+        names.add(os.path.relpath(os.path.join(base, p["license_file"]), base))
+    files = []
+    for n in sorted(names):
+        path = os.path.normpath(os.path.join(base, n))
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            h = hashlib.sha256(text.encode()).hexdigest()
+            texts[h] = text
+            files.append({"file": os.path.basename(n), "text": h})
+    return files
+texts = {}
+crates = [{"name": n, "version": v, "license": l, "repository": r, "files": licence_files(pk[i])} for n, v, l, r, i in rows]
+# Identical texts (the Apache-2.0 text of many crates) are kept once, by
+# SHA-256; each file names its text by that hash.
+with open(os.path.join(out, "THIRD-PARTY.json"), "w") as f:
+    json.dump({"built_by": "scripts/core-wasm.sh (3534c, 3640f)", "crates": crates, "texts": texts}, f, indent=1, ensure_ascii=False, sort_keys=True)
+    f.write("\n")
+' "$scratch/out"
 
 if [ "$mode" = write ]; then
 	mkdir -p "$OUT"
-	for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md; do cp "$scratch/out/$f" "$OUT/$f"; done
+	for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do cp "$scratch/out/$f" "$OUT/$f"; done
 	echo "[core-wasm] written to src/app/lib/olm/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes .wasm)"
 	exit 0
 fi
 
 bad=0
-for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md; do
+for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do
 	if ! cmp -s "$scratch/out/$f" "$OUT/$f"; then
 		echo "[core-wasm] DRIFT: src/app/lib/olm/wasm/$f is not what core/ builds" >&2
 		bad=1

@@ -58,7 +58,7 @@ fn main() {
         Some("line") => {
             let web = read("mls.json");
             // 1. In the web's group as the member the Welcome made (AL-KERN):
-            //    read the web's line to epoch 2, then speak, turn the keys,
+            //    read the web's whole line, then speak, turn the keys,
             //    speak again. (An external join cannot work while the web is on
             //    ts-mls: its GroupInfo carries external_pub without the
             //    length prefix RFC 9420 asks for — card 0.133.)
@@ -67,8 +67,10 @@ fn main() {
             for m in web["messages"].as_array().unwrap() {
                 g.process(&client, &unhex(m["hex"].as_str().unwrap())).unwrap();
             }
+            let hello_epoch = g.epoch();
             let member_hello = g.encrypt(&client, "Hallo aus dem Kern ins Web-Haus".as_bytes()).unwrap();
             let member_update = g.self_update(&client).unwrap();
+            let after_epoch = g.epoch();
             let member_after = g.encrypt(&client, "nach dem Schlüsselwechsel im Web-Haus".as_bytes()).unwrap();
             // 2. A group of the core's own, with the web's device D.
             let founder = MlsClient::new("AL-KERN-F").unwrap();
@@ -81,13 +83,13 @@ fn main() {
                 "mls-core.json",
                 &json!({
                     "format": "mls-core",
-                    "note": "Written by the native core (cargo run --example mls_vectors -- line), committed once. member: AL-KERN, in the group of mls.json through its Welcome and its line read to epoch 2, sends in order — application, commit (a key update), application. own: AL-KERN-F founds aregoland-space:kern-haus and adds AL-WEB-D (whose private key package is in mls.json): welcomeHex, then messages in order — application, commit (a key update), application.",
+                    "note": "Written by the native core (cargo run --example mls_vectors -- line), committed once. member: AL-KERN, in the group of mls.json through its Welcome and its whole line read, sends in order — application, commit (a key update), application. own: AL-KERN-F founds aregoland-space:kern-haus and adds AL-WEB-D (whose private key package is in mls.json): welcomeHex, then messages in order — application, commit (a key update), application.",
                     "member": {
                         "deviceId": "AL-KERN",
                         "messages": [
-                            { "kind": "application", "hex": hex(&member_hello), "text": "Hallo aus dem Kern ins Web-Haus", "epoch": 2 },
-                            { "kind": "commit", "hex": hex(&member_update), "epoch": 3 },
-                            { "kind": "application", "hex": hex(&member_after), "text": "nach dem Schlüsselwechsel im Web-Haus", "epoch": 3 },
+                            { "kind": "application", "hex": hex(&member_hello), "text": "Hallo aus dem Kern ins Web-Haus", "epoch": hello_epoch },
+                            { "kind": "commit", "hex": hex(&member_update), "epoch": after_epoch },
+                            { "kind": "application", "hex": hex(&member_after), "text": "nach dem Schlüsselwechsel im Web-Haus", "epoch": after_epoch },
                         ],
                     },
                     "own": {

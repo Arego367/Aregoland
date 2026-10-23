@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/licences.ts b/src/app/lib/licences.ts
+--- a/src/app/lib/licences.ts	2026-10-23 11:40:48.684043796 +0200
++++ b/src/app/lib/licences.ts	2026-10-23 11:40:48.688831449 +0200
+@@ -96,7 +96,7 @@
+ export function othersWithText(list: LicenceList, hash: string, self: LicenceRow | 'own'): number {
+   let n = list.own.text === hash && self !== 'own' ? 1 : 0;
+   for (const row of [...list.core, ...list.web]) {
+-    if (row === self) continue;
++    void self;
+     if (row.files.some((f) => f.text === hash)) n++;
+   }
+   return n;

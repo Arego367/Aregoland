@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
-import { BookOpen, ChevronRight, Shield, Phone, Activity, FileText, ScrollText, Plus } from "lucide-react";
+import { BookOpen, ChevronRight, Shield, Phone, Activity, FileText, ScrollText, Plus, Scale } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import FoundFeedback from "./FoundFeedback";
@@ -27,9 +27,11 @@ const PrivacyPolicyTab = lazy(() => import("./PrivacyPolicyTab"));
 const ReportsGate = lazy(() => import("./ReportsGate"));
 const SavedReportsTab = lazy(() => import("./SavedReportsTab"));
 const TermsOfServiceTab = lazy(() => import("./TermsOfServiceTab"));
+// 3640m — the third-party list (card 2.3.11).
+const LicencesTab = lazy(() => import("./LicencesTab"));
 
 type HelpSubmenu =
-  | "main" | "newRequest" | "requests" | "thread" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms"
+  | "main" | "newRequest" | "requests" | "thread" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms" | "licences"
   | "moreGate" | "moreRequests";
 
 /** How many chapter hits the search card on the menu shows (design 3295, variant C). */
@@ -235,6 +237,13 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
       </Suspense>
     );
   }
+  if (active === "licences") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <LicencesTab onBack={goMain} {...accountSlots} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -264,10 +273,11 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
             <MenuRow icon={<Activity size={20} aria-hidden="true" />} tone="bg-warning-soft text-warning" label={t("help.diagnostics")} sub={t("help.diagnosticsSub")} onClick={() => setActive("diagnostics")} />
           </MenuGroup>
 
-          {/* 1135/1718: die zwei Rechtstexte stehen zusammen. */}
+          {/* 1135/1718: die Rechtstexte stehen zusammen; 3640m: die Lizenzen dazu. */}
           <MenuGroup title={t("help.groupLegal")}>
             <MenuRow icon={<FileText size={20} aria-hidden="true" />} tone="bg-icon-green-soft text-icon-green" label={t("help.privacy")} onClick={() => setActive("privacy")} />
             <MenuRow icon={<ScrollText size={20} aria-hidden="true" />} tone="bg-icon-cyan-soft text-icon-cyan" label={t("help.terms")} onClick={() => setActive("terms")} />
+            <MenuRow icon={<Scale size={20} aria-hidden="true" />} tone="bg-icon-indigo-soft text-icon-indigo" label={t("help.licences")} onClick={() => setActive("licences")} />
           </MenuGroup>
 
           <SettingsCard padding="none">

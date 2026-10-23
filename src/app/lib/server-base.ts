@@ -134,4 +134,5 @@ export function rewriteForBackend(url: string): string {
   return `https://${BACKEND_HOST}${path}`;
 }
 
-const LOCAL_ASSET_PATHS = ['/assets/', '/icons/', '/manifest', '/sw.js', '/fonts/'];
+// `/licences.json` (3640m): the third-party list of exactly this bundle.
+const LOCAL_ASSET_PATHS = ['/assets/', '/icons/', '/manifest', '/sw.js', '/fonts/', '/licences.json'];

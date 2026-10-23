@@ -5,7 +5,8 @@
  */
 
 import type { Scenario } from '@/app/lib/testmode/scenarios';
-import { apiUrl, serverHttpBase, signalingWsUrl } from '@/app/lib/server-base';
+import { apiUrl, rewriteForBackend, serverHttpBase, signalingWsUrl } from '@/app/lib/server-base';
+import { loadLicences } from '@/app/lib/licences';
 import { sealMessage, solveWork } from '@/app/lib/support-outside';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
@@ -2298,8 +2299,44 @@ const houseFamily: Scenario = {
   },
 };
 
+/**
+ * 3640m (card 2.3.11): the „Lizenzen" page's list. The device loads the
+ * `licences.json` of its own bundle — in a shell from the embedded bundle,
+ * never the server (`rewriteForBackend` leaves the path local) — and it is
+ * whole: Aregoland's Apache-2.0 under this bundle's commit, the core's crates
+ * (vodozemac among them), the web packages (react among them), and every
+ * licence text a row names is in it.
+ */
+declare const __BUILD_COMMIT__: string;
+
+const licencesList: Scenario = {
+  id: 'connection.licences',
+  category: 'connection',
+  needs: [],
+  sections: ['2.3.11'],
+  steps: ['local', 'list', 'whole'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('local', async () => {
+      const target = rewriteForBackend('/licences.json');
+      if (target !== '/licences.json') throw new Error(`the list would come from ${target}, not from this bundle`);
+    });
+    const list = await ctx.step('list', async () => loadLicences());
+    await ctx.step('whole', async () => {
+      const commit = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
+      if (/^[0-9a-f]{40}$/.test(commit) && list.commit !== commit) throw new Error(`the list is of ${list.commit}, the bundle is ${commit}`);
+      if (list.own.license !== 'Apache-2.0' || !list.texts[list.own.text]) throw new Error('Aregoland\'s own licence is missing');
+      if (!list.core.some((r) => r.name === 'vodozemac')) throw new Error('the core list lacks vodozemac');
+      if (!list.web.some((r) => r.name === 'react')) throw new Error('the web list lacks react');
+      const gaps = [...list.core, ...list.web].filter((r) => !r.files.length || r.files.some((f) => typeof list.texts[f.text] !== 'string'));
+      if (gaps.length) throw new Error(`no licence text for ${gaps.slice(0, 5).map((r) => r.name).join(', ')}`);
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
+  licencesList,
   account,
   lineProof,
   fskLevel,

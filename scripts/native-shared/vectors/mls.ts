@@ -12,8 +12,8 @@
  *   mls.json        web → core. Alice founds `vektor-haus` and adds, in one
  *                   commit, the core device AL-KERN (its key package from
  *                   `mls-core-client.json`), Carol and Erin; Alice and Carol
- *                   speak; Alice removes Carol and Erin in one commit and
- *                   speaks at epoch 2; the GroupInfo
+ *                   speak; Alice removes Carol, speaks, removes Erin, speaks
+ *                   (one device per commit — the case of cover 3645); the GroupInfo
  *                   of epoch 2 for an external join; and Dave's key package
  *                   with its private half, for the core's own group.
  *   mls-core.json   core → web, written by `core/examples/mls_vectors.rs`
@@ -110,28 +110,28 @@ async function scenario() {
   };
   await say('a', 'Hallo Haus, hier spricht die Web-App');
   await say('c', 'Carol grüßt – äöüß');
-  const removal = await mls.createCommit({ state: a, cipherSuite: impl }, {
-    // Two devices in one commit: ts-mls 1.6.2 gives a commit an UpdatePath only
-    // for more than one removal (RFC 9420 asks for one at any removal; fixed in
-    // 1.6.4, cover 3645) — openmls refuses a removal without a path.
-    extraProposals: [
-      { proposalType: 'remove', remove: { removed: leafOf(a, CAROL) } },
-      { proposalType: 'remove', remove: { removed: leafOf(a, ERIN) } },
-    ] as never,
-    ratchetTreeExtension: true,
-  });
-  a = removal.newState;
-  messages.push({ kind: 'commit', from: ALICE, hex: encode(mls, removal.commit), epoch: Number(a.groupContext.epoch) });
+  // One device per commit: a single removal is the case ts-mls 1.6.2 sent
+  // without an UpdatePath (the removed device could derive the next epoch;
+  // openmls refuses such a commit). 1.6.4 fixed it (cover 3645) — the core
+  // reading these two commits is the proof across web and core.
   const lastBeforeAway = c;
-  const late = await mls.createApplicationMessage(a, utf8('nach dem Abschied von Carol und Erin'), impl);
-  a = late.newState;
-  messages.push({ kind: 'application', from: ALICE, hex: encode(mls, { privateMessage: late.privateMessage, wireformat: 'mls_private_message', version: 'mls10' }), text: 'nach dem Abschied von Carol und Erin', epoch: Number(a.groupContext.epoch) });
+  for (const [who, words] of [[CAROL, 'nach Carols Abschied'], [ERIN, 'nach Erins Abschied']] as const) {
+    const removal = await mls.createCommit({ state: a, cipherSuite: impl }, {
+      extraProposals: [{ proposalType: 'remove', remove: { removed: leafOf(a, who) } }] as never,
+      ratchetTreeExtension: true,
+    });
+    a = removal.newState;
+    messages.push({ kind: 'commit', from: ALICE, hex: encode(mls, removal.commit), epoch: Number(a.groupContext.epoch) });
+    const late = await mls.createApplicationMessage(a, utf8(words), impl);
+    a = late.newState;
+    messages.push({ kind: 'application', from: ALICE, hex: encode(mls, { privateMessage: late.privateMessage, wireformat: 'mls_private_message', version: 'mls10' }), text: words, epoch: Number(a.groupContext.epoch) });
+  }
   const gi = await mls.createGroupInfoWithExternalPubAndRatchetTree(a, [], impl);
 
   const doc = {
     format: 'mls',
-    sources: ['src/app/lib/mls/group-manager.ts', 'src/app/lib/mls/key-package.ts', 'ts-mls 1.6.2'],
-    note: 'RFC 9420 MLSMessage bytes (TLS) in hex. Suite 0x0001, basic credential identity = UTF-8 device id, group id = UTF-8 "aregoland-space:vektor-haus". The core device AL-KERN (mls-core-client.json) joins with welcomeHex, then reads messages in order (application: sender + text; commit: the group is at epoch afterwards, AL-KERN still a member; the commit removes two devices). groupInfoHex = GroupInfo with external_pub and ratchet_tree at the last epoch — ts-mls writes external_pub as the raw key without the RFC 9420 length prefix, so openmls cannot read it (measured 3640h). dave = a web key package with its private half (initPrivateKey, hpkePrivateKey, signaturePrivateKey), for the core to add.',
+    sources: ['src/app/lib/mls/group-manager.ts', 'src/app/lib/mls/key-package.ts', 'ts-mls 1.6.4'],
+    note: 'RFC 9420 MLSMessage bytes (TLS) in hex. Suite 0x0001, basic credential identity = UTF-8 device id, group id = UTF-8 "aregoland-space:vektor-haus". The core device AL-KERN (mls-core-client.json) joins with welcomeHex, then reads messages in order (application: sender + text; commit: the group is at epoch afterwards, AL-KERN still a member; two commits, each removing one device — each carries an UpdatePath since ts-mls 1.6.4). groupInfoHex = GroupInfo with external_pub and ratchet_tree at the last epoch — ts-mls writes external_pub as the raw key without the RFC 9420 length prefix, so openmls cannot read it (measured 3640h). dave = a web key package with its private half (initPrivateKey, hpkePrivateKey, signaturePrivateKey), for the core to add.',
     groupId: `aregoland-space:${SPACE}`,
     coreDevice: core.deviceId,
     welcomeHex: encode(mls, welcome),
