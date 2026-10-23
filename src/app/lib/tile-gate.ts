@@ -25,7 +25,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
+import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isChildWorldOff, CHILD_WORLD_MODE_KEY } from "@/app/lib/child-lock";
 import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
 import { isAppleApp } from "@/app/lib/apple-app";
@@ -33,24 +34,16 @@ import { FSK_STORAGE_KEY } from "@/app/auth/fsk";
 import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import type { DashboardTileId } from "@/app/lib/dashboard-tiles";
 
-/** Screen id (App.tsx `currentScreen`) → the tile that leads there. */
-const SCREEN_TILE: Readonly<Record<string, DashboardTileId>> = {
-  menschen: "menschen",
-  calendar: "calendar",
-  kreis: "kreis",
-  diary: "diary",
-  spaces: "community",
-  world: "world",
-  discover: "discover",
-  money: "money",
-  cloud: "cloud",
-  passwords: "passwords",
-  cooking: "cooking",
-};
+// 3642bf: the gate runs in the core (card 0, `fsk.rs`: `SCREEN_TILE`,
+// `tile_shown`). The reasons that other cards and the platform own come with
+// the question until those cards run in the core (card 0.134).
+function gateInputs(): { childWorldOff: boolean; spacesTileHidden: boolean; appleApp: boolean } {
+  return { childWorldOff: isChildWorldOff(), spacesTileHidden: isSpacesTileHidden(), appleApp: isAppleApp() };
+}
 
 /** The tile behind a screen, or `null` for screens without a tile (settings, chat, …). */
 export function tileForScreen(screen: string): DashboardTileId | null {
-  return Object.prototype.hasOwnProperty.call(SCREEN_TILE, screen) ? SCREEN_TILE[screen] : null;
+  return queryCard<DashboardTileId | null>(CoreCard.App, { fsk: { q: "tileForScreen", screen } });
 }
 
 /**
@@ -58,11 +51,7 @@ export function tileForScreen(screen: string): DashboardTileId | null {
  * own show/hide choice)? Used by the start page and the start-screen settings.
  */
 export function isTileShown(id: DashboardTileId): boolean {
-  if (!hasFskFor(`tile:${id}`)) return false;
-  if (id === "world" && isChildWorldOff()) return false;
-  if (id === "community" && isSpacesTileHidden()) return false;
-  if (id === "money" && isAppleApp()) return false;
-  return true;
+  return queryCard<boolean>(CoreCard.App, { fsk: { q: "tileShown", id, inputs: gateInputs() } });
 }
 
 /**
@@ -70,8 +59,7 @@ export function isTileShown(id: DashboardTileId): boolean {
  * reachable here (their own rules live elsewhere).
  */
 export function isTileReachable(screen: string): boolean {
-  const tile = tileForScreen(screen);
-  return tile === null || isTileShown(tile);
+  return queryCard<boolean>(CoreCard.App, { fsk: { q: "tileReachable", screen, inputs: gateInputs() } });
 }
 
 /** In-page events after which the gate may answer differently. */

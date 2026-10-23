@@ -8,7 +8,7 @@ use std::sync::Arc;
 use aregoland_core::doors::{families, keys, DeliveryKind, LocalKey, Reach, StayReason, Way, ALL_FAMILIES, ALL_KEYS};
 use aregoland_core::store::sqlite::SqliteStore;
 use aregoland_core::store::{MemoryStore, Store, StoreError};
-use aregoland_core::viewmodel::{Card, Changes, Context, CoreError, ViewModel};
+use aregoland_core::viewmodel::{Card, Changes, Clock, Context, CoreError, ViewModel};
 use aregoland_core::world::World;
 
 fn generated(rel: &str) -> serde_json::Value {
@@ -144,6 +144,8 @@ impl ViewModel for Counter {
     const CARD: Card = Card::App;
     type Read = u32;
     type Action = u32;
+    type Query = ();
+    type Done = ();
 
     fn read(&self, cx: &Context) -> Result<u32, CoreError> {
         Ok(match cx.store.get(&keys::AREGOLAND_THEME)? {
@@ -165,7 +167,7 @@ impl ViewModel for Counter {
 
 #[test]
 fn a_view_model_reads_acts_and_tells() {
-    let cx = Context { store: Arc::new(MemoryStore::new()), world: World::Test, changes: Changes::new() };
+    let cx = Context { store: Arc::new(MemoryStore::new()), world: World::Test, changes: Changes::new(), clock: Clock::fixed(0) };
     let heard = Arc::new(AtomicUsize::new(0));
     let h = heard.clone();
     let id = cx.changes.subscribe(move |card| {
@@ -185,4 +187,49 @@ fn a_view_model_reads_acts_and_tells() {
     assert_eq!(Card::ALL.len(), 14);
     assert!(matches!(keys::AREGOLAND_THEME.reach(), Reach::Stays(_) | Reach::Travels(_)));
     let _ = StayReason::Secret;
+}
+
+/// 3642n: the JSON face and the registry the web and the bindings go through.
+#[test]
+fn the_app_model_carries_a_module_as_json() {
+    use aregoland_core::viewmodel::{AppModel, CARD_NOT_IN_CORE};
+    use serde_json::json;
+    let cx = Context { store: Arc::new(MemoryStore::new()), world: World::Test, changes: Changes::new(), clock: Clock::fixed(0) };
+    let mut m = AppModel::empty(cx);
+    assert_eq!(m.read(Card::App), Err(CoreError::Refused(CARD_NOT_IN_CORE)));
+    m.add(Box::new(Counter));
+    assert_eq!(m.cards(), vec![Card::App]);
+    assert_eq!(m.read(Card::App).unwrap(), json!(0));
+    assert_eq!(m.act(Card::App, json!(4)).unwrap(), json!(null));
+    assert_eq!(m.read(Card::App).unwrap(), json!(4));
+    // An action of the wrong shape is a format error, never a guess.
+    assert!(matches!(m.act(Card::App, json!("4")), Err(CoreError::Format(_))));
+    assert!(matches!(m.act(Card::App, json!(-1)), Err(CoreError::Format(_))));
+    assert_eq!(m.act(Card::App, json!(0)), Err(CoreError::Refused("add-nothing")));
+    assert_eq!(m.act(Card::Day, json!(1)), Err(CoreError::Refused(CARD_NOT_IN_CORE)));
+    assert_eq!(m.read(Card::App).unwrap(), json!(4));
+    assert_eq!(m.query(Card::App, json!(null)), Err(CoreError::Refused(aregoland_core::viewmodel::NO_QUERY)));
+    assert!(matches!(m.query(Card::App, json!({"x": 1})), Err(CoreError::Format(_))));
+    assert_eq!(Card::from_number(0), Some(Card::App));
+    assert_eq!(Card::from_number(1), None);
+    assert_eq!(Card::from_number(14), Some(Card::Cooking));
+}
+
+/// 3642n: a listener may subscribe or unsubscribe while it is told (the
+/// web's adapter re-registers inside a notice).
+#[test]
+fn a_listener_may_change_the_listeners_while_told() {
+    let changes = Changes::new();
+    let heard = Arc::new(AtomicUsize::new(0));
+    let (c, h) = (changes.clone(), heard.clone());
+    changes.subscribe(move |_| {
+        let h2 = h.clone();
+        let id = c.subscribe(move |_| {
+            h2.fetch_add(1, Ordering::SeqCst);
+        });
+        c.unsubscribe(id);
+    });
+    changes.changed(Card::App);
+    changes.changed(Card::App);
+    assert_eq!(heard.load(Ordering::SeqCst), 0);
 }

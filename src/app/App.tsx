@@ -4656,6 +4656,12 @@ export default function App() {
             chatUnreadCount={totalUnread}
             kreisUnreadCount={groupUnread}
             onNavigate={(target) => {
+              // 3642bf: a tile the person tapped claims the screen like a deep
+              // link — the start effect (async, it waits for the boot's answers)
+              // and a remembered spot no longer throw them back to the start
+              // page when the tap came first (measured: a tap during the start
+              // landed on Kreis and was reset to the start page).
+              screenClaimedRef.current = true;
               if (target === "menschen") setCurrentScreen("menschen");
               else if (target === "calendar") setCurrentScreen("calendar");
               else if (target === "kreis") setCurrentScreen("kreis");

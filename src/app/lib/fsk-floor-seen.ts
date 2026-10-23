@@ -3,20 +3,20 @@
  * reasons for a raised age rating on this device — until then the box stands
  * above the house's overview rows.
  */
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import type { FskFloor } from "@/app/lib/spaces-api";
 
-const SEEN = localKey("aregoland_fsk_floor_seen", {
+// Declared here (the door list reads it); written by the core.
+export const FSK_FLOOR_SEEN_KEY = localKey("aregoland_fsk_floor_seen", {
   stays: "marker",
   why: "Welche Begründung einer von Aregoland hochgesetzten Altersstufe auf DIESEM Gerät schon geöffnet wurde — danach steht der Hinweis im Haus-Überblick nicht mehr da.",
 });
 
-function seenMap(): Record<string, string> {
-  try { return JSON.parse(readLocal(SEEN) ?? "{}") as Record<string, string>; } catch { return {}; }
-}
+// 3642bf: the marker's rule runs in the core (card 0, `fsk.rs`).
 export function fskFloorSeen(spaceId: string, floor: FskFloor): boolean {
-  return seenMap()[spaceId] === floor.setAt;
+  return queryCard<boolean>(CoreCard.App, { fsk: { q: "floorSeen", space: spaceId, setAt: floor.setAt } });
 }
 export function markFskFloorSeen(spaceId: string, floor: FskFloor): void {
-  writeLocal(SEEN, JSON.stringify({ ...seenMap(), [spaceId]: floor.setAt }));
+  actCard(CoreCard.App, { fsk: { op: "floorMark", space: spaceId, setAt: floor.setAt } });
 }

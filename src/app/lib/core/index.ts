@@ -12,7 +12,8 @@
  * keeps glue and module in their own chunk (`aregoland-core`; plain `core` is
  * the name Tauri's `@tauri-apps/api/core` gets).
  */
-import init, * as wasm from './wasm/aregoland_core.js';
+import init, { initSync } from './wasm/aregoland_core.js';
+import * as wasm from './wasm/aregoland_core.js';
 
 export type CoreModule = typeof wasm;
 
@@ -40,4 +41,21 @@ export function loadCore(): Promise<CoreModule> {
       throw e;
     });
   return loading;
+}
+
+/**
+ * 3642n: under node (the smokes, the vector writers, the node daemon) the core
+ * starts synchronously from its file on first use — `process.getBuiltinModule`
+ * reads it without a static node import, which a browser bundle could not
+ * carry. `null` in a browser: there the page starts it at boot (`loadCore`).
+ */
+export function loadCoreInNode(): CoreModule | null {
+  const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
+  const fs = proc?.getBuiltinModule?.('node:fs') as { readFileSync(p: URL): Uint8Array } | undefined;
+  if (!fs) return null;
+  if (!loading) {
+    initSync({ module: testBytes ?? fs.readFileSync(new URL('./wasm/aregoland_core_bg.wasm', import.meta.url)) });
+    loading = Promise.resolve(wasm);
+  }
+  return wasm;
 }

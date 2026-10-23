@@ -1,0 +1,11 @@
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -133,7 +133,7 @@
+   } catch {
+     // dito — Fehler-Markierung (__aregolandIdbRestoreFailed) pausiert den Abzug.
+   }
+-  await startCore();
++  // mutant 3642n: the app loads without its core
+   await import("./main-app");
+ }
+ 

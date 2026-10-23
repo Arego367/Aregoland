@@ -421,6 +421,10 @@ export default tseslint.config(
       // sums the size of the browser store itself (what the page has to
       // parse), so the catch-up shelf of `readLocal` would falsify it.
       "src/app/lib/testmode/page-load.ts",
+      // 3642bf: the core's store door reads past the shelf on purpose
+      // (`committed`) — a permission (the age level) must not open on a write
+      // the store refused (card 2 2.5.1b).
+      "src/app/lib/core/app-core.ts",
       "src/app/lib/cloud-backup-engine.ts",
       "src/app/lib/vault/local-vault.ts",
       // Still reading raw:
@@ -433,7 +437,6 @@ export default tseslint.config(
       "src/app/auth/device-suspension.ts",
       "src/app/auth/device-trust.ts",
       "src/app/auth/eudi-recovery.ts",
-      "src/app/auth/fsk.ts",
       "src/app/auth/security-lock.ts",
       "src/app/auth/session-token.ts",
       "src/app/auth/unlock-secret.ts",

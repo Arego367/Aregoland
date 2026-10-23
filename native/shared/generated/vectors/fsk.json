@@ -1,0 +1,2741 @@
+{
+  "about": "FSK level sets, the stored level and its writers, the catalogue and its gates (3642bf)",
+  "catalogue": {
+    "clientOnly": [
+      "security:lock-escalation",
+      "space-feature:wishes",
+      "tile:calendar",
+      "tile:cloud",
+      "tile:community",
+      "tile:cooking",
+      "tile:diary",
+      "tile:discover",
+      "tile:kreis",
+      "tile:menschen",
+      "tile:money",
+      "tile:passwords",
+      "tile:world"
+    ],
+    "guardianLevels": [
+      0,
+      6
+    ],
+    "provenAges": [
+      12,
+      14,
+      16,
+      18,
+      21
+    ],
+    "required": {
+      "account:al-id-change": 12,
+      "account:identity-create": 12,
+      "contact:accept-unknown": 12,
+      "contact:code-redeem": 16,
+      "contact:code-show": 12,
+      "contact:qr-scan": 0,
+      "contact:qr-show": 0,
+      "security:lock-escalation": 18,
+      "space-feature:wishes": 12,
+      "space:create": 16,
+      "space:publish": 16,
+      "tile:calendar": 0,
+      "tile:cloud": 0,
+      "tile:community": 0,
+      "tile:cooking": 0,
+      "tile:diary": 0,
+      "tile:discover": 18,
+      "tile:kreis": 0,
+      "tile:menschen": 0,
+      "tile:money": 0,
+      "tile:passwords": 0,
+      "tile:world": 0
+    }
+  },
+  "fromFloor": [
+    {
+      "level": 0,
+      "set": [
+        0,
+        6,
+        12,
+        16,
+        18
+      ]
+    },
+    {
+      "level": 6,
+      "set": [
+        6,
+        12,
+        16,
+        18
+      ]
+    },
+    {
+      "level": 12,
+      "set": [
+        12,
+        16,
+        18
+      ]
+    },
+    {
+      "level": 16,
+      "set": [
+        16,
+        18
+      ]
+    },
+    {
+      "level": 18,
+      "set": [
+        18
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "bedienung": {
+        "0 Übersicht.md": true,
+        "13 Tresor Bedienung.md": true,
+        "4 Menschen Bedienung.md": true,
+        "8 Entdecken Bedienung.md": false,
+        "9 Geld Bedienung.md": true,
+        "99 Etwas.md": true,
+        "Hilfe.md": true
+      },
+      "features": {
+        "": false,
+        "account:al-id-change": false,
+        "account:identity-create": false,
+        "contact:accept-unknown": false,
+        "contact:code-redeem": false,
+        "contact:code-show": false,
+        "contact:qr-scan": true,
+        "contact:qr-show": true,
+        "security:lock-escalation": false,
+        "space-feature:wishes": false,
+        "space:create": false,
+        "space:publish": false,
+        "tile:calendar": true,
+        "tile:cloud": true,
+        "tile:community": true,
+        "tile:cooking": true,
+        "tile:diary": true,
+        "tile:discover": false,
+        "tile:kreis": true,
+        "tile:menschen": true,
+        "tile:money": true,
+        "tile:passwords": true,
+        "tile:unbekannt": false,
+        "tile:world": true
+      },
+      "level": 0,
+      "screensBlocked": {
+        "": false,
+        "calendar": false,
+        "chat": false,
+        "cloud": false,
+        "cooking": false,
+        "diary": false,
+        "discover": true,
+        "kreis": false,
+        "menschen": false,
+        "money": false,
+        "passwords": false,
+        "settings": false,
+        "spaces": false,
+        "world": false
+      }
+    },
+    {
+      "bedienung": {
+        "0 Übersicht.md": true,
+        "13 Tresor Bedienung.md": true,
+        "4 Menschen Bedienung.md": true,
+        "8 Entdecken Bedienung.md": false,
+        "9 Geld Bedienung.md": true,
+        "99 Etwas.md": true,
+        "Hilfe.md": true
+      },
+      "features": {
+        "": false,
+        "account:al-id-change": false,
+        "account:identity-create": false,
+        "contact:accept-unknown": false,
+        "contact:code-redeem": false,
+        "contact:code-show": false,
+        "contact:qr-scan": true,
+        "contact:qr-show": true,
+        "security:lock-escalation": false,
+        "space-feature:wishes": false,
+        "space:create": false,
+        "space:publish": false,
+        "tile:calendar": true,
+        "tile:cloud": true,
+        "tile:community": true,
+        "tile:cooking": true,
+        "tile:diary": true,
+        "tile:discover": false,
+        "tile:kreis": true,
+        "tile:menschen": true,
+        "tile:money": true,
+        "tile:passwords": true,
+        "tile:unbekannt": false,
+        "tile:world": true
+      },
+      "level": 6,
+      "screensBlocked": {
+        "": false,
+        "calendar": false,
+        "chat": false,
+        "cloud": false,
+        "cooking": false,
+        "diary": false,
+        "discover": true,
+        "kreis": false,
+        "menschen": false,
+        "money": false,
+        "passwords": false,
+        "settings": false,
+        "spaces": false,
+        "world": false
+      }
+    },
+    {
+      "bedienung": {
+        "0 Übersicht.md": true,
+        "13 Tresor Bedienung.md": true,
+        "4 Menschen Bedienung.md": true,
+        "8 Entdecken Bedienung.md": false,
+        "9 Geld Bedienung.md": true,
+        "99 Etwas.md": true,
+        "Hilfe.md": true
+      },
+      "features": {
+        "": false,
+        "account:al-id-change": true,
+        "account:identity-create": true,
+        "contact:accept-unknown": true,
+        "contact:code-redeem": false,
+        "contact:code-show": true,
+        "contact:qr-scan": true,
+        "contact:qr-show": true,
+        "security:lock-escalation": false,
+        "space-feature:wishes": true,
+        "space:create": false,
+        "space:publish": false,
+        "tile:calendar": true,
+        "tile:cloud": true,
+        "tile:community": true,
+        "tile:cooking": true,
+        "tile:diary": true,
+        "tile:discover": false,
+        "tile:kreis": true,
+        "tile:menschen": true,
+        "tile:money": true,
+        "tile:passwords": true,
+        "tile:unbekannt": false,
+        "tile:world": true
+      },
+      "level": 12,
+      "screensBlocked": {
+        "": false,
+        "calendar": false,
+        "chat": false,
+        "cloud": false,
+        "cooking": false,
+        "diary": false,
+        "discover": true,
+        "kreis": false,
+        "menschen": false,
+        "money": false,
+        "passwords": false,
+        "settings": false,
+        "spaces": false,
+        "world": false
+      }
+    },
+    {
+      "bedienung": {
+        "0 Übersicht.md": true,
+        "13 Tresor Bedienung.md": true,
+        "4 Menschen Bedienung.md": true,
+        "8 Entdecken Bedienung.md": false,
+        "9 Geld Bedienung.md": true,
+        "99 Etwas.md": true,
+        "Hilfe.md": true
+      },
+      "features": {
+        "": false,
+        "account:al-id-change": true,
+        "account:identity-create": true,
+        "contact:accept-unknown": true,
+        "contact:code-redeem": true,
+        "contact:code-show": true,
+        "contact:qr-scan": true,
+        "contact:qr-show": true,
+        "security:lock-escalation": false,
+        "space-feature:wishes": true,
+        "space:create": true,
+        "space:publish": true,
+        "tile:calendar": true,
+        "tile:cloud": true,
+        "tile:community": true,
+        "tile:cooking": true,
+        "tile:diary": true,
+        "tile:discover": false,
+        "tile:kreis": true,
+        "tile:menschen": true,
+        "tile:money": true,
+        "tile:passwords": true,
+        "tile:unbekannt": false,
+        "tile:world": true
+      },
+      "level": 16,
+      "screensBlocked": {
+        "": false,
+        "calendar": false,
+        "chat": false,
+        "cloud": false,
+        "cooking": false,
+        "diary": false,
+        "discover": true,
+        "kreis": false,
+        "menschen": false,
+        "money": false,
+        "passwords": false,
+        "settings": false,
+        "spaces": false,
+        "world": false
+      }
+    },
+    {
+      "bedienung": {
+        "0 Übersicht.md": true,
+        "13 Tresor Bedienung.md": true,
+        "4 Menschen Bedienung.md": true,
+        "8 Entdecken Bedienung.md": true,
+        "9 Geld Bedienung.md": true,
+        "99 Etwas.md": true,
+        "Hilfe.md": true
+      },
+      "features": {
+        "": true,
+        "account:al-id-change": true,
+        "account:identity-create": true,
+        "contact:accept-unknown": true,
+        "contact:code-redeem": true,
+        "contact:code-show": true,
+        "contact:qr-scan": true,
+        "contact:qr-show": true,
+        "security:lock-escalation": true,
+        "space-feature:wishes": true,
+        "space:create": true,
+        "space:publish": true,
+        "tile:calendar": true,
+        "tile:cloud": true,
+        "tile:community": true,
+        "tile:cooking": true,
+        "tile:diary": true,
+        "tile:discover": true,
+        "tile:kreis": true,
+        "tile:menschen": true,
+        "tile:money": true,
+        "tile:passwords": true,
+        "tile:unbekannt": true,
+        "tile:world": true
+      },
+      "level": 18,
+      "screensBlocked": {
+        "": false,
+        "calendar": false,
+        "chat": false,
+        "cloud": false,
+        "cooking": false,
+        "diary": false,
+        "discover": false,
+        "kreis": false,
+        "menschen": false,
+        "money": false,
+        "passwords": false,
+        "settings": false,
+        "spaces": false,
+        "world": false
+      }
+    }
+  ],
+  "levelSets": [
+    {
+      "allowed": {
+        "0": true,
+        "6": true,
+        "7": false,
+        "12": true,
+        "16": true,
+        "18": true
+      },
+      "floor": 0,
+      "input": 0,
+      "set": [
+        0,
+        6,
+        12,
+        16,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": true,
+        "7": false,
+        "12": true,
+        "16": true,
+        "18": true
+      },
+      "floor": 6,
+      "input": 6,
+      "set": [
+        6,
+        12,
+        16,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": true,
+        "16": true,
+        "18": true
+      },
+      "floor": 12,
+      "input": 12,
+      "set": [
+        12,
+        16,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": true,
+        "18": true
+      },
+      "floor": 16,
+      "input": 16,
+      "set": [
+        16,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": true
+      },
+      "floor": 18,
+      "input": 18,
+      "set": [
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": 7,
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": -1,
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": 12.5,
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": "12",
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": null,
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": [],
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": true,
+        "16": false,
+        "18": true
+      },
+      "floor": 12,
+      "input": [
+        18,
+        12,
+        12
+      ],
+      "set": [
+        12,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": true,
+        "6": true,
+        "7": false,
+        "12": true,
+        "16": false,
+        "18": false
+      },
+      "floor": 0,
+      "input": [
+        0,
+        6,
+        12
+      ],
+      "set": [
+        0,
+        6,
+        12
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": true,
+        "18": true
+      },
+      "floor": 16,
+      "input": [
+        "16",
+        18
+      ],
+      "set": [
+        16,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": [
+        5,
+        7
+      ],
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": true,
+        "16": true,
+        "18": false
+      },
+      "floor": 12,
+      "input": [
+        12,
+        "x",
+        16
+      ],
+      "set": [
+        12,
+        16
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": {},
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": true,
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": true,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 0,
+      "input": [
+        null
+      ],
+      "set": [
+        0
+      ]
+    },
+    {
+      "allowed": {
+        "0": true,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": true
+      },
+      "floor": 0,
+      "input": [
+        false,
+        18
+      ],
+      "set": [
+        0,
+        18
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": [
+        true
+      ],
+      "set": null
+    },
+    {
+      "allowed": {
+        "0": true,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 0,
+      "input": [
+        ""
+      ],
+      "set": [
+        0
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": true,
+        "18": false
+      },
+      "floor": 16,
+      "input": [
+        [
+          16
+        ]
+      ],
+      "set": [
+        16
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": true,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 6,
+      "input": [
+        " 6 "
+      ],
+      "set": [
+        6
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": true,
+        "18": false
+      },
+      "floor": 16,
+      "input": [
+        "0x10"
+      ],
+      "set": [
+        16
+      ]
+    },
+    {
+      "allowed": {
+        "0": false,
+        "6": false,
+        "7": false,
+        "12": false,
+        "16": false,
+        "18": false
+      },
+      "floor": 18,
+      "input": [
+        [
+          12,
+          16
+        ]
+      ],
+      "set": null
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "fresh-account-self-choice",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 18,
+          "now": 1792584060000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 18,
+          "now": 1792584120000,
+          "op": "self",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:03:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:03:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 12,
+          "now": 1792584180000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "level": 0,
+          "now": 1792584240000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "level": 7,
+          "now": 1792584300000,
+          "op": "self",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": "1",
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584360000,
+          "op": "onboarding",
+          "ret": [
+            false,
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "name": "account-raise-and-race",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "level": 0,
+          "now": 1792584060000,
+          "op": "account",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:02:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:02:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 12,
+          "now": 1792584120000,
+          "op": "account",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:02:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:02:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 12,
+          "now": 1792584180000,
+          "op": "account",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 16,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 16,
+          "now": 1792584240000,
+          "op": "account",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 16,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "askedAt": 1792584180000,
+          "level": 12,
+          "now": 1792584300000,
+          "op": "account",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "askedAt": 1792584300000,
+          "level": 12,
+          "now": 1792584360000,
+          "op": "account",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "askedAt": 1792584360000,
+          "level": 0,
+          "now": 1792584420000,
+          "op": "account",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "askedAt": 1792584420000,
+          "level": 5,
+          "now": 1792584480000,
+          "op": "account",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584540000,
+          "op": "raisedSince",
+          "ret": true,
+          "since": 1792584180000
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":null,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584540000,
+          "op": "raisedSince",
+          "ret": false,
+          "since": 1792584240000
+        }
+      ]
+    },
+    {
+      "name": "guardian-orders",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 6,
+          "now": 1792584060000,
+          "op": "guardian",
+          "ret": {
+            "eudiHash": null,
+            "level": 6,
+            "method": "parent",
+            "verified": true,
+            "verifiedAt": "2026-10-21T12:01:00.000Z"
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584120000,
+          "op": "stale",
+          "orderLevel": 0,
+          "orderTs": "2026-10-21T12:00:00.000Z",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584120000,
+          "op": "stale",
+          "orderLevel": 0,
+          "orderTs": "2026-10-21T12:02:00.000Z",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584120000,
+          "op": "stale",
+          "orderLevel": 0,
+          "orderTs": null,
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584120000,
+          "op": "stale",
+          "orderLevel": 6,
+          "orderTs": "2026-10-21T12:00:00.000Z",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584120000,
+          "op": "stale",
+          "orderLevel": 0,
+          "orderTs": "kein Datum",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":false,\"verifiedAt\":null,\"method\":null,\"level\":0,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "level": 0,
+          "now": 1792584180000,
+          "op": "guardian",
+          "ret": {
+            "eudiHash": null,
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":false,\"verifiedAt\":null,\"method\":null,\"level\":0,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584240000,
+          "op": "locked",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:05:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:05:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 12,
+          "now": 1792584300000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:05:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:05:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584360000,
+          "op": "locked",
+          "ret": true
+        }
+      ]
+    },
+    {
+      "name": "relock-after-guardian-loss",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584060000,
+          "op": "relock",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "parent",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:02:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"verified\":true,\"verifiedAt\":\"2026-10-21T12:02:00.000Z\",\"method\":\"parent\",\"level\":6,\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 6,
+          "now": 1792584120000,
+          "op": "guardian",
+          "ret": {
+            "eudiHash": null,
+            "level": 6,
+            "method": "parent",
+            "verified": true,
+            "verifiedAt": "2026-10-21T12:02:00.000Z"
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584180000,
+          "op": "relock",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 16,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 16,
+          "now": 1792584240000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 16,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:04:00.000Z"
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584300000,
+          "op": "relock",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:00:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:00:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584360000,
+          "op": "save",
+          "record": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:00:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584420000,
+          "op": "relock",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:00:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:00:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584480000,
+          "op": "save",
+          "record": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:00:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:00:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:00:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "key": "aregoland_eudi_hash",
+          "now": 1792584540000,
+          "op": "raw",
+          "ret": null,
+          "value": "abababababababababababababababababababababababababababababababab"
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:00:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:00:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "now": 1792584600000,
+          "op": "relock",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "wallet-and-proven-age",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 14,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": true
+          },
+          "age": 14,
+          "now": 1792584060000,
+          "op": "provenAge",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 14,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": true
+          },
+          "age": 14,
+          "now": 1792584120000,
+          "op": "provenAge",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 14,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": true
+          },
+          "age": 15,
+          "now": 1792584180000,
+          "op": "provenAge",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 14,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": true
+          },
+          "age": "18",
+          "now": 1792584240000,
+          "op": "provenAge",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:05:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 14,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:05:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": false
+          },
+          "level": 12,
+          "now": 1792584300000,
+          "op": "wallet",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 12,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:05:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 12,
+            "provenAge": 14,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:05:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": false
+          },
+          "level": 6,
+          "now": 1792584360000,
+          "op": "wallet",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:07:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 14,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:07:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": false
+          },
+          "level": 18,
+          "now": 1792584420000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:07:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 14,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:07:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": "14"
+            },
+            "unverified": false
+          },
+          "level": 16,
+          "now": 1792584480000,
+          "op": "wallet",
+          "ret": false
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:07:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:07:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "age": 0,
+          "now": 1792584540000,
+          "op": "provenAge",
+          "ret": true
+        }
+      ]
+    },
+    {
+      "name": "synced-push",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 16,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 16,
+          "now": 1792584060000,
+          "op": "synced",
+          "ret": true,
+          "selfSet": false
+        },
+        {
+          "after": {
+            "eudiAge": true,
+            "fsk": {
+              "eudiHash": null,
+              "level": 16,
+              "method": "eudi",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"eudi\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 16,
+          "now": 1792584120000,
+          "op": "synced",
+          "ret": false,
+          "selfSet": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:03:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:03:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 6,
+          "now": 1792584180000,
+          "op": "synced",
+          "ret": true,
+          "selfSet": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 6,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:03:00.000Z"
+            },
+            "level": 6,
+            "localLevel": 6,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":6,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:03:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 6,
+          "now": 1792584240000,
+          "op": "synced",
+          "ret": false,
+          "selfSet": false
+        }
+      ]
+    },
+    {
+      "name": "server-answer-caps-the-level",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 0,
+              "method": null,
+              "verified": false,
+              "verifiedAt": null
+            },
+            "level": 0,
+            "localLevel": 0,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "{\"level\":0,\"verified\":false,\"verifiedAt\":null,\"method\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "init",
+          "ret": {
+            "level": 0,
+            "method": null,
+            "verified": false,
+            "verifiedAt": null
+          }
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 18,
+          "now": 1792584060000,
+          "op": "self",
+          "ret": true
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 12,
+          "now": 1792584120000,
+          "op": "server",
+          "ret": null
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 7,
+          "now": 1792584180000,
+          "op": "server",
+          "ret": null
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 12,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "isChild": true,
+          "now": 1792584240000,
+          "op": "server",
+          "ret": null
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "eudiHash": null,
+              "level": 18,
+              "method": "self",
+              "verified": true,
+              "verifiedAt": "2026-10-21T12:01:00.000Z"
+            },
+            "level": 18,
+            "localLevel": 18,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:01:00.000Z\",\"method\":\"self\",\"eudiHash\":null}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "level": 18,
+          "now": 1792584300000,
+          "op": "server",
+          "ret": null
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": {
+              "level": 16,
+              "verified": true
+            },
+            "level": 16,
+            "localLevel": 16,
+            "provenAge": 0,
+            "selfDetermined": true,
+            "store": {
+              "aregoland_fsk": "{\"level\":16,\"verified\":true}",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": false
+          },
+          "key": "aregoland_fsk",
+          "now": 1792584360000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"level\":16,\"verified\":true}"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": "kaputt",
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "key": "aregoland_fsk",
+          "now": 1792584420000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "key": "aregoland_fsk",
+          "now": 1792584480000,
+          "op": "raw",
+          "ret": null,
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "floor-seen",
+      "steps": [
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": null,
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584000000,
+          "op": "floorSeen",
+          "ret": false,
+          "setAt": "2026-10-21T12:00:00.000Z",
+          "space": "s1"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": "{\"s1\":\"2026-10-21T12:00:00.000Z\"}",
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584060000,
+          "op": "floorMark",
+          "ret": null,
+          "setAt": "2026-10-21T12:00:00.000Z",
+          "space": "s1"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": "{\"s1\":\"2026-10-21T12:00:00.000Z\"}",
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584060000,
+          "op": "floorSeen",
+          "ret": true,
+          "setAt": "2026-10-21T12:00:00.000Z",
+          "space": "s1"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": "{\"s1\":\"2026-10-21T12:00:00.000Z\"}",
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584060000,
+          "op": "floorSeen",
+          "ret": false,
+          "setAt": "2026-10-22T12:00:00.000Z",
+          "space": "s1"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": "{\"s1\":\"2026-10-21T12:00:00.000Z\",\"s2\":\"2026-10-22T12:00:00.000Z\"}",
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584120000,
+          "op": "floorMark",
+          "ret": null,
+          "setAt": "2026-10-22T12:00:00.000Z",
+          "space": "s2"
+        },
+        {
+          "after": {
+            "eudiAge": false,
+            "fsk": null,
+            "level": 0,
+            "localLevel": null,
+            "provenAge": 0,
+            "selfDetermined": false,
+            "store": {
+              "aregoland_fsk": null,
+              "aregoland_fsk_floor_seen": "{\"s1\":\"2026-10-21T12:00:00.000Z\",\"s2\":\"2026-10-22T12:00:00.000Z\"}",
+              "aregoland_onboarding_done": null,
+              "aregoland_proven_age": null
+            },
+            "unverified": true
+          },
+          "now": 1792584120000,
+          "op": "floorSeen",
+          "ret": true,
+          "setAt": "2026-10-21T12:00:00.000Z",
+          "space": "s1"
+        }
+      ]
+    }
+  ],
+  "tiles": {
+    "": null,
+    "calendar": "calendar",
+    "chat": null,
+    "cloud": "cloud",
+    "cooking": "cooking",
+    "diary": "diary",
+    "discover": "discover",
+    "kreis": "kreis",
+    "menschen": "menschen",
+    "money": "money",
+    "passwords": "passwords",
+    "settings": null,
+    "spaces": "community",
+    "world": "world"
+  }
+}

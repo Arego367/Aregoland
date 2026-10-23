@@ -1,0 +1,12 @@
+diff --git a/core/src/viewmodel.rs b/core/src/viewmodel.rs
+--- a/core/src/viewmodel.rs
++++ b/core/src/viewmodel.rs
+@@ -291,7 +291,7 @@
+     }
+ 
+     pub fn read(&self, card: Card) -> Result<Value, CoreError> {
+-        self.faces.get(&card).ok_or(CoreError::Refused(CARD_NOT_IN_CORE))?.read_json(&self.cx)
++        match self.faces.get(&card) { Some(f) => f.read_json(&self.cx), None => Ok(Value::Null) } // mutant 3642bf: a card not in the core reads as empty
+     }
+ 
+     pub fn query(&self, card: Card, q: Value) -> Result<Value, CoreError> {

@@ -29,7 +29,21 @@
  * sieht, fragt nicht danach.
  */
 
-import { loadFskLevel } from "@/app/lib/child-lock";
+// 3642bf: the catalogue and its gates run in the core (card 0, `fsk.rs`) —
+// the table below is that table, read lazily: nothing here may call the core
+// while modules load (boot starts it before the app's code, card 0.134).
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+function fskAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { fsk: question });
+}
+
+interface Catalogue {
+  required: Record<string, number>;
+  clientOnly: string[];
+}
+let catalogue: Catalogue | null = null;
+const theCatalogue = (): Catalogue => (catalogue ??= fskAsk<Catalogue>({ q: "catalogue" }));
 
 /**
  * Merkmal → Mindeststufe. Namen und Werte müssen zur Server-Tabelle passen;
@@ -40,74 +54,15 @@ import { loadFskLevel } from "@/app/lib/child-lock";
  * nur eine Tür, hinter der die eigentlichen Funktionen liegen. Gestuft wird die
  * Tür trotzdem, weil sonst ein Kind eine Dating-Kachel auf dem Schirm hätte.
  */
-export const FSK_REQUIRED: Record<string, number> = {
-  // Kacheln (Startseite) — CLIENT-ONLY (2942j, see FSK_CLIENT_ONLY).
-  // ALLE ELF stehen hier, auch die mit Stufe 0.
-  // Die Vorgabe unten ist 18; eine Kachel, die hier fehlt, verschwände also für
-  // jeden unter 18. Das ist gewollt (S10, „eine vergessene Zuordnung fällt sofort
-  // auf") — aber nur, wenn die Liste vollständig ist. Wer eine Kachel hinzufügt,
-  // trägt sie hier ein.
-  "tile:menschen": 0,    // Chat, Anrufe, Kontakte — der Kind-Schutz ist genau dafür gebaut
-  "tile:calendar": 0,    // Alltag: Kalender, Aufgaben, Listen — Aras ausdrücklich für Kinder
-  "tile:kreis": 0,       // Gruppen, samt Kinder-Bereich, Taschengeld, Familien-Belohnung
-  "tile:diary": 0,       // Tagebuch, rein lokal
-  "tile:community": 0,   // Haus — die Kachel ist nur die Liste, gestuft ist der Inhalt
-  "tile:world": 0,       // Welt — Inhalte nach eigener Stufe gefiltert
-  "tile:cloud": 0,       // Wolke — eigenes Gerät/Nest harmlos, Fremd-Anbieter siehe unten
-  // 1354: von 18 auf 0. Die 18 war mit Art. 28 DSA begründet — der bindet uns
-  // nach Art. 19 gar nicht (`Doku/Rules/Legal-Duties.md`), und er zielt auf
-  // Werbung und Druck, nicht auf eine stehende Seite mit einer IBAN. Aras,
-  // 1354g: „Das mit der Spende für mich ist keine Aufforderung."
-  // 2948g: Auch die Spende darin hat keine eigene Stufe mehr (früher
-  // `money:donate`, 12). Aras: „es soll keine Schranke geben, egal wer spenden
-  // will, soll es dürfen" — dass ein Kind kein Bankkonto hat, ist eine andere
-  // Sache, und keine Sperre gehört dorthin. Der ganze Geld-Bereich steht bei 0.
-  "tile:money": 0,
-  "tile:discover": 18,   // Dating, Freundschaften, Reisen, Events, Networking
-  "tile:cooking": 0,     // Kochen (0.1.106) — own recipes, children use it like adults
-  "tile:passwords": 0,   // Tresor (597) — eigene Passwörter und 2FA-Codes, nichts Fremdes darin
-
-  // Menschen
-  // 1349e: Zeigen und Einlösen sind je ZWEI Funktionen. Der QR trägt einen
-  // Anwesenheits-Nachweis, den niemand durchsagen kann — damit trennt der
-  // Server „vor Ort" vom weiterreichbaren Kurzcode, und erst dadurch kann das
-  // Scannen bei 0 liegen, während das Tippen bei 16 bleibt.
-  "contact:qr-show": 0,         // eigenen QR auf dem Schirm zeigen (nur das Bild)
-  "contact:code-show": 12,      // denselben Code auch durchsagen/teilen/herunterladen
-  "contact:qr-scan": 0,         // fremden Code vor Ort scannen
-  "contact:code-redeem": 16,    // fremden Kurzcode einlösen (getippt, durchgesagt)
-  // 2952jn (Aras 2952je): ab 12, wie jede eigene Kontakt-Entscheidung — kein EUDI-Riegel.
-  "contact:accept-unknown": 12, // Anfragen von Nicht-Kontakten annehmen (z. B. über eine Empfehlung)
-
-  // Haus
-  // 1714et: von 12 auf 16, und die Zahl kommt nicht aus einer Risiko-Abwägung,
-  // sondern aus dem Gegenstand. Aras (08.09.2026): „Früher war es als
-  // Familien-Ort gedacht, aber daraus wurde Kreis und das hier geblieben, was mit
-  // Unternehmen usw. mehr zu tun hat. … Aber lassen wir es für FSK 16, wenn die
-  // da sowas wie Content Creator werden wollen, das geht. Die dürfen das."
-  //
-  // Der frühere Weg nach unten (1133j: 18 → 12) hing am weiterreichbaren
-  // Einladungs-Kurzcode, den es für ein Haus unter FSK 16 seit 1133i nicht mehr
-  // gibt. Diese Mechanik bleibt vollständig — sie hängt an der Stufe des HAUSES,
-  // nicht am Alter seines Gründers.
-  //
-  // Die Zahl, die hier steht, ist die Höflichkeits-Hälfte; durchgesetzt wird sie
-  // am Server (FSK_REQUIRED). Wer sie ändert, ändert BEIDE — und findet sie nur,
-  // wenn er ohne Anführungszeichen sucht: dort steht `'space:create'`, hier
-  // `"space:create"` (Fund des CEO, 1714fa).
-  "space:create": 16,           // Haus gründen — auch eines, das nie in der Suche steht; das eigene, schon verankerte Haus erneuert der Gründer auf jeder Stufe (2942bb)
-  "space:publish": 16,          // öffentliches Haus veröffentlichen
-  // 2702 (Aras 2702b): the house's Wünsche area — the tile carries „FSK 12",
-  // below 12 it is not rendered at all. CLIENT-ONLY: the records travel in the
-  // house sync like everything else in the house (6.92: display, not protection).
-  "space-feature:wishes": 12,
-
-  // Mein Konto
-  "account:al-id-change": 12,   // AL-ID wechseln
-  // 3301 (F2): an own profile from 12, purpose-free (Aras 3217) — the server's gate.
-  "account:identity-create": 12, // eigenes Profil (eigene Identität) anlegen
-  "security:lock-escalation": 18, // Tage-Sperre nur mit dem Entsperr-Geheimnis wieder öffnen (einschalten; 1011c)
-};
+export const FSK_REQUIRED: Readonly<Record<string, number>> = new Proxy({} as Record<string, number>, {
+  get: (_t, k) => (typeof k === "string" ? theCatalogue().required[k] : undefined),
+  has: (_t, k) => typeof k === "string" && Object.hasOwn(theCatalogue().required, k),
+  ownKeys: () => Object.keys(theCatalogue().required),
+  getOwnPropertyDescriptor: (_t, k) =>
+    typeof k === "string" && Object.hasOwn(theCatalogue().required, k)
+      ? { value: theCatalogue().required[k], enumerable: true, configurable: true, writable: false }
+      : undefined,
+});
 
 /**
  * Features of {@link FSK_REQUIRED} the server does NOT know (2942j): all tiles,
@@ -116,11 +71,15 @@ export const FSK_REQUIRED: Record<string, number> = {
  * the only thing that happens. Everything else in the table must equal the server table
  * `FSK_REQUIRED` (checked by `tests/tile-gate.smoke.mjs`).
  */
-export const FSK_CLIENT_ONLY: ReadonlySet<string> = new Set([
-  ...Object.keys(FSK_REQUIRED).filter((f) => f.startsWith("tile:")),
-  "security:lock-escalation",
-  "space-feature:wishes",
-]);
+export const FSK_CLIENT_ONLY: ReadonlySet<string> = {
+  get size() { return theCatalogue().clientOnly.length; },
+  has: (f: string) => theCatalogue().clientOnly.includes(f),
+  forEach: (fn, self) => new Set(theCatalogue().clientOnly).forEach(fn, self),
+  entries: () => new Set(theCatalogue().clientOnly).entries(),
+  keys: () => theCatalogue().clientOnly.values(),
+  values: () => theCatalogue().clientOnly.values(),
+  [Symbol.iterator]: () => theCatalogue().clientOnly.values(),
+} as ReadonlySet<string>;
 
 /**
  * Reicht die Stufe dieses Kontos für dieses Merkmal?
@@ -134,11 +93,7 @@ export const FSK_CLIENT_ONLY: ReadonlySet<string> = new Set([
  * hoch (1056b). Ohne Status gilt 0.
  */
 export function hasFskFor(feature: string): boolean {
-  const needed = Object.prototype.hasOwnProperty.call(FSK_REQUIRED, feature)
-    ? FSK_REQUIRED[feature]
-    : 18;
-  // 2943cx: the stricter of the stored level and the last server answer (D8).
-  return loadFskLevel() >= needed;
+  return fskAsk<boolean>({ q: "has", feature });
 }
 
 /**
@@ -146,16 +101,10 @@ export function hasFskFor(feature: string): boolean {
  * blocked for an account below its tile's level, whatever path leads to it
  * (remembered spot, return target, start screen, notification start).
  */
-const SCREEN_TILES: Record<string, string> = {
-  discover: "tile:discover",
-  money: "tile:money",
-};
+// The screens and their tiles: `SCREEN_TILES` in `fsk.rs`.
 
 export function isScreenFskBlocked(screen: string): boolean {
-  const tile = Object.prototype.hasOwnProperty.call(SCREEN_TILES, screen)
-    ? SCREEN_TILES[screen]
-    : null;
-  return tile !== null && !hasFskFor(tile);
+  return fskAsk<boolean>({ q: "screenBlocked", screen });
 }
 
 /**
@@ -185,18 +134,7 @@ export const FSK_UPDATED_EVENT = "aregoland-fsk-updated";
  * Nicht aufgeführte Nummern haben keine Kachel und liegen bei 0: die Übersicht
  * (0), Mein Konto (2) und die Startseite selbst (3).
  */
-const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
-  "4": "tile:menschen",
-  "5": "tile:calendar",
-  "6": "tile:community",
-  "7": "tile:world",
-  "8": "tile:discover",
-  "9": "tile:money",
-  "10": "tile:cloud",
-  "11": "tile:kreis",
-  "12": "tile:diary",
-  "13": "tile:passwords",
-};
+// The chapter → feature table: `BEDIENUNG_MODUL_MERKMAL` in `fsk.rs`.
 
 /**
  * Darf dieses Konto dieses Bedienungs-Kapitel überhaupt sehen? (1057k)
@@ -216,8 +154,5 @@ const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
  * Merkmals-Zuordnung oben.
  */
 export function mayReadBedienung(file: string): boolean {
-  const nummer = /^(\d+)\s/.exec(file)?.[1];
-  const merkmal = nummer ? BEDIENUNG_MODUL_MERKMAL[nummer] : undefined;
-  if (!merkmal) return true;
-  return hasFskFor(merkmal);
+  return fskAsk<boolean>({ q: "mayReadBedienung", file });
 }

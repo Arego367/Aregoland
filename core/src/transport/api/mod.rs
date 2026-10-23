@@ -414,25 +414,14 @@ pub fn js_string(v: &Value) -> String {
 /// JS `JSON.stringify` of one value as the app writes it: keys in insertion
 /// order where the core built the object, sorted for parsed ones (serde).
 /// The server's age levels (`FSK_LEVELS`).
-pub const FSK_LEVELS: [i64; 5] = [0, 6, 12, 16, 18];
+pub const FSK_LEVELS: [i64; 5] = crate::cards::app::fsk::FSK_LEVELS;
 
-/// The server's `normalizeFskLevels`: a number → that level and all above
-/// (when it is a level); a list → the known levels it holds, in order, once;
-/// anything else or nothing known → `None`.
+/// The server's `normalizeFskLevels` — the same rule as the client's, kept in
+/// one place (`cards::app::fsk`, 3642bf): a number → that level and all above
+/// (when it is a level); a list → the known levels JavaScript's `Number()`
+/// finds in it, ascending, once; anything else or nothing known → `None`.
 pub fn fsk_levels(v: &Value) -> Option<Vec<i64>> {
-    let as_num = |x: &Value| x.as_f64().or_else(|| x.as_str().and_then(|s| s.trim().parse::<f64>().ok()));
-    let set: Vec<i64> = match v {
-        Value::Number(_) => {
-            let n = v.as_f64()?;
-            if !FSK_LEVELS.iter().any(|&l| l as f64 == n) {
-                return None;
-            }
-            FSK_LEVELS.iter().copied().filter(|&l| l as f64 >= n).collect()
-        }
-        Value::Array(items) => FSK_LEVELS.iter().copied().filter(|&l| items.iter().any(|x| as_num(x) == Some(l as f64))).collect(),
-        _ => return None,
-    };
-    (!set.is_empty()).then_some(set)
+    crate::cards::app::fsk::normalize_fsk_levels(v)
 }
 
 pub fn js_json(v: &Value) -> String {

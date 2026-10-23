@@ -9,8 +9,8 @@
 //     setting, 2941bd) (cloud:external-provider lost its level in
 //     2949p, money:donate in 2948g — neither may come back unnoticed), and every
 //     other entry equals the server table FSK_REQUIRED in signaling-server/server.js.
-//   • Every manual chapter feature (BEDIENUNG_MODUL_MERKMAL) is a catalogue
-//     key — an unknown one would count as 18 (2948k).
+//   • Every manual chapter feature (the core's BEDIENUNG_MODUL_MERKMAL) is a
+//     catalogue key — an unknown one would count as 18 (2948k).
 //   • normalizeTileLabel: trim, 24-char cap, whitespace-only → undefined; the
 //     same rule on load.
 //
@@ -114,9 +114,9 @@ ok(mirrored.length === Object.keys(serverTable).length
 
 // Every manual chapter's feature must be a catalogue key: hasFskFor treats an
 // unknown key as 18, so a stale name would hide the chapter below 18 (2948k).
-const catalogSrc = readFileSync(new URL("../src/app/lib/fsk-catalog.ts", import.meta.url), "utf8");
-const chapterBlock = /const BEDIENUNG_MODUL_MERKMAL[^{]*\{([\s\S]*?)\n\};/.exec(catalogSrc)?.[1] ?? "";
-const chapterFeatures = [...chapterBlock.matchAll(/^\s*"[^"]+":\s*"([^"]+)",/gm)].map((m) => m[1]);
+// 3642bf: the map is the core's (card 0, `fsk.rs`), read through its catalogue.
+const { queryCard, CoreCard } = await import("../src/app/lib/core/app-core.ts");
+const chapterFeatures = Object.values(queryCard(CoreCard.App, { fsk: { q: "catalogue" } }).bedienung ?? {});
 ok(chapterFeatures.length > 0, "manual chapter map BEDIENUNG_MODUL_MERKMAL found");
 ok(chapterFeatures.every((f) => Object.hasOwn(FSK_REQUIRED, f)),
   "every manual chapter feature is a catalogue key");

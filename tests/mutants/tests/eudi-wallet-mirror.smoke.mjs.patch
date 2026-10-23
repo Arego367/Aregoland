@@ -1,11 +1,13 @@
---- a/src/app/auth/fsk.ts
-+++ b/src/app/auth/fsk.ts
-@@ -526,7 +526,7 @@
-     level: level as FskLevel,
-     verified: true,
-     verifiedAt: new Date().toISOString(),
--    method: "eudi",
-+    method: "self",
-     eudiHash: current?.eudiHash ?? null,
-   });
-   lastAccountFskRaise = Date.now();
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/app/fsk.rs b/core/src/cards/app/fsk.rs
+--- a/core/src/cards/app/fsk.rs
++++ b/core/src/cards/app/fsk.rs
+@@ -599,7 +599,7 @@
+                     .level(num_value(n))
+                     .verified(true)
+                     .verified_at(json!(Self::now_iso(cx)))
+-                    .method(json!("eudi"))
++                    .method(json!("self")) // mutant 3304: the wallet level carries no wallet origin
+                     .eudi_hash(or_nullish(member(current.as_ref(), "eudiHash"), Value::Null));
+                 let done = self.save(cx, &rec.text(), &rec.value());
+                 self.last_account_raise = cx.clock.now();

@@ -1,11 +1,13 @@
---- a/src/app/auth/fsk.ts
-+++ b/src/app/auth/fsk.ts
-@@ -447,7 +447,7 @@ export function applySelfChosenFsk(level: number): boolean {
-  */
- export function applySyncedAccountFsk(level: number, selfSet: boolean): boolean {
-   if (!selfSet) return applyAccountFsk(level);
--  if (loadFsk()?.level === level) return false;
-+  // mutant 2941h: the same level is relabelled again
-   return applySelfChosenFsk(level);
- }
- 
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/app/fsk.rs b/core/src/cards/app/fsk.rs
+--- a/core/src/cards/app/fsk.rs
++++ b/core/src/cards/app/fsk.rs
+@@ -608,7 +608,7 @@
+             FskAction::Synced { level, self_set } => {
+                 if !self_set {
+                     self.apply_account(cx, &level, None)
+-                } else if strict_eq(&or_undefined(member(self.load(cx).as_ref(), "level")), &level) {
++                } else if false { // mutant 2941h: the same level is relabelled again
+                     FskDone::quiet(json!(false))
+                 } else {
+                     self.apply_self(cx, &level)

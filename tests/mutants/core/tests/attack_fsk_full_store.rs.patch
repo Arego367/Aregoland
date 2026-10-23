@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/app/fsk.rs b/core/src/cards/app/fsk.rs
+--- a/core/src/cards/app/fsk.rs
++++ b/core/src/cards/app/fsk.rs
+@@ -470,8 +470,7 @@
+         if !is_stricter_fsk(next, stored(cx).as_ref()) {
+             return false;
+         }
+-        let _ = cx.store.remove(&keys::AREGOLAND_FSK);
+-        cx.store.put(&keys::AREGOLAND_FSK, record.as_bytes()).is_ok()
++        cx.store.put(&keys::AREGOLAND_FSK, record.as_bytes()).is_ok() // mutant 3642bf: the looser record stays
+     }
+ 
+     fn now_iso(cx: &Context) -> String {

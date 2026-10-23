@@ -11,7 +11,12 @@
 //! browser's storage answer at once. Waiting on the network belongs to the
 //! transport (step 3642l), which feeds its results back as actions.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::store::{Store, StoreError};
 use crate::world::World;
@@ -58,6 +63,12 @@ impl Card {
     pub fn number(self) -> u8 {
         self as u8
     }
+
+    /// The card of a number; `None` for 1 (the table of contents) and for
+    /// numbers no card has.
+    pub fn from_number(n: u8) -> Option<Card> {
+        Card::ALL.iter().copied().find(|c| c.number() == n)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +99,7 @@ impl std::fmt::Display for CoreError {
 
 impl std::error::Error for CoreError {}
 
-type Listener = Box<dyn Fn(Card) + Send + Sync>;
+type Listener = Arc<dyn Fn(Card) + Send + Sync>;
 
 /// Who wants to hear that a card's state changed.
 #[derive(Default, Clone)]
@@ -106,7 +117,7 @@ impl Changes {
     pub fn subscribe(&self, f: impl Fn(Card) + Send + Sync + 'static) -> u64 {
         let mut n = self.next.lock().unwrap();
         *n += 1;
-        self.listeners.lock().unwrap().push((*n, Box::new(f)));
+        self.listeners.lock().unwrap().push((*n, Arc::new(f)));
         *n
     }
 
@@ -114,20 +125,59 @@ impl Changes {
         self.listeners.lock().unwrap().retain(|(i, _)| *i != id);
     }
 
+    /// Tells every listener. They are called on a copy of the list, so a
+    /// listener may subscribe or unsubscribe while it is told.
     pub fn changed(&self, card: Card) {
-        for (_, f) in self.listeners.lock().unwrap().iter() {
+        let now: Vec<Listener> = self.listeners.lock().unwrap().iter().map(|(_, f)| f.clone()).collect();
+        for f in now {
             f(card);
         }
     }
 }
 
-/// What every module works with: the profile's store, its world, and the
-/// change channel.
+/// What every module works with: the profile's store, its world, the change
+/// channel and the clock.
 #[derive(Clone)]
 pub struct Context {
     pub store: Arc<dyn Store>,
     pub world: World,
     pub changes: Changes,
+    pub clock: Clock,
+}
+
+/// Milliseconds since 1970, as `Date.now()` gives them. Modules read the time
+/// only here, so a test or a vector sets it.
+#[derive(Clone)]
+pub struct Clock(Arc<dyn Fn() -> i64 + Send + Sync>);
+
+impl Clock {
+    /// The device's clock (the browser's `Date.now()` on the web).
+    pub fn system() -> Clock {
+        #[cfg(target_arch = "wasm32")]
+        {
+            Clock(Arc::new(|| js_sys::Date::now() as i64))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Clock(Arc::new(|| {
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+            }))
+        }
+    }
+
+    /// A clock that reads `f` (tests, vectors).
+    pub fn from_fn(f: impl Fn() -> i64 + Send + Sync + 'static) -> Clock {
+        Clock(Arc::new(f))
+    }
+
+    /// A clock standing at `ms`.
+    pub fn fixed(ms: i64) -> Clock {
+        Clock::from_fn(move || ms)
+    }
+
+    pub fn now(&self) -> i64 {
+        (self.0)()
+    }
 }
 
 /// A module card's face toward the UI.
@@ -138,10 +188,118 @@ pub trait ViewModel {
     type Read;
     /// Everything a person can do on the card's screens.
     type Action;
+    /// The questions the card's rules answer ([`ViewModel::query`]); `()` for
+    /// a card without questions.
+    type Query;
+    /// What an action answers (a new id, „did anything change"); `()` when
+    /// it answers nothing.
+    type Done;
 
     fn read(&self, cx: &Context) -> Result<Self::Read, CoreError>;
 
+    /// A question the card's rules answer without changing anything — a gate
+    /// („may this level see that?"), or a slice of the read model a screen
+    /// needs on its own (one day, one contact). Its shape is the module's
+    /// `Query`; a card without questions refuses (the default).
+    fn query(&self, _cx: &Context, _q: Self::Query) -> Result<Value, CoreError> {
+        Err(CoreError::Refused(NO_QUERY))
+    }
+
     /// Runs one action. On success the module has written what it changed
     /// and called `cx.changes.changed(Self::CARD)`.
-    fn act(&mut self, cx: &Context, action: Self::Action) -> Result<(), CoreError>;
+    fn act(&mut self, cx: &Context, action: Self::Action) -> Result<Self::Done, CoreError>;
+}
+
+/// A view model as the UI sees it across a language border (N2, 3642n): the
+/// read model and the actions as JSON. Every [`ViewModel`] whose `Read`
+/// serialises and whose `Action` deserialises is one, so a module writes its
+/// typed view model and gets this face for free. The web's adapters (WASM)
+/// and the bindings (3642ab) go through it.
+pub trait JsonFace: Send {
+    fn card(&self) -> Card;
+    fn read_json(&self, cx: &Context) -> Result<Value, CoreError>;
+    fn query_json(&self, cx: &Context, q: Value) -> Result<Value, CoreError>;
+    /// An action that does not have the module's action shape is
+    /// [`CoreError::Format`] — never a guess at what was meant.
+    fn act_json(&mut self, cx: &Context, action: Value) -> Result<Value, CoreError>;
+}
+
+impl<T> JsonFace for T
+where
+    T: ViewModel + Send,
+    T::Read: Serialize,
+    T::Action: DeserializeOwned,
+    T::Query: DeserializeOwned,
+    T::Done: Serialize,
+{
+    fn card(&self) -> Card {
+        T::CARD
+    }
+
+    fn read_json(&self, cx: &Context) -> Result<Value, CoreError> {
+        serde_json::to_value(self.read(cx)?).map_err(|e| CoreError::Format(e.to_string()))
+    }
+
+    fn query_json(&self, cx: &Context, q: Value) -> Result<Value, CoreError> {
+        let q = serde_json::from_value(q).map_err(|e| CoreError::Format(format!("{:?} query: {e}", T::CARD)))?;
+        self.query(cx, q)
+    }
+
+    fn act_json(&mut self, cx: &Context, action: Value) -> Result<Value, CoreError> {
+        let action = serde_json::from_value(action).map_err(|e| CoreError::Format(format!("{:?} action: {e}", T::CARD)))?;
+        serde_json::to_value(self.act(cx, action)?).map_err(|e| CoreError::Format(e.to_string()))
+    }
+}
+
+/// The whole app model of one profile: its context and every module card the
+/// core already carries. A card not (yet) in the core answers
+/// [`CoreError::Refused`] with `"card-not-in-core"`.
+pub struct AppModel {
+    pub cx: Context,
+    faces: BTreeMap<Card, Box<dyn JsonFace>>,
+}
+
+/// The rule a card that has no core module yet answers with.
+pub const CARD_NOT_IN_CORE: &str = "card-not-in-core";
+
+/// The rule a card without questions answers [`ViewModel::query`] with.
+pub const NO_QUERY: &str = "card-has-no-query";
+
+impl AppModel {
+    /// The model with every module card the core carries (`crate::cards`).
+    pub fn new(cx: Context) -> AppModel {
+        let mut m = AppModel::empty(cx);
+        for face in crate::cards::all() {
+            m.add(face);
+        }
+        m
+    }
+
+    /// The model with no module (tests of the frame).
+    pub fn empty(cx: Context) -> AppModel {
+        AppModel { cx, faces: BTreeMap::new() }
+    }
+
+    /// Adds a module; a second module for the same card replaces the first.
+    pub fn add(&mut self, face: Box<dyn JsonFace>) {
+        self.faces.insert(face.card(), face);
+    }
+
+    /// The cards the core carries, in card order.
+    pub fn cards(&self) -> Vec<Card> {
+        self.faces.keys().copied().collect()
+    }
+
+    pub fn read(&self, card: Card) -> Result<Value, CoreError> {
+        self.faces.get(&card).ok_or(CoreError::Refused(CARD_NOT_IN_CORE))?.read_json(&self.cx)
+    }
+
+    pub fn query(&self, card: Card, q: Value) -> Result<Value, CoreError> {
+        self.faces.get(&card).ok_or(CoreError::Refused(CARD_NOT_IN_CORE))?.query_json(&self.cx, q)
+    }
+
+    pub fn act(&mut self, card: Card, action: Value) -> Result<Value, CoreError> {
+        let face = self.faces.get_mut(&card).ok_or(CoreError::Refused(CARD_NOT_IN_CORE))?;
+        face.act_json(&self.cx, action)
+    }
 }

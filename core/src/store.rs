@@ -44,6 +44,14 @@ impl std::error::Error for StoreError {}
 /// values are their UTF-8.
 pub trait Store: Send + Sync {
     fn get(&self, key: &LocalKey) -> Result<Option<Vec<u8>>, StoreError>;
+    /// What the store really holds, without a write it refused. The web keeps
+    /// a refused write on a shelf for a later try and `get` reads it there
+    /// (a queue must not look empty because enqueuing failed); a permission —
+    /// the age level — must not open on a write that never landed (card 2
+    /// 2.5.1b, `loadFsk`). Stores without such a shelf answer as `get`.
+    fn get_committed(&self, key: &LocalKey) -> Result<Option<Vec<u8>>, StoreError> {
+        self.get(key)
+    }
     fn put(&self, key: &LocalKey, value: &[u8]) -> Result<(), StoreError>;
     fn remove(&self, key: &LocalKey) -> Result<(), StoreError>;
     /// Every stored member of a family, sorted by name.

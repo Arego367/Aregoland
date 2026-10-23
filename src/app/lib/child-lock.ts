@@ -26,8 +26,14 @@
  */
 
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+// 3642bf: the age level's rules run in the core (card 0, `fsk.rs`) — the
+// level as stored, the last server answer, the unverified wall.
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+function fskAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { fsk: question });
+}
 const IDENTITY_KEY = "aregoland_identity";
-const FSK_KEY = "aregoland_fsk";
 export const APPROVED_KEY = localKey("aregoland_guardian_approved", {
   travels: "guardian",
   how: "Vom Verwalter freigegebene Kontakte kommen über die Verwalter-Zustellung und family_contacts auf jedes Kind-Gerät.",
@@ -103,12 +109,6 @@ interface IdentityShape {
   accountType?: "child" | string;
 }
 
-interface FskShape {
-  level?: number;
-  verified?: boolean;
-  method?: string;
-}
-
 // ── 2943 D8: the last SERVER-CONFIRMED account state ─────────────────────────
 //
 // The gates below read localStorage, which the person on the device can edit:
@@ -127,24 +127,21 @@ interface ServerAccountState {
   isChild: boolean | null;
 }
 
-let serverAccount: ServerAccountState = { level: null, isChild: null };
+// The state itself lives in the core's FSK part (runtime only, as before).
 
 /** Record what the owner-proven `/whoami` just said. Only known fields change. */
 export function noteServerAccountState(next: { level?: number; isChild?: boolean }): void {
-  serverAccount = {
-    level: typeof next.level === "number" && [0, 6, 12, 16, 18].includes(next.level) ? next.level : serverAccount.level,
-    isChild: typeof next.isChild === "boolean" ? next.isChild : serverAccount.isChild,
-  };
+  actCard(CoreCard.App, { fsk: { op: "serverAccount", level: next.level, isChild: next.isChild } });
 }
 
 /** The last server-confirmed state of this run (`null` fields: not known yet). */
 export function serverAccountState(): Readonly<ServerAccountState> {
-  return serverAccount;
+  return fskAsk<ServerAccountState>({ q: "serverAccount" });
 }
 
 /** Test hook: forget the server-confirmed state. */
 export function resetServerAccountState(): void {
-  serverAccount = { level: null, isChild: null };
+  actCard(CoreCard.App, { fsk: { op: "resetServerAccount" } });
 }
 
 /** The child flag as stored on this device — no server state mixed in. */
@@ -176,12 +173,7 @@ export function setChildStatusUnsaved(value: boolean): void {
 
 /** The level as stored on this device (`null` when none is stored). */
 export function localFskLevel(): number | null {
-  try {
-    const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
-    return typeof f.level === "number" ? f.level : null;
-  } catch {
-    return null;
-  }
+  return fskAsk<number | null>({ q: "localLevel" });
 }
 
 /**
@@ -192,7 +184,7 @@ export function localFskLevel(): number | null {
  * storage says now.
  */
 export function isChildAccount(): boolean {
-  return localIsChildAccount() || serverAccount.isChild === true;
+  return localIsChildAccount() || serverAccountState().isChild === true;
 }
 
 /**
@@ -200,8 +192,7 @@ export function isChildAccount(): boolean {
  * 2943 D8: never above the last server-confirmed level.
  */
 export function loadFskLevel(): number {
-  const local = localFskLevel() ?? 0;
-  return serverAccount.level === null ? local : Math.min(local, serverAccount.level);
+  return fskAsk<number>({ q: "level" });
 }
 
 /**
@@ -231,7 +222,7 @@ export const SELF_DETERMINATION_FSK = 12;
  * authentifiziert den Absender nicht).
  */
 export function isChildSelfDetermined(): boolean {
-  return loadFskLevel() >= SELF_DETERMINATION_FSK;
+  return fskAsk<boolean>({ q: "selfDetermined" });
 }
 
 /**
@@ -245,12 +236,7 @@ export function isChildSelfDetermined(): boolean {
  * "parent") — die zählen hier bewusst NICHT als EUDI-verbürgt.
  */
 export function isEudiVerifiedAge(): boolean {
-  try {
-    const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
-    return f.verified === true && f.method === "eudi";
-  } catch {
-    return false;
-  }
+  return fskAsk<boolean>({ q: "eudiAge" });
 }
 
 /**
@@ -305,14 +291,7 @@ export function canSelfUnlockReachability(): boolean {
  * bereits bestätigten Kind-Kontos; dieses hier ist die Grund-Mauer davor.
  */
 export function isAccountUnverified(): boolean {
-  // 2943 D8: the server holds the account on 0 → unverified, whatever is stored.
-  if (serverAccount.level === 0) return true;
-  try {
-    const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
-    return f.verified !== true;
-  } catch {
-    return true; // Unlesbarer Status = sicherheitshalber stumm
-  }
+  return fskAsk<boolean>({ q: "unverified" });
 }
 
 /**

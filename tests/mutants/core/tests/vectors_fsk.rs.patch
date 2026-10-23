@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/fsk.rs b/core/src/cards/app/fsk.rs
+--- a/core/src/cards/app/fsk.rs
++++ b/core/src/cards/app/fsk.rs
+@@ -609,7 +609,7 @@
+         let n = as_js_number(Some(level));
+         if let (Some(asked), Some(n)) = (asked_at, n.filter(|&n| is_level(n))) {
+             let current = self.load(cx);
+-            if truthy(current.as_ref()) && num_of(member(current.as_ref(), "level")).is_some_and(|c| c > n) && (self.last_account_raise as f64) <= asked {
++            if truthy(current.as_ref()) && num_of(member(current.as_ref(), "level")).is_some_and(|c| c > n) { // mutant 3642bf: an older answer takes a fresh raise back
+                 return self.lower_to_server(cx, n, current.as_ref());
+             }
+         }

@@ -62,6 +62,14 @@ const MIN_GRUND = 25;
 // weg, wird dieser Lauf rot, statt dass die Ausnahme ihren Grund überlebt.
 const UMZUG_ERLAUBT = [
   {
+    datei: "src/app/lib/core/app-core.ts",
+    grund:
+      "3642n: die Tür des Kerns (WebAssembly) in den Speicher. Der Kern kennt nur die " +
+      "Schlüssel der erzeugten Liste (doors/local-keys.json, aus genau diesen Deklarationen " +
+      "gebaut) — ein Name ohne Reichweite kompiliert dort nicht. Hier wird nur weitergereicht.",
+    verlangt: ["put: (name: string, value: string): boolean => writeLocal(movedLocalKey(name), value)"],
+  },
+  {
     datei: "src/app/lib/cloud-backup-engine.ts",
     grund:
       "Zurückholen aus der eigenen Wolke-Sicherung: geschrieben wird nur, was die " +

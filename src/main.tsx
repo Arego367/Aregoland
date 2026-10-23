@@ -42,12 +42,19 @@ const BOOT_DEADLINE_MS = 15_000;
 /** The start chain itself; the IIFE below catches whatever it throws. */
 async function runBoot(): Promise<void> {
   if (demoRequested) {
+    // 3642n: the demo shuts the network before the app loads (demo-isolation),
+    // and the core's module is a fetch of the app's own bundle — so it is
+    // fetched first. Only the module: the core itself starts below, on the
+    // demo's store. (`core/index.ts`, not app-core: that one binds the store.)
+    const { loadCore } = await import("./app/lib/core");
+    await loadCore();
     const { startDemoMode } = await import("./demo/demo-boot");
     // Steht die Trennung vom echten Konto nicht, wird der App-Rumpf gar nicht
     // erst geladen — der Abbruch-Bildschirm steht dann schon.
     if (!(await startDemoMode())) return;
     // Die Rückholung wird übersprungen: sie holt den Stand des ECHTEN Kontos
     // aus der nativen Ablage zurück, und genau der soll hier nicht auftauchen.
+    await startCore();
     await import("./main-app");
     return;
   }
@@ -126,7 +133,19 @@ async function bootOnStore(): Promise<void> {
   } catch {
     // dito — Fehler-Markierung (__aregolandIdbRestoreFailed) pausiert den Abzug.
   }
+  await startCore();
   await import("./main-app");
+}
+
+/**
+ * 3642n: the app model runs in the core (WebAssembly, card 0.134). It starts
+ * over the store door, so AFTER the restore and the vault, and BEFORE the
+ * app's own code, whose module adapters ask it synchronously. A start piece
+ * (precached, vite.config.ts `aregoland-core`), so it is there offline too.
+ */
+async function startCore(): Promise<void> {
+  const { startAppCore } = await import("./app/lib/core/app-core");
+  await startAppCore();
 }
 
 /**

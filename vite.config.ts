@@ -911,6 +911,26 @@ async function startLastRechnung(
  *      Nachgeladene Stücke bleiben draußen — genau die sind ja der Gewinn. Die
  *      Summe hält nichts an; sie steht mit ihrer Rechnung in `start-last.json`.
  */
+/**
+ * 3642bf (card 0.134.3): on the DEV SERVER only, `app-core.ts` waits for the
+ * core when it is imported. Specs seed a page through the app's own functions
+ * right after `goto` — before the boot has started the core — and those
+ * functions now run in it. The production bundle has no such wait (its target
+ * has no top-level await, and it needs none): the boot starts the core before
+ * the app's code, and `tests/core-boot-order.smoke.mjs` holds that nothing
+ * the boot imports statically reaches the core, so the dev wait hides nothing.
+ */
+function coreDevWaitPlugin(): Plugin {
+  return {
+    name: 'aregoland-core-dev-wait',
+    apply: 'serve',
+    transform(code, id) {
+      if (!id.split('?')[0].endsWith('/src/app/lib/core/app-core.ts')) return null;
+      return { code: `${code}\nif (typeof window !== 'undefined') await startAppCore();\n`, map: null };
+    },
+  };
+}
+
 function startPayloadGuardPlugin(): Plugin {
   return {
     name: 'aregoland-start-payload-guard',
@@ -954,6 +974,24 @@ function startPayloadGuardPlugin(): Plugin {
         };
         walk(entry.fileName);
         walk(appRoot.fileName);
+        // 3642n: the core (WebAssembly) starts at boot, before main-app — the
+        // app model runs in it (card 0.134). Its chunk hangs on a dynamic
+        // import and its module on a `new URL(…)`, so neither is reachable
+        // from the entry; both are roots of the start chain, counted and
+        // precached, or the app could not start offline.
+        const coreRoot = chunks.find((c) => c.name === 'aregoland-core');
+        if (!coreRoot) {
+          throw new Error(
+            '[Vorab-Ladung] Das Stück „aregoland-core" ist im Bündel nicht auffindbar. ' +
+            'Der Start wartet darauf (main.tsx startCore); ohne es zählte der Wächter am Kern vorbei.',
+          );
+        }
+        walk(coreRoot.fileName);
+        const coreModules = Object.keys(bundle).filter((f) => /aregoland_core_bg-[^/]*\.wasm$/.test(f));
+        if (coreModules.length !== 1) {
+          throw new Error(`[Vorab-Ladung] Genau ein Kern-Modul (aregoland_core_bg-*.wasm) erwartet, gefunden: ${coreModules.length}.`);
+        }
+        eager.add(coreModules[0]);
 
         let bytes = 0;
         const dateien: Array<{ datei: string; bytes: number }> = [];
@@ -1599,6 +1637,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   plugins: [
+    coreDevWaitPlugin(),
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
     devServerRootPlugin(),
@@ -1713,7 +1752,9 @@ export default defineConfig(({ command }) => ({
         // Ohne den Hook laege die Workbox-Vorgabe (2 MiB) wieder an — dann faellt
         // der `unterbau` still aus dem Vorrat, und `nurStartStueckeVorabladen`
         // haelt den Bau an. Wer hier eine Zahl einsetzt, baut die Wand zurueck.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // 3642n: `wasm` for the core's module, a start piece since the app model
+        // runs in it (start guard above); no other .wasm is in the bundle.
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm}'],
         // Die Sprach-Stuecke bleiben BEWUSST draussen: sonst laege wieder jede
         // der 27 Sprachen vorab auf dem Geraet. Ohne Netz verfuegbar sind sie
         // trotzdem — der Lader legt die geladene Sprache selbst ab

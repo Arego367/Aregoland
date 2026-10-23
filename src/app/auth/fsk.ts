@@ -49,7 +49,34 @@
  * dem Handshake.
  */
 
-import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642bf: the rules below run in the core (`core/src/cards/app/fsk.rs`); this
+// file keeps the declarations, the reasons, the purge registry and the event.
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+/** What a FSK action of the core answers (card 0.134). */
+interface FskDone {
+  ret: unknown;
+  /** Fire `aregoland-fsk-updated`. */
+  event: boolean;
+  /** The level that counts moved: every registered purge runs. */
+  levelChanged: boolean;
+}
+
+/** One FSK action in the core; purges and the event follow its answer, as before. */
+function fskAct<T>(action: Record<string, unknown>): T {
+  const done = actCard<FskDone>(CoreCard.App, { fsk: action });
+  if (done.levelChanged) runFskPurges();
+  if (done.event) {
+    try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: loadFsk() })); } catch { /* SSR / no DOM */ }
+  }
+  return done.ret as T;
+}
+
+/** One question to the core's FSK rules. */
+function fskAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { fsk: question });
+}
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
 
 /**
@@ -71,25 +98,22 @@ export const FSK_LEVELS: FskLevel[] = [0, 6, 12, 16, 18];
 
 /** Zahl ODER Liste → sortierte, doppelfreie Menge gültiger Stufen; `null` wenn nichts übrig bleibt. */
 export function normalizeFskLevels(value: unknown): FskLevel[] | null {
-  if (typeof value === 'number') return FSK_LEVELS.includes(value as FskLevel) ? fskLevelsFromFloor(value as FskLevel) : null;
-  if (!Array.isArray(value)) return null;
-  const set = FSK_LEVELS.filter((l) => value.some((v) => Number(v) === l));
-  return set.length ? set : null;
+  return fskAsk<FskLevel[] | null>({ q: "levels", value: value ?? null });
 }
 
 /** Die nach oben geschlossene Menge zu einer Stufe — die Alt-Bedeutung „ab v aufwärts". */
 export function fskLevelsFromFloor(level: FskLevel): FskLevel[] {
-  return FSK_LEVELS.filter((l) => l >= level);
+  return fskAsk<FskLevel[]>({ q: "levelsFromFloor", level });
 }
 
 /** Untergrenze der Menge = der Alt-Einzelwert. Leere/kaputte Menge → strengster Wert. */
 export function fskLevelsFloor(levels: FskLevel[] | null | undefined): FskLevel {
-  return Array.isArray(levels) && levels.length ? levels[0] : 18;
+  return fskAsk<FskLevel>({ q: "levelsFloor", levels: Array.isArray(levels) ? levels : null });
 }
 
 /** Darf ein Konto dieser Stufe? Fail-closed bei kaputter Menge (S10). */
 export function fskLevelAllowed(levels: FskLevel[] | null | undefined, level: number): boolean {
-  return Array.isArray(levels) && levels.includes(level as FskLevel);
+  return fskAsk<boolean>({ q: "levelAllowed", levels: Array.isArray(levels) ? levels : null, level });
 }
 
 export interface FskStatus {
@@ -158,23 +182,16 @@ export const ONBOARDING_DONE_KEY = localKey("aregoland_onboarding_done", {
 });
 
 export function isOnboardingDone(): boolean {
-  try { return localStorage.getItem(ONBOARDING_DONE_KEY) === "1"; } catch { return false; }
+  return fskAsk<boolean>({ q: "onboardingDone" });
 }
 
 export function markOnboardingDone(): void {
-  writeLocal(ONBOARDING_DONE_KEY, "1");
+  fskAct({ op: "markOnboarding" });
 }
 
 /** Erstellt den initialen FSK-Status (FSK 0, nicht verifiziert). */
 export function initFsk(): FskStatus {
-  const fsk: FskStatus = {
-    level: 0,
-    verified: false,
-    verifiedAt: null,
-    method: null,
-  };
-  writeLocal(STORAGE_KEY, JSON.stringify(fsk));
-  return fsk;
+  return fskAct<FskStatus>({ op: "init" });
 }
 
 /**
@@ -195,7 +212,7 @@ export function initFsk(): FskStatus {
  * weg, statt den strengeren aufs Brett zu legen.
  */
 export function loadFsk(): FskStatus | null {
-  return storedFsk();
+  return fskAsk<FskStatus | null>({ q: "load" });
 }
 
 /**
@@ -206,18 +223,7 @@ export function loadFsk(): FskStatus | null {
  * waehrend die alte Stufe stehen blieb.
  */
 export function saveFsk(fsk: FskStatus): boolean {
-  // 2942aj: compared as the level that COUNTS — no record is the strictest
-  // (0, see loadFsk). A stricter write that ends with the record dropped (full
-  // store, `writeFskRecord`) is a drop too, and must purge.
-  const before = storedFsk()?.level ?? 0;
-  const written = writeFskRecord(fsk);
-  const after = storedFsk()?.level ?? 0;
-  if (after !== before) runFskPurges();
-  // Das Ereignis feuert in BEIDEN Faellen: seine Hoerer lesen mit `loadFsk()`
-  // nach, bekommen also den wahren Stand — und bei einem abgelehnten
-  // Schreibvorgang ist ein Neu-Lesen genau das Richtige.
-  try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: loadFsk() ?? fsk })); } catch { /* SSR / no DOM */ }
-  return written;
+  return fskAct<boolean>({ op: "save", record: JSON.stringify(fsk) });
 }
 
 /**
@@ -265,76 +271,9 @@ export function registerFskPurge(name: string, purge: FskPurge): () => void {
   };
 }
 
-/**
- * Bei vollem Speicher darf nie der LOCKERERE Stand stehen bleiben (**P16**,
- * **P1**).
- *
- * Der Fall, an dem es gemessen wurde (1409k/1409l, R1): Ein Kind verliert
- * seinen Verwalter, {@link relockAfterGuardianLoss} setzt auf Stufe 0 — und der
- * Speicher nimmt den Satz nicht an. Vorher blieb dann die vom Verwalter
- * gesetzte Stufe 16 stehen, und die Funktion meldete trotzdem „zurueckgesetzt".
- *
- * Der Ausweg steckt im Speicher selbst: **Wegnehmen macht Platz, statt ihn zu
- * verbrauchen** — `dropLocal` geht auch dann, wenn nichts mehr hineingeht. Und
- * ein FEHLENDER Satz ist hier der strengste Zustand, nicht der freieste:
- * `loadFsk()` liefert `null`, `loadFskLevel()` liest 0, `isAccountUnverified()`
- * meldet `true`, und `initFsk()` legt beim naechsten Start denselben stummen
- * Stand an. Erst den lockereren wegnehmen, dann den strengeren ablegen: geht
- * auch das zweite Schreiben nicht, steht am Ende trotzdem der sichere Zustand.
- *
- * Nur beim VERSCHAERFEN. Scheitert eine Hochstufung, bleibt der alte, niedrigere
- * Satz liegen — das ist schon die sichere Seite, da ist nichts wegzunehmen.
- *
- * Warum hier und nicht in jedem Aufrufer: es gibt sechs Wege, die die Stufe
- * senken. Eine Bitte an den naechsten Bauenden waere ein Schalter und kein
- * Schutz (**S12**).
- */
-function writeFskRecord(next: FskStatus): boolean {
-  if (writeLocal(STORAGE_KEY, JSON.stringify(next))) return true;
-  if (!isStricterFsk(next, storedFsk())) return false;
-  dropLocal(STORAGE_KEY);
-  return writeLocal(STORAGE_KEY, JSON.stringify(next));
-}
-
-/** Der abgelegte Satz. Siehe {@link loadFsk}, warum ohne Nachhol-Brett. */
-function storedFsk(): FskStatus | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as FskStatus) : null;
-  } catch {
-    return null; // Speicher gesperrt = kein Nachweis = strengster Zustand
-  }
-}
-
-/** Ist `next` enger als `current`? Ohne `current` steht nichts Lockereres da. */
-function isStricterFsk(next: FskStatus, current: FskStatus | null): boolean {
-  if (!current) return false;
-  if ((next.level ?? 0) < (current.level ?? 0)) return true;
-  return current.verified === true && next.verified !== true;
-}
-
-/**
- * 1079 — Wann zuletzt eine ANMELDE-Antwort die Stufe angehoben hat (`auth_ok` oder
- * `account_fsk_synced`, beide über {@link applyAccountFsk}).
- *
- * Wozu: Der Boot-`/whoami` in `App.tsx` fragt den Stand ab, BEVOR sich das Gerät
- * anmeldet — seine Antwort ist ein Schnappschuss von vorher. Trifft sie erst nach
- * dem `auth_ok` ein (langsame Verbindung), trägt sie die überholte Stufe und
- * nimmt eine gerade freigeschaltete sofort wieder weg. Ohne diesen Merker hinge
- * die Freischaltung am Ausgang eines Rennens zweier Antworten; im Test ist genau
- * das reproduzierbar (die Spec dazu fiel im Schnitt 2870a69d).
- *
- * Zählt bewusst nur ANHEBUNGEN: eine Herabstufung erreicht das Gerät ausschließlich
- * über den Boot-`/whoami` (der Handshake kann nicht senken, siehe
- * `setVerifiedAccountFsk`) — die darf dieser Merker nie abfangen, sonst bliebe ein
- * herabgestuftes Konto auf seiner alten Stufe stehen. Reine Laufzeit-Größe, nichts
- * Gespeichertes: nach einem Neustart gibt es kein überholtes Rennen mehr.
- */
-let lastAccountFskRaise = 0;
-
 /** 1079 — Hat seit `since` (ms seit Epoche) eine Anmelde-Antwort die Stufe angehoben? */
 export function accountFskRaisedSince(since: number): boolean {
-  return lastAccountFskRaise > since;
+  return fskAsk<boolean>({ q: "raisedSince", since });
 }
 
 /**
@@ -356,47 +295,7 @@ export function applyAccountFsk(
    */
   opts?: { askedAt?: number },
 ): boolean {
-  if (opts?.askedAt !== undefined && [0, 6, 12, 16, 18].includes(level)) {
-    const current = loadFsk();
-    if (current && current.level > level && !accountFskRaisedSince(opts.askedAt)) {
-      return lowerToServerFsk(level as FskLevel, current);
-    }
-  }
-  if (![6, 12, 16, 18].includes(level)) return false;
-  const current = loadFsk();
-  if (current && current.level >= level) return false;
-  const updated: FskStatus = {
-    level: level as FskLevel,
-    verified: true,
-    // 694: Diese Zeile wird nur bei einer ECHTEN Hochstufung erreicht (der `>=`-
-    // Guard oben verwirft alles Nicht-Höhere). Darum markiert verifiedAt den
-    // Zeitpunkt, an dem DIESE höhere Stufe erreicht wurde — nicht den einer
-    // früheren, niedrigeren Stufe. Der Stale-Auftrag-Schutz (isStaleGuardianFsk)
-    // vergleicht einen alten Verwalter-Auftrag gegen genau diesen Zeitpunkt.
-    verifiedAt: new Date().toISOString(),
-    method: current?.method ?? "eudi",
-    eudiHash: current?.eudiHash ?? null,
-  };
-  saveFsk(updated);
-  lastAccountFskRaise = Date.now();
-  return true;
-}
-
-/**
- * 2943 D8: the server holds a LOWER level than this device — mirror it, as the
- * boot `/whoami` in App.tsx does (verified = level > 0; the origin stays, on 0
- * there is none). Lowering is the safe side, so the write goes through
- * {@link writeFskRecord} via saveFsk.
- */
-function lowerToServerFsk(level: FskLevel, current: FskStatus): boolean {
-  const next: FskStatus = {
-    level,
-    verified: level > 0,
-    verifiedAt: current.verifiedAt ?? null,
-    method: level > 0 ? current.method ?? "account" : null,
-    eudiHash: current.eudiHash ?? null,
-  };
-  return saveFsk(next);
+  return fskAct<boolean>({ op: "account", level, askedAt: opts?.askedAt });
 }
 
 /**
@@ -421,13 +320,7 @@ export function isStaleGuardianFsk(
   orderLevel: number,
   orderTs: string | null | undefined,
 ): boolean {
-  if (!current || !orderTs) return false;
-  if (orderLevel >= current.level) return false; // kein Downgrade → nie stale
-  if (!current.verifiedAt) return false; // kein Zeitanker am aktuellen Zustand
-  const orderMs = Date.parse(orderTs);
-  const stateMs = Date.parse(current.verifiedAt);
-  if (!Number.isFinite(orderMs) || !Number.isFinite(stateMs)) return false;
-  return orderMs < stateMs;
+  return fskAsk<boolean>({ q: "stale", current: current ?? null, orderLevel, orderTs: orderTs ?? null });
 }
 
 /**
@@ -443,7 +336,7 @@ export function isStaleGuardianFsk(
  * Produktfrage, von Aras entschieden: ab 12 kein Verwalter-Eingriff).
  */
 export function isGuardianFskLocked(current: FskStatus | null): boolean {
-  return (current?.level ?? 0) >= 12;
+  return fskAsk<boolean>({ q: "locked", current: current ?? null });
 }
 
 /**
@@ -467,16 +360,7 @@ export type GuardianFskLevel = (typeof GUARDIAN_FSK_LEVELS)[number];
  * dichte Default. Erlaubt ist, was in {@link GUARDIAN_FSK_LEVELS} steht.
  */
 export function applyGuardianFsk(level: GuardianFskLevel): FskStatus {
-  const current = loadFsk();
-  const next: FskStatus = {
-    verified: level > 0,
-    verifiedAt: level > 0 ? (current?.verifiedAt ?? new Date().toISOString()) : null,
-    method: level > 0 ? "parent" : null,
-    level,
-    eudiHash: current?.eudiHash ?? null,
-  };
-  saveFsk(next);
-  return next;
+  return fskAct<FskStatus>({ op: "guardian", level });
 }
 
 /**
@@ -498,16 +382,7 @@ export function applyGuardianFsk(level: GuardianFskLevel): FskStatus {
  * liest, könnte den Unterschied nicht mehr sehen (**S7**).
  */
 export function applySelfChosenFsk(level: number): boolean {
-  if (!FSK_LEVELS.includes(level as FskLevel)) return false;
-  const current = loadFsk();
-  if (current && current.level === level && current.method === "self") return false;
-  return saveFsk({
-    level: level as FskLevel,
-    verified: level > 0,
-    verifiedAt: level > 0 ? new Date().toISOString() : null,
-    method: level > 0 ? "self" : null,
-    eudiHash: current?.eudiHash ?? null,
-  });
+  return fskAct<boolean>({ op: "self", level });
 }
 
 /**
@@ -526,8 +401,7 @@ export const PROVEN_AGES = [12, 14, 16, 18, 21] as const;
 
 /** The wallet-confirmed age on this device's mirror (0 = none). */
 export function loadProvenAge(): number {
-  const v = Number(readLocal(PROVEN_AGE_KEY) ?? 0);
-  return (PROVEN_AGES as readonly number[]).includes(v) ? v : 0;
+  return fskAsk<number>({ q: "provenAge" });
 }
 
 /**
@@ -535,11 +409,7 @@ export function loadProvenAge(): number {
  * directions: the server is the truth, and a deleted or reset account reads 0.
  */
 export function mirrorProvenAge(age: unknown): boolean {
-  if (typeof age !== "number" || (age !== 0 && !(PROVEN_AGES as readonly number[]).includes(age))) return false;
-  if (loadProvenAge() === age) return false;
-  const ok = age === 0 ? (dropLocal(PROVEN_AGE_KEY), true) : writeLocal(PROVEN_AGE_KEY, String(age));
-  try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: loadFsk() })); } catch { /* SSR / no DOM */ }
-  return ok;
+  return fskAct<boolean>({ op: "provenAge", age: age ?? null });
 }
 
 /**
@@ -551,18 +421,7 @@ export function mirrorProvenAge(age: unknown): boolean {
  * guardian loss (the release at 18) does not relock it.
  */
 export function applyWalletProvenFsk(level: number): boolean {
-  if (![12, 16, 18].includes(level)) return false;
-  const current = loadFsk();
-  if (current && current.level > level) return false;
-  const saved = saveFsk({
-    level: level as FskLevel,
-    verified: true,
-    verifiedAt: new Date().toISOString(),
-    method: "eudi",
-    eudiHash: current?.eudiHash ?? null,
-  });
-  lastAccountFskRaise = Date.now();
-  return saved;
+  return fskAct<boolean>({ op: "wallet", level });
 }
 
 /**
@@ -578,9 +437,7 @@ export function applyWalletProvenFsk(level: number): boolean {
  * nicht, gibt es nichts zu spiegeln; nur eine echte Änderung nimmt das Etikett.
  */
 export function applySyncedAccountFsk(level: number, selfSet: boolean): boolean {
-  if (!selfSet) return applyAccountFsk(level);
-  if (loadFsk()?.level === level) return false;
-  return applySelfChosenFsk(level);
+  return fskAct<boolean>({ op: "synced", level, selfSet });
 }
 
 /**
@@ -629,30 +486,7 @@ export function applySyncedAccountFsk(level: number, selfSet: boolean): boolean 
  * `aregoland-fsk-updated`-Event, worauf App/Onboarding live reagieren).
  */
 export function relockAfterGuardianLoss(): boolean {
-  const current = loadFsk();
-  if (!current) return false;
-  // 605b: Fallback auf den persistierten EUDI-Hash-Schlüssel (aregoland_eudi_hash,
-  // gesetzt von registerEudiHash/applyRecoverState). Ein frisch verknüpftes Gerät
-  // kann den eudiHash kurzzeitig aus dem FSK-Status verloren haben (whoami-Update);
-  // der Anker im LocalStorage bleibt aber — dann ist es eine echte EUDI-Bestätigung.
-  if (
-    current.method === "eudi" &&
-    (current.eudiHash || readLocal("aregoland_eudi_hash"))
-  )
-    return false;
-  // Ausnahme 2: was der Verwalter nicht mehr haelt, nimmt er beim Gehen auch
-  // nicht mit. Bewusst DIESELBE Frage wie ueberall sonst statt eines eigenen
-  // Vergleichs — zwei Fassungen derselben Grenze liefen beim naechsten Umbau
-  // auseinander, und die veraltete saehe genauso richtig aus.
-  if (isGuardianFskLocked(current)) return false;
-  if (!current.verified && current.level === 0) return false; // schon stumm
-  saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
-  // Kein `return saveFsk(...)`: gemeldet wird, ob die Ruecksperre GILT, nicht ob
-  // der Satz in den Speicher passte. {@link writeFskRecord} sorgt dafuer, dass
-  // die alte Stufe auch bei vollem Speicher weg ist — sie steht danach so oder
-  // so nicht mehr da, und die Aufrufer (Inbox-Push, Verknuepfung geloest) sehen
-  // ein Ereignis, das nicht wiederkommt.
-  return true;
+  return fskAct<boolean>({ op: "relock" });
 }
 
 // Die harte Mauer für unbestätigte Konten (Aufgabe 441i) hängt am `verified`-

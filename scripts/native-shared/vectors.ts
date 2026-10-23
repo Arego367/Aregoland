@@ -21,6 +21,7 @@ import * as delivery from './vectors/delivery';
 import * as deliveryStore from './vectors/delivery-store';
 import * as deviceSync from './vectors/device-sync';
 import * as deviceSyncStore from './vectors/device-sync-store';
+import * as fsk from './vectors/fsk';
 import * as guardian from './vectors/guardian';
 import * as handover from './vectors/handover';
 import * as nest from './vectors/nest';
@@ -74,6 +75,9 @@ const FILES: VectorFile[] = [
   { file: 'api.json', ...api },
   { file: 'delivery-store.json', ...deliveryStore },
   { file: 'device-sync-store.json', ...deviceSyncStore },
+  // 3642bf: the module cards' stored forms and rules, written before the web
+  // ran them on the core and kept as what the core must do.
+  { file: 'fsk.json', ...fsk },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -157,6 +161,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`api.json\` | the signed server API (3642l): every signing scheme the server still accepts — canonical strings, session token, proof headers and query proof — as the app's own request signing writes them; the core (\`core/src/transport/api/\`) must build the same strings and requests |
 | \`delivery-store.json\` | the delivery queue's stored forms (3642l): queue entries, the sending ledger and its folds, the resend spacing table, ended orders and the door's calls, scenario by scenario as the app's own queue writes them; the core's pipeline (\`core/src/transport/delivery/\`) must store the same bytes |
 | \`device-sync-store.json\` | own-device sync's stored records (3642l): the outbox, tombstones and the future-timestamp clamp, as the app's own functions write them; the core's engine (\`core/src/transport/sync/\`) replays the steps and must store the same bytes |
+| \`fsk.json\` | the age level (3642bf, card 2 2.5.1b): the house level sets, the stored record \`aregoland_fsk\` and the proven age after every writer step by step, the level that counts, the guardian rules, the catalogue and its gates at every level, the tile behind each screen; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/fsk.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

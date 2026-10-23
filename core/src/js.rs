@@ -1,0 +1,156 @@
+//! JavaScript's value rules, for the module cards (N2, 3642bf). A card's core
+//! module must store the bytes and give the answers the web app gave, and the
+//! web app's code leans on JavaScript's coercions — `Number(v)`, truthiness,
+//! `===`, object member order. The JSON text helpers live with the sync engine
+//! that needed them first (`transport::sync::json`) and are re-exported here,
+//! so a module card names one place.
+
+use serde_json::Value;
+
+pub use crate::transport::sync::json::{iso, js_members, js_num, js_str, parse_iso, raw_elements, raw_members, JsObject};
+
+/// JavaScript's `Number(v)` for a JSON value: `null`, `false`, `""` and `[]`
+/// are 0, `true` is 1, a string is read after trimming (decimal, `0x`/`0o`/`0b`,
+/// `Infinity`), an array is the number of its `String()`, an object is NaN.
+pub fn js_number(v: &Value) -> f64 {
+    match v {
+        Value::Null => 0.0,
+        Value::Bool(b) => *b as u8 as f64,
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        Value::String(s) => string_to_number(s),
+        Value::Array(items) => match items.as_slice() {
+            [] => 0.0,
+            [one] => match one {
+                // `String([x])` is `String(x)`, `String([null])` is "".
+                Value::Null => 0.0,
+                Value::Array(_) => js_number(one),
+                Value::Object(_) => f64::NAN,
+                _ => string_to_number(&js_string(one)),
+            },
+            _ => f64::NAN, // "a,b"
+        },
+        Value::Object(_) => f64::NAN,
+    }
+}
+
+/// `String(v)` for a JSON value.
+pub fn js_string(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.as_f64().map(js_num).unwrap_or_else(|| n.to_string()),
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items.iter().map(|x| if x.is_null() { String::new() } else { js_string(x) }).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// ECMA-262 StringToNumber: whitespace trimmed, empty is 0.
+fn string_to_number(s: &str) -> f64 {
+    let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return 0.0;
+    }
+    let radix = |digits: &str, r: u32| u64::from_str_radix(digits, r).map(|n| n as f64).unwrap_or(f64::NAN);
+    match t.get(..2) {
+        Some("0x" | "0X") => return radix(&t[2..], 16),
+        Some("0o" | "0O") => return radix(&t[2..], 8),
+        Some("0b" | "0B") => return radix(&t[2..], 2),
+        _ => {}
+    }
+    match t {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    // Rust also reads "inf", "nan" and "1_0"-free forms JavaScript refuses.
+    if t.bytes().any(|b| b.is_ascii_alphabetic() && !matches!(b, b'e' | b'E')) {
+        return f64::NAN;
+    }
+    t.parse().unwrap_or(f64::NAN)
+}
+
+/// JavaScript truthiness of a JSON value (`undefined` is `None`, falsy).
+pub fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// `v.k` of a parsed value (`undefined` for a non-object or a missing member).
+pub fn member<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+    v.and_then(|o| o.as_object()).and_then(|o| o.get(k))
+}
+
+/// `a ?? b`: `a` unless it is `undefined` or `null`.
+pub fn or_nullish(a: Option<&Value>, b: Value) -> Value {
+    match a {
+        None | Some(Value::Null) => b,
+        Some(v) => v.clone(),
+    }
+}
+
+/// A relational comparison `a OP b` of a stored value against a number, as
+/// JavaScript does it for the values the app stores: a number compares, a
+/// numeric string is read, `undefined` and anything NaN compare false.
+pub fn num_of(v: Option<&Value>) -> Option<f64> {
+    let n = match v? {
+        Value::Number(n) => n.as_f64()?,
+        other @ (Value::String(_) | Value::Bool(_) | Value::Null | Value::Array(_)) => js_number(other),
+        Value::Object(_) => return None,
+    };
+    (!n.is_nan()).then_some(n)
+}
+
+/// `typeof v === "number"`: the number, or `None`.
+pub fn as_js_number(v: Option<&Value>) -> Option<f64> {
+    v.and_then(Value::as_f64)
+}
+
+/// `JSON.parse(text)`, `None` where JavaScript throws.
+pub fn parse(text: &str) -> Option<Value> {
+    serde_json::from_str(text).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn number_as_javascript_reads_it() {
+        for (v, want) in [
+            (json!(null), 0.0),
+            (json!(false), 0.0),
+            (json!(true), 1.0),
+            (json!(""), 0.0),
+            (json!(" 6 "), 6.0),
+            (json!("0x10"), 16.0),
+            (json!("1e2"), 100.0),
+            (json!([]), 0.0),
+            (json!([16]), 16.0),
+            (json!([[16]]), 16.0),
+            (json!([null]), 0.0),
+            (json!([""]), 0.0),
+        ] {
+            assert_eq!(js_number(&v), want, "{v}");
+        }
+        for v in [json!("x"), json!("inf"), json!("nan"), json!([1, 2]), json!({}), json!([{}]), json!("0x")] {
+            assert!(js_number(&v).is_nan(), "{v}");
+        }
+    }
+
+    #[test]
+    fn truthiness() {
+        assert!(!truthy(None));
+        assert!(!truthy(Some(&json!(0))));
+        assert!(!truthy(Some(&json!(""))));
+        assert!(truthy(Some(&json!("0"))));
+        assert!(truthy(Some(&json!([]))));
+        assert!(truthy(Some(&json!({}))));
+    }
+}
