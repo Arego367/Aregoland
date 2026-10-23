@@ -110,6 +110,8 @@ kind_wasm() {
 	# The core's own tests first: its unit tests and the attack tests of
 	# Native-Umbau.md §6 (core/tests/attack_*.rs, 3640a), on the host target.
 	( cd "$REPO_ROOT/core" && cargo test --locked ) || return 1
+	# The headless core CLI (3640i, a test tool with its own lock): its tests.
+	( cd "$REPO_ROOT/core/cli" && cargo test --locked ) || return 1
 	"$REPO_ROOT/scripts/core-wasm.sh" --check
 }
 

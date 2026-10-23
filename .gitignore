@@ -78,3 +78,4 @@ native/shared/generated/strings/
 
 # 3534c — the core's cargo build tree (the web app's copy lies in src/app/lib/olm/wasm/)
 core/target/
+core/cli/target/
