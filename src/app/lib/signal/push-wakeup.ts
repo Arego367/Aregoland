@@ -480,6 +480,9 @@ export function onWakeSeriesEnd(fn: SeriesEndListener | null): void {
  */
 export const WAKEUP_FETCH_TIMEOUT_MS = 15_000;
 
+/** 3630d: after a 429 the server's sender minute is full; the held call tries again after it. */
+export const WAKE_RATE_LIMIT_RETRY_MS = 60_000;
+
 /**
  * 880: HOUSE QUOTA — a house fan-out must never displace the same user's
  * 1:1 message.
@@ -852,6 +855,16 @@ async function wakeTarget(
       // in Aras' Log direkt hinter jedem 403). Bei 429 (Server-Rate-Limit)
       // bleibt die Sperre bewusst stehen — dort ist Zurückhalten richtig.
       if (resp.status !== 429) unsend();
+      // 3630d: … but the occasion is not dropped. The server counts 5 wake-ups
+      // a minute per SENDER, so a second group file to three targets ran into
+      // it 20 s after the first (#124, 22.10.); that target got no wake for it.
+      // The refused call is not counted as sent and comes back as the catch-up
+      // once the minute is free.
+      else if (kind !== 'deliver' && kind !== 'space' && wakeSeriesByTarget.get(targetDeviceId) === series) {
+        series.sent--;
+        holdKind(series, kind);
+        retry(Date.now() + WAKE_RATE_LIMIT_RETRY_MS);
+      }
       // 880: Dasselbe für das Haus-Kontingent — was der Server nicht angenommen
       // hat, zählt dort auch nicht gegen die 5/Minute. Bei 429 bleibt der Platz
       // belegt: dann war das Budget ja tatsächlich schon voll.

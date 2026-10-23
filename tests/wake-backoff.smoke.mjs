@@ -31,6 +31,8 @@
 //     -> '6a the wake-back deliver goes out in a pause'
 //   `if (opts?.wakeHeld) s.catchUpFire?.();` removed
 //     -> '3e a sign of life without a line sends what was held, at once'
+//   the 3630d `else if` branch after `if (resp.status !== 429) unsend();` removed
+//     -> '7e … and comes back as the catch-up once the minute is free'
 //
 // Runs as:  npx tsx tests/wake-backoff.smoke.mjs
 
@@ -288,6 +290,23 @@ async function dense(target, T0) {
   ok(wakeSeriesOf("g")?.sent === 1, "7b a later refused call is not counted in the series");
   status = 200;
   ok(await wake("g") === "200", "7c … and does not use up the 20 s slot");
+}
+
+// ── 7d. A 429 holds the occasion until the sender minute is free (3630d) ─────
+{
+  reset();
+  // #124 (22.10.): the second group file 20 s after the first ran into the
+  // server's 5/min per sender; that target got no wake for it at all.
+  await wake("r");
+  await advanceTo(NOW + 20 * S);
+  status = 429;
+  await wake("r", "file");
+  ok(wakeSeriesOf("r")?.sent === 1, "7d a call refused with 429 is not counted as sent");
+  status = 200;
+  const before = sent.length;
+  await advanceTo(NOW + W.WAKE_RATE_LIMIT_RETRY_MS);
+  const back = sent.slice(before).filter((x) => x.target === "r");
+  ok(back.length === 1 && back[0].kind === "file", "7e … and comes back as the catch-up once the minute is free");
 }
 
 // ── 8. The probe line ───────────────────────────────────────────────────────
