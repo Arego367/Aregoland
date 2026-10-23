@@ -122,7 +122,7 @@ export function routingPlan(
  */
 export function nestGateAreaForPot(pot: string): NestArea | null {
   // Menschen = Chats + Kontakte + Anrufe (eine Einheit).
-  if (pot === "contact" || pot === "blocked" || pot === "chat_message") {
+  if (pot === "contact" || pot === "blocked" || pot === "chat_message" || pot === "person_removed") {
     return "people";
   }
   // Alltag = Kalender.

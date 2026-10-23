@@ -292,7 +292,7 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
     ],
     prefixes: ["setting_"],
   },
-  { id: "people", pots: ["contact", "contact_category", "identity_contact"] },
+  { id: "people", pots: ["contact", "contact_category", "identity_contact", "person_removed"] },
   { id: "chats", pots: ["chat_message", "chat_read"] },
   { id: "calendar", pots: [], prefixes: ["cal_"] },
   {

@@ -25,12 +25,23 @@
  * (`removeContact` → `syncRemove`) reist zu den eigenen Schwester-Geräten,
  * damit der Eintrag dort nicht wieder aufersteht — sie ist ein Tombstone, kein
  * Auftrag an einen Fremden.
+ *
+ * 3641: **und die eigenen Geräte tilgen mit.** Aras entfernte Kontakte auf dem
+ * Handy, der PC zeigte sie weiter — als orange „Unbekannt"-Zeilen. Die
+ * Kontakt-Lösch-Notiz kam an, der Kontakt fiel drüben weg; Chat-Zeile, Verlauf
+ * und Anruf-Log blieben, denn der Chat-Spiegel kennt kein Löschen. Die Person
+ * stand so als Fremde weiter in Menschen. Darum reist das Tilgen selbst als
+ * eigene Lösch-Notiz im Topf `person_removed` — NICHT die Kontakt-Notiz: die
+ * entsteht auch beim blossen „aus Kontakten entfernen" im Haus (`space`), wo
+ * die Unterhaltung bleiben soll.
  */
 
 import { removeContact } from "@/app/auth/contacts";
-import { deleteContactStatus, removePersistedChat, clearChatLocal } from "@/app/lib/chats";
-import { removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
-import { removeContactCategories } from "@/app/lib/contact-categories";
+import { loadIdentity } from "@/app/auth/identity";
+import { definePot, registerSyncPot, syncRemove } from "@/app/lib/sync-engine";
+import { deleteContactStatus, removePersistedChat, clearChatLocal, loadPersistedChats } from "@/app/lib/chats";
+import { removeCallLogEntriesFor, clearCallsSeenFor, loadCallLog } from "@/app/lib/calls";
+import { removeContactCategories, removeContactCategoriesLocal } from "@/app/lib/contact-categories";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { readLocal, writeLocal, dropLocal } from "@/app/lib/local-store";
@@ -124,12 +135,27 @@ export function purgePersonLocally(
 
   for (const id of targets) {
     removeContact(id, "purge");
+    removeContactCategories(id);
+    // 3641: the own devices forget this person too (see the head).
+    syncRemove(POT_PERSON_REMOVED, id);
+  }
+  forgetPersonData(targets, opts.meDeviceId ?? null);
+
+  return { deviceIds: [...targets] };
+}
+
+/**
+ * Everything of a person that lives on this device besides the contact row and
+ * its categories — the part both the purge here and an own device's removal
+ * note clear. Nothing is sent from here.
+ */
+function forgetPersonData(targets: ReadonlySet<string>, meDeviceId: string | null): void {
+  for (const id of targets) {
     deleteContactStatus(id);
     removePersistedChat(id);
     removeCallLogEntriesFor(id);
     clearCallsSeenFor(id);
-    removeContactCategories(id);
-    if (opts.meDeviceId) clearChatLocal(deriveRoomId(opts.meDeviceId, id));
+    if (meDeviceId) clearChatLocal(deriveRoomId(meDeviceId, id));
   }
   toepfeRaeumen(targets);
   // 2943: selbst vergebene Geräte-Namen und „zuletzt gesehen" hängen an
@@ -138,6 +164,59 @@ export function purgePersonLocally(
   forgetDeviceLastSeen(targets);
   // 1707: die Kontakt-Freigaben je Kind — sie liegen als Liste, nicht als Map.
   dropCallGrantsForChildren((childId) => targets.has(childId));
+}
 
-  return { deviceIds: [...targets] };
+/**
+ * 3641: the removal note of a purged person, between the own devices. The pot
+ * carries no entries of its own — only its notes travel. Its state is what
+ * this device still holds of a person (a 1:1 chat row, call log lines), each
+ * stamped with its latest activity: a note reaching a device that was offline
+ * (full state) clears what it covers, and a conversation newer than the
+ * removal — the person was added again and wrote — is left standing.
+ */
+const POT_PERSON_REMOVED = definePot<PersonTrace>("person_removed");
+
+interface PersonTrace {
+  id: string;
+  at: string;
+}
+
+function personTraces(): PersonTrace[] {
+  const latest = new Map<string, number>();
+  const note = (id: string, at: number) => {
+    if (!id) return;
+    if (at > (latest.get(id) ?? -1)) latest.set(id, at);
+  };
+  for (const chat of loadPersistedChats()) {
+    if (chat.isGroup || chat.identityId) continue;
+    note(chat.id, chat.sortKey || 0);
+  }
+  for (const call of loadCallLog()) note(call.contactId, call.timestamp);
+  return [...latest].map(([id, at]) => ({ id, at: new Date(at).toISOString() }));
+}
+
+let personRemovedWired = false;
+
+export function initPersonRemovedSync(): void {
+  if (personRemovedWired) return;
+  personRemovedWired = true;
+  registerSyncPot<PersonTrace>({
+    pot: POT_PERSON_REMOVED,
+    idOf: (t) => t.id,
+    updatedAtOf: (t) => t.at,
+    // Never taken over: a trace is this device's own evidence, not data.
+    applyUpsert: () => false,
+    applyRemove: (id) => {
+      const held = personTraces().some((t) => t.id === id);
+      const ids = new Set([id]);
+      forgetPersonData(ids, loadIdentity()?.deviceId ?? null);
+      // Without a re-broadcast: the sister that purged sent the categories itself.
+      removeContactCategoriesLocal(id);
+      if (held) {
+        try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* no window */ }
+      }
+      return held;
+    },
+    readState: personTraces,
+  });
 }

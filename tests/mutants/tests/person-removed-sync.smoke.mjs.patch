@@ -1,0 +1,11 @@
+--- a/src/app/lib/person-purge.ts
++++ b/src/app/lib/person-purge.ts
+@@ -137,7 +137,7 @@
+     removeContact(id, "purge");
+     removeContactCategories(id);
+     // 3641: the own devices forget this person too (see the head).
+-    syncRemove(POT_PERSON_REMOVED, id);
++    // syncRemove(POT_PERSON_REMOVED, id);
+   }
+   forgetPersonData(targets, opts.meDeviceId ?? null);
+ 
