@@ -2350,6 +2350,27 @@ const houseFamily: Scenario = {
  */
 declare const __BUILD_COMMIT__: string;
 
+/**
+ * 3671: a page the server serves (dev's test devices) fetches `/licences.json`
+ * from the server too. When dev was deployed between the page's load and this
+ * fetch, the list is the new build's — whole, only newer than the page; the
+ * round's reload for new code (new-code.ts) runs it again on that build.
+ */
+async function serverMovedOn(listCommit: string, bundleCommit: string): Promise<boolean> {
+  try {
+    const r = await fetch('/version', { cache: 'no-store' });
+    if (!r.ok) return false;
+    const known = ((await r.json()) as { knownCommits?: unknown }).knownCommits;
+    if (!Array.isArray(known)) return false;
+    // knownCommits runs newest first: the list's build came after the page's.
+    const listAt = known.indexOf(listCommit);
+    const pageAt = known.indexOf(bundleCommit);
+    return listAt >= 0 && pageAt > listAt;
+  } catch {
+    return false;
+  }
+}
+
 const licencesList: Scenario = {
   id: 'connection.licences',
   category: 'connection',
@@ -2365,7 +2386,9 @@ const licencesList: Scenario = {
     const list = await ctx.step('list', async () => loadLicences());
     await ctx.step('whole', async () => {
       const commit = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
-      if (/^[0-9a-f]{40}$/.test(commit) && list.commit !== commit) throw new Error(`the list is of ${list.commit}, the bundle is ${commit}`);
+      if (/^[0-9a-f]{40}$/.test(commit) && list.commit !== commit && !(await serverMovedOn(list.commit, commit))) {
+        throw new Error(`the list is of ${list.commit}, the bundle is ${commit}`);
+      }
       if (list.own.license !== 'Apache-2.0' || !list.texts[list.own.text]) throw new Error('Aregoland\'s own licence is missing');
       if (!list.core.some((r) => r.name === 'vodozemac')) throw new Error('the core list lacks vodozemac');
       if (!list.web.some((r) => r.name === 'react')) throw new Error('the web list lacks react');
