@@ -56,9 +56,31 @@ enum ShellWorld: String {
     /// itself; back in the real world it is the person's setting again.
     static func applyScreenStaysOn() {
         #if os(iOS)
-        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = (current == .test) }
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = (current == .test)
+            startScreenKeeper()
+        }
         #endif
     }
+
+    #if os(iOS)
+    /// 3624: the auto-lock came back on by itself — the iPhone stood locked with
+    /// its code while the test run was due, and every partner's pair room waited
+    /// on it. The flag is the app's, but WebKit sets it too (its own media and
+    /// call playback) and leaves it off when that ends. In the test world the
+    /// shell sets it again whenever it finds it off; the timer runs only while
+    /// the app is in front, which is exactly when the screen must stay on.
+    private static var screenKeeper: Timer?
+
+    private static func startScreenKeeper() {
+        guard screenKeeper == nil else { return }
+        screenKeeper = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
+            if current == .test && !UIApplication.shared.isIdleTimerDisabled {
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
+        }
+    }
+    #endif
 
     /// 3489go: the test world's page can be read from the Mac's Safari Web
     /// Inspector (cable, Develop menu), so a test device that falls silent shows

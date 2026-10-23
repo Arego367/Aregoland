@@ -81,7 +81,10 @@ hidden mid-call (3489).
 **Test devices stay awake (3489fw):** in the test world the shell sets
 `isIdleTimerDisabled` (`ShellWorld.applyScreenStaysOn`, at start and on every
 world switch) — the page's screen wake lock does nothing inside the WebView, the
-iPhone locked itself and iOS suspended the test run. The real world keeps the
+iPhone locked itself and iOS suspended the test run. The flag did not stay:
+WebKit sets it as well for its own media and call playback and leaves it off
+when that ends, and the iPhone stood locked again (3624) — so while the app is
+in front a 10 s timer sets it again in the test world. The real world keeps the
 person's own auto-lock.
 
 **The test world's page can be inspected (3489go):** in the test world the shell
