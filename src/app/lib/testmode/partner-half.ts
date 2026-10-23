@@ -185,13 +185,18 @@ export function answerCall(chatId: string, roomId?: string): void {
 }
 
 /**
- * 3489ik: a test call talks 8 s (`TALK_MS`) and is over within a minute or two.
- * One still up after this was left behind — `hangUpWhenTalked` stops watching
+ * 3489ik: a test call rings at most 30 s (`RING_TIMEOUT_MS`), connects within
+ * 30 s (the call manager's own limit) and talks 8 s (`TALK_MS`) — about 70 s at
+ * worst, and the caller waits 90 s for it. Shorter (Aras asked about 10–30 s,
+ * 3489ip) would cut calls still ringing or connecting and turn them red; one
+ * still up after this was left behind — `hangUpWhenTalked` stops watching
  * after `WATCH_MS` without hanging up a call that never counted as talking —
  * and it kept the iPhone's camera and encoder running until the phone was hot
  * and froze, its own scenarios waiting for a free microphone meanwhile.
  */
-export const CALL_MAX_MS = 180_000;
+export const CALL_MAX_MS = 90_000;
+/** How often the partner half looks for such a call. */
+const CALL_CHECK_MS = 10_000;
 
 /**
  * Hangs up a call on this test device that has run `CALL_MAX_MS`; answers since
@@ -205,7 +210,7 @@ export function endOverlongCall(
   if (!calls.inCall()) return null;
   if (since === null) return now;
   if (now - since < CALL_MAX_MS) return since;
-  noteCall(`Anruf nach ${Math.round((now - since) / 60_000)} min noch offen: aufgelegt`, now);
+  noteCall(`Anruf nach ${Math.round((now - since) / 1000)} s noch offen: aufgelegt`, now);
   try { calls.hangup(); } catch { /* the call is gone already */ }
   calls.leave();
   return null;
@@ -483,17 +488,18 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
   window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
   window.addEventListener(SPACES_CHANGED_EVENT, onSpaces);
+  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {}); }, 30_000);
   let callSince: number | null = null;
-  const tick = setInterval(() => {
-    onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {});
+  const callTick = setInterval(() => {
     try { callSince = endOverlongCall(getTestBridge().calls, callSince); } catch { callSince = null; }
-  }, 30_000);
+  }, CALL_CHECK_MS);
   onRequests();
   onChats();
   onInvitations();
   return () => {
     running = false;
     clearInterval(tick);
+    clearInterval(callTick);
     window.removeEventListener(CONTACT_REQUESTS_EVENT, onRequests);
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
     window.removeEventListener(INVITATIONS_EVENT, onInvitations);
