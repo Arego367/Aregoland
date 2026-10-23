@@ -1,6 +1,7 @@
 # 3576 (card 5 P103, P96 unfold part): a task made behind the cap of
 # „Aufgaben" shows at once, and „+N weitere" folds and unfolds it. Makes three
-# tasks and a fourth, then deletes all four again. Needs the phone unlocked
+# tasks and a fourth, then deletes all four again (a Pruef-* task left by an
+# earlier run that failed midway is deleted by hand). Needs the phone unlocked
 # (no PIN keypad) and an app with 4fca8d170 (test world on dev, or the
 # Android app >= 0.0.71). The test loop is paused for the run and resumed at
 # its end; a run that fails between leaves it paused (Testlauf → Weiter).
@@ -27,9 +28,13 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-A-{n}
-# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
-# plain back closed the whole form (3576n)
-keyboard-away
+# the keyboard covers „Speichern" (3576k). Never BACK: when the keyboard has
+# already gone, one BACK leaves Alltag for the dashboard (3576n, 3576t).
+# Tapping the form's own heading (the last „Neue Aufgabe" on screen — the
+# dialog lies above the Alltag button) takes the focus off the field, and the
+# keyboard goes with it.
+tap-last Neue Aufgabe|New task
+sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
 tap Neue Aufgabe|New task
@@ -37,9 +42,13 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-B-{n}
-# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
-# plain back closed the whole form (3576n)
-keyboard-away
+# the keyboard covers „Speichern" (3576k). Never BACK: when the keyboard has
+# already gone, one BACK leaves Alltag for the dashboard (3576n, 3576t).
+# Tapping the form's own heading (the last „Neue Aufgabe" on screen — the
+# dialog lies above the Alltag button) takes the focus off the field, and the
+# keyboard goes with it.
+tap-last Neue Aufgabe|New task
+sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
 tap Neue Aufgabe|New task
@@ -47,9 +56,13 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-C-{n}
-# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
-# plain back closed the whole form (3576n)
-keyboard-away
+# the keyboard covers „Speichern" (3576k). Never BACK: when the keyboard has
+# already gone, one BACK leaves Alltag for the dashboard (3576n, 3576t).
+# Tapping the form's own heading (the last „Neue Aufgabe" on screen — the
+# dialog lies above the Alltag button) takes the focus off the field, and the
+# keyboard goes with it.
+tap-last Neue Aufgabe|New task
+sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
 shot three
@@ -59,9 +72,13 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-Neu-{n}
-# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
-# plain back closed the whole form (3576n)
-keyboard-away
+# the keyboard covers „Speichern" (3576k). Never BACK: when the keyboard has
+# already gone, one BACK leaves Alltag for the dashboard (3576n, 3576t).
+# Tapping the form's own heading (the last „Neue Aufgabe" on screen — the
+# dialog lies above the Alltag button) takes the focus off the field, and the
+# keyboard goes with it.
+tap-last Neue Aufgabe|New task
+sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
 wait~ Pruef-Neu-{n}
