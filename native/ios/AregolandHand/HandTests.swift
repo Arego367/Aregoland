@@ -1,0 +1,600 @@
+import XCTest
+import Network
+#if os(macOS)
+import AppKit
+#endif
+
+/// The remote hand for the test devices (cover sheet 3643, Aras 3489il: „dann
+/// lieber eigenes wie AregolandUITests erweitern … für alles“). One test that
+/// never ends on its own: it serves JSON commands over a local port and does
+/// on the device what a person's hand would — read the screen, tap, swipe,
+/// type, press keys, start and end apps, answer system alerts — in ANY app
+/// (Aregoland, Settings, SpringBoard on the iPhone; Safari, System Settings,
+/// the Aregoland Mac app on the Mac). A test tool, never shipped (3273c).
+///
+/// Its own target without a target app (project.yml `AregolandHand`), so
+/// starting it never reinstalls the test-world app, and the normal runs of
+/// mac-build and ios-device never run it. Started by the Mac's hand job
+/// (devices/hand.sh → ~/kz/hand/hand-serve.sh) with `xcodebuild
+/// test-without-building`; the environment comes as TEST_RUNNER_KZ_HAND_*:
+///   KZ_HAND_PORT   the port (iPhone 8701, reached from the Mac by iproxy; Mac 8702)
+///   KZ_HAND_TOKEN  every request must carry it in `X-KZ-Hand` (empty = none asked)
+///   KZ_HAND_BIND   `any` listens on every interface instead of loopback only
+///   KZ_HAND_IDLE   seconds without a command after which the test ends (0 = never)
+/// The commands and the answer are written down in devices/hand/kz-hand, the
+/// command line that sends them.
+final class HandTests: XCTestCase {
+
+    @MainActor
+    func testServe() throws {
+        // a failed query must not end the serve — its text goes into the answer
+        continueAfterFailure = true
+        let env = ProcessInfo.processInfo.environment
+        let port = UInt16(env["KZ_HAND_PORT"] ?? "") ?? Hand.defaultPort
+        let idle = TimeInterval(env["KZ_HAND_IDLE"] ?? "") ?? 0
+        let hand = Hand(test: self)
+        let server = try HandServer(port: port, any: env["KZ_HAND_BIND"] == "any",
+                                    token: env["KZ_HAND_TOKEN"] ?? "", queue: hand.queue)
+        server.start()
+        print("KZHAND serving on port \(port)\(idle > 0 ? ", ends after \(Int(idle)) s idle" : "")")
+        hand.serve(idle: idle)
+        server.stop()
+        print("KZHAND stopped")
+    }
+
+    /// What the last failed XCUITest call said — read by the hand, then cleared.
+    var lastIssue: String?
+    override func record(_ issue: XCTIssue) {
+        lastIssue = issue.compactDescription
+        super.record(issue)
+    }
+}
+
+/// Commands waiting for the main thread: the server's queue puts them in,
+/// the test takes them out.
+final class HandQueue: @unchecked Sendable {
+    typealias Done = ([String: Any]) -> Void
+    private let lock = NSLock()
+    private var waiting: [(command: [String: Any], done: Done)] = []
+
+    func put(_ command: [String: Any], done: @escaping Done) {
+        lock.lock(); waiting.append((command, done)); lock.unlock()
+    }
+
+    func take() -> (command: [String: Any], done: Done)? {
+        lock.lock(); defer { lock.unlock() }
+        return waiting.isEmpty ? nil : waiting.removeFirst()
+    }
+}
+
+/// Runs the commands on the main thread, one at a time, as XCUITest wants.
+@MainActor
+final class Hand {
+    #if os(iOS)
+    static let defaultPort: UInt16 = 8701
+    static let system = "com.apple.springboard"
+    #else
+    static let defaultPort: UInt16 = 8702
+    static let system = "com.apple.systemuiserver"
+    #endif
+    /// apps whose state is asked to find the one in front (iOS has no call for it)
+    static let known = ["eu.aregoland.app", "com.apple.Preferences", "com.apple.mobilesafari",
+                        "com.apple.camera", "com.apple.mobilecal", "com.apple.MobileSMS",
+                        "com.apple.mobilephone", "com.apple.Maps"]
+
+    nonisolated let queue = HandQueue()
+    private weak var test: HandTests?
+    private var stopped = false
+    private var used: [String] = []
+    private var snapshotError: String?
+
+    init(test: HandTests) { self.test = test }
+
+    func serve(idle: TimeInterval) {
+        var last = Date()
+        while !stopped {
+            if let job = queue.take() {
+                job.done(run(job.command))
+                last = Date()
+                continue
+            }
+            if idle > 0, Date().timeIntervalSince(last) > idle { break }
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.2))
+        }
+    }
+
+    // MARK: commands
+
+    private func run(_ c: [String: Any]) -> [String: Any] {
+        test?.lastIssue = nil
+        snapshotError = nil
+        let began = Date()
+        let cmd = c["cmd"] as? String ?? ""
+        var answer: [String: Any]
+        switch cmd {
+        case "ping": answer = ["ok": true, "front": front().bundle]
+        case "screen": answer = screen(c)
+        case "tap", "hold": answer = touch(c, hold: cmd == "hold")
+        case "swipe": answer = swipe(c)
+        case "type": answer = type(c)
+        case "key": answer = key(c)
+        case "launch": answer = launch(c)
+        case "close": answer = close(c)
+        case "alert": answer = alert(c)
+        case "wait": answer = wait(c)
+        case "stop":
+            stopped = true
+            answer = ["ok": true, "note": "the hand ends"]
+        default: answer = ["ok": false, "error": "unknown command '\(cmd)'"]
+        }
+        if let issue = test?.lastIssue, answer["ok"] as? Bool != false {
+            answer["ok"] = false
+            answer["error"] = issue
+        }
+        if let e = snapshotError { answer["snapshot"] = e }
+        answer["cmd"] = cmd
+        let ms = Int(Date().timeIntervalSince(began) * 1000)
+        answer["ms"] = ms
+        print("KZHAND \(cmd) \(answer["ok"] as? Bool == true ? "ok" : "no") \(ms) ms")
+        return answer
+    }
+
+    /// The app a command names (bundle id), else the one in front.
+    private func target(_ c: [String: Any]) -> (app: XCUIApplication, bundle: String) {
+        if let id = c["app"] as? String, !id.isEmpty {
+            remember(id)
+            return (Hand.app(id), id)
+        }
+        return front()
+    }
+
+    /// The app by its bundle id. On the Mac the RUNNING copy, by its path: the
+    /// Mac holds more than one Aregoland.app with the same id (download, Debug
+    /// builds), and by id alone XCUITest found the one in front „not running“ (3643).
+    static func app(_ id: String) -> XCUIApplication {
+        #if os(macOS)
+        if let url = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.bundleURL {
+            return XCUIApplication(url: url)
+        }
+        #endif
+        return XCUIApplication(bundleIdentifier: id)
+    }
+
+    private func remember(_ id: String) {
+        if !used.contains(id), !Hand.known.contains(id), id != Hand.system { used.append(id) }
+    }
+
+    private func front() -> (app: XCUIApplication, bundle: String) {
+        #if os(macOS)
+        let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "com.apple.finder"
+        return (Hand.app(id), id)
+        #else
+        for id in Hand.known + used {
+            let app = XCUIApplication(bundleIdentifier: id)
+            if app.state == .runningForeground { return (app, id) }
+        }
+        return (XCUIApplication(bundleIdentifier: Hand.system), Hand.system)
+        #endif
+    }
+
+    private func screen(_ c: [String: Any]) -> [String: Any] {
+        let (app, bundle) = target(c)
+        let seen = walk(app, limit: 600)
+        var size = seen.size
+        #if os(macOS)
+        // a Mac app's own frame is empty; the screen is what the picture shows
+        size = NSScreen.main?.frame.size ?? size
+        #endif
+        var answer: [String: Any] = ["ok": true, "app": bundle, "unit": "pt", "elements": seen.elements,
+                                     "size": [Int(size.width), Int(size.height)]]
+        var alerts = seen.alerts
+        #if os(iOS)
+        // what SpringBoard lays over the app: banners, alerts, the status bar
+        if bundle != Hand.system {
+            let board = walk(XCUIApplication(bundleIdentifier: Hand.system), limit: 80)
+            answer["system"] = board.elements.filter { ($0["type"] as? String) != "icon" }
+            alerts += board.alerts
+        }
+        #endif
+        answer["alerts"] = alerts.map { a in a.filter { $0.key != "frames" } }
+        if c["shot"] as? Bool != false {
+            answer["png"] = XCUIScreen.main.screenshot().pngRepresentation.base64EncodedString()
+        }
+        return answer
+    }
+
+    /// ONE snapshot of the app (each XCUITest query walks the whole tree again,
+    /// and a busy WebView makes every walk slow): the element tree, flat —
+    /// type, label, value, id, frame [x, y, w, h] — and the alerts, sheets and
+    /// dialogs in it with their texts and buttons (their frames to press them).
+    private func walk(_ app: XCUIApplication, limit: Int) -> (elements: [[String: Any]], alerts: [[String: Any]], size: CGSize) {
+        var seen = walkOnce(app, limit: limit)
+        // A WebView builds its accessibility tree only once something asks for
+        // it: right after the app (re)started, the snapshot held the page's
+        // scroll bars and no text (3643, as Android's dump in 3495af). Asked
+        // again for up to ~8 s before it counts as an empty screen.
+        for _ in 0..<5 where limit > 0 && !seen.elements.contains(where: { ["text", "button", "field", "link"].contains($0["type"] as? String) }) {
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(1.5))
+            seen = walkOnce(app, limit: limit)
+        }
+        return seen
+    }
+
+    private func walkOnce(_ app: XCUIApplication, limit: Int) -> (elements: [[String: Any]], alerts: [[String: Any]], size: CGSize) {
+        let root: XCUIElementSnapshot
+        do { root = try app.snapshot() } catch {
+            // said in the answer: an empty screen must not look like a calm one
+            snapshotError = "no snapshot of \(app.description): \(error.localizedDescription)"
+            return ([], [], .zero)
+        }
+        var out: [[String: Any]] = []
+        var alerts: [[String: Any]] = []
+        var stack: [XCUIElementSnapshot] = [root]
+        while let s = stack.popLast() {
+            stack.append(contentsOf: s.children.reversed())
+            if [XCUIElement.ElementType.alert, .sheet, .dialog].contains(s.elementType), alerts.count < 5 {
+                alerts.append(Hand.alertOf(s))
+            }
+            guard out.count < limit else { continue }
+            let f = s.frame
+            guard f.width >= 2, f.height >= 2 else { continue }
+            let label = s.label
+            var value = (s.value as? String) ?? (s.value.map { "\($0)" } ?? "")
+            if value == label { value = "" }
+            let type = Hand.typeName(s.elementType)
+            if label.isEmpty, value.isEmpty, s.identifier.isEmpty, !Hand.interactive.contains(type) { continue }
+            var e: [String: Any] = ["type": type, "label": label,
+                                    "frame": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]]
+            if !value.isEmpty { e["value"] = String(value.prefix(200)) }
+            if !s.identifier.isEmpty { e["id"] = s.identifier }
+            if !s.isEnabled { e["enabled"] = false }
+            out.append(e)
+        }
+        return (out, alerts, root.frame.size)
+    }
+
+    private static func alertOf(_ a: XCUIElementSnapshot) -> [String: Any] {
+        var texts: [String] = [], buttons: [String] = [], frames: [[Int]] = []
+        var stack = a.children
+        while let s = stack.popLast() {
+            stack.append(contentsOf: s.children)
+            if s.elementType == .button, !s.label.isEmpty {
+                buttons.append(s.label)
+                frames.append([Int(s.frame.minX), Int(s.frame.minY), Int(s.frame.width), Int(s.frame.height)])
+            } else if s.elementType == .staticText, !s.label.isEmpty {
+                texts.append(s.label)
+            }
+        }
+        return ["title": a.label, "texts": texts, "buttons": buttons, "frames": frames]
+    }
+
+    /// The element a label names: `a|b` either form, `~part` any label holding
+    /// it; exact first, then a label ending with it (a badge before the name).
+    private func find(_ want: String, in app: XCUIApplication, nth: Int) -> [String: Any]? {
+        let all = walk(app, limit: 2000).elements
+        for pass in 0..<2 {
+            var hits: [[String: Any]] = []
+            for e in all {
+                let texts = [e["label"] as? String ?? "", e["id"] as? String ?? "", e["value"] as? String ?? ""]
+                if texts.contains(where: { Hand.matches($0, want, loose: pass == 1) }) { hits.append(e) }
+            }
+            if hits.count > nth { return hits[nth] }
+        }
+        return nil
+    }
+
+    static func matches(_ text: String, _ want: String, loose: Bool) -> Bool {
+        guard !text.isEmpty else { return false }
+        for form in want.split(separator: "|").map({ $0.trimmingCharacters(in: .whitespaces) }) where !form.isEmpty {
+            if form.hasPrefix("~") {
+                let part = String(form.dropFirst())
+                if !part.isEmpty, text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil { return true }
+            } else if loose ? text.hasSuffix(" " + form) : text == form {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func point(_ app: XCUIApplication, _ x: Double, _ y: Double) -> XCUICoordinate {
+        #if os(iOS)
+        let o = CGPoint.zero // an iPhone app fills the screen; asking its frame is one more query
+        #else
+        let o = app.frame.origin
+        #endif
+        return app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: x - Double(o.x), dy: y - Double(o.y)))
+    }
+
+    /// Where a command points: its label's centre, else its x/y.
+    private func spot(_ c: [String: Any], _ app: XCUIApplication) -> (x: Double, y: Double, hit: [String: Any]?)? {
+        if let label = c["label"] as? String, !label.isEmpty {
+            guard let e = find(label, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else { return nil }
+            return (Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2, e)
+        }
+        if let x = c["x"] as? Double, let y = c["y"] as? Double { return (x, y, nil) }
+        return nil
+    }
+
+    private func touch(_ c: [String: Any], hold: Bool) -> [String: Any] {
+        let (app, bundle) = target(c)
+        guard let s = spot(c, app) else { return ["ok": false, "app": bundle, "error": notFound(c)] }
+        let at = point(app, s.x, s.y)
+        if hold { at.press(forDuration: c["secs"] as? Double ?? 1.2) } else { at.tap() }
+        var answer: [String: Any] = ["ok": true, "app": bundle, "at": [Int(s.x), Int(s.y)]]
+        if let hit = s.hit { answer["element"] = hit }
+        return answer
+    }
+
+    private func swipe(_ c: [String: Any]) -> [String: Any] {
+        let (app, bundle) = target(c)
+        if let from = c["from"] as? [Double], let to = c["to"] as? [Double], from.count == 2, to.count == 2 {
+            point(app, from[0], from[1]).press(forDuration: 0.05, thenDragTo: point(app, to[0], to[1]))
+            return ["ok": true, "app": bundle]
+        }
+        let dir = c["dir"] as? String ?? ""
+        if let label = c["label"] as? String, !label.isEmpty {
+            guard let e = find(label, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else {
+                return ["ok": false, "app": bundle, "error": notFound(c)]
+            }
+            // swiped from its own centre across its own width/height
+            let mid = point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2)
+            let dx = dir == "left" ? -Double(f[2]) * 0.45 : dir == "right" ? Double(f[2]) * 0.45 : 0
+            let dy = dir == "up" ? -max(Double(f[3]) * 0.45, 60) : dir == "down" ? max(Double(f[3]) * 0.45, 60) : 0
+            mid.press(forDuration: 0.05, thenDragTo: mid.withOffset(CGVector(dx: dx, dy: dy)))
+            return ["ok": true, "app": bundle, "element": e]
+        }
+        switch dir {
+        case "up": app.swipeUp()
+        case "down": app.swipeDown()
+        case "left": app.swipeLeft()
+        case "right": app.swipeRight()
+        default: return ["ok": false, "app": bundle, "error": "swipe up|down|left|right, or from x y to x y"]
+        }
+        return ["ok": true, "app": bundle]
+    }
+
+    private func type(_ c: [String: Any]) -> [String: Any] {
+        let (app, bundle) = target(c)
+        let text = c["text"] as? String ?? ""
+        if let into = c["into"] as? String, !into.isEmpty {
+            guard let e = find(into, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else {
+                return ["ok": false, "app": bundle, "error": "no element '\(into)'"]
+            }
+            point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2).tap()
+        }
+        app.typeText(text)
+        return ["ok": true, "app": bundle]
+    }
+
+    private func key(_ c: [String: Any]) -> [String: Any] {
+        let (app, bundle) = target(c)
+        let name = (c["key"] as? String ?? "").lowercased()
+        #if os(iOS)
+        switch name {
+        case "home": XCUIDevice.shared.press(.home)
+        case "enter", "return": app.typeText("\n")
+        case "tab": app.typeText("\t")
+        case "delete", "backspace": app.typeText(XCUIKeyboardKey.delete.rawValue)
+        default: return ["ok": false, "app": bundle, "error": "keys on the iPhone: home enter tab delete"]
+        }
+        return ["ok": true, "app": bundle]
+        #else
+        let keys: [String: String] = [
+            "enter": XCUIKeyboardKey.return.rawValue, "return": XCUIKeyboardKey.return.rawValue,
+            "escape": XCUIKeyboardKey.escape.rawValue, "tab": XCUIKeyboardKey.tab.rawValue,
+            "delete": XCUIKeyboardKey.delete.rawValue, "backspace": XCUIKeyboardKey.delete.rawValue,
+            "space": XCUIKeyboardKey.space.rawValue, "up": XCUIKeyboardKey.upArrow.rawValue,
+            "down": XCUIKeyboardKey.downArrow.rawValue, "left": XCUIKeyboardKey.leftArrow.rawValue,
+            "right": XCUIKeyboardKey.rightArrow.rawValue,
+        ]
+        let k = keys[name] ?? (name.count == 1 ? name : nil)
+        guard let k else { return ["ok": false, "app": bundle, "error": "keys on the Mac: a letter, or enter escape tab delete space up down left right"] }
+        var flags: XCUIElement.KeyModifierFlags = []
+        for m in c["mods"] as? [String] ?? [] {
+            switch m {
+            case "cmd": flags.insert(.command)
+            case "shift": flags.insert(.shift)
+            case "alt": flags.insert(.option)
+            case "ctrl": flags.insert(.control)
+            default: return ["ok": false, "app": bundle, "error": "modifier '\(m)': cmd shift alt ctrl"]
+            }
+        }
+        app.typeKey(k, modifierFlags: flags)
+        return ["ok": true, "app": bundle]
+        #endif
+    }
+
+    private func launch(_ c: [String: Any]) -> [String: Any] {
+        guard let id = c["app"] as? String, !id.isEmpty else { return ["ok": false, "error": "launch <app>"] }
+        remember(id)
+        let app = Hand.app(id)
+        let args = c["args"] as? [String] ?? []
+        // `--fresh` or arguments: a new start; else to the front as it stands
+        if c["fresh"] as? Bool == true || !args.isEmpty {
+            app.launchArguments = args
+            app.launch()
+        } else {
+            app.activate()
+        }
+        return ["ok": app.state == .runningForeground, "app": id, "state": app.state.rawValue]
+    }
+
+    private func close(_ c: [String: Any]) -> [String: Any] {
+        guard let id = c["app"] as? String, !id.isEmpty else { return ["ok": false, "error": "close <app>"] }
+        let app = Hand.app(id)
+        app.terminate()
+        return ["ok": true, "app": id, "state": app.state.rawValue]
+    }
+
+    /// System alerts (SpringBoard's on the iPhone) and the front app's own
+    /// alerts, sheets and dialogs — each with the app that shows it.
+    private func alertsNow() -> [(app: XCUIApplication, alert: [String: Any])] {
+        var apps = [front().app]
+        #if os(iOS)
+        apps.insert(XCUIApplication(bundleIdentifier: Hand.system), at: 0)
+        #endif
+        return apps.flatMap { app in walk(app, limit: 0).alerts.map { (app: app, alert: $0) } }
+    }
+
+    private func alert(_ c: [String: Any]) -> [String: Any] {
+        let now = alertsNow()
+        let list = now.map { $0.alert.filter { $0.key != "frames" } }
+        guard let want = c["button"] as? String, !want.isEmpty else { return ["ok": true, "alerts": list] }
+        for (app, a) in now {
+            let buttons = a["buttons"] as? [String] ?? []
+            let frames = a["frames"] as? [[Int]] ?? []
+            if let i = buttons.firstIndex(where: { Hand.matches($0, want, loose: false) }), i < frames.count {
+                let f = frames[i]
+                point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2).tap()
+                return ["ok": true, "pressed": buttons[i], "alert": a["title"] as? String ?? ""]
+            }
+        }
+        return ["ok": false, "error": "no alert button '\(want)'", "alerts": list]
+    }
+
+    private func wait(_ c: [String: Any]) -> [String: Any] {
+        let (app, bundle) = target(c)
+        guard let label = c["label"] as? String, !label.isEmpty else { return ["ok": false, "error": "wait <label>"] }
+        let gone = c["gone"] as? Bool == true
+        let until = Date().addingTimeInterval(min(c["secs"] as? Double ?? 20, 120))
+        repeat {
+            let there = find(label, in: app, nth: 0) != nil
+            if there != gone { return ["ok": true, "app": bundle] }
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.7))
+        } while Date() < until
+        return ["ok": false, "app": bundle, "error": gone ? "'\(label)' still there" : notFound(c)]
+    }
+
+    private func notFound(_ c: [String: Any]) -> String {
+        if let label = c["label"] as? String, !label.isEmpty { return "no element '\(label)' (screen lists what there is)" }
+        return "give a label or x y"
+    }
+
+    static let interactive: Set<String> = ["button", "field", "secure", "textview", "switch", "toggle",
+                                          "link", "cell", "checkbox", "radio", "popup", "menuitem", "slider", "key"]
+
+    static func typeName(_ t: XCUIElement.ElementType) -> String {
+        switch t {
+        case .button: return "button"
+        case .staticText: return "text"
+        case .textField: return "field"
+        case .secureTextField: return "secure"
+        case .textView: return "textview"
+        case .searchField: return "field"
+        case .link: return "link"
+        case .image: return "image"
+        case .cell: return "cell"
+        case .switch: return "switch"
+        case .toggle: return "toggle"
+        case .alert: return "alert"
+        case .sheet: return "sheet"
+        case .dialog: return "dialog"
+        case .window: return "window"
+        case .webView: return "webview"
+        case .navigationBar: return "navbar"
+        case .tabBar: return "tabbar"
+        case .icon: return "icon"
+        case .keyboard: return "keyboard"
+        case .key: return "key"
+        case .checkBox: return "checkbox"
+        case .radioButton: return "radio"
+        case .popUpButton: return "popup"
+        case .menuItem: return "menuitem"
+        case .menuBarItem: return "menubar"
+        case .slider: return "slider"
+        case .scrollView: return "scroll"
+        case .table: return "table"
+        case .collectionView: return "collection"
+        case .other: return "other"
+        default: return "e\(t.rawValue)"
+        }
+    }
+}
+
+/// A small HTTP/1.1 server on Network.framework: POST a JSON command, get a
+/// JSON answer, the connection closes. No library (own code only, 3643).
+final class HandServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "kz.hand.server")
+    private let token: String
+    private let jobs: HandQueue
+
+    init(port: UInt16, any: Bool, token: String, queue jobs: HandQueue) throws {
+        guard let p = NWEndpoint.Port(rawValue: port) else { throw NSError(domain: "kz.hand", code: 1) }
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        if !any {
+            // loopback only: iproxy (usbmux) arrives there; the home Wi-Fi does not
+            params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: p)
+            listener = try NWListener(using: params)
+        } else {
+            listener = try NWListener(using: params, on: p)
+        }
+        self.token = token
+        self.jobs = jobs
+    }
+
+    func start() {
+        listener.stateUpdateHandler = { state in
+            if case .failed(let e) = state { print("KZHAND listener failed: \(e)") }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            guard let self else { return }
+            conn.start(queue: self.queue)
+            self.read(conn, Data())
+        }
+        listener.start(queue: queue)
+    }
+
+    func stop() { listener.cancel() }
+
+    private func read(_ conn: NWConnection, _ have: Data) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
+            guard let self else { return }
+            var buf = have
+            if let data { buf.append(data) }
+            if let request = HandServer.parse(buf) {
+                self.answer(conn, request)
+            } else if done || error != nil || buf.count > 1_000_000 {
+                conn.cancel()
+            } else {
+                self.read(conn, buf)
+            }
+        }
+    }
+
+    /// The headers and the body once all of it came (Content-Length), else nil.
+    static func parse(_ buf: Data) -> (headers: [String: String], body: Data)? {
+        guard let end = buf.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let head = String(decoding: buf[..<end.lowerBound], as: UTF8.self)
+        var headers: [String: String] = [:]
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        let length = Int(headers["content-length"] ?? "0") ?? 0
+        let body = buf[end.upperBound...]
+        guard body.count >= length else { return nil }
+        return (headers, Data(body.prefix(length)))
+    }
+
+    private func answer(_ conn: NWConnection, _ request: (headers: [String: String], body: Data)) {
+        guard token.isEmpty || request.headers["x-kz-hand"] == token else {
+            send(conn, 403, ["ok": false, "error": "wrong or missing X-KZ-Hand token"])
+            return
+        }
+        guard let command = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any] else {
+            send(conn, 400, ["ok": false, "error": "the body is no JSON object"])
+            return
+        }
+        jobs.put(command) { [weak self] answer in self?.send(conn, 200, answer) }
+    }
+
+    private func send(_ conn: NWConnection, _ status: Int, _ answer: [String: Any]) {
+        let body = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data("{\"ok\":false}".utf8)
+        var out = Data("HTTP/1.1 \(status) OK\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
+        out.append(body)
+        conn.send(content: out, completion: .contentProcessed { _ in conn.cancel() })
+    }
+}

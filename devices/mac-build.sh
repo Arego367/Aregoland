@@ -26,6 +26,10 @@ pkill -x Aregoland 2>/dev/null || true
 for _ in $(seq 1 20); do pgrep -x Aregoland >/dev/null || break; sleep 0.5; done
 pkill -9 -x Aregoland 2>/dev/null || true
 echo "test app stopped: $(pgrep -x Aregoland >/dev/null && echo NO || echo yes)"
+# 3643: the Mac hand (devices/hand.sh, its own scheme AregolandHand — never run
+# here) is a UI test too; it must not drive the screen beside these tests. It
+# ends now, and kz-hand mac refuses to start it while this job runs.
+[ -x "$HOME/kz/hand/kz-hand" ] && "$HOME/kz/hand/kz-hand" mac stop 2>&1 | head -2 || true
 set +e
 xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	-destination "platform=macOS" -derivedDataPath "$DERIVED/mac" \

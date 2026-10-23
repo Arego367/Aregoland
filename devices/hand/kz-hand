@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""kz-hand — a hand on the test devices without a person (cover sheet 3643).
+
+    kz-hand <device> <command> [arguments] [options]
+
+devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
+(the Galaxy A17 at the laptop), emu1 / emu2 (the laptop's emulators 5554/5556)
+
+  screen [--app A] [--no-shot]      what the screen shows: a picture and the
+                                    element tree (type, label, value, frame)
+  tap <label> | tap <x> <y>         tap the element with that label, or a point
+  hold <label> | hold <x> <y> [--secs S]   a long press
+  swipe up|down|left|right [<label>]       across the screen, or across that element
+  swipe <x1> <y1> <x2> <y2>         from one point to another
+  type <text> [--into <label>]      type into the field in focus (or tap <label> first)
+  key <name> [--mod cmd,shift,alt,ctrl]    iPhone: home enter tab delete;
+                                    Android: home back enter tab delete escape recent
+                                    menu up down left right wakeup, or a key code;
+                                    Mac: a letter or enter escape tab delete space
+                                    up down left right, --mod only there
+  launch <app> [--fresh] [arg…]     bring an app to the front (start it if needed);
+                                    --fresh or arguments: a new start
+  close <app>                       end it (Android: HOME + am kill, never force-stop)
+  alert                             the system alerts and their buttons
+  alert <button>                    press that button
+  wait <label> [--secs S] [--gone]  until it shows (or is gone), at most 120 s
+  ping | log | restart | stop       is the hand up / its log / start it anew / end it
+                                    (the iPhone and Mac hands start with a command
+                                    and end themselves after 3 / 10 idle minutes)
+
+A label: exact first, then a label ending with it (a badge before the name);
+`~part` any label holding the part, `a|b` either form (German|English).
+--app names the app the command acts in (default: the one in front);
+--nth N takes the N-th match (0 first). An app is a bundle id / package or one
+of: aregoland, aregoland-kotlin, settings, safari, system (SpringBoard on the
+iPhone, System UI on Android), camera.
+
+Where it runs:
+  on KZ        bin/kz-hand <device> …  (CC) — it reads this file from main, turns
+               the words into one JSON command (`--json`) and sends it through
+               the device's door (`kz-device <mac|laptop> hand …`); the answer is
+               shown by `--show`, the picture lands in $TMPDIR/kz-hand/.
+  on the Mac   ~/kz/hand/kz-hand <device> … (laid by `devices/hand.sh install`):
+               iphone → the iPhone hand on 127.0.0.1:8701 (iproxy), mac → the Mac
+               hand on 127.0.0.1:8702, started on demand.
+  door word    `hand <base64 JSON>` → `kz-hand --b64 <…>` prints the raw answer.
+
+The answer, the same for all three hands: {"ok", "cmd", "app" (in front or
+named), "error"?, "elements": [{"type","label","value"?,"id"?,"frame":[x,y,w,h]}],
+"system"? (SpringBoard over the app), "alerts": [{"title","texts","buttons"}],
+"size": [w,h], "unit": "pt" (Apple) | "px" (Android), "png"? (base64)}.
+Exit: 0 done, 1 the hand said no, 2 wrong words or no way to the hand.
+"""
+import base64
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+DEVICES = ("iphone", "mac", "galaxy", "emu1", "emu2")
+APPLE = ("iphone", "mac")
+ALIASES = {
+    "iphone": {"aregoland": "eu.aregoland.app", "settings": "com.apple.Preferences",
+               "safari": "com.apple.mobilesafari", "system": "com.apple.springboard",
+               "springboard": "com.apple.springboard", "camera": "com.apple.camera"},
+    "mac": {"aregoland": "eu.aregoland.app", "settings": "com.apple.systempreferences",
+            "safari": "com.apple.Safari", "system": "com.apple.systemuiserver",
+            "finder": "com.apple.finder"},
+    "android": {"aregoland": "eu.aregoland.app", "aregoland-kotlin": "eu.aregoland.app.kotlin",
+                "settings": "com.android.settings", "system": "com.android.systemui",
+                "camera": "com.sec.android.app.camera"},
+}
+KEYS = {
+    "iphone": ("home", "enter", "return", "tab", "delete", "backspace"),
+    "mac": ("enter", "return", "escape", "tab", "delete", "backspace", "space", "up", "down", "left", "right"),
+    "android": ("home", "back", "enter", "return", "tab", "delete", "backspace", "escape", "recent", "menu",
+                "up", "down", "left", "right", "wakeup"),
+}
+MODS = ("cmd", "shift", "alt", "ctrl")
+LOCAL_ONLY = ("log", "restart")
+PORTS = {"iphone": 8701, "mac": 8702}
+HOME = os.path.expanduser("~/kz/hand")
+
+
+class Usage(Exception):
+    pass
+
+
+def family(device):
+    return device if device in APPLE else "android"
+
+
+def app_id(device, name):
+    a = ALIASES[family(device)].get(name.lower(), name)
+    if not a or not all(ch.isalnum() or ch in "._-" for ch in a):
+        raise Usage(f"app '{name}': a bundle id / package, or one of {', '.join(ALIASES[family(device)])}")
+    return a
+
+
+def number(word):
+    try:
+        return float(word)
+    except ValueError:
+        return None
+
+
+def parse(argv):
+    """The words → one JSON command. Raises Usage with the reason."""
+    if len(argv) < 2:
+        raise Usage("kz-hand <device> <command> … (kz-hand --help)")
+    device, cmd, rest = argv[0], argv[1], list(argv[2:])
+    if device not in DEVICES:
+        raise Usage(f"device '{device}': {' '.join(DEVICES)}")
+    c = {"device": device, "cmd": cmd}
+    opts, words = {}, []
+    flags = {"--app": 1, "--nth": 1, "--secs": 1, "--into": 1, "--mod": 1,
+             "--no-shot": 0, "--fresh": 0, "--gone": 0}
+    i = 0
+    while i < len(rest):
+        w = rest[i]
+        if w in flags:
+            if flags[w]:
+                if i + 1 >= len(rest):
+                    raise Usage(f"{w} needs a value")
+                opts[w] = rest[i + 1]
+                i += 2
+            else:
+                opts[w] = True
+                i += 1
+            continue
+        if w == "--":
+            words.extend(rest[i + 1:])
+            break
+        words.append(w)
+        i += 1
+    if "--app" in opts:
+        c["app"] = app_id(device, opts["--app"])
+    if "--nth" in opts:
+        if not opts["--nth"].isdigit():
+            raise Usage("--nth takes a whole number")
+        c["nth"] = int(opts["--nth"])
+    if "--secs" in opts:
+        s = number(opts["--secs"])
+        if s is None or s <= 0 or s > 120:
+            raise Usage("--secs: a number of seconds up to 120")
+        c["secs"] = s
+
+    def label_or_point(name):
+        if len(words) == 2 and number(words[0]) is not None and number(words[1]) is not None:
+            c["x"], c["y"] = number(words[0]), number(words[1])
+        elif len(words) == 1 and words[0].strip():
+            c["label"] = words[0]
+        else:
+            raise Usage(f"{name} <label> | {name} <x> <y>")
+
+    allowed = {"--app", "--nth"}
+    if cmd == "screen":
+        allowed = {"--app", "--no-shot"}
+        if words:
+            raise Usage("screen takes no words (--app, --no-shot)")
+        c["shot"] = "--no-shot" not in opts
+    elif cmd == "tap":
+        label_or_point("tap")
+    elif cmd == "hold":
+        allowed = {"--app", "--nth", "--secs"}
+        label_or_point("hold")
+    elif cmd == "swipe":
+        if len(words) == 4 and all(number(w) is not None for w in words):
+            c["from"] = [number(words[0]), number(words[1])]
+            c["to"] = [number(words[2]), number(words[3])]
+        elif words and words[0] in ("up", "down", "left", "right") and len(words) <= 2:
+            c["dir"] = words[0]
+            if len(words) == 2:
+                c["label"] = words[1]
+        else:
+            raise Usage("swipe up|down|left|right [<label>] | swipe <x1> <y1> <x2> <y2>")
+    elif cmd == "type":
+        allowed = {"--app", "--nth", "--into"}
+        if len(words) != 1 or words[0] == "":
+            raise Usage("type <text> (one word — put a text with spaces in quotes)")
+        c["text"] = words[0]
+        if "--into" in opts:
+            c["into"] = opts["--into"]
+    elif cmd == "key":
+        allowed = {"--app", "--mod"}
+        if len(words) != 1:
+            raise Usage("key <name>")
+        k = words[0].lower()
+        ok = KEYS[family(device)]
+        if not (k in ok or (device == "mac" and len(k) == 1 and k.isalnum()) or (family(device) == "android" and k.isdigit())):
+            raise Usage(f"key on {device}: {' '.join(ok)}" + (" or a letter" if device == "mac" else "")
+                        + (" or a key code" if family(device) == "android" else ""))
+        c["key"] = k
+        if "--mod" in opts:
+            if device != "mac":
+                raise Usage("--mod only on the Mac")
+            mods = [m for m in opts["--mod"].split(",") if m]
+            bad = [m for m in mods if m not in MODS]
+            if bad:
+                raise Usage(f"--mod: {','.join(MODS)}")
+            c["mods"] = mods
+    elif cmd == "launch":
+        allowed = {"--fresh"}
+        if not words:
+            raise Usage("launch <app> [--fresh] [arg…]")
+        c["app"] = app_id(device, words[0])
+        c["fresh"] = bool(opts.get("--fresh"))
+        if len(words) > 1:
+            c["args"] = words[1:]
+    elif cmd == "close":
+        allowed = set()
+        if len(words) != 1:
+            raise Usage("close <app>")
+        c["app"] = app_id(device, words[0])
+    elif cmd == "alert":
+        allowed = set()
+        if len(words) > 1:
+            raise Usage("alert [<button>]")
+        if words:
+            c["button"] = words[0]
+    elif cmd == "wait":
+        allowed = {"--app", "--secs", "--gone"}
+        if len(words) != 1:
+            raise Usage("wait <label> [--secs S] [--gone]")
+        c["label"] = words[0]
+        c["gone"] = bool(opts.get("--gone"))
+    elif cmd in ("ping", "stop", "log", "restart"):
+        allowed = set()
+        if words:
+            raise Usage(f"{cmd} takes no words")
+        if cmd in ("stop", "restart") and device not in APPLE:
+            raise Usage(f"{cmd}: only the iPhone and Mac hands run as a server")
+    else:
+        raise Usage(f"command '{cmd}': screen tap hold swipe type key launch close alert wait ping log restart stop")
+    extra = set(opts) - allowed
+    if extra:
+        raise Usage(f"{cmd} takes no {', '.join(sorted(extra))}")
+    return c
+
+
+def show(answer, out_dir, device=None):
+    """The answer as a person reads it; the picture into out_dir. Exit code."""
+    device = answer.get("device") or device or "device"
+    lines = []
+    if not answer.get("ok"):
+        lines.append(f"{device}: NO — {answer.get('error', 'no reason given')}")
+    head = [device, answer.get("cmd", "")]
+    if answer.get("app"):
+        head.append(f"app {answer['app']}")
+    if answer.get("size"):
+        head.append(f"{answer['size'][0]}x{answer['size'][1]} {answer.get('unit', '')}".strip())
+    if answer.get("ok"):
+        lines.append(" · ".join(h for h in head if h))
+    for k in ("note", "state", "pressed", "at", "snapshot"):
+        if k in answer:
+            lines.append(f"{k}: {answer[k]}")
+    if answer.get("element"):
+        lines.append("element: " + element_line(answer["element"]))
+    png = answer.get("png")
+    if png:
+        os.makedirs(out_dir, exist_ok=True)
+        path = os.path.join(out_dir, f"{device}-{time.strftime('%Y%m%d-%H%M%S')}.png")
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(png))
+        lines.append(f"screenshot: {path}")
+    for e in answer.get("elements") or []:
+        lines.append("  " + element_line(e))
+    if answer.get("system"):
+        lines.append("over the app (system):")
+        for e in answer["system"]:
+            lines.append("  " + element_line(e))
+    for a in answer.get("alerts") or []:
+        texts = " / ".join(t for t in [a.get("title", "")] + (a.get("texts") or []) if t)
+        lines.append(f"alert: {texts} — buttons: " + " ".join(f"[{b}]" for b in a.get("buttons") or []))
+    if answer.get("log"):
+        lines.append(answer["log"].rstrip())
+    print("\n".join(lines))
+    return 0 if answer.get("ok") else 1
+
+
+def element_line(e):
+    f = e.get("frame") or [0, 0, 0, 0]
+    parts = [f"{e.get('type', '?'):<8}", json.dumps(e.get("label", ""), ensure_ascii=False)]
+    if e.get("value"):
+        parts.append("= " + json.dumps(e["value"], ensure_ascii=False))
+    if e.get("id"):
+        parts.append(f"#{e['id']}")
+    parts.append(f"[{f[0]},{f[1]} {f[2]}x{f[3]}]")
+    if e.get("enabled") is False:
+        parts.append("(disabled)")
+    return " ".join(parts)
+
+
+# ── on the Mac: the two XCUITest hands ─────────────────────────────────
+
+def token():
+    try:
+        with open(os.path.join(HOME, "token")) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def post(device, command, timeout):
+    req = urllib.request.Request(f"http://127.0.0.1:{PORTS[device]}/", data=json.dumps(command).encode(),
+                                 headers={"Content-Type": "application/json", "X-KZ-Hand": token()})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def agent(device):
+    return f"gui/{os.getuid()}/de.aregoland.hand.{device}"
+
+
+def running(device):
+    r = subprocess.run(["launchctl", "print", agent(device)], capture_output=True, text=True)
+    return "state = running" in r.stdout
+
+
+def ui_test_job():
+    """The device runner's job that runs its own UI tests right now, if any."""
+    base = os.path.expanduser("~/kz")
+    try:
+        with open(os.path.join(base, "runner.lock", "current")) as f:
+            run = f.read().strip()
+        with open(os.path.join(base, "runs", run, "job")) as f:
+            job = f.readline().strip()
+    except OSError:
+        return None
+    return job if job == "mac-build" else None
+
+
+def local(command):
+    device, cmd = command["device"], command["cmd"]
+    if device not in APPLE:
+        return {"ok": False, "error": f"{device} hangs at the laptop — kz-hand {device} … from KZ"}
+    if cmd == "log":
+        try:
+            with open(os.path.join(HOME, f"{device}.log"), errors="replace") as f:
+                return {"ok": True, "log": "".join(f.readlines()[-40:])}
+        except OSError:
+            return {"ok": False, "error": f"no {device} hand log yet (devices/hand.sh install)"}
+    if cmd == "restart":
+        r = subprocess.run(["launchctl", "kickstart", "-k", agent(device)], capture_output=True, text=True)
+        return {"ok": r.returncode == 0, "note": "started anew — up within about a minute",
+                **({"error": (r.stderr or r.stdout).strip()} if r.returncode else {})}
+    # a busy WebView makes the iPhone's snapshot slow (3643: over 60 s once)
+    timeout = 180 + float(command.get("secs") or 0)
+    try:
+        return post(device, command, timeout)
+    except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
+        first = e
+    if cmd == "stop":
+        return {"ok": True, "note": "the hand was not up"}
+    # both hands start on demand and end themselves when idle (iPhone 3 min,
+    # Mac 10): an always-on UI test made the hot iPhone's SpringBoard restart
+    # every few minutes (3643), and the Mac hand must not sit beside the UI
+    # tests of mac-build (they stop it first)
+    job = ui_test_job() if device == "mac" else None
+    if job:
+        return {"ok": False, "error": f"the Mac runs {job}'s UI tests right now — try again after it"}
+    # a start can fail on the runner's install (IXRemoteErrorDomain 6, „Connection
+    # interrupted" — three of five starts on 23.10.): started again whenever the
+    # agent ended without answering, for up to 4 minutes
+    deadline = time.time() + 240
+    starts = 0
+    while time.time() < deadline:
+        if not running(device):
+            if starts >= 4:
+                break
+            subprocess.run(["launchctl", "kickstart", agent(device)], capture_output=True)
+            starts += 1
+        time.sleep(4)
+        try:
+            return post(device, command, timeout)
+        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
+            pass
+    return {"ok": False, "error": f"the {device} hand does not answer ({first}; started {starts}×) — kz-hand {device} log"}
+
+
+def main(argv):
+    out_dir = os.path.join(os.environ.get("TMPDIR") or "/tmp", "kz-hand")
+    if argv[:1] in (["-h"], ["--help"]) or not argv:
+        print(__doc__.strip())
+        return 0 if argv else 2
+    try:
+        if argv[0] == "--json":
+            print(json.dumps(parse(argv[1:])))
+            return 0
+        if argv[0] == "--show":
+            if len(argv) > 1:
+                out_dir = argv[1]
+            raw = sys.stdin.read()
+            try:
+                answer = json.loads(raw)
+            except ValueError:
+                print(raw.strip() or "kz-hand: no answer from the device", file=sys.stderr)
+                return 2
+            return show(answer, out_dir)
+        if argv[0] == "--b64":
+            if len(argv) != 2:
+                raise Usage("--b64 <base64 JSON>")
+            try:
+                command = json.loads(base64.b64decode(argv[1], validate=True))
+            except ValueError:
+                command = None
+            if not isinstance(command, dict) or command.get("device") not in DEVICES or not isinstance(command.get("cmd"), str):
+                raise Usage("--b64: not a command kz-hand --json made")
+            answer = local(command)
+            answer.setdefault("device", command["device"])
+            answer.setdefault("cmd", command["cmd"])
+            print(json.dumps(answer))
+            return 0
+        command = parse(argv)
+    except Usage as e:
+        print(f"kz-hand: {e}", file=sys.stderr)
+        return 2
+    answer = local(command)
+    answer.setdefault("device", command["device"])
+    answer.setdefault("cmd", command["cmd"])
+    return show(answer, out_dir)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

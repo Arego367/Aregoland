@@ -1,0 +1,5 @@
+--- a/devices/hand/kz-hand.ps1
++++ b/devices/hand/kz-hand.ps1
+@@ -154,1 +154,1 @@
+-	'swipe' {
++	'swipe-gone' {

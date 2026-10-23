@@ -91,7 +91,31 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Aregoland
+  AregolandHand:
+    # The remote hand for the test devices (cover sheet 3643): one test that
+    # serves commands and drives any app (AregolandHand/HandTests.swift). No
+    # target app, so starting it never reinstalls the test-world app, and its
+    # own scheme, so the Aregoland scheme's runs (mac-build, ios-device) never
+    # run it. A test tool, never shipped (3273c). devices/hand.sh builds it.
+    type: bundle.ui-testing
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: AregolandHand
+        excludes: ["*.entitlements"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.hand
+        GENERATE_INFOPLIST_FILE: YES
+        # the Mac runner is sandboxed: it may serve on its port (EPERM without)
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": AregolandHand/AregolandHand-macOS.entitlements
+        "ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*]": YES
 schemes:
+  AregolandHand:
+    build:
+      targets:
+        AregolandHand: [test]
+    test:
+      targets: [AregolandHand]
   Aregoland:
     build:
       targets:
