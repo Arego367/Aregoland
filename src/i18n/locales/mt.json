@@ -2235,15 +2235,10 @@
   "discover": {
     "title": "Skopri",
     "dating": "Dating",
-    "datingDesc": "Sib l-imħabba l-kbira tiegħek",
     "friendships": "Ħbiberiji",
-    "friendshipsDesc": "Agħraf nies ġodda",
     "travel": "Ivvjaġġar",
-    "travelDesc": "Sib sħab tal-ivvjaġġar",
     "events": "Avvenimenti",
-    "eventsDesc": "Tmurx waħdek",
-    "networking": "Netwerking",
-    "networkingDesc": "Kuntatti professjonali"
+    "networking": "Netwerking"
   },
   "world": {
     "title": "Dinja",

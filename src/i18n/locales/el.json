@@ -2235,15 +2235,10 @@
   "discover": {
     "title": "Ανακάλυψη",
     "dating": "Γνωριμίες",
-    "datingDesc": "Βρες τον μεγάλο σου έρωτα",
     "friendships": "Φιλίες",
-    "friendshipsDesc": "Γνώρισε νέα άτομα",
     "travel": "Ταξίδια",
-    "travelDesc": "Βρες συνταξιδιώτες",
     "events": "Εκδηλώσεις",
-    "eventsDesc": "Μην πας μόνος/η",
-    "networking": "Δικτύωση",
-    "networkingDesc": "Επαγγελματικές επαφές"
+    "networking": "Δικτύωση"
   },
   "world": {
     "title": "Κόσμος",

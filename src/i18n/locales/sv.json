@@ -2231,15 +2231,10 @@
   "discover": {
     "title": "Connect",
     "dating": "Dejting",
-    "datingDesc": "Hitta din stora kärlek",
     "friendships": "Vänskap",
-    "friendshipsDesc": "Lär känna nya människor",
     "travel": "Resor",
-    "travelDesc": "Hitta resesällskap",
     "events": "Evenemang",
-    "eventsDesc": "Gå inte ensam",
-    "networking": "Networking",
-    "networkingDesc": "Professionella kontakter"
+    "networking": "Networking"
   },
   "world": {
     "title": "Värld",

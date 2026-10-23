@@ -2235,15 +2235,10 @@
   "discover": {
     "title": "Descubrir",
     "dating": "Citas",
-    "datingDesc": "Encuentra tu gran amor",
     "friendships": "Amistades",
-    "friendshipsDesc": "Conoce gente nueva",
     "travel": "Viajes",
-    "travelDesc": "Encuentra compañeros de viaje",
     "events": "Eventos",
-    "eventsDesc": "No vayas solo",
-    "networking": "Networking",
-    "networkingDesc": "Contactos profesionales"
+    "networking": "Networking"
   },
   "world": {
     "title": "Mundo",

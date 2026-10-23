@@ -2231,15 +2231,10 @@
   "discover": {
     "title": "Connect",
     "dating": "Spojevi",
-    "datingDesc": "Pronađi svoju veliku ljubav",
     "friendships": "Prijateljstva",
-    "friendshipsDesc": "Upoznaj nove ljude",
     "travel": "Putovanja",
-    "travelDesc": "Pronađi suputnike",
     "events": "Događaji",
-    "eventsDesc": "Ne idi sam/sama",
-    "networking": "Networking",
-    "networkingDesc": "Poslovni kontakti"
+    "networking": "Networking"
   },
   "world": {
     "title": "Svijet",

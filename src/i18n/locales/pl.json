@@ -2231,15 +2231,10 @@
   "discover": {
     "title": "Connect",
     "dating": "Randki",
-    "datingDesc": "Znajdź swoją wielką miłość",
     "friendships": "Przyjaźnie",
-    "friendshipsDesc": "Poznaj nowych ludzi",
     "travel": "Podróże",
-    "travelDesc": "Znajdź towarzyszy podróży",
     "events": "Wydarzenia",
-    "eventsDesc": "Nie idź sam",
-    "networking": "Networking",
-    "networkingDesc": "Kontakty zawodowe"
+    "networking": "Networking"
   },
   "world": {
     "title": "Świat",

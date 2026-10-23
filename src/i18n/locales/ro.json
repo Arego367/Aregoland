@@ -2749,15 +2749,10 @@
   "discover": {
     "title": "Descoperă",
     "dating": "Întâlniri",
-    "datingDesc": "Găsește-ți marea dragoste",
     "friendships": "Prietenii",
-    "friendshipsDesc": "Cunoaște oameni noi",
     "travel": "Călătorii",
-    "travelDesc": "Găsește companioni de călătorie",
     "events": "Evenimente",
-    "eventsDesc": "Nu merge singur",
-    "networking": "Networking",
-    "networkingDesc": "Contacte profesionale"
+    "networking": "Networking"
   },
   "world": {
     "title": "Lume",

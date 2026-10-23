@@ -2235,15 +2235,10 @@
   "discover": {
     "title": "استكشاف",
     "dating": "مواعدة",
-    "datingDesc": "اعثر على حبك الكبير",
     "friendships": "صداقات",
-    "friendshipsDesc": "تعرّف على أشخاص جدد",
     "travel": "سفر",
-    "travelDesc": "اعثر على رفقاء السفر",
     "events": "فعاليات",
-    "eventsDesc": "لا تذهب وحدك",
-    "networking": "شبكات مهنية",
-    "networkingDesc": "جهات اتصال مهنية"
+    "networking": "شبكات مهنية"
   },
   "world": {
     "title": "العالم",

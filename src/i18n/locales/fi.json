@@ -2235,15 +2235,10 @@
   "discover": {
     "title": "Tutustu",
     "dating": "Treffit",
-    "datingDesc": "Löydä suuri rakkautesi",
     "friendships": "Ystävyyssuhteet",
-    "friendshipsDesc": "Tutustu uusiin ihmisiin",
     "travel": "Matkailu",
-    "travelDesc": "Löydä matkakavereita",
     "events": "Tapahtumat",
-    "eventsDesc": "Älä mene yksin",
-    "networking": "Verkostoituminen",
-    "networkingDesc": "Ammatilliset kontaktit"
+    "networking": "Verkostoituminen"
   },
   "world": {
     "title": "Maailma",

@@ -2233,15 +2233,10 @@
   "discover": {
     "title": "Огляд",
     "dating": "Знайомства",
-    "datingDesc": "Знайдіть своє кохання",
     "friendships": "Дружба",
-    "friendshipsDesc": "Знайомтеся з новими людьми",
     "travel": "Подорожі",
-    "travelDesc": "Знайдіть попутників",
     "events": "Події",
-    "eventsDesc": "Не ходіть туди на самоті",
-    "networking": "Нетворкінг",
-    "networkingDesc": "Професійні контакти"
+    "networking": "Нетворкінг"
   },
   "world": {
     "title": "Світ",

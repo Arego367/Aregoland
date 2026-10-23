@@ -1,12 +1,15 @@
-import { useEffect } from "react";
-import {
-  Heart, Users, Map, Globe, Calendar,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { HeartHandshake } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader from "./AppHeader";
-import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
+import { PALETTE_SOLID_CLASS } from "@/app/lib/palette-color";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 import { useTileReachable } from "@/app/lib/tile-gate";
+import {
+  DISCOVER_CATEGORIES_EVENT,
+  DISCOVER_CATEGORY_LOOK,
+  loadDiscoverCategoryPrefs,
+} from "@/app/lib/discover-categories";
 
 interface DiscoverScreenProps {
   onBack: () => void;
@@ -14,60 +17,27 @@ interface DiscoverScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /** 385j: the gear in the header — Einstellungen › Entdecken, „Kategorien" open. */
+  onOpenDiscoverSettings: () => void;
 }
 
-// Types
-type ConnectCategory = "dating" | "friends" | "travel" | "events" | "networking";
-
-interface CategoryInfo {
-  id: ConnectCategory;
-  label: string;
-  description: string;
-  icon: React.ElementType;
-  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2), kein harter Verlauf. */
-  tone: PaletteTone;
-}
-
-export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: DiscoverScreenProps) {
+export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenDiscoverSettings }: DiscoverScreenProps) {
   const { t } = useTranslation();
 
-  const CATEGORIES: CategoryInfo[] = [
-    {
-      id: "dating",
-      label: t('discover.dating'),
-      description: t('discover.datingDesc'),
-      icon: Heart,
-      tone: "pink",
-    },
-    {
-      id: "friends",
-      label: t('discover.friendships'),
-      description: t('discover.friendshipsDesc'),
-      icon: Users,
-      tone: "blue",
-    },
-    {
-      id: "travel",
-      label: t('discover.travel'),
-      description: t('discover.travelDesc'),
-      icon: Map,
-      tone: "green",
-    },
-    {
-      id: "events",
-      label: t('discover.events'),
-      description: t('discover.eventsDesc'),
-      icon: Calendar,
-      tone: "violet",
-    },
-    {
-      id: "networking",
-      label: t('discover.networking'),
-      description: t('discover.networkingDesc'),
-      icon: Globe,
-      tone: "amber",
-    }
-  ];
+  // 385j: shown categories and their order are this device's choice
+  // (Einstellungen › Entdecken); a change there shows here at once.
+  const [prefs, setPrefs] = useState(() => loadDiscoverCategoryPrefs());
+  useEffect(() => {
+    const refresh = () => setPrefs(loadDiscoverCategoryPrefs());
+    window.addEventListener(DISCOVER_CATEGORIES_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(DISCOVER_CATEGORIES_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+  const shown = prefs.filter((p) => p.visible);
+
   // 2942j: Discover guards itself, like WorldScreen does for the world lever.
   // Whatever way led here (remembered spot, start screen, a level drop while
   // open), below `tile:discover` the screen renders nothing and leaves at once
@@ -87,6 +57,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
       onOpenHelp={onOpenHelp}
+      discoverTools={{ onSettings: onOpenDiscoverSettings }}
     />
   );
 
@@ -102,28 +73,39 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
         <div className="max-w-lg mx-auto space-y-6">
 
           {/* Categories in the World row form (0.1.109, exception Discover) —
-              display only, no row is tappable. */}
-          <div className="space-y-2">
-            {CATEGORIES.map((cat) => (
-              <div
-                key={cat.id}
-                className="flex items-center gap-3 p-3 min-h-[64px] rounded-2xl bg-surface border border-line"
-              >
-                {/* Voll-deckender Palette-Ton mit weißem Glyph — die
-                    dokumentierte Paarung (0.1.2). */}
-                <div
-                  className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md shadow-fg/20 text-white ${PALETTE_SOLID_CLASS[cat.tone]}`}
-                  aria-hidden="true"
-                >
-                  <cat.icon size={22} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-semibold text-fg">{cat.label}</h3>
-                  <p className="text-xs text-fg-muted mt-0.5">{cat.description}</p>
-                </div>
+              display only, no row is tappable, the name only (385). */}
+          {shown.length > 0 ? (
+            <div className="space-y-2">
+              {shown.map(({ id }) => {
+                const look = DISCOVER_CATEGORY_LOOK[id];
+                const Icon = look.icon;
+                return (
+                  <div
+                    key={id}
+                    className="flex items-center gap-3 p-3 min-h-[64px] rounded-2xl bg-surface border border-line"
+                  >
+                    {/* Voll-deckender Palette-Ton mit weißem Glyph — die
+                        dokumentierte Paarung (0.1.2). */}
+                    <div
+                      className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md shadow-fg/20 text-white ${PALETTE_SOLID_CLASS[look.tone]}`}
+                      aria-hidden="true"
+                    >
+                      <Icon size={22} />
+                    </div>
+                    <h3 className="min-w-0 font-semibold text-fg">{t(look.labelKey)}</h3>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            // All off is allowed — the empty form of ModulePlaceholderTab.
+            <div className="flex flex-col items-center justify-center text-center py-16 px-6">
+              <div className="bg-icon-indigo-soft text-icon-indigo p-5 rounded-2xl mb-5">
+                <HeartHandshake size={32} aria-hidden="true" />
               </div>
-            ))}
-          </div>
+              <p className="text-fg-muted text-sm leading-relaxed max-w-sm">{t("discover.allHidden")}</p>
+            </div>
+          )}
 
         </div>
       </div>

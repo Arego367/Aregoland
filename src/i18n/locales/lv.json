@@ -2233,15 +2233,10 @@
   "discover": {
     "title": "Atklāt",
     "dating": "Iepazīšanās",
-    "datingDesc": "Atrodi savu lielo mīlestību",
     "friendships": "Draudzības",
-    "friendshipsDesc": "Iepazīsti jaunus cilvēkus",
     "travel": "Ceļojumi",
-    "travelDesc": "Atrodi ceļojumu biedrus",
     "events": "Pasākumi",
-    "eventsDesc": "Neej viens pats",
-    "networking": "Sadarbība",
-    "networkingDesc": "Profesionālie kontakti"
+    "networking": "Sadarbība"
   },
   "world": {
     "title": "Pasaule",

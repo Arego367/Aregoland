@@ -2231,15 +2231,10 @@
   "discover": {
     "title": "Connect",
     "dating": "Zoznamka",
-    "datingDesc": "Nájdi svoju veľkú lásku",
     "friendships": "Priateľstvá",
-    "friendshipsDesc": "Spoznaj nových ľudí",
     "travel": "Cestovanie",
-    "travelDesc": "Nájdi cestovateľských partnerov",
     "events": "Udalosti",
-    "eventsDesc": "Nechoď tam sám",
-    "networking": "Networking",
-    "networkingDesc": "Profesionálne kontakty"
+    "networking": "Networking"
   },
   "world": {
     "title": "Svet",

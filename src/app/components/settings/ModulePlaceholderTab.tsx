@@ -22,6 +22,7 @@ const MODULE_CONFIG: Record<ModuleSettingsId, ModuleConfig> = {
   kreis:     { labelKey: "dashboard.kreis",     icon: CircleDot,      iconBg: "bg-icon-blue-soft",   iconColor: "text-icon-blue" },
   spaces:    { labelKey: "dashboard.spacesLabel", icon: LayoutGrid,   iconBg: "bg-icon-amber-soft",  iconColor: "text-icon-amber" },
   world:     { labelKey: "dashboard.world",     icon: Globe,          iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "settings.modulePlaceholderWorld", comingSoon: true },
+  // 385j: Entdecken has its own page (`DiscoverSettingsTab`); this row is only the record's completeness.
   discover:  { labelKey: "dashboard.discover",  icon: HeartHandshake, iconBg: "bg-icon-indigo-soft", iconColor: "text-icon-indigo" },
   // Geld ohne BALD-Schildchen: der Bereich wird zurzeit nicht weitergebaut und
   // wie es weitergeht ist offen — „bald" wäre eine Zusage in die Zukunft, und

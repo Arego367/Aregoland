@@ -2233,15 +2233,10 @@
   "discover": {
     "title": "Atrasti",
     "dating": "Pažintys",
-    "datingDesc": "Raskite savo meilę",
     "friendships": "Draugystės",
-    "friendshipsDesc": "Susipažinkite su naujais žmonėmis",
     "travel": "Kelionės",
-    "travelDesc": "Raskite kelionių draugų",
     "events": "Renginiai",
-    "eventsDesc": "Neikite vieni",
-    "networking": "Tinklavimas",
-    "networkingDesc": "Profesionalūs kontaktai"
+    "networking": "Tinklavimas"
   },
   "world": {
     "title": "Pasaulis",

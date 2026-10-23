@@ -4763,15 +4763,19 @@
   "discover": {
     "title": "Entdecken",
     "dating": "Dating",
-    "datingDesc": "Finde deine große Liebe",
     "friendships": "Freundschaften",
-    "friendshipsDesc": "Lerne neue Leute kennen",
     "travel": "Reisen",
-    "travelDesc": "Finde Mitreisende",
     "events": "Events",
-    "eventsDesc": "Geh nicht alleine hin",
     "networking": "Networking",
-    "networkingDesc": "Berufliche Kontakte"
+    "politik": "Politik",
+    "settingsGear": "Entdecken einstellen",
+    "categories": "Kategorien",
+    "categoriesDesc": "Lege fest, welche Kategorien Entdecken zeigt und in welcher Reihenfolge. Schalter setzt sichtbar/versteckt, Griff zum Ziehen ändert die Reihenfolge.",
+    "categoriesReset": "Auf Standard zurücksetzen",
+    "categoryMove": "{{name}} verschieben",
+    "categoryHide": "{{name}} ausblenden",
+    "categoryShow": "{{name}} einblenden",
+    "allHidden": "Alle Kategorien sind ausgeblendet."
   },
   "world": {
     "storageFullTitle": "Deine Filter und Listen werden gerade nicht gespeichert",
@@ -8927,6 +8931,13 @@
           "steps": {
             "plans": "Kacheln aus den Preisen",
             "button": "Kaufen-Knopf nennt die Wahl"
+          }
+        },
+        "discover-categories": {
+          "title": "Entdecken: Kategorien-Wahl",
+          "steps": {
+            "stored": "Ausgeblendet und verschoben gespeichert",
+            "live": "Entdecken erfährt die Änderung"
           }
         },
         "server-version": {

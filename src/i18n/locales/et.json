@@ -2234,15 +2234,10 @@
   "discover": {
     "title": "Avasta",
     "dating": "Tutvumine",
-    "datingDesc": "Leia oma suur armastus",
     "friendships": "Sõprused",
-    "friendshipsDesc": "Tutvu uute inimestega",
     "travel": "Reisimine",
-    "travelDesc": "Leia reisikaaslasi",
     "events": "Sündmused",
-    "eventsDesc": "Ära mine üksi",
-    "networking": "Võrgustik",
-    "networkingDesc": "Ametialased kontaktid"
+    "networking": "Võrgustik"
   },
   "world": {
     "title": "Maailm",

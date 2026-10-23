@@ -20,6 +20,7 @@ import CookingSettingsTab from "./settings/CookingSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
+import DiscoverSettingsTab from "./settings/DiscoverSettingsTab";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 import KreisSettingsTab from "./settings/KreisSettingsTab";
 import CircleOfPeople from "./icons/CircleOfPeople";
@@ -46,7 +47,7 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories"; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
 }
 
@@ -58,6 +59,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const [cloudInitialView, setCloudInitialView] = useState<{ view: "cloud-scope"; nonce: number } | null>(null);
   // 1490bq: Kreis opened from the gear in „Alle Momente" — „Momente aufbewahren" open; `nonce` as key like above.
   const [kreisInitial, setKreisInitial] = useState<{ section: "keep"; nonce: number } | null>(null);
+  // 385j: Entdecken opened from its own gear — „Kategorien" open, and back
+  // leaves Settings straight to Entdecken instead of the settings menu.
+  const [discoverInitial, setDiscoverInitial] = useState<{ section: "categories"; nonce: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -79,6 +83,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu("module");
       setModuleSubmenuId("kreis");
       setKreisInitial({ section: "keep", nonce: notificationDeepLink.nonce });
+    } else if (notificationDeepLink.submenu === "discover-categories") {
+      setActiveSubmenu("module");
+      setModuleSubmenuId("discover");
+      setDiscoverInitial({ section: "categories", nonce: notificationDeepLink.nonce });
     } else {
       setActiveSubmenu(notificationDeepLink.submenu);
       setModuleSubmenuId(null);
@@ -86,7 +94,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); };
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
@@ -162,6 +170,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   if (moduleOpen && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "discover") return <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} initialSection={discoverInitial?.section} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
 
   // ── Main Settings Menu ──

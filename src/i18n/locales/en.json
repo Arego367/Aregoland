@@ -2386,15 +2386,10 @@
   "discover": {
     "title": "Connect",
     "dating": "Dating",
-    "datingDesc": "Find your true love",
     "friendships": "Friendships",
-    "friendshipsDesc": "Meet new people",
     "travel": "Travel",
-    "travelDesc": "Find travel buddies",
     "events": "Events",
-    "eventsDesc": "Don't go alone",
-    "networking": "Networking",
-    "networkingDesc": "Professional contacts"
+    "networking": "Networking"
   },
   "world": {
     "title": "World",

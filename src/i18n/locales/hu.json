@@ -2235,15 +2235,10 @@
   "discover": {
     "title": "Felfedezés",
     "dating": "Társkeresés",
-    "datingDesc": "Találd meg a nagy szerelmet",
     "friendships": "Barátságok",
-    "friendshipsDesc": "Ismerj meg új embereket",
     "travel": "Utazás",
-    "travelDesc": "Találj útitársakat",
     "events": "Események",
-    "eventsDesc": "Ne menj egyedül",
-    "networking": "Kapcsolatépítés",
-    "networkingDesc": "Szakmai kapcsolatok"
+    "networking": "Kapcsolatépítés"
   },
   "world": {
     "title": "Világ",

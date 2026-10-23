@@ -2231,15 +2231,10 @@
   "discover": {
     "title": "Connect",
     "dating": "Dating",
-    "datingDesc": "Vind je grote liefde",
     "friendships": "Vriendschappen",
-    "friendshipsDesc": "Leer nieuwe mensen kennen",
     "travel": "Reizen",
-    "travelDesc": "Vind reisgenoten",
     "events": "Evenementen",
-    "eventsDesc": "Ga er niet alleen heen",
-    "networking": "Networking",
-    "networkingDesc": "Zakelijke contacten"
+    "networking": "Networking"
   },
   "world": {
     "title": "Wereld",

@@ -86,6 +86,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
+import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
 
 const serverVersion: Scenario = {
   id: 'connection.server-version',
@@ -1457,6 +1458,46 @@ const moneyPrices: Scenario = {
   },
 };
 
+/**
+ * 385j (card 8.8/8.11): this device's choice of Entdecken categories. A hidden
+ * and a moved category read back as chosen, the change is announced so an open
+ * Entdecken updates at once, and the device's own choice is put back after.
+ * Nothing leaves the device.
+ */
+const discoverCategories: Scenario = {
+  id: 'connection.discover-categories',
+  category: 'connection',
+  needs: [],
+  sections: ['8.8', '8.11'],
+  steps: ['stored', 'live'],
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const before = loadDiscoverCategoryPrefs();
+    let announced = 0;
+    const count = () => { announced++; };
+    window.addEventListener(DISCOVER_CATEGORIES_EVENT, count);
+    try {
+      await ctx.step('stored', async () => {
+        const politik = before.find((p) => p.id === 'politik');
+        if (!politik) throw new Error(`no Politik among ${before.map((p) => p.id).join(',')}`);
+        const rest = before.filter((p) => p.id !== 'politik').map((p) => (p.id === 'travel' ? { ...p, visible: false } : p));
+        saveDiscoverCategoryPrefs([politik, ...rest]);
+        const read = loadDiscoverCategoryPrefs();
+        if (read[0]?.id !== 'politik') throw new Error(`Politik moved first, read back first: ${read[0]?.id}`);
+        if (read.find((p) => p.id === 'travel')?.visible !== false) throw new Error('Reisen hidden, read back visible');
+        if (read.length !== before.length) throw new Error(`${before.length} categories saved, ${read.length} read back`);
+      });
+      await ctx.step('live', async () => {
+        if (announced < 1) throw new Error('the save was not announced — an open Entdecken would not update');
+      });
+    } finally {
+      window.removeEventListener(DISCOVER_CATEGORIES_EVENT, count);
+      if (isDefaultDiscoverCategoryPrefs(before)) resetDiscoverCategoryPrefs();
+      else saveDiscoverCategoryPrefs(before);
+    }
+  },
+};
+
 const accentPainted: Scenario = {
   id: 'connection.accent-painted',
   category: 'connection',
@@ -2350,6 +2391,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nodePairingCode,
   accentPainted,
   moneyPrices,
+  discoverCategories,
   deviceBack,
   nativeStore,
   notifPermission,
