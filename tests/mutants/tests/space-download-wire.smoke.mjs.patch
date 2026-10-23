@@ -1,0 +1,11 @@
+diff --git a/src/app/lib/space-download-publish.ts b/src/app/lib/space-download-publish.ts
+--- a/src/app/lib/space-download-publish.ts
++++ b/src/app/lib/space-download-publish.ts
+@@ -161,7 +161,6 @@
+       ? null
+       : derivePublicDownloadUrl(entry.spaceId, entry.storageKey),
+     seal_json: entry.seal ? JSON.stringify(entry.seal) : null,
+-    updated_at: entry.updatedAt,
+   };
+ }
+ 

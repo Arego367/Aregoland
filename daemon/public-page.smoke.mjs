@@ -70,8 +70,8 @@ const fullPage = {
     { post_id: 'post-def', title: 'Intern', event_date: '2026-11-02', public: false },
   ],
   downloads: [
-    { entry_id: 'scdl-12345678-1234-1234-1234-123456789abc', title: 'Antrag', file_name: 'a.pdf', size_bytes: 10, content_hash: 'a'.repeat(64), public_url: 'https://cloud.example.org/a.pdf' },
-    { entry_id: 'scdl-12345678-1234-1234-1234-123456789abd', title: 'Http', file_name: 'b.pdf', content_hash: 'b'.repeat(64), public_url: 'http://plain.example.org/b.pdf' },
+    { entry_id: 'scdl-12345678-1234-1234-1234-123456789abc', title: 'Antrag', file_name: 'a.pdf', size_bytes: 10, content_hash: 'a'.repeat(64), public_url: 'https://cloud.example.org/a.pdf', updated_at: '2026-10-17T09:30:00.000Z' },
+    { entry_id: 'scdl-12345678-1234-1234-1234-123456789abd', title: 'Http', file_name: 'b.pdf', content_hash: 'b'.repeat(64), public_url: 'http://plain.example.org/b.pdf', updated_at: 'gestern' },
   ],
 };
 const reportTo = [{ device_id: founderDevice, key_jwk: { kty: 'EC', crv: 'P-256', x: founder.pub.x, y: founder.pub.y } }];
@@ -93,6 +93,8 @@ ok(!('unbekannt' in p1.blocks) && !('evil' in p1.blocks.impressum), 'a block or 
 ok(!('news' in p1.blocks), 'an empty content block publishes nothing (P16)');
 ok(p1.events.length === 1 && p1.events[0].title === 'Fest' && !('secret' in p1.events[0]), 'only public events, rebuilt');
 ok(p1.downloads.length === 2 && p1.downloads[1].public_url === null, 'a file link that is not https goes out without link');
+// 3568x: the release date the founder's app sends is what the page's big view shows as „Geteilt am“.
+ok(p1.downloads[0].updated_at === '2026-10-17T09:30:00.000Z' && p1.downloads[1].updated_at === null, 'a download keeps its release date; one that is no date goes out without');
 
 await page.handleFrame(await frame(publish('2026-10-18T09:00:00Z', { ...fullPage, space: { ...fullPage.space, name: 'Alt' } })));
 ok(page.page().space.name === 'Musterhaus', 'an older packet does not overwrite');

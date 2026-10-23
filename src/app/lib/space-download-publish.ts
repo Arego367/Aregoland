@@ -65,6 +65,12 @@ export interface PublicDownloadWire {
   public_url: string | null;
   /** Das Siegel des Hauses als JSON — selbst-tragend prüfbar. */
   seal_json: string | null;
+  /**
+   * 3568x: when the entry last changed — the founder's release onto the page
+   * sets it, so the page's big view shows „Geteilt am <date>“ from it
+   * (PublicSpace.tsx). The node passes it on only as a parseable date.
+   */
+  updated_at: string;
 }
 
 /**
@@ -138,7 +144,7 @@ function amFounder(spaceId: string, identity: UserIdentity | null): boolean {
 }
 
 /** Aus einem Eintrag die Wire-Zeile bauen. */
-function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
+export function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
   return {
     entry_id: entry.id,
     title: entry.title,
@@ -155,6 +161,7 @@ function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
       ? null
       : derivePublicDownloadUrl(entry.spaceId, entry.storageKey),
     seal_json: entry.seal ? JSON.stringify(entry.seal) : null,
+    updated_at: entry.updatedAt,
   };
 }
 
