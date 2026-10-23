@@ -77,6 +77,12 @@ impl P256 {
         device_id_of_raw(&self.public_raw())
     }
 
+    /// ECDH with a public JWK; the raw shared secret (WebCrypto's ECDH
+    /// `deriveKey` to AES-256 uses exactly these 32 bytes as the key).
+    pub fn ecdh_raw(&self, their_jwk: &Value) -> Result<[u8; 32]> {
+        self.ecdh(&raw_of_jwk(their_jwk)?)
+    }
+
     fn ecdh(&self, their_raw: &[u8]) -> Result<[u8; 32]> {
         let theirs = PublicKey::from_sec1_bytes(their_raw).map_err(|e| format!("ecdh key: {e}"))?;
         let shared = p256::ecdh::diffie_hellman(self.secret.to_nonzero_scalar(), theirs.as_affine());

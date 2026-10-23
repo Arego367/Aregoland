@@ -31,6 +31,11 @@ base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hex = "0.4"
+# The data channel to a web device (3640j): WebRTC in Rust, as a test tool.
+webrtc = "0.12"
+bytes = "1"
+# webrtc-rs logs through `log`; RUST_LOG=webrtc=debug shows its handshakes.
+env_logger = "0.11"
 
 # Its own workspace root: core/Cargo.toml is a package, not a workspace.
 [workspace]

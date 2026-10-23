@@ -22,6 +22,8 @@ pub struct Frame {
 pub struct Line {
     ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
     frame_key: Vec<u8>,
+    /// This line's challenge nonce; a room join is proven against it too.
+    nonce: String,
     pub auth_ok: Value,
 }
 
@@ -52,7 +54,7 @@ impl Line {
     pub async fn sign_in(s: &State, watch_ids: &[String]) -> Result<Line> {
         let (ws, _) = tokio_tungstenite::connect_async(ws_url()).await.map_err(|e| format!("connect {}: {e}", ws_url()))?;
         let frame_key = random_bytes(32);
-        let mut line = Line { ws, frame_key, auth_ok: Value::Null };
+        let mut line = Line { ws, frame_key, nonce: String::new(), auth_ok: Value::Null };
         line.send(&json!({ "type": "auth_challenge_request" })).await?;
         let nonce = line
             .wait(Duration::from_secs(10), |f| f.msg["type"] == "auth_challenge")
@@ -61,6 +63,7 @@ impl Line {
             .as_str()
             .ok_or("auth_challenge without nonce")?
             .to_string();
+        line.nonce = nonce.clone();
         let me = s.device_key();
         let id = s.device_id();
         let session = P256::generate();
@@ -92,6 +95,24 @@ impl Line {
         }
         line.auth_ok = ok.msg;
         Ok(line)
+    }
+
+    /// Joins a room on this line (`signaling-mux.ts` `sendJoin`): the
+    /// line-bound proof with purpose `join` (`getLineProof`), `mux: true`.
+    pub async fn join(&mut self, s: &State, room: &str) -> Result<()> {
+        let me = s.device_key();
+        let id = s.device_id();
+        let session = P256::generate();
+        let sjwk = session.jwk();
+        let ts = now_ms().to_string();
+        let signature = me.sign(&format!("aregoland/ws-session/v1|{id}|{}|{}|{ts}", sjwk["x"].as_str().unwrap(), sjwk["y"].as_str().unwrap()));
+        let binding = session.sign(&format!("aregoland/ws-bind/v1|{id}|{}|join|", self.nonce));
+        self.send(&json!({
+            "type": "join", "roomId": room, "selfId": id, "mux": true,
+            "deviceId": id, "publicKeyJwk": me.jwk(), "signature": signature, "timestamp": ts,
+            "auth_v": 3, "session_jwk": sjwk, "binding": binding,
+        }))
+        .await
     }
 
     pub fn session_token(&self) -> Option<&str> {

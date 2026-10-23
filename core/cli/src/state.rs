@@ -48,6 +48,10 @@ pub struct State {
     pub asked: BTreeMap<String, u64>,
     #[serde(default)]
     pub test_role: Option<String>,
+    /// Olm sessions per peer device, newest first, pickled under the account's
+    /// pickle key (as `olm/store.ts` keeps them).
+    #[serde(default)]
+    pub olm_sessions: BTreeMap<String, Vec<String>>,
     #[serde(skip)]
     pub path: PathBuf,
 }
@@ -84,6 +88,7 @@ impl State {
             contacts: BTreeMap::new(),
             asked: BTreeMap::new(),
             test_role: None,
+            olm_sessions: BTreeMap::new(),
             path,
         };
         s.save()?;
@@ -130,6 +135,15 @@ impl State {
         let cert = self.device_key().sign(&format!("aregoland-account-key-cert:v1:{canonical}"));
         let binding = account.sign(&format!("aregoland-account-device-binding:v1:{}", self.device_id()));
         (jwk, cert, binding)
+    }
+
+    pub fn pickle_key(&self) -> Vec<u8> {
+        hex::decode(&self.olm_pickle_key_hex).unwrap()
+    }
+
+    pub fn save_olm(&mut self, account: &Account) -> Result<()> {
+        self.olm_pickle = account.pickle(&self.pickle_key())?;
+        self.save()
     }
 
     pub fn signal_identity(&self) -> CurveKey {
