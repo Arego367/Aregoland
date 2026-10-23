@@ -22,7 +22,7 @@ import { partners } from '@/app/lib/testmode/peer';
 import { reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { servingPartnerCall, setPausedByPerson } from '@/app/lib/testmode/partner-half';
 import { fetchVorrang } from '@/app/lib/testmode/roles-api';
-import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
+import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { getSessionToken } from '@/app/auth/session-token';
 
 /**
@@ -36,6 +36,17 @@ import { getSessionToken } from '@/app/auth/session-token';
 const lastRunKey = localKeyFamily('aregoland_testlauf_zuletzt_', {
   stays: 'marker',
   why: 'Wann ein Testszenario auf diesem Gerät zuletzt lief und wann der Code dazu geladen war (3483, 3550) — Zeitstempel des Testlaufs, kein Datum eines Menschen.',
+});
+
+/**
+ * 3576aa: „Anhalten" outlives the page. The test run reloads for every new dev
+ * build (new-code.ts) and the app for its own updates; a pause held only in
+ * memory came back as „Läuft jetzt" a few minutes later, in the middle of what
+ * the person (or a device job) paused it for. Holds the time it was paused.
+ */
+const pausedKey = localKey('aregoland_testlauf_angehalten', {
+  stays: 'marker',
+  why: 'Dass der Testlauf auf diesem Gerät von Hand angehalten ist, und seit wann (3576aa) — Zustand des Testlaufs, nichts von einem Menschen.',
 });
 
 /** When this page's code was loaded — a run here ran this code. */
@@ -224,6 +235,17 @@ export async function startTestRun(role: string): Promise<void> {
     unanswered = first.unanswered;
     const caps = capabilitiesFrom(first.probe);
     set({ caps: [...caps] });
+    const pausedAt = Number(readLocal(pausedKey));
+    if (Number.isFinite(pausedAt) && pausedAt > 0) {
+      // Paused before this page: it comes up paused. The start itself went
+      // through — the start watch is told so; a pause left standing too long
+      // is the silent-device task's to name (3489gt).
+      setPausedByPerson(true);
+      set({ role, running: false, pausedAt, current: null, next: null });
+      startStage = 'started';
+      void reportResult(startResult(true, PAGE_LOADED_AT));
+      return;
+    }
     go(role, caps, null);
   } catch (err) {
     startFailure = err instanceof Error ? err.message : String(err);
@@ -237,11 +259,13 @@ export function pauseTestRun(now = Date.now()): void {
   loop?.stop();
   loop = null;
   setPausedByPerson(true);
+  writeLocal(pausedKey, String(now));
   set({ running: false, pausedAt: now, current: null, next });
 }
 
 export function resumeTestRun(): void {
   if (state.running || !state.role || !state.caps) return;
+  dropLocal(pausedKey);
   setPausedByPerson(false);
   go(state.role, new Set(state.caps), state.next);
 }
