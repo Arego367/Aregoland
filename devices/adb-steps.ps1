@@ -80,6 +80,12 @@
 #                          = ACCESS_COARSE_LOCATION (all the app asks for) and
 #                          location switched on; what it switched on goes back
 #                          off at the end of the run
+#   fake-location <lat>,<lon>  a fixed position for the phone, through Android's
+#                          own test providers `network` and `fused` (the ones the
+#                          app reads): for a phone that gets no fix indoors
+#                          (3526ag, the SIM-less Galaxy). The phone's own place
+#                          lookup stays real. Taken off again at the end of the
+#                          run and on a failure
 #   logcat-start           clear the device log (and `mark`)
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
@@ -446,6 +452,8 @@ function Show-Notices($list) {
 # What `net off` / `grant location` changed, per device - put back by Restore-All.
 $script:netBack = @{}
 $script:locationBack = @{}
+# 3526ag: test location providers set by `fake-location` (serial -> providers).
+$script:fakeLocOf = @{}
 # 3522r: running recordings (serial -> name) and seeded files (serial -> paths).
 $script:recOf = @{}
 $script:seedsOf = @{}
@@ -579,6 +587,12 @@ function Loop-Resume([string]$serial, [string]$package) {
 
 function Restore-All {
 	foreach ($serial in @($script:recOf.Keys)) { Record-Stop $serial }
+	foreach ($serial in @($script:fakeLocOf.Keys)) {
+		foreach ($prov in $script:fakeLocOf[$serial]) { & $adb -s $serial shell cmd location providers remove-test-provider $prov 2>&1 | Out-Null }
+		& $adb -s $serial shell appops set com.android.shell android:mock_location default 2>&1 | Out-Null
+		Say "  test location providers taken off $serial"
+	}
+	$script:fakeLocOf = @{}
 	foreach ($serial in @($script:pausedLoops.Keys)) { Loop-Resume $serial $script:pausedLoops[$serial] }
 	$script:pausedLoops = @{}
 	foreach ($serial in @($script:seedsOf.Keys)) {
@@ -1100,6 +1114,23 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$out = (Adb shell pm grant $script:pkg $perm).Trim()
 			if ($out) { Fail "pm grant $($script:pkg) ${perm}: $out" }
 			Say "  granted $perm to $($script:pkg)"
+		}
+		'fake-location' {
+			Need-Dev
+			if ($rest -notmatch '^(-?\d+(\.\d+)?),(-?\d+(\.\d+)?)$') { Fail 'fake-location wants: fake-location <lat>,<lon> (e.g. 52.52,13.40)' }
+			$where = "$($Matches[1]),$($Matches[3])"
+			Adb shell appops set com.android.shell android:mock_location allow | Out-Null
+			$done = @()
+			foreach ($prov in 'network', 'fused') {
+				$out = (Adb shell cmd location providers add-test-provider $prov).Trim()
+				if ($out -match 'xception|not allowed|denied') { Say "  test provider $prov refused: $out"; continue }
+				$done += $prov
+				Adb shell cmd location providers set-test-provider-enabled $prov true | Out-Null
+				Adb shell cmd location providers set-test-provider-location $prov --location $where --accuracy 100 | Out-Null
+			}
+			$script:fakeLocOf[$script:dev] = $done
+			if ($done.Count -eq 0) { Fail 'the phone refused every test location provider (the shell may not mock locations here)' }
+			Say "  position $where through test providers $($done -join ', ') (taken off at the end)"
 		}
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark }
 		'logcat-dump' {

@@ -1,8 +1,9 @@
 # 3526 (card 3 P24): the weather's GPS place is named by the phone's own place
-# lookup; offline it stays „Mein Standort". Needs the Android app >= 0.0.68,
-# the phone unlocked (no PIN keypad) and at least one weather place already
-# there (the weather screen then shows its „Hinzufügen" tile). Location
-# permission and location are set by the run. The network goes off only
+# lookup; offline it stays „Mein Standort". Needs the Android app >= 0.0.68
+# and the phone unlocked (no PIN keypad). The weather may be empty or hold
+# places. Location permission, location and a fixed position (Berlin's centre,
+# through Android's test providers - the SIM-less Galaxy gets no fix indoors,
+# 3526ag) are set by the run; the phone's own place lookup stays real. The network goes off only
 # between `net off` and `net on` and comes back by itself (end, failure, or the
 # phone's 240 s timer). Runs in the test world (as the Galaxy stands): the test
 # loop is paused for the run and resumed at its end; a run that fails between
@@ -10,6 +11,7 @@
 #   adb-steps devices/steps/3526-gps-place-name.txt a=RZGL618P50X
 on {a}
 grant location
+fake-location 52.52,13.40
 launch
 # The Testlauf screen opens by itself after the start, over the dashboard whose
 # texts the dump still carries (3526s): close it; then pause the loop, which
@@ -27,9 +29,10 @@ reach Menschen|People
 # a „Neue Nachricht" notice lies over the weather strip's centre (3526w)
 gone~ Antippen zum Öffnen 30
 tap~ Wetter|Open weather
-# the weather screen itself: only it carries the „Hinzufügen" tile
-wait Hinzufügen|Add 15
-tap Hinzufügen|Add
+# the weather screen itself: its empty state („Noch kein Standort") or, with
+# places, its „Hinzufügen" tile (3526ag: the Galaxy's weather was empty)
+wait~ Aktueller Standort|Hinzufügen 15
+tap? Hinzufügen|Add
 # 3526ac: after this tap the 5th run stood on the Testlauf screen (loop running
 # again) and never found the GPS entry. Record what the „+" opened, and stop at
 # once with a clear reason if the Testlauf screen lies over it.
@@ -38,14 +41,16 @@ screen
 shot after-add
 gone Testlauf 3
 tap~ Aktueller Standort|Current location
-# online: the town replaces „Mein Standort" within the lookup's 8 s
+# a GPS place exists (its tab), then: the town replaces „Mein Standort" within
+# the lookup's 8 s. Without the tab `gone` would pass with no place at all.
+wait Standort entfernen|Remove location 30
 gone Mein Standort|My location 25
 shot online-town
 screen
 # remove the GPS place (it stands first in the tab list) and add it offline
 tap Standort entfernen|Remove location
 net off 240
-tap Hinzufügen|Add
+tap? Hinzufügen|Add
 sleep 2
 gone Testlauf 3
 tap~ Aktueller Standort|Current location
