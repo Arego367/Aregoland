@@ -416,6 +416,7 @@
     "tests/role-member-manage.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/room-task-rewards.smoke.mjs": {"gate":"block","needs":"none","blob":"f96997ef3c9b89e950b17fccf6858104ecda3c51"},
     "tests/rotation-pending-card.spec.ts": {"gate":"block","needs":"browser","blob":"215da4072cb0caedef8a4c7776f67fd9a6166fce"},
+    "tests/s3-standin.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/scan-classify.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/security-settings-merged.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/send-room-ausweis.smoke.mjs": {"gate":"block","needs":"none","blob":"2743498802c668a21e665a5cc14dcc3be63199d6"},
