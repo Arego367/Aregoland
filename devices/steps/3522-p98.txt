@@ -54,6 +54,22 @@ reach Menschen|People
 tap Menschen|People
 tap~ Open chat with {toA}|Chat mit {toA}
 #
+# ── The pair is live and the names are right (3522ao) ────────────────────────
+# A text from B's chat with {toA} must show in A's chat with {toB}. On 23.10
+# the emulator's new account and Kind became contacts only at 22:40 - a pick
+# before that went nowhere, and nothing in the run said so.
+tap-field *
+type kz{n} paar
+tap Senden|Send
+keyboard-away
+pkg {apkg}
+on {a}
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toB}|Chat mit {toB}
+wait~ kz{n} paar 90
+reach Menschen|People
+#
 # ── Run 1: A swiped away, 1:1 chat ───────────────────────────────────────────
 pkg {apkg}
 on {a}

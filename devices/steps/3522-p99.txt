@@ -17,6 +17,10 @@
 #
 pkg {bpkg}
 on {b}
+# both logs from the start: if the files stand at 'sending', A's wake-up lines
+# ('wakeup gesendet typ=file ergebnis=..') and B's ('wake kind=..') say whether
+# B was knocked at and woke (3522ao); the run dumps them at its end or failure
+logcat-start
 launch
 # Pause the Testlauf loop for the run (3576q/3576ag): its screen may stand
 # there by itself after the start, else it opens from the banner; leave it by
@@ -33,6 +37,7 @@ tap Menschen|People
 tap~ Open chat with {toA}|Chat mit {toA}
 pkg {apkg}
 on {a}
+logcat-start
 launch
 # Pause the Testlauf loop for the run (3576q/3576ag): its screen may stand
 # there by itself after the start, else it opens from the banner; leave it by
@@ -64,6 +69,18 @@ seed-image kz99f{n} 1
 reach Menschen|People
 tap Menschen|People
 tap~ Open chat with {toB}|Chat mit {toB}
+# the pair is live and the names are right: a text from A's chat with {toB}
+# shows in B's chat with {toA} (3522ao: on 23.10 the four files stood at
+# 'sending' for 90 s, and nothing in the run told a dead pair from a stall)
+tap-field *
+type kz{n} paar
+tap Senden|Send
+keyboard-away
+pkg {bpkg}
+on {b}
+wait~ kz{n} paar 90
+pkg {apkg}
+on {a}
 record-start p99-chat
 # the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
 tap-start @ Sprachnachricht aufnehmen|Record voice message

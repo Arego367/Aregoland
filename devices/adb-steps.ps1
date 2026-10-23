@@ -408,19 +408,21 @@ function Find-Scrolled([string]$want, [bool]$contains) {
 	return $node
 }
 
-# in-order / absent (3522af): where named nodes stand on a page longer than the
-# screen. Slow drags towards the page's top (no fling); how far the page really
-# moved is read from labels that stand once in both dumps (their median shift),
-# so every hit gets a place on the page: page-y = screen-y - moved-so-far.
-# Only nodes wholly inside the middle band count (a node cut at the header or
-# the composer has a cut centre); a drag moves 30 % of the height, the band is
-# 70 %, so every message up to ~40 % of the height is whole in some dump.
-# Hits of one name less than 100 px apart on the page are one message.
+# in-order / absent (3522af, 3522ao): where named nodes stand on a page longer
+# than the screen. Slow drags towards the page's top (no fling); how far the
+# page really moved is read from labels that stand once in both dumps with the
+# same height (a label cut at the header or the composer changes its height and
+# is left out), their median shift; without one, the drag's own length.
+# Every visible hit is kept as a stretch of the page (page-y = screen-y -
+# moved-so-far); stretches of one name that overlap are one message - a node
+# cut at the screen's edge is a part of its whole stretch, and a file row
+# that names itself twice (chip and name line) overlaps itself. 3522an: the
+# first form counted only nodes wholly inside a middle band, and the PDF row at
+# the chat's end (under that band, next to the composer) never counted.
 function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 	$size = Screen-Size
-	$bandTop = [int]($size[1] * 0.12); $bandBottom = [Math]::Min((Safe-Bottom) - 150, [int]($size[1] * 0.82))
 	$x = [int]($size[0] / 2); $from = [int]($size[1] * 0.45); $to = [int]($size[1] * 0.75)
-	$hits = @()
+	$hits = New-Object System.Collections.Generic.List[object]
 	$moved = 0
 	$prev = $null
 	$swipes = 0
@@ -428,27 +430,30 @@ function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 	for ($k = 0; $k -le $maxUp; $k++) {
 		$nodes = @(Ui-Nodes | Where-Object { $_.vis })
 		if ($null -ne $prev) {
-			$count = { param($list) $h = @{}; foreach ($n in $list) { $l = "$($n.text)|$($n.desc)"; if ($l -ne '|') { $h[$l] = 1 + [int]$h[$l] } }; $h }
+			$label = { param($n) "$($n.text)|$($n.desc)" }
+			$count = { param($list) $h = @{}; foreach ($n in $list) { $l = & $label $n; if ($l -ne '|') { $h[$l] = 1 + [int]$h[$l] } }; $h }
 			$cp = & $count $prev; $cn = & $count $nodes
 			$deltas = @()
 			foreach ($n in $nodes) {
-				$l = "$($n.text)|$($n.desc)"
+				$l = & $label $n
 				if ($l -eq '|' -or $cn[$l] -ne 1 -or $cp[$l] -ne 1) { continue }
-				$o = $prev | Where-Object { "$($_.text)|$($_.desc)" -eq $l } | Select-Object -First 1
-				if ($n.top -gt $bandTop -and $n.bottom -lt $bandBottom -and $o.top -gt $bandTop -and $o.bottom -lt $bandBottom) { $deltas += ($n.y - $o.y) }
+				$o = $prev | Where-Object { (& $label $_) -eq $l } | Select-Object -First 1
+				if ([Math]::Abs(($n.bottom - $n.top) - ($o.bottom - $o.top)) -le 2) { $deltas += ($n.top - $o.top) }
 			}
 			$d = $to - $from
 			if ($deltas.Count -gt 0) { $sorted = @($deltas | Sort-Object); $d = $sorted[[int][Math]::Floor($sorted.Count / 2)] }
-			if ($d -lt 10) { Say "  the page did not move any more (its top)"; break }
+			# Say would put its line into what this function returns (3522an: an empty name in the list)
+			if ($d -lt 10) { Say "  the page did not move any more (its top)" | Write-Host; break }
 			$moved += $d
 		}
 		foreach ($n in $nodes) {
-			if ($n.top -le $bandTop -or $n.bottom -ge $bandBottom) { continue }
 			foreach ($nm in $names) {
-				if ("$($n.text)" -like "*$nm*" -or "$($n.desc)" -like "*$nm*") {
-					$py = $n.y - $moved
-					if (@($hits | Where-Object { $_.name -eq $nm -and [Math]::Abs($_.y - $py) -lt 100 }).Count -eq 0) { $hits += [pscustomobject]@{ name = $nm; y = $py } }
-				}
+				if (-not ("$($n.text)" -like "*$nm*" -or "$($n.desc)" -like "*$nm*")) { continue }
+				$t = $n.top - $moved; $b = $n.bottom - $moved
+				$same = $null
+				foreach ($h in $hits) { if ($h.name -eq $nm -and $t -le $h.bottom -and $b -ge $h.top) { $same = $h; break } }
+				if ($same) { $same.top = [Math]::Min($same.top, $t); $same.bottom = [Math]::Max($same.bottom, $b) }
+				else { $hits.Add([pscustomobject]@{ name = $nm; top = $t; bottom = $b }) }
 			}
 		}
 		$prev = $nodes
@@ -461,7 +466,7 @@ function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 	}
 	# back to the end of the page, where the steps stood
 	for ($k = 0; $k -lt $swipes + 2; $k++) { Swipe-Page 'down' }
-	return @($hits | Sort-Object { $_.y })
+	return @($hits | Sort-Object { $_.top })
 }
 
 function Screen-Texts {
