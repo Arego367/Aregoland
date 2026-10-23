@@ -16,6 +16,9 @@ struct AregolandShellApp: App {
     #endif
 
     init() {
+        #if os(iOS)
+        ShellWorld.applyScreenStaysOn() // 3489fw: a test device stays awake (async on main)
+        #endif
         #if DEBUG
         setvbuf(stdout, nil, _IOLBF, 0) // the device checks read the console line by line (3375)
         DebugStage.note("app init, world=\(ShellWorld.current.rawValue) probe=\(DebugProbe.wanted) fresh=\(DebugDriver.fresh)")
@@ -25,14 +28,13 @@ struct AregolandShellApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // 3435aj: no modifier beyond this one on the window's content. Since the
+            // appear hook of 3489fw stood here, the Mac app opened no window at all
+            // (bisected on the Mac: 8ee30cf3 green twice, d34fe5e99 and every later
+            // commit with zero windows, no crash). The iPhone's stay-awake call
+            // moved to `init`, where it does not touch the scene.
             ShellWebView()
                 .ignoresSafeArea()
-                .onAppear {
-                    ShellWorld.applyScreenStaysOn() // 3489fw: a test device stays awake
-                    #if DEBUG
-                    DebugStage.note("window content appeared")
-                    #endif
-                }
         }
     }
 }

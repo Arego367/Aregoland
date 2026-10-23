@@ -370,8 +370,12 @@ const worldSwift2 = read('native/ios/AregolandShell/ShellWorld.swift');
 const appSwift = read('native/ios/AregolandShell/AregolandShellApp.swift');
 warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = \(current == \.test\)/.test(worldSwift2)
   && /static func save[\s\S]*?applyScreenStaysOn\(\)/.test(worldSwift2)
-  && /\.onAppear \{ ShellWorld\.applyScreenStaysOn\(\) \}/.test(appSwift),
+  && /init\(\) \{\s*#if os\(iOS\)\s*ShellWorld\.applyScreenStaysOn\(\)/.test(appSwift),
   'the iPhone in the test world turns its auto-lock off (and back on in the real world) — a locked test device suspends its page and falls silent (3489fw)');
+// 3435aj: the window's content carries no lifecycle modifier — with 3489fw's
+// `.onAppear` there the Mac app opened no window at all.
+warnPoint(!/WindowGroup \{[\s\S]*?\.onAppear/.test(appSwift),
+  'the Mac app opens its window: no .onAppear on the WindowGroup content (3435aj)');
 const webViewSwift = read('native/ios/AregolandShell/ShellWebView.swift');
 warnPoint(/static func applyInspectable\(_ view: WKWebView\)[\s\S]*?view\.isInspectable = \(current == \.test\)/.test(worldSwift2)
   && /static func save[\s\S]*?applyInspectable\(view\)/.test(worldSwift2)
