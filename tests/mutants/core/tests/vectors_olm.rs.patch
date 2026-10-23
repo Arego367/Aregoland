@@ -1,0 +1,16 @@
+diff --git a/core/src/wire.rs b/core/src/wire.rs
+--- a/core/src/wire.rs	2026-10-23 10:59:27.159156622 +0200
++++ b/core/src/wire.rs	2026-10-23 10:59:27.159257200 +0200
+@@ -251,11 +251,7 @@
+     match app_type {
+         // Written by hand: serde_json's map sorts its keys, and the web app
+         // writes `_st` first.
+-        Some(t) => format!(
+-            r#"{{"_st":{},"_sp":{}}}"#,
+-            serde_json::to_string(t).expect("a string serialises"),
+-            serde_json::to_string(text).expect("a string serialises")
+-        ),
++        Some(t) => serde_json::json!({ "_st": t, "_sp": text }).to_string(),
+         None => text.to_string(),
+     }
+ }

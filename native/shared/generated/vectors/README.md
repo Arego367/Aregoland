@@ -40,13 +40,16 @@ mod 251. JWKs are P-256 (`kty` EC); private ones carry `d`.
 | `space.json` | folder key payload wrapped per member, `SFv1` with and without AAD, `enc:fn1:` names, the bound upload form `SFv2` |
 | `guardian.json` | guardian setting to the child, the padded child relay to every guardian device, the seal-key certificate (identity form) |
 | `delivery-rules.json` | every `DELIVERY_RULES` row (without its `why` sentences) and what the door decides from it: who clears the queue entry, receipt ids, wake channels, deadlines, stateless targets |
+| `olm.json` | the 1:1 line on vodozemac (N1, 3640g): two accounts as pickles, a line of six messages both ways in each envelope the app sends — inbox `{olm_message}`, relay `{t:'olm'}` with the `{_st,_sp}` app-type wrapper, the data channel's binary frame 0x10/0x11 around the packed plaintext — each with the receiver's session before it. Olm draws its randomness inside the module from the seeded stream, so the file is reproducible |
+| `olm-core.json` | the other way: a line the native core wrote (`cargo run --example olm_vectors` in `core/`, same layout), committed once — vodozemac takes its randomness from the system there, so the writer passes it through unchanged — and opened on every `pnpm build` by the same check as `olm.json`, with the web app's own functions |
 
 ## Not covered yet, and why
 
-* **Signal and MLS** (1:1 sessions, sender keys, MLS groups, and everything keyed
-  from them: space bodies `SCv1`/`SCv2`, names `enc:sn1:`/`enc:sn2:`, the
-  writer of `enc:fn2:`, which asks the Signal store first) — wait for the
-  decision N1.
+* **MLS** (groups, and everything keyed from them: space bodies `SCv2`, names
+  `enc:sn2:`) — wait for the core's MLS module (N1, 3640h).
+* **The Signal port** (sessions, sender keys, `SCv1`, `enc:sn1:`, the writer of
+  `enc:fn2:`, which asks the Signal store first) — leaves the web app (3534g);
+  the native core never speaks it.
 * **The mirror file's seal** (`mirror_seal`, `{v:2, db, sealed}`) — done by the
   native shell with the OS key store; there is no TypeScript side.
 * **Hardware-bound forms** — the account form of the seal certificate and every
