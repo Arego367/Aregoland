@@ -12,6 +12,13 @@
 //   2. a stranger, a request for another house, a member whose bundle the
 //      node lacks → nothing goes out
 //   3. `sendToAll` hands every device of the house it can reach its view
+//   4. (3510gm) a device of the house opening it says its version on the
+//      meta line (`space-version-probe`): the node answers with its view when
+//      it holds a newer version; not when the prober's is not older, not again
+//      within PROBE_ANSWER_GAP_MS, not for a stranger, not for a probe of
+//      another house's line; a founder device with an equal version is
+//      answered once the node took somebody in itself (3510do); what waits
+//      for a prober of the house (onProbe) goes along also when not newer
 //
 // Run: `npx tsx tests/node-sync-answer.smoke.mjs`.
 
@@ -104,6 +111,43 @@ ok(onLine.length === before, "and no frame went on the line");
 console.log("3. to every device it can reach");
 const n = await houseSync.sendToAll();
 ok(n === 1 && onLine.at(-1)?.target_device_id === F.deviceId, `the devices with keys get their view (${n} of 2)`);
+
+console.log("4. a probe on the meta line");
+const { PROBE_ANSWER_GAP_MS } = await import("../daemon/house-sync.js");
+const clock = { t: 1_000_000 };
+const probed = [];
+const probeSync = createHouseSync({ houseState: house, memberLine, now: () => clock.t, onProbe: async (d) => { probed.push(d); } });
+const probeHandlers = createHandlers({ store, storage: null, log: () => {}, spaceId: SPACE, houseSync: probeSync });
+const { SpaceVersionStore } = await import("../src/app/lib/gossip.ts");
+SpaceVersionStore.set(SPACE, { version: 5, lastChangedBy: F.deviceId, lastChangedRole: "founder", lastChangedAt: new Date().toISOString() });
+await house.receive({ sender: F.deviceId, message: houseStateForNode(space) });
+const probe = (version, extra = {}) => probeHandlers.dispatch({ type: "space-version-probe", room: `space-meta:${SPACE}`, spaceId: SPACE, version, responderId: F.deviceId, ...extra });
+let mark4 = onLine.length;
+await probe(3);
+const pf = onLine.slice(mark4).find((f) => f.type === "node_olm_send" && f.target_device_id === F.deviceId);
+ok(!!pf && (await applyIncomingNodeOlm(relay(pf))) === "taken" && applied.at(-1)?.sender === NODE && applied.at(-1).payload.versionMeta?.version === 5,
+  "an older prober gets the node's view (version 5) on the Olm line");
+mark4 = onLine.length;
+await probe(3);
+ok(onLine.length === mark4, "not again right away");
+clock.t += PROBE_ANSWER_GAP_MS;
+const probedBefore = probed.length;
+await probe(5);
+ok(onLine.length === mark4, "an equal version → nothing");
+ok(probed.length === probedBefore + 1 && probed.at(-1) === F.deviceId, "… but what waits for the prober goes along (onProbe — an admin's open join requests)");
+const probedStranger = probed.length;
+await probe(2, { responderId: "AC-STRANGER-000000000000" });
+ok(onLine.length === mark4 && probed.length === probedStranger, "a stranger → nothing, not even onProbe");
+ok(!(await probeHandlers.dispatch({ type: "space-version-probe", room: "space-meta:another-house", spaceId: "another-house", version: 0, responderId: F.deviceId })) && onLine.length === mark4,
+  "a probe on another house's line is not taken");
+await probeHandlers.dispatch({ type: "space-version-sync-request", room: `space-meta:${SPACE}`, spaceId: SPACE, myVersion: 1, requesterId: F.deviceId });
+ok(onLine.length === mark4 + 1 && onLine.at(-1).target_device_id === F.deviceId, "a sync request with an older version is answered as well");
+clock.t += PROBE_ANSWER_GAP_MS;
+const N = await deriveDeviceIdFromJwk((await exportKeyPairAsJWK(await generateIdentityKeyPair())).publicKeyJwk);
+ok(await house.admit({ deviceId: N, displayName: "" }), "setup: the node takes someone in itself");
+mark4 = onLine.length;
+await probe(5);
+ok(onLine.length === mark4 + 1 && onLine.at(-1).target_device_id === F.deviceId, "the founder's device with an equal version is answered — it has not heard of the newcomer");
 
 store.close();
 rmSync(dir, { recursive: true, force: true });

@@ -72,6 +72,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         return true;
       }
 
+      // 3510gm: a device of the house opening it says its version on the meta line.
+      if ((type === 'space-version-probe' || type === 'space-version-sync-request') && ownSpaceId && msg.room === `space-meta:${ownSpaceId}`) {
+        if (houseSync) await houseSync.answerProbe(msg);
+        return true;
+      }
+
       // 3510db: the server's answer to the house lists the node published.
       // 3510do: a founder's invite to carry out, and the server's word on it.
       if (type === 'node_join_request') {

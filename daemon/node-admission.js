@@ -130,7 +130,8 @@ export function createNodeAdmission({ houseState, houseSync, send, identity = nu
         const alId = typeof sealed?.al_id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(sealed.al_id) ? sealed.al_id : '';
         if (!open.has(userId) && open.size >= MAX_OPEN) open.delete(open.keys().next().value);
         open.set(userId, { ...bundle, displayName, nameKind, alId, at: new Date(t).toISOString() });
-        await pushOpen();
+        const shown = await pushOpen();
+        log(`[haus] Beitrittsanfrage von ${userId.slice(0, 8)}… wartet auf die Admins (${shown} gerade da)`);
         return 'shown_to_admins';
       }
       return respond(state, userId, { ...bundle, at: t, action: 'approve' }) ? 'answered' : 'no_line';

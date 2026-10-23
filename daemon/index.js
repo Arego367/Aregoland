@@ -246,6 +246,8 @@ async function main() {
   const houseSync = memberLine ? createHouseSync({
     houseState, memberLine, log,
     afterAnswer: async (id) => { await roomTasks?.sendTo(id); await admissionRef?.showOpenTo(id); },
+    // 3510gm: an admin opening the house gets the open join requests also when the house is not newer.
+    onProbe: async (id) => { await admissionRef?.showOpenTo(id); },
   }) : null;
   // 3510ee: … and hands a reader a channel key whose author is away.
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
