@@ -63,7 +63,7 @@ ok(/fun wakeKey\(ctx: Context, test: Boolean = false\)[\s\S]*?val name = if \(te
 ok(/fun testWakeKey\(ctx: Context\): String\? = prefs\(ctx\)\.getString\(KEY_WAKE_TEST, null\)/.test(store), '3 opening a wake-up only reads the test key, never makes it');
 
 // 4
-ok(/listOfNotNull\(PushTokenStore\.wakeKey\(ctx\), PushTokenStore\.testWakeKey\(ctx\)\)[\s\S]*?firstNotNullOfOrNull[\s\S]*?openWith\(key, sealed\)/.test(seal),
+ok(/val real = PushTokenStore\.wakeKey\(ctx\)\s*\n\s*val keys = listOfNotNull\(real, PushTokenStore\.testWakeKey\(ctx\)\)[\s\S]*?firstNotNullOfOrNull[\s\S]*?openWith\(key, sealed\)/.test(seal),
   '4 WakeSeal.open tries the real key, then the test world\'s');
 const openWith = (key, s) => {
   try {
@@ -81,6 +81,15 @@ const fromDev = sealWake(testKey, { kind: 'family', quiet: false, test: true });
 const fromLive = sealWake(realKey, { kind: 'guardian', quiet: true, test: false });
 ok(openWith(realKey, fromDev) === null, '4 dev\'s seal does not open under the real key');
 ok(openEither(fromDev)?.k === 'family' && openEither(fromLive)?.k === 'guardian', '4 trying both keys opens each seal to its own kind');
+
+// 4c (3495bz): the world that opened a wake-up is logged, never handed on —
+// a „Neue Datei" of the test world's account then reads world=test in logcat.
+{
+  const fcmKt = code(read(`${NATIVE}/AregolandFcmService.kt`));
+  ok(/out\[WORLD_FIELD\] = if \(openedBy == real\) "real" else "test"/.test(seal), '4c WakeSeal names the world of the key that opened');
+  ok(/val data = opened - WakeSeal\.WORLD_FIELD/.test(fcmKt), '4c the world field does not reach the WebView payload');
+  ok(/Log\.i\(TAG, "wake kind=\$\{[^}]*\} world=\$world"\)/.test(fcmKt), '4c one info line per wake-up names kind and world');
+}
 
 if (fail) { console.error(`${fail} failed`); process.exit(1); }
 console.log('wake-key-test-world: all green');

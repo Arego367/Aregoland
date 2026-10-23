@@ -195,6 +195,8 @@ ok(await T.wakeChatTag(N, "aaaa1111:bbbb2222") !== await callRoomTag(N, "aaaa111
   const app = read("src/app/App.tsx");
   ok((app.match(/sendDeliveryWake\(waker\(speaker\), t, how, \{ chat: data\.roomId \}\)/g) ?? []).length === 2, "5b group text and file name the group id");
   ok(/chats: opts\?\.chat \? \[opts\.chat\] : null/.test(read("src/app/lib/delivery-push.ts")), "5c delivery-push hands the chat to sendWakeup");
+  ok(/sendMessageWakeup\(me\.deviceId, getSigningKey\(me\), peerDeviceId, me\.publicKeyJwk, \{ chats: \[kreis\?\.groupId \?\? roomId\] \}\)/.test(read("src/app/hooks/use-p2p-handlers.ts")),
+    "5c the wake-up after a missing receipt names its chat too (group or pair room)");
   const server = read("signaling-server/server.js");
   ok(/function wakeChatTags\(body\)/.test(server) && /\{16\}\$\/\.test\(nonce\)/.test(server) && /\{22\}\$\/\.test\(t\)/.test(server), "5d the server checks nonce and tags");
   ok(/sendFcmWakeup\(token, wakeKind, isTest, .*, quiet, wakeChat\)/.test(server) && /data\.cn = chat\.cn; data\.ct = chat\.ct;/.test(server), "5e FCM gets cn/ct");

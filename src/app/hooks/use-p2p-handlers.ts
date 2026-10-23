@@ -4834,7 +4834,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
       }
       const me = ownIdentityForRoom(roomId);
-      if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId, me.publicKeyJwk);
+      // 3495cd: named like the first wake-up of this sending — the group, or
+      // the pair room — so a muted chat stays silent on the receiver's phone
+      // here too (an untagged wake-up always shows its notice).
+      if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId, me.publicKeyJwk, { chats: [kreis?.groupId ?? roomId] });
     });
 
     // 802 (4.77): generische Paket-Quittung — der Empfänger hat das `_ob`-Paket

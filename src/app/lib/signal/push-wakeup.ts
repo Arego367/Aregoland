@@ -1071,6 +1071,8 @@ export async function sendMessageWakeup(
   signingKey: SigningKey,
   targetDeviceId: string,
   publicKeyJwk: JsonWebKey,
+  // 3495cd: the chat(s) it is about — see wake-chat-tag.ts.
+  opts: { chats?: WakeChats } = {},
 ): Promise<void> {
-  await sendWakeup(deviceId, signingKey, targetDeviceId, publicKeyJwk, 'message');
+  await sendWakeup(deviceId, signingKey, targetDeviceId, publicKeyJwk, 'message', opts);
 }

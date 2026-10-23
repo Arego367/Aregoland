@@ -67,7 +67,10 @@ class AregolandFcmService : FirebaseMessagingService() {
 
         // 3407: kind, quiet and test arrive sealed (`s`) — opened here once, so
         // everything below and the WebView read them as before.
-        val data = WakeSeal.open(applicationContext, remoteMessage.data)
+        val opened = WakeSeal.open(applicationContext, remoteMessage.data)
+        // 3495bz: real or test world — logged, never handed to the WebView.
+        val world = opened[WakeSeal.WORLD_FIELD] ?: "clear"
+        val data = opened - WakeSeal.WORLD_FIELD
         // 3407t: key NAMES only, never values — shows on a device whether the
         // wake-up came sealed (`s`, no `kind`) and whether it opened.
         Log.d(
@@ -75,6 +78,9 @@ class AregolandFcmService : FirebaseMessagingService() {
             "onMessageReceived: keys=${remoteMessage.data.keys.sorted().joinToString(",")} " +
                 "sealed=${remoteMessage.data.containsKey("s")} opened=${data.containsKey("kind")}",
         )
+        // 3495bz: one info line per wake-up — which kind from which world. A
+        // „Neue Datei" the real world never sent shows here as world=test.
+        Log.i(TAG, "wake kind=${data["kind"] ?: data["_t"] ?: "?"} world=$world")
         val payload = JSONObject().apply {
             data.forEach { (k, v) -> put(k, v) }
         }
