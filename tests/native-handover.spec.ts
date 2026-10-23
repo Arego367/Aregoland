@@ -21,6 +21,9 @@ import { test, expect, type Page } from '@playwright/test';
  *   4. a change is written again; a deleted database leaves the handover.
  *   5. a key store that refuses writes nothing — never the plaintext.
  *   6. a shell without a key store keeps no handover: the files go.
+ *   7. the test run's bounded check (3707): with room every part opened, with
+ *      none only the smallest; a missing part file and a broken opened part
+ *      refuse.
  *
  * Mutant (tests/mutants/tests/native-handover.spec.ts.patch): a refusing key
  * store falls back to the plaintext — 5 goes red.
@@ -55,6 +58,21 @@ test('handover: dump, reopen byte-equal, sealed only, refresh, refusal, no key s
   });
   // Nothing of the skipped caches.
   expect(first.databases).not.toContain('aregoland-at-rest-key');
+
+  // 7
+  type Bounded = { parts: number; partsOpened: number; records: number } | string;
+  const all = await call<Bounded>(page, 'boundedCheck', 1 << 30);
+  expect(typeof all).toBe('object');
+  expect((all as { parts: number }).parts).toBeGreaterThanOrEqual(3);
+  expect((all as { partsOpened: number }).partsOpened).toBe((all as { parts: number }).parts);
+  const none = await call<Bounded>(page, 'boundedCheck', 0);
+  expect(none).toMatchObject({ partsOpened: 1 });
+  await call(page, 'breakPart', 'drop');
+  expect(await call<Bounded>(page, 'boundedCheck', 0)).toMatch(/^handover_part_missing /);
+  await call(page, 'breakPart', 'restore');
+  await call(page, 'breakPart', 'flip');
+  expect(await call<Bounded>(page, 'boundedCheck', 0)).toMatch(/^handover_part_digest /);
+  await call(page, 'breakPart', 'restore');
 
   // 3
   const sealed = await call<Sealed>(page, 'sealedOnly');

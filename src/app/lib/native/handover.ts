@@ -1120,6 +1120,59 @@ export async function readHandover(): Promise<HandoverContent | null> {
   return { index, databases, localStore: ls };
 }
 
+export interface HandoverCheck {
+  databases: number;
+  records: number;
+  localStore: number;
+  parts: number;
+  /** Parts opened and digest-checked within the byte budget (the others: their files are there). */
+  partsOpened: number;
+}
+
+/**
+ * The test run's check (3707): what {@link readHandover} checks, but bounded —
+ * every segment with its count and digest and every line parsed; every part
+ * the stores name is in the index and every part file is there; of the parts
+ * only as many are opened and digest-checked as `partBytes` allows, smallest
+ * first. On a device that keeps much media the full read takes minutes.
+ */
+export async function checkHandover(partBytes: number): Promise<HandoverCheck | null> {
+  const plain = await getOpened(HANDOVER_INDEX_FILE);
+  if (!plain) return null;
+  const index = JSON.parse(new TextDecoder().decode(plain)) as HandoverIndex;
+  if (index.format !== HANDOVER_FORMAT || index.version !== HANDOVER_VERSION) throw new Error('handover_version');
+  let records = 0;
+  for (const db of index.databases) {
+    for (const s of db.stores) {
+      for (const line of await readSegments(s.segments, s.digest, s.count)) JSON.parse(line);
+      for (const id of s.refs) if (!index.parts[id]) throw new Error(`handover_part_unknown ${id}`);
+      records += s.count;
+    }
+  }
+  const ls = index.localStore ? await readSegments(index.localStore.segments, index.localStore.digest, index.localStore.count) : [];
+  for (const line of ls) JSON.parse(line);
+  const files = new Set(await appStorageList(HANDOVER_PREFIX));
+  const chunks: Array<{ file: string; digest: string; size: number }> = [];
+  for (const [id, entry] of Object.entries(index.parts)) {
+    for (let n = 0; n < entry.parts.length; n++) {
+      const file = handoverPartFile(id, n);
+      if (!files.has(file)) throw new Error(`handover_part_missing ${id}.${n}`);
+      chunks.push({ file, digest: entry.parts[n], size: Math.min(PART_BYTES, entry.size - n * PART_BYTES) });
+    }
+  }
+  chunks.sort((a, b) => a.size - b.size);
+  let budget = partBytes;
+  let partsOpened = 0;
+  for (const c of chunks) {
+    if (partsOpened > 0 && c.size > budget) break;
+    const chunk = await getOpened(c.file);
+    if (!chunk || (await sha256Hex(chunk)) !== c.digest) throw new Error(`handover_part_digest ${c.file}`);
+    budget -= chunk.length;
+    partsOpened++;
+  }
+  return { databases: index.databases.length, records, localStore: ls.length, parts: chunks.length, partsOpened };
+}
+
 declare global {
   interface Window {
     __aregolandRestoreFailed?: boolean;

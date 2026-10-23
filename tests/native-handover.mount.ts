@@ -10,7 +10,7 @@
  * it again with `readHandover` and compares every record with the live
  * database, byte by byte.
  */
-import { flushHandover, initHandover, readHandover, HANDOVER_PREFIX } from '@/app/lib/native/handover';
+import { checkHandover as boundedHandoverCheck, flushHandover, initHandover, readHandover, HANDOVER_PREFIX } from '@/app/lib/native/handover';
 import { putChatMedia, newChatMediaId } from '@/app/lib/chat-media';
 
 type Mode = 'keystore' | 'none' | 'refuse';
@@ -339,4 +339,28 @@ export async function checkHandover(): Promise<CheckResult> {
   const localStore: Record<string, string> = {};
   for (const { k, v } of back.localStore) if (k.startsWith('handover-test-')) localStore[k] = v;
   return { problems, databases: back.databases.map((d) => d.name), records, chatMediaOpened, localStore, parts: Object.keys(back.index.parts).length };
+}
+
+/** The test run's bounded check (3707) with `budget` part bytes; the error text when it refuses. */
+export async function boundedCheck(budget: number): Promise<{ parts: number; partsOpened: number; records: number } | string> {
+  try {
+    const c = await boundedHandoverCheck(budget);
+    return c ? { parts: c.parts, partsOpened: c.partsOpened, records: c.records } : 'no handover';
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/** Takes the largest part file away (`'drop'`) or seals other bytes into the smallest (`'flip'`); `'restore'` puts it back. */
+let restorePart: (() => void) | null = null;
+export async function breakPart(how: 'drop' | 'flip' | 'restore'): Promise<void> {
+  if (how === 'restore') { restorePart?.(); restorePart = null; return; }
+  const parts = [...files.entries()].filter(([k]) => k.startsWith(`${HANDOVER_PREFIX}/p/`)).sort((a, b) => a[1].length - b[1].length);
+  const [key, bytes] = how === 'drop' ? parts[parts.length - 1] : parts[0];
+  restorePart = () => files.set(key, bytes);
+  if (how === 'drop') files.delete(key);
+  else {
+    const other = await shell('plugin:aregolandnative|mirror_seal', { dataB64: b64(new Uint8Array([1, 2, 3])) }) as { dataB64: string };
+    files.set(key, unb64(other.dataB64));
+  }
 }

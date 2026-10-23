@@ -55,7 +55,7 @@ import { getLineProof } from '@/app/auth/ownership-proof';
 import { appStorageGet, appStorageList, isAppStorageAvailable } from '@/app/lib/native/app-storage';
 import { IDB_MIRROR_PREFIX, MIRROR_PLUGIN, isMirrorSealUnavailable } from '@/app/lib/native/idb-mirror';
 import { MIRROR_PREFIX } from '@/app/lib/native/storage-mirror';
-import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, flushHandover, readHandover } from '@/app/lib/native/handover';
+import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, checkHandover, flushHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
 import { PUSH_SIG_V2, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
@@ -834,6 +834,10 @@ function looksPlain(bytes: Uint8Array): boolean {
   return text.includes(`"${HANDOVER_FORMAT}"`) || text.includes('{"k":');
 }
 
+const NATIVE_HANDOVER_TIMEOUT_MS = 120_000;
+/** Part bytes the run opens and checks; the rest only has to be there (3707). */
+const HANDOVER_CHECK_PART_BYTES = 8 * 1024 * 1024;
+
 /**
  * 3501 (cards 0.12, 0.13, 0.91, 0.132): the mirrors and the handover file in
  * the app's own store. The start brought nothing back with an error (0.12,
@@ -843,7 +847,9 @@ function looksPlain(bytes: Uint8Array): boolean {
  * Kotlin shell, the Linux app); with no key store neither the IndexedDB
  * mirror nor the handover keeps a file (0.13, 0.132); with one, the handover
  * index is there, no file of it is plaintext, and it opens with every count
- * and digest holding. Browser: nothing to check.
+ * and digest holding — of the media parts the smallest 8 MB opened, the rest
+ * only there (3707: reading all of them took longer than the run on an
+ * emulator full of media). Browser: nothing to check.
  */
 const nativeHandover: Scenario = {
   id: 'connection.native-handover',
@@ -851,9 +857,10 @@ const nativeHandover: Scenario = {
   needs: [],
   sections: ['0.12', '0.13', '0.91', '0.132'],
   steps: ['boot', 'mirror', 'seal', 'files', 'open'],
-  timeoutMs: 120_000,
+  timeoutMs: NATIVE_HANDOVER_TIMEOUT_MS,
   async run(ctx) {
     if (!isTauri() || !isAppStorageAvailable()) return;
+    const started = Date.now();
     await ctx.step('boot', async () => {
       if (window.__aregolandRestoreFailed) throw new Error('Rückholung des Browser-Speichers beim Start fehlgeschlagen');
       if (window.__aregolandIdbRestoreFailed) throw new Error('Rückholung der Schlüssel-Datenbanken beim Start fehlgeschlagen');
@@ -903,20 +910,28 @@ const nativeHandover: Scenario = {
     });
     if (!sealed) return;
     await ctx.step('open', async () => {
+      // 3707: each half within what is left of the run, so a slow one names itself instead of the runner's timeout.
+      const left = () => started + NATIVE_HANDOVER_TIMEOUT_MS - 5_000 - Date.now();
+      const flushed = await Promise.race([
+        flushHandover().then(() => true),
+        new Promise<false>((r) => setTimeout(() => r(false), Math.max(0, left() / 2))),
+      ]);
+      if (!flushed) throw new Error(`der laufende Durchgang der Übergabe ist nach ${Math.round((Date.now() - started) / 1000)} s Lauf nicht fertig`);
       // A pass running beside the read may sweep a segment it read the index for: once more after it.
-      let content: Awaited<ReturnType<typeof readHandover>> = null;
+      let content: Awaited<ReturnType<typeof checkHandover>> = null;
       for (let attempt = 0; ; attempt++) {
-        await flushHandover();
-        try {
-          content = await readHandover();
+        const check = flushHandover().then(() => checkHandover(HANDOVER_CHECK_PART_BYTES)).then((c) => ({ c }), (err: unknown) => ({ err }));
+        const r = await Promise.race([check, new Promise<null>((res) => setTimeout(() => res(null), Math.max(0, left())))]);
+        if (r === null) throw new Error(`das Öffnen der Übergabe ist nach ${Math.round((Date.now() - started) / 1000)} s Lauf nicht fertig`);
+        if ('c' in r) {
+          content = r.c;
           break;
-        } catch (err) {
-          if (attempt >= 2) throw new Error(`die Übergabe öffnet nicht: ${err instanceof Error ? err.message : String(err)}`);
         }
+        if (attempt >= 2) throw new Error(`die Übergabe öffnet nicht: ${r.err instanceof Error ? r.err.message : String(r.err)}`);
       }
       if (!content) throw new Error('die Übergabe ist verschwunden');
-      if (content.databases.length === 0) throw new Error('die Übergabe nennt keine Datenbank');
-      if (localStorage.length > 0 && content.localStore.length === 0) throw new Error('die Übergabe hat den Browser-Speicher nicht');
+      if (content.databases === 0) throw new Error('die Übergabe nennt keine Datenbank');
+      if (localStorage.length > 0 && content.localStore === 0) throw new Error('die Übergabe hat den Browser-Speicher nicht');
     });
   },
 };
