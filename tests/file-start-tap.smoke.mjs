@@ -13,6 +13,9 @@
 //   • In file-start-tap.ts `claimNotificationTapFor` replaced by `true` →
 //     „without a tap nothing opens" goes red.
 //
+//   • In TestModeHost.tsx the closing effect removed → „a chat that opens
+//     closes the Testlauf screen" goes red (3522au).
+//
 // Lauf:  npx tsx tests/file-start-tap.smoke.mjs
 
 let failed = 0;
@@ -84,6 +87,22 @@ ok("image falls under messages", fileStartCategory("image/jpeg") === "messages")
 ok("voice falls under messages", fileStartCategory("audio/webm") === "messages");
 ok("pdf falls under files", fileStartCategory("application/pdf") === "files");
 ok("no type falls under files", fileStartCategory(undefined) === "files");
+
+// ── the test app: the chat a tap opens is not hidden (3522au) ────────────────
+// P98 on the Galaxy (23.10): the tap cold-started the test app, its Testlauf
+// screen opened over everything, and the chat the file's head opened stood
+// beneath it. Read from the source — mounting the host starts a real run.
+{
+  const { readFileSync } = await import("node:fs");
+  const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  const host = read("src/app/components/testmode/TestModeHost.tsx");
+  const app = read("src/app/App.tsx");
+  ok("the app hands its screen to the test host", /<TestModeHost [^>]*screen=\{currentScreen\}/.test(app));
+  ok("a chat that opens closes the Testlauf screen",
+    /if \(screen === "chatConversation"\) setRunScreenOpen\(false\)/.test(host));
+  ok("the Testlauf screen does not open at start over a chat the app started in",
+    /if \(screenRef\.current !== "chatConversation"\) setRunScreenOpen\(true\)/.test(host));
+}
 
 Date.now = realNow;
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }

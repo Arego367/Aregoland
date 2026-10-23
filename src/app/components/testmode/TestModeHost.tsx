@@ -18,8 +18,15 @@ import { startMetrics } from "@/app/lib/testmode/metrics";
  * forgotten here and the role pick comes again, a role the server gives this
  * account instead is taken over. No answer → the run starts as before.
  */
-export default function TestModeHost({ ready, navigateTo }: {
+export default function TestModeHost({ ready, navigateTo, screen }: {
   ready: boolean;
+  /**
+   * 3522au: the app's own screen beneath. A tapped „Neue Datei" opens its chat
+   * when the file's head arrives (file-start-tap.ts) — on a cold start that is
+   * seconds after this screen opened over everything, and the chat stood
+   * hidden beneath it (P98, 23.10). A chat that opens takes the front.
+   */
+  screen: string;
   /** App's account-menu targets; the Testlauf screen closes, the app goes there (designer 3461bc). */
   navigateTo: (screen: "profile" | "qrcode" | "settings" | "help") => void;
 }) {
@@ -34,6 +41,11 @@ export default function TestModeHost({ ready, navigateTo }: {
   const on = isTestMode();
   const role = heldRole();
   const openedAtStart = useRef(false);
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  useEffect(() => {
+    if (screen === "chatConversation") setRunScreenOpen(false);
+  }, [screen]);
   // 3621: a run that does not come up names where it stands (test-run.ts watchStart).
   useEffect(() => (on && role ? watchStart() : undefined), [on, role]);
   useEffect(() => {
@@ -53,7 +65,11 @@ export default function TestModeHost({ ready, navigateTo }: {
       // 3653F: the device's figures, every minute, as long as it holds a role.
       startMetrics();
       // A device that holds its role opens on the test run (it is read from a distance).
-      if (!openedAtStart.current) { openedAtStart.current = true; setRunScreenOpen(true); }
+      // Not over a chat the app started in (a tapped notice): that is what the person came for.
+      if (!openedAtStart.current) {
+        openedAtStart.current = true;
+        if (screenRef.current !== "chatConversation") setRunScreenOpen(true);
+      }
     });
     return () => { cancelled = true; };
   }, [on, ready, role]);

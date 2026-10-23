@@ -123,7 +123,8 @@
 #   pick <a>[,<b>,...]     in the system file picker the app opened (Dateien/Files,
 #                          photo picker): choose these files by name; several = long
 #                          press on the first, tap the others, then its Auswaehlen/Select.
-#                          Looks in Recent first, then opens Downloads. Waits until the
+#                          Opens Downloads (where seed-* put them) in the list view and
+#                          matches a name without its extension. Waits until the
 #                          picker is gone and the app is in front again
 #   bundle dev|live|<hash> the web bundle the app shows (Einstellungen: the line
 #                          "Version: <hash>" at the end; the Testlauf screen: "...
@@ -1383,20 +1384,20 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$until = (Get-Date).AddSeconds(45)
 			while (-not (Picker-Front) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 700 }
 			if (-not (Picker-Front)) { Fail "no system file picker in front after 45 s (the app's + / file button first)" }
-			# Recent lists what the media store knows; if the first file is not
-			# there, Downloads (where seed-* put it) through the side menu.
-			$first = $null
-			$until = (Get-Date).AddSeconds(8)
-			while (-not $first -and (Get-Date) -lt $until) { $first = Find-Node $names[0] $false $true; if (-not $first) { Start-Sleep -Milliseconds 800 } }
-			if (-not $first) {
-				$menu = Find-Node 'Root-Verzeichnis anzeigen|Stammverzeichnisse anzeigen|Show roots|Navigationsleiste ?ffnen|Open navigation drawer' $false $true
-				if ($menu) { Adb shell input tap $menu.x $menu.y | Out-Null; Start-Sleep -Seconds 2 }
-				$dl = Find-Node 'Downloads|Download' $false $true
-				if ($dl) { Adb shell input tap $dl.x $dl.y | Out-Null; Start-Sleep -Seconds 2 }
-			}
+			# 3522at: Recent held kz99a but not kz99c (eleven seeded files, the
+			# picked ones the oldest), and its grid view cuts a long name
+			# ("kz99c0207..."). So the files are taken where seed-* put them:
+			# Downloads, in the list view, matched without their extension. Before
+			# anything is chosen - a selection may not survive a folder change.
+			$menu = Find-Node 'Root-Verzeichnis anzeigen|Stammverzeichnisse anzeigen|Show roots|Navigationsleiste ?ffnen|Open navigation drawer' $false $true
+			if ($menu) { Adb shell input tap $menu.x $menu.y | Out-Null; Start-Sleep -Seconds 2 }
+			$dl = Find-Node 'Downloads|Download' $false $true
+			if ($dl) { Adb shell input tap $dl.x $dl.y | Out-Null; Start-Sleep -Seconds 2 }
+			$lv = Find-Node 'Listenansicht|List view' $false $true
+			if ($lv) { Adb shell input tap $lv.x $lv.y | Out-Null; Start-Sleep -Seconds 1 }
 			for ($i = 0; $i -lt $names.Count; $i++) {
-				$node = Find-Scrolled $names[$i] $false
-				if (-not $node) { Fail "the picker shows no '$($names[$i])' (Recent and Downloads looked at)" }
+				$node = Find-Scrolled ($names[$i] -replace '\.[A-Za-z0-9]+$', '') $true
+				if (-not $node) { Fail "the picker shows no '$($names[$i])' (Downloads, list view)" }
 				if ($names.Count -gt 1 -and $i -eq 0) { Adb shell input swipe $node.x $node.y $node.x $node.y 900 | Out-Null }
 				else { Adb shell input tap $node.x $node.y | Out-Null }
 				Start-Sleep -Milliseconds 900

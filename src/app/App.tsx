@@ -4520,7 +4520,7 @@ export default function App() {
     <LockShield locked={lockOverlayCoversScreen || updateBlocksScreen}>
     {/* 3461ac: the test mode (only in the test app, on a test device in the test world) — role pick, then the test run. */}
     {TestModeHost && (
-      <Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} /></Suspense>
+      <Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} screen={currentScreen} /></Suspense>
     )}
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen
