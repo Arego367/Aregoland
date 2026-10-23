@@ -48,6 +48,31 @@ openmls_basic_credential = "=0.4.1"
 # (`crypto.rs`).
 rusqlite = { version = "=0.40.2", features = ["bundled"] }
 
+# The core's native I/O driver (`transport::net`, 3642l; Aras' Yes for the
+# core's network crates, 3642g). Native only: the web app drives the same
+# sans-IO machines over the browser's fetch/WebSocket. rustls with ring (no
+# cmake/nasm for the Android and Windows cross builds, unlike aws-lc-rs),
+# never native-tls; the Mozilla root set compiled in (webpki-roots), so every
+# platform verifies the same way, plus the card-2 SPKI pins on top
+# (`net.rs`). reqwest stays on 0.12: 0.13's rustls features always pull
+# rustls-platform-verifier, which the compiled-in roots make unneeded. HTTP/1.1
+# only (no h2), no proxy, no default features. rustls-webpki is named directly
+# only for the verified path the pins are checked on (already in rustls' tree).
+reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls-manual-roots-no-provider"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-webpki = { version = "=0.103.16", default-features = false, features = ["alloc", "std"] }
+webpki-roots = "=1.0.11"
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "time", "sync", "macros"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "__rustls-tls"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
+
+# Test tools only (the net driver's tests, 3642l): certificate chains and a
+# local TLS server. Nothing of it enters the app.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring", "pem"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "io-util"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 vodozemac = { version = "=0.11.1", default-features = false, features = ["wasm_js"] }
 wasm-bindgen = "=0.2.129"

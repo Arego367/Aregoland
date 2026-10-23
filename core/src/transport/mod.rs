@@ -102,3 +102,33 @@ pub const SPKI_PINS: &[&str] = &[
     "C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=",
     "diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=",
 ];
+
+/// A signaling-line machine as a driver runs it (the native one is
+/// `transport::net::Net::run_line`; the web adapter does the same over the
+/// browser's `WebSocket`). The driver feeds every [`LineEvent`] to `handle`
+/// and calls `tick` on a steady beat (timeouts, reconnect backoff, keepalive
+/// live there), and carries out the [`LineCommand`]s both return, in order.
+pub trait LineMachine {
+    fn handle(&mut self, now: Millis, ev: LineEvent) -> Vec<LineCommand>;
+    fn tick(&mut self, now: Millis) -> Vec<LineCommand>;
+}
+
+/// The signaling line (signaling-mux.ts + the login handshake): rooms,
+/// auth_v 3 proofs, attested server frames, keepalive, reconnect.
+pub mod line;
+
+/// Own-device sync (3642l): outbox, receipts, meetings, the mesh frame level.
+pub mod sync;
+
+/// The native I/O driver of the machines above (3642l): reqwest + rustls with
+/// the pins, tokio-tungstenite for the line. Never on wasm32.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod net;
+
+/// The delivery pipeline (3642l): every send under its `DELIVERY_RULES` row —
+/// park, send, receipt, resend spacing, deadline, ended orders, the ledger.
+pub mod delivery;
+
+/// The signed server API (3642l): every route's canonical string, the session
+/// token, proof headers and the server's own check of them, as data and builder.
+pub mod api;

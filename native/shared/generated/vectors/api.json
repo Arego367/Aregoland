@@ -1,0 +1,452 @@
+{
+  "cases": [
+    {
+      "call": {
+        "fields": [
+          [
+            "token",
+            "fcm-token-3642l"
+          ],
+          [
+            "provider",
+            "fcm"
+          ],
+          [
+            "wake_key",
+            "d2FrZS1rZXktMzY0MmwtYXBp"
+          ]
+        ],
+        "path": [],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "push-register with wake key",
+      "now": 1792584000000,
+      "request": {
+        "body": "{\"device_id\":\"bfe53beede60ff0524472d4b\",\"token\":\"fcm-token-3642l\",\"provider\":\"fcm\",\"signature\":\"DDZGTM33Yoc1g12qkDXzMv0oMqxY11sCAYGLGApjEJvBSZqmhvKniMyKO6cw0Uj1Qgl4HDLqzApl1ibhPrSUjA==\",\"timestamp\":\"2026-10-21T12:00:00.000Z\",\"public_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true},\"sig_v\":2,\"wake_key\":\"d2FrZS1rZXktMzY0MmwtYXBp\"}",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ]
+        ],
+        "method": "POST",
+        "path": "/push/register"
+      },
+      "route": "push-register",
+      "signature": "DDZGTM33Yoc1g12qkDXzMv0oMqxY11sCAYGLGApjEJvBSZqmhvKniMyKO6cw0Uj1Qgl4HDLqzApl1ibhPrSUjA==",
+      "signed": "aregoland/push-register/v2|bfe53beede60ff0524472d4b|fcm|2026-10-21T12:00:00.000Z|fcm-token-3642l|d2FrZS1rZXktMzY0MmwtYXBp"
+    },
+    {
+      "call": {
+        "fields": [
+          [
+            "target_device_id",
+            "c6e8a0adec4bc6fcaf1061fe"
+          ],
+          [
+            "room",
+            "room-3642l"
+          ],
+          [
+            "callType",
+            "video"
+          ],
+          [
+            "kind",
+            "group"
+          ]
+        ],
+        "path": [],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "push-call, group ring",
+      "now": 1792584000000,
+      "request": {
+        "body": "{\"device_id\":\"bfe53beede60ff0524472d4b\",\"target_device_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"room\":\"room-3642l\",\"callType\":\"video\",\"kind\":\"group\",\"signature\":\"oYAgxHW2JAZvpiviTu5vpKKZZ6gJu2G9JvwuC2dMF+Uh/dR1wZa8a1NkSKvq+Vj2u6S3D5maLOSGFbjakSXAgA==\",\"timestamp\":\"2026-10-21T12:00:00.000Z\",\"sig_v\":2,\"public_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}}",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ]
+        ],
+        "method": "POST",
+        "path": "/push/call"
+      },
+      "route": "push-call",
+      "signature": "oYAgxHW2JAZvpiviTu5vpKKZZ6gJu2G9JvwuC2dMF+Uh/dR1wZa8a1NkSKvq+Vj2u6S3D5maLOSGFbjakSXAgA==",
+      "signed": "aregoland/push-call/v2|bfe53beede60ff0524472d4b|c6e8a0adec4bc6fcaf1061fe|room-3642l|video|2026-10-21T12:00:00.000Z|group"
+    },
+    {
+      "call": {
+        "fields": [
+          [
+            "deviceId",
+            "bfe53beede60ff0524472d4b"
+          ],
+          [
+            "accept",
+            false
+          ]
+        ],
+        "path": [],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "contact-request-policy set (block)",
+      "now": 1792584000000,
+      "request": {
+        "body": "{\"deviceId\":\"bfe53beede60ff0524472d4b\",\"accept\":false,\"signature\":\"JCFlHBeWRdOPceR5FXNTQgd7LjkABV1jZftg+BJPih4AZLJ8uvRuZhAEM4h0uCZI6WXtt/UT+VXLsTRq9a7Nrw==\",\"timestamp\":1792584000000,\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}}",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ]
+        ],
+        "method": "POST",
+        "path": "/contact-request-policy"
+      },
+      "route": "contact-request-policy",
+      "signature": "JCFlHBeWRdOPceR5FXNTQgd7LjkABV1jZftg+BJPih4AZLJ8uvRuZhAEM4h0uCZI6WXtt/UT+VXLsTRq9a7Nrw==",
+      "signed": "contact-request-policy|bfe53beede60ff0524472d4b|0|1792584000000"
+    },
+    {
+      "call": {
+        "fields": [],
+        "path": [
+          "bfe53beede60ff0524472d4b"
+        ],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "contact-request-policy read (proof headers)",
+      "now": 1792584000000,
+      "request": {
+        "body": "",
+        "headers": [
+          [
+            "x-aregoland-signature",
+            "0jvxtNlOx+v+/Rmc5j6vdL1SFwEnC7By4jFpJeCMzid5Imo7GoOBcJGWMZschotxRl6YWw/7vo5jj1mCp7/LwQ=="
+          ],
+          [
+            "x-aregoland-timestamp",
+            "1792584000000"
+          ],
+          [
+            "x-aregoland-pubkey",
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}"
+          ]
+        ],
+        "method": "GET",
+        "path": "/contact-request-policy/bfe53beede60ff0524472d4b"
+      },
+      "route": "contact-request-policy-get",
+      "signature": "0jvxtNlOx+v+/Rmc5j6vdL1SFwEnC7By4jFpJeCMzid5Imo7GoOBcJGWMZschotxRl6YWw/7vo5jj1mCp7/LwQ==",
+      "signed": "contact-request-policy|bfe53beede60ff0524472d4b|1792584000000"
+    },
+    {
+      "call": {
+        "fields": [],
+        "path": [
+          "bfe53beede60ff0524472d4b"
+        ],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "own join requests (proof headers)",
+      "now": 1792584000000,
+      "request": {
+        "body": "",
+        "headers": [
+          [
+            "x-aregoland-signature",
+            "yP3bULG6UAfx462ET5/tgmId8HuCD5gfHTmNhn1Cyd19yuguXbez25EYjg7gafvoRfVuCz0tHGVn3SW4I5QAbw=="
+          ],
+          [
+            "x-aregoland-timestamp",
+            "1792584000000"
+          ],
+          [
+            "x-aregoland-pubkey",
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}"
+          ]
+        ],
+        "method": "GET",
+        "path": "/join-requests/mine/bfe53beede60ff0524472d4b"
+      },
+      "route": "join-requests-mine",
+      "signature": "yP3bULG6UAfx462ET5/tgmId8HuCD5gfHTmNhn1Cyd19yuguXbez25EYjg7gafvoRfVuCz0tHGVn3SW4I5QAbw==",
+      "signed": "join-requests-mine|bfe53beede60ff0524472d4b|1792584000000"
+    },
+    {
+      "call": {
+        "fields": [],
+        "path": [
+          "space-3642l-api"
+        ],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [
+          [
+            "gruender_id",
+            "bfe53beede60ff0524472d4b"
+          ]
+        ],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "fsk status (query proof)",
+      "now": 1792584000000,
+      "request": {
+        "body": "",
+        "headers": [],
+        "method": "GET",
+        "path": "/fsk/status/space-3642l-api?gruender_id=bfe53beede60ff0524472d4b&sig=K8WR26bMdmRWEgmiLthTlpXthny06b%2BkbIL%2BpqnFr7mTpiTGgZTwmNemNtWSrcX8pqiDEB4ylfOWrpg99eHYYg%3D%3D&ts=1792584000000&pubkey=%7B%22kty%22%3A%22EC%22%2C%22crv%22%3A%22P-256%22%2C%22x%22%3A%22020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU%22%2C%22y%22%3A%220JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM%22%2C%22ext%22%3Atrue%7D"
+      },
+      "route": "fsk-status",
+      "signature": "K8WR26bMdmRWEgmiLthTlpXthny06b+kbIL+pqnFr7mTpiTGgZTwmNemNtWSrcX8pqiDEB4ylfOWrpg99eHYYg==",
+      "signed": "fsk-status|space-3642l-api|bfe53beede60ff0524472d4b|1792584000000"
+    },
+    {
+      "call": {
+        "fields": [
+          [
+            "action",
+            "withdraw"
+          ],
+          [
+            "device_id",
+            "bfe53beede60ff0524472d4b"
+          ],
+          [
+            "new_device_id",
+            "c6e8a0adec4bc6fcaf1061fe"
+          ]
+        ],
+        "path": [],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "device hold withdraw (concat, ISO stamp)",
+      "now": 1792584000000,
+      "request": {
+        "body": "{\"action\":\"withdraw\",\"device_id\":\"bfe53beede60ff0524472d4b\",\"new_device_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"signature\":\"jBitCm2Q53IleVnWsa+zY2uxCXHX/u08+mT134pV5rs3VaAO8ru1DDkNGHEMhM0PQ8y0uQd5ihxneooXxo9OCA==\",\"timestamp\":\"2026-10-21T12:00:00.000Z\",\"public_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}}",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ]
+        ],
+        "method": "POST",
+        "path": "/identity/device-hold"
+      },
+      "route": "identity-device-hold",
+      "signature": "jBitCm2Q53IleVnWsa+zY2uxCXHX/u08+mT134pV5rs3VaAO8ru1DDkNGHEMhM0PQ8y0uQd5ihxneooXxo9OCA==",
+      "signed": "bfe53beede60ff0524472d4bdevice_hold_withdrawc6e8a0adec4bc6fcaf1061fe2026-10-21T12:00:00.000Z"
+    },
+    {
+      "call": {
+        "fields": [],
+        "path": [],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [
+          [
+            "device_id",
+            "c6e8a0adec4bc6fcaf1061fe"
+          ]
+        ],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "soft-block list (x-aregoland-id, proof headers)",
+      "now": 1792584000000,
+      "request": {
+        "body": "",
+        "headers": [
+          [
+            "x-aregoland-id",
+            "bfe53beede60ff0524472d4b"
+          ],
+          [
+            "x-aregoland-signature",
+            "7mBzqz0mSMD5OxrBaJwc6rg7zj+PGFNOyd9l1IO6G7Zi70wSwx+cDiS9nd5h3YWkkP9Y+ECI1h0DHRXeaHu0aQ=="
+          ],
+          [
+            "x-aregoland-timestamp",
+            "1792584000000"
+          ],
+          [
+            "x-aregoland-pubkey",
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}"
+          ]
+        ],
+        "method": "GET",
+        "path": "/soft-blocks?device_id=c6e8a0adec4bc6fcaf1061fe"
+      },
+      "route": "soft-blocks-list",
+      "signature": "7mBzqz0mSMD5OxrBaJwc6rg7zj+PGFNOyd9l1IO6G7Zi70wSwx+cDiS9nd5h3YWkkP9Y+ECI1h0DHRXeaHu0aQ==",
+      "signed": "soft-blocks-list|bfe53beede60ff0524472d4b|c6e8a0adec4bc6fcaf1061fe|1792584000000"
+    },
+    {
+      "call": {
+        "fields": [
+          [
+            "revoked_by",
+            "bfe53beede60ff0524472d4b"
+          ]
+        ],
+        "path": [
+          "blk-3642l"
+        ],
+        "publicJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "kty": "EC",
+          "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+          "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+        },
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": null
+      },
+      "name": "soft-block revoke (x-aregoland-id, body proof)",
+      "now": 1792584000000,
+      "request": {
+        "body": "{\"revoked_by\":\"bfe53beede60ff0524472d4b\",\"signature\":\"Ix4EU8ZVabgUWUH7IYdePf7R5erqEr0Pd4U4xHOe9HBQckJbLwklhLmYwEbsxqhhwFdUCpUc7j+EkuqZ2SDpKA==\",\"timestamp\":1792584000000,\"revoked_by_public_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}}",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "x-aregoland-id",
+            "bfe53beede60ff0524472d4b"
+          ]
+        ],
+        "method": "POST",
+        "path": "/soft-block/blk-3642l/revoke"
+      },
+      "route": "soft-block-revoke",
+      "signature": "Ix4EU8ZVabgUWUH7IYdePf7R5erqEr0Pd4U4xHOe9HBQckJbLwklhLmYwEbsxqhhwFdUCpUc7j+EkuqZ2SDpKA==",
+      "signed": "soft-block-revoke|bfe53beede60ff0524472d4b|blk-3642l|1792584000000"
+    },
+    {
+      "call": {
+        "fields": [
+          [
+            "eudi_hash",
+            "eudi-hash-3642l-api"
+          ]
+        ],
+        "path": [],
+        "publicJwk": null,
+        "query": [],
+        "signerId": "bfe53beede60ff0524472d4b",
+        "token": "a3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0de"
+      },
+      "name": "identity list, token alone",
+      "now": 1792584000000,
+      "request": {
+        "body": "{\"eudi_hash\":\"eudi-hash-3642l-api\"}",
+        "headers": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "x-session-token",
+            "a3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0dea3f1c0de"
+          ]
+        ],
+        "method": "POST",
+        "path": "/identity/list"
+      },
+      "route": "identity-list",
+      "signature": null,
+      "signed": null
+    }
+  ],
+  "format": "api",
+  "identity": {
+    "deviceId": "bfe53beede60ff0524472d4b",
+    "publicJwk": {
+      "crv": "P-256",
+      "ext": true,
+      "kty": "EC",
+      "x": "020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU",
+      "y": "0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM"
+    }
+  },
+  "note": "Each case: the web function's request as fetch saw it (path relative to the base, header names lower case, body text) and the exact utf8 text its ECDSA P-256 signature covers (`signed`, null for a token-only request). `call` is what the core's request builder is given. Path/query/header values must be equal; the body and JSON-valued proof fields equal as JSON values.",
+  "sources": [
+    "src/app/lib/signal/push-wakeup.ts",
+    "src/app/lib/contact-request-policy.ts",
+    "src/app/lib/spaces-api.ts",
+    "src/app/lib/device-hold.ts",
+    "src/app/lib/soft-blocks.ts",
+    "src/app/lib/passwords/vault-device-api.ts",
+    "src/app/lib/proof-headers.ts",
+    "src/app/auth/crypto.ts",
+    "src/app/auth/session-token.ts"
+  ]
+}

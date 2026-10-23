@@ -53,6 +53,11 @@ mod 251. JWKs are P-256 (`kty` EC); private ones carry `d`.
 | `handover.json` | a complete handover (card 0.132, 3642k): index, segments and parts with their digests, every value tag, a long string with a lone surrogate and a binary over the inline limit as parts, plus `localStore` |
 | `<x>-core.json` | the other way (3642k), for `vault`, `nest`, `sealed-store`, `cloud`, `cross-owner`, `space`, `guardian`, `device-sync`, `p2p`, `account`, `pins`: values sealed or signed by the core (`cargo run --example <x>_vectors` in `core/`, its randomness from the system, so written once and passed through), opened on every `pnpm build` with the web app's own functions |
 
+| `api.json` | the signed server API (3642l): every signing scheme the server still accepts — canonical strings, session token, proof headers and query proof — as the app's own request signing writes them; the core (`core/src/transport/api/`) must build the same strings and requests |
+| `delivery-store.json` | the delivery queue's stored forms (3642l): queue entries, the sending ledger and its folds, the resend spacing table, ended orders and the door's calls, scenario by scenario as the app's own queue writes them; the core's pipeline (`core/src/transport/delivery/`) must store the same bytes |
+| `device-sync-store.json` | own-device sync's stored records (3642l): the outbox, tombstones and the future-timestamp clamp, as the app's own functions write them; the core's engine (`core/src/transport/sync/`) replays the steps and must store the same bytes |
+| `signaling-line.json` | the shared signaling line (3642l): the frames the web's `SignalingMux` sends — nonce request, proving `join`, room frame, `leave` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (`core/src/transport/line/`) must send the same bytes and sign the same strings |
+
 ## Not covered yet, and why
 
 * **What MLS keys** (space bodies `SCv2`, names `enc:sn2:`, the cloud exporter)

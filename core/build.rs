@@ -127,6 +127,25 @@ fn opt_str(v: &Value) -> String {
     }
 }
 
+fn opt_num(v: &Value) -> String {
+    match v.as_i64() {
+        Some(n) => format!("Some({n})"),
+        None => "None".into(),
+    }
+}
+
+/// 3642l (delivery): every text column the delivery machine turns into an
+/// enum must hold a value it knows — a new value in `DELIVERY_RULES` stops the
+/// build here instead of reaching a `match` at run time.
+fn check_value(kind: &str, column: &str, v: &Value, allowed: &[&str]) {
+    match v {
+        Value::Null => {}
+        Value::Bool(false) if column == "durability.sendHistory" => {}
+        Value::String(s) if allowed.contains(&s.as_str()) => {}
+        other => panic!("delivery-rules.json: {kind}: {column} = {other} is a value the core does not know"),
+    }
+}
+
 fn write_kinds(out: &mut String, doc: &Value) {
     let kinds = doc["kinds"].as_array().expect("kinds");
     let mut rows = Vec::new();
@@ -148,11 +167,29 @@ fn write_kinds(out: &mut String, doc: &Value) {
         writeln!(out, "            DeliveryKind::{v} => {name:?},").unwrap();
     }
     out.push_str("        }\n    }\n\n    /// The row of `DELIVERY_RULES` for this kind.\n    pub const fn rule(self) -> DeliveryRule {\n        match self {\n");
+    for (_, name, r) in &rows {
+        check_value(name, "targets.how", &r["targets"]["how"], &["anchor-fanout", "anchor-only", "person-devices", "server-relay"]);
+        check_value(name, "durability.parkAt", &r["durability"]["parkAt"], &["before-send", "none"]);
+        check_value(name, "durability.clearedBy", &r["durability"]["clearedBy"], &["ack", "own-send-ok", "ack-if-acknowledged"]);
+        check_value(name, "durability.resend", &r["durability"]["resend"], &["flush", "flush+delta", "none"]);
+        check_value(name, "durability.sendHistory", &r["durability"]["sendHistory"], &["on-send", "upfront"]);
+        check_value(name, "wake.via", &r["wake"]["via"], &["wakeup", "call-push", "call-push+wakeup", "none"]);
+        check_value(name, "wake.audience", &r["wake"]["audience"], &["unreached", "all"]);
+        check_value(name, "mirror.via", &r["mirror"]["via"], &["pot", "none"]);
+        check_value(name, "mirror.timing", &r["mirror"]["timing"], &["live", "next-exchange", "full-state-only"]);
+        check_value(name, "mirror.payload", &r["mirror"]["payload"], &["full", "live-bytes-only"]);
+        check_value(name, "offline.then", &r["offline"]["then"], &["queue-and-wake", "wake-only", "drop", "relay-drops"]);
+        check_value(name, "ask.asks", &r["ask"]["asks"], &["before-resend", "never"]);
+        check_value(name, "ask.by", &r["ask"]["by"], &["message-ack", "door-ack"]);
+        check_value(name, "expiry.ends", &r["expiry"]["ends"], &["deadline", "nothing-waits", "event"]);
+        check_value(name, "expiry.absence.holds", &r["expiry"]["absence"]["holds"], &["while-absent", "never"]);
+        check_value(name, "spread.stops", &r["spread"]["stops"], &["at-first-filed", "never"]);
+    }
     for (v, _, r) in &rows {
         let pots: Vec<String> = r["mirror"]["pots"].as_array().map(|a| a.iter().map(|p| format!("{:?}", p.as_str().unwrap())).collect()).unwrap_or_default();
         writeln!(
             out,
-            "            DeliveryKind::{v} => DeliveryRule {{ targets: {:?}, park_at: {}, cleared_by: {}, resend: {}, wake_via: {}, wake_kind: {}, mirror_via: {:?}, mirror_pots: &[{}], offline: {:?}, spread_stops: {} }},",
+            "            DeliveryKind::{v} => DeliveryRule {{ targets: {:?}, park_at: {}, cleared_by: {}, resend: {}, wake_via: {}, wake_kind: {}, mirror_via: {:?}, mirror_pots: &[{}], offline: {:?}, spread_stops: {}, send_history: {}, asks: {:?}, ask_by: {}, expiry_ends: {:?}, expiry_after_ms: {}, quiet_after: {}, absence_holds: {}, expiry_by: {}, wake_on_revoke: {}, wake_audience: {}, wake_cap_per_send: {}, mirror_timing: {}, mirror_payload: {} }},",
             r["targets"]["how"].as_str().expect("targets.how"),
             opt_str(&r["durability"]["parkAt"]),
             opt_str(&r["durability"]["clearedBy"]),
@@ -163,6 +200,19 @@ fn write_kinds(out: &mut String, doc: &Value) {
             pots.join(", "),
             r["offline"]["then"].as_str().expect("offline.then"),
             opt_str(&r["spread"]["stops"]),
+            opt_str(&r["durability"]["sendHistory"]),
+            r["ask"]["asks"].as_str().expect("ask.asks"),
+            opt_str(&r["ask"]["by"]),
+            r["expiry"]["ends"].as_str().expect("expiry.ends"),
+            opt_num(&r["expiry"]["afterMs"]),
+            opt_num(&r["expiry"]["quietAfter"]),
+            opt_str(&r["expiry"]["absence"]["holds"]),
+            opt_str(&r["expiry"]["by"]),
+            opt_str(&r["wake"]["onRevoke"]),
+            opt_str(&r["wake"]["audience"]),
+            opt_num(&r["wake"]["capPerSend"]),
+            opt_str(&r["mirror"]["timing"]),
+            opt_str(&r["mirror"]["payload"]),
         )
         .unwrap();
     }

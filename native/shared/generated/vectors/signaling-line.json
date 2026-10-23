@@ -1,0 +1,101 @@
+{
+  "auth": {
+    "bindingSigned": "aregoland/ws-bind/v1|94c468ab87c5cc9961a634fd|bGluZS1ub25jZS0zNjQybC0y|auth|6b712f541a6c7c7a3b895f135e70c0b1ed8bb7703d461dec38307d538752c13f",
+    "challengeRequest": "{\"type\":\"auth_challenge_request\"}",
+    "desktopFrame": "{\"type\":\"auth\",\"deviceId\":\"94c468ab87c5cc9961a634fd\",\"displayName\":\"Vektor\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws\",\"y\":\"cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw\",\"ext\":true},\"fsk_stufe\":0,\"watchIds\":[\"8a1bf7b5b368611fb7cd9a73\"],\"watchSpaces\":{},\"hideOnlineStatus\":true,\"signature\":\"Wdxn8S24TozjzVb1CuWJ+h2zkvyftk4EdtIgGqPfTa8ZnxGqaTwkfIkBTiUyKxWKafVCqZsZDlQLXY2CT7fiZw==\",\"timestamp\":\"1792584000000\",\"auth_v\":3,\"session_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y\",\"y\":\"UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM\"},\"binding\":\"0zFGEStI8Ltt7MKSla0UIa9ACVd2ef4pLlIhMVY0JjW/81lf01BGCla/IhZcIdIiCwXGbCwaCUrFpi/OjyiNlQ==\",\"sealCert\":\"vector-seal-cert\",\"frame_key\":\"6b712f541a6c7c7a3b895f135e70c0b1ed8bb7703d461dec38307d538752c13f\",\"client_type\":\"aregoland-desktop\"}",
+    "frame": "{\"type\":\"auth\",\"deviceId\":\"94c468ab87c5cc9961a634fd\",\"displayName\":\"Vektor\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws\",\"y\":\"cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw\",\"ext\":true},\"fsk_stufe\":0,\"watchIds\":[\"8a1bf7b5b368611fb7cd9a73\"],\"watchSpaces\":{},\"hideOnlineStatus\":true,\"signature\":\"Wdxn8S24TozjzVb1CuWJ+h2zkvyftk4EdtIgGqPfTa8ZnxGqaTwkfIkBTiUyKxWKafVCqZsZDlQLXY2CT7fiZw==\",\"timestamp\":\"1792584000000\",\"auth_v\":3,\"session_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y\",\"y\":\"UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM\"},\"binding\":\"0zFGEStI8Ltt7MKSla0UIa9ACVd2ef4pLlIhMVY0JjW/81lf01BGCla/IhZcIdIiCwXGbCwaCUrFpi/OjyiNlQ==\",\"frame_key\":\"6b712f541a6c7c7a3b895f135e70c0b1ed8bb7703d461dec38307d538752c13f\"}",
+    "frameKey": "6b712f541a6c7c7a3b895f135e70c0b1ed8bb7703d461dec38307d538752c13f",
+    "inboxJoin": "{\"type\":\"join\",\"roomId\":\"inbox:94c468ab87c5cc9961a634fd\"}",
+    "loginFields": {
+      "displayName": "Vektor",
+      "fsk_stufe": 0,
+      "hideOnlineStatus": true,
+      "sealCert": "vector-seal-cert",
+      "watchIds": [
+        "8a1bf7b5b368611fb7cd9a73"
+      ],
+      "watchSpaces": {}
+    },
+    "nonce": "bGluZS1ub25jZS0zNjQybC0y",
+    "proof": {
+      "auth_v": 3,
+      "binding": "0zFGEStI8Ltt7MKSla0UIa9ACVd2ef4pLlIhMVY0JjW/81lf01BGCla/IhZcIdIiCwXGbCwaCUrFpi/OjyiNlQ==",
+      "deviceId": "94c468ab87c5cc9961a634fd",
+      "publicKeyJwk": {
+        "crv": "P-256",
+        "ext": true,
+        "kty": "EC",
+        "x": "shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws",
+        "y": "cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw"
+      },
+      "session_jwk": {
+        "crv": "P-256",
+        "kty": "EC",
+        "x": "fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y",
+        "y": "UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM"
+      },
+      "signature": "Wdxn8S24TozjzVb1CuWJ+h2zkvyftk4EdtIgGqPfTa8ZnxGqaTwkfIkBTiUyKxWKafVCqZsZDlQLXY2CT7fiZw==",
+      "timestamp": "1792584000000"
+    },
+    "proofJson": "{\"deviceId\":\"94c468ab87c5cc9961a634fd\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws\",\"y\":\"cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw\",\"ext\":true},\"signature\":\"Wdxn8S24TozjzVb1CuWJ+h2zkvyftk4EdtIgGqPfTa8ZnxGqaTwkfIkBTiUyKxWKafVCqZsZDlQLXY2CT7fiZw==\",\"timestamp\":\"1792584000000\",\"auth_v\":3,\"session_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y\",\"y\":\"UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM\"},\"binding\":\"0zFGEStI8Ltt7MKSla0UIa9ACVd2ef4pLlIhMVY0JjW/81lf01BGCla/IhZcIdIiCwXGbCwaCUrFpi/OjyiNlQ==\"}"
+  },
+  "format": "signaling-line",
+  "identity": {
+    "deviceId": "94c468ab87c5cc9961a634fd",
+    "privateJwk": {
+      "crv": "P-256",
+      "d": "PFt6mbjX9ho5WHeWtdTzFzZVdJOy0fAUM1JxkK_O7RI",
+      "ext": true,
+      "kty": "EC",
+      "x": "shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws",
+      "y": "cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw"
+    },
+    "publicJwk": {
+      "crv": "P-256",
+      "ext": true,
+      "kty": "EC",
+      "x": "shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws",
+      "y": "cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw"
+    },
+    "publicKeyJwkText": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws\",\"y\":\"cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw\",\"ext\":true}"
+  },
+  "mux": {
+    "bindingSigned": "aregoland/ws-bind/v1|94c468ab87c5cc9961a634fd|bGluZS1ub25jZS0zNjQybC0x|join|",
+    "challengeRequest": "{\"type\":\"auth_challenge_request\"}",
+    "join": "{\"type\":\"join\",\"roomId\":\"8a1bf7b5b368611fb7cd9a73:94c468ab87c5cc9961a634fd\",\"selfId\":\"3c92ad0d-61f2-4fe2-8299-41e473761171\",\"mux\":true,\"deviceId\":\"94c468ab87c5cc9961a634fd\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"shPvA0U337r1vP3ffmNUIboq0vT57mPoA32492ZaQws\",\"y\":\"cLiNtZlM_m-ZPY5wWhYL1TjyMCPdVfXseNzWS6sexGw\",\"ext\":true},\"signature\":\"Wdxn8S24TozjzVb1CuWJ+h2zkvyftk4EdtIgGqPfTa8ZnxGqaTwkfIkBTiUyKxWKafVCqZsZDlQLXY2CT7fiZw==\",\"timestamp\":\"1792584000000\",\"auth_v\":3,\"session_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y\",\"y\":\"UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM\"},\"binding\":\"DsNT8eV0B4o3KtDUkr8QGepu9BtG9+7kijke3g/Jo5mNd8aFAvb6m9IDpv5cZv4fzci1wBusKdQxO+pbjGO9pQ==\"}",
+    "leave": "{\"type\":\"leave\",\"roomId\":\"8a1bf7b5b368611fb7cd9a73:94c468ab87c5cc9961a634fd\"}",
+    "nonce": "bGluZS1ub25jZS0zNjQybC0x",
+    "offer": {
+      "sdp": "v=0 vector",
+      "type": "offer"
+    },
+    "roomFrame": "{\"type\":\"offer\",\"sdp\":\"v=0 vector\",\"room\":\"8a1bf7b5b368611fb7cd9a73:94c468ab87c5cc9961a634fd\"}",
+    "sessionSigned": "aregoland/ws-session/v1|94c468ab87c5cc9961a634fd|fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y|UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM|1792584000000"
+  },
+  "note": "Frames as the shared line sends them, captured from the real SignalingMux over a stand-in WebSocket. Strings are the exact bytes on the wire. Signatures: ECDSA P-256/SHA-256 r||s base64, deterministic writer nonce — verify, do not reproduce. Clock fixed at nowMs.",
+  "nowMs": 1792584000000,
+  "room": "8a1bf7b5b368611fb7cd9a73:94c468ab87c5cc9961a634fd",
+  "selfId": "3c92ad0d-61f2-4fe2-8299-41e473761171",
+  "sessionKey": {
+    "privateJwk": {
+      "crv": "P-256",
+      "d": "NhRCJWz_CZLMXL6WxWzIj-Nvm-sCoB0A0YAGQABcMEw",
+      "ext": true,
+      "kty": "EC",
+      "x": "fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y",
+      "y": "UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM"
+    },
+    "publicJwk": {
+      "crv": "P-256",
+      "ext": true,
+      "kty": "EC",
+      "x": "fnCmtPns0J3jcpUypy_wqm7SD2qVGCOj_oVHKVfRb1Y",
+      "y": "UHg6AD_eH5qft3dxLC_I10mS6ClQ92uS5B8dMb3tcMM"
+    }
+  },
+  "sources": [
+    "src/app/lib/signaling-mux.ts",
+    "src/app/auth/ownership-proof.ts",
+    "src/app/lib/server-frame-proof.ts"
+  ]
+}

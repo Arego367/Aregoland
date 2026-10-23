@@ -8,12 +8,19 @@
  * check (`pnpm build`) fails when a format changes without its vectors.
  * `verify` additionally opens every vector again with the app's own reader.
  */
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import type { Output, Part } from './types';
 import * as account from './vectors/account';
+import * as api from './vectors/api';
 import * as cloud from './vectors/cloud';
 import * as crossOwner from './vectors/cross-owner';
 import * as delivery from './vectors/delivery';
+import * as deliveryStore from './vectors/delivery-store';
 import * as deviceSync from './vectors/device-sync';
+import * as deviceSyncStore from './vectors/device-sync-store';
 import * as guardian from './vectors/guardian';
 import * as handover from './vectors/handover';
 import * as nest from './vectors/nest';
@@ -21,6 +28,7 @@ import * as mls from './vectors/mls';
 import * as olm from './vectors/olm';
 import * as p2p from './vectors/p2p';
 import * as pins from './vectors/pins';
+import * as signalingLine from './vectors/signaling-line';
 import * as sealed from './vectors/sealed';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
@@ -62,7 +70,22 @@ const FILES: VectorFile[] = [
   { file: 'p2p-core.json', ...p2p.core },
   { file: 'account-core.json', ...account.core },
   { file: 'pins-core.json', ...pins.core },
+  // 3642l: the transport's wire and stored forms.
+  { file: 'api.json', ...api },
+  { file: 'delivery-store.json', ...deliveryStore },
+  { file: 'device-sync-store.json', ...deviceSyncStore },
+  // Built in a process of its own (`vectors/isolated.ts`): the session key of
+  // ownership-proof.ts is per run, and account.ts above made it already.
+  { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
 ];
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/** A writer's build in a fresh process (see `vectors/isolated.ts`). */
+async function isolatedBuild(name: string): Promise<unknown> {
+  const tsx = path.join(HERE, '../../node_modules/.bin/tsx');
+  return JSON.parse(execFileSync(tsx, [path.join(HERE, 'vectors/isolated.ts'), name], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 }));
+}
 
 /** Keys sorted at every level, two-space indent, trailing newline — stable bytes. */
 function stableJson(value: unknown): string {
@@ -130,6 +153,11 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`pins.json\` | keys from codes and PINs (3642k): the short code seal, the EUDI recovery vault and its fingerprints, app-lock and reports PIN records, the Nest key half — at the app's real iteration counts |
 | \`handover.json\` | a complete handover (card 0.132, 3642k): index, segments and parts with their digests, every value tag, a long string with a lone surrogate and a binary over the inline limit as parts, plus \`localStore\` |
 | \`<x>-core.json\` | the other way (3642k), for \`vault\`, \`nest\`, \`sealed-store\`, \`cloud\`, \`cross-owner\`, \`space\`, \`guardian\`, \`device-sync\`, \`p2p\`, \`account\`, \`pins\`: values sealed or signed by the core (\`cargo run --example <x>_vectors\` in \`core/\`, its randomness from the system, so written once and passed through), opened on every \`pnpm build\` with the web app's own functions |
+
+| \`api.json\` | the signed server API (3642l): every signing scheme the server still accepts — canonical strings, session token, proof headers and query proof — as the app's own request signing writes them; the core (\`core/src/transport/api/\`) must build the same strings and requests |
+| \`delivery-store.json\` | the delivery queue's stored forms (3642l): queue entries, the sending ledger and its folds, the resend spacing table, ended orders and the door's calls, scenario by scenario as the app's own queue writes them; the core's pipeline (\`core/src/transport/delivery/\`) must store the same bytes |
+| \`device-sync-store.json\` | own-device sync's stored records (3642l): the outbox, tombstones and the future-timestamp clamp, as the app's own functions write them; the core's engine (\`core/src/transport/sync/\`) replays the steps and must store the same bytes |
+| \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why
 

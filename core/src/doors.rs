@@ -152,6 +152,28 @@ pub struct DeliveryRule {
     pub mirror_pots: &'static [&'static str],
     pub offline: &'static str,
     pub spread_stops: Option<&'static str>,
+    // 3642l (delivery): the remaining columns, so that every decision of the
+    // delivery pipeline comes from this row (`transport::delivery::rule`).
+    /// `durability.sendHistory` — `None` for `false` and for `parkAt: none`.
+    pub send_history: Option<&'static str>,
+    /// `ask.asks` — `before-resend` or `never`.
+    pub asks: &'static str,
+    /// `ask.by` — `message-ack` or `door-ack` where the kind asks.
+    pub ask_by: Option<&'static str>,
+    /// `expiry.ends` — `deadline`, `nothing-waits` or `event`.
+    pub expiry_ends: &'static str,
+    pub expiry_after_ms: Option<i64>,
+    /// `expiry.quietAfter` — the cap of unacknowledged runs.
+    pub quiet_after: Option<i64>,
+    /// `expiry.absence.holds` — `while-absent` or `never`.
+    pub absence_holds: Option<&'static str>,
+    /// `expiry.by` — the event that ends an `event` row.
+    pub expiry_by: Option<&'static str>,
+    pub wake_on_revoke: Option<&'static str>,
+    pub wake_audience: Option<&'static str>,
+    pub wake_cap_per_send: Option<i64>,
+    pub mirror_timing: Option<&'static str>,
+    pub mirror_payload: Option<&'static str>,
 }
 
 impl DeliveryKind {

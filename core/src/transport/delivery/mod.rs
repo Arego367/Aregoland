@@ -1,0 +1,63 @@
+//! The delivery pipeline (N2, 3642l): one sans-IO machine under the door
+//! types — every decision read from the kind's row (`kind.rule()`,
+//! `DELIVERY_RULES`, card 0.57), every stored format byte-equal to the web's.
+//!
+//! | module | TS counterpart | what |
+//! |---|---|---|
+//! | [`rule`] | `delivery-pipeline.ts` (exported decisions), `delivery-ask.ts` (`haveKeyFor`, `collectAskItems`) | the row as enums; clearing, receipt id, deadline, cap, absence hold, wake, targets, ask |
+//! | [`door`] | `delivery-pipeline.ts` `deliver` / `deliverToTargets` | ONE delivery as a step machine: mirror → (ensure, park, note) for EVERY target → send per target → unpark own-send-ok → hold (spread) → wake |
+//! | [`order`] | `delivery-queue.ts` | the travelling queue `aregoland_delivery_queue` (pot `delivery_order`): park, attempts (write-behind), deadlines, send again, remove, merge, brake, intros, recognition |
+//! | [`resend`] | `delivery-resend.ts`, `resend-spacing.ts` | the resend gate per entry: spacing (15 s doubling to 5 min), cap → trying ends, the door's send records |
+//! | [`ledger`] | `sending-ledger.ts` | `aregoland_sending_ledger` (pot `sending_ledger`): parked / reached / ended per target |
+//! | [`state`] | `sending-state.ts` | the fold to ONE sign: in delivery · delivered · not delivered · none |
+//! | [`ended`] | `ended-orders.ts` (3644t) | an ended order leaves after 7 days (24 h in the test world), its „nicht zugestellt" kept in the ledger |
+//!
+//! **The life of one entry**, as the machine runs it:
+//!
+//! ```text
+//!   door: park (before ANY send)  ──▶ order {triesUntil = now + afterMs, attemptsBy {}}
+//!         ledger.parked[target] = receipt
+//!   door: send ok ──┬─ cleared by own-send-ok (row, or ack-if-acknowledged towards a
+//!                   │   target without receipts) ─▶ unpark (gone, no proof)
+//!                   └─ cleared by ack ─▶ waits; spacing record = send start
+//!   resend gate (each wave): trying ended? ─▶ skip │ may I deliver? │ brake │ spacing
+//!         due ─▶ send ─▶ ok ─▶ attempts+1 (account-wide) ─▶ ≥ quietAfter ─▶ triesUntil = now
+//!   receipt (pkt_ack/msg_ack) ─▶ remove order (deletion note travels) + ledger.reached
+//!   triesUntil passed (held by absence where the row says) ─▶ „not delivered"
+//!   ended + keep time ─▶ ledger.ended[target] = receipt, then remove
+//! ```
+//!
+//! What this module does NOT hold: the per-feature outboxes that still live
+//! beside the pot (chat pending lists, calendar/task items, circle receipts),
+//! the delivery probe (`delivery-diag.ts`), the send-room Ausweis
+//! (`send-room.ts`) and the device sync engine itself — the queue hands its
+//! pot changes out as [`SyncOut`] and takes the arriving ones in.
+
+pub mod door;
+pub mod ended;
+pub mod json;
+pub mod ledger;
+pub mod order;
+pub mod resend;
+pub mod rule;
+pub mod state;
+
+use crate::doors::LocalKey;
+use crate::store::Store;
+
+/// A pot change the device sync must carry (`syncUpsert` / `syncRemove`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SyncOut {
+    Upsert { pot: &'static str, value: json::Json },
+    Remove { pot: &'static str, id: String },
+}
+
+/// `readLocal`: the stored text, `None` when the key is not there (or unreadable).
+pub(crate) fn read_text(store: &dyn Store, key: &LocalKey) -> Option<String> {
+    store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+}
+
+/// `writeLocal`: `true` only when the store took it.
+pub(crate) fn write_text(store: &dyn Store, key: &LocalKey, text: &str) -> bool {
+    store.put(key, text.as_bytes()).is_ok()
+}
