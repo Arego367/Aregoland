@@ -462,9 +462,12 @@ export class SignalingMux {
       // Verbindet gerade — nichts tun.
     } else {
       // Geschlossen / kein Socket → sofort neu aufbauen (Backoff überspringen).
+      // 3630g: skip the wait, keep the count. Every send and the 30-s heal
+      // tick wake the line; resetting the count there started the fast ladder
+      // again and again while the network stayed away (#126: four series of
+      // `reconnect#1..#5` in a minute). Only a `joined` resets it.
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = undefined;
-      this.reconnectAttempts = 0;
       this.boot();
     }
   }
@@ -495,6 +498,11 @@ export class SignalingMux {
     if (this.destroyed) return;
     const rs = this.ws?.readyState;
     if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) return;
+    // 3630g: a reconnect is already planned — the rooms join when it opens.
+    // A cold start registers its rooms one by one while the network is not
+    // there yet; each registration booted a socket past the backoff
+    // (#126: `reconnect#1..#7` within one second, rooms 1 → 8).
+    if (this.reconnectTimer !== undefined) return;
     this.boot();
   }
 
