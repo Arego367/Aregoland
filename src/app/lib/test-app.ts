@@ -62,6 +62,24 @@ export async function isTestPartnerDevice(deviceId: string): Promise<boolean> {
 }
 
 /**
+ * 3658: what App.tsx hands the scenarios between devices (its P2P line,
+ * identity and call paths — testmode/app-bridge.ts reads it). Held here, set
+ * straight from App's effect: it was handed over through a dynamic import of
+ * app-bridge with no catch, and a page whose import of that piece failed ran
+ * on with its identity while every scenario met „the app is not ready"
+ * (grosseltern 23.10, 12:18–12:21). Opaque here; app-bridge gives it its type.
+ */
+let appBridge: unknown = null;
+
+export function offerTestBridge(b: unknown): void {
+  if (TEST_APP) appBridge = b;
+}
+
+export function offeredTestBridge(): unknown {
+  return appBridge;
+}
+
+/**
  * At start, before the first paint (main-app.tsx): the test mode reads its
  * world (the arrival mark, a test app shell's `get_world`) and gives its
  * answers. Nothing in the store bundle.

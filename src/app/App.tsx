@@ -82,7 +82,7 @@ import { useVersionSync } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
-import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from "@/app/lib/test-app";
+import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, offerTestBridge } from "@/app/lib/test-app";
 import type { TestCalls } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
@@ -804,7 +804,7 @@ export default function App() {
       leave: () => testCallsRef.current?.leave(),
       openChat: () => testCallsRef.current?.openChat() ?? null,
     };
-    void import("@/app/lib/testmode/app-bridge").then((m) => m.setTestBridge(identity ? { manager, identity, calls } : null));
+    offerTestBridge(identity ? { manager, identity, calls } : null);
   }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,

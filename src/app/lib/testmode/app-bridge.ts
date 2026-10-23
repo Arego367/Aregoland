@@ -7,6 +7,7 @@
 
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import type { UserIdentity } from '@/app/auth/identity';
+import { offerTestBridge, offeredTestBridge } from '@/app/lib/test-app';
 
 export interface TestCalls {
   /** Opens the chat with a contact and calls it. False when it is no contact. */
@@ -38,13 +39,13 @@ export interface TestBridge {
 
 export { TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from '@/app/lib/test-app';
 
-let bridge: TestBridge | null = null;
-
+/** 3658: the bridge lives in test-app.ts — App sets it there without loading this piece. */
 export function setTestBridge(b: TestBridge | null): void {
-  bridge = b;
+  offerTestBridge(b);
 }
 
 export function getTestBridge(): TestBridge {
+  const bridge = offeredTestBridge() as TestBridge | null;
   if (!bridge) throw new Error('the app is not ready (no P2P line, no identity)');
   return bridge;
 }
