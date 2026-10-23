@@ -34,6 +34,9 @@ if [ -n "$old" ]; then
 	[ -n "$left" ] && { kill -9 $left 2>/dev/null; sleep 2; }
 fi
 export DISPLAY=${DISPLAY:-:0}
+# 3702: after an hour and a half of the loop WebKit's web process aborted with
+# „Too many open files" at the soft limit of 1024 - the app gets the hard limit
+ulimit -n "$(ulimit -Hn)" 2>/dev/null
 setsid nohup "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log" 2>&1 < /dev/null &
 sleep 5
 [ -n "$(ours)" ] || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }
