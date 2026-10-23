@@ -1,0 +1,16 @@
+--- a/src/app/components/SelectField.tsx
++++ b/src/app/components/SelectField.tsx
+@@ -163,8 +163,11 @@
+         aria-haspopup="menu"
+         aria-expanded={open}
+         data-state={open ? "open" : "closed"}
+-        onPointerDown={triggerEvents.onPointerDown}
+-        onClick={triggerEvents.onClick}
++        onPointerDown={(event) => {
++          if (disabled || event.button !== 0 || event.ctrlKey) return;
++          toggle(); // mutant 3576au: a finger opens the field on touch-down
++          event.preventDefault();
++        }}
+         onKeyDown={(event) => {
+           if (disabled || !["Enter", " ", "ArrowDown"].includes(event.key)) return;
+           event.preventDefault();

@@ -14,7 +14,7 @@ import { Check, MoreVertical } from "lucide-react";
 import Button from "./Button";
 import { cn } from "./ui/utils";
 import { composeHandlers, mergeRefs, type Align, type Side } from "./ui/overlay";
-import { MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuClose } from "./ui/menu";
+import { MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuClose, useMenuTrigger } from "./ui/menu";
 
 // EIN Menü-Look für die ganze App (`0 App Module.md` 0.1.33) — für JEDES
 // aufklappende Menü, egal wo es hängt: am Profil-Avatar im Kopf (0.1.1), an den
@@ -200,6 +200,11 @@ export default function AppMenu({
   const fallbackId = useId();
 
   const close = useCallback(() => setOpen(false), []);
+  const toggle = useCallback(() => {
+    setAutoFocus("surface");
+    setOpen((current) => !current);
+  }, []);
+  const triggerEvents = useMenuTrigger(toggle);
 
   let triggerNode: ReactNode = trigger;
   let triggerId = fallbackId;
@@ -215,14 +220,11 @@ export default function AppMenu({
       "data-state": open ? "open" : "closed",
       onPointerDown: composeHandlers(
         element.props.onPointerDown as ((event: React.PointerEvent) => void) | undefined,
-        (event: React.PointerEvent) => {
-          if (event.button !== 0 || event.ctrlKey) return;
-          setAutoFocus("surface");
-          setOpen((current) => !current);
-          // Der Auslöser soll den Fokus NICHT bekommen — die aufklappende
-          // Fläche nimmt ihn. Ohne das blitzt der Fokus-Ring am Knopf auf.
-          event.preventDefault();
-        },
+        triggerEvents.onPointerDown,
+      ),
+      onClick: composeHandlers(
+        element.props.onClick as ((event: React.MouseEvent) => void) | undefined,
+        triggerEvents.onClick,
       ),
       onKeyDown: composeHandlers(
         element.props.onKeyDown as ((event: React.KeyboardEvent) => void) | undefined,

@@ -34,7 +34,13 @@ reach Menschen|People
 # paused loop would do, and the partner's calendar.invite waits for it.
 tap? Annehmen|Accept
 tap Alltag|Day
+wait Monat|Month
+shot alltag
 tap? Annehmen|Accept
+# The test loop's calendar invites pile up above the task section (48 on
+# 24.10): „Neue Aufgabe" stands about seven screens down, past the three
+# swipes a tap searches before it turns back up (3576au).
+scroll down 8
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
@@ -48,8 +54,10 @@ type Pruef-A-{n}
 tap-last Neue Aufgabe|New task
 sleep 1
 # Runs 9-12 (3576ar): the sheet stood at its top, Speichern under the edge, and
-# the search swipes moved nothing. The sheet's scroll bounds and Speichern's
-# before and after one swipe, for the next look (3653ba).
+# the search swipes moved nothing: each swipe set down on a select field, which
+# opened on touch-down and swallowed the scroll (seen by hand 24.10; a finger
+# opens it on tap since 3576au). The bounds before and after one swipe stay
+# here until a run has passed.
 dump sheet-before
 scroll down
 dump sheet-after

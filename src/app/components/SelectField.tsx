@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "./ui/utils";
-import { MENU_ITEM_BASE, MenuSurface, menuContentClass, useMenuClose } from "./ui/menu";
+import { MENU_ITEM_BASE, MenuSurface, menuContentClass, useMenuClose, useMenuTrigger } from "./ui/menu";
 import { type Align } from "./ui/overlay";
 
 // Das kanonische Feld zum Auswählen EINER Möglichkeit aus VIELEN
@@ -133,6 +133,11 @@ export default function SelectField<V extends string | number>({
   const selected = options.find((o) => o.value === value) ?? null;
 
   const close = useCallback(() => setOpen(false), []);
+  const toggle = useCallback(() => {
+    setAutoFocus("surface");
+    setOpen((current) => !current);
+  }, []);
+  const triggerEvents = useMenuTrigger(toggle, disabled);
   const pick = useCallback(
     (next: V) => {
       onChange(next);
@@ -158,12 +163,8 @@ export default function SelectField<V extends string | number>({
         aria-haspopup="menu"
         aria-expanded={open}
         data-state={open ? "open" : "closed"}
-        onPointerDown={(event) => {
-          if (disabled || event.button !== 0 || event.ctrlKey) return;
-          setAutoFocus("surface");
-          setOpen((current) => !current);
-          event.preventDefault();
-        }}
+        onPointerDown={triggerEvents.onPointerDown}
+        onClick={triggerEvents.onClick}
         onKeyDown={(event) => {
           if (disabled || !["Enter", " ", "ArrowDown"].includes(event.key)) return;
           event.preventDefault();

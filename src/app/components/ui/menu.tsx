@@ -19,10 +19,14 @@
  *     daneben (Menü zu, und der Klick löst hinten NICHTS aus) und hält
  *     gleichzeitig die Seite dahinter ruhig, solange das Menü offen ist.
  *
- * Aufklappen hängt an `pointerdown`, nicht an `click` — ein Menü soll schon
- * beim Aufsetzen des Fingers dastehen. Der UI-Standard-Prüfer (0.1.8) rechnet
- * damit: sein Rückfall auf ein blosses Klick-Ereignis öffnet ein Menü bewusst
- * nicht.
+ * Aufklappen hängt bei der Maus an `pointerdown`, nicht an `click` — ein Menü
+ * soll schon beim Drücken dastehen. Ein Finger oder Stift klappt es erst beim
+ * `click` auf ({@link useMenuTrigger}): ein Finger, der auf einem Auswahlfeld
+ * aufsetzt, um das Formular zu rollen, öffnete sonst das Feld, und dessen
+ * Fang-Tuch schluckte das Rollen — „Speichern" unten im Aufgaben-Blatt war
+ * so nicht zu erreichen (3576au). Wer rollt, bekommt kein `click`. Der
+ * UI-Standard-Prüfer (0.1.8) rechnet damit: sein Rückfall auf ein blosses
+ * Klick-Ereignis (ohne Druck davor) öffnet ein Menü bewusst nicht.
  */
 import {
   createContext,
@@ -82,6 +86,35 @@ export const MENU_ITEM_BASE =
 
 /** Zuklappen von innen heraus — jeder Eintrag schließt das Menü, das ihn trägt. */
 const MenuCloseContext = createContext<() => void>(() => {});
+
+/**
+ * Der Auslöser eines Aufklapp-Menüs: Maus öffnet beim Drücken, Finger und
+ * Stift beim `click` (siehe oben). `toggle` klappt auf bzw. zu.
+ */
+export function useMenuTrigger(toggle: () => void, disabled = false) {
+  const touchDown = useRef(false);
+  const onPointerDown = useCallback(
+    (event: ReactPointerEvent) => {
+      touchDown.current = false;
+      if (disabled || event.button !== 0 || event.ctrlKey) return;
+      if (event.pointerType !== "mouse") {
+        touchDown.current = true;
+        return;
+      }
+      toggle();
+      // Der Auslöser soll den Fokus NICHT bekommen — die aufklappende
+      // Fläche nimmt ihn. Ohne das blitzt der Fokus-Ring am Knopf auf.
+      event.preventDefault();
+    },
+    [toggle, disabled],
+  );
+  const onClick = useCallback(() => {
+    if (!touchDown.current || disabled) return;
+    touchDown.current = false;
+    toggle();
+  }, [toggle, disabled]);
+  return { onPointerDown, onClick };
+}
 
 export function useMenuClose(): () => void {
   return useContext(MenuCloseContext);
