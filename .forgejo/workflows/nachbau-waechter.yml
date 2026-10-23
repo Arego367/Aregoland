@@ -140,6 +140,23 @@ jobs:
             *) echo "[rebuild] Measurement unusable — the failure branch reports it."; exit 1 ;;
           esac
 
+      # 2981: green closes what red opened, as in deploy.yml (2737) — the two
+      # titles this job writes and no other. Run 12243 (the first on the deploy
+      # runner) opened #1185, and the green run 12382 left it standing, because
+      # nothing here closed it. Never turns the run red.
+      - name: Watchdog green → close its open reports
+        if: success()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          python3 .forgejo/scripts/report-failure.py --resolved \
+            "[Rebuild-Failure] The rebuild watchdog is not running" \
+            "[Rebuild-Failure] The delivered bundle cannot be rebuilt" \
+            || true
+
       # Ein blinder Waechter meldet sich selbst — aber nicht doppelt: hat das
       # Urteil schon gemeldet, liegt /tmp/issue.json mit dem Befund-Titel da.
       - name: Watchdog itself failed
