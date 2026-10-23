@@ -18,6 +18,7 @@ import { CATEGORIES, orderRound, runnableScenarios, type Category, type LastRun,
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
+import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partners } from '@/app/lib/testmode/peer';
 import { reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { servingPartnerCall, setPausedByPerson } from '@/app/lib/testmode/partner-half';
@@ -131,13 +132,18 @@ function startResult(ok: boolean, at: number): ScenarioResult {
   };
 }
 
-/** Starts the watch over this page's start; the returned function ends it. */
+/**
+ * Starts the watch over this page's start; the returned function ends it.
+ * 3644: with it the page measures what keeps it busy (page-load.ts) — the
+ * iPhone's page was ended every few minutes, before any scenario finished.
+ */
 export function watchStart(send: (r: ScenarioResult) => Promise<unknown> = reportResult): () => void {
   const at = Date.now();
   const timer = setTimeout(() => {
     if (startStage !== 'started') void send(startResult(false, at));
   }, START_WATCH_MS);
-  return () => clearTimeout(timer);
+  const stopLoad = startPageLoad(send);
+  return () => { clearTimeout(timer); stopLoad(); };
 }
 
 function set(patch: Partial<RunState>): void {

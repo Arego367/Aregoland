@@ -1,0 +1,144 @@
+/**
+ * What keeps a test page busy (3644). The elternteil iPhone's page is ended by
+ * iOS every few minutes — its main thread runs JavaScript at ~90 % and its
+ * memory climbs to ~0.7 GB — and nothing on the phone can be watched from
+ * outside (no inspector on iOS 27). So the page measures itself and says it in
+ * its own result, `connection.page-load`: how much of each window the main
+ * thread was blocked (a 200 ms tick that comes late), and what it did with the
+ * key store meanwhile — reads and writes per key with their characters, and
+ * the large `JSON.parse` calls. A busy window is red with these numbers, a
+ * quiet one green. Only in the test world (test-run.ts starts it with the
+ * start watch); a person's page never counts anything.
+ *
+ * Counts, sizes and key names only — never a value.
+ */
+
+import type { ScenarioResult } from '@/app/lib/testmode/runner';
+
+/** When a window is reported, from the page's start; the last one repeats. */
+export const PAGE_LOAD_REPORT_AT_MS = [60_000, 120_000, 300_000] as const;
+const TICK_MS = 200;
+/** A window counts as busy from this share of blocked time on. */
+export const BUSY_SHARE = 0.25;
+/** …or when one block alone was this long. */
+export const BLOCK_MS = 3_000;
+const BIG_PARSE = 10_000;
+
+interface Count { n: number; chars: number }
+
+export interface PageLoadWindow {
+  ms: number;
+  blockedMs: number;
+  longestBlockMs: number;
+  gets: Map<string, Count>;
+  sets: Map<string, Count>;
+  parses: Count;
+  storeChars: number;
+}
+
+function add(map: Map<string, Count>, key: string, chars: number): void {
+  const c = map.get(key);
+  if (c) { c.n++; c.chars += chars; } else map.set(key, { n: 1, chars });
+}
+
+function short(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}G`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+  return String(n);
+}
+
+function top(map: Map<string, Count>, k: number): string {
+  return [...map].sort((a, b) => b[1].chars - a[1].chars || b[1].n - a[1].n).slice(0, k)
+    .map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.chars)}`).join(', ');
+}
+
+export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'blockedMs' | 'longestBlockMs'>): boolean {
+  return w.blockedMs / Math.max(1, w.ms) >= BUSY_SHARE || w.longestBlockMs >= BLOCK_MS;
+}
+
+export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
+  const busy = isBusy(w);
+  const text = `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, w.ms))} % von ${Math.round(w.ms / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
+    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, 4) || '—'}; geschrieben: ${top(w.sets, 4) || '—'}; `
+    + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`;
+  return {
+    scenario: 'connection.page-load',
+    category: 'connection',
+    sections: ['0.130'],
+    ok: !busy,
+    failedStep: busy ? 'main-thread' : null,
+    error: busy ? `Die Seite war beschäftigt: ${text}` : null,
+    durationMs: w.ms,
+    at,
+  };
+}
+
+function storeChars(): number {
+  let n = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? '';
+      n += k.length + (localStorage.getItem(k)?.length ?? 0);
+    }
+  } catch { /* store locked */ }
+  return n;
+}
+
+let running = false;
+
+/** Starts the measuring (once per page); the returned function ends it. */
+export function startPageLoad(send: (r: ScenarioResult) => Promise<unknown>, now: () => number = Date.now): () => void {
+  if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
+  running = true;
+  const fresh = (): PageLoadWindow => ({ ms: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, storeChars: 0 });
+  let w = fresh();
+  let measuring = false; // the store sum below reads every key — not counted
+
+  const proto = Storage.prototype;
+  const get = proto.getItem, set = proto.setItem;
+  const parse = JSON.parse;
+  proto.getItem = function getItem(this: Storage, key: string) {
+    const v = get.call(this, key);
+    if (!measuring) add(w.gets, String(key), v?.length ?? 0);
+    return v;
+  };
+  proto.setItem = function setItem(this: Storage, key: string, value: string) {
+    if (!measuring) add(w.sets, String(key), String(value).length);
+    return set.call(this, key, value);
+  };
+  JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
+    if (typeof text === 'string' && text.length >= BIG_PARSE) { w.parses.n++; w.parses.chars += text.length; }
+    return parse.call(JSON, text, reviver);
+  } as typeof JSON.parse;
+
+  const startedAt = now();
+  let windowStart = startedAt;
+  let expected = startedAt + TICK_MS;
+  let reports = 0;
+  const tick = setInterval(() => {
+    const t = now();
+    const late = Math.max(0, t - expected);
+    w.blockedMs += late;
+    if (late > w.longestBlockMs) w.longestBlockMs = late;
+    expected = t + TICK_MS;
+    const due = PAGE_LOAD_REPORT_AT_MS[Math.min(reports, PAGE_LOAD_REPORT_AT_MS.length - 1)];
+    if (t - (reports < PAGE_LOAD_REPORT_AT_MS.length ? startedAt : windowStart) < due) return;
+    w.ms = t - windowStart;
+    measuring = true;
+    w.storeChars = storeChars();
+    measuring = false;
+    void send(windowResult(w, windowStart));
+    reports++;
+    windowStart = t;
+    w = fresh();
+  }, TICK_MS);
+
+  return () => {
+    clearInterval(tick);
+    proto.getItem = get;
+    proto.setItem = set;
+    JSON.parse = parse;
+    running = false;
+  };
+}
