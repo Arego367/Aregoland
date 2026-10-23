@@ -1528,18 +1528,21 @@ class DeviceSyncManager {
   // the sealed receipt; older senders get the clear form they can read.
   private sendAck(ob: string, toPeer: string, sealed = true): void {
     if (!this.ownDeviceId || !this.mesh) return;
+    // 3642l: a receipt that cannot leave is said, not dropped in silence — the
+    // sender resends at the next meeting, and the line says why it had to.
+    const unsent = (why: string) => logDiag("sync", "receipt not sent", `${why} → ${diagShortId(toPeer)}`);
     if (!sealed) {
       const ack: WireAck = { _dsack: ob, sender: this.ownDeviceId };
-      this.mesh.sendTo(toPeer, JSON.stringify(ack));
+      if (!this.mesh.sendTo(toPeer, JSON.stringify(ack))) unsent("no line");
       return;
     }
     const key = this.key;
     const own = this.ownDeviceId;
-    if (!key) return;
+    if (!key) { unsent("no sync key"); return; }
     void sealAck(key, { ob, from: own, to: toPeer }).then(({ iv, ciphertext }) => {
       const ack: WireAckSealed = { _dsack2: 1, sender: own, iv, ciphertext };
-      this.mesh?.sendTo(toPeer, JSON.stringify(ack));
-    }).catch(() => { /* no receipt — the sender resends at the next meeting */ });
+      if (!this.mesh?.sendTo(toPeer, JSON.stringify(ack))) unsent("no line");
+    }).catch(() => unsent("seal failed"));
   }
 
   /**

@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync-mesh.ts
++++ b/src/app/lib/device-sync-mesh.ts
+@@ -581,8 +581,6 @@
+       // receipt above all, and the sender never heard back although the
+       // change applied (N1 finding, card 0.133). So our side takes the relay
+       // too; the direct attempts go on and win back once a channel opens.
+-      this.setPresent(link, true);
+-      if (!(link.channel && link.channel.readyState === "open")) this.markRelay(link);
+       this.receiveFrame(link, parsed._dsrelay);
+       return;
+     }

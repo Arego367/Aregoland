@@ -575,6 +575,14 @@ export class DeviceSyncMesh {
     // Live-Notweg-Frame eines Peers (er erreicht uns direkt nicht) → wie ein
     // DataChannel-Frame behandeln (inkl. Stück-Zusammensetzung).
     if (typeof parsed._dsrelay === "string") {
+      // 3642l: a relay frame proves the peer is here AND cannot reach us
+      // directly. Our own side may still stand on "connecting" or "offline" —
+      // then `emitFrame` dropped every answer to it, the sealed `_dsack2`
+      // receipt above all, and the sender never heard back although the
+      // change applied (N1 finding, card 0.133). So our side takes the relay
+      // too; the direct attempts go on and win back once a channel opens.
+      this.setPresent(link, true);
+      if (!(link.channel && link.channel.readyState === "open")) this.markRelay(link);
       this.receiveFrame(link, parsed._dsrelay);
       return;
     }

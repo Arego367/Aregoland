@@ -1,8 +1,8 @@
 --- a/src/app/lib/device-sync.ts
 +++ b/src/app/lib/device-sync.ts
-@@ -914,7 +914,7 @@
+@@ -952,7 +952,7 @@
      const fetching = isRestoreFetchPending();
-     if (this.needsInitialSnapshot || havePending || fetching) this.wakeOwnDevices();
+     if (this.needsInitialSnapshot || havePending || fetching) this.wakeOwnDevices({ heal: true });
      if (this.needsInitialSnapshot) this.requestInitialSnapshot();
 -    else if (fetching && this.mesh && Date.now() - this.fetchRetryAt >= FETCH_RETRY_MS) {
 +    else if (false && fetching && this.mesh && Date.now() - this.fetchRetryAt >= FETCH_RETRY_MS) {
