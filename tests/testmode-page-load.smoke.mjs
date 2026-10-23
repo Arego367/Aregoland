@@ -8,6 +8,10 @@
 // a second, and grosseltern's idle background tab read 52–80 % blocked.
 // 3657: nor is a paused test run — a device job drove the Galaxy (GPS
 // permission, screen read out) and its WebView stood 11.9 s still under it.
+// 3703: nor the browser's whole-second timer steps — WebKit on the Mac aligns
+// nested timers on a still page (safari-mac drift 6 ms → ~1.1 s at 17:39 on
+// the same page), so each tick is armed from a message task, never from the
+// timer's own callback.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -33,18 +37,45 @@ function setVisible(v) {
   for (const fn of listeners) fn();
 }
 
-let clock = 1_000_000;
-let tickFn = null;
-globalThis.setInterval = (fn) => { tickFn = fn; return 1; };
-globalThis.clearInterval = () => { tickFn = null; };
-
-const { startPageLoad, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
+const { startPageLoad, unalignedTicker, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
 
 let failed = 0;
 function ok(cond, msg) {
   if (cond) console.log(`✓ ${msg}`);
   else { failed++; console.error(`✗ ${msg}`); }
 }
+
+// The tick: every round armed from a message task (nesting level 0), never inside the timer callback.
+{
+  const realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout;
+  const armed = [];
+  let inTimer = false;
+  globalThis.setTimeout = (fn, ms) => { armed.push({ fn, ms, fromTimer: inTimer }); return armed.length; };
+  globalThis.clearTimeout = () => {};
+  const hop = () => new Promise((r) => setImmediate(r));
+  let rounds = 0;
+  const stopT = unalignedTicker(() => { rounds++; }, 200);
+  await hop();
+  for (let i = 0; i < 3; i++) {
+    const t = armed[armed.length - 1];
+    inTimer = true; t.fn(); inTimer = false;
+    await hop();
+  }
+  ok(rounds === 3 && armed.length === 4 && armed.every((a) => a.ms === 200), `the tick runs round after round (${rounds} rounds, ${armed.length} armed)`);
+  ok(armed.every((a) => !a.fromTimer), 'no round is armed inside the timer callback — WebKit would align it to whole seconds [core]');
+  stopT();
+  armed[armed.length - 1].fn();
+  await hop();
+  ok(rounds === 3 && armed.length === 4, 'stopping ends the tick');
+  globalThis.setTimeout = realSetTimeout; globalThis.clearTimeout = realClearTimeout;
+}
+
+// The window checks below drive the tick by hand: without MessageChannel it is a plain interval.
+globalThis.MessageChannel = undefined;
+let clock = 1_000_000;
+let tickFn = null;
+globalThis.setInterval = (fn) => { tickFn = fn; return 1; };
+globalThis.clearInterval = () => { tickFn = null; };
 
 const sent = [];
 const realParse = JSON.parse;

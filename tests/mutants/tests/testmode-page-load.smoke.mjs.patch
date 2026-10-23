@@ -1,6 +1,6 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -100,7 +100,7 @@
+@@ -162,7 +162,7 @@
    const parse = JSON.parse;
    proto.getItem = function getItem(this: Storage, key: string) {
      const v = get.call(this, key);

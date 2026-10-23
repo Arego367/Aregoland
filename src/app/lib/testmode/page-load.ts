@@ -13,6 +13,10 @@
  * Nor is a paused test run (3657): a device job pauses the loop and then drives
  * the phone itself — permission dialogs, other apps, the screen read out — and
  * the Galaxy's WebView stood 11.9 s still under it; the time paused is named.
+ * Nor are the browser's own whole-second timer steps (3703): WebKit on the Mac
+ * aligns a repeating timer to whole seconds while a visible page sits still on
+ * screen, and both Mac pages read 35–80 % blocked with every block ~1.0 s on a
+ * page doing next to nothing — so the tick is never a repeating timer (below).
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -105,6 +109,37 @@ function storeChars(): number {
   return n;
 }
 
+/**
+ * Runs `fn` every `ms` on a timer the browser does not align (3703). WebKit
+ * aligns only nested timers — one set inside a timer's own callback, as every
+ * `setInterval` round is — to whole seconds on an idle page; a timer set from a
+ * message task starts at nesting level 0 and fires on time. So each round is
+ * set from a MessageChannel message. Where there is no MessageChannel, a plain
+ * interval.
+ */
+export function unalignedTicker(fn: () => void, ms: number): () => void {
+  if (typeof MessageChannel === 'undefined') {
+    const id = setInterval(fn, ms);
+    return () => clearInterval(id);
+  }
+  const channel = new MessageChannel();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  channel.port1.onmessage = () => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      if (stopped) return;
+      try { fn(); } finally { channel.port2.postMessage(0); }
+    }, ms);
+  };
+  channel.port2.postMessage(0);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    channel.port1.close();
+  };
+}
+
 let running = false;
 
 /**
@@ -151,7 +186,7 @@ export function startPageLoad(
   // Likewise a tick that saw the run paused at either end: the job's, not the page's.
   let pausedSeen = paused();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
-  const tick = setInterval(() => {
+  const stopTick = unalignedTicker(() => {
     const t = now();
     const throttled = hiddenSeen || hidden();
     hiddenSeen = hidden();
@@ -181,7 +216,7 @@ export function startPageLoad(
   }, TICK_MS);
 
   return () => {
-    clearInterval(tick);
+    stopTick();
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     proto.getItem = get;
     proto.setItem = set;
