@@ -14,16 +14,17 @@ pkg eu.aregoland.app.kotlin
 launch
 # In the test world the Testlauf loop runs and pulls the app onto its screen
 # while the run taps (3576q): pause it for the run („Anhalten"), resume it at
-# the end („Weiter"). Its screen opens by itself after the start, over the
-# dashboard whose texts the dump still carries (3526s): close it first, then
-# open it from the banner. Already paused: no „Anhalten", only „Angehalten".
+# the end („Weiter"). Its screen may stand there by itself after the start,
+# else it opens from the banner; „Angehalten" is the proof either way.
 sleep 8
-tap? Zurück|Back
-gone Testlauf 10
-tap Testlauf ansehen
+tap? Anhalten
+tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 15
-tap Zurück|Back
+# Leave by the header arrow (the leftmost in the title row), never by a text
+# „Zurück": the row „Zurück zur echten App" has a button of that name, which
+# asks to restart into the real app (3576ag).
+tap-start @ Testlauf
 gone Testlauf 10
 reach Menschen|People
 # The partner devices' test loops keep sending while this one is paused:
@@ -128,4 +129,4 @@ reach Menschen|People
 tap Testlauf ansehen
 tap Weiter
 wait Läuft jetzt 15
-tap Zurück|Back
+tap-start @ Testlauf
