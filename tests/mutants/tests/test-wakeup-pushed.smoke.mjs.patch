@@ -1,0 +1,10 @@
+--- a/src/app/lib/signal/push-wakeup.ts
++++ b/src/app/lib/signal/push-wakeup.ts
+@@ -1013,7 +1013,6 @@
+     if (!resp.ok) return { ok: false, reason: json.error || String(resp.status) };
+     // 200 mit `reason` heißt: angenommen, aber es geht nichts raus (no_tokens).
+     if (json.reason) return { ok: false, reason: json.reason };
+-    if (notPushed) return { ok: false, reason: 'not_pushed' };
+     return { ok: true };
+   } catch {
+     noteWakeupSend('test', 'Netzfehler');

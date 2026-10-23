@@ -950,6 +950,8 @@ export interface TestWakeupResult {
    *  • 'no_tokens'  — dieses Gerät ist beim Server gar nicht für Weckrufe
    *    angemeldet (keine Push-Erlaubnis / kein Abo) → es kann NIE etwas ankommen.
    *  • 'rate_limit' — zu viele Tests in kurzer Zeit (3/min).
+   *  • 'not_pushed' — 3633: Tokens da, aber der Push-Dienst (Google/Apple/
+   *    Web-Push) hat bei keinem angenommen (`pushed: 0`) — es geht nichts raus.
    *  • sonst der HTTP-Fehler bzw. 'network'.
    */
   reason?: string;
@@ -1002,11 +1004,16 @@ export async function sendTestWakeup(
         public_key_jwk: publicKeyJwk,
       }),
     });
-    const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; reason?: string; error?: string };
-    noteWakeupSend('test', String(resp.status));
+    const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; reason?: string; error?: string; pushed?: number };
+    // 3633: the server counts what the push service ACCEPTED (`pushed`, only on
+    // the immediate self-test). Read before, a refusal at Google and a wake
+    // that never reached the device both read „200" and ended alike after 60 s.
+    const notPushed = resp.ok && !json.reason && json.pushed === 0;
+    noteWakeupSend('test', notPushed ? `${resp.status} pushed=0` : String(resp.status));
     if (!resp.ok) return { ok: false, reason: json.error || String(resp.status) };
     // 200 mit `reason` heißt: angenommen, aber es geht nichts raus (no_tokens).
     if (json.reason) return { ok: false, reason: json.reason };
+    if (notPushed) return { ok: false, reason: 'not_pushed' };
     return { ok: true };
   } catch {
     noteWakeupSend('test', 'Netzfehler');

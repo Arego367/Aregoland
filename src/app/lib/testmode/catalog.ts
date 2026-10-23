@@ -1638,6 +1638,13 @@ const lineProof: Scenario = {
   },
 };
 
+/** The failed `send` of a self wake-up, in words (3633: `not_pushed` is the push service's refusal, not the device). */
+function wakeRefusal(reason: string | undefined): string {
+  if (reason === 'no_tokens') return 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)';
+  if (reason === 'not_pushed') return 'der Server hat den Weckruf versucht, aber der Push-Dienst nahm ihn bei keinem Token an (pushed=0)';
+  return `der Server nahm den Weckruf nicht an (${reason ?? '?'})`;
+}
+
 /**
  * 2955iu (cards 2.4.48, 2.4.10, 4.68): the self-test of the notifications,
  * with the message type — the signed `/push/wakeup` to the own device, the
@@ -1662,9 +1669,7 @@ const wakeSelf: Scenario = {
       await ctx.step('send', async () => {
         const r = await sendTestNotification({ kind: 'message', delayMs: 0 });
         if (!r.ok) {
-          throw new Error(r.reason === 'no_tokens'
-            ? 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)'
-            : `der Server nahm den Weckruf nicht an (${r.reason ?? '?'})`);
+          throw new Error(wakeRefusal(r.reason));
         }
       });
       await ctx.step('arrived', async () => {
@@ -1707,9 +1712,7 @@ const wakeSealed: Scenario = {
       await ctx.step('send', async () => {
         const r = await sendTestNotification({ kind: 'family', delayMs: 0 });
         if (!r.ok) {
-          throw new Error(r.reason === 'no_tokens'
-            ? 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)'
-            : `der Server nahm den Weckruf nicht an (${r.reason ?? '?'})`);
+          throw new Error(wakeRefusal(r.reason));
         }
       });
       await ctx.step('arrived', async () => {
