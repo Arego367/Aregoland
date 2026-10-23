@@ -204,14 +204,47 @@ async function handHouse(page: Page, spaceId: string, out: string[], until: stri
   }, { message: 'the node holds the house', timeout: 90_000, intervals: [3000] }).toBe(true);
 }
 
+/** B joins through A, who is there; returns when B holds the house. */
+async function mitgliedUeberA(A: { page: Page }, B: { page: Page }, spaceId: string, aId: string, bId: string, name: string): Promise<void> {
+    // B joins through A, who is there.
+    const asked = await B.page.evaluate(async ({ id, aId, name }) => {
+      const { sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+      const { loadIdentity } = await import('/src/app/auth/identity.ts');
+      const me = loadIdentity()!;
+      const r: any = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: id, spaceName: 'Knoten-Haus', founderId: aId, user_name: name, name_kind: 'displayName' });
+      return r.ok ? 'ok' : r.reason;
+    }, { id: spaceId, aId, name });
+    expect(asked).toBe('ok');
+    const approved = await A.page.evaluate(async ({ id, bId }) => {
+      const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
+      const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
+      const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
+      const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
+      const me = loadIdentity()!;
+      for (let i = 0; i < 40; i++) {
+        const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
+        const row = rows?.find((r: any) => r.user_id === bId && r.space_id === id && r.status === 'pending');
+        if (row) return approveJoinRequestFromStore(me, row);
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return false;
+    }, { id: spaceId, bId });
+    expect(approved).toBe(true);
+    const descOnB = () => B.page.evaluate((id) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.description ?? null, spaceId);
+    await expect.poll(descOnB, { message: 'B holds the house', timeout: 60_000, intervals: [1000] }).toBe('Beschreibung');
+}
+
 test('3510gm: a code „als Gast" while only the node is there — the joiner gets the whole house', async ({ browser }) => {
   test.setTimeout(400_000);
   const A = await geraet(browser);
+  const B = await geraet(browser);
   const E = await geraet(browser);
   const aId = await konto(A.page);
+  const bId = await konto(B.page);
   const eId = await konto(E.page);
-  await serverMitStufe([aId, eId]);
+  await serverMitStufe([aId, bId, eId]);
   await volljaehrig(A.page);
+  await volljaehrig(B.page);
   await volljaehrig(E.page);
   const page = A.page;
 
@@ -286,6 +319,8 @@ test('3510gm: a code „als Gast" while only the node is there — the joiner ge
       return out.join('').includes('Haus-Stand übernommen');
     }, { message: 'the node holds the house', timeout: 90_000, intervals: [3000] }).toBe(true);
 
+    await mitgliedUeberA(A, B, spaceId, aId, bId, 'Berta');
+    await handHouse(page, spaceId, out, 'Haus-Stand übernommen: 2 Mitglieder');
     const code = await page.evaluate(async (id) => {
       const { issueHouseInvite } = await import('/src/app/lib/house-actions.ts');
       const { loadIdentity } = await import('/src/app/auth/identity.ts');
@@ -309,7 +344,7 @@ test('3510gm: a code „als Gast" while only the node is there — the joiner ge
       return r.ok ? 'ok' : `join:${r.reason}`;
     }, code);
     expect(joined).toBe('ok');
-    await expect.poll(() => out.join('').includes('aufgenommen (Einladung des Gründers)'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => out.join('').includes('aufgenommen (Einladung des Gründers'), { timeout: 30_000 }).toBe(true);
 
     const state = () => E.page.evaluate(({ id, aId }) => {
       const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
@@ -326,6 +361,17 @@ test('3510gm: a code „als Gast" while only the node is there — the joiner ge
       console.log('E-LOG', eLog.filter((l) => /space|node|Haus|house|sync/i.test(l)).slice(-25).join(' | '));
     }
     expect((await state()).desc).toBe('Beschreibung');
+    // B, a member already, sees the newcomer under the name it gave.
+    const nameOnB = () => B.page.evaluate(({ id, eId }) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return sp?.members?.find((m: any) => m.deviceId === eId)?.displayName ?? null;
+    }, { id: spaceId, eId });
+    try {
+      await expect.poll(nameOnB, { message: 'B sees the newcomer as „Erna“', timeout: 60_000, intervals: [1000] }).toBe('Erna');
+    } finally {
+      console.log('B-SEES-E', JSON.stringify(await B.page.evaluate(({ id, eId }) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.members?.find((m: any) => m.deviceId === eId) ?? null, { id: spaceId, eId })));
+      console.log('NODE-LOG2', out.join('').split('\n').filter((l) => /\[(sync|haus)\]/.test(l)).slice(-8).join(' | '));
+    }
   } finally {
     daemon.kill('SIGKILL');
     try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* egal */ }
@@ -343,47 +389,27 @@ test('3510gm: a member opens the house after a change it missed — the node han
   await volljaehrig(B.page);
   const { spaceId, out, stop } = await hausMitKnoten(A.page);
   try {
-    // B joins through A, who is there.
-    const asked = await B.page.evaluate(async ({ id, aId }) => {
-      const { sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
-      const { loadIdentity } = await import('/src/app/auth/identity.ts');
-      const me = loadIdentity()!;
-      const r: any = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: id, spaceName: 'Knoten-Haus', founderId: aId, user_name: 'Berta', name_kind: 'displayName' });
-      return r.ok ? 'ok' : r.reason;
-    }, { id: spaceId, aId });
-    expect(asked).toBe('ok');
-    const approved = await A.page.evaluate(async ({ id, bId }) => {
-      const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
-      const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
-      const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
-      const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
-      const me = loadIdentity()!;
-      for (let i = 0; i < 40; i++) {
-        const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
-        const row = rows?.find((r: any) => r.user_id === bId && r.space_id === id && r.status === 'pending');
-        if (row) return approveJoinRequestFromStore(me, row);
-        await new Promise((r) => setTimeout(r, 500));
-      }
-      return false;
-    }, { id: spaceId, bId });
-    expect(approved).toBe(true);
+    await mitgliedUeberA(A, B, spaceId, aId, bId, 'Berta');
     const descOnB = () => B.page.evaluate((id) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.description ?? null, spaceId);
-    await expect.poll(descOnB, { message: 'B holds the house', timeout: 60_000, intervals: [1000] }).toBe('Beschreibung');
     await handHouse(A.page, spaceId, out, 'Haus-Stand übernommen: 2 Mitglieder');
 
-    // B goes away; A changes the description, the node takes it, A goes.
+    // B goes away; A changes the description in the house settings (as a person does), A goes.
     await B.page.goto('about:blank');
-    await A.page.evaluate(async (id) => {
-      const { SpaceVersionStore } = await import('/src/app/lib/gossip.ts');
-      const me = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId;
-      const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
-      const sp = spaces.find((s: any) => s.id === id);
-      sp.description = 'Beschreibung neu';
-      localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
-      const v = SpaceVersionStore.get(id).version;
-      SpaceVersionStore.set(id, { version: v + 1, lastChangedBy: me, lastChangedRole: 'founder', lastChangedAt: new Date().toISOString() });
-    }, spaceId);
-    await handHouse(A.page, spaceId, out, 'Haus-Stand übernommen');
+    const takenBefore = out.join('').split('Haus-Stand übernommen').length;
+    // The app comes back where it was (the house settings) — or the way there.
+    await A.page.goto('/');
+    const look = A.page.getByRole('button', { name: 'Erscheinungsbild' });
+    if (!(await look.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false))) {
+      await A.page.getByText('Haus', { exact: true }).click();
+      await A.page.getByText('Knoten-Haus').first().click();
+      await A.page.getByText('Einstellungen', { exact: true }).first().click();
+    }
+    await look.click();
+    const desc = A.page.getByLabel('Beschreibung', { exact: true });
+    await desc.fill('Beschreibung neu');
+    await desc.blur();
+    await expect.poll(() => out.join('').split('Haus-Stand übernommen').length > takenBefore,
+      { message: 'the node takes the change with nobody else online', timeout: 30_000, intervals: [500] }).toBe(true);
     await A.ctx.close();
 
     // B opens the app and the house: its probe on the meta line, the node's answer.

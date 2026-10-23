@@ -17,7 +17,8 @@
 //      asked and active; with it the node's first house state opens and goes to
 //      the house-sync receive path with the node as sender
 //   4. the newcomer's own name and AL-ID reach the node over its Olm line and
-//      stand in the house for every member; once, only from that device
+//      stand in the house for every member, the name with its stamp
+//      (displayNameAt, 3510gy); once, only from that device
 //
 // Run: `npx tsx tests/node-admission.smoke.mjs`.
 
@@ -179,6 +180,8 @@ mark = onLine.length;
 ok(await sendJoinNameToNode({ spaceId: SPACE, nodeId: NODE, myDeviceId: N.deviceId, joinName: "Nora Neu", alId: "AL-NORA-0001" }), "the newcomer sends its name to the node");
 const named = (await house.current()).members.find((m) => m.deviceId === N.deviceId);
 ok(named?.displayName === "Nora Neu" && named.alId === "AL-NORA-0001", "it stands in the house, AL-ID too");
+ok(!!named?.displayNameAt && memberViewOf(await house.current(), G.deviceId).members.find((m) => m.deviceId === N.deviceId)?.displayNameAt === named.displayNameAt,
+  "3510gy: with its stamp (displayNameAt), in what members get too — a stamped name wins on every app");
 ok(memberViewOf(await house.current(), G.deviceId).members.find((m) => m.deviceId === N.deviceId)?.displayName === "Nora Neu"
   && sent(mark).some((f) => f.type === "node_olm_send" && f.target_device_id === F.deviceId), "members get it");
 ok(!(await house.nameAdmitted(N.deviceId, { displayName: "Anders" })) && (await house.current()).members.find((m) => m.deviceId === N.deviceId).displayName === "Nora Neu", "once — a second name is not taken");

@@ -97,7 +97,7 @@ function cleanMember(m, now) {
   if (typeof m.displayName === 'string') out.displayName = m.displayName.slice(0, MAX_NAME);
   const roles = Array.isArray(m.roles) ? m.roles.filter((r) => typeof r === 'string' && r && r.length <= MAX_NAME).slice(0, MAX_ROLES) : [];
   out.roles = roles.length ? roles : (typeof m.role === 'string' && m.role ? [m.role.slice(0, MAX_NAME)] : []);
-  for (const k of ['joinedAt', 'updatedAt', 'alIdAt']) {
+  for (const k of ['joinedAt', 'updatedAt', 'alIdAt', 'displayNameAt']) {
     const v = clampIso(m[k]);
     if (v) out[k] = v;
   }
@@ -414,14 +414,15 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
         const at = new Date(now()).toISOString();
         // 3510eo: an admin's decision carries the name the asker sealed for the node.
         const name = typeof displayName === 'string' ? displayName.slice(0, MAX_NAME) : '';
-        const entry = { deviceId, displayName: name, role: 'guest', roles: ['guest'], joinedAt: at, updatedAt: at,
+        // 3510gy: a name carries its stamp — every app takes a stamped name over an older one (pickMemberName).
+        const entry = { deviceId, displayName: name, ...(name ? { displayNameAt: at } : {}), role: 'guest', roles: ['guest'], joinedAt: at, updatedAt: at,
           ...(typeof alId === 'string' && alId ? { alId, alIdAt: at } : {}), ...(signalBundle ? { signalBundle } : {}) };
         const next = withEntry(local, entry);
         next.removedMembers = (local.removedMembers ?? []).filter((t) => t.deviceId !== deviceId);
         next.view = { ...next.view, removedMembers: (local.view?.removedMembers ?? []).filter((t) => t?.deviceId !== deviceId) };
         next.olmKeys = { ...(local.olmKeys ?? {}), ...(olmKeys ? { [deviceId]: olmKeys } : {}) };
         await put(next);
-        log(`[haus] ${deviceId.slice(0, 8)}… aufgenommen (Einladung des Gründers)`);
+        log(`[haus] ${deviceId.slice(0, 8)}… aufgenommen (Einladung des Gründers, ${name ? 'mit Namen' : 'ohne Namen'})`);
         return true;
       });
     },
@@ -437,9 +438,13 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
         if (!a) return false;
         const name = local.view?.joinIdentityRequirement === 'none' || a.displayName ? '' : String(displayName ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_NAME);
         const id = !a.alId && typeof alId === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(alId) ? alId : '';
-        if (!name && !id) return false;
+        if (!name && !id) {
+          log(`[haus] Name von ${String(deviceId).slice(0, 8)}… nicht übernommen (${a.displayName ? 'hat schon einen' : local.view?.joinIdentityRequirement === 'none' ? 'Haus fragt nach keinem' : 'leer'})`);
+          return false;
+        }
         const at = new Date(now()).toISOString();
-        await put(withEntry(local, { ...a, ...(name ? { displayName: name } : {}), ...(id ? { alId: id, alIdAt: at } : {}), updatedAt: at }));
+        await put(withEntry(local, { ...a, ...(name ? { displayName: name, displayNameAt: at } : {}), ...(id ? { alId: id, alIdAt: at } : {}), updatedAt: at }));
+        log(`[haus] Name von ${String(deviceId).slice(0, 8)}… übernommen (${[name ? 'Name' : '', id ? 'AL-ID' : ''].filter(Boolean).join(' + ')})`);
         return true;
       });
     },

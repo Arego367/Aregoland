@@ -4961,6 +4961,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: updated.id, ...newMeta, responderId: identity.deviceId }));
       }
     }
+    // 3510gy: the house's node gets the change too. The probe above reaches
+    // only who is on the meta line now, and only an answering member made
+    // this device send the house (and with it the node's copy) — with nobody
+    // online the node never heard of the change, and a member opening the
+    // house later got the old state from it. Sent only by the device acting
+    // for the founder, coalesced (node-house-state.ts).
+    void import("@/app/lib/node-house-state").then((m) => m.scheduleHouseStateToNodes(updated.id), () => {});
   };
 
   // 863: Rollen-Nachweis für ein Mitglied signieren und an dessen Roster-Eintrag

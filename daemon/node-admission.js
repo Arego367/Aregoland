@@ -131,7 +131,9 @@ export function createNodeAdmission({ houseState, houseSync, send, identity = nu
         if (!open.has(userId) && open.size >= MAX_OPEN) open.delete(open.keys().next().value);
         open.set(userId, { ...bundle, displayName, nameKind, alId, at: new Date(t).toISOString() });
         const shown = await pushOpen();
-        log(`[haus] Beitrittsanfrage von ${userId.slice(0, 8)}… wartet auf die Admins (${shown} gerade da)`);
+        // 3510gy: whether a name came along says where a missing one was lost.
+        const nameNote = displayName ? 'mit Namen' : !frame.node_sealed ? 'ohne Namen: keine Kopie für den Knoten' : !sealed ? 'ohne Namen: Kopie nicht zu öffnen' : 'ohne Namen';
+        log(`[haus] Beitrittsanfrage von ${userId.slice(0, 8)}… wartet auf die Admins (${shown} gerade da, ${nameNote})`);
         return 'shown_to_admins';
       }
       return respond(state, userId, { ...bundle, at: t, action: 'approve' }) ? 'answered' : 'no_line';
