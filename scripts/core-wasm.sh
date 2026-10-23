@@ -3,7 +3,7 @@
 # THE CORE AS WEBASSEMBLY (3534c) — `pnpm core:wasm`
 #
 #   scripts/core-wasm.sh            build core/ for wasm32 and write the
-#                                   web app's copy to src/app/lib/olm/wasm/
+#                                   web app's copy to src/app/lib/core/wasm/
 #   scripts/core-wasm.sh --check    build it in a scratch folder and fail when
 #                                   one byte differs from the committed copy
 #
@@ -22,7 +22,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE="$REPO_ROOT/core"
-OUT="$REPO_ROOT/src/app/lib/olm/wasm"
+OUT="$REPO_ROOT/src/app/lib/core/wasm"
 NAME=aregoland_core
 BINDGEN_VERSION="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$CORE/Cargo.toml")"
 
@@ -124,14 +124,14 @@ with open(os.path.join(out, "THIRD-PARTY.json"), "w") as f:
 if [ "$mode" = write ]; then
 	mkdir -p "$OUT"
 	for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do cp "$scratch/out/$f" "$OUT/$f"; done
-	echo "[core-wasm] written to src/app/lib/olm/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes .wasm)"
+	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes .wasm)"
 	exit 0
 fi
 
 bad=0
 for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do
 	if ! cmp -s "$scratch/out/$f" "$OUT/$f"; then
-		echo "[core-wasm] DRIFT: src/app/lib/olm/wasm/$f is not what core/ builds" >&2
+		echo "[core-wasm] DRIFT: src/app/lib/core/wasm/$f is not what core/ builds" >&2
 		bad=1
 	fi
 done

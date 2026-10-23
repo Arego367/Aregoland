@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WASM_DIR = path.join(ROOT, 'src/app/lib/olm/wasm');
+const WASM_DIR = path.join(ROOT, 'src/app/lib/core/wasm');
 const ORIGIN = 'https://olm-check.invalid';
 
 const snippet = readFileSync(path.join(ROOT, 'deploy/nginx/snippets/app-csp.conf'), 'utf8');

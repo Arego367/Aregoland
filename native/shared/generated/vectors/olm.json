@@ -85,7 +85,7 @@
   ],
   "note": "Olm v1 (vodozemac 0.11.1). Pickles: vodozemac encrypted pickles under the 32-byte key given in hex. Message 0 is Bob opening an inbound session from the pre-key message with his account and Alice's curve25519 key; every later message is read by the receiving side's session as it stood before it (receiverBefore, a session pickle under the receiver's key; Olm draws a new ratchet key at each turn, so a reader cannot rebuild that state from the start). All receiver states share one session id, the one message 0 opens. inbox = JSON {olm_message:{type,body}}; relay = JSON {t:\"olm\",type,body} whose plaintext is {_st:appType,_sp:text} when appType is set, else text; frame = hex of [0x01][0x10+type][body] whose plaintext is packPlaintext(text, appType), given as packedHex (wire-frame.ts: u8 len + app type, then segments kind u8 | varint len | bytes; kind 0 text UTF-8, 1 base64 run as raw bytes, 2 UTF-16LE units). body = standard base64 with padding. textUtf16le = the text as UTF-16LE hex (always); text = the same as a string, left out where it holds a lone surrogate.",
   "sources": [
-    "core/src/olm.rs (via src/app/lib/olm/wasm)",
+    "core/src/olm.rs (via src/app/lib/core/wasm)",
     "src/app/lib/olm/sessions.ts",
     "src/app/lib/olm/one-to-one.ts",
     "src/app/lib/wire-frame.ts",

@@ -51,7 +51,7 @@ ok(packageOf('/r/src/app/lib/olm/index.ts') === null, 'packageOf: our own file h
 // ── a copy of the licence sources with made-up packages ──
 const dir = mkdtempSync(path.join(tmpdir(), 'licences-'));
 try {
-  for (const f of ['LICENSE', 'src/app/lib/olm/wasm/THIRD-PARTY.json', 'src/app/lib/olm/wasm/THIRD-PARTY.md']) {
+  for (const f of ['LICENSE', 'src/app/lib/core/wasm/THIRD-PARTY.json', 'src/app/lib/core/wasm/THIRD-PARTY.md']) {
     mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     cpSync(path.join(repo, f), path.join(dir, f));
   }
@@ -92,10 +92,10 @@ try {
   ok(throwsWith(() => buildLicenceList({ projectDir: dir, commit: 'c', webRoots: [own, bare] }), 'no-text@1.0.0 (BSD-3-Clause) ships no licence text'), 'a package without a licence text fails the list, named');
   ok(throwsWith(() => buildLicenceList({ projectDir: dir, commit: 'c', webRoots: [none] }), 'no-licence@1.0.0 declares no licence'), 'a package without a licence fails the list, named');
 
-  const md = path.join(dir, 'src/app/lib/olm/wasm/THIRD-PARTY.md');
+  const md = path.join(dir, 'src/app/lib/core/wasm/THIRD-PARTY.md');
   writeFileSync(md, readFileSync(md, 'utf-8').replace('| vodozemac | 0.11.1 |', '| vodozemac | 9.9.9 |'));
   ok(throwsWith(() => buildLicenceList({ projectDir: dir, commit: 'c', webRoots: [own] }), 'THIRD-PARTY.json and THIRD-PARTY.md list different crates'), 'core lists that disagree fail the list');
-  rmSync(path.join(dir, 'src/app/lib/olm/wasm/THIRD-PARTY.json'));
+  rmSync(path.join(dir, 'src/app/lib/core/wasm/THIRD-PARTY.json'));
   ok(throwsWith(() => buildLicenceList({ projectDir: dir, commit: 'c', webRoots: [own] }), 'missing'), 'a missing core list fails');
 } finally {
   rmSync(dir, { recursive: true, force: true });

@@ -29,9 +29,24 @@ openmls = { version = "=0.7.4" }
 openmls_rust_crypto = "=0.4.4"
 openmls_basic_credential = "=0.4.1"
 
+# The native profile store (N2 frame, 3642j; Aras' Yes for the core's
+# storage and crypto crates, 3642g/Q424): SQLite compiled in (`bundled`, so
+# every platform has the same SQLite), each value sealed with AES-256-GCM.
+# aes-gcm is the version openmls_rust_crypto already brings.
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
+aes-gcm = "=0.10.3"
+getrandom = "=0.2.17"
+zeroize = "1"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 vodozemac = { version = "=0.11.1", default-features = false, features = ["wasm_js"] }
 wasm-bindgen = "=0.2.129"
+
+# build.rs turns native/shared/generated/{doors/local-keys.json,
+# vectors/delivery-rules.json} into the door types (3642j). Build time only:
+# nothing of it enters the app.
+[build-dependencies]
+serde_json = "=1.0.154"
 
 [profile.release]
 opt-level = "s"

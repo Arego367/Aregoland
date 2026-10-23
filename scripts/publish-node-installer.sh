@@ -43,7 +43,7 @@ for f in "${JS[@]}"; do cp "$f" "$ROOT/$(basename "$f")"; done
 cp "$DAEMON/nest/account-crypto.js" "$DAEMON/nest/account-pairing.js" "$ROOT/nest/"
 # 3510cn: the Olm core — the web app's committed build, loaded by olm-core.js
 # from ./olm/ (a path, not an import: the import check below cannot see it).
-OLM_SRC="$REPO/src/app/lib/olm/wasm"
+OLM_SRC="$REPO/src/app/lib/core/wasm"
 for f in aregoland_core.js aregoland_core_bg.wasm THIRD-PARTY.md; do
   [[ -f "$OLM_SRC/$f" ]] || { echo "FEHLER: Olm-Kern fehlt: $OLM_SRC/$f" >&2; exit 1; }
   cp "$OLM_SRC/$f" "$ROOT/olm/$f"

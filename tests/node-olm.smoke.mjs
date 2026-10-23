@@ -254,7 +254,7 @@ walk("index.js");
 const missing = [...runtime].filter((f) => !dockerfile.includes(`daemon/${f}`));
 expect(missing.length === 0, `every module index.js loads is copied into the image${missing.length ? ` (missing: ${missing.join(", ")})` : ""}`);
 expect(["olm-core.js", "node-olm.js", "member-bundle.js", "revocation.js"].every((f) => runtime.has(f)), "… the new ones among them");
-expect(/aregoland_core\.js.*aregoland_core_bg\.wasm.*\.\/olm\//.test(dockerfile) && ignore.includes("!src/app/lib/olm/wasm/aregoland_core_bg.wasm"),
+expect(/aregoland_core\.js.*aregoland_core_bg\.wasm.*\.\/olm\//.test(dockerfile) && ignore.includes("!src/app/lib/core/wasm/aregoland_core_bg.wasm"),
   "the image carries the core (and its context lets it in)");
 expect(/for f in aregoland_core\.js aregoland_core_bg\.wasm THIRD-PARTY\.md/.test(publish) && publish.includes('"$ROOT/olm/$f"'), "the installer bundle carries the core");
 

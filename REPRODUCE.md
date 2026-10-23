@@ -86,7 +86,7 @@ not need to.
 
 The 1:1 encryption runs in a WebAssembly module built from our Rust crate `core/` (on
 Matrix's `vodozemac`). The build above does not compile it: the module and its JavaScript
-glue are committed under `src/app/lib/olm/wasm/` and go into the bundle as files, because
+glue are committed under `src/app/lib/core/wasm/` and go into the bundle as files, because
 our build machines for the web bundle have no Rust. To check that the committed module is
 what `core/` builds, byte for byte:
 

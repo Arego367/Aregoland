@@ -11,6 +11,6 @@
 !daemon/forwarder/THIRD-PARTY.md
 !daemon/nest/account-crypto.js
 !daemon/nest/account-pairing.js
-!src/app/lib/olm/wasm/aregoland_core.js
-!src/app/lib/olm/wasm/aregoland_core_bg.wasm
-!src/app/lib/olm/wasm/THIRD-PARTY.md
+!src/app/lib/core/wasm/aregoland_core.js
+!src/app/lib/core/wasm/aregoland_core_bg.wasm
+!src/app/lib/core/wasm/THIRD-PARTY.md

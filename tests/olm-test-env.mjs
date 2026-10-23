@@ -79,7 +79,7 @@ globalThis.indexedDB = {
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const olmIndex = await import("../src/app/lib/olm/index.ts");
-olmIndex.useOlmBytesForTests(readFileSync(path.join(ROOT, "src/app/lib/olm/wasm/aregoland_core_bg.wasm")));
+olmIndex.useOlmBytesForTests(readFileSync(path.join(ROOT, "src/app/lib/core/wasm/aregoland_core_bg.wasm")));
 
 let failed = 0;
 export function ok(cond, msg) {

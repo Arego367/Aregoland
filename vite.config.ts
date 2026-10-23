@@ -1528,8 +1528,10 @@ export default defineConfig(({ command }) => ({
       output: {
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: GetModuleInfo }) {
           if (id.includes('@privacyresearch/libsignal-protocol-typescript')) return 'signal';
-          // 3534c: the Olm glue and its .wasm load on first use, like `signal`.
-          if (id.includes('/src/app/lib/olm/')) return 'olm';
+          // 3534c: the core's glue and its .wasm load on first use, like
+          // `signal`; since the N2 frame (3642j) one chunk for the core's
+          // loader and every part that runs on it.
+          if (id.includes('/src/app/lib/olm/') || id.includes('/src/app/lib/core/')) return 'aregoland-core';
           return unterbauChunk(id, getModuleInfo) ?? hintergrundChunk(id, getModuleInfo);
         },
         // Sprach-Stücke tragen ein eigenes Namensmuster, damit der Service

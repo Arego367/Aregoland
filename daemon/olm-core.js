@@ -2,11 +2,11 @@
 //
 // The node speaks the same Olm (vodozemac) as the web app since 3534: the one
 // core crate `core/`, built to WebAssembly and committed under
-// src/app/lib/olm/wasm/. The node loads exactly those files — no second build.
+// src/app/lib/core/wasm/. The node loads exactly those files — no second build.
 // Where they lie:
 //   * in the installer's bundle and the Docker image: `./olm/` next to this
 //     file (scripts/publish-node-installer.sh and the Dockerfile copy them);
-//   * in a checkout of the repository: ../src/app/lib/olm/wasm/;
+//   * in a checkout of the repository: ../src/app/lib/core/wasm/;
 //   * or wherever AREGOLAND_CORE_DIR points.
 // Loaded synchronously (`initSync`), once per process.
 
@@ -26,7 +26,7 @@ function coreDir() {
   const candidates = [
     process.env.AREGOLAND_CORE_DIR,
     resolve(HERE, 'olm'),
-    resolve(HERE, '../src/app/lib/olm/wasm'),
+    resolve(HERE, '../src/app/lib/core/wasm'),
   ].filter(Boolean);
   for (const dir of candidates) {
     if (existsSync(resolve(dir, GLUE)) && existsSync(resolve(dir, WASM))) return dir;

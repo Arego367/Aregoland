@@ -1,6 +1,6 @@
 # Aregoland-Daemon (Card 6.73 — Haus-Knoten). Headless, ohne Frontend.
 # 3510cn: built from the repository root (docker-compose.yml: context ..), so
-# the image can take the Olm core the web app ships (src/app/lib/olm/wasm/);
+# the image can take the Olm core the web app ships (src/app/lib/core/wasm/);
 # Dockerfile.dockerignore next to this file lets in only what is copied below.
 # Stage 1: better-sqlite3 nativ kompilieren (Alpine/musl ohne Prebuilds).
 FROM node:22-alpine AS builder
@@ -33,7 +33,7 @@ COPY --chown=node:node daemon/index.js daemon/config.js daemon/identity.js daemo
 COPY --from=forwarder --chown=node:node /lk-forward ./lk-forward
 COPY --chown=node:node daemon/forwarder/THIRD-PARTY.md ./forwarder-THIRD-PARTY.md
 # 3510cn: the Olm core (vodozemac as WebAssembly) — the web app's committed build.
-COPY --chown=node:node src/app/lib/olm/wasm/aregoland_core.js src/app/lib/olm/wasm/aregoland_core_bg.wasm src/app/lib/olm/wasm/THIRD-PARTY.md ./olm/
+COPY --chown=node:node src/app/lib/core/wasm/aregoland_core.js src/app/lib/core/wasm/aregoland_core_bg.wasm src/app/lib/core/wasm/THIRD-PARTY.md ./olm/
 # 3510al: the pairing with proof both ways reuses the Nest's code pieces.
 COPY --chown=node:node daemon/nest/account-crypto.js daemon/nest/account-pairing.js ./nest/
 

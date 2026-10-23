@@ -4,6 +4,13 @@
 //! WebAssembly face (`wasm`) for the web app
 //! (3534c); the native apps grow the rest of the core from here.
 
+// The frame every module of N2 stands on (3642j): the doors as types, the
+// profile store, the world rule and the view-model contract.
+pub mod doors;
+pub mod store;
+pub mod viewmodel;
+pub mod world;
+
 pub mod olm;
 // Native side only until the web app runs on it (N2): the module the web
 // app ships stays as it is.

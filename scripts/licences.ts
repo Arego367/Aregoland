@@ -8,7 +8,7 @@
  *   own   Aregoland itself — Apache-2.0 (the repo's `LICENSE`) and the commit
  *         this bundle was built from, for the link to exactly its source.
  *   core  every crate inside the WebAssembly core, with its licence files —
- *         from `src/app/lib/olm/wasm/THIRD-PARTY.json`, which
+ *         from `src/app/lib/core/wasm/THIRD-PARTY.json`, which
  *         `scripts/core-wasm.sh` writes from `core/Cargo.lock` (the land gate
  *         builds without the cargo registry, so the texts travel committed).
  *   web   every npm package with code in the bundle: the modules Rollup put
@@ -260,13 +260,13 @@ export function buildLicenceList(args: { projectDir: string; commit: string; web
   texts[hash(own)] = own
   const STANDARD_TEXTS: Record<string, string> = { 'Apache-2.0': hash(own) }
 
-  const coreFile = path.join(projectDir, 'src/app/lib/olm/wasm/THIRD-PARTY.json')
+  const coreFile = path.join(projectDir, 'src/app/lib/core/wasm/THIRD-PARTY.json')
   const problems: string[] = []
   if (!existsSync(coreFile)) throw new Error(`[licences] ${coreFile} missing — run pnpm core:wasm`)
   const coreJson = JSON.parse(readFileSync(coreFile, 'utf-8')) as { crates: LicenceRow[]; texts: Record<string, string> }
   Object.assign(texts, coreJson.texts)
   const core = coreJson.crates
-  const md = readFileSync(path.join(projectDir, 'src/app/lib/olm/wasm/THIRD-PARTY.md'), 'utf-8')
+  const md = readFileSync(path.join(projectDir, 'src/app/lib/core/wasm/THIRD-PARTY.md'), 'utf-8')
   const mdRows = md.split('\n').filter((l) => /^\| [^-C]/.test(l)).map((l) => l.split('|')[1].trim() + '@' + l.split('|')[2].trim())
   const jsonRows = core.map((c) => `${c.name}@${c.version}`)
   if (mdRows.join() !== jsonRows.join()) problems.push('core: THIRD-PARTY.json and THIRD-PARTY.md list different crates — run pnpm core:wasm')

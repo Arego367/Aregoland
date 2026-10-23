@@ -6,7 +6,7 @@
  *
  * `pnpm native:gen` writes, `pnpm build` checks (so the land gate is red when a
  * committed output no longer matches its source). Parts: tokens, glyphs,
- * strings, vectors.
+ * strings, vectors, doors.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,6 +24,7 @@ async function loadParts(): Promise<Part[]> {
     import('./glyphs'),
     import('./strings'),
     import('./vectors'),
+    import('./doors'),
   ]);
   return mods.map((m) => m.part);
 }
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const mode = args.includes('--write') ? 'write' : args.includes('--check') ? 'check' : null;
   if (!mode) {
-    console.error('usage: tsx scripts/native-shared/run.ts --write|--check [tokens|glyphs|strings|vectors …]');
+    console.error('usage: tsx scripts/native-shared/run.ts --write|--check [tokens|glyphs|strings|vectors|doors …]');
     process.exit(2);
   }
   const only = args.filter((a) => !a.startsWith('--'));

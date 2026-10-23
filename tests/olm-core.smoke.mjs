@@ -1,6 +1,6 @@
 // Smoke test: the 1:1 core on vodozemac as WebAssembly (3534c).
 //
-// Loads the module the web app ships (src/app/lib/olm/wasm/, committed — the
+// Loads the module the web app ships (src/app/lib/core/wasm/, committed — the
 // gate builds without Rust) and drives it like two devices would:
 //
 //   * Bob publishes a fallback key, Alice opens a session on it; the first
@@ -29,7 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WASM_DIR = path.join(ROOT, 'src/app/lib/olm/wasm');
+const WASM_DIR = path.join(ROOT, 'src/app/lib/core/wasm');
 
 const glue = await import(path.join(WASM_DIR, 'aregoland_core.js'));
 glue.initSync({ module: readFileSync(path.join(WASM_DIR, 'aregoland_core_bg.wasm')) });

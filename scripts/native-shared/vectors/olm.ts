@@ -1,7 +1,7 @@
 /**
  * Olm vectors (N1, 3640g): the 1:1 line on vodozemac as the web app puts it
  * on the wire. The Olm bytes come from the core's own WebAssembly module —
- * the one the app loads (`src/app/lib/olm/wasm/`), with its randomness from
+ * the one the app loads (`src/app/lib/core/wasm/`), with its randomness from
  * the seeded stream, so the file is the same on every run; the envelopes come
  * from the app's own functions and shapes:
  *
@@ -25,7 +25,7 @@ import { loadOlm, useOlmBytesForTests, OLM_PRE_KEY } from '../../../src/app/lib/
 import { decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, unpackPlaintext } from '../../../src/app/lib/wire-frame';
 import { b64, hex, installEnv, pattern, unb64, unhex } from './env';
 
-const WASM = new URL('../../../src/app/lib/olm/wasm/aregoland_core_bg.wasm', import.meta.url);
+const WASM = new URL('../../../src/app/lib/core/wasm/aregoland_core_bg.wasm', import.meta.url);
 
 /** Pickle keys: 32 bytes each, fixed. */
 const ALICE_PICKLE_KEY = pattern(32, 60);
@@ -118,7 +118,7 @@ export async function build() {
     }
     return {
       format: 'olm',
-      sources: ['core/src/olm.rs (via src/app/lib/olm/wasm)', 'src/app/lib/olm/sessions.ts', 'src/app/lib/olm/one-to-one.ts', 'src/app/lib/wire-frame.ts', 'src/app/lib/p2p-manager.ts (encryptForConn, encryptForRelay)'],
+      sources: ['core/src/olm.rs (via src/app/lib/core/wasm)', 'src/app/lib/olm/sessions.ts', 'src/app/lib/olm/one-to-one.ts', 'src/app/lib/wire-frame.ts', 'src/app/lib/p2p-manager.ts (encryptForConn, encryptForRelay)'],
       note: 'Olm v1 (vodozemac 0.11.1). Pickles: vodozemac encrypted pickles under the 32-byte key given in hex. Message 0 is Bob opening an inbound session from the pre-key message with his account and Alice\'s curve25519 key; every later message is read by the receiving side\'s session as it stood before it (receiverBefore, a session pickle under the receiver\'s key; Olm draws a new ratchet key at each turn, so a reader cannot rebuild that state from the start). All receiver states share one session id, the one message 0 opens. inbox = JSON {olm_message:{type,body}}; relay = JSON {t:"olm",type,body} whose plaintext is {_st:appType,_sp:text} when appType is set, else text; frame = hex of [0x01][0x10+type][body] whose plaintext is packPlaintext(text, appType), given as packedHex (wire-frame.ts: u8 len + app type, then segments kind u8 | varint len | bytes; kind 0 text UTF-8, 1 base64 run as raw bytes, 2 UTF-16LE units). body = standard base64 with padding. textUtf16le = the text as UTF-16LE hex (always); text = the same as a string, left out where it holds a lone surrogate.',
       accounts,
       // The sessions after the line, for a reader that wants to go on from there.

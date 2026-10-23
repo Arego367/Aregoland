@@ -8,4 +8,4 @@
 +# COPY --from=forwarder --chown=node:node /lk-forward ./lk-forward
  COPY --chown=node:node daemon/forwarder/THIRD-PARTY.md ./forwarder-THIRD-PARTY.md
  # 3510cn: the Olm core (vodozemac as WebAssembly) — the web app's committed build.
- COPY --chown=node:node src/app/lib/olm/wasm/aregoland_core.js src/app/lib/olm/wasm/aregoland_core_bg.wasm src/app/lib/olm/wasm/THIRD-PARTY.md ./olm/
+ COPY --chown=node:node src/app/lib/core/wasm/aregoland_core.js src/app/lib/core/wasm/aregoland_core_bg.wasm src/app/lib/core/wasm/THIRD-PARTY.md ./olm/
