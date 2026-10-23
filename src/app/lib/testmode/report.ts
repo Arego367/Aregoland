@@ -34,9 +34,17 @@ const held: ScenarioResult[] = [];
 let flushing: Promise<void> | null = null;
 let listening = false;
 
+/** The app's platform and build, as every row of the door names them. */
+export async function editionFields(): Promise<{ platform: string; version: string }> {
+  const edition = await getEditionInfo().catch(() => null);
+  return {
+    platform: edition?.system ?? (edition ? '' : 'web'),
+    version: [edition?.version, typeof __GIT_HASH__ === 'string' ? __GIT_HASH__ : ''].filter(Boolean).join('+'),
+  };
+}
+
 /** The body the server reads (`readResult`). */
 export async function resultBody(r: ScenarioResult): Promise<Record<string, unknown>> {
-  const edition = await getEditionInfo().catch(() => null);
   return {
     scenario: r.scenario,
     category: r.category,
@@ -46,23 +54,27 @@ export async function resultBody(r: ScenarioResult): Promise<Record<string, unkn
     error: r.error,
     durationMs: Math.max(0, Math.round(r.durationMs)),
     at: r.at,
-    platform: edition?.system ?? (edition ? '' : 'web'),
-    version: [edition?.version, typeof __GIT_HASH__ === 'string' ? __GIT_HASH__ : ''].filter(Boolean).join('+'),
+    ...(await editionFields()),
   };
 }
 
-async function post(r: ScenarioResult, token: string): Promise<'sent' | 'refused' | 'failed'> {
+/** One row through the door (`POST /testgeraete/ergebnis`) — a result, or the figures (metrics.ts). */
+export async function postRow(body: Record<string, unknown>, token: string): Promise<'sent' | 'refused' | 'failed'> {
   try {
     const res = await fetch(apiUrl('/testgeraete/ergebnis'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': token },
-      body: JSON.stringify(await resultBody(r)),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
     return res.ok ? 'sent' : 'refused';
   } catch {
     return 'failed';
   }
+}
+
+async function post(r: ScenarioResult, token: string): Promise<'sent' | 'refused' | 'failed'> {
+  return postRow(await resultBody(r), token);
 }
 
 function hold(r: ScenarioResult): void {

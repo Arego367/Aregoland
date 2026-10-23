@@ -1,0 +1,198 @@
+/**
+ * The test device's figures (3653F/3653S, card 0.130; Aras 3653a: „können wir
+ * alles monitoren, was die App macht? Sonst wüssten wir das nicht, bis uns
+ * Nutzer es melden"). Only in the test app's bundle (reached from
+ * TestModeHost, behind TEST_APP); the store bundle has none of it.
+ *
+ * Every minute while the device holds its role, one row goes through the
+ * result door (`POST /testgeraete/ergebnis`, scenario `device.metrics`, the
+ * figures in `metrics`): what the page itself can measure, and what the test
+ * app's shell answers to `device_metrics` (memory footprint, heat, battery,
+ * crashes — part 2; a shell without it answers nothing and the row says so).
+ * CC keeps the rows per device over time and raises the alarm (part 3).
+ *
+ * What travels: numbers and a few short words about the device's state —
+ * never a person's content (the test accounts hold none, and nothing here
+ * reads it).
+ */
+
+import { getSessionToken } from '@/app/auth/session-token';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { isTauri } from '@/app/lib/tauri-bridge';
+import { editionFields, postRow } from '@/app/lib/testmode/report';
+
+export const METRICS_SCENARIO = 'device.metrics';
+export const METRICS_EVERY_MS = 60_000;
+/** The timer the main-thread drift is measured on (where long tasks are not observable). */
+const DRIFT_TICK_MS = 1_000;
+
+const STARTS_KEY = localKey('aregoland_testmesswerte_starts', {
+  stays: 'device',
+  why: 'Wie oft die Seite der Test-App mit diesem Stand gestartet ist (3653F) — eine Eigenschaft dieses Testgeräts, kein Datum eines Menschen; nur die Zahl reist mit den Messwerten zum Testserver.',
+});
+
+/** What the shell's `device_metrics` may answer (part 2): flat numbers, booleans, short words. */
+export type ShellFigures = Record<string, number | boolean | string>;
+
+export interface Figures {
+  v: 1;
+  /** ms since this page started. */
+  up: number;
+  /** Page starts with this build on this device (a restart counter, 3653F). */
+  starts: number;
+  /** ms visible / hidden in the window. */
+  vis: number;
+  hid: number;
+  /** JS heap in use and its limit (bytes; Chromium only, else null). */
+  heap: number | null;
+  heapLimit: number | null;
+  /** Long tasks (≥ 50 ms) in the window and the longest (ms); null where the engine does not report them. */
+  lt: number | null;
+  ltMax: number | null;
+  /** The worst lateness of a 1 s timer while visible (ms) — the main-thread block where long tasks are unseen. */
+  drift: number;
+  online: boolean;
+  /** The test app shell's own figures, or null (no shell, or one without `device_metrics`). */
+  shell: ShellFigures | null;
+}
+
+/** Counts this start for `build` and answers the count (a new build starts at 1). */
+export function countStart(build: string): number {
+  let prev: { build?: unknown; n?: unknown } | null = null;
+  try { prev = JSON.parse(readLocal(STARTS_KEY) ?? 'null'); } catch { prev = null; }
+  const n = prev && prev.build === build && typeof prev.n === 'number' ? prev.n + 1 : 1;
+  writeLocal(STARTS_KEY, JSON.stringify({ build, n }));
+  return n;
+}
+
+/** Only flat, small values from the shell — anything else is left out. */
+export function shellFigures(raw: unknown): ShellFigures | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: ShellFigures = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, 30)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9]{0,23}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(v * 1000) / 1000;
+    else if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'string' && v.length <= 40) out[k] = v;
+  }
+  return out;
+}
+
+/** The window's running measurements. */
+export class Window {
+  vis = 0;
+  hid = 0;
+  lt = 0;
+  ltMax = 0;
+  drift = 0;
+  private since: number;
+  private visible: boolean;
+  constructor(now: number, visible: boolean) { this.since = now; this.visible = visible; }
+
+  visibility(now: number, visible: boolean): void {
+    this.account(now);
+    this.visible = visible;
+  }
+
+  longTask(durationMs: number): void {
+    this.lt += 1;
+    this.ltMax = Math.max(this.ltMax, durationMs);
+  }
+
+  lateness(ms: number): void {
+    if (this.visible) this.drift = Math.max(this.drift, ms);
+  }
+
+  /** Closes the window at `now` and starts the next one. */
+  take(now: number): { vis: number; hid: number; lt: number; ltMax: number; drift: number } {
+    this.account(now);
+    const out = { vis: this.vis, hid: this.hid, lt: this.lt, ltMax: Math.round(this.ltMax), drift: Math.round(this.drift) };
+    this.vis = 0; this.hid = 0; this.lt = 0; this.ltMax = 0; this.drift = 0;
+    return out;
+  }
+
+  private account(now: number): void {
+    const d = Math.max(0, now - this.since);
+    if (this.visible) this.vis += d; else this.hid += d;
+    this.since = now;
+  }
+}
+
+async function askShell(): Promise<ShellFigures | null> {
+  if (!isTauri()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return shellFigures(await invoke('device_metrics'));
+  } catch {
+    return null; // a shell without the command (the store app never has one)
+  }
+}
+
+let started = false;
+
+/** Starts the minute rows (once per page). */
+export function startMetrics(): void {
+  if (started || typeof window === 'undefined') return;
+  started = true;
+  const pageStart = Date.now();
+  const doc = typeof document !== 'undefined' ? document : null;
+  const win = new Window(pageStart, doc ? doc.visibilityState === 'visible' : true);
+  doc?.addEventListener('visibilitychange', () => win.visibility(Date.now(), doc.visibilityState === 'visible'));
+
+  let longTasksSeen = false;
+  try {
+    if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) win.longTask(e.duration); })
+        .observe({ type: 'longtask', buffered: true });
+      longTasksSeen = true;
+    }
+  } catch { longTasksSeen = false; }
+
+  let expected = Date.now() + DRIFT_TICK_MS;
+  setInterval(() => {
+    const now = Date.now();
+    win.lateness(now - expected);
+    expected = now + DRIFT_TICK_MS;
+  }, DRIFT_TICK_MS);
+
+  let starts = 0;
+  void editionFields().then((e) => { starts = countStart(e.version || 'unknown'); });
+
+  setInterval(() => {
+    void (async () => {
+      const token = getSessionToken();
+      const w = win.take(Date.now());
+      if (!token) return; // no session yet: this minute's row is not kept (results are, report.ts)
+      const mem = (performance as unknown as { memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number } }).memory;
+      const figures: Figures = {
+        v: 1,
+        up: Date.now() - pageStart,
+        starts,
+        vis: w.vis,
+        hid: w.hid,
+        heap: typeof mem?.usedJSHeapSize === 'number' ? mem.usedJSHeapSize : null,
+        heapLimit: typeof mem?.jsHeapSizeLimit === 'number' ? mem.jsHeapSizeLimit : null,
+        lt: longTasksSeen ? w.lt : null,
+        ltMax: longTasksSeen ? w.ltMax : null,
+        drift: w.drift,
+        online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+        shell: await askShell(),
+      };
+      await postRow(metricsBody(figures, Date.now(), await editionFields()), token);
+    })().catch(() => {});
+  }, METRICS_EVERY_MS);
+}
+
+/** The door's row for one minute of figures. */
+export function metricsBody(figures: Figures, at: number, edition: { platform: string; version: string }): Record<string, unknown> {
+  return {
+    scenario: METRICS_SCENARIO,
+    category: 'metrics',
+    sections: [],
+    ok: true,
+    durationMs: 0,
+    at,
+    ...edition,
+    metrics: figures,
+  };
+}

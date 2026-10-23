@@ -6,6 +6,7 @@ import { forgetLostRole, heldRole, isRunScreenOpen, isTestMode, rememberRole, se
 import { checkHeldRole } from "@/app/lib/testmode/roles-api";
 import { setStartStage, startTestRun, watchStart } from "@/app/lib/testmode/test-run";
 import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
+import { startMetrics } from "@/app/lib/testmode/metrics";
 
 /**
  * The test mode in the app (3461ac): nothing at all outside it. Inside it,
@@ -49,6 +50,8 @@ export default function TestModeHost({ ready, navigateTo }: {
       startTestRun(role).catch(() => {}); // 3621: its error is kept for the start watch
       // 3461g: this device answers the other roles' scenarios as long as it holds a role.
       startPartnerHalf();
+      // 3653F: the device's figures, every minute, as long as it holds a role.
+      startMetrics();
       // A device that holds its role opens on the test run (it is read from a distance).
       if (!openedAtStart.current) { openedAtStart.current = true; setRunScreenOpen(true); }
     });

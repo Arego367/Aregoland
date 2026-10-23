@@ -68,8 +68,9 @@ export const TEST_SCENARIO_ROLES = Object.freeze(['szenario-verwalter', 'szenari
 const SCENARIO_ROLES_SQL = TEST_SCENARIO_ROLES.map((r) => `'${r}'`).join(', ');
 
 const LABEL_MAX = 60;
-/** At most this many results are kept here; CC keeps its own copy. */
-export const RESULTS_KEPT = 50_000;
+/** At most this many results are kept here; CC keeps its own copy. 3653F: the
+ *  figures rows (one a minute per device) share the table, so it holds more. */
+export const RESULTS_KEPT = 200_000;
 /** One role may send this many results an hour — a loop gone wild must not fill the table. */
 export const RESULTS_PER_HOUR = 600;
 const FETCH_MAX = 500;
@@ -106,6 +107,39 @@ export function ensureTestgeraeteResultTable(db) {
   `);
   // 3461aa: the card sections the scenario runs (JSON list) — a table laid before has no column yet.
   try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN sections TEXT NOT NULL DEFAULT '[]'`); } catch {}
+  // 3653F: a figures row's numbers (JSON object, `readMetrics`), NULL on a scenario's result.
+  try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN metrics TEXT`); } catch {}
+}
+
+/** 3653F: the figures a row may carry — at most this big as JSON. */
+export const METRICS_MAX_BYTES = 4096;
+
+/**
+ * 3653F: a figures row's `metrics` — an object of numbers, booleans and short
+ * words, one level of nesting at most (the shell's own part). Anything else
+ * is refused, so the door never stores a person's text by accident.
+ */
+export function readMetrics(m) {
+  if (m === undefined || m === null) return { value: null };
+  const flat = (o, depth) => {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const out = {};
+    const entries = Object.entries(o);
+    if (entries.length > 40) return null;
+    for (const [k, v] of entries) {
+      if (!/^[a-zA-Z][a-zA-Z0-9]{0,23}$/.test(k)) return null;
+      if (typeof v === 'number') { if (!Number.isFinite(v)) return null; out[k] = v; }
+      else if (typeof v === 'boolean' || v === null) out[k] = v;
+      else if (typeof v === 'string') { if (v.length > 40) return null; out[k] = v; }
+      else if (depth === 0 && typeof v === 'object') { const inner = flat(v, 1); if (!inner) return null; out[k] = inner; }
+      else return null;
+    }
+    return out;
+  };
+  const value = flat(m, 0);
+  if (!value) return { error: 'bad_metrics' };
+  if (JSON.stringify(value).length > METRICS_MAX_BYTES) return { error: 'bad_metrics' };
+  return { value };
 }
 
 /** 3461ck: a saved profile is at most this big, a role holds at most this many. */
@@ -241,6 +275,8 @@ export function readResult(body) {
   if (!Array.isArray(sections) || sections.length > 20 || !sections.every((x) => typeof x === 'string' && /^\d{1,2}(\.\d{1,3}){0,3}(\.\*)?$/.test(x))) {
     return { error: 'bad_sections' };
   }
+  const metrics = readMetrics(body.metrics);
+  if (metrics.error) return { error: metrics.error };
   return {
     value: {
       scenario,
@@ -253,6 +289,7 @@ export function readResult(body) {
       platform: cut(body.platform, 20) ?? '',
       version: cut(body.version, 80) ?? '',
       sections,
+      metrics: metrics.value,
     },
   };
 }
@@ -265,24 +302,25 @@ export function roleOf(db, alId) {
 
 export function storeResult(db, holder, v, receivedAt) {
   db.run(
-    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? [])],
+    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? []), v.metrics ? JSON.stringify(v.metrics) : null],
   );
   db.run(`DELETE FROM testgeraete_ergebnisse WHERE id <= (SELECT MAX(id) FROM testgeraete_ergebnisse) - ?`, [RESULTS_KEPT]);
 }
 
 /** The results after `nach`, oldest first, at most FETCH_MAX. */
 export function resultsAfter(db, nach) {
-  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections'];
+  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections', 'metrics'];
   const value = (col, v) => {
     if (col === 'ok') return v === 1;
     if (col === 'sections') { try { const a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch { return []; } }
+    if (col === 'metrics') { if (v === null || v === undefined) return undefined; try { return JSON.parse(v); } catch { return undefined; } }
     return v;
   };
   return rows(
     db,
-    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections
+    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics
      FROM testgeraete_ergebnisse WHERE id > ? ORDER BY id LIMIT ?`,
     [nach, FETCH_MAX],
   ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], value(cols[i], v)])));
