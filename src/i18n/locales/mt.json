@@ -2243,20 +2243,7 @@
     "events": "Avvenimenti",
     "eventsDesc": "Tmurx waħdek",
     "networking": "Netwerking",
-    "networkingDesc": "Kuntatti professjonali",
-    "createSpace": "Oħloq Spazju Connect",
-    "findCommunity": "Sib il-komunità tiegħek",
-    "findCommunityDesc": "Sew dating, ħbiberiji jew avvenimenti — skopri nies li huma tajbin għalik.",
-    "verifiedOnly": "Profili verifikati biss",
-    "newConnectSpace": "Oħloq Spazju Connect ġdid",
-    "spaceName": "Isem tal-ispazju",
-    "spaceNamePlaceholder": "eż. Grupp tal-mixi ta’ Munich",
-    "category": "Kategorija",
-    "description": "Deskrizzjoni",
-    "descPlaceholder": "Dwar xiex inhu dan l-ispazju?",
-    "createBtn": "Oħloq spazju",
-    "previewTitle": "Ħarsa minn qabel",
-    "previewBody": "Din it-taqsima hija biss verżjoni ta’ prova. Il-kategoriji huma eżempji, u l-buttuna Plus u l-iswiċċ Verifikat għadhom ma jagħmlu xejn."
+    "networkingDesc": "Kuntatti professjonali"
   },
   "world": {
     "title": "Dinja",

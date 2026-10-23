@@ -2394,20 +2394,7 @@
     "events": "Events",
     "eventsDesc": "Don't go alone",
     "networking": "Networking",
-    "networkingDesc": "Professional contacts",
-    "createSpace": "Create Connect Space",
-    "findCommunity": "Find your community",
-    "findCommunityDesc": "Whether dating, friendships or events — discover people who match you.",
-    "verifiedOnly": "Verified profiles only",
-    "newConnectSpace": "Create New Connect Space",
-    "spaceName": "Space Name",
-    "spaceNamePlaceholder": "e.g. Munich Hiking Group",
-    "category": "Category",
-    "description": "Description",
-    "descPlaceholder": "What is this Space about?",
-    "createBtn": "Create Space",
-    "previewTitle": "Preview",
-    "previewBody": "This area is a trial setup. The categories are examples, and the plus button and the Verified switch don't do anything yet."
+    "networkingDesc": "Professional contacts"
   },
   "world": {
     "title": "World",

@@ -2239,20 +2239,7 @@
     "events": "Събития",
     "eventsDesc": "Не ходи сам",
     "networking": "Нетуъркинг",
-    "networkingDesc": "Професионални контакти",
-    "createSpace": "Създаване на Connect Space",
-    "findCommunity": "Намери своята общност",
-    "findCommunityDesc": "Без значение дали запознанства, приятелства или събития — открий хора, които ти подхождат.",
-    "verifiedOnly": "Само верифицирани профили",
-    "newConnectSpace": "Създаване на нов Connect Space",
-    "spaceName": "Име на Space",
-    "spaceNamePlaceholder": "напр. Туристическа група Мюнхен",
-    "category": "Категория",
-    "description": "Описание",
-    "descPlaceholder": "За какво е този Space?",
-    "createBtn": "Създаване на Space",
-    "previewTitle": "Преглед",
-    "previewBody": "Тази област е пробна конфигурация. Категориите са примери, бутонът плюс и превключвателят за потвърждение все още нямат ефект."
+    "networkingDesc": "Професионални контакти"
   },
   "world": {
     "title": "Свят",

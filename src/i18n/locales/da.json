@@ -2239,20 +2239,7 @@
     "events": "Begivenheder",
     "eventsDesc": "Gå ikke derhen alene",
     "networking": "Networking",
-    "networkingDesc": "Professionelle kontakter",
-    "createSpace": "Opret Connect Space",
-    "findCommunity": "Find dit fællesskab",
-    "findCommunityDesc": "Uanset om det er dating, venskaber eller begivenheder — opdag mennesker, der passer til dig.",
-    "verifiedOnly": "Kun verificerede profiler",
-    "newConnectSpace": "Opret nyt Connect-Space",
-    "spaceName": "Navn på Space",
-    "spaceNamePlaceholder": "f.eks. Vandregruppe København",
-    "category": "Kategori",
-    "description": "Beskrivelse",
-    "descPlaceholder": "Hvad handler dette Space om?",
-    "createBtn": "Opret Space",
-    "previewTitle": "Forhåndsvisning",
-    "previewBody": "Dette område er en prøveopbygning. Kategorierne er eksempler, og plus-knappen og verificeringskontakten har endnu ingen effekt."
+    "networkingDesc": "Professionelle kontakter"
   },
   "world": {
     "title": "Verden",

@@ -2239,20 +2239,7 @@
     "events": "Evenemang",
     "eventsDesc": "Gå inte ensam",
     "networking": "Networking",
-    "networkingDesc": "Professionella kontakter",
-    "createSpace": "Skapa Connect Space",
-    "findCommunity": "Hitta din gemenskap",
-    "findCommunityDesc": "Oavsett om det är dejting, vänskap eller evenemang — upptäck människor som passar dig.",
-    "verifiedOnly": "Bara verifierade profiler",
-    "newConnectSpace": "Skapa ny Connect Space",
-    "spaceName": "Space-namn",
-    "spaceNamePlaceholder": "t.ex. Vandringsgrupp Göteborg",
-    "category": "Kategori",
-    "description": "Beskrivning",
-    "descPlaceholder": "Vad handlar denna Space om?",
-    "createBtn": "Skapa Space",
-    "previewTitle": "Förhandsvisning",
-    "previewBody": "Det här området är en provuppsättning. Kategorierna är exempel, plusknappen och verifierad-reglaget har ännu ingen funktion."
+    "networkingDesc": "Professionella kontakter"
   },
   "world": {
     "title": "Värld",

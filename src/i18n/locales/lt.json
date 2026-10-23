@@ -2241,20 +2241,7 @@
     "events": "Renginiai",
     "eventsDesc": "Neikite vieni",
     "networking": "Tinklavimas",
-    "networkingDesc": "Profesionalūs kontaktai",
-    "createSpace": "Sukurti Connect erdvę",
-    "findCommunity": "Raskite savo bendruomenę",
-    "findCommunityDesc": "Nesvarbu ar pažintys, draugystės ar renginiai — atraskite žmones, kurie jums tinka.",
-    "verifiedOnly": "Tik patvirtinti profiliai",
-    "newConnectSpace": "Sukurti naują Connect erdvę",
-    "spaceName": "Erdvės pavadinimas",
-    "spaceNamePlaceholder": "pvz. Miuncheno žygių grupė",
-    "category": "Kategorija",
-    "description": "Aprašymas",
-    "descPlaceholder": "Apie ką ši erdvė?",
-    "createBtn": "Sukurti erdvę",
-    "previewTitle": "Peržiūra",
-    "previewBody": "Ši sritis yra bandomoji versija. Kategorijos yra pavyzdinės, o pliuso mygtukas ir patvirtinimo jungiklis kol kas neveikia."
+    "networkingDesc": "Profesionalūs kontaktai"
   },
   "world": {
     "title": "Pasaulis",

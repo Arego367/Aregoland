@@ -2239,20 +2239,7 @@
     "events": "Dogodki",
     "eventsDesc": "Ne hodi sam/-a",
     "networking": "Mreženje",
-    "networkingDesc": "Poslovni stiki",
-    "createSpace": "Ustvari Connect Space",
-    "findCommunity": "Najdi svojo skupnost",
-    "findCommunityDesc": "Naj gre za zmenke, prijateljstva ali dogodke — odkrij ljudi, ki ti ustrezajo.",
-    "verifiedOnly": "Samo preverjeni profili",
-    "newConnectSpace": "Ustvari nov Connect Space",
-    "spaceName": "Ime prostora",
-    "spaceNamePlaceholder": "npr. Pohodniška skupina Ljubljana",
-    "category": "Kategorija",
-    "description": "Opis",
-    "descPlaceholder": "Za kaj gre v tem prostoru?",
-    "createBtn": "Ustvari prostor",
-    "previewTitle": "Predogled",
-    "previewBody": "To območje je poskusna postavitev. Kategorije so primeri, gumb plus in stikalo za preverjeno še nimata učinka."
+    "networkingDesc": "Poslovni stiki"
   },
   "world": {
     "title": "Svet",

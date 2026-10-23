@@ -2241,20 +2241,7 @@
     "events": "Події",
     "eventsDesc": "Не ходіть туди на самоті",
     "networking": "Нетворкінг",
-    "networkingDesc": "Професійні контакти",
-    "createSpace": "Створити Connect-дім",
-    "findCommunity": "Знайдіть свою спільноту",
-    "findCommunityDesc": "Знайомства, дружба чи події — знаходьте людей, які вам підходять.",
-    "verifiedOnly": "Тільки верифіковані профілі",
-    "newConnectSpace": "Створити новий Connect-дім",
-    "spaceName": "Назва дому",
-    "spaceNamePlaceholder": "напр. Туристична група Мюнхен",
-    "category": "Категорія",
-    "description": "Опис",
-    "descPlaceholder": "Про що цей дім?",
-    "createBtn": "Створити дім",
-    "previewTitle": "Попередній перегляд",
-    "previewBody": "Цей розділ — пробна версія. Категорії є прикладами, кнопка «плюс» і перемикач «Верифіковано» поки що не працюють."
+    "networkingDesc": "Професійні контакти"
   },
   "world": {
     "title": "Світ",

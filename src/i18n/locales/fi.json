@@ -2243,20 +2243,7 @@
     "events": "Tapahtumat",
     "eventsDesc": "Älä mene yksin",
     "networking": "Verkostoituminen",
-    "networkingDesc": "Ammatilliset kontaktit",
-    "createSpace": "Luo Connect-tila",
-    "findCommunity": "Löydä yhteisösi",
-    "findCommunityDesc": "Olipa kyse treffeistä, ystävyyksistä tai tapahtumista — löydä ihmisiä, jotka sopivat sinulle.",
-    "verifiedOnly": "Vain varmennetut profiilit",
-    "newConnectSpace": "Luo uusi Connect-tila",
-    "spaceName": "Tilan nimi",
-    "spaceNamePlaceholder": "esim. Vaellusryhmä Helsinki",
-    "category": "Kategoria",
-    "description": "Kuvaus",
-    "descPlaceholder": "Mistä tämä tila kertoo?",
-    "createBtn": "Luo tila",
-    "previewTitle": "Esikatselu",
-    "previewBody": "Tämä osio on koekokoonpano. Kategoriat ovat esimerkkejä, plus-painikkeella ja Varmennettu-kytkimellä ei vielä ole toimintoa."
+    "networkingDesc": "Ammatilliset kontaktit"
   },
   "world": {
     "title": "Maailma",

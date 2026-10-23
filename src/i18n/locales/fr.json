@@ -2243,20 +2243,7 @@
     "events": "Événements",
     "eventsDesc": "N'y allez pas seul",
     "networking": "Networking",
-    "networkingDesc": "Contacts professionnels",
-    "createSpace": "Créer un espace Connect",
-    "findCommunity": "Trouvez votre communauté",
-    "findCommunityDesc": "Que ce soit rencontres, amitiés ou événements — découvrez des personnes qui vous correspondent.",
-    "verifiedOnly": "Profils vérifiés uniquement",
-    "newConnectSpace": "Créer un nouvel espace Connect",
-    "spaceName": "Nom de l'espace",
-    "spaceNamePlaceholder": "p. ex. Groupe de randonnée Munich",
-    "category": "Catégorie",
-    "description": "Description",
-    "descPlaceholder": "De quoi parle cet espace ?",
-    "createBtn": "Créer l'espace",
-    "previewTitle": "Aperçu",
-    "previewBody": "Cette zone est une maquette d'essai. Les catégories sont des exemples, le bouton plus et l'interrupteur vérifié n'ont pas encore d'effet."
+    "networkingDesc": "Contacts professionnels"
   },
   "world": {
     "title": "Monde",

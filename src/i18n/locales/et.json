@@ -2242,20 +2242,7 @@
     "events": "Sündmused",
     "eventsDesc": "Ära mine üksi",
     "networking": "Võrgustik",
-    "networkingDesc": "Ametialased kontaktid",
-    "createSpace": "Loo Connect maja",
-    "findCommunity": "Leia oma kogukond",
-    "findCommunityDesc": "Olgu see tutvumine, sõprused või sündmused — avasta inimesi, kes sulle sobivad.",
-    "verifiedOnly": "Ainult verifitseeritud profiilid",
-    "newConnectSpace": "Loo uus Connect maja",
-    "spaceName": "Maja nimi",
-    "spaceNamePlaceholder": "nt Müncheni matkagrupp",
-    "category": "Kategooria",
-    "description": "Kirjeldus",
-    "descPlaceholder": "Millest see maja räägib?",
-    "createBtn": "Loo maja",
-    "previewTitle": "Eelvaade",
-    "previewBody": "See ala on katseversioon. Kategooriad on näited, plussnupp ja kinnitatud-lüliti ei tee veel midagi."
+    "networkingDesc": "Ametialased kontaktid"
   },
   "world": {
     "title": "Maailm",

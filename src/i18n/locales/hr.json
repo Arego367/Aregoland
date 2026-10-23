@@ -2239,20 +2239,7 @@
     "events": "Događaji",
     "eventsDesc": "Ne idi sam/sama",
     "networking": "Networking",
-    "networkingDesc": "Poslovni kontakti",
-    "createSpace": "Stvori Connect Space",
-    "findCommunity": "Pronađi svoju zajednicu",
-    "findCommunityDesc": "Bilo da se radi o spojevima, prijateljstvima ili događajima — otkrij ljude koji ti odgovaraju.",
-    "verifiedOnly": "Samo verificirani profili",
-    "newConnectSpace": "Stvori novi Connect-Space",
-    "spaceName": "Naziv Spacea",
-    "spaceNamePlaceholder": "npr. Planinarska skupina Zagreb",
-    "category": "Kategorija",
-    "description": "Opis",
-    "descPlaceholder": "O čemu se radi u ovom Spaceu?",
-    "createBtn": "Stvori Space",
-    "previewTitle": "Pregled",
-    "previewBody": "Ovo područje je probna verzija. Kategorije su primjeri, gumb plus i prekidač za verifikaciju još nemaju učinak."
+    "networkingDesc": "Poslovni kontakti"
   },
   "world": {
     "title": "Svijet",

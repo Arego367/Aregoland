@@ -4771,21 +4771,7 @@
     "events": "Events",
     "eventsDesc": "Geh nicht alleine hin",
     "networking": "Networking",
-    "networkingDesc": "Berufliche Kontakte",
-    "createSpace": "Connect-Haus erstellen",
-    "findCommunity": "Finde deine Community",
-    "findCommunityDesc": "Egal ob Dating, Freundschaften oder Events — entdecke Menschen, die zu dir passen.",
-    "verifiedOnly": "Nur verifizierte Profile",
-    "newConnectSpace": "Neues Connect-Haus erstellen",
-    "spaceName": "Name des Hauses",
-    "spaceNamePlaceholder": "z. B. Wandergruppe München",
-    "category": "Kategorie",
-    "description": "Beschreibung",
-    "descPlaceholder": "Worum geht es in diesem Haus?",
-    "createBtn": "Haus erstellen",
-    "createPreviewNote": "Das ist eine Vorschau: Es wurde noch kein Connect-Haus angelegt.",
-    "previewTitle": "Vorschau",
-    "previewBody": "Dieser Bereich ist ein Probe-Aufbau. Die Kategorien sind Beispiele, der Plus-Knopf und der Verifiziert-Schalter haben noch keine Wirkung."
+    "networkingDesc": "Berufliche Kontakte"
   },
   "world": {
     "storageFullTitle": "Deine Filter und Listen werden gerade nicht gespeichert",

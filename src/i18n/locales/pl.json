@@ -2239,20 +2239,7 @@
     "events": "Wydarzenia",
     "eventsDesc": "Nie idź sam",
     "networking": "Networking",
-    "networkingDesc": "Kontakty zawodowe",
-    "createSpace": "Utwórz przestrzeń Connect",
-    "findCommunity": "Znajdź swoją społeczność",
-    "findCommunityDesc": "Czy to randki, przyjaźnie czy wydarzenia — odkryj ludzi, którzy do Ciebie pasują.",
-    "verifiedOnly": "Tylko zweryfikowane profile",
-    "newConnectSpace": "Utwórz nową przestrzeń Connect",
-    "spaceName": "Nazwa przestrzeni",
-    "spaceNamePlaceholder": "np. Grupa wędrowna Monachium",
-    "category": "Kategoria",
-    "description": "Opis",
-    "descPlaceholder": "O czym jest ta przestrzeń?",
-    "createBtn": "Utwórz przestrzeń",
-    "previewTitle": "Podgląd",
-    "previewBody": "Ten obszar to przykładowa struktura. Kategorie są przykładowe, przycisk plus i przełącznik weryfikacji nie mają jeszcze żadnego działania."
+    "networkingDesc": "Kontakty zawodowe"
   },
   "world": {
     "title": "Świat",

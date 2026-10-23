@@ -2241,20 +2241,7 @@
     "events": "Pasākumi",
     "eventsDesc": "Neej viens pats",
     "networking": "Sadarbība",
-    "networkingDesc": "Profesionālie kontakti",
-    "createSpace": "Izveidot Connect māju",
-    "findCommunity": "Atrodi savu kopienu",
-    "findCommunityDesc": "Vai tā ir iepazīšanās, draudzības vai pasākumi — atklāj cilvēkus, kas tev piestāv.",
-    "verifiedOnly": "Tikai verificēti profili",
-    "newConnectSpace": "Izveidot jaunu Connect māju",
-    "spaceName": "Mājas nosaukums",
-    "spaceNamePlaceholder": "piem., pārgājienu grupa Minhene",
-    "category": "Kategorija",
-    "description": "Apraksts",
-    "descPlaceholder": "Par ko ir šī māja?",
-    "createBtn": "Izveidot māju",
-    "previewTitle": "Priekšskatījums",
-    "previewBody": "Šī sadaļa ir izmēģinājuma versija. Kategorijas ir piemēri, plusa poga un verifikācijas slēdzis vēl nedarbojas."
+    "networkingDesc": "Profesionālie kontakti"
   },
   "world": {
     "title": "Pasaule",

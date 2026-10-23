@@ -2243,20 +2243,7 @@
     "events": "Események",
     "eventsDesc": "Ne menj egyedül",
     "networking": "Kapcsolatépítés",
-    "networkingDesc": "Szakmai kapcsolatok",
-    "createSpace": "Connect-tér létrehozása",
-    "findCommunity": "Találd meg a közösségedet",
-    "findCommunityDesc": "Akár társkeresés, barátságok vagy események — fedezz fel embereket, akik hozzád illenek.",
-    "verifiedOnly": "Csak ellenőrzött profilok",
-    "newConnectSpace": "Új Connect-tér létrehozása",
-    "spaceName": "A tér neve",
-    "spaceNamePlaceholder": "pl. Túracsoport Budapest",
-    "category": "Kategória",
-    "description": "Leírás",
-    "descPlaceholder": "Miről szól ez a tér?",
-    "createBtn": "Tér létrehozása",
-    "previewTitle": "Előnézet",
-    "previewBody": "Ez a rész csak próbafelépítés. A kategóriák példák, a plusz gombnak és az ellenőrzött kapcsolónak még nincs hatása."
+    "networkingDesc": "Szakmai kapcsolatok"
   },
   "world": {
     "title": "Világ",

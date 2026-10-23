@@ -2243,20 +2243,7 @@
     "events": "Eventi",
     "eventsDesc": "Non andarci da solo",
     "networking": "Networking",
-    "networkingDesc": "Contatti professionali",
-    "createSpace": "Crea spazio Connect",
-    "findCommunity": "Trova la tua comunità",
-    "findCommunityDesc": "Che siano incontri, amicizie o eventi — scopri persone che ti corrispondono.",
-    "verifiedOnly": "Solo profili verificati",
-    "newConnectSpace": "Crea nuovo spazio Connect",
-    "spaceName": "Nome dello spazio",
-    "spaceNamePlaceholder": "ad es. Gruppo escursioni Milano",
-    "category": "Categoria",
-    "description": "Descrizione",
-    "descPlaceholder": "Di cosa tratta questo spazio?",
-    "createBtn": "Crea spazio",
-    "previewTitle": "Anteprima",
-    "previewBody": "Quest'area è una configurazione di prova. Le categorie sono esempi, il pulsante Più e l'interruttore Verificato non hanno ancora effetto."
+    "networkingDesc": "Contatti professionali"
   },
   "world": {
     "title": "Mondo",

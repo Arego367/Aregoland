@@ -2243,20 +2243,7 @@
     "events": "Eventos",
     "eventsDesc": "Não vá sozinho",
     "networking": "Networking",
-    "networkingDesc": "Contactos profissionais",
-    "createSpace": "Criar espaço Connect",
-    "findCommunity": "Encontre a sua comunidade",
-    "findCommunityDesc": "Quer sejam encontros, amizades ou eventos — descubra pessoas que combinam consigo.",
-    "verifiedOnly": "Apenas perfis verificados",
-    "newConnectSpace": "Criar novo espaço Connect",
-    "spaceName": "Nome do espaço",
-    "spaceNamePlaceholder": "por ex. Grupo de caminhadas de Lisboa",
-    "category": "Categoria",
-    "description": "Descrição",
-    "descPlaceholder": "Sobre o que é este espaço?",
-    "createBtn": "Criar espaço",
-    "previewTitle": "Pré-visualização",
-    "previewBody": "Esta área é uma montagem de teste. As categorias são exemplos, o botão Mais e o interruptor Verificado ainda não têm efeito."
+    "networkingDesc": "Contactos profissionais"
   },
   "world": {
     "title": "Mundo",

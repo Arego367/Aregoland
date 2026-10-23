@@ -2243,20 +2243,7 @@
     "events": "فعاليات",
     "eventsDesc": "لا تذهب وحدك",
     "networking": "شبكات مهنية",
-    "networkingDesc": "جهات اتصال مهنية",
-    "createSpace": "إنشاء مساحة Connect",
-    "findCommunity": "اعثر على مجتمعك",
-    "findCommunityDesc": "سواء كانت مواعدة أو صداقات أو فعاليات — اكتشف أشخاصاً يناسبونك.",
-    "verifiedOnly": "ملفات شخصية موثّقة فقط",
-    "newConnectSpace": "إنشاء مساحة Connect جديدة",
-    "spaceName": "اسم المساحة",
-    "spaceNamePlaceholder": "مثال: مجموعة مشي في ميونخ",
-    "category": "الفئة",
-    "description": "الوصف",
-    "descPlaceholder": "عن ماذا تدور هذه المساحة؟",
-    "createBtn": "إنشاء مساحة",
-    "previewTitle": "معاينة",
-    "previewBody": "هذا القسم نموذج تجريبي. الفئات مجرد أمثلة، وزر الإضافة ومفتاح التوثيق لا تأثير لهما بعد."
+    "networkingDesc": "جهات اتصال مهنية"
   },
   "world": {
     "title": "العالم",

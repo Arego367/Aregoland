@@ -2239,20 +2239,7 @@
     "events": "Evenementen",
     "eventsDesc": "Ga er niet alleen heen",
     "networking": "Networking",
-    "networkingDesc": "Zakelijke contacten",
-    "createSpace": "Connect Space aanmaken",
-    "findCommunity": "Vind je community",
-    "findCommunityDesc": "Of het nu dating, vriendschappen of evenementen zijn — ontdek mensen die bij je passen.",
-    "verifiedOnly": "Alleen geverifieerde profielen",
-    "newConnectSpace": "Nieuwe Connect Space aanmaken",
-    "spaceName": "Naam van de Space",
-    "spaceNamePlaceholder": "bijv. Wandelgroep München",
-    "category": "Categorie",
-    "description": "Beschrijving",
-    "descPlaceholder": "Waar gaat deze Space over?",
-    "createBtn": "Space aanmaken",
-    "previewTitle": "Voorbeeld",
-    "previewBody": "Dit gedeelte is een proefopzet. De categorieën zijn voorbeelden, de plusknop en de verificatieschakelaar hebben nog geen werking."
+    "networkingDesc": "Zakelijke contacten"
   },
   "world": {
     "title": "Wereld",

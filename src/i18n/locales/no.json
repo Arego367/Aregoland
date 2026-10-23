@@ -2239,20 +2239,7 @@
     "events": "Hendelser",
     "eventsDesc": "Ikke gå alene",
     "networking": "Nettverk",
-    "networkingDesc": "Profesjonelle kontakter",
-    "createSpace": "Opprett Connect Space",
-    "findCommunity": "Finn fellesskapet ditt",
-    "findCommunityDesc": "Enten det er dating, vennskap eller hendelser — oppdag mennesker som passer til deg.",
-    "verifiedOnly": "Kun verifiserte profiler",
-    "newConnectSpace": "Opprett nytt Connect-Space",
-    "spaceName": "Navn på Space",
-    "spaceNamePlaceholder": "f.eks. Turgruppe Oslo",
-    "category": "Kategori",
-    "description": "Beskrivelse",
-    "descPlaceholder": "Hva handler dette Space om?",
-    "createBtn": "Opprett Space",
-    "previewTitle": "Forhåndsvisning",
-    "previewBody": "Dette området er en prøveoppsett. Kategoriene er eksempler, plussknappen og verifisert-bryteren har ingen funksjon ennå."
+    "networkingDesc": "Profesjonelle kontakter"
   },
   "world": {
     "title": "Verden",

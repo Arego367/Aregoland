@@ -2239,20 +2239,7 @@
     "events": "Akce",
     "eventsDesc": "Nechoď tam sám/sama",
     "networking": "Networking",
-    "networkingDesc": "Profesní kontakty",
-    "createSpace": "Vytvořit Connect Space",
-    "findCommunity": "Najdi svou komunitu",
-    "findCommunityDesc": "Ať už seznamka, přátelství nebo akce — objevuj lidi, kteří k tobě pasují.",
-    "verifiedOnly": "Pouze ověřené profily",
-    "newConnectSpace": "Vytvořit nový Connect Space",
-    "spaceName": "Název Space",
-    "spaceNamePlaceholder": "např. Turistická skupina Mnichov",
-    "category": "Kategorie",
-    "description": "Popis",
-    "descPlaceholder": "O čem tento Space je?",
-    "createBtn": "Vytvořit Space",
-    "previewTitle": "Náhled",
-    "previewBody": "Tato oblast je zkušební verze. Kategorie jsou příklady, tlačítko plus a přepínač Ověřeno zatím nemají žádnou funkci."
+    "networkingDesc": "Profesní kontakty"
   },
   "world": {
     "title": "Svět",

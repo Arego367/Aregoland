@@ -2757,20 +2757,7 @@
     "events": "Evenimente",
     "eventsDesc": "Nu merge singur",
     "networking": "Networking",
-    "networkingDesc": "Contacte profesionale",
-    "createSpace": "Creează spațiu Connect",
-    "findCommunity": "Găsește-ți comunitatea",
-    "findCommunityDesc": "Fie că sunt întâlniri, prietenii sau evenimente — descoperă persoane care ți se potrivesc.",
-    "verifiedOnly": "Doar profiluri verificate",
-    "newConnectSpace": "Creează spațiu Connect nou",
-    "spaceName": "Numele spațiului",
-    "spaceNamePlaceholder": "de ex. Grup de drumeții München",
-    "category": "Categorie",
-    "description": "Descriere",
-    "descPlaceholder": "Despre ce este acest spațiu?",
-    "createBtn": "Creează spațiu",
-    "previewTitle": "Previzualizare",
-    "previewBody": "Această zonă este o structură de probă. Categoriile sunt exemple, butonul plus și comutatorul de verificare încă nu au niciun efect."
+    "networkingDesc": "Contacte profesionale"
   },
   "world": {
     "title": "Lume",
