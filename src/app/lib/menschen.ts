@@ -73,6 +73,11 @@ export interface MenschenEntry {
    * list, so the child-lock filter does not take it away.
    */
   guardianBitte?: boolean;
+  /**
+   * 3641g: the person deleted their account („Gelöschtes Konto"). Such a row
+   * offers „Entfernen" instead of „Blockieren" — nobody is left to block.
+   */
+  deletedAccount?: boolean;
 }
 
 /**
@@ -243,6 +248,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
       if (entry.kind === "person" && deletedAccounts.has(entry.id)) {
         entry.name = i18n.t("menschen.deletedAccount");
         entry.avatar = "";
+        entry.deletedAccount = true;
       }
     }
   }

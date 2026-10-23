@@ -1,0 +1,11 @@
+--- a/src/app/lib/menschen.ts
++++ b/src/app/lib/menschen.ts
+@@ -248,7 +248,7 @@
+       if (entry.kind === "person" && deletedAccounts.has(entry.id)) {
+         entry.name = i18n.t("menschen.deletedAccount");
+         entry.avatar = "";
+-        entry.deletedAccount = true;
++        // entry.deletedAccount = true;
+       }
+     }
+   }

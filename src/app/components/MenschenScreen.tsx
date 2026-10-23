@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff,
-  Search, UserPlus, Ban, Share2, X, Home, PhoneIncoming, PhoneOutgoing, CalendarOff,
+  Search, UserPlus, Ban, Share2, Trash2, X, Home, PhoneIncoming, PhoneOutgoing, CalendarOff,
 } from "lucide-react";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { readUndeliveredChats } from "@/app/lib/sending-read";
@@ -29,6 +29,7 @@ import { openCallbacks } from "@/app/lib/callback-request";
 import { loadHistory, loadPersistedChats } from "@/app/lib/chats";
 import GuardianBitteStateLine from "./GuardianBitteStateLine";
 import GuardianBitteSheet from "./GuardianBitteSheet";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
@@ -69,6 +70,11 @@ interface MenschenScreenProps {
   onOpenContactShare?: (entry: MenschenEntry) => void;
   /** 864: Tap auf einen Freigabe-Eintrag öffnet den Annehmen/Ablehnen-Dialog. */
   onOpenPendingShare?: (entry: MenschenEntry) => void;
+  /**
+   * 3641g: „Entfernen" on a „Gelöschtes Konto" row — the same full removal as
+   * „Kontakt löschen" (`purgeContactEverywhere`, carried to the own devices).
+   */
+  onRemoveDeletedAccount?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
@@ -257,6 +263,7 @@ export default function MenschenScreen({
   onOpenContactRequest,
   onOpenContactShare,
   onOpenPendingShare,
+  onRemoveDeletedAccount,
   entriesVersion,
   identity,
   onContactAdded,
@@ -471,6 +478,17 @@ export default function MenschenScreen({
   // verworfen. Wir entfernen den Eintrag direkt aus dem State.
   const handleBlockUnknown = (entry: MenschenEntry) => {
     blockContact(entry.id);
+    setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+  };
+
+  // 3641g: a deleted account cannot be blocked — its row is removed instead,
+  // after the same two-stage question as „Kontakt löschen" in the chat.
+  const [removeEntry, setRemoveEntry] = useState<MenschenEntry | null>(null);
+  const confirmRemoveDeletedAccount = () => {
+    const entry = removeEntry;
+    setRemoveEntry(null);
+    if (!entry) return;
+    onRemoveDeletedAccount?.(entry);
     setEntries((prev) => prev.filter((e) => e.id !== entry.id));
   };
 
@@ -820,6 +838,19 @@ export default function MenschenScreen({
                         /* 2758: kein Knopf an der Zeile — es gibt kein X, also
                            kein „nochmal fragen"; der Weg hinaus steht im Blatt. */
                         null
+                      ) : entry.deletedAccount && onRemoveDeletedAccount ? (
+                        <Button
+                          variant="soft"
+                          tone="warning"
+                          size="sm"
+                          onClick={(e) => { e.stopPropagation(); setRemoveEntry(entry); }}
+                          title={t("common.delete")}
+                          aria-label={t("common.delete")}
+                          aria-describedby={nameId}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          <span className="max-[420px]:hidden">{t("common.delete")}</span>
+                        </Button>
                       ) : isUnknown ? (
                         <Button
                           variant="soft"
@@ -876,6 +907,18 @@ export default function MenschenScreen({
       </div>
 
       <GuardianBitteSheet open={bitteSheet} onClose={() => setBitteSheetId(null)} />
+      {/* 3641g: „Entfernen" of a „Gelöschtes Konto" row — two stages (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={removeEntry !== null}
+        onOpenChange={(open) => { if (!open) setRemoveEntry(null); }}
+        title={t("chat.deleteContactDialog.title")}
+        description={t("chat.deleteContactDialog.desc")}
+        confirmLabel={t("chat.deleteContactDialog.confirm")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("chat.deleteContactDialog.final")}
+        onConfirm={confirmRemoveDeletedAccount}
+      />
 
       {/* 1143b/358c: Plus-Button → AddContactScreen (Vollbild-Seite). Auf Kind-Konten
           ist der Button disabled — defensiver Child-Lock-Check zusätzlich im Screen selbst, vgl. 4.9 */}

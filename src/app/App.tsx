@@ -4866,6 +4866,7 @@ export default function App() {
             onOpenContactRequest={handleOpenContactRequest}
             onOpenContactShare={handleOpenContactShare}
             onOpenPendingShare={handleOpenPendingShare}
+            onRemoveDeletedAccount={(entry) => purgeContactEverywhere(entry.id)}
             onOpenChatAtMessage={handleSearchOpenChatAtMessage}
             onOpenRoomMessage={handleSearchOpenRoomMessage}
             onOpenCallContact={handleSearchOpenCallContact}
