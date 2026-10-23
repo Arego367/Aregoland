@@ -370,7 +370,7 @@ const worldSwift2 = read('native/ios/AregolandShell/ShellWorld.swift');
 const appSwift = read('native/ios/AregolandShell/AregolandShellApp.swift');
 warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = \(current == \.test\)/.test(worldSwift2)
   && /static func save[\s\S]*?applyScreenStaysOn\(\)/.test(worldSwift2)
-  && /init\(\) \{\s*#if os\(iOS\)\s*ShellWorld\.applyScreenStaysOn\(\)/.test(appSwift),
+  && /didBecomeActiveNotification[\s\S]{0,120}ShellWorld\.applyScreenStaysOn\(\)/.test(read('native/ios/AregolandShell/PushWake.swift')),
   'the iPhone in the test world turns its auto-lock off (and back on in the real world) — a locked test device suspends its page and falls silent (3489fw)');
 // 3435aj: the window's content carries no lifecycle modifier — with 3489fw's
 // `.onAppear` there the Mac app opened no window at all.

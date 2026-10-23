@@ -91,6 +91,13 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         application.registerForRemoteNotifications()
         print("push: APNs registration asked")
         VoipCalls.shared.start() // calls through PushKit + CallKit (3375cm)
+        // 3489fw/3435am: a test device stays awake — set on every activation,
+        // not once: iOS drops the idle-timer switch while the app is away, and
+        // the iPhone locked again after 3435aj set it only at start.
+        ShellWorld.applyScreenStaysOn()
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            ShellWorld.applyScreenStaysOn()
+        }
         return true
     }
 
