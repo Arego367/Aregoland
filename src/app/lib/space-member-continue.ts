@@ -750,6 +750,12 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   return 'done';
 }
 
+/** 3510gg/3510gh: why a seat did not move — said in the log, for the diagnosis. */
+function seatNot<R extends FounderContinueResult>(result: R, spaceId: string, why: string): R {
+  console.warn('[space-continue] founder seat not moved', spaceId, why);
+  return result;
+}
+
 /**
  * 3510bh (Aras 3510bf: „Haus soll an Konto gebunden sein, nicht an einem
  * Gerät"): the founder's seat moves to THIS device, from another device of the
@@ -768,22 +774,22 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
 export async function moveFounderSeatHere(spaceId: string): Promise<FounderContinueResult> {
   const space = readRawSpaces().find((s) => s?.id === spaceId);
   const me = hausIdentity(spaceId);
-  if (!space?.founderId || !me || space.founderId === me.deviceId) return 'not-possible';
+  if (!space?.founderId || !me || space.founderId === me.deviceId) return seatNot('not-possible', spaceId, 'no house, no identity or already founder');
   const { isFounderDevice } = await import('@/app/lib/founder-acting');
-  if (!isFounderDevice(space, me)) return 'not-possible';
+  if (!isFounderDevice(space, me)) return seatNot('not-possible', spaceId, 'not a founder device');
   const oldId = space.founderId;
-  if (!(getAccountKeyCertSig(me.deviceId) ?? await ensureAccountKeyCert({ allowTouch: true }, me.deviceId))) return 'not-possible';
+  if (!(getAccountKeyCertSig(me.deviceId) ?? await ensureAccountKeyCert({ allowTouch: true }, me.deviceId))) return seatNot('not-possible', spaceId, 'no account key certificate');
   const { createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain } = await import('@/app/lib/space-role-signature');
   const transfer = await createFounderTransfer({ spaceId, newFounderId: me.deviceId, allowTouch: true });
-  if (!transfer) return 'not-possible';
+  if (!transfer) return seatNot('not-possible', spaceId, 'hand-over not signed');
   const at = new Date().toISOString();
   const { name, alId } = nameAndAlIdOf(me);
   const rekeyed = continueMemberInSpace(space, oldId, me.deviceId, { displayName: name || undefined, alId, at });
-  if (!rekeyed) return 'refused';
+  if (!rekeyed) return seatNot('refused', spaceId, 'member entry not continued');
   const { continueFounderOnServer } = await import('@/app/lib/spaces-api');
   const meAuth = { deviceId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk };
   const answer = await continueFounderOnServer(spaceId, { deviceId: oldId }, meAuth);
-  if (!answer.ok) return answer.error === 'network_error' ? 'unreachable' : 'refused';
+  if (!answer.ok) return seatNot(answer.error === 'network_error' ? 'unreachable' : 'refused', spaceId, `server: ${answer.error ?? 'refused'}`);
   const handOver = { ...transfer, approval: answer.approval };
   if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: oldId, newFounderId: me.deviceId }))) {
     // The server took the move, the hand-over does not hold here (it cannot be
@@ -805,7 +811,7 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
       return rest as SpaceMember;
     }),
   };
-  if (!writeSpace(next)) return 'refused';
+  if (!writeSpace(next)) return seatNot('refused', spaceId, 'house not stored');
   await resignAsFounder(next, me);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
   await afterApply(next, me, oldId, me.deviceId, { moveRights: true });
