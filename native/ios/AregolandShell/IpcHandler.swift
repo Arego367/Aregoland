@@ -193,6 +193,8 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             // 3375cm: the PushKit token for calls ("" until PushKit gave one; then `voipTokenChanged`).
             "voipToken": VoipCalls.token,
             "hardwareKeystore": false,
+            // 3630k: the system's network type (NetworkPath.swift).
+            "networkType": NetworkPath.shared.type,
         ]
         #else
         return nil

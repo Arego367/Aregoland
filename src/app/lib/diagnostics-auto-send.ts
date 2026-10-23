@@ -107,7 +107,7 @@ async function tick(now: number): Promise<AutoSendOutcome> {
 
 /** One POST to the server; `manual` = „Jetzt senden" (its own brake, header-borne). */
 async function post(token: string, since: number, manual: boolean): Promise<{ ok: boolean; error?: unknown }> {
-  const diagnostics = buildSupportDiagnostics((id) => i18n.t(`settings.diagnostics.${id}.title`), since);
+  const diagnostics = buildSupportDiagnostics(undefined, since);
   const edition = await getEditionInfo().catch(() => null);
   let res: Response;
   try {

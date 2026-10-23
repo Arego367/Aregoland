@@ -56,8 +56,34 @@ export const NETWORK_UNKNOWN = 'unbekannt (der Browser verrät es nicht)';
  */
 export function networkTypeLabel(): string {
   const conn = getConnection();
-  if (!conn || !conn.type) return NETWORK_UNKNOWN;
-  return connectionTypeLabel(conn.type);
+  if (conn?.type) return connectionTypeLabel(conn.type);
+  // 3630k: the iPhone's WebView has no `navigator.connection`; its shell says it.
+  if (nativeNetworkType) return connectionTypeLabel(nativeNetworkType);
+  return NETWORK_UNKNOWN;
+}
+
+/**
+ * 3630k — the network type a native shell reports (the iPhone app, from the
+ * system's path monitor: `NetworkPath.swift`). Every iPhone report read
+ * „Netz dieses Geräts: unbekannt (der Browser verrät es nicht)" (#123, 22.10.).
+ * For the diagnostics label only: {@link isOnCellular} still asks the browser
+ * interface alone, so nothing on the iPhone starts braking on mobile data here.
+ */
+let nativeNetworkType = '';
+
+/** The window event the bridge relays the shell's `networkTypeChanged` to (`detail.type`). */
+export const NATIVE_NETWORK_TYPE_EVENT = 'aregolandnative:network-type-changed';
+
+/** Set by the bridge from `shell_info`; "" = not known. */
+export function setNativeNetworkType(type: string): void {
+  nativeNetworkType = typeof type === 'string' ? type : '';
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener(NATIVE_NETWORK_TYPE_EVENT, (e) => {
+    const type = (e as CustomEvent<{ type?: unknown }>).detail?.type;
+    setNativeNetworkType(typeof type === 'string' ? type : '');
+  });
 }
 
 /**

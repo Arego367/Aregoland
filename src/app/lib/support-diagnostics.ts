@@ -31,12 +31,36 @@ export function supportDiagnosticsCount(since = 0): number {
 }
 
 /**
+ * 3630k: the headings a report carries — fixed, in German, whatever language
+ * the app speaks. With the i18n title the same section read „Ryšys" on a
+ * Lithuanian phone and „Connection" on an English one (#124, #127–#131,
+ * 22.10.), and a reader matching sections across reports had to translate.
+ * The page itself still shows the person's language.
+ */
+export const REPORT_TITLE_DE: Record<(typeof DIAG_PROBES)[number], string> = {
+  connection: "Verbindung",
+  delivery: "Zustellung",
+  push: "Push-Zustellung",
+  sync: "Geräte-Abgleich",
+  day: "Alltag",
+  guardian: "Verwalter-Brücke",
+  chat: "Chat-Versand",
+  cloud: "Wolke-Sicherung",
+  discover: "Welt & Entdecken",
+  network: "Server- & Netz-Anfragen",
+  sensors: "Sensor-Zugriffe",
+};
+
+/**
  * Every recording with entries, one after the other, or "" when there is none.
- * `titleOf` gives a probe's heading (the page's i18n title). With `since`
+ * `titleOf` gives a probe's heading (by default the fixed German one, 3630k). With `since`
  * (2166, the daily send) only the entries after it. Over the limit the oldest
  * part is cut, and the text says so in its first line.
  */
-export function buildSupportDiagnostics(titleOf: (id: (typeof DIAG_PROBES)[number]) => string, since = 0): string {
+export function buildSupportDiagnostics(
+  titleOf: (id: (typeof DIAG_PROBES)[number]) => string = (id) => REPORT_TITLE_DE[id],
+  since = 0,
+): string {
   const parts: string[] = [];
   if (callDiagnosticsCount(since) > 0) parts.push(getCallDiagnosticsText(since));
   for (const id of DIAG_PROBES) {

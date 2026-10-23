@@ -13,6 +13,7 @@ import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';
+import { NATIVE_NETWORK_TYPE_EVENT, setNativeNetworkType } from '@/app/lib/network-type';
 
 export interface ShellInfo {
   /** 3375ab: `ios` = the Apple app on iPhone/iPad (native/ios). The Mac app
@@ -33,6 +34,9 @@ export interface ShellInfo {
   pushProvider?: 'apns' | 'apns-dev';
   /** 3375cm: the iPhone's PushKit token for calls ("" until PushKit gave one). */
   voipToken?: string;
+  /** 3630k: the iPhone's network type as the system knows it (`wifi`, `cellular`,
+   *  `ethernet`, `none`, "" = not yet known); a change comes as `networkTypeChanged`. */
+  networkType?: string;
   /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
   hardwareKeystore?: boolean;
   /**
@@ -131,6 +135,7 @@ export async function initNativeBridge(): Promise<void> {
   try {
     const info = await invokeNativePlugin<ShellInfo | null>('shell_info');
     if (info && (info.platform === 'android' || info.platform === 'ios')) tauriShellInfo = info;
+    if (typeof info?.networkType === 'string') setNativeNetworkType(info.networkType);
   } catch {
     // Plugin (noch) nicht vorhanden oder PC-Tauri ohne Mobil-Plugin → kein Shell.
   }
@@ -207,6 +212,8 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     // 3375cn: the iPhone's PushKit token for calls.
     await bridgeOne('voipTokenChanged', 'aregolandnative:voip-token-changed');
     await bridgeOne('pushWakeup', 'aregolandnative:push-wakeup');
+    // 3630k: the iPhone's network type changed (NetworkPath.swift).
+    await bridgeOne('networkTypeChanged', NATIVE_NETWORK_TYPE_EVENT);
     // 448bv: „Handy entsperrt" — die JS-Hörer (Leitung wecken + Pending flushen,
     // Inbox neu verbinden) warteten seit dem Tauri-Umzug auf einen Sender, den es
     // nicht gab. Die Hülle feuert es jetzt aus einem ACTION_USER_PRESENT-Empfänger.

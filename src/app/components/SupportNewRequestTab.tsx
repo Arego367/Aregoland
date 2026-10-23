@@ -104,7 +104,7 @@ export default function SupportNewRequestTab({
     setSending(true);
     const what = JSON.stringify([message, files.map((f) => [f.name, f.size, f.lastModified]), withDiag]);
     if (attempt.current?.what !== what) attempt.current = { what, id: newSupportRequestId() };
-    const diagnostics = withDiag ? buildSupportDiagnostics((id) => t(`settings.diagnostics.${id}.title`)) : "";
+    const diagnostics = withDiag ? buildSupportDiagnostics() : "";
     const result = await sendSupportMessage(message, i18n.language || "de", files, attempt.current.id, diagnostics);
     setSending(false);
     if (!result.ok) {
