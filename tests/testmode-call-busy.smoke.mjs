@@ -118,6 +118,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(done3 === 1, 'a call that came and went without talking → done at once, not after the whole watch');
 }
 
+// 3489ik: a call left up past CALL_MAX_MS is hung up — it kept the iPhone's camera running hot.
+{
+  const { endOverlongCall, CALL_MAX_MS } = await import('../src/app/lib/testmode/partner-half.ts');
+  let inCall = true; let hangups = 0; let leaves = 0;
+  const calls = { inCall: () => inCall, hangup: () => { hangups++; }, leave: () => { leaves++; } };
+  let since = endOverlongCall(calls, null, 1000);
+  ok(since === 1000 && hangups === 0, 'a call starts the clock');
+  since = endOverlongCall(calls, since, 1000 + CALL_MAX_MS - 1);
+  ok(since === 1000 && hangups === 0, 'a call within the limit runs on');
+  since = endOverlongCall(calls, since, 1000 + CALL_MAX_MS);
+  ok(since === null && hangups === 1 && leaves === 1, 'a call past the limit is hung up and left [core]');
+  inCall = false;
+  ok(endOverlongCall(calls, 5, 1000 + 10 * CALL_MAX_MS) === null && hangups === 1, 'no call → no clock, nothing hung up');
+}
+
 // 3489: the callee's side of a red call — what its partner half did about the asking caller.
 {
   const { noteCall, calleeReport, leaveChatWith } = await import('../src/app/lib/testmode/partner-half.ts');

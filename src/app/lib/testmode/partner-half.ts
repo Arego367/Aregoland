@@ -185,6 +185,33 @@ export function answerCall(chatId: string, roomId?: string): void {
 }
 
 /**
+ * 3489ik: a test call talks 8 s (`TALK_MS`) and is over within a minute or two.
+ * One still up after this was left behind — `hangUpWhenTalked` stops watching
+ * after `WATCH_MS` without hanging up a call that never counted as talking —
+ * and it kept the iPhone's camera and encoder running until the phone was hot
+ * and froze, its own scenarios waiting for a free microphone meanwhile.
+ */
+export const CALL_MAX_MS = 180_000;
+
+/**
+ * Hangs up a call on this test device that has run `CALL_MAX_MS`; answers since
+ * when the current call runs (null when none runs or it was just ended).
+ */
+export function endOverlongCall(
+  calls: { inCall(): boolean; hangup(): void; leave(): void },
+  since: number | null,
+  now = Date.now(),
+): number | null {
+  if (!calls.inCall()) return null;
+  if (since === null) return now;
+  if (now - since < CALL_MAX_MS) return since;
+  noteCall(`Anruf nach ${Math.round((now - since) / 60_000)} min noch offen: aufgelegt`, now);
+  try { calls.hangup(); } catch { /* the call is gone already */ }
+  calls.leave();
+  return null;
+}
+
+/**
  * 3489: from the accept until the call is talked, hung up and left. The
  * announcement was used up by the accept, so without this the device took the
  * next partner's call meanwhile — and the hang-up still watching the first one
@@ -456,7 +483,11 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
   window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
   window.addEventListener(SPACES_CHANGED_EVENT, onSpaces);
-  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {}); }, 30_000);
+  let callSince: number | null = null;
+  const tick = setInterval(() => {
+    onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {});
+    try { callSince = endOverlongCall(getTestBridge().calls, callSince); } catch { callSince = null; }
+  }, 30_000);
   onRequests();
   onChats();
   onInvitations();
