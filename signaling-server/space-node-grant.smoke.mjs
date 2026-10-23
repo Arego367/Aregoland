@@ -390,6 +390,26 @@ try {
     expect(tr.status === 403, `it asks for no founder hand-over → 403 (${tr.status})`);
   }
 
+  console.log('\n── 3510hb: a house profile lists the nodes with its own key ──');
+  {
+    // A profile is proven on the line by token (`auth_identity`), never by a
+    // live key — like this identity, which never logged in.
+    const profil = await makeIdentity();
+    const versuch = async (jwk) => {
+      const ts = Date.now();
+      const res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(HAUS)}`, {
+        headers: { 'x-aregoland-id': profil.id, 'x-aregoland-signature': await sign(profil.priv, `list-nodes|${HAUS}|${profil.id}|${ts}`),
+          'x-aregoland-timestamp': String(ts), ...(jwk ? { 'x-aregoland-pubkey': JSON.stringify(jwk) } : {}) },
+      });
+      return { status: res.status, nodes: res.ok ? (await res.json()).nodes ?? [] : [] };
+    };
+    const mit = await versuch(profil.jwk);
+    expect(mit.status === 200 && !!mit.nodes.find((n) => n.id === K.node.id)?.grant,
+      `3510hb: with its self-certifying key it gets the list, grant included (${mit.status})`);
+    expect((await versuch(null)).status === 401, '3510hb: without a key and without a live login → 401');
+    expect((await versuch(fremd.jwk)).status === 401, '3510hb: another identity\'s key → 401');
+  }
+
   console.log('\n── withdrawn, then removed ──');
   t += 10;
   r = await grantPosten(gruender, K, HAUS, grantOf(K, HAUS, false, t));

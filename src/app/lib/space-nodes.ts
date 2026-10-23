@@ -154,7 +154,7 @@ export async function readSpaceNodes(
   spaceId: string,
   callerId: string,
   signingKey: SigningKey,
-  opts: { includeRevoked?: boolean } = {},
+  opts: { includeRevoked?: boolean; publicKeyJwk?: JsonWebKey } = {},
 ): Promise<SpaceNode[] | null> {
   // Audit 248b: Listen-Endpoint ist signatur-gegatet (vorher anonym offen). Die
   // Signatur über `list-nodes|<space_id>|<device_id>|<timestamp>` weist den
@@ -173,6 +173,11 @@ export async function readSpaceNodes(
         'x-aregoland-id': callerId,
         'x-aregoland-signature': signature,
         'x-aregoland-timestamp': String(timestamp),
+        // 3510hb: a house profile is proven on the line by token, not by its
+        // key — its self-certifying public key lets the server check the
+        // signature (without it a profile's call came back 401: no node copy
+        // of its join request, no name to the node).
+        ...(opts.publicKeyJwk ? { 'x-aregoland-pubkey': JSON.stringify(opts.publicKeyJwk) } : {}),
       },
     });
     if (!res.ok) return null;

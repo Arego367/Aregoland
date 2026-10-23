@@ -157,7 +157,7 @@ export async function pageNodeState(spaceId: string): Promise<PageNodeState | nu
   const me = hausIdentity(spaceId);
   if (!me) return null;
   let nodes: Awaited<ReturnType<typeof readSpaceNodes>>;
-  try { nodes = await readSpaceNodes(spaceId, me.deviceId, getSigningKey(me)); } catch { return null; }
+  try { nodes = await readSpaceNodes(spaceId, me.deviceId, getSigningKey(me), { publicKeyJwk: me.publicKeyJwk }); } catch { return null; }
   if (!nodes) return null;
   const wide = nodes.filter((n) => n.status === "active" && n.scoped_rooms.length === 0);
   if (wide.length === 0) return { kind: "none" };

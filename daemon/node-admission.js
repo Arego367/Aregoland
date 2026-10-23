@@ -184,7 +184,7 @@ export function createNodeAdmission({ houseState, houseSync, send, identity = nu
         if (wasOpen) await pushOpen();
         return true;
       }
-      if (!(await houseState.admit({ deviceId: userId, signalBundle: held.offer, olmKeys: held.keys, displayName: held.displayName, alId: held.alId }))) return false;
+      if (!(await houseState.admit({ deviceId: userId, signalBundle: held.offer, olmKeys: held.keys, displayName: held.displayName, alId: held.alId, by: wasOpen ? 'admin' : 'invite' }))) return false;
       await houseSync?.sendToAll();
       if (wasOpen) await pushOpen();
       return true;

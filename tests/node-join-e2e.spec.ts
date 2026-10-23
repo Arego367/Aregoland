@@ -234,8 +234,15 @@ async function mitgliedUeberA(A: { page: Page }, B: { page: Page }, spaceId: str
     await expect.poll(descOnB, { message: 'B holds the house', timeout: 60_000, intervals: [1000] }).toBe('Beschreibung');
 }
 
-test('3510gm: a code „als Gast" while only the node is there — the joiner gets the whole house', async ({ browser }) => {
-  test.setTimeout(400_000);
+/**
+ * E joins with the founder's code while only the node is there. `alsProfil`
+ * (3510hb, P182/P184 on dev): as the join dialog's „Dein Spitzname in diesem
+ * Haus" does it — a new house profile with its own key and nickname, the
+ * page without a name of its own. The profile is proven on the line by token,
+ * not by key; before 3510hb its node-list call came back 401, so the node got
+ * neither a copy of the request nor the name.
+ */
+async function nurKnotenBeitritt(browser: Browser, alsProfil: boolean): Promise<void> {
   const A = await geraet(browser);
   const B = await geraet(browser);
   const E = await geraet(browser);
@@ -331,19 +338,34 @@ test('3510gm: a code „als Gast" while only the node is there — the joiner ge
     expect(code).toMatch(/^[A-Z0-9]{4,8}$/);
     await A.ctx.close(); // the founder's only device goes
 
-    const joined = await E.page.evaluate(async (code) => {
+    const joined = await E.page.evaluate(async ({ code, alsProfil }) => {
       const { lookupHouseInvite, sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
       const { loadIdentity } = await import('/src/app/auth/identity.ts');
       const look: any = await lookupHouseInvite(code);
-      if (!look.ok) return `lookup:${look.reason}`;
-      const me = loadIdentity()!;
+      if (!look.ok) return { r: `lookup:${look.reason}`, id: '' };
+      let me = loadIdentity()!;
+      let user_name = 'Erna';
+      if (alsProfil) {
+        localStorage.setItem('aregoland_identity', JSON.stringify({ ...me, displayName: '' })); // the page has no name (Prüf-E on dev)
+        const { bindJoinProfile } = await import('/src/app/lib/identities/join-profile.ts');
+        const bound: any = await bindJoinProfile(look.invite.spaceId, { useMain: false, pick: 'neu', nick: 'Erna' }, true);
+        if (bound.status !== 'bound') return { r: `profile:${bound.status}`, id: '' };
+        const { hausIdentity } = await import('/src/app/lib/identities/haus-identity.ts');
+        const { ownShareableNameAs } = await import('/src/app/lib/app-helpers.ts');
+        me = hausIdentity(look.invite.spaceId)!;
+        user_name = ownShareableNameAs(me.deviceId);
+        // Sent at once, as the dialog does — the line proves the new profile
+        // meanwhile (2702fo); its node list must not wait for that.
+      }
       const r: any = await sendHouseJoin(me, tryOwnerAuth(me)!, {
         spaceId: look.invite.spaceId, spaceName: look.invite.spaceName, founderId: look.invite.founderId,
-        user_name: 'Erna', name_kind: 'displayName', inviteCode: look.invite.inviteCode,
+        user_name, name_kind: 'displayName', inviteCode: look.invite.inviteCode,
       });
-      return r.ok ? 'ok' : `join:${r.reason}`;
-    }, code);
-    expect(joined).toBe('ok');
+      return { r: r.ok ? 'ok' : `join:${r.reason}`, id: me.deviceId };
+    }, { code, alsProfil });
+    expect(joined.r).toBe('ok');
+    const joinerId = joined.id;
+    if (alsProfil) expect(joinerId).not.toBe(eId);
     await expect.poll(() => out.join('').includes('aufgenommen (Einladung des Gründers'), { timeout: 30_000 }).toBe(true);
 
     const state = () => E.page.evaluate(({ id, aId }) => {
@@ -365,18 +387,29 @@ test('3510gm: a code „als Gast" while only the node is there — the joiner ge
     const nameOnB = () => B.page.evaluate(({ id, eId }) => {
       const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
       return sp?.members?.find((m: any) => m.deviceId === eId)?.displayName ?? null;
-    }, { id: spaceId, eId });
+    }, { id: spaceId, eId: joinerId });
     try {
       await expect.poll(nameOnB, { message: 'B sees the newcomer as „Erna“', timeout: 60_000, intervals: [1000] }).toBe('Erna');
     } finally {
-      console.log('B-SEES-E', JSON.stringify(await B.page.evaluate(({ id, eId }) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.members?.find((m: any) => m.deviceId === eId) ?? null, { id: spaceId, eId })));
+      console.log('B-SEES-E', JSON.stringify(await B.page.evaluate(({ id, eId }) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.members?.find((m: any) => m.deviceId === eId) ?? null, { id: spaceId, eId: joinerId })));
       console.log('NODE-LOG2', out.join('').split('\n').filter((l) => /\[(sync|haus)\]/.test(l)).slice(-8).join(' | '));
     }
   } finally {
     daemon.kill('SIGKILL');
     try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* egal */ }
   }
+}
+
+test('3510gm: a code „als Gast" while only the node is there — the joiner gets the whole house', async ({ browser }) => {
+  test.setTimeout(400_000);
+  await nurKnotenBeitritt(browser, false);
 });
+
+test('3510hb: the same under a new house nickname — the node gets the copy and the profile\'s name (P182, P184)', async ({ browser }) => {
+  test.setTimeout(400_000);
+  await nurKnotenBeitritt(browser, true);
+});
+
 
 test('3510gm: a member opens the house after a change it missed — the node hands it the new state (P179)', async ({ browser }) => {
   test.setTimeout(400_000);

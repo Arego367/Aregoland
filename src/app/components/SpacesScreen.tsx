@@ -3862,7 +3862,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return;
       }
       const sealed = await buildJoinSealed({
-        user_name, gruender_id: founderId, name_kind, name_verification: 'self',
+        user_name, gruender_id: founderId, name_kind, name_verification: 'self', user_id: identity.deviceId,
       });
       // 2158t: ERST die Marke, DANN die Bitte. Die Marke ist der
       // Empfangs-Anker (`hasSpaceJoinWish`): ginge die Bitte raus und läge die

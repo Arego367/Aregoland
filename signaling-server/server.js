@@ -23487,7 +23487,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const listData = `list-nodes|${String(spaceId)}|${String(callerId)}|${tsParam}`;
-      const listValid = await verifyEcdsaSignature(String(callerId), String(sigParam), listData);
+      // 3510hb: a house profile is proven on the line by token, never by its
+      // key (`auth_identity` sets no live key), so the live-key check alone
+      // refused every profile: a joiner under a house nickname got no node
+      // list — no node copy of its request, no name to the node. Its
+      // self-certifying key (`x-aregoland-pubkey`) proves it like any signed
+      // GET (`verifyIdentityOwnership`, the key must hash to the id).
+      let listJwk = null;
+      const listPubkeyRaw = proofField(req, 'pubkey', null);
+      if (listPubkeyRaw) { try { listJwk = JSON.parse(listPubkeyRaw); } catch { listJwk = null; } }
+      const listValid = await verifyIdentityOwnership(String(callerId), String(sigParam), listData, listJwk && typeof listJwk === 'object' ? listJwk : undefined);
       if (!listValid) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

@@ -52,7 +52,7 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
   const identity = ownIdentityForDevice(myDeviceId);
   // A key that asks for a touch never signs in the background (no dialog per house).
   if (!identity || requiresTouchToSign(identity)) return null;
-  const nodes = await readSpaceNodes(spaceId, myDeviceId, getSigningKey(identity));
+  const nodes = await readSpaceNodes(spaceId, myDeviceId, getSigningKey(identity), { publicKeyJwk: identity.publicKeyJwk });
   if (nodes) lists.set(spaceId, { at: Date.now(), nodes });
   return nodes;
 }

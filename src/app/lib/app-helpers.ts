@@ -15,7 +15,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { loadIdentity, loadAlId } from "@/app/auth/identity";
+import { loadIdentity, loadAlId, normalizeAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
@@ -190,6 +190,16 @@ export function ownShareableNameAs(deviceId: string | null | undefined): Shareab
   // The nickname the person gave the profile — read like a name from the wire.
   const nick = getIdentity(further)?.nickname?.trim();
   return nick && !isDeviceId(nick) ? wireName(nick) : NO_NAME;
+}
+
+/**
+ * 3510hb: the AL-ID to send AS the own device `deviceId` — a further
+ * identity's own AL-ID (none yet → none), never the page's (that would tell
+ * the Haus who the profile is); the page's for the page's device or none given.
+ */
+export function ownAlIdAs(deviceId: string | null | undefined): string | null {
+  const further = furtherIdentityOfDevice(deviceId);
+  return normalizeAlId(further ? getIdentity(further)?.alId ?? null : loadAlId());
 }
 
 /** Wie {@link ownDisplayName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */

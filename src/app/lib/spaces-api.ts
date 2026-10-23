@@ -14,6 +14,7 @@ import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
 import { spaceBanNoticeFrom, type SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
+import { ownAlIdAs } from '@/app/lib/app-helpers';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
@@ -650,10 +651,12 @@ export function joinSealedContent(data: {
   user_name: string;
   name_kind?: 'none' | 'displayName' | 'fullName';
   name_verification?: 'self' | 'eudi';
+  /** 3510hb: the identity that asks — a house profile seals its own AL-ID, never the page's. */
+  user_id?: string;
 }): Record<string, unknown> | null {
   const kind = data.name_kind ?? 'displayName';
   const verification = data.name_verification ?? 'self';
-  const ownAlId = loadAlId();
+  const ownAlId = data.user_id ? ownAlIdAs(data.user_id) : loadAlId();
   const sealName = kind !== 'none' && !!data.user_name;
   if (!sealName && !ownAlId) return null;
   return {
@@ -665,6 +668,7 @@ export function joinSealedContent(data: {
 export async function buildJoinSealed(data: {
   user_name: string;
   gruender_id: string;
+  user_id?: string;
   name_kind?: 'none' | 'displayName' | 'fullName';
   name_verification?: 'self' | 'eudi';
 }): Promise<string> {

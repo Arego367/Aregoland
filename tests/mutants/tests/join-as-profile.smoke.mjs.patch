@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-api.ts
++++ b/src/app/lib/spaces-api.ts
+@@ -656,7 +656,7 @@
+ }): Record<string, unknown> | null {
+   const kind = data.name_kind ?? 'displayName';
+   const verification = data.name_verification ?? 'self';
+-  const ownAlId = data.user_id ? ownAlIdAs(data.user_id) : loadAlId();
++  const ownAlId = loadAlId();
+   const sealName = kind !== 'none' && !!data.user_name;
+   if (!sealName && !ownAlId) return null;
+   return {

@@ -176,7 +176,7 @@ import { type P2PManager, FILE_REFUSED_EVENT, PAIR_PEER_PRESENT_EVENT, PAIR_REFU
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
-import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
+import { ownAlIdAs, readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
@@ -966,7 +966,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (nodeGrants3510do.length && identity && typeof msg.node_id === 'string') {
           void sendJoinNameToNode({
             spaceId: approvedSpaceId, nodeId: msg.node_id, myDeviceId: identity.deviceId,
-            joinName: ownMarkForName?.join_name, alId: loadAlId() ?? undefined,
+            joinName: ownMarkForName?.join_name, alId: ownAlIdAs(identity.deviceId) ?? undefined,
           }).catch(() => {});
         }
         // 2957cl: The founder's own send after the approval is live only and

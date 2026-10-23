@@ -34,13 +34,13 @@
  * A refusal ends the pending statement with its reason.
  */
 
-import { loadIdentity, loadAlId, normalizeAlId, getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { loadIdentity, normalizeAlId, getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { ensureAccountKeyCert, verifyAccountKeyChain, getAccountKeyCertSig } from '@/app/lib/account-key-cert';
 import { getAccountPublicKeyJwk, signWithAccountKey } from '@/app/lib/account-key';
 import { hausIdentity, HAUS_KIND, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
-import { readIdentityKeys, furtherIdentityOfDevice } from '@/app/lib/identities/keys';
-import { bindIdentity, bindingFor, getIdentity, leaveBinding } from '@/app/lib/identities/registry';
-import { ownShareableNameAs } from '@/app/lib/app-helpers';
+import { readIdentityKeys } from '@/app/lib/identities/keys';
+import { bindIdentity, bindingFor, leaveBinding } from '@/app/lib/identities/registry';
+import { ownAlIdAs, ownShareableNameAs } from '@/app/lib/app-helpers';
 import { sendSpaceSync, requestSpaceSyncFromFounder } from '@/app/lib/spaces-api';
 import {
   SPACES_KEY, addRemovedMember, clearRemovedMember, memberRoleList,
@@ -211,8 +211,7 @@ async function signSide(identity: UserIdentity, canonical: string, allowTouch: b
 
 /** The new identity's name and AL-ID as they would stand in the Haus. */
 function nameAndAlIdOf(identity: UserIdentity): { name: string; alId?: string } {
-  const further = furtherIdentityOfDevice(identity.deviceId);
-  const alId = normalizeAlId(further ? getIdentity(further)?.alId ?? null : loadAlId()) ?? undefined;
+  const alId = ownAlIdAs(identity.deviceId) ?? undefined;
   return { name: ownShareableNameAs(identity.deviceId) ?? '', ...(alId ? { alId } : {}) };
 }
 

@@ -407,7 +407,7 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
      * yet (3510eo: or the one it sealed for the node), with the Olm keys of its checked bundle. False when the node holds
      * no house or the device is in it already.
      */
-    admit({ deviceId, signalBundle, olmKeys, displayName = '', alId = '' }) {
+    admit({ deviceId, signalBundle, olmKeys, displayName = '', alId = '', by = 'invite' }) {
       return serial(async () => {
         const local = await current();
         if (!local || !isId(deviceId) || houseIds(local).has(deviceId)) return false;
@@ -422,7 +422,8 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
         next.view = { ...next.view, removedMembers: (local.view?.removedMembers ?? []).filter((t) => t?.deviceId !== deviceId) };
         next.olmKeys = { ...(local.olmKeys ?? {}), ...(olmKeys ? { [deviceId]: olmKeys } : {}) };
         await put(next);
-        log(`[haus] ${deviceId.slice(0, 8)}… aufgenommen (Einladung des Gründers, ${name ? 'mit Namen' : 'ohne Namen'})`);
+        // 3510hb: who let it in — an admin's „Annehmen" (the node's open list) or the founder's invite code.
+        log(`[haus] ${deviceId.slice(0, 8)}… aufgenommen (${by === 'admin' ? 'von einem Admin angenommen' : 'Einladung des Gründers'}, ${name ? 'mit Namen' : 'ohne Namen'})`);
         return true;
       });
     },
