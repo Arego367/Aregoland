@@ -121,11 +121,20 @@ wait~ Pruef-Neu-{n}
 wait~ weitere Aufgabe|more task
 shot new-shown
 screen
-# P96 unfold part: one tap folds it away, a second shows it again
+# P96 unfold part: one tap folds it away, a second shows it again.
+# The day in the header is read first and asked for again after each tap:
+# in run 16 (3576bd) the day stood at the 25th after the fold tap, and
+# „Pruef-Neu gone" passed only because the task was not on that day.
+read ^(\d+)\.\s into dnum
+read ^\d+\.\s(\S+)\s into mon
 tap~ weitere Aufgabe|more task
+shot fold-tap
+wait~ {dnum}. {mon} 5
 gone~ Pruef-Neu-{n} 10
 shot folded
 tap~ weitere Aufgabe|more task
+shot unfold-tap
+wait~ {dnum}. {mon} 5
 wait~ Pruef-Neu-{n}
 shot unfolded
 # clean up: the four test tasks go again
