@@ -30,7 +30,7 @@ test('Automatisch senden ist an, der Hinweis steht darunter, alle Diagnosen sind
 
   const auto = page.getByRole('switch', { name: /Automatisch senden/ });
   await expect(auto).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByText('An — einmal am Tag gehen deine Diagnosen an die Entwickler.')).toBeVisible();
+  await expect(page.getByText(/^An — einmal am Tag gehen deine Diagnosen an die Entwickler, mit deiner Aregoland-ID\./)).toBeVisible();
   await expect(page.getByText(/^Hinweis zur Entwicklungsphase: Solange Aregoland entwickelt und getestet wird/)).toBeVisible();
   await expect(page.getByText(/Bei einem Kinderkonto steht darin nichts über das Kind\./)).toBeVisible();
   await expect(page.getByText(/In der Entwicklungsphase ist jede Diagnose eingeschaltet/)).toBeVisible();

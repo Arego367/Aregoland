@@ -27,7 +27,10 @@ import { createHash } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { skipWithoutServerDeps } from './test-server-deps.mjs';
 import { SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_TITLES, SUPPORT_DIAG_AUTO_LIMITS, diagnosticsDeviceTag, diagnosticsReportBody, readDiagnosticsReport } from './support-intake.js';
+
+skipWithoutServerDeps('support-diagnostics-auto');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('support-diagnostics-auto-smoke.db');

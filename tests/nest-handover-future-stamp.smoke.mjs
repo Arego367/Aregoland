@@ -64,7 +64,10 @@ ok(handoverStamp(iso(ownR + 60_000), iso(ownR), ownR + 2 * 60_000 + 1, true) ===
 const src = readFileSync(new URL('../src/app/lib/nest/nest-secret-handover.ts', import.meta.url), 'utf8');
 const fn = src.slice(src.indexOf('export async function handOverSecretToNest'), src.indexOf('export async function handOverSecretToNests'));
 ok(/const stamp = handoverStamp\(info\?\.rotatedAt, rotatedAt, Date\.now\(\), ownRemoval\);/.test(fn), 'the hand-over asks handoverStamp [core]');
-ok(/handOverSecretToNest\(u, true\)/.test(src) && /return \(await handOverSecretToNest\(origin\)\) === "handed"/.test(src), 'only the removal path is the remover; the silent 401 path is not');
+// 3712d keeps the result of the silent call (a cancelled signature may retry) —
+// what counts is that the call inside handOverAfterUnauthorized names no remover.
+const silent = src.slice(src.indexOf('export async function handOverAfterUnauthorized'), src.indexOf('export function handoverRefusalKey'));
+ok(/handOverSecretToNest\(u, true\)/.test(src) && /await handOverSecretToNest\(origin\)/.test(silent) && !/handOverSecretToNest\(origin, /.test(silent), 'only the removal path is the remover; the silent 401 path is not');
 ok(/rotated_at: stamp/.test(fn) && /handoverSignedData\(nestId, identity\.deviceId, stamp, sealed\)/.test(fn), 'the envelope, signature and body all carry that stamp');
 ok(!/rotated_at: rotatedAt/.test(fn), 'nothing sends the old stamp any more');
 

@@ -32,6 +32,7 @@ import {
   type StoredReminder,
 } from "@/app/lib/reminder-store";
 import { renderReminderText } from "@/app/lib/reminder-text";
+import { i18nReady } from "@/i18n/i18n";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -137,6 +138,13 @@ async function commit(change: {
   put?: readonly StoredReminder[];
   keepDueAt?: number;
 }): Promise<void> {
+  // 3715d: a plan made before the language bundle is in (right after the start)
+  // rendered the humanized key („Event title") — and the Service Worker shows
+  // the stored text while the page is closed. Rendered again once it stands.
+  if (change.put?.length) {
+    await i18nReady.catch(() => {});
+    change = { ...change, put: change.put.map((r) => (r.msg ? { ...r, ...renderReminderText(r.msg) } : r)) };
+  }
   await applyReminderChanges(change);
   const sw = await getSW();
   sw?.postMessage({ type: "CHECK_REMINDERS" });

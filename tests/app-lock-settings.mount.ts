@@ -181,6 +181,11 @@ export async function mountAppLockSettings(opts: MountOptions): Promise<void> {
   }
 
   await i18n.changeLanguage(opts.language);
+  // 3715d: the spec measures tap targets — render only once the app's style is
+  // in. Without it `min-h-[44px]` had no effect yet and the 44 px cases read
+  // 21/38 px (the race of mount-layout tests, as in confirm-delete-stages).
+  await import('@/styles/index.css');
+  await document.fonts.ready;
 
   // Die echte App aus dem Weg räumen: sonst hängen die Sektionen unter ihr und
   // liegen außerhalb des sichtbaren Bereichs — Playwright kann dann nicht

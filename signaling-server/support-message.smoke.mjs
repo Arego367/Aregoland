@@ -29,10 +29,13 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { skipWithoutServerDeps } from './test-server-deps.mjs';
 import { SUPPORT_DIAG_MAX, SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, readSupportPayload, fenceFor, supportIssueBody, ticketIdForRequest, isTicketId } from './support-intake.js';
 import { createHash } from 'crypto';
 import Database from 'better-sqlite3';
 import { ANHANG_DATEI_MAX, anhangPruefen, anhangTyp } from './support-attachment.js';
+
+skipWithoutServerDeps('support-message');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('support-message-smoke.db');
