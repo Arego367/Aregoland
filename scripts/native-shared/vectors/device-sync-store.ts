@@ -39,7 +39,9 @@ type OutboxStep =
 async function outbox() {
   const ob = await import('../../../src/app/lib/device-sync-outbox');
   const steps: OutboxStep[] = [];
-  const stored = (): string | null => localStorage.getItem(OUTBOX_KEY);
+  // 3718: the app writes the outbox a moment after a change; the vector records
+  // the list each step leaves, so it writes the waiting list first.
+  const stored = (): string | null => { ob.flushDeviceSyncOutbox(); return localStorage.getItem(OUTBOX_KEY); };
   const enqueue = (event: Record<string, unknown>, id: string, queuedAt: number) => {
     const returns = ob.enqueueDeviceSyncOutbox(event as never, id, queuedAt);
     steps.push({ op: 'enqueue', eventJson: JSON.stringify(event), id, queuedAt, returns, stored: stored() });
