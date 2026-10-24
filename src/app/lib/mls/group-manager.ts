@@ -22,15 +22,14 @@ import {
 import { takePrivatePackage, peekPrivatePackage, replenishHandshakeKeyPackages } from './key-package';
 import { loadMls } from './index';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from './ciphersuite';
+import { mlsCiphersuiteImpl } from './ciphersuite-impl';
 import { cacheEpochSecret } from './cloud-exporter-cache';
 
 async function ciphersuite() {
   const mls = await loadMls();
   return {
     mls,
-    impl: await mls.getCiphersuiteImpl(
-      mls.getCiphersuiteFromName(DEFAULT_MLS_CIPHERSUITE_NAME),
-    ),
+    impl: await mlsCiphersuiteImpl(mls, DEFAULT_MLS_CIPHERSUITE_NAME),
   };
 }
 

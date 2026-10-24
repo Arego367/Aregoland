@@ -15,6 +15,7 @@
 
 import { loadMls } from './index';
 import { bytesToBase64 } from './group-store';
+import { mlsCiphersuiteImpl } from './ciphersuite-impl';
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 
@@ -40,9 +41,7 @@ export async function generateKeyPackageBatch(
   count: number = KEY_PACKAGE_BATCH_SIZE,
 ): Promise<GeneratedKeyPackage[]> {
   const mls = await loadMls();
-  const impl = await mls.getCiphersuiteImpl(
-    mls.getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
-  );
+  const impl = await mlsCiphersuiteImpl(mls, 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519');
   const out: GeneratedKeyPackage[] = [];
   for (let i = 0; i < count; i++) {
     const credential = {

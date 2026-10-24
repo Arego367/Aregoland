@@ -20,10 +20,11 @@
 
 import { loadMls } from '@/app/lib/mls/index';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from '@/app/lib/mls/ciphersuite';
+import { mlsCiphersuiteImpl } from '@/app/lib/mls/ciphersuite-impl';
 import { unprotectPrivateMessage } from 'ts-mls/messageProtection.js';
 
 type Mls = Awaited<ReturnType<typeof loadMls>>;
-type Impl = Awaited<ReturnType<Mls['getCiphersuiteImpl']>>;
+type Impl = Awaited<ReturnType<typeof mlsCiphersuiteImpl>>;
 // ts-mls exports no ClientState type name of its own; the type createGroup returns is it.
 type State = Awaited<ReturnType<Mls['createGroup']>>;
 type MlsMessage = Awaited<ReturnType<Mls['createCommit']>>['commit'];
@@ -35,7 +36,7 @@ export interface MlsEngine {
 
 export async function mlsEngine(): Promise<MlsEngine> {
   const mls = await loadMls();
-  return { mls, impl: await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(DEFAULT_MLS_CIPHERSUITE_NAME)) };
+  return { mls, impl: await mlsCiphersuiteImpl(mls, DEFAULT_MLS_CIPHERSUITE_NAME) };
 }
 
 async function keyPackage(e: MlsEngine, name: string) {

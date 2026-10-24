@@ -1,0 +1,10 @@
+--- a/src/app/lib/mls/ciphersuite-impl.ts
++++ b/src/app/lib/mls/ciphersuite-impl.ts
+@@ -40,6 +40,7 @@
+ /** `impl` with its fresh-key operations drawing again on a refusal. */
+ export function withFreshDraws(impl: CiphersuiteImpl): CiphersuiteImpl {
+   const { hpke, signature } = impl;
++  return impl;
+   return {
+     ...impl,
+     hpke: {
