@@ -93,6 +93,10 @@ let parsed: { raw: string; items: readonly DeviceSyncOutboxItem[] } | null = nul
 
 export function loadDeviceSyncOutbox(): DeviceSyncOutboxItem[] {
   const raw = readLocal(KEY) ?? "";
+  // 3718: a store changed from outside while a write waits (account wiped, a
+  // restore, another tab) wins — the waiting list of the old stand goes.
+  if (waiting && raw !== waiting.base) dropWaiting();
+  if (waiting) return waiting.items.slice();
   if (parsed && parsed.raw === raw) return parsed.items.slice();
   let items: DeviceSyncOutboxItem[] = [];
   try {
@@ -109,12 +113,61 @@ export function loadDeviceSyncOutbox(): DeviceSyncOutboxItem[] {
 }
 
 /**
- * 1445: `false` = der Speicher hat die Warteschlange nicht angenommen. Der
- * abgelehnte Stand bleibt über das Nachhol-Brett (`local-store.ts`) diese
- * Sitzung über lesbar, und der Merker steht für die Anzeige.
+ * 3718: the outbox is written a moment later, once for every change that came
+ * meanwhile — not once per change. The page-load measuring named it on
+ * elternteil2 (Android): after a start ~230 own changes and receipts a minute,
+ * each writing the whole outbox anew (~110k characters, 26M a minute, the page
+ * blocked a quarter of the time). While a write waits, the list in memory is
+ * the outbox: every read here gets it at once. A page that ends inside the
+ * wait loses the changes of those seconds from the outbox — the same window
+ * the sync history has (3660), and those changes went out live already. The
+ * page going away writes at once.
  */
-function save(items: DeviceSyncOutboxItem[]): boolean {
-  return writeLocalList(KEY, items.slice(-CAP));
+export const OUTBOX_SAVE_DELAY_MS = 2000;
+/** The list in memory, with the stored text it was derived from. */
+let waiting: { base: string; items: DeviceSyncOutboxItem[] } | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dropWaiting(): void {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  waiting = null;
+}
+
+function save(items: DeviceSyncOutboxItem[]): void {
+  if (!waiting) {
+    const base = readLocal(KEY);
+    // An empty outbox takes its first change at once: a wait needs a stored
+    // stand to compare with — an emptied store (account wiped) reads the same
+    // as an outbox that was empty, and the old list must never come back.
+    if (base === null) { writeLocalList(KEY, items); return; }
+    waiting = { base, items };
+  } else waiting.items = items;
+  if (!saveTimer) {
+    saveTimer = setTimeout(flushDeviceSyncOutbox, OUTBOX_SAVE_DELAY_MS);
+    (saveTimer as { unref?: () => void }).unref?.();
+  }
+}
+
+/**
+ * Write the waiting outbox now (page going away; tests). 1445: a store that
+ * refuses it keeps the refused stand readable on the shelf (`local-store.ts`)
+ * for this session, and the mark stands for the display.
+ */
+export function flushDeviceSyncOutbox(): void {
+  const w = waiting;
+  dropWaiting();
+  if (!w) return;
+  // Changed from outside inside the wait — a newer stand, or the store emptied
+  // (account wiped): that wins (see the read).
+  if (readLocal(KEY) !== w.base) return;
+  writeLocalList(KEY, w.items.slice(-CAP));
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushDeviceSyncOutbox);
+  window.addEventListener("visibilitychange", () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") flushDeviceSyncOutbox();
+  });
 }
 
 /**
@@ -133,7 +186,7 @@ export function enqueueDeviceSyncOutbox(event: DeviceSyncEvent, id: string, queu
   // eigenen Geräte, und die Änderung hätte nicht einmal mehr die Live-Chance.
   // Dass sie nicht dauerhaft gepuffert ist, steht als Merker in `local-store.ts`
   // und wird dort angezeigt, statt hier die Zustellung zusätzlich zu schwächen.
-  save(items);
+  save(items.slice(-CAP));
   return id;
 }
 

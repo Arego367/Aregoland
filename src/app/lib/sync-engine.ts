@@ -542,8 +542,9 @@ function condensedHash(key: string): string {
  * history anew — 90–150 million characters a minute, blocks of 3–9 s.
  *
  * Nothing is lost by waiting: the history in memory is the one every reader
- * here uses, and a change that leaves the device lies in the outbox at once
- * (`device-sync-outbox.ts`, written right away). A page that ends inside the
+ * here uses, and a change that leaves the device lies in the outbox (in
+ * memory at once, in the store after the same short wait — 3718; the first
+ * change into an empty outbox at once). A page that ends inside the
  * wait loses only the history rows of those seconds — the same case as a
  * refused write below. The page going away writes at once.
  */
