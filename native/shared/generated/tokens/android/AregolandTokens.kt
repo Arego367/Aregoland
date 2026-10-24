@@ -226,7 +226,7 @@ object AregolandAccents {
         AccentTone.PINK to (Color(0xFF9B336C) to Color(0x299B336C)),
     )
     val dark: Map<AccentTone, Pair<Color, Color>> = mapOf(
-        AccentTone.AMBER to (Color(0xFFDC8E12) to Color(0x29DC8E12)),
+        AccentTone.AMBER to (Color(0xFFDF911A) to Color(0x29DF911A)),
         AccentTone.GREEN to (Color(0xFF49B567) to Color(0x2949B567)),
         AccentTone.TEAL to (Color(0xFF00B59C) to Color(0x2900B59C)),
         AccentTone.CYAN to (Color(0xFF00AED1) to Color(0x2900AED1)),

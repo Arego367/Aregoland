@@ -1471,15 +1471,7 @@ async function verify(root: string, outs: Output[]): Promise<string[]> {
  * each with its reason and who decides. Listed cells must still differ exactly so; a fixed one
  * fails until its entry goes.
  */
-const KNOWN_FIT_DIFF: { tone: Tone; theme: Theme; recorded: number; fit: number; why: string }[] = [
-  {
-    tone: 'amber',
-    theme: 'dark',
-    recorded: 0.71,
-    fit: 0.72,
-    why: 'painted 4.54 on the green tint over surface-2: within 0.05 of 4.5, so the rule goes one step further — the web value is the designer\'s (3496)',
-  },
-];
+const KNOWN_FIT_DIFF: { tone: Tone; theme: Theme; recorded: number; fit: number; why: string }[] = [];
 
 function verifyDevice(root: string, outs: Output[], d: TokenData): string[] {
   const bad: string[] = [];

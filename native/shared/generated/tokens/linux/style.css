@@ -149,8 +149,8 @@ window.ag-accent-pink {
   }
 
   window.ag-accent-amber {
-    --ag-accent: #dc8e12;
-    --ag-accent-soft: rgba(220, 142, 18, 0.161);
+    --ag-accent: #df911a;
+    --ag-accent-soft: rgba(223, 145, 26, 0.161);
   }
   window.ag-accent-green {
     --ag-accent: #49b567;

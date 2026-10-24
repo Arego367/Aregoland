@@ -335,8 +335,8 @@
     <!-- The accent at each of our eight hues, swapped in by the app when the user picks one; „Wie das Gerät" (O4) reads AregolandDeviceAccent.cs. -->
     <Color x:Key="AgAccentAmberLightColor">#914800</Color>
     <Color x:Key="AgAccentSoftAmberLightColor">#29914800</Color>
-    <Color x:Key="AgAccentAmberDarkColor">#DC8E12</Color>
-    <Color x:Key="AgAccentSoftAmberDarkColor">#29DC8E12</Color>
+    <Color x:Key="AgAccentAmberDarkColor">#DF911A</Color>
+    <Color x:Key="AgAccentSoftAmberDarkColor">#29DF911A</Color>
     <Color x:Key="AgAccentGreenLightColor">#006A20</Color>
     <Color x:Key="AgAccentSoftGreenLightColor">#29006A20</Color>
     <Color x:Key="AgAccentGreenDarkColor">#49B567</Color>

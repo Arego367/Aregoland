@@ -83,7 +83,7 @@ public enum AregolandAccents {
             .pink: (Color(.sRGB, red: 0.6078, green: 0.2000, blue: 0.4235, opacity: 1.0000), Color(.sRGB, red: 0.6078, green: 0.2000, blue: 0.4235, opacity: 0.1608)),
     ]
     static let darkTable: [AccentTone: (Color, Color)] = [
-            .amber: (Color(.sRGB, red: 0.8627, green: 0.5569, blue: 0.0706, opacity: 1.0000), Color(.sRGB, red: 0.8627, green: 0.5569, blue: 0.0706, opacity: 0.1608)),
+            .amber: (Color(.sRGB, red: 0.8745, green: 0.5686, blue: 0.1020, opacity: 1.0000), Color(.sRGB, red: 0.8745, green: 0.5686, blue: 0.1020, opacity: 0.1608)),
             .green: (Color(.sRGB, red: 0.2863, green: 0.7098, blue: 0.4039, opacity: 1.0000), Color(.sRGB, red: 0.2863, green: 0.7098, blue: 0.4039, opacity: 0.1608)),
             .teal: (Color(.sRGB, red: 0.0000, green: 0.7098, blue: 0.6118, opacity: 1.0000), Color(.sRGB, red: 0.0000, green: 0.7098, blue: 0.6118, opacity: 0.1608)),
             .cyan: (Color(.sRGB, red: 0.0000, green: 0.6824, blue: 0.8196, opacity: 1.0000), Color(.sRGB, red: 0.0000, green: 0.6824, blue: 0.8196, opacity: 0.1608)),
