@@ -8965,6 +8965,16 @@
             "sign": "Unterschreiben und prüfen"
           }
         },
+        "silent-keystore": {
+          "title": "Keystore unterschreibt ohne Fingerabdruck",
+          "steps": {
+            "no-touch": "Keystore zählt nicht als Fingerabdruck-Konto",
+            "sign": "Still unterschreiben und prüfen",
+            "roster": "Geräteliste unterschrieben",
+            "child-notice": "Kind-Hinweis unterschrieben",
+            "cert": "Konto-Schlüssel im Hintergrund beglaubigt"
+          }
+        },
         "vault-extension": {
           "title": "Browser-Erweiterung über den Server",
           "steps": {
