@@ -37,6 +37,12 @@
 #      (systemd-creds): kein Passwort beim Neustart — aber wer den GANZEN Rechner
 #      hat (Platte samt System), kann ihn entsiegeln. Das sagt er am Ende.
 #
+# Prüfaufbau (3741): `AREGOLAND_NODE_SERVER=https://dev.aregoland.eu` hängt den
+# Knoten an die Testwelt statt an den Live-Server; `AREGOLAND_VIDEO_CERT` und
+# `AREGOLAND_VIDEO_KEY` (PEM-Dateien) setzen ein mitgebrachtes Zertifikat ein,
+# wo Let's Encrypt den Server nicht erreicht (lokales Netz). Es erneuert sich
+# nicht selbst.
+#
 # `--update` (der tägliche Lauf): nur Schritt 1 + Dienst neu starten — außer der
 # Knoten wurde aus seinem Haus entfernt: dann fällt sein versiegelter Schlüssel (3510cn).
 #
@@ -47,8 +53,6 @@
 set -euo pipefail
 
 R="${AREGOLAND_INSTALL_ROOT:-}"
-SERVER_URL="https://app.aregoland.eu"
-WS_URL="wss://app.aregoland.eu/ws-signal"
 BASE_URL="${AREGOLAND_NODE_BASE_URL:-https://aregoland.eu/knoten}"
 BUNDLE_URL="$BASE_URL/knoten-bundle.tar.gz"
 INSTALL_URL="$BASE_URL/install"
@@ -71,6 +75,20 @@ TLS_DIR="$CONFDIR/tls"
 CERT_HOOK="$R/usr/local/sbin/aregoland-node-cert"
 
 say() { echo "$@" >&2; }
+
+# 3741: the Aregoland server the node belongs to — the live one, unless
+# AREGOLAND_NODE_SERVER names another (https://dev.aregoland.eu: a test rig in
+# the test world). A second run keeps the one the first wrote.
+NODE_SERVER="${AREGOLAND_NODE_SERVER:-}"
+if [[ -z "$NODE_SERVER" && -f "$ENV_FILE" ]]; then NODE_SERVER="$(sed -n 's/^AREGOLAND_SERVER_URL=//p' "$ENV_FILE")"; fi
+NODE_SERVER="${NODE_SERVER:-https://app.aregoland.eu}"
+NODE_SERVER="${NODE_SERVER%/}"
+if ! [[ "$NODE_SERVER" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+  say "AREGOLAND_NODE_SERVER „$NODE_SERVER“ ist keine https-Adresse eines Servers — Abbruch, nichts installiert."
+  exit 1
+fi
+SERVER_URL="$NODE_SERVER"
+WS_URL="wss://${NODE_SERVER#https://}/ws-signal"
 
 MODE=install
 KIND=main
@@ -321,13 +339,32 @@ if [[ -z "$VIDEO_LINES" ]]; then
     (( DEFAULT_CAP > 100 )) && DEFAULT_CAP=100
     VC="$(ask_tty "Wie viele Personen soll dieser Server in einem Anruf höchstens tragen? (Enter = $DEFAULT_CAP): " AREGOLAND_VIDEO_CAPACITY)"
     [[ "$VC" =~ ^[0-9]+$ && "$VC" -ge 2 ]] || VC="$DEFAULT_CAP"
+  fi
+  # 3741: a certificate brought along (AREGOLAND_VIDEO_CERT + _KEY, PEM) instead
+  # of Let's Encrypt — for a server Let's Encrypt cannot reach (a test rig on a
+  # local network). It does not renew itself.
+  OWN_CERT="${AREGOLAND_VIDEO_CERT:-}"
+  OWN_KEY="${AREGOLAND_VIDEO_KEY:-}"
+  if [[ -n "$VD" && ( -n "$OWN_CERT" || -n "$OWN_KEY" ) ]] && ! [[ -s "$OWN_CERT" && -s "$OWN_KEY" ]]; then
+    say "Video: AREGOLAND_VIDEO_CERT und AREGOLAND_VIDEO_KEY müssen beide auf eine Datei zeigen — ohne Video weiter."
+    VD=""
+  fi
+  if [[ -n "$VD" && -z "$OWN_CERT" ]]; then
     command -v certbot >/dev/null 2>&1 || pkg_install certbot || true
     if ! command -v certbot >/dev/null 2>&1; then
       say "Video: certbot (für das Zertifikat von Let's Encrypt) ließ sich nicht installieren — ohne Video weiter."
       VD=""
     fi
   fi
-  if [[ -n "$VD" ]]; then
+  if [[ -n "$VD" && -n "$OWN_CERT" ]]; then
+    mkdir -p "$TLS_DIR"
+    cp "$OWN_CERT" "$TLS_DIR/cert.pem"
+    cp "$OWN_KEY" "$TLS_DIR/key.pem"
+    chmod 600 "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
+    chown "$NODE_USER":"$NODE_USER" "$TLS_DIR" "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
+    rm -f "$CERT_HOOK"
+    say "Video: das mitgebrachte Zertifikat für $VD ist eingesetzt."
+  elif [[ -n "$VD" ]]; then
     # The renewal hook: copies the certificate where the TLS front (its own
     # user) reads it, and tells it to read it anew.
     mkdir -p "$(dirname "$CERT_HOOK")" "$TLS_DIR"
@@ -639,7 +676,12 @@ else
   say "und der Knoten lesen ihn). Wer die Platte hat, hat den Schlüssel."
 fi
 if [[ "$VIDEO_ON" -eq 1 ]]; then
-  say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — das Zertifikat von Let's Encrypt erneuert sich selbst."
+  if [[ -x "$CERT_HOOK" ]]; then
+    say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — das Zertifikat von Let's Encrypt erneuert sich selbst."
+  else
+    say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — mit dem mitgebrachten Zertifikat. Es erneuert sich NICHT selbst:"
+    say "       vor seinem Ablauf neu nach $TLS_DIR legen (cert.pem, key.pem) und  systemctl restart aregoland-node-tls"
+  fi
   say "       Dieser Server trägt bis zu $(sed -n 's/^LIVEKIT_CAPACITY=//p' <<< "$VIDEO_LINES") Personen je Anruf."
   if [[ -x "$APPDIR/lk-forward" ]]; then
     say "       Größere Anrufe teilt er mit den anderen Servern des Hauses (Weiterleiter: LiveKits"

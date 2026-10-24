@@ -59,6 +59,37 @@ Er ist gebaut aus LiveKits Go-Bibliothek `server-sdk-go` (Apache 2.0) und Pion
 Port**: er verbindet sich nur nach außen, zur öffentlichen SFU-Adresse des
 anderen Servers. Er schreibt keine Adresse auf.
 
+### Prüfaufbau im lokalen Netz (3741)
+
+Zwei Server eines Hauses ohne eigene Domain im Internet, etwa zwei VMs auf
+einem Laptop, für die Prüfpunkte P187–P191 (Karte 6.73):
+
+* **Netz:** beide VMs am selben Netz wie die Testgeräte (in Hyper-V ein
+  externer Switch, nicht der Default Switch mit NAT), mit fester Adresse. Die
+  Geräte erreichen die Server direkt: TCP 443 (TLS-Zugang) und TCP+UDP 7881
+  (Bild und Ton); nach außen brauchen die Server nur 443 zum Aregoland-Server.
+  Port 80 und Let's Encrypt werden nicht gebraucht.
+* **Namen:** je Server ein A-Eintrag in einer Domain, die du verwaltest, auf
+  seine lokale Adresse (z. B. `vk1.…` → 192.168.1.51, `vk2.…` → 192.168.1.52).
+  Manche Router verwerfen öffentliche Namen mit lokaler Adresse
+  („DNS-Rebind-Schutz“) — dann dort eine Ausnahme für die beiden Namen.
+* **Zertifikat:** eines für beide Namen, über die DNS-Prüfung, auf irgendeinem
+  Rechner: `certbot certonly --manual --preferred-challenges dns -d vk1.… -d vk2.…`
+  (die zwei TXT-Einträge setzt du beim Domain-Anbieter). `fullchain.pem` und
+  `privkey.pem` kommen auf beide VMs.
+* **Installer**, an die Testwelt gehängt, Kapazität 3:
+
+```bash
+curl -fsSL https://aregoland.eu/knoten/install | sudo \
+  AREGOLAND_NODE_SERVER=https://dev.aregoland.eu \
+  AREGOLAND_VIDEO_DOMAIN=vk1.… AREGOLAND_VIDEO_CAPACITY=3 \
+  AREGOLAND_VIDEO_CERT=/root/fullchain.pem AREGOLAND_VIDEO_KEY=/root/privkey.pem bash
+# der zweite Server genauso mit vk2.… und am Ende:  … bash -s -- --traffic
+```
+
+Das mitgebrachte Zertifikat erneuert sich nicht selbst (der Installer sagt
+es); nach dem Test die beiden Knoten in der App entfernen.
+
 ---
 
 ## 1. Voraussetzungen

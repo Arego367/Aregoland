@@ -39,6 +39,11 @@
 //      → no video; no name → said that video is off
 //   8c. a bundle built without Go carries no forwarder, and the installer
 //      says so
+//   9. (3741) a test rig: AREGOLAND_NODE_SERVER points the node at the test
+//      world (kept on a second run, live by default, a non-https value
+//      refused); a certificate brought along is set in without Let's Encrypt,
+//      no renewal hook, and the installer says it does not renew itself; only
+//      half of it given → no video
 //
 // Runs as:  node tests/node-installer.smoke.mjs
 import { spawnSync } from "node:child_process";
@@ -286,6 +291,29 @@ exit 0`);
   const vn = run({ name: "videonogo", env: venv, from: path.join(pubNoGo, "knoten") });
   ok(builtNoGo.stderr.includes("ohne Weiterleiter") && vn.res.status === 0 && !existsSync(path.join(vn.R, "opt/aregoland-node/lk-forward"))
     && vn.out.includes("bringt dieses Programm noch nicht mit"), "no forwarder in it, and the installer says so");
+
+  console.log("9. a test rig (3741)");
+  const envOf = (r) => read(path.join(r.R, "etc/aregoland-node.env"));
+  ok(/^AREGOLAND_SERVER_URL=https:\/\/app\.aregoland\.eu$/m.test(envOf(a)) && /^AREGOLAND_WS_URL=wss:\/\/app\.aregoland\.eu\/ws-signal$/m.test(envOf(a)), "by default the live server");
+  const rig = run({ name: "rig", env: { AREGOLAND_NODE_SERVER: "https://dev.aregoland.eu/" } });
+  ok(rig.res.status === 0 && /^AREGOLAND_SERVER_URL=https:\/\/dev\.aregoland\.eu$/m.test(envOf(rig)) && /^AREGOLAND_WS_URL=wss:\/\/dev\.aregoland\.eu\/ws-signal$/m.test(envOf(rig)),
+    `AREGOLAND_NODE_SERVER: the node belongs to the test world ${rig.res.status ? rig.out.slice(-400) : ""}`);
+  const rig2 = run({ name: "rig", root: rig.R });
+  ok(rig2.res.status === 0 && /^AREGOLAND_SERVER_URL=https:\/\/dev\.aregoland\.eu$/m.test(envOf(rig)), "a second run keeps it");
+  const rigBad = run({ name: "rigbad", env: { AREGOLAND_NODE_SERVER: "http://dev.aregoland.eu" } });
+  ok(rigBad.res.status === 1 && !existsSync(path.join(rigBad.R, "opt/aregoland-node")) && rigBad.out.includes("keine https-Adresse"), "a non-https server: refused, nothing installed");
+  const certDir = path.join(work, "owncert");
+  mkdirSync(certDir);
+  writeFileSync(path.join(certDir, "fullchain.pem"), "OWNCERT\n");
+  writeFileSync(path.join(certDir, "privkey.pem"), "OWNKEY\n");
+  const oc = run({ name: "owncert", env: { ...venv, AREGOLAND_VIDEO_CERT: path.join(certDir, "fullchain.pem"), AREGOLAND_VIDEO_KEY: path.join(certDir, "privkey.pem") } });
+  ok(oc.res.status === 0 && /^LIVEKIT_URL=wss:\/\/video\.example\.org$/m.test(envOf(oc)) && !/^certbot /m.test(oc.calls) && !/^apt-get .*certbot/m.test(oc.calls),
+    `a certificate brought along: video on, no Let's Encrypt ${oc.res.status ? oc.out.slice(-400) : ""}`);
+  ok(read(path.join(oc.R, "etc/aregoland-node/tls/cert.pem")) === "OWNCERT\n" && read(path.join(oc.R, "etc/aregoland-node/tls/key.pem")) === "OWNKEY\n"
+    && !existsSync(path.join(oc.R, "usr/local/sbin/aregoland-node-cert")), "it lies where the TLS front reads it, no renewal hook");
+  ok(oc.out.includes("Es erneuert sich NICHT selbst") && !oc.out.includes("erneuert sich selbst."), "and the installer says it does not renew itself");
+  const half = run({ name: "halfcert", env: { ...venv, AREGOLAND_VIDEO_CERT: path.join(certDir, "fullchain.pem") } });
+  ok(half.res.status === 0 && !/^LIVEKIT_/m.test(envOf(half)) && !/^certbot /m.test(half.calls) && half.out.includes("müssen beide auf eine Datei zeigen"), "only the certificate, no key: no video, said why");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
