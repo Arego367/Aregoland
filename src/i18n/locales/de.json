@@ -8965,6 +8965,16 @@
             "sign": "Unterschreiben und prüfen"
           }
         },
+        "vault-extension": {
+          "title": "Browser-Erweiterung über den Server",
+          "steps": {
+            "key": "Schlüssel wie die Erweiterung anlegen",
+            "link": "Erweiterung verbinden",
+            "peers": "Erweiterung findet dieses Gerät",
+            "unlink": "Erweiterung entfernen",
+            "removed": "Erweiterung erfährt das Entfernen"
+          }
+        },
         "seal-key-open": {
           "title": "Umschläge an dieses Gerät gehen auf",
           "steps": {
