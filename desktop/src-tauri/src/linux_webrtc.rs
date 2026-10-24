@@ -35,6 +35,18 @@
 //! later. The desktop's soft limit is 1024 — that is where it aborted. The
 //! shell lifts its own soft limit to the hard one before WebKit starts its
 //! processes (they inherit it): `raise_open_files`, the first thing in `run`.
+//!
+//! AN AGED WEB PROCESS. The batches do not free everything: on the kind2 test
+//! VM the web process stood at 12658 open files after 7 h 16 min (9685
+//! sockets, 2953 eventfds), and from then on its peer lines offered only their
+//! host addresses — no server-reflexive, no relay candidate — so no device
+//! outside the VM's own network reached it (3780: chat, calls and pair rooms
+//! with the Mac and the iPhone red, a restart of the app green within 15 min).
+//! The shell counts the web process's open files once a minute; above
+//! `OPEN_FILES_BOUND`, and only while no call holds the camera or the
+//! microphone, it ends the web process and the page is loaded anew in a fresh
+//! one — the same way as a page whose process died (above), which a person
+//! knows from reopening the app.
 #![cfg(target_os = "linux")]
 
 use std::cell::Cell;
@@ -45,11 +57,60 @@ use webkit2gtk::glib;
 use webkit2gtk::glib::prelude::*;
 use webkit2gtk::{
     DeviceInfoPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
-    WebProcessTerminationReason, WebViewExt,
+    MediaCaptureState, WebProcessTerminationReason, WebViewExt,
 };
 
 /// The shortest time between two reloads of a dead page.
 const RELOAD_SPACING: Duration = Duration::from_secs(60);
+
+/// How often the web process's open files are counted.
+const OPEN_FILES_TICK: Duration = Duration::from_secs(60);
+
+/// Open files of the web process above which it is renewed (3780). A busy
+/// hour of the test loop peaked at 3452 (3702o); 12658 had lost its lines.
+const OPEN_FILES_BOUND: usize = 6000;
+
+/// The shortest time between two renewals — a fresh process that is already
+/// above the bound (a page that opens files without end) is not renewed every
+/// minute.
+const RENEW_SPACING: Duration = Duration::from_secs(30 * 60);
+
+/// The parent pid of `pid` from /proc/<pid>/stat (the field after the
+/// command, which may itself hold spaces and brackets).
+fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// The open files of WebKit's web processes started below this shell (their
+/// name is cut to 15 characters by the kernel: „WebKitWebProce").
+fn web_process_open_files() -> usize {
+    let me = std::process::id();
+    let Ok(dir) = std::fs::read_dir("/proc") else { return 0 };
+    let mut total = 0;
+    for entry in dir.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+        let is_web = std::fs::read_to_string(format!("/proc/{pid}/comm")).map_or(false, |c| c.starts_with("WebKitWebProce"));
+        if !is_web {
+            continue;
+        }
+        // below this shell: one of its ancestors is us (a sandbox may stand between)
+        let mut up = parent_of(pid);
+        let mut ours = false;
+        for _ in 0..8 {
+            match up {
+                Some(p) if p == me => { ours = true; break; }
+                Some(p) if p > 1 => up = parent_of(p),
+                _ => break,
+            }
+        }
+        if ours {
+            total += std::fs::read_dir(format!("/proc/{pid}/fd")).map_or(0, |d| d.count());
+        }
+    }
+    total
+}
 
 pub fn raise_open_files() {
     // SAFETY: getrlimit/setrlimit only read and write the struct handed in.
@@ -97,6 +158,7 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
             let why = match reason {
                 WebProcessTerminationReason::Crashed => "crashed",
                 WebProcessTerminationReason::ExceededMemoryLimit => "exceeded its memory limit",
+                WebProcessTerminationReason::TerminatedByApi => "was ended by the shell",
                 _ => "ended",
             };
             if pending.get() {
@@ -120,6 +182,26 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
                     view.reload();
                 }
             });
+        });
+        // 3780: an aged web process is renewed between calls (see the top).
+        let weak = view.downgrade();
+        let renewed = Cell::new(None::<Instant>);
+        glib::timeout_add_local(OPEN_FILES_TICK, move || {
+            let Some(view) = weak.upgrade() else { return glib::ControlFlow::Break };
+            if renewed.get().is_some_and(|t| t.elapsed() < RENEW_SPACING) {
+                return glib::ControlFlow::Continue;
+            }
+            let in_call = view.camera_capture_state() != MediaCaptureState::None
+                || view.microphone_capture_state() != MediaCaptureState::None;
+            if !in_call {
+                let open = web_process_open_files();
+                if open > OPEN_FILES_BOUND {
+                    eprintln!("[aregoland] web process holds {open} open files (bound {OPEN_FILES_BOUND}) - ending it");
+                    renewed.set(Some(Instant::now()));
+                    view.terminate_web_process();
+                }
+            }
+            glib::ControlFlow::Continue
         });
     });
     if let Err(err) = result {
