@@ -12,6 +12,12 @@ on {a}
 # front — after 3495's P95 that was the store app, whose test world has no
 # account: onboarding instead of Alltag (3576ad).
 pkg {pkg}
+# A cold start loads dev's current build. Run 18 (3576bo) started on an older
+# page: dev had taken a new build 13 min before, the page reloaded for it in
+# the middle of the run, and a page that starts with a role held opens on its
+# Testlauf screen — over Alltag, where „Neue Aufgabe" was searched.
+close
+sleep 2
 launch
 # In the test world the Testlauf loop runs and pulls the app onto its screen
 # while the run taps (3576q): pause it for the run („Anhalten"), resume it at
@@ -22,6 +28,9 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 15
+# the page must be dev's current build (read on this screen), else a reload
+# for it can still come mid-run
+bundle dev
 # Leave by the header arrow (the leftmost in the title row), never by a text
 # „Zurück": the row „Zurück zur echten App" has a button of that name, which
 # asks to restart into the real app (3576ag).
