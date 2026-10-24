@@ -31,6 +31,13 @@ function ok(cond, msg) {
 console.log('— page starts per build —');
 ok(countStart('b1') === 1 && countStart('b1') === 2 && countStart('b1') === 3, 'each start of one build counts up');
 ok(countStart('b2') === 1, 'a new build starts at 1 again');
+const { markHidden, CLOSED_HIDDEN_MS } = await import('../src/app/lib/testmode/metrics.ts');
+markHidden('b2', 1, 1_000);
+ok(countStart('b2', 1_000 + CLOSED_HIDDEN_MS) === 1, 'a start after the page was closed in the background is no restart (3720)');
+markHidden('b2', 1, 5_000);
+ok(countStart('b2', 5_400) === 2, 'a start right after going hidden (a reload) counts');
+markHidden('b2', 2, 9_000); markHidden('b2', 2, null);
+ok(countStart('b2', 60_000) === 3, 'a page back in front that dies counts');
 
 console.log('\n— the window —');
 const w = new Window(0, true);

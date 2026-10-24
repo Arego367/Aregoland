@@ -29,7 +29,7 @@ const DRIFT_TICK_MS = 1_000;
 
 const STARTS_KEY = localKey('aregoland_testmesswerte_starts', {
   stays: 'device',
-  why: 'Wie oft die Seite der Test-App mit diesem Stand gestartet ist (3653F) — eine Eigenschaft dieses Testgeräts, kein Datum eines Menschen; nur die Zahl reist mit den Messwerten zum Testserver.',
+  why: 'Wie oft die Seite der Test-App mit diesem Stand neu gestartet ist (3653F), und wann sie zuletzt in den Hintergrund ging (3720) — eine Eigenschaft dieses Testgeräts, kein Datum eines Menschen; nur die Zahl reist mit den Messwerten zum Testserver.',
 });
 
 /** What the shell's `device_metrics` may answer (part 2): flat numbers, booleans, short words. */
@@ -39,7 +39,7 @@ export interface Figures {
   v: 1;
   /** ms since this page started. */
   up: number;
-  /** Page starts with this build on this device (a restart counter, 3653F). */
+  /** Page starts with this build on this device (a restart counter, 3653F); a start after a close in the background does not count (3720). */
   starts: number;
   /** ms visible / hidden in the window. */
   vis: number;
@@ -62,13 +62,32 @@ export interface Figures {
   secrets?: Fund[];
 }
 
-/** Counts this start for `build` and answers the count (a new build starts at 1). */
-export function countStart(build: string): number {
-  let prev: { build?: unknown; n?: unknown } | null = null;
+/**
+ * 3720: a page that stood hidden this long before the next start was closed
+ * in the background (swiped away, or a test step's HOME + `am kill`) — that
+ * next start is a cold start, not a restart. A reload or a page that died in
+ * front comes back within a second of going hidden, or was never hidden.
+ */
+export const CLOSED_HIDDEN_MS = 3_000;
+
+/**
+ * Counts this start for `build` and answers the count (a new build starts at
+ * 1). A start after the page was closed in the background (`markHidden`, at
+ * least {@link CLOSED_HIDDEN_MS} before `startedAt`) does not count up.
+ */
+export function countStart(build: string, startedAt: number = Date.now()): number {
+  let prev: { build?: unknown; n?: unknown; hiddenAt?: unknown } | null = null;
   try { prev = JSON.parse(readLocal(STARTS_KEY) ?? 'null'); } catch { prev = null; }
-  const n = prev && prev.build === build && typeof prev.n === 'number' ? prev.n + 1 : 1;
+  const same = prev && prev.build === build && typeof prev.n === 'number';
+  const closed = same && typeof prev!.hiddenAt === 'number' && startedAt - (prev!.hiddenAt as number) >= CLOSED_HIDDEN_MS;
+  const n = same ? (prev!.n as number) + (closed ? 0 : 1) : 1;
   writeLocal(STARTS_KEY, JSON.stringify({ build, n }));
   return n;
+}
+
+/** Notes when this page went hidden (`at`), or that it stands in front again (`null`). */
+export function markHidden(build: string, n: number, at: number | null): void {
+  writeLocal(STARTS_KEY, JSON.stringify(at === null ? { build, n } : { build, n, hiddenAt: at }));
 }
 
 /** Only flat, small values from the shell — anything else is left out. */
@@ -171,7 +190,17 @@ export function startMetrics(): void {
   }, DRIFT_TICK_MS);
 
   let starts = 0;
-  void editionFields().then((e) => { starts = countStart(e.version || 'unknown'); });
+  let build = '';
+  // The navigation's own start: a reload's comes right after the old page went hidden.
+  const navStart = typeof performance !== 'undefined' && performance.timeOrigin ? Math.round(performance.timeOrigin) : pageStart;
+  void editionFields().then((e) => {
+    build = e.version || 'unknown';
+    starts = countStart(build, navStart);
+    if (doc && doc.visibilityState !== 'visible') markHidden(build, starts, Date.now());
+  });
+  doc?.addEventListener('visibilitychange', () => {
+    if (build) markHidden(build, starts, doc.visibilityState === 'visible' ? null : Date.now());
+  });
 
   setInterval(() => {
     void (async () => {
