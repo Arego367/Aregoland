@@ -110,8 +110,12 @@ export interface ResendWakeDeps {
   hasLiveItem(target: string, roomId: string, now: number): Promise<boolean>;
   /** The curve's next slot for this target (`nextWakeDueAt`). */
   nextWakeDueAt(target: string, now: number): number;
-  /** Knock once — `sendWakeup(…, 'revoke')`. The result is not read (bound 4). */
-  knock(target: string): Promise<string>;
+  /**
+   * Knock once — `sendWakeup(…, 'revoke')`. The result is not read (bound 4).
+   * `nth` is this knock's place in the target's count (bound 6), for the log:
+   * „wakeup gesendet typ=revoke" alone did not say a series ends (3737b).
+   */
+  knock(target: string, nth: number): Promise<string>;
   /** The shortest wait after a knock, whatever it answered (the 20-s rhythm). */
   minGapMs: number;
   /** How long a room gets to learn whether its other side is there before the first look. */
@@ -197,9 +201,10 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     if (due > now) { schedule(target, roomId, due - now); return; }
     knocks.push(now);
     const before = spent.get(target);
-    spent.set(target, { roomId, count: (before?.count ?? 0) + 1, since: before?.since ?? now });
+    const nth = (before?.count ?? 0) + 1;
+    spent.set(target, { roomId, count: nth, since: before?.since ?? now });
     persist();
-    try { await deps.knock(target); } catch { /* bound 4: the next slot is the answer */ }
+    try { await deps.knock(target, nth); } catch { /* bound 4: the next slot is the answer */ }
     const after = deps.now();
     schedule(target, roomId, Math.max(deps.minGapMs, deps.nextWakeDueAt(target, after) - after));
   };
