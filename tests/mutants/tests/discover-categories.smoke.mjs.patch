@@ -1,11 +1,14 @@
---- a/src/app/lib/discover-categories.ts	2026-10-23 11:48:01.219534679 +0200
-+++ b/src/app/lib/discover-categories.ts	2026-10-23 11:48:01.224526576 +0200
-@@ -70,7 +70,7 @@
-     for (const entry of parsed) {
-       if (!entry || typeof entry !== "object") continue;
-       const id = entry.id as DiscoverCategoryId;
--      if (!ALL_IDS.has(id) || seen.has(id)) continue;
-+      if (!ALL_IDS.has(id)) continue;
-       seen.add(id);
-       result.push({ id, visible: entry.visible !== false });
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/discover/mod.rs b/core/src/cards/discover/mod.rs
+--- a/core/src/cards/discover/mod.rs
++++ b/core/src/cards/discover/mod.rs
+@@ -225,9 +225,6 @@
+     for entry in &entries {
+         let Jv::Obj(o) = entry else { continue };
+         let Some(id) = o.get("id").and_then(|v| DEFAULT_ORDER.iter().copied().find(|c| v.is_str(c))) else { continue };
+-        if out.iter().any(|p| p.id == id) {
+-            continue;
+-        }
+         out.push(Pref { id, visible: !matches!(o.get("visible"), Some(Jv::Bool(false))) });
      }
+     for id in DEFAULT_ORDER {

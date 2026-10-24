@@ -13,6 +13,7 @@
 use crate::viewmodel::JsonFace;
 
 pub mod app;
+pub mod discover;
 
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -20,11 +21,10 @@ fn start_cards() -> Vec<Box<dyn JsonFace>> {
     vec![Box::new(app::App::default())]
 }
 
-/// The cards loaded after the first paint (cards module). Empty until the
-/// first card moves in (card 8, Discover, its own cover after 3642by).
+/// The cards loaded after the first paint (cards module).
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 fn later_cards() -> Vec<Box<dyn JsonFace>> {
-    Vec::new()
+    vec![Box::new(discover::Discover::default())]
 }
 
 /// Every module card this build carries, freshly made.

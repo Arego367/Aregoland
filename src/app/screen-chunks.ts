@@ -27,6 +27,7 @@ import { notificationStartState } from '@/app/lib/notification-start';
 import { readSpot } from '@/app/lib/ui-restore';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 import { mayReloadForMissingChunk } from '@/app/lib/chunk-reload-guard';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const SCREEN_CHUNKS = {
   calendar: () => import('@/app/components/CalendarScreen'),
@@ -35,7 +36,9 @@ export const SCREEN_CHUNKS = {
   diary: () => import('@/app/components/DiaryScreen'),
   passwords: () => import('@/app/components/PasswordsScreen'),
   cooking: () => import('@/app/components/CookingScreen'),
-  discover: () => import('@/app/components/DiscoverScreen'),
+  // 3642by: its card lives in the core's cards module — the screen's normal
+  // loading state stands until that is there (card 0.134.5).
+  discover: () => whenCards().then(() => import('@/app/components/DiscoverScreen')),
   family: () => import('@/app/components/settings/FamilyTab'),
   groupProfile: () => import('@/app/components/GroupProfileScreen'),
   help: () => import('@/app/components/HelpScreen'),

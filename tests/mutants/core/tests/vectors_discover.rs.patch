@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/discover/mod.rs b/core/src/cards/discover/mod.rs
+--- a/core/src/cards/discover/mod.rs
++++ b/core/src/cards/discover/mod.rs
+@@ -273,7 +273,7 @@
+         match &entry {
+             Jv::Null => return Err(CoreError::Refused(ENTRY_NULL)),
+             Jv::Obj(src) => {
+-                for k in ["id", "visible"] {
++                for k in ["visible", "id"] {
+                     if let Some(v) = src.get(k) {
+                         o.set(k, v.clone());
+                     }

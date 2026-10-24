@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/discover/mod.rs b/core/src/cards/discover/mod.rs
+--- a/core/src/cards/discover/mod.rs
++++ b/core/src/cards/discover/mod.rs
+@@ -308,9 +308,7 @@
+ /// `tile:discover` sees nothing — `None`. Else the rows that show, in the
+ /// device's order (all off is allowed: the empty form).
+ pub fn shown(prefs: &str, screen_blocked: bool) -> Result<Option<Value>, CoreError> {
+-    if screen_blocked {
+-        return Ok(None);
+-    }
++    let _ = screen_blocked;
+     let mut rows = Vec::new();
+     for p in list(prefs)? {
+         let visible = p.prop("visible").map_err(|_| CoreError::Refused(ENTRY_NULL))?;

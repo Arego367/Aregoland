@@ -1,0 +1,3127 @@
+{
+  "about": "the Discover categories: the default order, the cleaning of a stored list, the stored choice per device after every save and reset, the default test and the screen gate (3642u)",
+  "defaultOrder": [
+    "dating",
+    "friends",
+    "travel",
+    "events",
+    "networking",
+    "politik"
+  ],
+  "event": "aregoland-discover-categories-changed",
+  "isDefault": [
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+      "ret": true
+    },
+    {
+      "prefs": "[]",
+      "ret": false
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":true}]",
+      "ret": false
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":false}]",
+      "ret": false
+    },
+    {
+      "prefs": "[{\"id\":\"friends\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+      "ret": false
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":1},{\"id\":\"friends\",\"visible\":1},{\"id\":\"travel\",\"visible\":1},{\"id\":\"events\",\"visible\":1},{\"id\":\"networking\",\"visible\":1},{\"id\":\"politik\",\"visible\":1}]",
+      "ret": true
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":\"no\"},{\"id\":\"friends\",\"visible\":\"no\"},{\"id\":\"travel\",\"visible\":\"no\"},{\"id\":\"events\",\"visible\":\"no\"},{\"id\":\"networking\",\"visible\":\"no\"},{\"id\":\"politik\",\"visible\":\"no\"}]",
+      "ret": true
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":0},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+      "ret": false
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":{}},{\"id\":\"friends\",\"visible\":{}},{\"id\":\"travel\",\"visible\":{}},{\"id\":\"events\",\"visible\":{}},{\"id\":\"networking\",\"visible\":{}},{\"id\":\"politik\",\"visible\":{}}]",
+      "ret": true
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":true},null,{},{},{},{}]",
+      "ret": {
+        "throws": "TypeError"
+      }
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":false},null,{},{},{},{}]",
+      "ret": false
+    },
+    {
+      "prefs": "[null,{},{},{},{},{}]",
+      "ret": {
+        "throws": "TypeError"
+      }
+    },
+    {
+      "prefs": "[1,2,3,4,5,6]",
+      "ret": false
+    },
+    {
+      "prefs": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+      "ret": false
+    }
+  ],
+  "parse": [
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": null
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": ""
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "{"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "null"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "0"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "\"x\""
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "{\"id\":\"dating\"}"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[[]]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "politik",
+          "visible": true
+        },
+        {
+          "id": "dating",
+          "visible": false
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": false
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        }
+      ],
+      "raw": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"nope\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        }
+      ],
+      "raw": "[{\"id\":\"friends\",\"visible\":0},{\"id\":\"travel\",\"visible\":\"\"},{\"id\":\"events\",\"visible\":\"false\"},{\"id\":\"dating\"},{\"id\":\"politik\",\"visible\":null}]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[{\"id\":\"travel\",\"visible\":false,\"visible\":true}]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "networking",
+          "visible": false
+        },
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[{\"id\":\"\\ud800\"},{\"id\":\"networking\",\"visible\":false,\"note\":\"\\udfff\"}]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[{\"ID\":\"dating\",\"visible\":false},{\"id\":\" dating\",\"visible\":false},{\"id\":\"Dating\",\"visible\":false}]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "true"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[1,2,3]"
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": " [] "
+    },
+    {
+      "prefs": [
+        {
+          "id": "dating",
+          "visible": true
+        },
+        {
+          "id": "friends",
+          "visible": true
+        },
+        {
+          "id": "travel",
+          "visible": true
+        },
+        {
+          "id": "events",
+          "visible": true
+        },
+        {
+          "id": "networking",
+          "visible": true
+        },
+        {
+          "id": "politik",
+          "visible": true
+        }
+      ],
+      "raw": "[]]"
+    }
+  ],
+  "prefix": "aregoland.discover.categories.v1.",
+  "scenarios": [
+    {
+      "name": "no-identity-writes-nothing",
+      "steps": [
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "save",
+          "prefs": "[{\"id\":\"politik\",\"visible\":false}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "reset",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"displayName\":\"ohne Gerät\"}"
+        },
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "save",
+          "prefs": "[{\"id\":\"politik\",\"visible\":false}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "deviceId": null,
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "save",
+          "prefs": "[{\"id\":\"politik\",\"visible\":false}]",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "save-load-reset",
+      "steps": [
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-A-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": false
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": false
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": false
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": false
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "politik",
+              "visible": true
+            },
+            {
+              "id": "dating",
+              "visible": false
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": false
+            },
+            {
+              "id": "networking",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "reset",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "reset",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": false
+              },
+              {
+                "id": "friends",
+                "visible": false
+              },
+              {
+                "id": "travel",
+                "visible": false
+              },
+              {
+                "id": "events",
+                "visible": false
+              },
+              {
+                "id": "networking",
+                "visible": false
+              },
+              {
+                "id": "politik",
+                "visible": false
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"dating\",\"visible\":false},{\"id\":\"friends\",\"visible\":false},{\"id\":\"travel\",\"visible\":false},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":false},{\"id\":\"politik\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"dating\",\"visible\":false},{\"id\":\"friends\",\"visible\":false},{\"id\":\"travel\",\"visible\":false},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":false},{\"id\":\"politik\",\"visible\":false}]",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "save-takes-what-it-is-given",
+      "steps": [
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-A-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "travel",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"travel\",\"visible\":false},{\"id\":\"dating\"},{\"visible\":true}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"visible\":false,\"id\":\"travel\",\"extra\":1},{\"id\":\"dating\"},{\"visible\":true}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"nope\",\"visible\":\"ja\"},{\"id\":\"travel\",\"visible\":0},{\"id\":\"travel\",\"visible\":false},{\"id\":12,\"visible\":null},{},{},{},{}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"nope\",\"visible\":\"ja\"},{\"id\":\"travel\",\"visible\":0},{\"id\":\"travel\",\"visible\":false},{\"id\":12,\"visible\":null},5,\"x\",[1],{}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"events\",\"visible\":1.5e+300},{\"id\":\"friends\",\"visible\":0},{\"id\":\"politik\",\"visible\":{\"a\":[1,\"b\"]}}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"events\",\"visible\":1.5e300},{\"id\":\"friends\",\"visible\":-0},{\"id\":\"politik\",\"visible\":{\"a\":[1,\"b\"]}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"\\ud800\",\"visible\":false},{\"id\":\"Grüße 😀\",\"visible\":true}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"\\ud800\",\"visible\":false},{\"id\":\"Grüße 😀\",\"visible\":true}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"\\ud800\",\"visible\":false},{\"id\":\"Grüße 😀\",\"visible\":true}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "save",
+          "prefs": "[{\"id\":\"dating\",\"visible\":false},null]",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "two-devices",
+      "steps": [
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-A-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "networking",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"networking\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"networking\",\"visible\":false}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-B-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"networking\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-B-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-B-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"networking\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": "dev-B-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"networking\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": "[{\"id\":\"politik\",\"visible\":true}]"
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"politik\",\"visible\":true}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "networking",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"networking\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": "[{\"id\":\"politik\",\"visible\":true}]"
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-A-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "networking",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"networking\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": "[{\"id\":\"politik\",\"visible\":true}]"
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "networking",
+              "visible": false
+            },
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": "[{\"id\":\"politik\",\"visible\":true}]"
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "reset",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-B-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": "[{\"id\":\"politik\",\"visible\":true}]"
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-B-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-B-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": "[{\"id\":\"politik\",\"visible\":true}]"
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "politik",
+              "visible": true
+            },
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stored-text-read-as-javascript-does",
+      "steps": [
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-A-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "{",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "{"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "{\"id\":\"dating\"}",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"id\":\"dating\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"travel\",\"visible\":false,\"visible\":true},{\"id\":\"dating\",\"id\":\"politik\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"travel\",\"visible\":false,\"visible\":true},{\"id\":\"dating\",\"id\":\"politik\",\"visible\":false}]"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "events",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"\\ud83d\",\"visible\":false},{\"id\":\"events\",\"visible\":false,\"x\":\"\\udc00\"}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"\\ud83d\",\"visible\":false},{\"id\":\"events\",\"visible\":false,\"x\":\"\\udc00\"}]"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[null,false,0,\"dating\",[\"dating\"],{\"id\":\"constructor\"},{\"id\":\"toString\"},{\"id\":\"__proto__\"},{\"id\":\"friends\",\"visible\":null}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "[null,false,0,\"dating\",[\"dating\"],{\"id\":\"constructor\"},{\"id\":\"toString\"},{\"id\":\"__proto__\"},{\"id\":\"friends\",\"visible\":null}]"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "  [ {\"id\" : \"politik\" , \"visible\" : false } ]  ",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "  [ {\"id\" : \"politik\" , \"visible\" : false } ]  "
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":false}] x",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"politik\",\"visible\":false}] x"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "key": "aregoland.discover.categories.v1.dev-A-3642u",
+          "op": "raw",
+          "ret": null,
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "store-refuses",
+      "steps": [
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "identity",
+          "ret": null,
+          "value": "{\"deviceId\":\"dev-A-3642u\",\"displayName\":\"Vektor\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": false
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "politik",
+                "visible": true
+              },
+              {
+                "id": "dating",
+                "visible": false
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "travel",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-local-write-changed",
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"travel\",\"visible\":false}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "travel",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "travel",
+              "visible": false
+            },
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-local-write-changed",
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "reset",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "events",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-local-write-changed",
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"events\",\"visible\":false}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "events",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": null,
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [],
+          "op": "load",
+          "ret": [
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "deviceId": "dev-A-3642u",
+            "load": [
+              {
+                "id": "events",
+                "visible": false
+              },
+              {
+                "id": "dating",
+                "visible": true
+              },
+              {
+                "id": "friends",
+                "visible": true
+              },
+              {
+                "id": "travel",
+                "visible": true
+              },
+              {
+                "id": "networking",
+                "visible": true
+              },
+              {
+                "id": "politik",
+                "visible": true
+              }
+            ],
+            "store": {
+              "aregoland.discover.categories.v1.dev-A-3642u": "[{\"id\":\"events\",\"visible\":false}]",
+              "aregoland.discover.categories.v1.dev-B-3642u": null
+            }
+          },
+          "events": [
+            "aregoland-discover-categories-changed"
+          ],
+          "op": "save",
+          "prefs": "[{\"id\":\"events\",\"visible\":false}]",
+          "ret": null
+        }
+      ]
+    }
+  ],
+  "screen": [
+    {
+      "level": 0,
+      "screenBlocked": true,
+      "shown": [
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"nope\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"friends\",\"visible\":0},{\"id\":\"travel\",\"visible\":\"\"},{\"id\":\"events\",\"visible\":\"false\"},{\"id\":\"dating\"},{\"id\":\"politik\",\"visible\":null}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":false}]",
+          "shown": null
+        }
+      ]
+    },
+    {
+      "level": 6,
+      "screenBlocked": true,
+      "shown": [
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"nope\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"friends\",\"visible\":0},{\"id\":\"travel\",\"visible\":\"\"},{\"id\":\"events\",\"visible\":\"false\"},{\"id\":\"dating\"},{\"id\":\"politik\",\"visible\":null}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":false}]",
+          "shown": null
+        }
+      ]
+    },
+    {
+      "level": 12,
+      "screenBlocked": true,
+      "shown": [
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"nope\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"friends\",\"visible\":0},{\"id\":\"travel\",\"visible\":\"\"},{\"id\":\"events\",\"visible\":\"false\"},{\"id\":\"dating\"},{\"id\":\"politik\",\"visible\":null}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":false}]",
+          "shown": null
+        }
+      ]
+    },
+    {
+      "level": 16,
+      "screenBlocked": true,
+      "shown": [
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"nope\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"friends\",\"visible\":0},{\"id\":\"travel\",\"visible\":\"\"},{\"id\":\"events\",\"visible\":\"false\"},{\"id\":\"dating\"},{\"id\":\"politik\",\"visible\":null}]",
+          "shown": null
+        },
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":false}]",
+          "shown": null
+        }
+      ]
+    },
+    {
+      "level": 18,
+      "screenBlocked": false,
+      "shown": [
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":true},{\"id\":\"friends\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":true},{\"id\":\"networking\",\"visible\":true},{\"id\":\"politik\",\"visible\":true}]",
+          "shown": [
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "raw": "[{\"id\":\"politik\",\"visible\":true},{\"id\":\"dating\",\"visible\":false},{\"id\":\"nope\",\"visible\":true},{\"id\":\"dating\",\"visible\":true},{\"id\":\"travel\",\"visible\":true},{\"id\":\"events\",\"visible\":false},{\"id\":\"networking\",\"visible\":true}]",
+          "shown": [
+            {
+              "id": "politik",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "friends",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "raw": "[{\"id\":\"friends\",\"visible\":0},{\"id\":\"travel\",\"visible\":\"\"},{\"id\":\"events\",\"visible\":\"false\"},{\"id\":\"dating\"},{\"id\":\"politik\",\"visible\":null}]",
+          "shown": [
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "dating",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            }
+          ]
+        },
+        {
+          "raw": "[{\"id\":\"dating\",\"visible\":false}]",
+          "shown": [
+            {
+              "id": "friends",
+              "visible": true
+            },
+            {
+              "id": "travel",
+              "visible": true
+            },
+            {
+              "id": "events",
+              "visible": true
+            },
+            {
+              "id": "networking",
+              "visible": true
+            },
+            {
+              "id": "politik",
+              "visible": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

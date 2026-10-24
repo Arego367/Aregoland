@@ -3,12 +3,12 @@ import { HeartHandshake } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader from "./AppHeader";
 import { PALETTE_SOLID_CLASS } from "@/app/lib/palette-color";
-import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 import { useTileReachable } from "@/app/lib/tile-gate";
 import {
   DISCOVER_CATEGORIES_EVENT,
   DISCOVER_CATEGORY_LOOK,
   loadDiscoverCategoryPrefs,
+  shownDiscoverCategories,
 } from "@/app/lib/discover-categories";
 
 interface DiscoverScreenProps {
@@ -36,7 +36,6 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
       window.removeEventListener("storage", refresh);
     };
   }, []);
-  const shown = prefs.filter((p) => p.visible);
 
   // 2942j: Discover guards itself, like WorldScreen does for the world lever.
   // Whatever way led here (remembered spot, start screen, a level drop while
@@ -62,8 +61,10 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   );
 
   // 2947d: the screen's own check, behind App's render gate — whoever mounts
-  // it, an account below tile:discover sees nothing.
-  if (isScreenFskBlocked("discover")) return null;
+  // it, an account below tile:discover sees nothing (`null`; the gate's answer
+  // is card 0's). Else the visible rows in this device's order.
+  const shown = shownDiscoverCategories(prefs);
+  if (shown === null) return null;
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans relative">

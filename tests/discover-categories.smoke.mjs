@@ -16,6 +16,10 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.CustomEvent = class { constructor(t) { this.type = t; } };
 
+// 3642by: card 8 lives in the core's cards module (card 0.134.5), which the
+// app loads after the first paint; here it is waited for once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 const {
   parseDiscoverCategoryPrefs,
   isDefaultDiscoverCategoryPrefs,

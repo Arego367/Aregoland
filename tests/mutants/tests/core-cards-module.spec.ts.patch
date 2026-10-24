@@ -1,12 +1,12 @@
-diff --git a/src/app/lib/core/app-core.ts b/src/app/lib/core/app-core.ts
---- a/src/app/lib/core/app-core.ts
-+++ b/src/app/lib/core/app-core.ts
-@@ -178,7 +178,7 @@
-         console.warn('[core] the cards module did not load', err);
-         if (!told) {
-           told = true;
--          void import('@/app/lib/core/cards-notice').then((n) => n.cardsLoadNotice(true)).catch(() => {});
-+          // mutant 3642by: the person is not told
-         }
-         const wait = CARDS_RETRY_MS[Math.min(attempt, CARDS_RETRY_MS.length - 1)];
-         attempt++;
+diff --git a/src/app/screen-chunks.ts b/src/app/screen-chunks.ts
+--- a/src/app/screen-chunks.ts
++++ b/src/app/screen-chunks.ts
+@@ -38,7 +38,7 @@
+   cooking: () => import('@/app/components/CookingScreen'),
+   // 3642by: its card lives in the core's cards module — the screen's normal
+   // loading state stands until that is there (card 0.134.5).
+-  discover: () => whenCards().then(() => import('@/app/components/DiscoverScreen')),
++  discover: () => import('@/app/components/DiscoverScreen'), // mutant 3729: the screen does not wait for the cards module
+   family: () => import('@/app/components/settings/FamilyTab'),
+   groupProfile: () => import('@/app/components/GroupProfileScreen'),
+   help: () => import('@/app/components/HelpScreen'),

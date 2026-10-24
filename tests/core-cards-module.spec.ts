@@ -8,8 +8,10 @@ import { test, expect, type Page } from '@playwright/test';
  *   C2  while the module cannot load (its .wasm refused), the person is told
  *       once and the module is not there; once it comes (a retry, or at once
  *       on „online"), it stands and the notice goes.
- * The first card moving in (card 8, its own cover) adds: a screen of its
- * cards shows its loading state while the module is missing.
+ *   C3  (3729, card 8 the first card in it) a tap on the Entdecken tile while
+ *       the module is missing shows the screen's loading state — no
+ *       „Entdecken" heading, no empty list; once the module comes, Entdecken
+ *       opens.
  */
 
 const TOLD = 'Ein Teil der App lädt noch nicht';
@@ -53,4 +55,28 @@ test('C2 a cards module that does not load is said, waited for, and then used', 
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
   await expect(page.getByText(TOLD)).toHaveCount(0, { timeout: 10_000 });
+});
+
+test('C3 Entdecken waits in its loading state for the cards module', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  await page.getByTestId('dashboard-tile-discover').click();
+  const heading = page.getByRole('heading', { name: 'Entdecken', exact: true });
+  // The screens' loading state (App's Suspense fallback).
+  const loading = page.locator('div.min-h-dvh[aria-busy="true"]');
+  await expect(loading).toBeVisible({ timeout: 10_000 });
+  // Long enough for the screen chunk to have come, were it not waiting.
+  await page.waitForTimeout(2_000);
+  await expect(loading).toBeVisible();
+  await expect(heading).toHaveCount(0);
+  await expect(page.getByText('Alle Kategorien sind ausgeblendet.')).toHaveCount(0);
+  await expect(page.getByText('Auf diesem Bildschirm ist ein Fehler aufgetreten.')).toHaveCount(0);
+  expect(await ready(page)).toBe(false);
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(heading).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Freundschaften')).toBeVisible();
 });
