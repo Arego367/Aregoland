@@ -15,14 +15,14 @@
  *
  *  POST /spaces/:id/subscribe              → Anonymer Calendar-Abo (opaker Token)
  *  DELETE /spaces/:id/subscribe/:token     → Abmeldung
- *  POST /spaces/:id/calendar-broadcast     → Event-Snapshot pushen (Gründer-signiert)
+ *  POST /spaces/:id/calendar-broadcast     → 410 (3791: the events lie on the house's node)
  *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
  *
  *  GET  /spaces/:id/caldav-token?gruender_id=… → Zustand des CalDAV-Feeds lesen, ohne ihn zu erzeugen
  *                                (Gründer; Nachweis in x-aregoland-*-Headern, ?sig&ts nur Altform, 2955br)
  *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
  *  DELETE /spaces/:id/caldav-token          → Externen CalDAV-ICS-Feed deaktivieren (Gründer)
- *  GET  /spaces/:id/calendar.ics?token=…    → RFC 5545 iCalendar-Feed für Drittanbieter (read-only)
+ *  GET  /spaces/:id/calendar.ics?token=…    → 410 (3791: <page address>/calendar.ics on the node)
  *
  *  POST /join-request          → Beitrittsanfrage stellen
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
@@ -2852,10 +2852,10 @@ async function initDb() {
   // Aufgabe 1178b: per-Event public-Flag. Every reader of this table shows
   // only is_public = 1 (366f), so a members-only row has no reader here.
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0`); } catch {}
-  // 3399a: members-only events from before the client filter (366f) still lay
-  // here readable for nobody. calendar-broadcast stores no such row any more,
-  // so after the first start this deletes nothing.
-  try { db.run(`DELETE FROM calendar_feed WHERE is_public = 0`); } catch {}
+  // 3791: Aregoland keeps nothing of houses — the public events lie on the
+  // house's node. Nothing writes this table any more (calendar-broadcast is
+  // 410); what lay here goes. The table itself goes with 3791's second step.
+  try { db.run(`DELETE FROM calendar_feed`); } catch {}
 
   // Aufgabe 1137a: Tombstone-Liste für endgültig gelöschte Aregoland-IDs.
   // Enthält ausschließlich den öffentlichen Identifier — keinen Konto-Zustand,
@@ -7391,10 +7391,6 @@ const CALENDAR_SUB_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 const CALENDAR_SUB_TOUCH_MS = 24 * 60 * 60 * 1000;
 // 2944c #13: höchstens so viele Abos je Haus (Schutz gegen Token-Flut über viele IPs).
 const CALENDAR_SUBS_PER_SPACE_MAX = 10_000;
-// 2944c #16: Body-Grenze für POST /spaces/:id/calendar-broadcast. Bis zu 500
-// Termine mit Beschreibung (≤ 2000 Zeichen) passen nicht in die 8-KiB-Vorgabe.
-// 1 MiB = nginx-Vorgabe der `/spaces`-Location (kein eigenes client_max_body_size).
-const CALENDAR_BROADCAST_MAX_BODY_BYTES = 1024 * 1024;
 
 // 379e: mlsKeyPackageRateLimit entfernt — /mls/keypackages existiert nicht mehr.
 
@@ -12133,174 +12129,6 @@ const CHANNEL_ACL_MAX_BODY_BYTES = 1_048_576;
 // 2912v: how far an ACL `version` (the app's ms clock) may lie ahead of ours.
 const CHANNEL_ACL_VERSION_SKEW_MS = 24 * 60 * 60 * 1000;
 
-// ── ICS-Builder (RFC 5545) ─────────────────────────────────────────────────
-// Aufgabe 1161: minimaler iCalendar-Generator für den externen CalDAV-Feed.
-// Kein Dritt-Lib — VCALENDAR/VEVENT als Strings, Text-Escaping nach
-// 3.3.11 (Komma/Semikolon/Backslash/Newline) und Line-Folding nach 3.1 (75
-// Oktett-Zeilen → Fortsetzung mit CRLF + Space, nie mitten in einer
-// Mehr-Oktett-Sequenz). UID = post_id@aregoland, DTSTART/DTEND als
-// Floating-Time OHNE Z-Suffix (RFC 5545 3.3.5 FORM #1) wenn Uhrzeit
-// vorhanden, sonst Ganztag (VALUE=DATE). RRULE wird wörtlich übernommen,
-// falls vorhanden (Zeilenumbrüche/Doppel-Präfix werden gesäubert) — der
-// Client hat sie bereits in RFC-5545-Form aufgebaut (Aregoland-RRULE-Lib,
-// siehe 5.5).
-function escapeIcsText(value) {
-  return String(value ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r\n|\r|\n/g, '\\n');
-}
-
-function foldIcsLine(line) {
-  // Erste Zeile: max 75 Oktette. Folgezeilen: max 74 Oktette + führendes Space.
-  // Wir falten an Zeichen- (Code-Point-)Grenzen, nicht an Byte-Grenzen, damit
-  // Mehr-Oktett-Zeichen (ä/ö/ü/ß=2, €=3, Emoji=4) nie mittendrin zerschnitten
-  // werden (RFC 5545 3.1: nicht mitten in einer Mehr-Oktett-Sequenz falten).
-  if (Buffer.byteLength(line, 'utf8') <= 75) return line;
-  const out = [];
-  let cur = '';
-  let curBytes = 0;
-  let max = 75; // erste Zeile 75, danach 74 (+ führendes Space = 75)
-  for (const ch of line) {
-    const chBytes = Buffer.byteLength(ch, 'utf8');
-    if (curBytes + chBytes > max) {
-      out.push(cur);
-      cur = ch;
-      curBytes = chBytes;
-      max = 74;
-    } else {
-      cur += ch;
-      curBytes += chBytes;
-    }
-  }
-  if (cur) out.push(cur);
-  return out.map((seg, i) => (i === 0 ? seg : ' ' + seg)).join('\r\n');
-}
-
-// Wandelt YYYY-MM-DD + optional HH:mm in iCalendar-Form: Floating-Time
-// („FORM #1: DATE WITH LOCAL TIME" laut RFC 5545 3.3.5) — kein Z-Suffix,
-// kein TZID. Empfänger interpretiert die Uhrzeit als Wand-Uhr in seiner
-// lokalen Zone. Gleiche Konvention wie der bestehende client-seitige
-// .ics-Export aus 5.42 (`dateTimeBasic`/`dateBasic`). Ganztägige Werte
-// kommen als reines Datum zurück und werden mit `VALUE=DATE` markiert.
-function toIcsDateTime(dateStr, timeStr) {
-  // 2944c #15: auch alte Zeilen aus der Zeit vor der Eingangsprüfung — ein
-  // unmögliches Datum / eine kaputte Uhrzeit lässt diesen Termin aus, statt
-  // einen ungültigen DTSTART in den Feed zu schreiben.
-  if (!isValidFeedDate(dateStr)) return null;
-  if (timeStr && !isValidFeedTime(timeStr)) return null;
-  const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
-  if (!y || !m || !d) return null;
-  const pad = n => n.toString().padStart(2, '0');
-  const dateValue = `${y.toString().padStart(4, '0')}${pad(m)}${pad(d)}`;
-  if (!timeStr) {
-    return { value: dateValue, allDay: true };
-  }
-  const [hh, mm] = String(timeStr).split(':').map(n => Number(n));
-  const value = `${dateValue}T${pad(hh || 0)}${pad(mm || 0)}00`;
-  return { value, allDay: false };
-}
-
-// Datum + N Tage als YYYYMMDD (UTC-Arithmetik, nur Tages-Granularität).
-function addDaysBasic(dateStr, days) {
-  const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  dt.setUTCDate(dt.getUTCDate() + days);
-  const pad = n => n.toString().padStart(2, '0');
-  return `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}`;
-}
-
-// Endzeit aus Startzeit + N Minuten — gibt YYYYMMDDTHHMMSS zurück; Übergänge
-// über die Tagesgrenze rollen das Datum mit.
-function addMinutesBasic(dateStr, timeStr, minutes) {
-  const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
-  const [hh, mm] = String(timeStr).split(':').map(n => Number(n));
-  // UTC-Arithmetik reicht, weil wir Floating-Time emittieren und nur
-  // die Wand-Uhr-Werte verschieben wollen.
-  const start = new Date(Date.UTC(y, m - 1, d, hh || 0, mm || 0, 0));
-  const end = new Date(start.getTime() + minutes * 60 * 1000);
-  const pad = n => n.toString().padStart(2, '0');
-  return `${end.getUTCFullYear()}${pad(end.getUTCMonth() + 1)}${pad(end.getUTCDate())}T${pad(end.getUTCHours())}${pad(end.getUTCMinutes())}${pad(end.getUTCSeconds())}`;
-}
-
-// ── Form der Feed-Termine (2944c #15) ─────────────────────────────────────────
-// Der Gründer-Schnappschuss (calendar-broadcast) landet unverändert im ICS-Feed
-// für Drittanbieter-Apps. Strenge Clients verwerfen den GANZEN Feed an einem
-// einzigen ungültigen DTSTART/RRULE — darum wird die Form beim Eingang und beim
-// Ausliefern geprüft.
-
-/** YYYY-MM-DD und ein wirklich existierender Kalendertag. */
-function isValidFeedDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  if (y < 1 || m < 1 || m > 12 || d < 1) return false;
-  const dt = new Date(Date.UTC(2000, m - 1, d));
-  dt.setUTCFullYear(y);
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
-
-/** HH:mm (optional :ss), 00:00–23:59. */
-function isValidFeedTime(value) {
-  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value);
-}
-
-const RRULE_WEEKDAY = '(?:MO|TU|WE|TH|FR|SA|SU)';
-const RRULE_INT_LIST = (lo, hi, signed) => (value) => value.split(',').every((p) => {
-  if (!(signed ? /^[+-]?\d{1,3}$/ : /^\d{1,2}$/).test(p)) return false;
-  const n = Math.abs(Number(p));
-  return n >= lo && n <= hi && !(signed && n === 0);
-});
-const RRULE_PART_CHECK = {
-  FREQ: (v) => /^(SECONDLY|MINUTELY|HOURLY|DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(v),
-  UNTIL: (v) => /^\d{8}(T\d{6}Z?)?$/.test(v) && isValidFeedDate(`${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`),
-  COUNT: (v) => /^\d{1,4}$/.test(v) && Number(v) >= 1,
-  INTERVAL: (v) => /^\d{1,4}$/.test(v) && Number(v) >= 1,
-  BYSECOND: RRULE_INT_LIST(0, 60, false),
-  BYMINUTE: RRULE_INT_LIST(0, 59, false),
-  BYHOUR: RRULE_INT_LIST(0, 23, false),
-  BYDAY: (v) => v.split(',').every((p) => {
-    const m = new RegExp(`^([+-]?\\d{1,2})?${RRULE_WEEKDAY}$`).exec(p);
-    if (!m) return false;
-    if (m[1] === undefined) return true;
-    const n = Math.abs(Number(m[1]));
-    return n >= 1 && n <= 53;
-  }),
-  BYMONTHDAY: RRULE_INT_LIST(1, 31, true),
-  BYYEARDAY: RRULE_INT_LIST(1, 366, true),
-  BYWEEKNO: RRULE_INT_LIST(1, 53, true),
-  BYMONTH: RRULE_INT_LIST(1, 12, false),
-  BYSETPOS: RRULE_INT_LIST(1, 366, true),
-  WKST: (v) => new RegExp(`^${RRULE_WEEKDAY}$`).test(v),
-};
-
-/**
- * Eine RRULE in RECUR-Form (RFC 5545 3.3.10) bringen, oder null, wenn sie das
- * nicht ist. Ein evtl. „RRULE:"-Präfix fällt weg, Namen werden groß geschrieben,
- * UNTIL=YYYY-MM-DD wird zu YYYYMMDD. Pflicht: genau ein FREQ; jeder Teil nur
- * einmal; COUNT und UNTIL nicht zusammen.
- */
-function normalizeFeedRrule(raw) {
-  if (typeof raw !== 'string') return null;
-  const body = raw.trim().replace(/^(?:RRULE:)+/i, '').toUpperCase();
-  if (!body || body.length > 500) return null;
-  const seen = new Map();
-  for (const segment of body.split(';')) {
-    if (!segment) continue;
-    const eq = segment.indexOf('=');
-    if (eq <= 0) return null;
-    const key = segment.slice(0, eq);
-    let value = segment.slice(eq + 1);
-    if (key === 'UNTIL' && /^\d{4}-\d{2}-\d{2}$/.test(value)) value = value.replace(/-/g, '');
-    const check = RRULE_PART_CHECK[key];
-    if (!check || seen.has(key) || !value || !check(value)) return null;
-    seen.set(key, value);
-  }
-  if (!seen.has('FREQ')) return null;
-  if (seen.has('COUNT') && seen.has('UNTIL')) return null;
-  return Array.from(seen, ([k, v]) => `${k}=${v}`).join(';');
-}
-
 /**
  * 2944c #14: Gründer-Zeitstempel eines Feed-Auftrags (caldav-token GET/POST/
  * DELETE) verbrauchen. True nur, wenn er jünger ist als jeder zuvor
@@ -12314,75 +12142,6 @@ function claimCaldavTimestamp(spaceId, ts) {
     [ts, spaceId, ts],
   );
   return rows.length > 0 && rows[0].values.length > 0;
-}
-
-function buildIcs({ spaceId, spaceName, events }) {
-  const lines = [];
-  const push = (line) => lines.push(foldIcsLine(line));
-  push('BEGIN:VCALENDAR');
-  push('VERSION:2.0');
-  push('PRODID:-//Aregoland//Space Calendar//DE');
-  push('CALSCALE:GREGORIAN');
-  push('METHOD:PUBLISH');
-  push(`X-WR-CALNAME:${escapeIcsText(spaceName)}`);
-  push(`X-WR-CALDESC:${escapeIcsText(`Aregoland-Haus ${spaceName}`)}`);
-  const dtstamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  for (const ev of events) {
-    const dt = toIcsDateTime(ev.event_date, ev.event_time);
-    if (!dt) continue;
-    push('BEGIN:VEVENT');
-    push(`UID:${escapeIcsText(`${ev.post_id}@${spaceId}.aregoland`)}`);
-    push(`DTSTAMP:${dtstamp}`);
-    if (dt.allDay) {
-      push(`DTSTART;VALUE=DATE:${dt.value}`);
-      // Ganztags-DTEND: nächster Tag (RFC 5545 3.6.1: DTEND ist exklusiv).
-      push(`DTEND;VALUE=DATE:${addDaysBasic(ev.event_date, 1)}`);
-    } else {
-      push(`DTSTART:${dt.value}`);
-      let endValue = null;
-      if (ev.event_end_time) {
-        const endDt = toIcsDateTime(ev.event_date, ev.event_end_time);
-        if (endDt && !endDt.allDay) {
-          // Liegt die Endzeit (auf demselben Datum gebaut) vor der Startzeit,
-          // ist das Ereignis über Mitternacht gelegt (z.B. 22:00–01:00) → das
-          // Enddatum einen Tag vorrücken. Sonst läge DTEND zeitlich vor DTSTART
-          // und verletzte RFC 5545 3.6.1 (DTEND muss >= DTSTART sein).
-          if (endDt.value < dt.value) {
-            const nextDay = addDaysBasic(ev.event_date, 1); // YYYYMMDD
-            endValue = `${nextDay}${endDt.value.slice(endDt.value.indexOf('T'))}`;
-          } else {
-            endValue = endDt.value;
-          }
-        }
-      }
-      if (!endValue) {
-        // Default-Dauer 1h, wenn kein Ende geliefert (gleiche Konvention wie
-        // der client-seitige Space-Event-Export aus 5.42 / buildSpaceEventVevent).
-        endValue = addMinutesBasic(ev.event_date, ev.event_time, 60);
-      }
-      push(`DTEND:${endValue}`);
-    }
-    push(`SUMMARY:${escapeIcsText(ev.title)}`);
-    if (ev.description) push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
-    if (ev.event_location) push(`LOCATION:${escapeIcsText(ev.event_location)}`);
-    if (ev.rrule) {
-      // RRULE ist RECUR-Typ, nicht TEXT — kein escapeIcsText (Semikolon/Komma
-      // sind hier legitime Trenner). Zeilenumbrüche raus (sonst Injektion
-      // zusätzlicher ICS-Zeilen) und ein evtl. mehrfaches „RRULE:"-Präfix
-      // vollständig strippen, bevor wir genau eines voranstellen.
-      // 2944c #15: dazu die RECUR-Grammatik (RFC 5545 3.3.10) — eine kaputte
-      // Regel fällt weg, der Termin bleibt als Einzeltermin.
-      const rrule = normalizeFeedRrule(String(ev.rrule).replace(/[\r\n]+/g, ''));
-      if (rrule) push(`RRULE:${rrule}`);
-    }
-    if (ev.updated_at) {
-      const stamp = new Date(ev.updated_at).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-      push(`LAST-MODIFIED:${stamp}`);
-    }
-    push('END:VEVENT');
-  }
-  push('END:VCALENDAR');
-  return lines.join('\r\n') + '\r\n';
 }
 
 // ── Frische einer signierten Anfrage (1142d) ────────────────────────────────
@@ -12906,13 +12665,10 @@ function spaceIdBindsTo(spaceId, founderId) {
 //             space-<32 hex>-<24 hex>             createSpaceId, space-id.ts
 //   device    AC-XXXX-...: 24 hex once the        deriveDeviceIdFromJwk (child
 //             prefix and hyphens are dropped      accounts too, same derivation)
-//   post      post-<Date.now() in base 36>        older posts, SpacesScreen
-//             post-<32 hex>                       createSpaceItemId, space-id.ts
 //   reminder  22 chars base64url of a SHA-256     hashReminderId, reminder-sync.ts
 //
 // The base-36 part is bounded at 16: Date.now() needs 8 today and 9 from 2059.
 const SPACE_ID_FORM = /^space-(?:[0-9a-z]{1,16}|[0-9a-f]{32}-[0-9a-f]{24})$/;
-const POST_ID_FORM = /^post-(?:[0-9a-z]{1,16}|[0-9a-f]{32})$/;
 const REMINDER_ID_FORM = /^[A-Za-z0-9_-]{22}$/;
 
 function isSpaceIdForm(id) {
@@ -18021,154 +17777,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── POST /spaces/:id/calendar-broadcast — Snapshot der Events pushen ───────
-  const broadcastMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-broadcast$/);
-  if (broadcastMatch) {
-    try {
-      const spaceId = decodePathSegment(broadcastMatch[1]);
-      const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
-      if (!exists.length || !exists[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'public space not found' }));
-        return;
-      }
-      const gruenderId = exists[0].values[0][1];
-      // 1168 Sub c: gesperrter Raum darf keine Kalender-Updates pushen.
-      const calSub = loadSpaceSubscription(spaceId);
-      if (calSub) {
-        const effective = computePayStatusFromExpiry(calSub.pay_status, calSub.paid_until);
-        if (effective === 'suspended' || effective === 'deleted_pending') {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'space_suspended' }));
-          return;
-        }
-      }
-      // 2944c #16: eigene Body-Grenze; zu groß → 413 statt eines nackten 400.
-      let body;
-      try {
-        body = await readBody(req, CALENDAR_BROADCAST_MAX_BODY_BYTES);
-      } catch (e) {
-        if (e?.code === 'body_too_large') {
-          res.writeHead(413, { 'Content-Type': 'application/json', 'Connection': 'close' });
-          res.end(JSON.stringify({ error: 'body_too_large', max_bytes: CALENDAR_BROADCAST_MAX_BODY_BYTES }));
-          return;
-        }
-        throw e;
-      }
-      const data = JSON.parse(body);
-      // Aufgabe 155b: Eigentümer-Nachweis. Vorher prüfte diese Adresse nur, ob
-      // der Raum öffentlich und nicht gesperrt ist — jeder Fremde konnte mit
-      // einem anonymen HTTP-Aufruf den kompletten Termin-Feed JEDES öffentlichen
-      // Raums ersetzen (Feed leeren, gefälschte/öffentliche Termine einschleusen).
-      // Jetzt MUSS der Gründer (gruender_id aus public_spaces) den Snapshot
-      // signieren: Signatur über `calendar-broadcast|<spaceId>|<senderId>|
-      // <timestamp>|<events_json>` (±5 min gegen Replay, events_json bindet den
-      // exakten Snapshot an die Signatur), geprüft wie bei /sym-pairing über den
-      // Verzeichnis-Schlüssel ODER den mitgesendeten public_key_jwk.
-      const eventsJson = typeof data?.events_json === 'string' ? data.events_json : null;
-      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
-      const signature = typeof data?.signature === 'string' ? data.signature : null;
-      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
-      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
-      if (!eventsJson || !signature || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (!gruenderOderVollmacht(spaceId, gruenderId, senderId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_founder' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const canonical = `calendar-broadcast|${spaceId}|${senderId}|${timestamp}|${eventsJson}`;
-      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      let parsedEvents;
-      try { parsedEvents = JSON.parse(eventsJson); } catch { parsedEvents = []; }
-      const events = Array.isArray(parsedEvents) ? parsedEvents.slice(0, 500) : [];
-      const now = new Date().toISOString();
-      // 2944c #14: der Schnappschuss muss jünger sein als der zuletzt angenommene
-      // — ein abgefangener älterer Auftrag rollt den Feed innerhalb der
-      // 5-Minuten-Frist nicht mehr zurück. 2944c #16: Prüfen, Löschen und alle
-      // Einfügungen in EINER Transaktion (kein halber Feed bei einem Fehler,
-      // kein Zwischenstand für parallele Leser).
-      const feedRows = [];
-      for (const ev of events) {
-        if (!ev || typeof ev !== 'object') continue;
-        // Goes out in the UID line of every calendar feed and on the public
-        // page. An event whose id has another form is left out, like an entry
-        // with a bad hash in the downloads below.
-        const postId = typeof ev.post_id === 'string' && POST_ID_FORM.test(ev.post_id) ? ev.post_id : '';
-        const title = String(ev.title ?? '').slice(0, 200);
-        // 2944c #15: Datum/Uhrzeit/RRULE nur in gültiger Form. Ein Termin mit
-        // unmöglichem Datum (Monat 13) oder kaputter Uhrzeit fällt heraus; eine
-        // ungültige Endzeit oder RRULE wird verworfen, der Termin bleibt. Sonst
-        // brach EIN Eintrag den ganzen ICS-Feed für strenge Kalender-Apps.
-        const eventDate = isValidFeedDate(ev.event_date) ? ev.event_date : '';
-        if (ev.event_time && !isValidFeedTime(ev.event_time)) continue;
-        const eventTime = ev.event_time ? String(ev.event_time) : null;
-        const eventEndTime = ev.event_end_time && isValidFeedTime(ev.event_end_time) ? String(ev.event_end_time) : null;
-        const eventLocation = ev.event_location ? String(ev.event_location).slice(0, 200) : null;
-        const description = ev.description ? String(ev.description).slice(0, 2000) : null;
-        const rrule = ev.rrule ? normalizeFeedRrule(String(ev.rrule).slice(0, 500)) : null;
-        // Aufgabe 1178b: per-Event public-Flag (default 0). Client pusht
-        // `public: true` für Posts, die Gründer/Admin als öffentlich markiert
-        // hat (siehe 1171a — SpacePost.public). Die Feed-Leser filtern
-        // anschließend WHERE is_public = 1.
-        // 3399a: a members-only event is not stored at all — no reader shows
-        // it, so it would only lie readable on our server.
-        if (!(ev.public === true || ev.is_public === 1)) continue;
-        if (!postId || !title || !eventDate) continue;
-        feedRows.push([spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule, 1]);
-      }
-      let staleBroadcast = false;
-      db.run('BEGIN IMMEDIATE');
-      try {
-        const lastRows = db.exec(`SELECT calendar_broadcast_ts FROM public_spaces WHERE space_id = ?`, [spaceId]);
-        const lastTs = lastRows.length && lastRows[0].values.length ? Number(lastRows[0].values[0][0]) || 0 : 0;
-        if (timestamp <= lastTs) {
-          staleBroadcast = true;
-        } else {
-          db.run(`UPDATE public_spaces SET calendar_broadcast_ts = ? WHERE space_id = ?`, [timestamp, spaceId]);
-          db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]);
-          for (const row of feedRows) {
-            db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row);
-          }
-        }
-        db.run('COMMIT');
-      } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
-      if (staleBroadcast) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'stale_timestamp' }));
-        return;
-      }
-      // 2944r: kein Ping an ein Abo unter der Hausstufe — er löste dort den
-      // Abruf aus, den der Feed ohnehin verweigert.
-      const subRows = db.exec(`SELECT sub_token, fsk_level FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
-      const subTokens = subRows.length
-        ? subRows[0].values.filter(r => !calendarSubFskBelowFloor(spaceId, r[1])).map(r => r[0])
-        : [];
-      const ping = JSON.stringify({ type: 'calendar_subscription_update', space_id: spaceId, updated_at: now });
-      for (const tok of subTokens) {
-        const room = rooms.get(`cal-sub:${tok}`);
-        if (!room) continue;
-        for (const peer of room) {
-          if (peer.readyState === 1) { try { peer.send(ping); } catch {} }
-        }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, subscribers: subTokens.length }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
+  // ── POST /spaces/:id/calendar-broadcast — gone (3791) ────────────────────
+  // The house's public events go to its node (space-site-node.ts) and the node
+  // serves them as `<page address>/calendar.ics` (card 6.54). Aregoland keeps
+  // nothing of houses (Aras 3400fd): an older app that still sends its
+  // snapshot here gets 410 and nothing is stored. The route goes with 3791's
+  // second step, once the live app no longer calls it.
+  if (req.method === 'POST' && /^\/spaces\/[^/]+\/calendar-broadcast$/.test(req.url ?? '')) {
+    res.writeHead(410, { 'Content-Type': 'application/json', 'Connection': 'close' });
+    res.end(JSON.stringify({ error: 'gone' }));
     return;
   }
 
@@ -18473,83 +18090,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── GET /spaces/:id/calendar.ics?token=... — RFC 5545 iCalendar-Feed ────────
-  // Aufgabe 1161: read-only Feed für Drittanbieter-Kalender-Apps (Apple, Google,
-  // Thunderbird). Token-Lookup → Public-Flag-Check → ICS-Antwort. ETag aus
-  // MAX(updated_at) — Drittanbieter darf mit If-None-Match 304 zurückbekommen.
-  // Token-Mismatch (alte URL nach Regen), Toggle aus und privater Raum: alle
-  // gleich 404 (2944c #22, vorher 401 beim Mismatch — verriet „Feed an").
-  // Kein PROPFIND/REPORT — flacher GET, nichts weiter.
-  const icsMatch = (req.method === 'GET' || req.method === 'HEAD') && req.url?.match(/^\/spaces\/([^/]+)\/calendar\.ics(\?.*)?$/);
-  if (icsMatch) {
-    try {
-      const spaceId = decodePathSegment(icsMatch[1]);
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const token = url.searchParams.get('token') ?? '';
-      // 2944c #22: jede Absage dieser Adresse ist dieselbe Antwort (404, gleiche
-      // Header) — ob Haus, Feed oder Token fehlen, ist von außen nicht zu sehen.
-      if (!/^[a-f0-9]{16,128}$/.test(token)) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
-        res.end('not found');
-        return;
-      }
-      const spaceRows = db.exec(`SELECT name, caldav_token, oeffentlich FROM public_spaces WHERE space_id = ?`, [spaceId]);
-      if (!spaceRows.length || !spaceRows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
-        res.end('not found');
-        return;
-      }
-      const [spaceName, storedToken, oeffentlich] = spaceRows[0].values[0];
-      // 2944c #22: Falscher Token antwortet wie „Feed aus / kein Haus" (404) —
-      // vorher verriet ein 401, dass der Feed dieses Hauses an ist. Vergleich in
-      // fester Zeit über die Hashes (gleich lang, Inhalt nicht Zeichen für
-      // Zeichen erratbar).
-      const icsTokenOk = typeof storedToken === 'string' && storedToken.length > 0
-        && timingSafeEqual(
-          nodeCreateHash('sha256').update(storedToken, 'utf8').digest(),
-          nodeCreateHash('sha256').update(token, 'utf8').digest(),
-        );
-      if (Number(oeffentlich) !== 1 || !icsTokenOk) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
-        res.end('not found');
-        return;
-      }
-      const feedRows = db.exec(
-        `SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? AND is_public = 1 ORDER BY event_date ASC, COALESCE(event_time,'') ASC`,
-        [spaceId],
-      );
-      const rows = feedRows.length ? feedRows[0].values : [];
-      const events = rows.map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
-        post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
-      }));
-      const latest = events.reduce((acc, e) => (e.updated_at && e.updated_at > acc ? e.updated_at : acc), '');
-      const etag = '"' + (latest ? Buffer.from(latest).toString('base64').replace(/=+$/, '') : 'empty') + '"';
-      if (req.headers['if-none-match'] === etag) {
-        res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, no-store' });
-        res.end();
-        return;
-      }
-      const ics = buildIcs({ spaceId, spaceName: String(spaceName || spaceId), events });
-      const headers = {
-        'Content-Type': 'text/calendar; charset=utf-8',
-        'Content-Disposition': `inline; filename="aregoland-${encodeURIComponent(spaceId)}.ics"`,
-        ETag: etag,
-        // 2944c #22: Die URL trägt den geheimen Token — kein geteilter Cache
-        // (Proxy/CDN) darf die Antwort unter ihr ablegen.
-        'Cache-Control': 'private, no-store',
-      };
-      if (latest) headers['Last-Modified'] = new Date(latest).toUTCString();
-      if (req.method === 'HEAD') {
-        res.writeHead(200, headers);
-        res.end();
-      } else {
-        res.writeHead(200, headers);
-        res.end(ics);
-      }
-    } catch {
-      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('bad request');
-    }
+  // ── GET /spaces/:id/calendar.ics — gone (3791) ────────────────────────────
+  // Until 3791 a third-party calendar app subscribed to a house here (Aufgabe
+  // 1161). The calendar now lies on the house's node, at its own address
+  // (`<page address>/calendar.ics`, card 6.54); this address answers 410 Gone
+  // and points nowhere — we keep no address of a house's node for it (3400bk).
+  if ((req.method === 'GET' || req.method === 'HEAD') && /^\/spaces\/[^/]+\/calendar\.ics(\?.*)?$/.test(req.url ?? '')) {
+    res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+    res.end(req.method === 'HEAD' ? undefined : 'gone');
     return;
   }
 

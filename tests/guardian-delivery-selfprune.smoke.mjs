@@ -50,7 +50,7 @@ const expect = (label, actual, expected) => {
 };
 
 const { signData, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
-const { contactApprovalSignedData, calendarApprovalSignedData, guardianSettingSignedData } = await import(
+const { contactApprovalSignedData, guardianSettingSignedData } = await import(
   "../src/app/lib/guardian-grant-signing.ts"
 );
 const { CHILD_RESEND_PENDING_KEY } = await import("../src/app/lib/child-settings-resend.ts");
@@ -59,7 +59,6 @@ const {
   flushGuardianDeliveries,
   loadGuardianDeliveries,
   contactDeliveryKey,
-  calendarDeliveryKey,
   settingDeliveryKey,
 } = await import("../src/app/lib/guardian-delivery-outbox.ts");
 
@@ -119,15 +118,16 @@ const cOkOld = "contact-okold";
 enqueueGuardianDelivery(childId, contactDeliveryKey(cOkOld),
   contactMsg(cOkOld, "", await sign(childId + "approve_contact" + cOkOld + T)));
 
-// 4) Kalender HEUTIGES Format → BLEIBT.
+// 4) 3791: Kalender-Freigaben gibt es nicht mehr. Eine gehaltene von davor geht
+//    beim nächsten Lauf — auch eine, deren Unterschrift heute noch aufginge.
 const sFresh = "space-fresh";
 const encSpace = "enc:pw1:CCCC";
-enqueueGuardianDelivery(childId, calendarDeliveryKey(sFresh),
-  calMsg(sFresh, encSpace, await sign(calendarApprovalSignedData(childId, sFresh, T, encSpace))));
+enqueueGuardianDelivery(childId, "calendar:" + sFresh,
+  calMsg(sFresh, encSpace, await sign(childId + "approve_calendar_sub" + sFresh + T + encSpace)));
 
-// 5) Kalender-ZOMBIE (Name nicht in der Signatur) → RAUS.
+// 5) … ebenso eine im Alt-Format (Name nicht in der Signatur) → RAUS.
 const sZombie = "space-zombie";
-enqueueGuardianDelivery(childId, calendarDeliveryKey(sZombie),
+enqueueGuardianDelivery(childId, "calendar:" + sZombie,
   calMsg(sZombie, "enc:pw1:DDDD", await sign(childId + "approve_calendar_sub" + sZombie + T)));
 
 // 6) Unsignierter Typ (Einstellung, PWCv1-Ciphertext ohne eigene Signatur) →
@@ -216,8 +216,8 @@ const has = (k) => keys.includes(k);
 expect("heutige Kontakt-Freigabe bleibt", has(contactDeliveryKey(cFresh)), true);
 expect("Kontakt-Zombie (Alt-Format mit Name) fliegt raus", has(contactDeliveryKey(cZombie)), false);
 expect("gültige Alt-Freigabe ohne Name bleibt", has(contactDeliveryKey(cOkOld)), true);
-expect("heutige Kalender-Freigabe bleibt", has(calendarDeliveryKey(sFresh)), true);
-expect("Kalender-Zombie fliegt raus", has(calendarDeliveryKey(sZombie)), false);
+expect("3791: gehaltene Kalender-Freigabe fliegt raus", has("calendar:" + sFresh), false);
+expect("3791: Kalender-Zombie fliegt raus", has("calendar:" + sZombie), false);
 // 3356c: an unsigned setting passes no child of today (`no-signature`) and,
 // left lying, was refused on every start for good (reports 17.10.). It is
 // stale now: it goes, and the device is marked so the held state goes out
@@ -230,15 +230,15 @@ expect("1855: Einstellung im alten Format (ohne Wert) fliegt raus", has(settingD
 const vorgemerkt = JSON.parse(localStorage.getItem(CHILD_RESEND_PENDING_KEY) ?? "[]");
 expect("1855: … und das Gerät steht zum Nachliefern vor", vorgemerkt.includes("dev:" + childId), true);
 expect("1855c: fremder Schlüssel unter eigener Kennung zählt nicht — raus", has(contactDeliveryKey(cFremd)), false);
-expect("nach Prune bleiben genau die 6 gültigen Pakete", loadGuardianDeliveries().length, 6);
+expect("nach Prune bleiben genau die 5 gültigen Pakete", loadGuardianDeliveries().length, 5);
 
 // Idempotenz: erneutes Fluschen ändert nichts mehr (kein Re-Prune gültiger Pakete).
 await flushGuardianDeliveries();
-expect("zweiter Flush lässt die 6 gültigen Pakete stehen", loadGuardianDeliveries().length, 6);
+expect("zweiter Flush lässt die 5 gültigen Pakete stehen", loadGuardianDeliveries().length, 5);
 
 // Gefiltertes Fluschen (Kind-Pull) prüft nur die Pakete dieses Kindes.
 await flushGuardianDeliveries(childId);
-expect("gefilterter Flush (child-pull) hält die 6 gültigen Pakete", loadGuardianDeliveries().length, 6);
+expect("gefilterter Flush (child-pull) hält die 5 gültigen Pakete", loadGuardianDeliveries().length, 5);
 
 if (failed) process.exitCode = 1;
 console.log(process.exitCode ? "\n— Smoke-Test fehlgeschlagen —" : "\n— Alle Smoke-Tests OK —");

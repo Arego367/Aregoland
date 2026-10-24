@@ -113,7 +113,7 @@ function alsKind(level = 6) {
 
 /**
  * The state the finding names: the queue holds the child's OWN earlier reports
- * (calendar requests the guardians have not collected), and together they stand
+ * (house requests the guardians have not collected), and together they stand
  * past the shelf's ceiling. Written straight into the store — that is how it
  * lies after a restart — and then the store is closed for anything more.
  */
@@ -121,8 +121,8 @@ function queueUeberDemDeckel() {
   const eintraege = [];
   for (let i = 0; JSON.stringify(eintraege).length <= LOCAL_SHELF_MAX_CHARS + 4000; i++) {
     eintraege.push({
-      key: `calendar_subscription_request:haus-${i}`,
-      payload: { t: "calendar_subscription_request", space_id: `haus-${i}`, space_name: "x".repeat(2900) },
+      key: `space_join_request:haus-${i}`,
+      payload: { t: "space_join_request", space_id: `haus-${i}`, space_name: "x".repeat(2900) },
       createdAt: 1, relayId: `r${i}`, deliveredTo: [],
     });
   }
@@ -133,8 +133,8 @@ function queueUeberDemDeckel() {
 
 const liegt = (pred) => loadGuardianRelays().some((i) => pred(i.payload));
 
-// The six senders, each with a report of its own kind (the level request was
-// the seventh until 2990 — it is gone). `frage` = a request
+// The senders, each with a report of its own kind (the level request was one
+// until 2990, the calendar request until 3791 — both are gone). `frage` = a request
 // the child waits on (the screen shows its reason); the rest are notices.
 const SENDER = [
   { name: "requestSpaceJoinApproval", frage: true,
@@ -143,9 +143,6 @@ const SENDER = [
   { name: "requestContactApproval", frage: true,
     send: () => inbox.requestContactApproval({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea" }),
     da: (p) => p.t === "contact_scan_request" },
-  { name: "requestCalendarSubscriptionApproval", frage: true,
-    send: () => inbox.requestCalendarSubscriptionApproval({ spaceId: "neu-kal", spaceName: "Kal" }),
-    da: (p) => p.t === "calendar_subscription_request" && p.space_id === "neu-kal" },
   { name: "notifyGuardiansIfChildCloudService", frage: false,
     send: () => inbox.notifyGuardiansIfChildCloudService("webdav", "Meine Cloud"),
     da: (p) => p.t === "child_cloud_service_added" },
@@ -197,7 +194,7 @@ for (const s of SENDER) {
   alsKind();
   queueUeberDemDeckel();
   blocked = true;
-  const antwort = inbox.requestCalendarSubscriptionApproval({ spaceId: "blockiert-kal", spaceName: "Kal" });
+  const antwort = inbox.requestSpaceJoinApproval({ spaceId: "blockiert-haus", spaceName: "Haus", gruenderId: GUARDIAN, sealed: "s" });
   ok(antwort === "nowhere", "3 blocked + past the ceiling: `nowhere`");
   ok(inbox.guardianAskReasonKey(antwort) === "childLock.askNotStoredBlocked",
      "3 …and the reason is the one for a blocked browser, not „make room\"");
@@ -237,10 +234,10 @@ for (const level of [12, 16]) {
 {
   alsKind();
   queueUeberDemDeckel();
-  inbox.requestCalendarSubscriptionApproval({ spaceId: "wieder-kal", spaceName: "Kal" });
+  inbox.requestSpaceJoinApproval({ spaceId: "wieder-haus", spaceName: "Haus", gruenderId: GUARDIAN, sealed: "s" });
   buehne(localWriteFailure(...CHILD_REPORT_STORAGE_KEYS) === "full", "the card stands before the remedy");
   quota = Infinity; // the guardians collected / space was made
-  const antwort = inbox.requestCalendarSubscriptionApproval({ spaceId: "wieder-kal", spaceName: "Kal" });
+  const antwort = inbox.requestSpaceJoinApproval({ spaceId: "wieder-haus", spaceName: "Haus", gruenderId: GUARDIAN, sealed: "s" });
   ok(antwort === "stored", "6 with room again the same request is `stored`");
   ok(localWriteFailure(...CHILD_REPORT_STORAGE_KEYS) === null, "6 …and the card goes (its keys are taken again)");
 }

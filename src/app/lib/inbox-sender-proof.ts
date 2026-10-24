@@ -383,14 +383,14 @@ export const INBOX_SENDER_PROOF = {
     where: 'handleGuardianDeliveryRefusal (guardian-delivery-outbox.ts)',
   },
   child_calendar_sub_approved: {
-    kind: 'branch-verifies',
-    why: 'Verwalter-Kette wie bei der Kontakt-Freigabe.',
-    where: 'handleChildCalendarSubApproved (use-child-actions.ts)',
+    kind: 'local-anchor',
+    why: 'Kalender-Abos in der App gibt es seit 3791 nicht mehr. Ein Ja von einer aelteren Verwalter-App wird weder geprueft noch uebernommen — nur quittiert, damit jenes Geraet aufhoert zuzustellen, und nur an ein Geraet der eigenen Verwalter. Eine Faelschung raeumt damit hoechstens ein gehaltenes Kalender-Paket, das um nichts mehr bittet.',
+    where: 'isMyGuardianDevice in ackSelfDetermined, gerufen von handleRetiredCalendarSubAnswer (use-child-actions.ts)',
   },
   child_calendar_sub_revoked: {
-    kind: 'branch-verifies',
-    why: 'Die Ruecknahme einer Kalender-Freigabe (2944c #20): dieselbe Verwalter-Kette wie die Freigabe — Kennung in getVerwalter(), Schluessel aufgeloest, Unterschrift ueber Kind, Haus und Zeit, Replay-Merker (eine aeltere Freigabe kommt danach nicht mehr durch).',
-    where: 'handleChildCalendarSubRevoked (use-child-actions.ts)',
+    kind: 'local-anchor',
+    why: 'Wie child_calendar_sub_approved (3791): die Ruecknahme einer Kalender-Freigabe von einer aelteren Verwalter-App wird nur quittiert, an ein Geraet der eigenen Verwalter, und nichts wird geraeumt.',
+    where: 'isMyGuardianDevice in ackSelfDetermined, gerufen von handleRetiredCalendarSubAnswer (use-child-actions.ts)',
   },
   child_space_join_approved: {
     kind: 'branch-verifies',

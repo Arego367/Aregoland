@@ -4,8 +4,7 @@
 // A signature proves WHO sends an identifier, not what it looks like. Every
 // write below is signed by its real owner and still carries a KZ marker as its
 // identifier: the owner proof alone let such an identifier into the table, and
-// from there into every place that prints it — the UID line of the calendar
-// feed, an issue body (S13, S17). Each run goes through
+// from there into every place that prints it — an issue body (S13, S17). Each run goes through
 // the endpoint itself, never straight into the table.
 //
 // Checked:
@@ -17,9 +16,9 @@
 //             real id → auth_ok; a row that is already there in another form
 //             keeps its heartbeat. POST /soft-block and POST /contact-ban: a
 //             marker as the blocked id → 400; a real id → 200.
-//   Content   calendar-broadcast, push/reminders: an entry
-//             with a marker id is left out, the rest lands — and the ICS feed
-//             that goes out to foreign calendar programs carries no marker.
+//   Content   push/reminders: an entry with a marker id is left out, the
+//             rest lands. (The calendar feed went with 3791: house events lie
+//             on the house's node.)
 //
 // Run: `node signaling-server/claimed-id-form.smoke.mjs`.
 
@@ -262,37 +261,6 @@ async function run() {
     });
 
     // ── Content ────────────────────────────────────────────────────────────
-    const GOOD_POST = 'post-mufa0001';
-    const NEW_POST = 'post-3f9a0c1e7b2d4a6598e1c0f2a4b6d8e0';
-    await check('Content: calendar — the marker event is left out, the ICS feed carries no marker', async () => {
-      const events = [
-        { post_id: GOOD_POST, title: 'Sommerfest', event_date: '2026-07-01', public: true },
-        { post_id: NEW_POST, title: 'Herbstfest', event_date: '2026-10-01', public: true },
-        { post_id: `post-x${MARKER}`, title: 'Unterschoben', event_date: '2026-07-02', public: true },
-      ];
-      const eventsJson = JSON.stringify(events);
-      const ts = Date.now();
-      const push = await postJson(`/spaces/${encodeURIComponent(BOUND_SPACE)}/calendar-broadcast`, {
-        events_json: eventsJson, sender_id: founder.id, timestamp: ts, public_key_jwk: founder.jwk,
-        signature: await signiere(founder.priv, `calendar-broadcast|${BOUND_SPACE}|${founder.id}|${ts}|${eventsJson}`),
-      });
-      assertEq(push.status, 200, 'broadcast status');
-
-      const ts2 = Date.now();
-      const tok = await postJson(`/spaces/${encodeURIComponent(BOUND_SPACE)}/caldav-token`, {
-        gruender_id: founder.id, timestamp: ts2, gruender_public_key_jwk: founder.jwk,
-        signature: await signiere(founder.priv, `caldav-enable|${BOUND_SPACE}|${founder.id}|${ts2}|keep`),
-      });
-      assertEq(tok.status, 200, 'caldav-token status');
-      const ics = await fetch(`${BASE}/spaces/${encodeURIComponent(BOUND_SPACE)}/calendar.ics?token=${tok.json.caldav_token}`);
-      assertEq(ics.status, 200, 'ics status');
-      // RFC 5545 folds long lines; a marker split over a fold is still a marker.
-      const text = (await ics.text()).replace(/\r?\n[ \t]/g, '');
-      assertTrue(text.includes(`UID:${GOOD_POST}@${BOUND_SPACE}.aregoland`), 'the real event is in the feed');
-      assertTrue(text.includes(`UID:${NEW_POST}@${BOUND_SPACE}.aregoland`), 'the new-form event is in the feed');
-      assertTrue(!text.includes('<!--') && !text.includes('AL-FREMD'), 'no marker in the feed');
-    });
-
     await check('Content: reminders — the marker id is left out, the real one lands', async () => {
       const good = 'Mz3kQ9_vXb-1LcP0aW7nRt';
       const fireAt = Date.now() + 60 * 60 * 1000;

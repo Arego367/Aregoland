@@ -43,9 +43,20 @@ export type SiteEvent = {
   event_end_time?: string | null; description?: string | null; rrule?: string | null; public?: boolean;
 };
 
-/** Called where the founder's public events go out (calendar-subscriptions.ts). */
+/** Keeps the founder's public events for the next page packet (see {@link publishSiteEvents}). */
 export function noteSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>): void {
   writeLocalList(SITE_EVENTS(spaceId), events.filter((e) => e.public === true));
+}
+
+/**
+ * The founder's house events changed: the public ones (web flag, 3399) go to
+ * the house's nodes with the page — the node serves them on the page and as
+ * `<page address>/calendar.ics` (3791, card 6.54). Nothing goes to our server;
+ * members-only events never leave the device here at all.
+ */
+export function publishSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>): void {
+  noteSiteEvents(spaceId, events);
+  void publishSiteToNodes(spaceId).catch(() => {});
 }
 
 function founderOf(spaceId: string): { space: Space; deviceId: string } | null {

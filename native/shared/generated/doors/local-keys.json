@@ -683,6 +683,14 @@
       "declaredIn": "src/app/lib/calendar-keys.ts"
     },
     {
+      "name": "aregoland_calendar_feed_moved_",
+      "family": true,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/calendar-feed-moved.ts"
+    },
+    {
       "name": "aregoland_calendar_invitations",
       "family": false,
       "reach": {
@@ -742,6 +750,14 @@
       "declaredIn": "src/app/lib/calendar-resync.ts"
     },
     {
+      "name": "aregoland_calendar_subs_ended",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/calendar-subscriptions.ts"
+    },
+    {
       "name": "aregoland_calendar_subscribed_events",
       "family": false,
       "reach": {
@@ -753,7 +769,7 @@
       "name": "aregoland_calendar_subscriptions",
       "family": false,
       "reach": {
-        "stays": "unserved"
+        "stays": "cache"
       },
       "declaredIn": "src/app/lib/calendar-subscriptions.ts"
     },
@@ -2001,9 +2017,9 @@
       "name": "aregoland_guardian_child_calendar_subs",
       "family": false,
       "reach": {
-        "travels": "guardian"
+        "stays": "cache"
       },
-      "declaredIn": "src/app/lib/guardian-child-calendar-subs.ts"
+      "declaredIn": "src/app/lib/calendar-subscriptions.ts"
     },
     {
       "name": "aregoland_guardian_drop_note",
@@ -2750,9 +2766,9 @@
       "name": "aregoland_parent_calendar_inbox",
       "family": false,
       "reach": {
-        "travels": "sender"
+        "stays": "cache"
       },
-      "declaredIn": "src/app/lib/parent-inbox.ts"
+      "declaredIn": "src/app/lib/calendar-subscriptions.ts"
     },
     {
       "name": "aregoland_parent_group_create_inbox",

@@ -134,6 +134,7 @@ ok((await get('/public-space/musterhaus', { headers: { 'If-None-Match': r1.heade
 const ics = await get('/calendar.ics');
 const icsText = await ics.text();
 ok(ics.status === 200 && icsText.includes('SUMMARY:Fest') && !icsText.includes('Intern'), '/calendar.ics carries the public events');
+ok(ics.headers.get('access-control-allow-origin') === '*', '/calendar.ics may be read from every origin (3791: calendar web apps, the test run)');
 ok((await get('/')).status === 200 && (await get('/musterhaus')).status === 200, 'the page files answer at / and /<slug>');
 ok((await get('/assets/public-1.js')).status === 200, 'the page build files answer');
 ok((await get('/secret.txt')).status === 404 && (await get('/assets/..%2Fsecret.txt')).status === 404 && (await get('/../secret.txt')).status === 404, 'nothing else from the folder, no way out of it');

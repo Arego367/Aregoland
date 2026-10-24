@@ -2,14 +2,16 @@
  * Aregoland — the child's own Bitten to its guardians that have no other place
  * (cover sheet 2758, `0 App Module.md` 0.1.74).
  *
- * Five Bitten exist. Three already lived somewhere that survives a reload — the
+ * Four Bitten exist. Three already lived somewhere that survives a reload — the
  * Haus join (`space-join-guardian.ts`), creating a circle and joining one
- * (`group-guardian-admission.ts`). The other two lived in `useState` and were
- * gone after a reload while the request itself kept waiting in the relay queue:
- * **calendar subscription, contact scan.** This file is their record, so the
- * place the card names (calendar list, Menschen row) can stand there again
- * after a reload (**P16**). The level request was the sixth until 2990: the
- * child unlocks 12+ itself now, and a stored level record is no longer read.
+ * (`group-guardian-admission.ts`). The fourth lived in `useState` and was gone
+ * after a reload while the request itself kept waiting in the relay queue:
+ * **contact scan.** This file is its record, so the place the card names (the
+ * Menschen row) can stand there again after a reload (**P16**). The level
+ * request was another until 2990: the child unlocks 12+ itself now, and a
+ * stored level record is no longer read. The calendar subscription was one
+ * until 3791: there is no in-app subscription any more, and a stored calendar
+ * record is no longer read either.
  *
  * **What this record is NOT.** It is not the queue and it says nothing about
  * delivery on its own: whether the request is still waiting is read off the
@@ -24,15 +26,12 @@
  * when is stored (**P9**, **R2**) — a boolean, not `deliveredTo`.
  *
  * Deliberately imports nothing from the relay queue: the queue reads this file
- * (to mark a reach and to tell whether a calendar or contact request was
- * withdrawn, {@link withdrawnGuardianBitte}), so the other direction would close
- * a cycle.
+ * (to mark a reach and to tell whether a contact request was withdrawn,
+ * {@link withdrawnGuardianBitte}), so the other direction would close a cycle.
  */
 
 import { readLocal, placeLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { normalizeAlId } from "@/app/auth/identity";
-
-export type GuardianBitteKind = "calendar" | "contact";
 
 interface GuardianBitteBase {
   /** The relay entry this Bitte went out as. A newer state gets a new one. */
@@ -49,12 +48,6 @@ interface GuardianBitteBase {
   withdrawn?: true;
 }
 
-export interface CalendarBitte extends GuardianBitteBase {
-  kind: "calendar";
-  spaceId: string;
-  spaceName: string;
-}
-
 export interface ContactBitte extends GuardianBitteBase {
   kind: "contact";
   deviceId: string;
@@ -62,19 +55,18 @@ export interface ContactBitte extends GuardianBitteBase {
   alId?: string;
 }
 
-export type GuardianBitte = CalendarBitte | ContactBitte;
+export type GuardianBitte = ContactBitte;
 
 const BITTEN_KEY = localKey("aregoland_child_guardian_bitten", {
   stays: "transport",
-  why: "Die eigenen Bitten des Kindes an seine Verwalter (Kalender-Abo, Kontakt-Scan) und ob ein Verwalter-Gerät sie quittiert hat — sie gehören zur Warteschlange dieses Geräts; ein Zweitgerät, das den Auftrag nie hielt, weiß davon nichts.",
+  why: "Die eigenen Bitten des Kindes an seine Verwalter (Kontakt-Scan) und ob ein Verwalter-Gerät sie quittiert hat — sie gehören zur Warteschlange dieses Geräts; ein Zweitgerät, das den Auftrag nie hielt, weiß davon nichts.",
 });
 
 /** Fires when a Bitte is added, reached, withdrawn or dropped. */
 export const GUARDIAN_BITTEN_EVENT = "aregoland-guardian-bitten-changed";
 
-/** The identity of a Bitte — one per space, one per person. */
-export function guardianBitteId(b: Pick<CalendarBitte, "kind" | "spaceId"> | Pick<ContactBitte, "kind" | "deviceId">): string {
-  if (b.kind === "calendar") return `calendar:${b.spaceId}`;
+/** The identity of a Bitte — one per person. */
+export function guardianBitteId(b: Pick<ContactBitte, "kind" | "deviceId">): string {
   return `contact:${b.deviceId}`;
 }
 
@@ -90,9 +82,6 @@ function parse(raw: unknown): GuardianBitte | null {
     ...(o.reached === true ? { reached: true as const } : {}),
     ...(o.withdrawn === true ? { withdrawn: true as const } : {}),
   };
-  if (o.kind === "calendar" && typeof o.spaceId === "string" && o.spaceId) {
-    return { ...base, kind: "calendar", spaceId: o.spaceId, spaceName: typeof o.spaceName === "string" ? o.spaceName : "" };
-  }
   if (o.kind === "contact" && typeof o.deviceId === "string" && o.deviceId) {
     return {
       ...base,
@@ -103,6 +92,7 @@ function parse(raw: unknown): GuardianBitte | null {
       ...(normalizeAlId(o.alId) ? { alId: normalizeAlId(o.alId)! } : {}),
     };
   }
+  // A stored `calendar` record (before 3791) asks for nothing any more.
   return null;
 }
 
@@ -157,7 +147,7 @@ export function noteGuardianBitteReached(relayId: string): void {
 }
 
 /**
- * The child takes a calendar or contact Bitte back („Bitte zurückziehen").
+ * The child takes a contact Bitte back („Bitte zurückziehen").
  * Marked, not removed — see {@link GuardianBitteBase.withdrawn}. `false` = the
  * store did not take it, the Bitte still stands, and the caller has to say so.
  */

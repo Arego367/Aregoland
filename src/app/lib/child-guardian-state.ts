@@ -66,8 +66,6 @@ import { GUARDIAN_LOCKS_KEY } from "@/app/lib/guardian-locks";
 import { GUARDIAN_GRANT_LEDGER_KEY, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
-import { guardianApprovedSubscriptions, isChildCalendarSubscribeBlocked } from "@/app/lib/calendar-subscriptions";
-import { adoptReportedCalendarSubs } from "@/app/lib/guardian-child-calendar-subs";
 import { currentGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
 
 /** Was dieses Kind-Gerät von seinen Verwaltern übernommen hat. */
@@ -85,14 +83,9 @@ export interface ChildGuardianState {
   profile?: { data: Record<string, unknown>; at: string };
   settings: Record<string, { payload: string; at: string }>;
   contacts: Record<string, { granted: boolean; at: string; name?: string; publicKeyJwk?: JsonWebKey }>;
-  /**
-   * 2944c #20: the calendar subscriptions a guardian approved, as this device
-   * holds them NOW — never kept in the stored state, filled in at send time
-   * (`guardianApprovedSubscriptions`). `at` is the send time: a replayed older
-   * report does not bring a revoked one back. A report WITHOUT this field comes
-   * from a device that does not know the revoke (see guardian-child-calendar-subs.ts).
-   */
-  calendarSubs?: { at: string; subs: Array<{ spaceId: string; spaceName: string; at: string }> };
+  // Until 3791 a report also carried `calendarSubs` (the guardian-approved
+  // calendar subscriptions). There are none any more; an older report that
+  // still carries the field is read without it.
 }
 
 /** Domänen-Trenner der Kind-Unterschrift — mit keiner anderen verwechselbar. */
@@ -321,15 +314,6 @@ let lastSentAt = 0;
 /** Eine Nachfrage wartet mit — dann geht auch ein leerer Stand hinaus. */
 let pullPending = false;
 
-/** 2944c #20: the approved calendar subscriptions changed — report even an empty state. */
-let calendarSubsChanged = false;
-
-/** 2944c #20: an approved calendar subscription came or went on this device. */
-export function noteApprovedCalendarSubsChanged(): void {
-  calendarSubsChanged = true;
-  scheduleChildGuardianStateSend("change");
-}
-
 export function scheduleChildGuardianStateSend(reason: "change" | "connect" | "pull"): void {
   if (typeof window === "undefined") return;
   if (reason === "pull") pullPending = true;
@@ -404,17 +388,12 @@ export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {
   const identity = loadIdentity();
   if (!identity?.deviceId || !isChildAccount() || getVerwalter().length === 0) return 0;
   migrateLegacyGuardianState();
-  const stored = loadChildGuardianState();
-  // 2944c #20: under 12 the guardian-approved subscriptions travel along; from
-  // 12 the child decides itself, and the empty list clears them at the guardian.
-  const calendarSubs = isChildCalendarSubscribeBlocked() ? guardianApprovedSubscriptions() : [];
-  const forceCalendar = calendarSubsChanged;
-  if (isEmpty(stored) && calendarSubs.length === 0 && !forceCalendar && !opts.answerEmpty) return 0;
+  const state = loadChildGuardianState();
+  if (isEmpty(state) && !opts.answerEmpty) return 0;
   const recipients = await childGuardianStateRecipients();
   if (!recipients.length) return 0;
   lastSentAt = Date.now();
   const sentAt = new Date().toISOString();
-  const state: ChildGuardianState = { ...stored, calendarSubs: { at: sentAt, subs: calendarSubs } };
   const body = JSON.stringify({ child_id: identity.deviceId, sent_at: sentAt, state });
   let sig: string;
   try {
@@ -422,7 +401,6 @@ export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {
   } catch {
     return 0;
   }
-  if (forceCalendar) calendarSubsChanged = false;
   const sealedPlain = new TextEncoder().encode(JSON.stringify({ body, sig, jwk: identity.publicKeyJwk }));
   let sent = 0;
   for (const r of recipients) {
@@ -541,7 +519,6 @@ export async function openChildGuardianState(msg: { child_id?: unknown; sealed?:
       profile: raw.profile && typeof raw.profile === "object" && raw.profile.data && validIso(raw.profile.at) ? raw.profile : undefined,
       settings: raw.settings && typeof raw.settings === "object" ? raw.settings : {},
       contacts: raw.contacts && typeof raw.contacts === "object" ? raw.contacts : {},
-      ...(raw.calendarSubs && typeof raw.calendarSubs === "object" ? { calendarSubs: raw.calendarSubs } : {}),
     },
   };
 }
@@ -593,10 +570,6 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
     if (changed) grantsChanged = true;
     dropSupersededGuardianDelivery(childId, contactDeliveryKey(contactId), entry.at);
   }
-
-  // 2944c #20: the approved calendar subscriptions this device holds (checked
-  // and capped in guardian-child-calendar-subs.ts). Absent = older device.
-  if (state.calendarSubs) adoptReportedCalendarSubs(childId, state.calendarSubs);
 
   if (mirrorChanged) window.dispatchEvent(new Event(GUARDIAN_MIRROR_UPDATED_EVENT));
   if (grantsChanged) window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));

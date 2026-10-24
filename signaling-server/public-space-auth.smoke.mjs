@@ -391,16 +391,14 @@ async function run() {
       assertEq((await res.json().catch(() => ({}))).error, 'stale_timestamp', 'error');
     });
 
-    // 2944c #22: falscher Token sieht aus wie „kein Feed", und nichts darf in
-    // einem geteilten Cache landen.
-    await check('calendar.ics: falscher Token → 404 wie „aus", Cache-Control private', async () => {
+    // 3791: the calendar lies on the house's node — the old address here
+    // answers 410 for every token, the issued one included.
+    await check('calendar.ics: gone (3791) → 410 for any token', async () => {
       const wrong = 'ab'.repeat(32);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${wrong}`);
-      assertEq(res.status, 404, 'status');
-      assertEq(res.headers.get('cache-control'), 'private, no-store', 'cache-control');
+      assertEq(res.status, 410, 'status');
       const ok = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${issuedToken}`);
-      assertEq(ok.status, 200, 'richtiger Token');
-      assertEq(ok.headers.get('cache-control'), 'private, no-store', 'cache-control 200');
+      assertEq(ok.status, 410, 'issued token');
     });
 
     await check('list: aktiver Feed leakt Token weiterhin NICHT', async () => {

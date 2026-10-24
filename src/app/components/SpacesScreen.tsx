@@ -19,7 +19,7 @@ import {
   Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
-  Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
+  Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
   Library, AlertCircle, CloudOff, CloudDownload,
@@ -83,6 +83,7 @@ import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
+import CalendarFeedSection from "./spaces/CalendarFeedSection";
 import { fetchSiteBlocks, type SiteBlockPayload } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
@@ -94,7 +95,7 @@ import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
 import { offerKeyPackageToHouseNodes } from "@/app/lib/node-mls";
 import { decideJoinViaNode, nodeJoinRequestsFor, NODE_JOIN_REQUESTS_EVENT } from "@/app/lib/node-join";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -120,7 +121,7 @@ import { founderAclsOf, nodeKeepsHouseLists } from "@/app/lib/space-acl";
 import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
-import { broadcastSpaceCalendar } from "@/app/lib/calendar-subscriptions";
+import { publishSiteEvents } from "@/app/lib/space-site-node";
 import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
@@ -1204,26 +1205,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [inviteCodeError, setInviteCodeError] = useState<"sign" | "offline" | "denied" | "retry" | null>(null);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<Record<string, boolean>>({});
-  // Aufgabe 1161: externer CalDAV-Feed pro Raum. Der angezeigte Zustand kam bis
-  // Deckblatt 1182 aus `sessionStorage` — der endet mit dem Tab, also stand der
-  // Feed in jedem neuen Tab und auf jedem anderen Gerät auf „aus", obwohl er
-  // lief und die alte Adresse weiter auslieferte. Jetzt wird er beim Aufklappen
-  // vom Server GELESEN (fetchCaldavToken, schreibt nie), nicht mehr geraten.
-  //
-  //   'loading' — wir fragen gerade nach
-  //   'on'      — Feed läuft, `caldavToken` trägt die Adresse
-  //   'off'     — Feed ist aus
-  //   'unknown' — wir konnten nicht nachsehen. Bewusst ein eigener Zustand:
-  //               „weiß ich nicht" als „aus" anzuzeigen wäre genau der Fehler,
-  //               den 1182 behebt (S6 — kein stilles Herabstufen).
-  const [caldavState, setCaldavState] = useState<'loading' | 'on' | 'off' | 'unknown'>('loading');
-  const [caldavToken, setCaldavToken] = useState<string | null>(null);
-  // Läuft gerade eine ÄNDERUNG (an/neu/aus)? Getrennt vom Lese-Zustand oben.
-  const [caldavLoading, setCaldavLoading] = useState(false);
-  const [caldavCopied, setCaldavCopied] = useState(false);
-  // „Nochmal nachsehen" nach einem fehlgeschlagenen Abruf (P14 — der Nutzer
-  // bekommt den Weg mitgeliefert, nicht nur die Meldung).
-  const [caldavReloadTick, setCaldavReloadTick] = useState(0);
   // Single-Open-Akkordeon: das Öffnen einer Sektion schließt jede andere offene Sektion
   // (inkl. der separat verwalteten QR-Code-Sektion).
   const toggleSection = (key: string) => {
@@ -1604,15 +1585,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // angefasst hat, steht GENAU DAS auf der Seite — das Bearbeiten-Blatt fuellt
   // seine Felder damit vor.
   const [siteImpressum, setSiteImpressum] = useState<SiteBlockPayload | undefined>(undefined);
-  // Absage am Kalender-Zugang (an/aus/neu vergeben/kopieren). Sie steht unter
-  // den Knöpfen dieses Abschnitts und bleibt, bis der nächste Versuch läuft.
-  const [caldavError, setCaldavError] = useState<string | null>(null);
-  // Wie „Kopiert!" am Kopier-Knopf: der neu vergebene Zugang ist am Knopf kurz
-  // bestätigt. Die Adresse darüber ändert sich zwar, aber ein Fremd-Token sieht
-  // aus wie das vorige — ohne dieses Zeichen bliebe der Tipp ohne Antwort.
-  const [caldavRegenerated, setCaldavRegenerated] = useState(false);
-  // The open "really?" question for the calendar feed address.
-  const [caldavAsk, setCaldavAsk] = useState<'regenerate' | 'disable' | null>(null);
   // The feature whose switch-off waits for the "really?" answer.
   const [featureOffAsk, setFeatureOffAsk] = useState<keyof SpaceFeatures | null>(null);
   // ── 1617 Schritt D: Gründer-Übertragung beantragen ──────────────────────
@@ -2806,16 +2778,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener('aregoland-space-founder-transfer', handler);
   }, [selectedSpace?.id]);
 
-  // Aufgabe 1082: beim Mount Snapshot aller eigenen öffentlichen Räume an Subscriber pushen.
-  // Damit wird der server-seitige Feed-Cache initial seeded — sonst sehen frisch
-  // abonnierte Clients leere Listen, bis der nächste Event-Post passiert.
+  // Aufgabe 1082 / 3791: beim Mount die öffentlichen Termine jedes eigenen
+  // Hauses an seine Knoten geben — die Seite und `<Adresse>/calendar.ics` des
+  // Knotens zeigen sie (card 6.54). Nicht an die Suche gebunden: die Seite
+  // eines Hauses hängt am Knoten, nicht an der Sichtbarkeit (3400bk).
   useEffect(() => {
     const seed = () => {
       try {
         const list: Space[] = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
         for (const s of list) {
-          if (s.visibility !== "public") continue;
-          // Aufgabe 155b: nur der Gründer darf den Feed signiert ersetzen.
+          // Aufgabe 155b: nur der Gründer gibt die Seite an den Knoten.
           // 3301 (H1): the founder as THIS Haus knows me.
           const identity = meIn(s.id);
           if (!identity || !actsForFounder(s, identity)) continue; // 3510ab: the acting founder device
@@ -2832,7 +2804,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 3399: the web flag, not the guest flag — only these leave the device.
               public: isEventOnWeb(p),
             }));
-          if (events.length > 0) broadcastSpaceCalendar(s.id, events, identity).catch(() => {});
+          if (events.length > 0) publishSiteEvents(s.id, events);
         }
       } catch { /* ignore */ }
     };
@@ -3140,51 +3112,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-space-node-revoked", onRevoked);
     };
   }, [selectedSpace?.id, settingsOpen["nodes"], identity?.deviceId]);
-
-  // 1182: Zustand des externen Kalender-Feeds beim Aufklappen der Sektion vom
-  // Server holen. Lesen, nicht erzeugen — `fetchCaldavToken` legt kein Token an
-  // (das tut nur der „Aktivieren"-Knopf). Genau darum hängt der Abruf hier am
-  // Aufklappen: bloßes Öffnen darf keinen Feed einschalten.
-  //
-  // Am `selectedSpace.id` mit aufgehängt, damit beim Haus-Wechsel nie die
-  // Adresse des vorigen Hauses stehenbleibt — die Sektion bleibt beim Wechsel
-  // ja offen. Erreicht uns der Server nicht, wird 'unknown' gesetzt, NICHT
-  // 'off': ein „aus", das wir nicht wissen, wäre wieder die alte Lüge.
-  useEffect(() => {
-    if (!selectedSpace || !settingsOpen["caldav"] || !identity?.deviceId) {
-      setCaldavToken(null);
-      setCaldavState('loading');
-      return;
-    }
-    const spaceId = selectedSpace.id;
-    const gruenderId = identity.deviceId;
-    // Kann dieses Gerät gar nicht unterschreiben (Identität ohne privaten
-    // Schlüssel / ohne Passkey), gibt es keine Auskunft — aber auch dann kein
-    // „aus": wir WISSEN es nicht. Ohne den Fang risse der Wurf hier den ganzen
-    // Haus-Schirm mit.
-    let auth: { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey };
-    try {
-      auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
-    } catch {
-      setCaldavToken(null);
-      setCaldavState('unknown');
-      return;
-    }
-    let cancelled = false;
-    setCaldavState('loading');
-    void (async () => {
-      const status = await fetchCaldavToken(spaceId, gruenderId, auth);
-      if (cancelled) return;
-      if (!status) {
-        setCaldavToken(null);
-        setCaldavState('unknown');
-        return;
-      }
-      setCaldavToken(status.token);
-      setCaldavState(status.active ? 'on' : 'off');
-    })();
-    return () => { cancelled = true; };
-  }, [selectedSpace?.id, settingsOpen["caldav"], identity?.deviceId, caldavReloadTick]);
 
   /**
    * Bruecke fuer den Call-Sender-Key (6.24): synthetischer Channel
@@ -5978,12 +5905,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowCreatePost(false);
   };
 
-  // Aufgabe 1082: schiebt aktuellen Event-Snapshot eines öffentlichen Raums
-  // an den Server. Wird nach Post-Create/Edit/Delete von Event-Posts aufgerufen.
+  // Aufgabe 1082 / 3791: gibt die öffentlichen Termine eines Hauses an seine
+  // Knoten (Seite + calendar.ics, card 6.54) — nichts davon an unseren Server.
+  // Wird nach Post-Create/Edit/Delete von Event-Posts aufgerufen.
   const maybeBroadcastSpaceCalendar = useCallback((space: Space) => {
-    if (space.visibility !== "public") return;
     const identity = meIn(space.id); // 3301 (H1)
-    // Aufgabe 155b: nur der Gründer darf den Feed signiert ersetzen.
+    // Aufgabe 155b: nur der Gründer gibt die Seite an den Knoten.
     if (!identity || !isFounderDevice(space, identity)) return; // 3510ab: any founder device
     const events = (space.posts ?? [])
       .filter(p => p.badge === "event" && p.eventDate)
@@ -5994,11 +5921,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         event_time: p.eventTime ?? null,
         event_location: p.eventLocation ?? null,
         description: p.text ?? null,
-        // 3399: the web flag, not the guest flag (steuert Sichtbarkeit unter
-        // aregoland.eu/<slug>, ICS-Feed und Kalender-Abo).
+        // 3399: the web flag, not the guest flag (steuert Sichtbarkeit auf
+        // der Seite des Knotens und in seinem calendar.ics).
         public: isEventOnWeb(p),
       }));
-    broadcastSpaceCalendar(space.id, events, identity).catch(() => {});
+    publishSiteEvents(space.id, events);
   }, [meIn]);
 
   // 213g: Reagieren-Recht (Liken/Kommentieren/Zusagen). Default (kein
@@ -15106,7 +15033,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* ━━ Gruppe 2: Zugang & Sichtbarkeit ━━
                       221b Befund 2: nur rendern, wenn visibility- oder
-                      invite-Sektion sichtbar ist (caldav hängt an visibility). */}
+                      invite-Sektion sichtbar ist. */}
                   {(canSeeSection("visibility") || canSeeSection("invite")) && (
                   <div>
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
@@ -15276,213 +15203,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     />
                   </SettingsSection>
 
-                  {/* ── Externer Kalender-Feed (Aufgabe 1161) ── */}
+                  {/* ── Kalender-Abo (Aufgabe 1161; 3791, card 6.54) ──
+                      Der öffentliche Kalender liegt auf dem Knoten des Hauses
+                      unter seiner eigenen Adresse, nichts davon bei uns — die
+                      Sektion steht wie „Webseite“ für den Gründer immer. */}
                   <SettingsSection
                     id="caldav"
                     icon={<Rss size={16} aria-hidden="true" />}
-                    title={t('spaces.caldavFeedTitle')}
-                    visible={canSeeSection("visibility") && (selectedSpace.visibility ?? "private") === "public"}
+                    title={t('spaces.calendarSubTitle')}
+                    visible={myRole === "founder"}
                     isOpen={settingsOpen["caldav"] ?? false}
-                    /* 1182: Das Aufklappen schaltet NICHTS ein. Den Zustand holt
-                       der Lese-Effekt weiter oben vom Server; er hängt an genau
-                       diesem `settingsOpen["caldav"]`. */
                     onToggle={() => toggleSection("caldav")}
                   >
-                    <p className="text-[11px] text-fg-muted leading-relaxed">
-                      {t('spaces.caldavFeedDesc')}
-                    </p>
-
-                    {/* 1182: Der Zustand steht immer da — auch „wird geladen" und
-                        „wissen wir gerade nicht". aria-live, damit die
-                        Sprachausgabe den Wechsel mitbekommt (R5). */}
-                    <div role="status" aria-live="polite">
-                      {caldavState === 'loading' && (
-                        <NoticeBox tone="info">{t('spaces.caldavFeedStateLoading')}</NoticeBox>
-                      )}
-                      {caldavState === 'on' && (
-                        <NoticeBox tone="accent" icon={<Rss size={14} />}>
-                          {t('spaces.caldavFeedStateOn')}
-                        </NoticeBox>
-                      )}
-                      {caldavState === 'off' && (
-                        <NoticeBox tone="info">{t('spaces.caldavFeedStateOff')}</NoticeBox>
-                      )}
-                      {caldavState === 'unknown' && (
-                        <NoticeBox tone="warning">{t('spaces.caldavFeedStateUnknown')}</NoticeBox>
-                      )}
-                    </div>
-
-                    {/* Konnten wir nicht nachsehen: kein „Aktivieren"-Knopf (der
-                        legt einen Feed an, den es vielleicht schon gibt), sondern
-                        der Weg zurück zur Wahrheit (P14). */}
-                    {caldavState === 'unknown' && (
-                      <Button
-                        variant="soft"
-                        tone="accent"
-                        size="sm"
-                        block
-                        onClick={() => setCaldavReloadTick(n => n + 1)}
-                        className="text-[12px]"
-                      >
-                        <RotateCcw size={14} aria-hidden="true" />
-                        {t('spaces.caldavFeedStateRetry')}
-                      </Button>
-                    )}
-
-                    {caldavState === 'off' && (
-                      <button
-                        disabled={caldavLoading || !identity}
-                        onClick={async () => {
-                          if (!identity) return;
-                          setCaldavError(null);
-                          setCaldavLoading(true);
-                          const token = await enableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, false);
-                          setCaldavLoading(false);
-                          if (token) {
-                            // Kein Erfolgs-Toast: der Abschnitt zeigt ab jetzt die
-                            // Adresse samt Kopier-Knopf — deutlicher geht es nicht.
-                            setCaldavToken(token);
-                            setCaldavState('on');
-                          } else {
-                            // 1182: Fehlgeschlagen heißt NICHT „ist aus" — die
-                            // Anfrage kann den Server erreicht und die Antwort
-                            // verloren haben. Also frisch nachlesen statt raten.
-                            setCaldavReloadTick(n => n + 1);
-                            setCaldavError(t('spaces.caldavFeedError'));
-                          }
-                        }}
-                        aria-describedby={caldavError ? "caldav-absage" : undefined}
-                        className="w-full py-2.5 rounded-xl bg-accent-soft border border-accent/30 text-accent text-sm font-semibold hover:bg-accent-soft transition-colors disabled:opacity-50"
-                      >
-                        {caldavLoading ? '…' : t('spaces.caldavFeedEnable')}
-                      </button>
-                    )}
-                    {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-                    <InlineError id="caldav-absage">{caldavState === 'off' ? caldavError : null}</InlineError>
-                    {caldavState === 'on' && caldavToken && (
-                      <div className="space-y-2">
-                        <div className="bg-surface border border-line rounded-xl p-3">
-                          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.caldavFeedUrlLabel')}</p>
-                          <p className="text-[11px] font-mono text-accent break-all leading-snug select-all">
-                            {buildCaldavFeedUrl(selectedSpace.id, caldavToken)}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="soft"
-                            tone="accent"
-                            size="sm"
-                            onClick={async () => {
-                              const url = buildCaldavFeedUrl(selectedSpace.id, caldavToken);
-                              try {
-                                setCaldavError(null);
-                                await navigator.clipboard.writeText(url);
-                                // Kein Erfolgs-Toast: der Knopf selbst sagt
-                                // „Kopiert!" — am Ort, sofort, ohne Einblendung.
-                                setCaldavCopied(true);
-                                setTimeout(() => setCaldavCopied(false), 2000);
-                              } catch {
-                                setCaldavError(t('spaces.caldavFeedCopyError'));
-                              }
-                            }}
-                            className="flex-1 text-[12px]"
-                          >
-                            {caldavCopied ? <Check size={14}  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
-                            {caldavCopied ? t('spaces.caldavFeedCopiedShort') : t('spaces.caldavFeedCopyBtn')}
-                          </Button>
-                          <Button
-                            disabled={caldavLoading || !identity}
-                            onClick={() => { if (identity) setCaldavAsk('regenerate'); }}
-                            variant="soft"
-                            tone="warning"
-                            size="sm"
-                            className="flex-1 text-[12px]"
-                          >
-                            {caldavRegenerated ? <Check size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
-                            {caldavRegenerated ? t('spaces.caldavFeedRegenerated') : t('spaces.caldavFeedRegenerate')}
-                          </Button>
-                          {/* Die alte Adresse hört auf zu gehen — vorher gefragt. */}
-                          {/* delete-confirm-ok: neue Feed-Adresse: die alte hört auf, gelöscht wird nichts (CEO 3276d) */}
-                          <ConfirmDialog
-                            open={caldavAsk === 'regenerate'}
-                            onOpenChange={(o) => { if (!o) setCaldavAsk(null); }}
-                            title={t('spaces.caldavFeedRegenerate')}
-                            description={t('spaces.caldavFeedRegenerateConfirm')}
-                            confirmLabel={t('spaces.caldavFeedRegenerate')}
-                            cancelLabel={t('common.cancel')}
-                            variant="destructive"
-                            onConfirm={async () => {
-                              setCaldavAsk(null);
-                              if (!identity) return;
-                              setCaldavError(null);
-                              setCaldavLoading(true);
-                              const token = await enableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, true);
-                              setCaldavLoading(false);
-                              if (token) {
-                                setCaldavToken(token);
-                                setCaldavState('on');
-                                setCaldavRegenerated(true);
-                                setTimeout(() => setCaldavRegenerated(false), 2000);
-                              } else {
-                                setCaldavReloadTick(n => n + 1);
-                                setCaldavError(t('spaces.caldavFeedError'));
-                              }
-                            }}
-                          />
-                        </div>
-                        <Button
-                          disabled={caldavLoading || !identity}
-                          onClick={() => { if (identity) setCaldavAsk('disable'); }}
-                          aria-describedby={caldavError ? "caldav-absage-on" : undefined}
-                          variant="soft"
-                          tone="danger"
-                          size="sm"
-                          block
-                          className="text-[12px]"
-                        >
-                          {t('spaces.caldavFeedDisable')}
-                        </Button>
-                        {/* Abschalten leert fremde Abos — vorher gefragt. */}
-                        {/* delete-confirm-ok: Feed abschalten beendet Abos, löscht keine Termine (CEO 3276d) */}
-                        <ConfirmDialog
-                          open={caldavAsk === 'disable'}
-                          onOpenChange={(o) => { if (!o) setCaldavAsk(null); }}
-                          title={t('spaces.caldavFeedDisable')}
-                          description={t('spaces.caldavFeedDisableConfirm')}
-                          confirmLabel={t('spaces.caldavFeedDisable')}
-                          cancelLabel={t('common.cancel')}
-                          variant="destructive"
-                          onConfirm={async () => {
-                            setCaldavAsk(null);
-                            if (!identity) return;
-                            setCaldavError(null);
-                            setCaldavLoading(true);
-                            const ok = await disableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                            setCaldavLoading(false);
-                            if (ok) {
-                              // Kein Erfolgs-Toast: die Adresse verschwindet, und
-                              // der Abschnitt steht wieder auf „aus".
-                              setCaldavToken(null);
-                              setCaldavState('off');
-                            } else {
-                              // Abschalten fehlgeschlagen: erst recht nicht „aus"
-                              // anzeigen. Neu nachlesen, damit der Gründer sieht,
-                              // ob der Zugang noch offen ist.
-                              setCaldavReloadTick(n => n + 1);
-                              setCaldavError(t('spaces.caldavFeedError'));
-                            }
-                          }}
-                        />
-                        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-                        <InlineError id="caldav-absage-on">{caldavError}</InlineError>
-                      </div>
-                    )}
-                    <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
-                      <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">{t('spaces.caldavFeedHowToTitle')}</p>
-                      <p className="text-[11px] text-accent leading-relaxed whitespace-pre-line">
-                        {t('spaces.caldavFeedHowToBody')}
-                      </p>
-                    </div>
+                    <CalendarFeedSection
+                      spaceId={selectedSpace.id}
+                      termineAn={!!siteBlocks.termine?.enabled}
+                      onZuKnoten={() => toggleSection("nodes")}
+                      onZuWebseite={() => toggleSection("website")}
+                    />
                   </SettingsSection>
 
                   {/* ── QR-Code ── */}

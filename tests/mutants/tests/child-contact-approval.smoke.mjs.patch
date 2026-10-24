@@ -6,10 +6,10 @@
  import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
 -import { sendSymPairing } from "@/app/lib/contact-pairing";
 +import { sendContactRequest } from "@/app/lib/contact-pairing";
- import { applyApprovedCalendarSubscription, dropRevokedCalendarSubscription, loadSubscriptions } from "@/app/lib/calendar-subscriptions";
  import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
  import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
-@@ -547,7 +547,7 @@
+ import { decideNotif } from "@/app/lib/notif-gate";
+@@ -558,7 +558,7 @@
        // the server says a request would get through (`request_allowed`: block
        // and switch) — the same switch as before (Aras 2943cs). Retries go
        // through the contact outbox (448bw).

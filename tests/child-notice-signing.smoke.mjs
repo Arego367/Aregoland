@@ -95,7 +95,7 @@ const touchOut = await signChildNotice(touchChild, notice);
 expect("6 touch-key child sends unsigned", touchOut.notice_sig, undefined);
 
 // 7
-const request = { t: "calendar_subscription_request", space_id: "s", child_id: child.deviceId, relay_id: "r" };
+const request = { t: "space_join_request", space_id: "s", child_id: child.deviceId, relay_id: "r" };
 expect("7 request kind stays unsigned", (await signChildNotice(child, request)).notice_sig, undefined);
 
 // 9

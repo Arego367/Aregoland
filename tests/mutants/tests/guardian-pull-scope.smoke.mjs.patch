@@ -1,11 +1,11 @@
 --- a/src/app/lib/guardian-delivery-outbox.ts
 +++ b/src/app/lib/guardian-delivery-outbox.ts
-@@ -733,7 +733,7 @@
+@@ -717,7 +717,7 @@
        for (const item of pending) if (item.childId === childId) logGuardianAnswerOut(deliveryKind(item.message), "timed_resend_paused");
      }
    }
 -  for (const item of pending) {
 +  for (const item of pending.slice(0, 1)) {
-     // 3356c: a YES that carries no signature passes no child of today, and a
-     // child cannot even answer it when it names no signer. Nothing rebuilds a
-     // yes by itself, so the trying ends here — the row shows „Nicht zugestellt"
+     // 3791: there is no in-app calendar subscription any more — a calendar yes
+     // or revoke held from before asks for nothing and goes instead of out.
+     if (item.message.type === "child_calendar_sub_approved" || item.message.type === "child_calendar_sub_revoked") {

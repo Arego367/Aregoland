@@ -37,7 +37,6 @@
 
 import { leaveHausBinding } from '@/app/lib/identities/haus-identity';
 import { deleteChatMedia } from "@/app/lib/chat-media";
-import { forgetSpaceSubscription } from "@/app/lib/calendar-subscriptions";
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { clearSpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
@@ -519,9 +518,6 @@ export async function purgeSpaceData(
   // ohne jeden Weg, es loszuwerden. „Bleibt stehen, bis er behoben ist" heißt
   // auch: nicht länger.
   clearSpaceAnchorFailure(spaceId);
-  // Datensatz UND Termine — sonst holt der Kalender das Haus beim nächsten
-  // Öffnen selbst zurück (1197t).
-  forgetSpaceSubscription(spaceId);
   // Die offene Bitte eines Kindes an seine Verwalter. Sie trägt keinen Inhalt,
   // nur die Haus-Kennung — aber sie treibt eine Anzeige: die Haus-Suche setzt
   // auf jedes Haus mit offener Bitte „warte auf deinen Verwalter"

@@ -89,10 +89,10 @@ export interface PublicSpace {
 }
 
 // Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
-// Signaling-Server (POST/DELETE /spaces, POST/DELETE caldav-token) verlangen
+// Signaling-Server (POST/DELETE /spaces) verlangen
 // jetzt einen Eigentümer-Nachweis — sonst konnte jeder anonym Räume anlegen,
 // fremde Einträge überschreiben oder (über die im Listing sichtbare gruender_id)
-// löschen, und das geheime CalDAV-Token war frei abrufbar. Der Aufrufer
+// löschen. Der Aufrufer
 // signiert eine kanonische Zeichenkette mit seinem privaten Schlüssel; der
 // Server prüft sie via verifyIdentityOwnership (Verzeichnis-Schlüssel ODER
 // selbst-zertifizierender Public-Key — deckt auch Kind-Gründer ab).
@@ -219,43 +219,23 @@ export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, au
   }
 }
 
-// ── Externer CalDAV-ICS-Feed (Aufgabe 1161) ─────────────────────────────────
-// Drittanbieter-Kalender-Apps (Apple, Google, Thunderbird) können einen
-// öffentlichen Raum als read-only iCalendar abonnieren. Beim Aufklappen der
-// Sektion LIEST fetchCaldavToken den Zustand (schreibt nie); der Toggle ruft
-// enableCaldavToken auf, „Neu generieren" denselben Endpoint (Server vergibt
-// frischen Token, alte URL geht ins 404), Toggle-off ruft disableCaldavToken.
-// Die URL zum Reinkopieren in die Drittanbieter-App baut das UI selbst (siehe
-// buildCaldavFeedUrl).
-
-// 2944c #14: Der Server nimmt je Haus nur einen Zeitstempel an, der jünger ist
-// als der zuletzt angenommene (Status, An, Aus teilen sich die Reihe). Zwei
-// Aufträge in derselben Millisekunde bekämen sonst denselben → 409.
-const lastCaldavTs = new Map<string, number>();
-function nextCaldavTimestamp(spaceId: string): number {
-  const ts = Math.max(Date.now(), (lastCaldavTs.get(spaceId) ?? 0) + 1);
-  lastCaldavTs.set(spaceId, ts);
-  return ts;
-}
+// ── Der alte Kalender-Feed bei uns (Aufgabe 1161, bis 3791) ─────────────────
+// Bis 3791 lag der öffentliche Haus-Kalender bei uns: der Gründer schaltete
+// einen Feed mit Zugangs-Token an (`/spaces/<id>/calendar.ics?token=…`). Seit
+// 3791 liegt er auf dem Knoten des Hauses (card 6.54), und die alte Adresse
+// antwortet 410. Gefragt wird nur noch EINMAL je Haus, ob der alte Feed an
+// war — dann sieht der Gründer, dass die Adresse nicht mehr geht (Hinweis A,
+// `calendar-feed-moved.ts`). Die Route fällt mit dem zweiten Schritt von 3791.
 
 /**
- * Zustand des Feeds LESEN, ohne ihn zu erzeugen (Deckblatt 1182).
- *
- * Vorher wusste die Oberfläche nur, was in ihrem eigenen Sitzungs-Speicher
- * stand — der endet mit dem Tab. In jedem neuen Tab und auf jedem anderen
- * Gerät stand der Feed damit auf „aus", obwohl er lief und die alte Adresse
- * weiter auslieferte (S6). Nachfragen ging nicht: die einzige Adresse war
- * `enableCaldavToken`, und die legt bei fehlendem Token eins an.
- *
- * Rückgabe:
- *   { active, token } — geklärt: der Feed läuft (token gesetzt) oder nicht.
- *   null              — NICHT geklärt (Server nicht erreichbar, Nachweis
- *                       abgelehnt). Der Aufrufer darf daraus kein „aus"
- *                       machen, sondern muss sagen, dass er es nicht weiß.
+ * War der alte Feed bei uns an? `true`/`false` = geklärt, `null` = nicht
+ * geklärt (Server nicht erreichbar, Nachweis abgelehnt) — dann wird später
+ * noch einmal gefragt. Eine Route, die es nicht mehr gibt (404/410), heißt:
+ * da ist nichts mehr, also `false`.
  */
-export async function fetchCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<{ active: boolean; token: string | null; public: boolean } | null> {
+export async function oldCalendarFeedWasOn(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean | null> {
   try {
-    const ts = nextCaldavTimestamp(spaceId);
+    const ts = Date.now();
     const canonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
     const sig = await signData(auth.signingKey, canonical);
     // 2955cq: the proof in headers, not in the address.
@@ -263,66 +243,14 @@ export async function fetchCaldavToken(spaceId: string, gruenderId: string, auth
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${params}`, {
       headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: auth.publicKeyJwk }),
     });
+    if (res.status === 404 || res.status === 410) return false;
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.ok !== true) return null;
-    const token = typeof data.caldav_token === 'string' && data.caldav_token ? data.caldav_token : null;
-    return { active: data.active === true && !!token, token, public: data.public !== false };
+    return data.active === true && typeof data.caldav_token === 'string' && !!data.caldav_token;
   } catch {
     return null;
   }
-}
-
-/**
- * Externen ICS-Feed aktivieren (idempotent — wenn schon vorhanden, kommt der
- * bestehende Token zurück). Mit `regenerate: true` immer einen frischen Token
- * vergeben — die alte URL bekommt danach 404.
- *
- * 2944c #14: Die Aktion (`keep`/`regenerate`) steht mit in der Signatur, damit
- * ein abgefangener Auftrag nicht zum Token-Tausch umgebaut werden kann; der
- * Server nimmt je Haus nur einen jüngeren Zeitstempel als den letzten an.
- */
-export async function enableCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, regenerate = false): Promise<string | null> {
-  try {
-    const timestamp = nextCaldavTimestamp(spaceId);
-    const canonical = `caldav-enable|${spaceId}|${gruenderId}|${timestamp}|${regenerate ? 'regenerate' : 'keep'}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, regenerate, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return typeof data?.caldav_token === 'string' ? data.caldav_token : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Externen ICS-Feed deaktivieren — bestehende URL geht danach ins 404. */
-export async function disableCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
-  try {
-    const timestamp = nextCaldavTimestamp(spaceId);
-    const canonical = `caldav-disable|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
-      method: 'DELETE',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-/** Volle ICS-URL für eine Drittanbieter-App. Origin = aktueller Browser-Host. */
-export function buildCaldavFeedUrl(spaceId: string, token: string): string {
-  const origin = typeof window !== 'undefined' && window.location?.origin
-    ? window.location.origin
-    : '';
-  return `${origin}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${encodeURIComponent(token)}`;
 }
 
 /** Öffentliche Spaces suchen */
@@ -2510,7 +2438,7 @@ export interface FskApprovalStatus {
  * entsteht nur für Minderjährige, und `approved` sagt daneben, ob die Menge aus
  * einer Hand-Freigabe kommt oder eben von dort (**R4**). Da ein GET keinen Body
  * trägt, reisen `gruender_id`, `sig`, `ts` und der Public-Key als
- * Query-Parameter — dieselbe Bauart wie `fetchCaldavToken`. Unterschrieben wird
+ * Query-Parameter — dieselbe Bauart wie `oldCalendarFeedWasOn`. Unterschrieben wird
  * `fsk-status|<space_id>|<gruender_id>|<ts>`; der Server prüft
  * Schlüsselbesitz **und** dass diese Kennung dieses Haus gegründet hat.
  *

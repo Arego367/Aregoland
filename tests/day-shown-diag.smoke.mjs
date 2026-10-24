@@ -38,8 +38,6 @@ const cal = calendarShownText({
   inMyCalendar: (ev) => !ev.forOthers,
   spaceEvents: [{ spaceId: "h1" }, { spaceId: "h1" }, { spaceId: "h2" }, { spaceId: "h3" }],
   layers: [{ spaceId: "h1", visible: false }, { spaceId: "h2", visible: true }],
-  subscriptions: [{ spaceId: "s1", visible: false }],
-  subscribedEvents: { s1: [{}, {}] },
   invitations: [{ myStatus: "declined" }, { myStatus: "accepted" }],
 });
 check("M1 house layer off", / houseLayerOff=2 /.test(cal) && / houseNoLayer=1 /.test(cal) && / layersOff=1\/2 /.test(cal), cal);

@@ -64,15 +64,7 @@ import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/c
 import { flushGuardianDeliveries, handleGuardianDeliveryAck, handleGuardianDeliveryRefusal } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend } from "@/app/lib/child-settings-resend";
 import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
-import {
-  loadSubscriptions as loadCalendarSubscriptions,
-  clearChildSubscriptions,
-  isChildCalendarSubscribeBlocked,
-} from "@/app/lib/calendar-subscriptions";
-import {
-  ensureCalendarSubscriptionSocket,
-  stopCalendarSubscriptionSocket,
-} from "@/app/lib/calendar-subscription-socket";
+import { endInAppCalendarSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
 import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
@@ -537,30 +529,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         replayUnreadableGuardianSettings((frame) => child.handleChildSettingsUpdate(frame));
       }
 
-      // Aufgabe 1082 / 155j (Option B): Community-Kalender-Abos werden NICHT mehr
-      // über diese angemeldete Verbindung beigetreten. Die cal-sub:<token>-Räume
-      // laufen über eine getrennte, anonyme WebSocket (calendar-subscription-
-      // socket.ts) — so hält der Server zur Laufzeit nie Nutzer-ID und Abo-Token
-      // an derselben Verbindung (Privacy-Härtung, Aras-Entscheidung 155i).
-      // Aufgabe 154k/154q: Kind-Konten unter FSK 12 dürfen keine SELBST angelegten
-      // Abos haben (anonymer Abo-Pfad darf die Eltern-Freigabe nicht umgehen) —
-      // diese werden einmalig abgeräumt. Vom Verwalter freigegebene Abos
-      // (`guardianApproved`, 154q) bleiben erhalten und brauchen weiterhin die
-      // Abo-Verbindung. Erst nach dem Abräumen entscheidet der Rest-Bestand, ob
-      // die Verbindung gehalten oder beendet wird. Ab FSK 12 verhält sich das
-      // Kind wie ein Erwachsener (Abo-Verbindung an, sofern Abos vorhanden).
-      try {
-        if (isChildCalendarSubscribeBlocked()) {
-          clearChildSubscriptions()
-            .catch(() => {})
-            .finally(() => {
-              if (loadCalendarSubscriptions().length > 0) ensureCalendarSubscriptionSocket();
-              else stopCalendarSubscriptionSocket();
-            });
-        } else if (loadCalendarSubscriptions().length > 0) {
-          ensureCalendarSubscriptionSocket();
-        }
-      } catch { /* ignore */ }
+      // 3791: Kalender-Abos in der App gibt es nicht mehr — der Haus-Kalender
+      // liegt als `calendar.ics` am Knoten des Hauses. Was ein Gerät von davor
+      // noch hält, wird hier geräumt (einmal wirksam, danach ein leerer Blick).
+      try { endInAppCalendarSubscriptions(); } catch { /* ignore */ }
 
       // Invite-Registry Heartbeat (alle 2 Tage)
       try {
@@ -2299,17 +2271,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Das
-        // Kind verifiziert die Verwalter-Signatur und legt dann das Abo an.
-        if (msg.type === 'child_calendar_sub_approved' && typeof msg.space_id === 'string') {
-          void child.handleChildCalendarSubApproved(msg);
-          return;
-        }
-
-        // Kind (2944c #20): Verwalter nimmt eine Kalender-Freigabe zurück. Das
-        // Kind prüft die Signatur, meldet das Abo beim Server ab und verlässt den Raum.
-        if (msg.type === 'child_calendar_sub_revoked' && typeof msg.space_id === 'string') {
-          void child.handleChildCalendarSubRevoked(msg);
+        // Kind (3791): Ja oder Rücknahme eines Kalender-Abos von einer älteren
+        // Verwalter-App — nichts wird übernommen, nur quittiert.
+        if (msg.type === 'child_calendar_sub_approved' || msg.type === 'child_calendar_sub_revoked') {
+          child.handleRetiredCalendarSubAnswer(msg);
           return;
         }
 
@@ -2374,8 +2339,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Verwalter: verschlossene Kind→Verwalter-Bridge (812). EIN Wire-Typ für alle
         // Meldungen eines Kind-Geräts (fremde Kontaktanfrage 302, eigene Entscheidung
-        // 343d, Kalender-Abo 154l, Abo-Wunsch 154q, Haus-Beitritts-Bitte 1129a,
-        // eigene Cloud 590b) — was drin steht, sagt erst der geöffnete Umschlag.
+        // 343d, Haus-Beitritts-Bitte 1129a, eigene Cloud 590b) — was drin steht, sagt erst der geöffnete Umschlag.
         // Der Server sieht nur den Umschlag.
         if (msg.type === 'child_guardian_relay' && typeof msg.child_id === 'string') {
           child.handleGuardianRelay(msg);
@@ -2749,11 +2713,6 @@ export function useInboxListener(args: InboxListenerArgs) {
           } catch { /* ignore */ }
           return;
         }
-
-        // Aufgabe 1082 / 155j: `calendar_subscription_update` läuft jetzt
-        // ausschließlich über die getrennte, anonyme Abo-Verbindung
-        // (calendar-subscription-socket.ts) — diese angemeldete Verbindung
-        // betritt keine cal-sub-Räume mehr und empfängt den Ping daher nicht.
 
         // 379c: Buchungs-Sync (Modul 6.12) läuft nicht mehr über den Server-
         // Relay, sondern rein P2P über den DataChannel (Empfang in
@@ -5039,9 +4998,6 @@ export function useInboxListener(args: InboxListenerArgs) {
         currentWs = null;
       }
       (window as any).__aregolandWs = null;
-      // 155j: Beim Logout/Identitätswechsel auch die getrennte Abo-Verbindung
-      // beenden, damit kein anonymer Abo-Socket weiterläuft.
-      stopCalendarSubscriptionSocket();
     };
   }, [identity?.deviceId]);
 }

@@ -150,7 +150,6 @@ import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
-import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import {
   stampUpdatedAt,
   broadcastEventUpsert,
@@ -1148,15 +1147,14 @@ function houseEventTiming(
 }
 
 /**
- * Visible room events (`space-…`) + subscribed community calendars (`sub-…`)
- * as a flat CalendarEvent list. Single source for both the calendar render
- * (eventsMap) and the slot-picker conflict detection (1080a / Aufgabe 157) —
- * so both stay in sync and the `space-`/`sub-` layer keys reach the picker.
+ * Visible room events (`space-…`) as a flat CalendarEvent list. Single source
+ * for both the calendar render (eventsMap) and the slot-picker conflict
+ * detection (1080a / Aufgabe 157) — so both stay in sync and the `space-`
+ * layer keys reach the picker. (The subscribed house calendars, `sub-…`, ended
+ * with 3791 — a house's calendar is subscribed at its node's address.)
  */
-function buildSpaceSubEvents(
+function buildSpaceEvents(
   spaceEvents: SpaceEventData[],
-  subscriptions: CalendarSubscription[],
-  subscribedEvents: Record<string, SubscribedEvent[]>,
   layers: CalendarLayer[],
 ): CalendarEvent[] {
   const out: CalendarEvent[] = [];
@@ -1173,28 +1171,6 @@ function buildSpaceSubEvents(
       color: mapSpaceColor(layer.colorOverride ?? layer.color),
       address: se.location,
     });
-  }
-  for (const sub of subscriptions) {
-    if (!sub.visible) continue;
-    const subEvents = subscribedEvents[sub.spaceId];
-    if (!subEvents || subEvents.length === 0) continue;
-    for (const ev of subEvents) {
-      if (!ev.event_date) continue;
-      // Wiederholung, Ende und Beschreibung, wie der Server sie liefert
-      // (2944c #10) — vorher stand jeder Haus-Termin einmal, eine Stunde lang.
-      const rrule = ev.rrule && parseRRule(ev.rrule) ? ev.rrule : undefined;
-      out.push({
-        id: `sub-${sub.spaceId}-${ev.post_id}`,
-        title: `[${sub.spaceName}] ${ev.title}`,
-        date: ev.event_date,
-        ...houseEventTiming(ev.event_time, ev.event_end_time),
-        reminder: "none",
-        color: mapSpaceColor(sub.spaceColor),
-        address: ev.event_location || undefined,
-        note: ev.description || undefined,
-        rrule,
-      });
-    }
   }
   return out;
 }
@@ -1506,8 +1482,6 @@ export default function CalendarScreen({
   // die Raum-Stammdaten (Name/Farbe/Anzahl) ändern → neue Posts erschienen erst
   // nach Reload.
   const [spacesVersion, setSpacesVersion] = useState(0);
-  const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(loadSubscriptions);
-  const [subscribedEvents, setSubscribedEvents] = useState<Record<string, SubscribedEvent[]>>(loadSubscribedEvents);
   const [invitations, setInvitations] = useState<ReceivedInvitation[]>(loadInvitations);
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>(loadTimeBlocks);
   // Zeitblock-Verwaltung. Aus dem Menü ein eigenes Blatt; aus einem
@@ -1568,22 +1542,13 @@ export default function CalendarScreen({
     [events, visibleSpaceIds, spacesVersion],
   );
   const shownLayers = useMemo(() => filterBySpaceFilter(layers, visibleSpaceIds), [layers, visibleSpaceIds]);
-  // 2944c #20: dieselbe Verwalter-Auswahl gilt für abonnierte Haus-Kalender —
-  // vorher zeigte ein Abo, was die Auswahl ausblendete. Ein vom Verwalter
-  // ausdrücklich freigegebenes Abo (`guardianApproved`) ist selbst eine Auswahl.
-  const shownSubscriptions = useMemo(
-    () => (visibleSpaceIds === null
-      ? subscriptions
-      : subscriptions.filter((s) => s.guardianApproved || visibleSpaceIds.includes(s.spaceId))),
-    [subscriptions, visibleSpaceIds],
-  );
   // 3634: what lies here and what of it the view hides — counts only (day probe).
   useEffect(() => {
     logShownOnce("calendar shown", calendarShownText({
       events, inMyCalendar, spaceEvents, layers: shownLayers,
-      subscriptions: shownSubscriptions, subscribedEvents, invitations,
+      invitations,
     }));
-  }, [events, spaceEvents, shownLayers, shownSubscriptions, subscribedEvents, invitations]);
+  }, [events, spaceEvents, shownLayers, invitations]);
   useEffect(() => {
     const sync = () => {
       const meta = loadSpacesMeta();
@@ -1629,19 +1594,6 @@ export default function CalendarScreen({
   // (`toggleLayerVisibility`, `setLayerColorOverride`). Hier wird der lokale
   // `layers`-State über das `aregoland-calendar-layers-changed`-Event
   // synchronisiert (siehe useEffect weiter unten).
-
-  // Aufgabe 1082: abonnierte Community-Kalender (Layer ohne Mitgliedschaft).
-  useEffect(() => {
-    const refresh = () => {
-      setSubscriptions(loadSubscriptions());
-      setSubscribedEvents(loadSubscribedEvents());
-    };
-    refresh();
-    const unsubscribe = subscribeSubscriptionsChanged(refresh);
-    // Beim Mount alle Abos auffrischen — falls Server-Updates verpasst wurden.
-    loadSubscriptions().forEach(s => { fetchSubscriptionFeed(s).catch(() => {}); });
-    return unsubscribe;
-  }, []);
 
   // 1174: lokalen Layer-State auf externe Änderungen reagieren lassen — das
   // Setting-UI (CalendarSettingsTab) schreibt direkt nach localStorage und
@@ -1806,11 +1758,11 @@ export default function CalendarScreen({
         m.set(seg.date, list);
       }
     }
-    // Merge visible space events (space-…) + subscribed community calendars
-    // (sub-…, Aufgabe 1082) — shared with the slot-picker via buildSpaceSubEvents.
+    // Merge visible space events (space-…) — shared with the slot-picker via
+    // buildSpaceEvents.
     // Wie die eigenen Termine aufgefächert: Haus-Termine tragen Wiederholung
     // und Ende (2944c #10).
-    for (const calEv of buildSpaceSubEvents(spaceEvents, shownSubscriptions, subscribedEvents, shownLayers)) {
+    for (const calEv of buildSpaceEvents(spaceEvents, shownLayers)) {
       const segs = expandEventSegments(calEv, expansionRange.start, expansionRange.end);
       if (segs.length === 0 && !calEv.rrule) {
         const list = m.get(calEv.date) ?? [];
@@ -1872,18 +1824,18 @@ export default function CalendarScreen({
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, expansionRange, shownLayers, spaceEvents, invitations, shownSubscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
 
-  // 3382as: house layers and subscribed calendars for the Alltag day — the same
-  // builder as eventsMap, so the day lists what „Monat" and „Tage" show.
+  // 3382as: house layers for the Alltag day — the same builder as eventsMap,
+  // so the day lists what „Monat" and „Tage" show.
   const dayLayerEvents = useMemo(
-    () => buildSpaceSubEvents(spaceEvents, shownSubscriptions, subscribedEvents, shownLayers),
-    [spaceEvents, shownSubscriptions, subscribedEvents, shownLayers],
+    () => buildSpaceEvents(spaceEvents, shownLayers),
+    [spaceEvents, shownLayers],
   );
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
-  // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
-  // und Subscription-Events bleiben außen vor — die teilen sich keine echte
+  // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday- und
+  // Spaces-Events bleiben außen vor — die teilen sich keine echte
   // Zeitachse mit dem Nutzer-Kalender.
   const [conflictDismissals, setConflictDismissals] = useState<Set<string>>(loadConflictDismissals);
   const [showConflictModal, setShowConflictModal] = useState(false);

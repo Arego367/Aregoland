@@ -479,6 +479,8 @@ const CORS_REPORT = {
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '600',
 };
+/** The calendar to subscribe to is read-only: GET and HEAD from every origin. */
+const CORS_CALENDAR = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD' };
 /** The page build's own files (public.html, assets/, the icons) — nothing else under the folder answers. */
 const ASSET_PATH = /^\/(?:assets\/[A-Za-z0-9._-]+|favicon\.ico|apple-touch-icon\.png|public-theme\.js|og-image\.jpg|twitter-card\.jpg|404\.html)$/;
 
@@ -570,10 +572,13 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
         res.end(s.body);
         return;
       }
+      // The house's calendar to subscribe to (card 6.54, 3791): public events
+      // only, and every origin may read it — a calendar web app fetches it
+      // from its own address, and nothing here rides on a cookie.
       if (path === '/calendar.ics') {
         const p = publicPage.page();
-        if (!p || !p.blocks.termine) { json(res, 404, { error: 'not_found' }); return; }
-        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
+        if (!p || !p.blocks.termine) { json(res, 404, { error: 'not_found' }, CORS_CALENDAR); return; }
+        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...CORS_CALENDAR, ...SECURITY_HEADERS });
         res.end(buildIcs({ spaceId: p.slug, spaceName: p.space.name, events: p.events }));
         return;
       }

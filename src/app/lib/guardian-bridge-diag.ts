@@ -127,7 +127,8 @@ export function deliveryKind(message: unknown): string {
  *               growing gap — still held, sent on a later pull or tick)
  *  - ending:    `acked`, `ack_unsigned`, `ack_foreign_key`, `ack_bad_signature`,
  *               `ack_replay`, `ack_unknown`, `stale_dropped`, `stale_resend_marked`,
- *               `superseded`, `given_up`
+ *               `superseded`, `given_up`, `retired_dropped` (3791: a held calendar
+ *               yes or revoke — the in-app subscription is gone)
  *
  * The three holding words say DIFFERENT things, and that is the point — the
  * lesson of 1885k on the other side of the bridge: `queued_on_shelf` means the
@@ -153,7 +154,8 @@ export function logGuardianAnswerOut(kind: string, result: string, devices?: num
  *   `bad_signature`, `replay`, `not_stored`
  *
  * and then what became of it: `no_held_invitation`, `apply_null`, `applied`,
- * `acked`, `not_acked`. A setting's `apply_null` names its cause behind it
+ * `acked`, `not_acked`. `retired` (3791) is the calendar yes or revoke of an
+ * older guardian app: never taken, only acked. A setting's `apply_null` names its cause behind it
  * where there is one: `unopened`, or `store_full` / `store_blocked` (3471: the
  * key store refused a write while it was applied — kept, delivered again).
  *

@@ -132,28 +132,6 @@ const KINDS = [
     },
   },
   {
-    kind: "child_calendar_sub_approved",
-    run: async (signer) => {
-      const ts = stamp();
-      await handler().handleChildCalendarSubApproved({
-        type: "child_calendar_sub_approved", parent_id: signer.deviceId, child_id: MIA.deviceId,
-        space_id: "haus-kalender-1", timestamp: ts, parent_public_key_jwk: signer.publicKeyJwk,
-        signature: await sign(signer, signing.calendarApprovalSignedData(MIA.deviceId, "haus-kalender-1", ts, "")),
-      });
-    },
-  },
-  {
-    kind: "child_calendar_sub_revoked",
-    run: async (signer) => {
-      const ts = stamp();
-      await handler().handleChildCalendarSubRevoked({
-        type: "child_calendar_sub_revoked", parent_id: signer.deviceId, child_id: MIA.deviceId,
-        space_id: "haus-kalender-1", timestamp: ts, parent_public_key_jwk: signer.publicKeyJwk,
-        signature: await sign(signer, signing.calendarRevokeSignedData(MIA.deviceId, "haus-kalender-1", ts)),
-      });
-    },
-  },
-  {
     kind: "child_space_join_approved",
     run: async (signer) => {
       const ts = stamp();
@@ -223,8 +201,8 @@ let haus = 0;
 async function quittiert(signer) {
   const spaceId = `haus-ab-12-${++haus}`;
   const acked = () => sentFrames.some((t) => t.includes("guardian_delivery_ack") && t.includes(spaceId));
-  await handler().handleChildCalendarSubApproved({
-    type: "child_calendar_sub_approved", parent_id: signer.deviceId, child_id: MIA.deviceId, space_id: spaceId,
+  await handler().handleChildSpaceJoinApproved({
+    type: "child_space_join_approved", parent_id: signer.deviceId, child_id: MIA.deviceId, space_id: spaceId,
   });
   for (let i = 0; i < 50 && !acked(); i++) await new Promise((res) => setTimeout(res, 10));
   return acked();
@@ -233,6 +211,25 @@ await alsMia({ proven: true, level: 12 });
 ok(await quittiert(PAPA_PC), "1c from 12: a package from Papa's proven second device is acked, so his outbox stops");
 await alsMia({ proven: false, level: 12 });
 ok(!(await quittiert(PAPA_PC)), "1c from 12: nothing proves the PC — no ack to it");
+
+// ── 1d) 3791: an old guardian app's calendar yes or revoke — acked, never taken ──
+// There is no in-app calendar subscription any more. The package is not
+// checked and not taken; it is acked so the old guardian app stops sending it —
+// to a device of my guardian only.
+async function kalenderQuittiert(signer, type) {
+  const spaceId = `haus-kalender-${++haus}`;
+  const acked = () => sentFrames.some((t) => t.includes("guardian_delivery_ack") && t.includes(`calendar:${spaceId}`));
+  handler().handleRetiredCalendarSubAnswer({ type, parent_id: signer.deviceId, child_id: MIA.deviceId, space_id: spaceId });
+  for (let i = 0; i < 50 && !acked(); i++) await new Promise((res) => setTimeout(res, 10));
+  return acked();
+}
+for (const type of ["child_calendar_sub_approved", "child_calendar_sub_revoked"]) {
+  await alsMia({ proven: true });
+  ok(await kalenderQuittiert(PAPA_PC, type), `1d ${type}: acked to Papa's proven second device`);
+  ok(probe().includes("retired"), `1d ${type}: … and the probe says it was not taken`);
+  await alsMia({ proven: true });
+  ok(!(await kalenderQuittiert(FREMD, type)), `1d ${type}: a stranger gets no ack`);
+}
 
 // ── 2) the settings (guardian-setting-admission.ts) ─────────────────────────
 async function setting(signer) {

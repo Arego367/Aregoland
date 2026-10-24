@@ -3,20 +3,21 @@
 //
 // THE ASSURANCES:
 //
-//  1. **Asking leaves a record at the entry it went out as** — calendar,
-//     contact — so the place can stand again after a reload (**P16**). (The
-//     level Bitte was the third until 2990; an old record of it is not read.)
+//  1. **Asking leaves a record at the entry it went out as** — the contact
+//     scan — so the place can stand again after a reload (**P16**). (The level
+//     Bitte was another until 2990, the calendar Bitte until 3791; an old record
+//     of either is not read.)
 //  2. **The fold.** Clock while the entry waits with no guardian device having
 //     acknowledged it; Haken once one has — and it STAYS a Haken after the queue
 //     dropped the entry (every device acknowledged). Reached never turns back.
 //  3. **No sign is a state.** An entry gone from the queue without a receipt
 //     having reached the record gives no sign at all — never a clock, never an X.
-//  4. **A new Bitte starts over**: asking for the same space again replaces the
-//     old one, and a late receipt for the replaced entry changes nothing.
+//  4. **A new Bitte starts over**: asking for the same person again replaces
+//     the old one, and a late receipt for the replaced entry changes nothing.
 //  5. **Withdrawing ends the asking**: the queue drops the entry at its next
 //     pass, and the record goes with it. A missing record is NOT withdrawn.
-//  6. **Answered goes**: the subscription, the contact — the thing itself takes
-//     the Bitte's place.
+//  6. **Answered goes**: the contact — the thing itself takes the Bitte's
+//     place.
 //  7. **Not out yet** (3642ap): while no envelope could be built for one guardian
 //     device (`unsealedFor` on the queue entry), the sign is `not-out` — the
 //     clock under „Bitte noch nicht raus"; it falls back to the clock and to the
@@ -74,47 +75,47 @@ const dropFromQueue = (relayId) => {
 };
 
 // ── 1/2/3) record and fold ────────────────────────────────────────────────
-const HAUS = { id: "haus-1", name: "Turnverein" };
+const LEA = { fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea" };
 {
   reset();
-  state.askGuardiansForCalendar(HAUS);
-  const [cal] = open("calendar");
-  ok(cal && cal.bitte.spaceId === "haus-1" && cal.bitte.relayId, "1 the calendar Bitte is recorded at its relay entry");
-  ok(cal?.sign === "in-delivery", "2 clock while no guardian device has it");
+  state.askGuardiansForContact(LEA);
+  const [bitte] = open("contact");
+  ok(bitte && bitte.bitte.deviceId === LEA.fromDeviceId && bitte.bitte.relayId, "1 the contact Bitte is recorded at its relay entry");
+  ok(bitte?.sign === "in-delivery", "2 clock while no guardian device has it");
 
-  acknowledge(cal.bitte.relayId);
-  ok(open("calendar")[0]?.sign === "delivered", "2 Haken once one guardian device has it (read off the queue)");
+  acknowledge(bitte.bitte.relayId);
+  ok(open("contact")[0]?.sign === "delivered", "2 Haken once one guardian device has it (read off the queue)");
 
-  bitten.noteGuardianBitteReached(cal.bitte.relayId);
-  dropFromQueue(cal.bitte.relayId);
-  ok(open("calendar")[0]?.sign === "delivered",
+  bitten.noteGuardianBitteReached(bitte.bitte.relayId);
+  dropFromQueue(bitte.bitte.relayId);
+  ok(open("contact")[0]?.sign === "delivered",
      "2 REACHED NEVER TURNS BACK — the queue dropped the entry, the Haken stays");
 }
 
 // ── 7) not out yet (3642ap) ───────────────────────────────────────────────
 {
   reset();
-  state.askGuardiansForCalendar(HAUS);
-  const [cal] = open("calendar");
+  state.askGuardiansForContact(LEA);
+  const [bitte] = open("contact");
   const mark = (unsealedFor) => {
-    const items = relay.loadGuardianRelays().map((i) => (i.relayId === cal.bitte.relayId ? { ...i, unsealedFor } : i));
+    const items = relay.loadGuardianRelays().map((i) => (i.relayId === bitte.bitte.relayId ? { ...i, unsealedFor } : i));
     localStorage.setItem(relay.GUARDIAN_RELAY_STORE_KEY, JSON.stringify(items));
   };
   mark([VERWALTER]);
-  ok(open("calendar")[0]?.sign === "not-out", "7 a device without an envelope: not out yet");
+  ok(open("contact")[0]?.sign === "not-out", "7 a device without an envelope: not out yet");
   mark(undefined);
-  ok(open("calendar")[0]?.sign === "in-delivery", "7 back to the clock once every device has its envelope");
+  ok(open("contact")[0]?.sign === "in-delivery", "7 back to the clock once every device has its envelope");
   mark([VERWALTER]);
-  acknowledge(cal.bitte.relayId);
-  ok(open("calendar")[0]?.sign === "delivered", "7 a receipt wins over the mark (reached never turns back)");
+  acknowledge(bitte.bitte.relayId);
+  ok(open("contact")[0]?.sign === "delivered", "7 a receipt wins over the mark (reached never turns back)");
 }
 
 {
   reset();
-  state.askGuardiansForCalendar(HAUS);
-  const [cal] = open("calendar");
-  dropFromQueue(cal.bitte.relayId);
-  const after = open("calendar");
+  state.askGuardiansForContact(LEA);
+  const [bitte] = open("contact");
+  dropFromQueue(bitte.bitte.relayId);
+  const after = open("contact");
   ok(after.length === 1 && after[0].sign === null,
      "3 gone without a receipt — the Bitte stands, without a sign");
 }
@@ -127,45 +128,52 @@ const HAUS = { id: "haus-1", name: "Turnverein" };
   ok(bitten.loadGuardianBitten().length === 0, "1 an old level record is not read any more");
 }
 
+{
+  // 3791: the calendar Bitte is gone. A record of it written before is not read.
+  reset();
+  localStorage.setItem("aregoland_child_guardian_bitten",
+    JSON.stringify([{ kind: "calendar", spaceId: "haus-1", spaceName: "Turnverein", relayId: "alt", askedAt: 1 }]));
+  ok(bitten.loadGuardianBitten().length === 0, "1 an old calendar record is not read any more");
+}
+
 // ── 4) a new Bitte starts over ────────────────────────────────────────────
 {
   reset();
-  state.askGuardiansForCalendar(HAUS);
-  const first = open("calendar")[0].bitte.relayId;
+  state.askGuardiansForContact(LEA);
+  const first = open("contact")[0].bitte.relayId;
   bitten.noteGuardianBitteReached(first);
-  ok(open("calendar")[0].sign === "delivered", "4 precondition: the first one has its Haken");
+  ok(open("contact")[0].sign === "delivered", "4 precondition: the first one has its Haken");
   // Asked again: a new queue entry, so the Bitte starts over at the clock.
   dropFromQueue(first);
-  state.askGuardiansForCalendar(HAUS);
-  const now = open("calendar");
-  ok(now.length === 1 && now[0].bitte.relayId !== first, "4 exactly one Bitte for the space stands, the newest");
+  state.askGuardiansForContact(LEA);
+  const now = open("contact");
+  ok(now.length === 1 && now[0].bitte.relayId !== first, "4 exactly one Bitte for the person stands, the newest");
   ok(now[0].sign === "in-delivery", "4 the new one starts at the clock");
   bitten.noteGuardianBitteReached(first);
-  ok(open("calendar")[0].sign === "in-delivery", "4 a late receipt for the replaced entry changes nothing");
+  ok(open("contact")[0].sign === "in-delivery", "4 a late receipt for the replaced entry changes nothing");
 }
 
 // ── 5) withdrawing ────────────────────────────────────────────────────────
 {
   reset();
-  state.askGuardiansForCalendar({ id: "haus-1", name: "Turnverein" });
-  state.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea" });
-  const [cal] = open("calendar");
-  const [con] = open("contact");
-  ok(cal?.sign === "in-delivery" && con?.sign === "in-delivery", "1 calendar and contact Bitte are recorded");
+  state.askGuardiansForContact(LEA);
+  state.askGuardiansForContact({ fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "Ben" });
+  const [lea, ben] = open("contact");
+  ok(lea?.sign === "in-delivery" && ben?.sign === "in-delivery", "1 two contact Bitten are recorded");
 
-  ok(state.withdrawGuardianBitteAt(cal.bitte) === true, "5 withdrawing the calendar Bitte is stored");
+  ok(state.withdrawGuardianBitteAt(lea.bitte) === true, "5 withdrawing one contact Bitte is stored");
   await relay.flushGuardianRelayOutbox();
-  ok(!relay.loadGuardianRelays().some((i) => i.payload?.t === "calendar_subscription_request"),
+  ok(!relay.loadGuardianRelays().some((i) => i.payload?.from_device_id === LEA.fromDeviceId),
      "5 THE QUEUE LETS THE WITHDRAWN REQUEST GO");
-  ok(open("calendar").length === 0, "5 and its row is gone");
-  ok(!bitten.loadGuardianBitten().some((b) => b.kind === "calendar"), "5 the record went with the entry");
-  ok(relay.loadGuardianRelays().some((i) => i.payload?.t === "contact_scan_request"),
-     "5 counter-check: the contact request still waits");
+  ok(!open("contact").some((o) => o.bitte.deviceId === LEA.fromDeviceId), "5 and its row is gone");
+  ok(!bitten.loadGuardianBitten().some((b) => b.deviceId === LEA.fromDeviceId), "5 the record went with the entry");
+  ok(relay.loadGuardianRelays().some((i) => i.payload?.from_device_id === "0e0e0e0e0e0e0e0e0e0e0e0e"),
+     "5 counter-check: the other contact request still waits");
 
   // A request without any record is kept — „the store did not take it".
-  relay.enqueueGuardianRelay({ t: "calendar_subscription_request", space_id: "ohne-eintrag", space_name: "x" });
+  relay.enqueueGuardianRelay({ t: "contact_scan_request", from_device_id: "0d0d0d0d0d0d0d0d0d0d0d0d" });
   await relay.flushGuardianRelayOutbox();
-  ok(relay.loadGuardianRelays().some((i) => i.payload?.space_id === "ohne-eintrag"),
+  ok(relay.loadGuardianRelays().some((i) => i.payload?.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"),
      "5 a request WITHOUT a record is kept — in doubt, keep (**P16**)");
 }
 
@@ -188,8 +196,6 @@ const HAUS = { id: "haus-1", name: "Turnverein" };
      "7 a device id the queue would cut is refused");
   ok(open("contact").length === 0 && !relay.loadGuardianRelays().some((i) => i.payload?.t === "contact_scan_request"),
      "7 … nothing recorded, nothing queued");
-  ok(state.askGuardiansForCalendar({ id: "h".repeat(65), name: "Lang" }) === "refused",
-     "7 the same for a space id");
 
   state.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea", alId: "x".repeat(80) });
   ok(open("contact")[0] && open("contact")[0].bitte.alId === undefined, "7 an over-long AL-ID from the QR is not kept");

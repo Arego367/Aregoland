@@ -394,9 +394,9 @@ interface DayViewProps {
   /** Settings → Alltag → Alltag-Ansicht — the way back when every card is off (3300e). */
   onOpenDaySettings?: () => void;
   /**
-   * 3382as: the shown house layers and subscribed calendars, built by the
+   * 3382as: the shown house layers, built by the
    * calendar with the same builder as „Monat" and „Tage"
-   * (`buildSpaceSubEvents`) — the day lists them beside its own events.
+   * (`buildSpaceEvents`) — the day lists them beside its own events.
    */
   layerEvents?: CalendarEvent[];
 }

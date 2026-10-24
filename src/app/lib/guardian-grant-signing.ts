@@ -5,9 +5,8 @@
  * genau einem Helfer beziehen — sonst driftet die Signatur bei der nächsten
  * Format-Änderung auseinander (genau der 811-Rattenschwanz, den diese Aufgabe
  * beendet):
- *  1. Verwalter signiert   — `contact-grants.ts` / `calendar-subscriptions.ts`
- *  2. Kind prüft           — `use-child-actions.ts` (`applyApprovedContact`,
- *                            `handleChildCalendarSubApproved`)
+ *  1. Verwalter signiert   — `contact-grants.ts` (und die anderen Freigaben)
+ *  2. Kind prüft           — `use-child-actions.ts` (`applyApprovedContact`, …)
  *  3. Outbox-Selbst-Check  — `guardian-delivery-outbox.ts` `isDeliveryStale`
  *     prüft die EIGENE Unterschrift des gehaltenen Pakets gegen das HEUTIGE
  *     Format; passt sie nicht mehr, ist das Paket veraltet und fliegt raus.
@@ -32,25 +31,6 @@ export function contactApprovalSignedData(
   displayNameEncrypted: string,
 ): string {
   return childId + "approve_contact" + contactDeviceId + timestamp + displayNameEncrypted;
-}
-
-/** Signierter String einer Kalender-Freigabe (`child_calendar_sub_approved`). */
-export function calendarApprovalSignedData(
-  childId: string,
-  spaceId: string,
-  timestamp: string,
-  spaceNameEncrypted: string,
-): string {
-  return childId + "approve_calendar_sub" + spaceId + timestamp + spaceNameEncrypted;
-}
-
-/**
- * 2944c #20: signierter String der Rücknahme einer Kalender-Freigabe
- * (`child_calendar_sub_revoked`). Eigenes Verb, damit sich eine Freigabe nie als
- * Rücknahme lesen lässt und umgekehrt; kein Name, die Rücknahme trägt keinen.
- */
-export function calendarRevokeSignedData(childId: string, spaceId: string, timestamp: string): string {
-  return childId + "revoke_calendar_sub" + spaceId + timestamp;
 }
 
 /**

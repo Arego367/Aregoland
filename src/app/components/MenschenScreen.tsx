@@ -325,7 +325,7 @@ export default function MenschenScreen({
   // selbst zurückkommt. Hinzugefügt NACH dem Kind-Filter der Liste (der ließe
   // nur freigegebene Kontakte stehen), und nur, wo der Mensch noch keine Zeile
   // hat: ist er da, hat die Sache selbst die Bitte ersetzt.
-  const contactBitten = useGuardianBitten("contact");
+  const contactBitten = useGuardianBitten();
   const entries = useMemo(() => {
     if (contactBitten.length === 0) return listEntries;
     const have = new Set(listEntries.map((e) => e.id));

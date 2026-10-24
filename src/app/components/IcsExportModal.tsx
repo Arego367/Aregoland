@@ -21,7 +21,6 @@ import {
   presetRange,
   PERSONAL_LAYER_ID,
   spaceLayerId,
-  subscriptionLayerId,
   type ExportContentType,
   type IcsExportInput,
   type RangePreset,
@@ -29,7 +28,6 @@ import {
 } from "@/app/lib/ics-export";
 import type { CalendarEvent, CalendarBirthday, CalendarLayer, TimeBlock } from "@/app/types";
 import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
-import type { CalendarSubscription, SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 
 interface Props {
   onClose: () => void;
@@ -39,8 +37,6 @@ const OWN_EVENTS_KEY = "aregoland_calendar_events";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
 const BLOCKS_KEY = "aregoland_calendar_time_blocks";
 const LAYERS_KEY = "aregoland_calendar_layers";
-const SUBSCRIPTIONS_KEY = "aregoland_calendar_subscriptions";
-const SUBSCRIBED_EVENTS_KEY = "aregoland_calendar_subscribed_events";
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -90,11 +86,6 @@ export default function IcsExportModal({ onClose }: Props) {
     [],
   );
   const spaceEvents = useMemo(() => loadSpaceEventsSnapshot(), []);
-  const subscriptions = useMemo(() => loadJson<CalendarSubscription[]>(SUBSCRIPTIONS_KEY, []), []);
-  const subscribedEventsBySpace = useMemo(
-    () => loadJson<Record<string, SubscribedEvent[]>>(SUBSCRIBED_EVENTS_KEY, {}),
-    [],
-  );
 
   // Räume mit mindestens einem Event-Post — nur die zeigen wir als Layer.
   const spaceEventLayerIds = useMemo(() => {
@@ -159,15 +150,9 @@ export default function IcsExportModal({ onClose }: Props) {
     if (!canExport) return;
     setGenerating(true);
     try {
-      // Subscribed events flach machen (mit spaceId)
-      const subscribedFlat = Object.entries(subscribedEventsBySpace).flatMap(
-        ([spaceId, list]) => list.map(ev => ({ ...ev, spaceId })),
-      );
-
       const input: IcsExportInput = {
         ownEvents,
         spaceEvents,
-        subscribedEvents: subscribedFlat,
         birthdays,
         blocks,
         contentTypes,
@@ -267,17 +252,6 @@ export default function IcsExportModal({ onClose }: Props) {
               checked={selectedLayers.has(spaceLayerId(layer.spaceId))}
               onToggle={toggleLayer}
               dotClass="bg-icon-violet-solid"
-            />
-          ))}
-          {subscriptions.map(sub => (
-            <LayerRow
-              key={sub.spaceId}
-              id={subscriptionLayerId(sub.spaceId)}
-              label={sub.spaceName}
-              checked={selectedLayers.has(subscriptionLayerId(sub.spaceId))}
-              onToggle={toggleLayer}
-              dotClass="bg-warning"
-              badge={t("calendar.icsExportSubBadge")}
             />
           ))}
         </Section>

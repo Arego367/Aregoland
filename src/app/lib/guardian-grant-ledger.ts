@@ -12,11 +12,9 @@
  * Zeitstempel des ZULETZT verarbeiteten Verwalter-Stands und verwirft jede strikt
  * ÄLTERE Freigabe/jeden strikt älteren Widerruf. Der Merker ist bewusst subjekt-
  * generisch (`admitGuardianGrant(subject, …)`): 835b verdrahtet die Kontakt-Freigaben
- * (`contactGrantSubject`), 835c die Kalender-Abo-Freigaben (`calendarGrantSubject`) —
- * beide über denselben Mechanismus. Kalender hat (Stand 835c) KEINEN Verwalter-
- * Widerruf; das Gate blockiert dort strikt ältere Freigabe-Replays (verhindert das
- * Einfrieren eines veralteten Raum-Namens) und ist bereit, falls je ein Kalender-
- * Widerruf dazukommt. Das ist genau
+ * (`contactGrantSubject`), später kamen Haus-Beitritt und Gruppen dazu — alle über
+ * denselben Mechanismus (835c verdrahtete bis 3791 auch die Kalender-Abo-Freigaben;
+ * deren Merker unter `calendar:<Haus>` werden nicht mehr gelesen). Das ist genau
  * das Muster „neuester Änderungs-Zeitstempel gewinnt" aus dem Geräte-Abgleich und
  * trägt auch nach Jahren: eine späte, echte Freigabe ist immer noch neuer als alles
  * Vorherige, also kommt sie an — nur ein ZURÜCKgespieltes Altes wird abgewiesen.
@@ -61,16 +59,11 @@ export function contactGrantSubject(contactId: string): string {
   return `contact:${contactId}`;
 }
 
-/** Merker-Subjekt einer vom Verwalter freigegebenen Raum-Kalender-Abo-Freigabe (835c). */
-export function calendarGrantSubject(spaceId: string): string {
-  return `calendar:${spaceId}`;
-}
-
 /**
  * Merker-Subjekt einer vom Verwalter zugestimmten Haus-Beitrittsanfrage (1129a).
- * Eigenes Subjekt trotz gleicher Haus-ID wie {@link calendarGrantSubject} — sonst
- * blockierten sich Kalender-Freigabe und Beitritts-Zustimmung desselben Hauses
- * gegenseitig über den High-Water-Merker.
+ * Eigenes Präfix, damit sich das Subjekt nie mit einem anderen derselben
+ * Haus-ID (bis 3791 die Kalender-Freigabe, `calendar:`) über den
+ * High-Water-Merker gegenseitig blockiert.
  */
 export function spaceJoinGrantSubject(spaceId: string): string {
   return `spacejoin:${spaceId}`;

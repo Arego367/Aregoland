@@ -51,10 +51,12 @@ const handedOut = async (fn) => {
 };
 
 const CHILD = "child-device-a";
-// A calendar revoke: without a signature the self-check leaves it held (it is
-// not pruned) and it keeps being tried — the plainest package to count.
-const revoke = () => ({ type: "child_calendar_sub_revoked", space_id: "space-1", timestamp: new Date().toISOString() });
-assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
+// An audit note: the self-check reads no signature of it, so it stays held
+// (it is not pruned) and it keeps being tried — the plainest package to count.
+// (It was a calendar revoke until 3791, which the outbox now drops.)
+const KEY = "audit:approve:1";
+const note = () => ({ type: "guardian_audit_note", child_id: CHILD, aktion: "approve", timestamp: new Date().toISOString() });
+assert.equal(enqueueGuardianDelivery(CHILD, KEY, note()), true);
 
 // 1 — six timed rounds go out, the seventh does not; the package stays held.
 for (let i = 1; i <= 6; i++) assert.equal(await handedOut(() => flushGuardianDeliveries()), 1, `timed round ${i}`);
@@ -71,7 +73,7 @@ console.log("ok 2 — the pull sends and starts the count over");
 // 3 — a new package starts the count over.
 for (let i = 0; i < 6; i++) await flushGuardianDeliveries();
 assert.equal(await handedOut(() => flushGuardianDeliveries()), 0, "silent again");
-assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
+assert.equal(enqueueGuardianDelivery(CHILD, KEY, note()), true);
 assert.equal(await handedOut(() => flushGuardianDeliveries()), 1, "timed round after a new package");
 console.log("ok 3 — a new package starts the count over");
 
@@ -81,7 +83,7 @@ console.log("ok 3 — a new package starts the count over");
   let now = realNow();
   Date.now = () => now;
   resetPullResendsForTests();
-  assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
+  assert.equal(enqueueGuardianDelivery(CHILD, KEY, note()), true);
   let sent = 0;
   for (let minute = 0; minute <= 60; minute++) {
     sent += await handedOut(() => flushGuardianDeliveries(CHILD));
@@ -89,7 +91,7 @@ console.log("ok 3 — a new package starts the count over");
   }
   assert.ok(sent >= 6 && sent <= 9, `61 pulls in an hour sent the same package ${sent} times, not once a minute`);
   assert.equal(await handedOut(() => flushGuardianDeliveries(CHILD)), 0, "inside the gap: held");
-  assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
+  assert.equal(enqueueGuardianDelivery(CHILD, KEY, note()), true);
   assert.equal(await handedOut(() => flushGuardianDeliveries(CHILD)), 1, "a new package goes at once");
   Date.now = realNow;
   console.log(`ok 4 — minute pulls for an hour: ${sent} sends of one package`);

@@ -8,7 +8,6 @@ import GuardianBitteStateLine from "./GuardianBitteStateLine";
 import LiveRegion from "./LiveRegion";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { withdrawGuardianBitteAt, type OpenGuardianBitte } from "@/app/lib/guardian-bitte-state";
-import type { ContactBitte } from "@/app/lib/guardian-bitten";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -29,7 +28,7 @@ function getInitials(name: string): string {
  * many, not when.
  */
 export default function GuardianBitteSheet({ open, onClose }: {
-  open: OpenGuardianBitte<ContactBitte> | null;
+  open: OpenGuardianBitte | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();

@@ -95,8 +95,8 @@ const SHARED_KEYS = new Set([
 /** The person's own, unshared data — merged plainly (H5d). */
 const OWN_KEYS = new Set([
   'aregoland_calendar_events', 'aregoland_calendar_labels', 'aregoland_calendar_layers', 'aregoland_calendar_time_blocks',
-  'aregoland_calendar_birthdays', 'aregoland_calendar_block_types', 'aregoland_calendar_subscriptions',
-  'aregoland_calendar_subscribed_events', 'aregoland_calendar_conflict_dismissals', 'aregoland_calendar_duration_presets',
+  'aregoland_calendar_birthdays', 'aregoland_calendar_block_types', 'aregoland_calendar_conflict_dismissals',
+  'aregoland_calendar_duration_presets',
   'aregoland_calendar_event_defaults',
   'aregoland_diary_entries', 'aregoland_diary_media_wants', 'aregoland_diary_settings', 'aregoland_recipes',
   'aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings',

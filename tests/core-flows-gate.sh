@@ -1493,9 +1493,7 @@ fi
   #   out, or a local shadow `const forgetFolderKeysForSpace = async (_s:
   #   string) => 0;` -> the same check; `if (false)` before `try { await
   #   dropVaultEntriesForSpace(spaceId); }` -> '… and the bound vault … —
-  #   driven'; `forgetSpaceSubscription(spaceId);` commented out -> '… and the
-  #   calendar subscription AS A WHOLE … — driven' (plus 'Kalender-Abo des
-  #   Hauses weg').
+  #   driven'. (The calendar-subscription purge and its check went in 3791.)
   # ^ tests/space-removal.smoke.mjs
   # GRUENDER-ANKER SCHLUCKT NICHTS MEHR (6.112, Deckblatt 1525 Schritt B) — der
   #        Anker (`POST /spaces/:id/subscription`) ist der EINE Aufruf, mit dem
@@ -3546,35 +3544,6 @@ fi
   #   200 got 413, big allowlist not enforced (guest 200), 413 max_bytes 8192
   #   instead of 1048576. Wording-kept independent checks also red: …
   # ^ signaling-server/space-channel-acl.smoke.mjs
-  # HAUS — der Abo-Feed liefert nur, solange das Haus offen im Verzeichnis steht
-  # (1262). Die Verzeichnis-Bedingung wurde nur beim ABONNIEREN geprueft, nie
-  # beim ABHOLEN. Faellt ein Haus aus dem Verzeichnis (ruhende Seite,
-  # Inaktivitaets-Loeschung), bleiben Abo-Token und Termin-Schnappschuss bis zum
-  # naechsten stuendlichen Wartungslauf stehen — und `GET /calendar-feed`
-  # lieferte in diesem Fenster weiter aus, waehrend der ICS-Feed nebenan
-  # dieselbe Bedingung seit jeher prueft und sofort 404 gibt. Derselbe
-  # Datenbestand, zwei verschiedene Antworten; entwertet wird das Token vom
-  # HAUS (es steht nicht mehr im Verzeichnis), nicht vom Server (S11).
-  #
-  # WARUM DIE FAELLE DEN ZUSTAND IN DER DATENBANK SETZEN: sonst stellt ihn nur
-  # ein zeitgesteuerter Wartungslauf her. Ueber `DELETE /spaces/:id`
-  # nachzustellen ginge NICHT — der Abbau raeumt Token und Feed mit weg, die
-  # Antwort waere 403 statt 404, und der Lauf bliebe auch OHNE den Riegel gruen.
-  # Darum belegt jeder der beiden Faelle vorher, dass Token UND Schnappschuss
-  # wirklich noch stehen: „404" darf nicht heissen koennen „ist ohnehin weg".
-  #
-  # Gegenprobe vor dem Eintragen, gemessen: Riegel raus -> Faelle 4 und 5 rot
-  # (200 statt 404), 3 von 3 Laeufen, jedes Mal dieselben zwei; `is_public = 1`
-  # aus dem Feed-SELECT -> Fall 2 rot (der interne Termin kommt mit, der
-  # Bestandsschutz aus 366f). Gegen den heilen Stand 6 von 6 Laeufen gruen, 0
-  # falsch rot. Eigener Server-Prozess auf vergebenem Port, ~2 s.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   signaling-server/server.js: GET /spaces/:id/calendar-feed handler: the
-  #   listing bolt `if (!feedPublicRows.length || ...
-  #   Number(feedPublicRows[0].values[0][0]) !== 1) { res.writeHead(404 ...);
-  #   return; }` (lines 16281-16286) commented out -> checks 4 and 5 red (expected
-  #   404, got 200)
-  # ^ signaling-server/calendar-feed-listing.smoke.mjs
   # PUSH — Web-Push-Fundament /push/wakeup (Server-Subprozess): VAPID-Versand,
   # RFC-8291-Verschluesselung, und die kind-Whitelist BEIDSEITIG — 'revoke'
   # (stiller Rueckzugs-Weckruf) reicht durch, Unbekanntes faellt auf 'message'.

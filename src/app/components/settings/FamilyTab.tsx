@@ -2,7 +2,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
+import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -43,10 +43,6 @@ import {
   acceptPendingChildRequest,
   rejectPendingChildRequest,
   type PendingChildRequest,
-  loadPendingChildCalendarRequests,
-  removePendingChildCalendarRequest,
-  markPendingChildCalendarRequestAnswered,
-  type PendingChildCalendarRequest,
   loadPendingChildSpaceJoinRequests,
   removePendingChildSpaceJoinRequest,
   markPendingChildSpaceJoinRequestAnswered,
@@ -61,11 +57,9 @@ import {
   dropAnsweredChildRequests,
   type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
-import { approveCalendarSubscriptionForChild, guardianCalendarSubRows, revokeCalendarSubscriptionForChild, type GuardianCalendarSubRow } from "@/app/lib/calendar-subscriptions";
-import { GUARDIAN_CHILD_CALENDAR_SUBS_EVENT } from "@/app/lib/guardian-child-calendar-subs";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, calendarDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildCloudLog,
   removeChildCloudNotice,
@@ -523,7 +517,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [langQuery, setLangQuery] = useState("");
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
-  type ChildSection = "fsk" | "guardianSettings" | "rewards" | "releaseContacts" | "calendarLayers" | "calendarSubs" | "devices" | "coGuardians" | "unlink";
+  type ChildSection = "fsk" | "guardianSettings" | "rewards" | "releaseContacts" | "calendarLayers" | "devices" | "coGuardians" | "unlink";
   const [openChildSection, setOpenChildSection] = useState<ChildSection | null>(null);
   const toggleChildSection = (key: ChildSection) => setOpenChildSection((cur) => (cur === key ? null : key));
 
@@ -535,17 +529,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     refresh();
     window.addEventListener("aregoland-parent-inbox-updated", refresh);
     return () => window.removeEventListener("aregoland-parent-inbox-updated", refresh);
-  }, [isChildAccount]);
-
-  // 154q (FSK-Treppe, FSK 0/6): Abo-Wünsche, die ein Kind unter FSK 12 gestellt
-  // hat. Der Verwalter genehmigt (→ Abo landet beim Kind) oder verwirft sie.
-  const [pendingCalendarRequests, setPendingCalendarRequests] = useState<PendingChildCalendarRequest[]>([]);
-  useEffect(() => {
-    if (isChildAccount) return;
-    const refresh = () => setPendingCalendarRequests(loadPendingChildCalendarRequests());
-    refresh();
-    window.addEventListener("aregoland-parent-calendar-inbox-updated", refresh);
-    return () => window.removeEventListener("aregoland-parent-calendar-inbox-updated", refresh);
   }, [isChildAccount]);
 
   // 1129a (FSK-Treppe, FSK 0/6): Beitritts-Bitten, die ein Kind unter FSK 12
@@ -784,40 +767,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setRemoveGuardianError(t('settings.childRemoveGuardianNetworkError'));
     }
     setRemovingGuardian(false);
-  };
-
-  // 154q: Verwalter genehmigt einen Kalender-Abo-Wunsch eines FSK-<12-Kindes.
-  // Signierter Push ans Kind (approveCalendarSubscriptionForChild); erst dann
-  // legt das Kind-Gerät das Abo an. Inbox-Eintrag wird lokal sofort entfernt.
-  const handleAcceptCalendarRequest = async (req: PendingChildCalendarRequest) => {
-    if (!identity) return;
-    setInboxError(null);
-    // 1979e (0.1.88): Die Bitte fliegt NICHT mehr vor dem Aufruf raus. Sie
-    // bleibt stehen und trägt „Antwort in Zustellung", bis das Kind quittiert
-    // — genau der Fall, von dem sonst nie jemand erfährt (0.1.68).
-    //
-    // Und der Rückgabewert wird endlich gelesen: `approveCalendarSubscription-
-    // ForChild` meldet seit je, ob es geklappt hat, und reiht das Ja nur dann
-    // ein. Verworfen war er hier — die Karte verschwand auch bei einer Absage
-    // des Servers, und der Verwalter stand ohne Bitte und ohne Erklärung da
-    // (**P14**, dieselbe Falle wie bei der Haus-Bitte).
-    const ok = await approveCalendarSubscriptionForChild({
-      identity,
-      childId: req.childId,
-      spaceId: req.spaceId,
-      spaceName: req.spaceName,
-      // 374: wie beim Kontakt-Annehmen — ohne Kind-Schlüssel bliebe der
-      // Raum-Name unverschlüsselt und käme beim Kind nie an.
-      childPublicKeyJwk: getChildPublicKey(req.childId),
-    }).catch(() => false);
-    if (!ok) {
-      setInboxError({ id: req.id, text: t('settings.calendarRequestFailed') });
-      return;
-    }
-    markPendingChildCalendarRequestAnswered(req.id);
-  };
-  const handleRejectCalendarRequest = (req: PendingChildCalendarRequest) => {
-    removePendingChildCalendarRequest(req.id);
   };
 
   // 1129a: Verwalter stimmt dem Haus-Beitritt eines FSK-<12-Kindes zu. Signierter
@@ -1221,16 +1170,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // gelesen wird, wenn sich die Zustellungen ändern (Quittung, neuer Stand) und
   // wenn eine frische die Unterwegs-Spanne überschreitet.
   const [deliveriesVersion, setDeliveriesVersion] = useState(0);
-  // 2944c #20: approved calendar subscriptions as the child devices report them.
-  const [revokeCalendarTarget, setRevokeCalendarTarget] = useState<GuardianCalendarSubRow | null>(null);
-  const [revokeCalendarBusy, setRevokeCalendarBusy] = useState(false);
-  const [revokeCalendarFailed, setRevokeCalendarFailed] = useState(false);
-  const [calendarSubsVersion, setCalendarSubsVersion] = useState(0);
-  useEffect(() => {
-    const onChange = () => setCalendarSubsVersion(v => v + 1);
-    window.addEventListener(GUARDIAN_CHILD_CALENDAR_SUBS_EVENT, onChange);
-    return () => window.removeEventListener(GUARDIAN_CHILD_CALENDAR_SUBS_EVENT, onChange);
-  }, []);
   useEffect(() => {
     // 1979e: AUCH beim Betreten, nicht nur auf das Ereignis. Die Quittung kommt
     // meist, während der Verwalter ganz woanders in der App ist — dieser
@@ -1585,25 +1524,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       } finally {
         setRevokeReleaseBusy(false);
         setRevokeReleaseTarget(null);
-      }
-    };
-
-    // 2944c #20: approved calendar subscriptions of this child (as its devices
-    // report them) and taking one back — held and delivered like the approval,
-    // to exactly the devices that reported it. Confirm dialog as above.
-    void calendarSubsVersion;
-    const calendarSubRows = childFsk < 12 ? guardianCalendarSubRows(groupDevices.map(d => d.child_id)) : [];
-    const handleRevokeCalendarSub = async (row: GuardianCalendarSubRow) => {
-      if (!identity) return;
-      setRevokeCalendarBusy(true);
-      setRevokeCalendarFailed(false);
-      try {
-        const ok = await revokeCalendarSubscriptionForChild({ identity, childDeviceIds: row.deviceIds, spaceId: row.spaceId, spaceName: row.spaceName });
-        if (!ok) setRevokeCalendarFailed(true);
-        setCalendarSubsVersion(v => v + 1);
-      } finally {
-        setRevokeCalendarBusy(false);
-        setRevokeCalendarTarget(null);
       }
     };
 
@@ -3004,51 +2924,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 </div>
               </CollapsibleSection>
 
-              {/* 2944c #20: Freigegebene Kalender-Abos — je Haus eine ActionRow
-                  mit „Zurücknehmen" (Bestätigung davor, wie beim Kontakt).
-                  Nur, was ein Kind-Gerät selbst gemeldet hat; die Karte fehlt,
-                  solange nichts freigegeben ist. */}
-              {calendarSubRows.length > 0 && (
-                <CollapsibleSection
-                  variant="card"
-                  title={t('settings.childCalendarSubsTitle')}
-                  leading={<SectionTile icon={Calendar} tone="blue" />}
-                  isOpen={openChildSection === 'calendarSubs'}
-                  onToggle={() => toggleChildSection('calendarSubs')}
-                >
-                  <div className="p-3 space-y-3">
-                    <p className="text-xs text-fg-muted">{t('settings.childCalendarSubsDesc', { name: childDisplayName })}</p>
-                    <LiveRegion tone="assertive">
-                      {revokeCalendarFailed && (
-                        <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                          {t('settings.childCalendarSubRevokeFailed')}
-                        </NoticeBox>
-                      )}
-                    </LiveRegion>
-                    <SettingsCard padding="none" className="divide-y divide-line">
-                      {calendarSubRows.map((row) => {
-                        const room = row.spaceName || t('settings.calendarRequestRoomFallback');
-                        return (
-                          <div key={row.spaceId}>
-                            <ActionRow
-                              icon={<Calendar size={16} aria-hidden="true" />}
-                              title={room}
-                              actionLabel={t('settings.childCalendarSubRevoke')}
-                              actionAriaLabel={t('settings.childCalendarSubRevokeAria', { room, name: childDisplayName })}
-                              actionVariant="danger"
-                              disabled={row.revokeHeld || revokeCalendarBusy}
-                              disabledHint={row.revokeHeld ? t('settings.childCalendarSubRevokeHeld', { name: childDisplayName }) : undefined}
-                              onAction={() => { if (!row.revokeHeld) setRevokeCalendarTarget(row); }}
-                            />
-                            {row.revokeHeld && <DeliveryMark className="px-4 pb-3" />}
-                          </div>
-                        );
-                      })}
-                    </SettingsCard>
-                  </div>
-                </CollapsibleSection>
-              )}
-
               <NoticeBox tone="warning" icon={<ShieldCheck size={18} aria-hidden="true" />}>
                 <p className="font-medium">{t('settings.childProtectionTitle')}</p>
                 <p>{t('settings.childProtectionDesc')}</p>
@@ -3490,21 +3365,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           busy={revokeReleaseBusy}
           closeOnConfirm={false}
           onConfirm={() => { if (revokeReleaseTarget) void handleRevokeRelease(revokeReleaseTarget.deviceId); }}
-        />
-
-        {/* 2944c #20: Kalender-Freigabe zurücknehmen — zweistufig (0.1.8, 3276). */}
-        <ConfirmDialog
-          open={!!revokeCalendarTarget}
-          onOpenChange={(o) => { if (!o && !revokeCalendarBusy) setRevokeCalendarTarget(null); }}
-          title={t('settings.childCalendarSubRevokeDialogTitle')}
-          description={t('settings.childCalendarSubRevokeDialogDesc', { room: revokeCalendarTarget?.spaceName || t('settings.calendarRequestRoomFallback'), name: childDisplayName })}
-          confirmLabel={t('settings.childCalendarSubRevoke')}
-          cancelLabel={t('common.cancel')}
-          variant="delete"
-          finalDescription={t('settings.childCalendarSubRevokeFinal', { room: revokeCalendarTarget?.spaceName || t('settings.calendarRequestRoomFallback'), name: childDisplayName })}
-          busy={revokeCalendarBusy}
-          closeOnConfirm={false}
-          onConfirm={() => { if (revokeCalendarTarget) void handleRevokeCalendarSub(revokeCalendarTarget); }}
         />
 
         {/* Aufgabe 80: Start-Bildschirm wählen */}
@@ -3995,80 +3855,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
 
-          {!isChildAccount && pendingCalendarRequests.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
-                <Layers size={14} className="text-icon-pink" aria-hidden="true" />
-                {t('settings.calendarRequestTitle')}
-                                {offeneBitten(pendingCalendarRequests) > 0 && (
-                                  <Badge
-                    form="count"
-                    tone="accent"
-                    count={offeneBitten(pendingCalendarRequests)}
-                    ariaLabel={`${t('settings.calendarRequestTitle')}: ${offeneBitten(pendingCalendarRequests)}`}
-                    className="ms-1"
-                  />
-                                )}
-              </h3>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                {pendingCalendarRequests.map((req) => {
-                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
-                  const roomLabel = req.spaceName || t('settings.calendarRequestRoomFallback');
-                  return (
-                    <div key={req.id} className="p-4 space-y-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-full bg-icon-violet-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
-                          <Calendar size={18} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-fg truncate">{roomLabel}</div>
-                          <div className="text-xs text-accent mt-1">{t('settings.calendarRequestAttempt', { name: childName })}</div>
-                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
-                        </div>
-                      </div>
-                      {/* Gleiches Paar wie im Eltern-Postfach (0.1.7): Annehmen voll,
-                          Ablehnen als Gegenwahl daneben. */}
-                      {/* 1979e (0.1.88): Beantwortet — die zwei Knöpfe weichen der
-                          Zustands-Zeile, denn es gibt nichts mehr zu drücken. Die Karte
-                          selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
-                          geht erst, wenn die Quittung kommt. */}
-                      {req.answeredAt
-                        ? <AnswerMark childId={req.childId} deliveryKey={calendarDeliveryKey(req.spaceId)} />
-                        : <><div className="flex gap-2">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            className="flex-1"
-                            onClick={() => void handleAcceptCalendarRequest(req)}
-                            disabled={!trusted}
-                            aria-describedby={!trusted ? `inbox-gesperrt-${req.id}` : inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
-                          >
-                            <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                          </Button>
-                          <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarRequest(req)}>
-                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                          </Button>
-                        </div><FreigabeGesperrt id={`inbox-gesperrt-${req.id}`} trusted={trusted} t={t} /></>}
-                      {/* 1979ag: Der Grund stand gesetzt und wurde nie gezeigt — der
-                          Griff oben setzt `inboxError`, gerendert hat es hier nichts.
-                          Der Verwalter tippte, und es geschah gar nichts (**P14**: ein
-                          „geht nicht" ohne Grund ist keine Antwort). Dieselben zwei
-                          Zeilen, die die drei Geschwister-Karten längst tragen.
-                          Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die
-                          Absage beim Erscheinen stumm. */}
-                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
-                    </div>
-                  );
-                })}
-              </SettingsCard>
-              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.calendarRequestHint')}</p>
-            </div>
-          )}
-
           {/* 1129a: Beitritts-Bitten eines Kindes — unter FSK 12 jede, ab 12
-              die um ein Haus über seiner Stufe (2945ak). Gleiche Bauform wie die
-              Kalender-Wünsche darüber — Annehmen voll, Ablehnen als Gegenwahl
-              daneben (0.1.7). */}
+              die um ein Haus über seiner Stufe (2945ak). Annehmen voll, Ablehnen
+              als Gegenwahl daneben (0.1.7). */}
           {!isChildAccount && pendingSpaceJoinRequests.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">

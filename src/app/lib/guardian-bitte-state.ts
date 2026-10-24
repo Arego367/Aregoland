@@ -1,10 +1,9 @@
 /**
- * Aregoland — asking the guardians for the two Bitten without a place of
- * their own, and the state each of them stands in (cover sheet 2758,
- * `0 App Module.md` 0.1.74).
+ * Aregoland — asking the guardians for the Bitte without a place of its own,
+ * and the state it stands in (cover sheet 2758, `0 App Module.md` 0.1.74).
  *
- * The one door for the calendar subscription and the contact scan on the
- * child side: it sends through the relay queue as before and
+ * The one door for the contact scan on the child side (the calendar
+ * subscription was the second until 3791): it sends through the relay queue as before and
  * then records the Bitte (`guardian-bitten.ts`) at the entry it went out as.
  * The record is what the place reads after a reload.
  *
@@ -18,7 +17,6 @@
 import { loadContacts } from "@/app/auth/contacts";
 import { normalizeAlId } from "@/app/auth/identity";
 import { loadVerwalterApproved } from "@/app/lib/child-lock";
-import { loadSubscriptions, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { currentGuardianRelay, flushGuardianRelayOutbox, guardianRelayWaiting } from "@/app/lib/guardian-relay-outbox";
 import {
   MAX_ID_LEN,
@@ -32,9 +30,7 @@ import {
   guardianBitteId,
   loadGuardianBitten,
   withdrawGuardianBitte,
-  type CalendarBitte,
   type ContactBitte,
-  type GuardianBitte,
 } from "@/app/lib/guardian-bitten";
 import type { SendingState } from "@/app/lib/sending-state";
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -54,11 +50,11 @@ export type GuardianBitteSign = Extract<SendingState, "in-delivery" | "delivered
 function record(
   sent: GuardianRelaySent,
   payload: Record<string, unknown>,
-  bitte: Omit<CalendarBitte, "relayId" | "askedAt"> | Omit<ContactBitte, "relayId" | "askedAt">,
+  bitte: Omit<ContactBitte, "relayId" | "askedAt">,
 ): void {
   if (!guardianRelayWaits(sent) && sent !== "silent") return;
   const relayId = sent === "silent" ? "" : (currentGuardianRelay(payload)?.relayId ?? "");
-  addGuardianBitte({ ...bitte, relayId, askedAt: Date.now() } as GuardianBitte);
+  addGuardianBitte({ ...bitte, relayId, askedAt: Date.now() });
 }
 
 /**
@@ -69,18 +65,6 @@ function record(
  * long; such a value comes from a forged QR, and it is refused, not cut.
  */
 const fitsQueue = (id: string): boolean => !!id && id.length <= MAX_ID_LEN;
-
-/** The calendar subscription of a space, asked of the guardians. */
-export function askGuardiansForCalendar(space: { id: string; name: string }): GuardianRelaySent {
-  if (!fitsQueue(space.id)) return "refused";
-  const sent = requestChildCalendarSubscription(space);
-  record(
-    sent,
-    { t: "calendar_subscription_request", space_id: space.id.slice(0, MAX_ID_LEN) },
-    { kind: "calendar", spaceId: space.id, spaceName: space.name },
-  );
-  return sent;
-}
 
 /** A contact scanned on the spot, asked of the guardians. */
 export function askGuardiansForContact(req: {
@@ -108,7 +92,7 @@ export function askGuardiansForContact(req: {
 }
 
 /** Clock, Haken, or nothing — see the head of this file. */
-function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
+function guardianBitteSign(b: ContactBitte): GuardianBitteSign {
   if (b.reached) return "delivered";
   if (!b.relayId) return null;
   const waiting = guardianRelayWaiting(b.relayId);
@@ -119,16 +103,15 @@ function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
 
 /**
  * Has what the Bitte asked for come true? Then it asks for nothing and its row
- * goes — the thing itself took its place (0.1.73): the subscription stands in
- * the list, the person stands in Menschen.
+ * goes — the thing itself took its place (0.1.73): the person stands in
+ * Menschen.
  */
-function answered(b: GuardianBitte): boolean {
-  if (b.kind === "calendar") return loadSubscriptions().some((s) => s.spaceId === b.spaceId);
+function answered(b: ContactBitte): boolean {
   return loadVerwalterApproved().includes(b.deviceId) || loadContacts().some((c) => c.deviceId === b.deviceId);
 }
 
-export interface OpenGuardianBitte<B extends GuardianBitte = GuardianBitte> {
-  bitte: B;
+export interface OpenGuardianBitte {
+  bitte: ContactBitte;
   sign: GuardianBitteSign;
 }
 
@@ -153,12 +136,12 @@ export function openGuardianBitten(): OpenGuardianBitte[] {
 }
 
 /**
- * „Bitte zurückziehen" at a calendar or contact Bitte. The queue lets the entry
+ * „Bitte zurückziehen" at a contact Bitte. The queue lets the entry
  * go at its next pass (`relayObjectGone`), which is started here so it does not
  * wait for a guardian to come online. What already went out stays out.
  * `false` = the store did not take it; the Bitte still stands.
  */
-export function withdrawGuardianBitteAt(b: CalendarBitte | ContactBitte): boolean {
+export function withdrawGuardianBitteAt(b: ContactBitte): boolean {
   if (!withdrawGuardianBitte(guardianBitteId(b))) return false;
   void flushGuardianRelayOutbox();
   return true;

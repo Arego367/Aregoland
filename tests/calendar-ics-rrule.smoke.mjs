@@ -134,7 +134,7 @@ const cal = (body) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${body}\r\nEND:VCALENDA
   const unfold = (s) => s.replace(/\r\n /g, "");
   const base = { id: "e1", title: "T", date: "2026-03-02", startTime: "09:00", duration: "1h", reminder: "none", reminders: [], color: "blue" };
   const build = (events, extra = {}) => exp.generateIcs({
-    ownEvents: events, birthdays: [], blocks: [], spaceEvents: [], subscribedEvents: [],
+    ownEvents: events, birthdays: [], blocks: [], spaceEvents: [],
     contentTypes: new Set(["events", "birthdays", "blocks"]),
     selectedLayerIds: new Set([exp.PERSONAL_LAYER_ID]),
     rangeStart: "2026-01-01", rangeEnd: "2026-12-31", ...extra,

@@ -1510,6 +1510,40 @@ const rootNodePage: Scenario = {
 };
 
 /**
+ * 3791 (card 6.54): subscribing to a house's calendar — the subscriber's half.
+ * The founder copies `<page address>/calendar.ics` from „Kalender-Abo"; a
+ * calendar app fetches it from the house's NODE, never from us. Read on the
+ * root house „Aregoland", whose page comes from its node on KZ: the address
+ * must answer from the node — the calendar itself (BEGIN:VCALENDAR), or, while
+ * its „Termine" block is off, the node's own `not_found`. And our server's old
+ * address answers 410: nothing of a house's calendar lies with us any more.
+ */
+const rootNodeCalendar: Scenario = {
+  id: 'connection.root-node-calendar',
+  category: 'connection',
+  needs: [],
+  sections: ['6.54', '6.73'],
+  steps: ['node', 'old-gone'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('node', async () => {
+      const res = await fetch(`${ROOT_SITE}/calendar.ics`, { cache: 'no-store', signal: ctx.signal });
+      if (res.status === 200) {
+        const text = await res.text();
+        if (!text.startsWith('BEGIN:VCALENDAR')) throw new Error(`HTTP 200 but no calendar (${JSON.stringify(text.slice(0, 40))})`);
+        return;
+      }
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      if (res.status !== 404 || body?.error !== 'not_found') throw new Error(`HTTP ${res.status} ${JSON.stringify(body)} — not the node's calendar`);
+    });
+    await ctx.step('old-gone', async () => {
+      const res = await fetch(apiUrl(`/spaces/aregoland/calendar.ics?token=${'0'.repeat(32)}`), { cache: 'no-store', signal: ctx.signal });
+      if (res.status !== 410) throw new Error(`HTTP ${res.status} — our old calendar address still answers`);
+    });
+  },
+};
+
+/**
  * 3510al (card 6.73): pairing a house node — the app's half. A phone has no
  * node at hand, so this device plays one with a throwaway key: it registers a
  * node code at the server (`/code`, kind `node1`, the info sealed with the
@@ -2937,6 +2971,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   privacyPage,
   rootHouse,
   rootNodePage,
+  rootNodeCalendar,
   nodePairingCode,
   accentPainted,
   buttonNames,

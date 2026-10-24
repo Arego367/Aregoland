@@ -17,8 +17,6 @@ export interface CalendarShownInput {
   inMyCalendar: (ev: never) => boolean;
   spaceEvents: readonly { spaceId: string }[];
   layers: readonly { spaceId: string; visible: boolean }[];
-  subscriptions: readonly { spaceId: string; visible: boolean }[];
-  subscribedEvents: Readonly<Record<string, readonly unknown[]>>;
   invitations: readonly { myStatus?: string }[];
 }
 
@@ -33,8 +31,6 @@ export function calendarShownText(i: CalendarShownInput): string {
     else if (!layer.visible) houseOff += 1;
   }
   const layersOff = i.layers.filter((l) => !l.visible).length;
-  const subsOff = i.subscriptions.filter((s) => !s.visible);
-  const subEventsOff = subsOff.reduce((n, s) => n + (i.subscribedEvents[s.spaceId]?.length ?? 0), 0);
   const declined = i.invitations.filter((inv) => inv.myStatus === "declined").length;
   return [
     `own=${i.events.length}`,
@@ -43,8 +39,6 @@ export function calendarShownText(i: CalendarShownInput): string {
     `houseLayerOff=${houseOff}`,
     `houseNoLayer=${houseNoLayer}`,
     `layersOff=${layersOff}/${i.layers.length}`,
-    `subsOff=${subsOff.length}/${i.subscriptions.length}`,
-    `subEventsOff=${subEventsOff}`,
     `invitations=${i.invitations.length}`,
     `declined=${declined}`,
   ].join(" ");

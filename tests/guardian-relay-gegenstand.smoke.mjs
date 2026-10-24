@@ -16,7 +16,8 @@
 //     still im `default` zu verschwinden.
 //  2. **Die echten Enden werden GEFAHREN**, am echten Flush: eine
 //     zurueckgezogene Haus-Bitte verschwindet, und eine alte Stufen-Bitte (es
-//     gibt sie seit 2990 nicht mehr) geht mit.
+//     gibt sie seit 2990 nicht mehr) und eine alte Kalender-Bitte (seit 3791)
+//     gehen mit.
 //  3. **Die Gegenproben, ohne die 2 nichts hiesse:** eine laufende Bitte bleibt,
 //     eine Bitte OHNE Wunsch-Eintrag bleibt (das ist auch der Fall „der Speicher
 //     hat den Wunsch nicht angenommen"), und eine reine Meldung bleibt immer.
@@ -156,6 +157,18 @@ const wartet = (t) => relay.loadGuardianRelays().some((i) => i.payload?.t === t)
   await relay.flushGuardianRelayOutbox();
   ok(!wartet("child_request_decision") && !wartet("child_calendar_subscription"),
      "ALTE MELDUNGEN UEBER EIN KIND AB 12 GEHEN MIT (3023)");
+}
+
+{
+  // f) 3791: Kalender-Abos in der App gibt es nicht mehr. Eine Kalender-Bitte,
+  // die von davor noch wartet, geht mit dem naechsten Lauf — sie bittet um
+  // nichts mehr.
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: KIND, keyType: "jwk", guardians: [VERWALTER] }));
+  localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 6 }));
+  relay.enqueueGuardianRelay({ t: "calendar_subscription_request", space_id: "haus-kal", space_name: "Haus" });
+  await relay.flushGuardianRelayOutbox();
+  ok(!wartet("calendar_subscription_request"), "EINE ALTE KALENDER-BITTE GEHT MIT (3791)");
 }
 
 // ── 4) Die Frist-Aussage beider Richtungen ─────────────────────────────────

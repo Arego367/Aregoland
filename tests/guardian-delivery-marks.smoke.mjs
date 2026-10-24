@@ -23,8 +23,9 @@
 //   3) The profile is a Sendung too, and it waits on a marker alone (no key ⇒
 //      no held package at all, which is exactly how 1979b lost it).
 //   4) An answered request is not swept while its yes is still held, and IS
-//      swept once the yes is gone. All four kinds — and an empty device list
-//      sweeps nothing at all (the first render, before the child list loads).
+//      swept once the yes is gone. All three kinds (the calendar request was
+//      the fourth until 3791) — and an empty device list sweeps nothing at
+//      all (the first render, before the child list loads).
 //   4b) A kept package never outlives the guardianship: the link released
 //      clears it, and from 12 on nothing is kept at all — with a counter-check
 //      in the same run, so „kept nothing" cannot be the rig failing.
@@ -76,7 +77,7 @@ const { settingCategoriesWaiting, profileWaiting, markChildDeviceForResend } =
   await import("../src/app/lib/child-settings-resend.ts");
 const {
   sendGuardianDelivery, removeGuardianDelivery, settingDeliveryKey,
-  calendarDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey,
+  spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey,
   childProfileDeliveryKey, GUARDIAN_DELIVERY_WAIT_GRACE_MS,
 } = await import("../src/app/lib/guardian-delivery-outbox.ts");
 const { writeGuardianSettingsMirror } = await import("../src/app/lib/guardian-mirror.ts");
@@ -103,7 +104,7 @@ const KEYS = [
   "aregoland_child_resend_pending", "aregoland_pending_guardian_deliveries",
   "aregoland_child_guardian_settings", "aregoland_child_visible_spaces",
   "aregoland_child_profiles", "aregoland_linked_children",
-  "aregoland_parent_calendar_inbox", "aregoland_parent_spacejoin_inbox",
+  "aregoland_parent_spacejoin_inbox",
   "aregoland_parent_groupjoin_inbox", "aregoland_parent_groupcreate_inbox",
 ];
 function world(devices) {
@@ -174,21 +175,13 @@ function world(devices) {
   ok(!profileWaiting(group, [kind.deviceId], spaet()), "acknowledged: the mark goes");
 }
 
-// ── 4) An answered request stays until the receipt — all four kinds ─────────
+// ── 4) An answered request stays until the receipt — all three kinds ────────
 {
   const kind = await makeIdentity();
   world([kind]);
   const ids = [kind.deviceId];
 
   const faelle = [
-    {
-      name: "Kalender-Abo",
-      add: () => inbox.addPendingChildCalendarRequest({ childId: kind.deviceId, spaceId: "SP1", spaceName: "Haus" }),
-      mark: inbox.markPendingChildCalendarRequestAnswered,
-      remove: inbox.removePendingChildCalendarRequest,
-      load: inbox.loadPendingChildCalendarRequests,
-      key: calendarDeliveryKey("SP1"),
-    },
     {
       name: "Haus-Beitritt",
       add: () => inbox.addPendingChildSpaceJoinRequest({ childId: kind.deviceId, spaceId: "SP2", spaceName: "Haus", gruenderId: "G", sealed: "s" }),

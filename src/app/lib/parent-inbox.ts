@@ -48,7 +48,6 @@ import { logGuardianOut } from "@/app/lib/guardian-bridge-diag";
 import { writeLocal, localKey, localWriteFailure, readLocalList, writeLocalList } from "@/app/lib/local-store";
 import {
   heldDeliveryKeys,
-  calendarDeliveryKey,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
   groupCreateDeliveryKey,
@@ -100,7 +99,7 @@ function cap(value: unknown, max: number): string {
  * jedes bekannte Verwalter-Gerät verschlossen und als EIN Wire-Typ
  * (`guardian_relay`) durch den Server gereicht: Er sieht nur gleich große,
  * verschlossene Umschläge — nicht mehr, WAS für eine Meldung es ist (Fremd-Anfrage,
- * Entscheidung, Kalender-Abo, Cloud-Dienst), und nichts von ihrem Inhalt. Die
+ * Entscheidung, Haus-Beitritt, Cloud-Dienst), und nichts von ihrem Inhalt. Die
  * Fall-Unterscheidung (`t`) liegt IM Umschlag.
  *
  * `child_id` steckt mit im Umschlag: Der Server setzt es außen aus der
@@ -430,7 +429,7 @@ export function addPendingChildRequest(
   if (relayId && isChildRequestAnswered(relayId)) return null;
   const list = loadPendingChildRequests();
   // 2958lw: an answered card whose yes still waits here answers a repeat too —
-  // the two buttons must not come back for it (as at the calendar inbox).
+  // the two buttons must not come back for it (as at the house-join inbox).
   const answered = list.find(
     (r) => r.childId === req.childId && r.fromDeviceId === req.fromDeviceId
       && answerStillHeld(r, contactDeliveryKey(r.fromDeviceId)),
@@ -591,7 +590,7 @@ function forgetConnectForward(req: { fromDeviceId: string; kind: string }, at: n
  * anderen VOR ORT gescannt und möchte ihn behalten. Statt den Kontakt selbst
  * anzulegen (das darf es unter 12 nicht, Kind-Hardlock 437i), wird daraus eine
  * Bitte an seine Verwalter — dieselbe Bauform wie der Haus-Beitritts-Wunsch
- * (1129a) und der Kalender-Abo-Wunsch (154q).
+ * (1129a).
  *
  * Bis hierher war das eine Sackgasse: der Scan lief bis zur Karte und endete an
  * einem abgeblendeten Knopf mit „bitte deinen Verwalter". Das Kind konnte den
@@ -671,134 +670,6 @@ export function notifyGuardiansIfChildCloudService(provider: string, label: stri
   return "silent";
 }
 
-// ── Kalender-Abo-Anfragen eines FSK-<12-Kindes (Aufgabe 154q) ────────────────
-
-const CALENDAR_INBOX_KEY = localKey("aregoland_parent_calendar_inbox", {
-  travels: "sender",
-  how: "Die Kalender-Abo-Bitte des Kindes geht an jedes Verwalter-Gerät.",
-});
-
-/**
- * 154q — FSK-Treppe (FSK 0/6): Ein Kind unter FSK 12 darf einen fremden/
- * öffentlichen Raum-Kalender NICHT mehr selbst abonnieren, aber es darf den
- * Knopf drücken — daraus wird eine Anfrage an die Verwalter (Aras-Entscheidung
- * 154q, ersetzt den harten Block aus 154o). Diese Anfragen sammelt das
- * Verwalter-Gerät hier; der Verwalter genehmigt oder verwirft sie in FamilyTab.
- * Erst nach signierter Verwalter-Freigabe legt das Kind-Gerät das Abo an
- * (siehe `applyApprovedCalendarSubscription` in calendar-subscriptions.ts).
- */
-export interface PendingChildCalendarRequest {
-  /** Eindeutige ID der Anfrage. */
-  id: string;
-  /** Aregoland-ID des Kindes, das das Abo wünscht. */
-  childId: string;
-  /** Raum, dessen Kalender das Kind abonnieren möchte. */
-  spaceId: string;
-  /** Anzeigename des Raums (kann leer sein). */
-  spaceName: string;
-  /** Empfangs-Zeitpunkt (Unix-ms). */
-  requestedAt: number;
-  /**
-   * 1979e (0.1.88): Wann der Verwalter diese Bitte beantwortet hat — sein Ja
-   * liegt seitdem in der Zustell-Warteschlange und wartet auf die Quittung des
-   * Kindes.
-   *
-   * Die Bitte fliegt beim Tippen NICHT mehr aus dem Postfach: 0.1.68 —
-   * „verschwindet die Einladung im Moment des Tippens, ist das genau der Fall,
-   * von dem nie jemand erfährt." Sie bleibt stehen, wo sie stand, die zwei
-   * Knöpfe weichen der Zustands-Zeile, und sie geht, wenn die Quittung kommt.
-   * Als OFFEN zählt sie dann nicht mehr — das Abzeichen zählt, was noch eine
-   * Antwort will, und eine beantwortete Bitte will keine.
-   */
-  answeredAt?: number;
-}
-
-export function loadPendingChildCalendarRequests(): PendingChildCalendarRequest[] {
-  return readLocalList(CALENDAR_INBOX_KEY);
-}
-
-function saveCalendarInbox(list: PendingChildCalendarRequest[]): void {
-  writeLocal(CALENDAR_INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-calendar-inbox-updated"));
-}
-
-/** Fügt eine Kalender-Abo-Anfrage hinzu. Doppel-Anfragen (Kind + Raum) werden zusammengefasst. */
-export function addPendingChildCalendarRequest(
-  req: Omit<PendingChildCalendarRequest, "id" | "requestedAt"> & { id?: string; requestedAt?: number },
-): PendingChildCalendarRequest {
-  const list = loadPendingChildCalendarRequests();
-  const id = req.id ?? `calreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const requestedAt = req.requestedAt ?? Date.now();
-  // 2943 D13: an already ANSWERED request for the same child and house stays
-  // answered — a repeated frame must not bring the two buttons back.
-  const answered = list.find(
-    (r) => r.childId === req.childId && r.spaceId === req.spaceId && answerStillHeld(r, calendarDeliveryKey(r.spaceId)),
-  );
-  if (answered) return answered;
-  const filtered = list.filter(
-    (r) => !(r.childId === req.childId && r.spaceId === req.spaceId),
-  );
-  const entry: PendingChildCalendarRequest = {
-    id,
-    requestedAt,
-    childId: req.childId,
-    spaceId: req.spaceId,
-    spaceName: capText(req.spaceName) ?? "",
-  };
-  filtered.push(entry);
-  saveCalendarInbox(capInbox(filtered));
-  return entry;
-}
-
-/**
- * 1979e (0.1.88): Der Verwalter hat diese Bitte (Kalender-Abo) beantwortet — sein Ja
- * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
- * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
- * ({@link dropAnsweredChildRequests}).
- */
-export function markPendingChildCalendarRequestAnswered(id: string, now: number = Date.now()): void {
-  const list = loadPendingChildCalendarRequests();
-  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
-  saveCalendarInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-}
-
-export function removePendingChildCalendarRequest(id: string): void {
-  const list = loadPendingChildCalendarRequests().filter((r) => r.id !== id);
-  saveCalendarInbox(list);
-}
-
-/**
- * 154q — Bridge (Kind-Seite): Ein FSK-<12-Kind möchte einen Raum-Kalender
- * abonnieren. Statt das Abo selbst anzulegen, schickt das Kind-Gerät eine
- * Anfrage über die bereits authentifizierte Inbox-WebSocket an den Server, der
- * sie via pushToGuardianDevices an alle Verwalter-Geräte auffächert. Touch-frei
- * wie die Stranger-Bridge: child_id liest der Server aus der Sitzung.
- *
- * 812: Raum-ID und Raum-Name sind für die Verwalter-Geräte verschlossen. Damit
- * greift auch die Kalender-Hälfte von 811 endlich — der Raum-Name, den der
- * Verwalter dort verschlüsselt zurückschickt, stammt aus genau dieser Anfrage;
- * bis 812 kannte der Server ihn längst aus dem Hinweg.
- *
- * If the socket is closed, the request waits in the guardian queue
- * (guardian-relay-outbox) until it is acknowledged; no subscription exists
- * before the yes (fail-closed).
- */
-/**
- * 2158 — the answer goes to the tile, and `shelved` is enough there: „asked"
- * is screen state that ends with the screen, nothing durable is written from
- * it.
- */
-export function requestCalendarSubscriptionApproval(req: {
-  spaceId: string;
-  spaceName: string;
-}): GuardianRelaySent {
-  return sendGuardianRelay({
-    t: "calendar_subscription_request",
-    space_id: cap(req.spaceId, MAX_ID_LEN),
-    space_name: cap(req.spaceName, MAX_NAME_LEN),
-  });
-}
-
 // ── Haus-Beitritts-Bitten eines FSK-<12-Kindes (Aufgabe 1129a) ───────────────
 
 const SPACE_JOIN_INBOX_KEY = localKey("aregoland_parent_space_join_inbox", {
@@ -809,9 +680,8 @@ const SPACE_JOIN_INBOX_KEY = localKey("aregoland_parent_space_join_inbox", {
 /**
  * 1129a — FSK-Treppe (FSK 0/6): Ein Kind unter 12 tritt keinem Haus allein bei
  * (Aras 1104t). Es darf den Knopf drücken; daraus wird eine Bitte an seine
- * Verwalter — gleiche Bauform wie der Kalender-Abo-Wunsch (154q). Diese Bitten
- * sammelt das Verwalter-Gerät hier; der Verwalter stimmt in FamilyTab zu oder
- * verwirft. Erst nach signierter Zustimmung entsteht die Beitrittsanfrage — und
+ * Verwalter. Diese Bitten sammelt das Verwalter-Gerät hier; der Verwalter stimmt
+ * in FamilyTab zu oder verwirft. Erst nach signierter Zustimmung entsteht die Beitrittsanfrage — und
  * zwar am Server (`POST /child-settings/approve-space-join`), nicht hier.
  */
 export interface PendingChildSpaceJoinRequest {
@@ -879,7 +749,8 @@ export function addPendingChildSpaceJoinRequest(
   const list = loadPendingChildSpaceJoinRequests();
   const id = req.id ?? `joinreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const requestedAt = req.requestedAt ?? Date.now();
-  // 2943 D13: same as the calendar inbox — answered stays answered.
+  // 2943 D13: an already ANSWERED request for the same child and house stays
+  // answered — a repeated frame must not bring the two buttons back.
   const answered = list.find(
     (r) => r.childId === req.childId && r.spaceId === req.spaceId && answerStillHeld(r, spaceJoinDeliveryKey(r.spaceId)),
   );
@@ -1379,7 +1250,7 @@ export function groupCreateWishFits(req: {
  * Atemzug weg, in dem sie beantwortet wurde.
  *
  * Kam das Ja gar nicht erst in die Warteschlange (der Server hat abgelehnt),
- * steht die Bitte NICHT auf `answeredAt` — die vier Annehmen-Griffe setzen den
+ * steht die Bitte NICHT auf `answeredAt` — die Annehmen-Griffe setzen den
  * Merker nur, wenn die Zustellung wirklich zustande kam, und die Karte behält
  * ihre Knöpfe samt Grund (**P14**).
  *
@@ -1408,7 +1279,6 @@ export function dropAnsweredChildRequests(
     save(rest);
   };
   sweep(loadPendingChildRequests(), (r) => contactDeliveryKey(r.fromDeviceId), saveInbox); // 2958lw
-  sweep(loadPendingChildCalendarRequests(), (r) => calendarDeliveryKey(r.spaceId), saveCalendarInbox);
   sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
   sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);
   sweep(loadPendingChildGroupCreateRequests(), (r) => groupCreateDeliveryKey(r.requestId), saveGroupCreateInbox);

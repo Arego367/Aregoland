@@ -35,9 +35,6 @@ import NoticeBox from "../NoticeBox";
 import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
-import GuardianBitteStateLine from "../GuardianBitteStateLine";
-import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
-import { withdrawGuardianBitteAt } from "@/app/lib/guardian-bitte-state";
 import NumberField from "../NumberField";
 import ColorPicker from "../ColorPicker";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -77,10 +74,10 @@ import {
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
 import {
-  loadSubscriptions,
-  toggleSubscriptionVisibility,
-  unsubscribeFromSpaceCalendar,
-  type CalendarSubscription,
+  acknowledgeCalendarSubsEnded,
+  calendarSubsEndedNoticePending,
+  endInAppCalendarSubscriptions,
+  SUBS_ENDED_EVENT,
 } from "@/app/lib/calendar-subscriptions";
 import {
   stampUpdatedAt,
@@ -92,7 +89,6 @@ import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-sched
 import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
-import LiveRegion from "@/app/components/LiveRegion";
 import { loadCalendarEventsStrict, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { mergeReimportedEvent } from "@/app/lib/ics-import";
 
@@ -144,12 +140,17 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   // Wie viele Häuser der Filter gerade wirklich wegnimmt — hängt an denselben
   // Ereignissen wie `spaceFilter`, darum an ihm neu gerechnet.
   const hiddenSpaceCount = useMemo(() => loadHiddenGuardianSpaces().length, [spaceFilter]);
-  const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(() => loadSubscriptions());
-  // 2758 (0.1.74): Die Kalender-Bitten eines Kindes an seine Verwalter — sie
-  // leben hier, wo ein freigegebenes Abo lebt und beendet wird, nicht am
-  // Haus-Treffer, an dem gefragt wurde (der ist eine Tür).
-  const calendarBitten = useGuardianBitten("calendar");
-  const [bitteWithdrawFailed, setBitteWithdrawFailed] = useState<string | null>(null);
+  // 3791: in-app subscriptions of house calendars ended — the notice stands
+  // until „Verstanden" (sheet Kalender-Abo-Knoten-3791, notice B).
+  const [subsEnded, setSubsEnded] = useState<boolean>(() => {
+    endInAppCalendarSubscriptions();
+    return calendarSubsEndedNoticePending();
+  });
+  useEffect(() => {
+    const refresh = () => setSubsEnded(calendarSubsEndedNoticePending());
+    window.addEventListener(SUBS_ENDED_EVENT, refresh);
+    return () => window.removeEventListener(SUBS_ENDED_EVENT, refresh);
+  }, []);
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
   // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
@@ -188,10 +189,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   useEffect(() => {
     if (openSection === 'eventLabels') setEventLabels(loadLabels());
   }, [openSection]);
-
-  const handleRemoveSubscription = useCallback((spaceId: string) => {
-    unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
-  }, []);
 
   const applyReward = (next: RewardConfig) => {
     if (rewardLocked) return;
@@ -240,20 +237,15 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   }, []);
 
   useEffect(() => {
-    const refresh = () => {
-      setLayers(loadLayersLocal());
-      setSubscriptions(loadSubscriptions());
-    };
+    const refresh = () => setLayers(loadLayersLocal());
     const refreshFilter = () => setSpaceFilter(loadCalendarSpaceFilter());
     window.addEventListener("aregoland-calendar-layers-changed", refresh);
-    window.addEventListener("aregoland:calendar-subscriptions-changed", refresh);
     window.addEventListener("aregoland-child-settings-changed", refreshFilter);
     // 1774: der Filter hängt auch an den Mitglieder-Listen der Häuser.
     const unsubscribeSpaces = subscribeSpacesChanged(refreshFilter);
     return () => {
       unsubscribeSpaces();
       window.removeEventListener("aregoland-calendar-layers-changed", refresh);
-      window.removeEventListener("aregoland:calendar-subscriptions-changed", refresh);
       window.removeEventListener("aregoland-child-settings-changed", refreshFilter);
     };
   }, []);
@@ -496,11 +488,20 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
           <AccordionSection
             icon={<SectionTile icon={Layers} tone="blue" />}
             title={t('calendarSettings.spaceLayersTitle')}
+            summary={subsEnded ? t('calendarSettings.subsEndedSummary') : undefined}
             isOpen={openSection === 'spaceLayers'}
             onToggle={() => toggleSection('spaceLayers')}
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.spaceLayersDesc')}</p>
+              {subsEnded && (
+                <NoticeBox tone="info">
+                  <p>{t('calendarSettings.subsEndedNotice')}</p>
+                  <Button variant="secondary" size="sm" className="mt-2" onClick={acknowledgeCalendarSubsEnded}>
+                    {t('calendarSettings.subsEndedOk')}
+                  </Button>
+                </NoticeBox>
+              )}
               {/* 989: Hat der Verwalter eine Auswahl gesetzt (`visibleSpaceIds`),
                   steht in dieser Liste nur, was er freigegeben hat — gefiltert
                   wird hier beim Anzeigen, der Speicher bleibt unberührt.
@@ -509,7 +510,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   Filters, steht er allein — „Keine Haus-Termine" wäre dann das
                   Gegenteil der Wahrheit (P16). */}
               <GuardianHiddenSpacesNotice />
-              {layers.length === 0 && subscriptions.length === 0 && calendarBitten.length === 0 ? (
+              {layers.length === 0 ? (
                 hiddenSpaceCount === 0 && <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (
                 <div className="space-y-3">
@@ -564,78 +565,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                             </div>
                           );
                         })}
-                      </SettingsCard>
-                    </div>
-                  )}
-                  {/* 2758 (0.1.74): Die Gruppen-Überschrift trägt die Sorte, das
-                      Schildchen entfällt (0.1.59). Kein Farbpunkt und kein
-                      Schalter — es gibt noch nichts einzufärben und nichts
-                      auszublenden; an ihrer Stelle der Rückweg (**P5**). */}
-                  {calendarBitten.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.joinWaitingGuardian')}</div>
-                      <SettingsCard padding="none" className="divide-y divide-line">
-                        {calendarBitten.map(({ bitte, sign }) => (
-                          <div key={bitte.spaceId} className="p-3 space-y-2">
-                            <div className="flex items-center gap-3">
-                              <div className="flex-1 min-w-0">
-                                <div id={`calendar-bitte-${bitte.spaceId}`} className="text-sm font-medium text-fg truncate">{bitte.spaceName}</div>
-                                <GuardianBitteStateLine sign={sign} className="mt-0.5" />
-                              </div>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                className="shrink-0"
-                                aria-describedby={`calendar-bitte-${bitte.spaceId}`}
-                                onClick={() => setBitteWithdrawFailed(withdrawGuardianBitteAt(bitte) ? null : bitte.spaceId)}
-                              >
-                                <Trash2 size={14} aria-hidden="true" />
-                                {t('childLock.bitteWithdraw')}
-                              </Button>
-                            </div>
-                            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-                            <LiveRegion tone="assertive">
-                              {bitteWithdrawFailed === bitte.spaceId && (
-                                <p className="text-xs text-danger">{t('childLock.bitteWithdrawFailed')}</p>
-                              )}
-                            </LiveRegion>
-                          </div>
-                        ))}
-                      </SettingsCard>
-                    </div>
-                  )}
-                  {/* 2758: Steht eine Bitte darüber, gehört der Leer-Satz an die
-                      Abo-Gruppe — „Keine Haus-Termine" sagte sonst das Gegenteil
-                      der Wahrheit (**P16**). */}
-                  {subscriptions.length === 0 && calendarBitten.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.subscribedLayers')}</div>
-                      <p className="text-xs text-fg-muted italic">{t('calendar.subscribedEmpty')}</p>
-                    </div>
-                  )}
-                  {subscriptions.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.subscribedLayers')}</div>
-                      <SettingsCard padding="none" className="divide-y divide-line">
-                        {subscriptions.map((sub) => (
-                          <div key={sub.spaceId} className="flex items-center gap-3 p-3">
-                            <span className={`shrink-0 w-3 h-3 rounded-full ${PALETTE_SOLID_CLASS[toPaletteTone(sub.spaceColor)]}`} aria-hidden="true" />
-                            <SettingRow
-                              className="flex-1"
-                              title={sub.spaceName}
-                              checked={sub.visible}
-                              onChange={() => toggleSubscriptionVisibility(sub.spaceId)}
-                            />
-                            <button
-                              onClick={() => handleRemoveSubscription(sub.spaceId)}
-                              className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-danger rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                              aria-label={t('calendar.unsubscribe')}
-                              title={t('calendar.unsubscribe')}
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                            </button>
-                          </div>
-                        ))}
                       </SettingsCard>
                     </div>
                   )}

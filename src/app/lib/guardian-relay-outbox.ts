@@ -133,7 +133,7 @@
  * neither a count nor an age cap; the growth brake is the dedupe key
  * ({@link relayKey}): one hint per decided person and decision (2138 — a
  * decision is an event, so a second one must not replace the first), one
- * calendar entry per room,
+ * house wish per house,
  * one cloud hint per provider — and, since 1885, one stranger request per
  * stranger. A cap would be a step backwards: a truncated own message never
  * reaches the guardian, and a truncated stranger request is a child-protection
@@ -431,8 +431,7 @@ export function relayKey(payload: Record<string, unknown>): string {
       return `${t}:${String(payload.from_device_id ?? "")}`;
     // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
     // Schlüssel ist darum das Haus, damit ein zweiter Anlauf zum selben Haus den
-    // ersten ersetzt statt sich zu stapeln (wie beim Kalender-Abo).
-    case "calendar_subscription_request":
+    // ersten ersetzt statt sich zu stapeln.
     case "space_join_request":
       return `${t}:${String(payload.space_id ?? "")}`;
     // 2138: only ever „added" — a second account at the same provider tells the
@@ -510,6 +509,11 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     case "child_request_decision":
     case "child_calendar_subscription":
       return true;
+    // 3791: Kalender-Abos in der App gibt es nicht mehr — der Haus-Kalender
+    // liegt als `calendar.ics` am Knoten des Hauses, und kein Kind bittet mehr
+    // darum. Eine Bitte, die von davor noch wartet, bittet um nichts mehr.
+    case "calendar_subscription_request":
+      return true;
     // 1730: The invitation into a group. It asks for nothing any more once this
     // device may take the group in without asking — the guardian already said
     // yes here (`isGroupAdmittedByGuardian`), or the child decides itself now
@@ -533,15 +537,11 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
       if (!requestId) return false;
       return heldGroupCreation(requestId) === null;
     }
-    // 2758 (0.1.74): the calendar subscription and the contact scan have a
-    // record of their own now (`guardian-bitten.ts`), and the child can take
-    // them back at their place. Gone is exactly that: the record stands and is
-    // WITHDRAWN. A missing record is kept, for the reason the Haus join gives
-    // above — it is also „the store did not take it".
-    case "calendar_subscription_request": {
-      const spaceId = String(payload.space_id ?? "");
-      return !!spaceId && withdrawnGuardianBitte(`calendar:${spaceId}`);
-    }
+    // 2758 (0.1.74): the contact scan has a record of its own
+    // (`guardian-bitten.ts`), and the child can take it back at its place.
+    // Gone is exactly that: the record stands and is WITHDRAWN. A missing
+    // record is kept, for the reason the Haus join gives above — it is also
+    // „the store did not take it".
     case "contact_scan_request": {
       const deviceId = String(payload.from_device_id ?? "");
       return !!deviceId && withdrawnGuardianBitte(`contact:${deviceId}`);

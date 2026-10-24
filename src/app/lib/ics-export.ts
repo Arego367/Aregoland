@@ -18,7 +18,6 @@ import type {
   CalendarBirthday,
   TimeBlock,
 } from "@/app/types";
-import type { SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
   resolveSpan, shiftDate, fromMinutes, toMinutes, durationMinutesOf, instanceStartsInRange, skippedDaySet,
@@ -46,7 +45,6 @@ export interface IcsExportInput {
   /** Termine aus Räumen (Posts mit badge=event), gruppiert nach spaceId. */
   spaceEvents: SpaceEventSnapshot[];
   /** Termine aus abonnierten Community-Kalendern, gruppiert nach spaceId. */
-  subscribedEvents: Array<SubscribedEvent & { spaceId: string }>;
   /** Geburtstage. */
   birthdays: CalendarBirthday[];
   /** Zeitblöcke. */
@@ -63,7 +61,6 @@ export interface IcsExportInput {
 /** Stabile Layer-IDs für die Auswahl-UI. */
 export const PERSONAL_LAYER_ID = "personal";
 export const spaceLayerId = (spaceId: string) => `space:${spaceId}`;
-export const subscriptionLayerId = (spaceId: string) => `sub:${spaceId}`;
 
 // ── Escaping / Formatting ────────────────────────────────────────────────────
 
@@ -273,15 +270,6 @@ export function generateIcs(input: IcsExportInput): string {
     }
   }
 
-  // Termine — abonnierte Community-Kalender
-  if (input.contentTypes.has("events")) {
-    for (const se of input.subscribedEvents) {
-      if (!input.selectedLayerIds.has(subscriptionLayerId(se.spaceId))) continue;
-      if (se.event_date < input.rangeStart || se.event_date > input.rangeEnd) continue;
-      lines.push(...buildSubscribedEventVevent(se, dtstamp));
-    }
-  }
-
   // Geburtstage
   if (input.contentTypes.has("birthdays") && input.selectedLayerIds.has(PERSONAL_LAYER_ID)) {
     for (const bd of input.birthdays) {
@@ -438,32 +426,6 @@ function buildSpaceEventVevent(se: SpaceEventSnapshot, dtstamp: string): string[
     summary: se.title,
     description: `Haus: ${se.spaceName}`,
     location: se.location,
-  }, dtstamp);
-}
-
-function buildSubscribedEventVevent(
-  se: SubscribedEvent & { spaceId: string },
-  dtstamp: string,
-): string[] {
-  const time = se.event_time && se.event_time.length >= 4 ? se.event_time : "00:00";
-  const isAllDay = !se.event_time;
-  let dtstart: string;
-  let dtend: string;
-  if (isAllDay) {
-    dtstart = dateBasic(se.event_date);
-    dtend = dateBasic(addDays(se.event_date, 1));
-  } else {
-    dtstart = dateTimeBasic(se.event_date, time);
-    const { time: endTime, dayOffset } = addMinutes(time, 60);
-    dtend = dateTimeBasic(dayOffset > 0 ? addDays(se.event_date, dayOffset) : se.event_date, endTime);
-  }
-  return buildVEvent({
-    uid: `sub-${se.spaceId}-${se.post_id}@aregoland`,
-    dtstart,
-    dtend,
-    isDate: isAllDay,
-    summary: se.title,
-    location: se.event_location ?? undefined,
   }, dtstamp);
 }
 

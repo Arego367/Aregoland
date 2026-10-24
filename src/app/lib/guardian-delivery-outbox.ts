@@ -6,7 +6,7 @@
  * (`guardian_settings_sync` / `GET /child-settings/pending/:child_id`) für jede
  * Verwalter→Kind-Zustellung, die ein gerade offline-Kind verpasste — Einstellungen
  * (Sprache, Start-Bildschirm, Benachrichtigungen, Ruhezeiten, sichtbare Kalender,
- * FSK), freigegebene Kontakte und freigegebene Kalender-Abos. Das verstößt gegen die
+ * FSK), freigegebene Kontakte (und bis 3791 freigegebene Kalender-Abos). Das verstößt gegen die
  * eiserne Regel „der Server speichert NICHTS, auch nicht verschlüsselt, auch nicht
  * kurzzeitig" (Aras, 483h). Diese Queue ist ENTFERNT.
  *
@@ -45,8 +45,6 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import {
   contactApprovalSignedData,
-  calendarApprovalSignedData,
-  calendarRevokeSignedData,
   spaceJoinApprovalSignedData,
   groupJoinApprovalSignedData,
   groupCreateApprovalSignedData,
@@ -55,7 +53,6 @@ import {
 } from "@/app/lib/guardian-grant-signing";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { isMyGuardianDevice, isClaimedGuardianDevice } from "@/app/lib/share-consent";
-import { forgetReportedCalendarSubs } from "@/app/lib/guardian-child-calendar-subs";
 
 /**
  * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR, und das ist entschieden, nicht
@@ -92,7 +89,7 @@ const ACK_ACTION = "guardian_delivery_ack";
 /**
  * Eine vom Verwalter gehaltene, noch nicht quittierte Zustellung an ein Kind.
  * `message` ist exakt das Relay-Paket, das das Kind erwartet (`child_settings_update`
- * / `child_contact_approved` / `child_calendar_sub_approved`).
+ * / `child_contact_approved` / …).
  */
 export interface GuardianDeliveryItem {
   childId: string;
@@ -100,7 +97,8 @@ export interface GuardianDeliveryItem {
    * Dedupe-Schlüssel pro Kind — ein neuer Stand derselben Sache ersetzt den älteren:
    *  - Einstellung:   `setting:<kategorie>`  (eine Sprache/FSK-Stufe je Kategorie)
    *  - Kontakt:       `contact:<contactId>`
-   *  - Kalender-Abo:  `calendar:<spaceId>`
+   *  - Kalender-Abo:  `calendar:<spaceId>` (bis 3791; ein gehaltenes geht beim
+   *    nächsten Zustell-Lauf, siehe {@link flushGuardianDeliveries})
    *  - Haus-Beitritt: `spacejoin:<spaceId>` (1129a)
    *  - Gruppe:        `groupjoin:<groupId>` (1730)
    *  - Gruppe anlegen: `groupcreate:<requestId>` (1730o)
@@ -214,7 +212,7 @@ export function waitingGuardianDeliveries(
 /**
  * 1979e: WHICH held deliveries of these child devices are on their way — the
  * dedupe keys, not a device count (0.1.88). One held delivery carries
- * `setting:<kategorie>` / `calendar:<spaceId>` / … , one per subject, newest
+ * `setting:<kategorie>` / `spacejoin:<spaceId>` / … , one per subject, newest
  * replacing older — so the key IS the Sendung, and the place it was made is
  * the row that carries it.
  *
@@ -366,9 +364,6 @@ export function dropSupersededGuardianDelivery(childId: string, key: string, atI
  */
 export function clearGuardianDeliveriesForChild(childId: string): void {
   if (!childId) return;
-  // 2944c #20: what this child device reported as approved calendar
-  // subscriptions goes with the link — nothing left to revoke there.
-  forgetReportedCalendarSubs(childId);
   const list = loadGuardianDeliveries();
   const next = list.filter((i) => i.childId !== childId);
   if (next.length === list.length) return;
@@ -517,17 +512,6 @@ function deliverySignedData(childId: string, msg: Record<string, unknown>): stri
       str("contact_device_id"),
       str("timestamp"),
       str("display_name_encrypted"),
-    );
-  }
-  if (type === "child_calendar_sub_revoked") {
-    return calendarRevokeSignedData(childId, str("space_id"), str("timestamp")); // 2944c #20
-  }
-  if (type === "child_calendar_sub_approved") {
-    return calendarApprovalSignedData(
-      childId,
-      str("space_id"),
-      str("timestamp"),
-      str("space_name_encrypted"),
     );
   }
   if (type === "child_group_create_approved") {
@@ -734,12 +718,18 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
     }
   }
   for (const item of pending) {
+    // 3791: there is no in-app calendar subscription any more — a calendar yes
+    // or revoke held from before asks for nothing and goes instead of out.
+    if (item.message.type === "child_calendar_sub_approved" || item.message.type === "child_calendar_sub_revoked") {
+      logGuardianAnswerOut(deliveryKind(item.message), "retired_dropped");
+      removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
+      continue;
+    }
     // 3356c: a YES that carries no signature passes no child of today, and a
     // child cannot even answer it when it names no signer. Nothing rebuilds a
     // yes by itself, so the trying ends here — the row shows „Nicht zugestellt"
     // and „Erneut senden" signs it ({@link resendRefusedGuardianDelivery}).
-    // The calendar revoke has no row to show it on and keeps trying.
-    if (item.message.type !== "child_settings_update" && item.message.type !== "child_calendar_sub_revoked"
+    if (item.message.type !== "child_settings_update"
       && deliverySignedData(item.childId, item.message) !== null && !heldPackageIsSigned(item)) {
       markRefused(item, "unsigned_held");
       continue;
@@ -874,9 +864,9 @@ export async function handleGuardianDeliveryAck(msg: {
   // 1949: THE one door for „does this key belong to this id" — the raw
   // `derived !== childId` that stood here read a pure FORMAT difference (an
   // `AC-` stock id carries the same 12 hash bytes in upper-case groups) as a
-  // foreign key and threw away the child's own receipt. For `calendar:`,
-  // `spacejoin:`, `groupjoin:`, `groupcreate:` and the audit notes this ack is
-  // the ONLY routine clearing path — there it would have hung silently forever.
+  // foreign key and threw away the child's own receipt. For `spacejoin:`,
+  // `groupjoin:`, `groupcreate:` and the audit notes this ack is the ONLY
+  // routine clearing path — there it would have hung silently forever.
   if (!(await isKeySelfCertifying(childId, childJwk))) {
     console.warn("[483h] guardian_delivery_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
     logGuardianAnswerOut(kind, "ack_foreign_key");
@@ -1226,9 +1216,6 @@ export function settingDeliveryKey(kategorie: string): string {
 }
 export function contactDeliveryKey(contactId: string): string {
   return `contact:${contactId}`;
-}
-export function calendarDeliveryKey(spaceId: string): string {
-  return `calendar:${spaceId}`;
 }
 /** 1129a: Schlüssel der Haus-Beitritts-Zustimmung — eine je Haus. */
 export function spaceJoinDeliveryKey(spaceId: string): string {

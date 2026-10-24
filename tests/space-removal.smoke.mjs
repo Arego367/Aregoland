@@ -304,13 +304,6 @@ function seedSpaces() {
   store.set("aregoland_mls_welcome_pending_room-b", JSON.stringify([{ key: "k" }]));
   store.set("aregoland_room_floating", JSON.stringify({ [SPACE]: { showInMenschen: true }, [OTHER_SPACE]: { showInMenschen: true } }));
   store.set("aregoland_space_report_seen", JSON.stringify({ "rep-a": true, "rep-b": true }));
-  store.set("aregoland_calendar_subscribed_events", JSON.stringify({ [SPACE]: [{ id: "e1" }], [OTHER_SPACE]: [{ id: "e2" }] }));
-  // 1197t: Der Abo-DATENSATZ — die Hälfte, die vorher liegen blieb. Solange er
-  // steht, holt der Kalender die Termine beim nächsten Öffnen selbst zurück.
-  store.set("aregoland_calendar_subscriptions", JSON.stringify([
-    { spaceId: SPACE, spaceName: "Haus a", spaceColor: "blue", subToken: "tok-a", subscribedAt: "2026-01-01T00:00:00.000Z", lastSyncedAt: null, visible: true },
-    { spaceId: OTHER_SPACE, spaceName: "Haus b", spaceColor: "red", subToken: "tok-b", subscribedAt: "2026-01-01T00:00:00.000Z", lastSyncedAt: null, visible: true },
-  ]));
   // 1197t: Die vier Listen ohne Haus-Namenskonvention.
   store.set("aregoland_timetable_entries", JSON.stringify([
     { id: "tt1", spaceId: SPACE, subject: "Mathe" }, { id: "tt2", spaceId: OTHER_SPACE },
@@ -429,16 +422,9 @@ seedSpaces();
   ok(!(SPACE in JSON.parse(store.get("aregoland_room_floating"))), "Raum-Einstellungen des Hauses weg");
   ok(!("rep-a" in JSON.parse(store.get("aregoland_space_report_seen"))) && "rep-b" in JSON.parse(store.get("aregoland_space_report_seen")),
     "Der gesehen-Merker der Meldungen dieses Hauses ist weg (über die Meldungs-IDs aufgelöst)");
-  ok(!(SPACE in JSON.parse(store.get("aregoland_calendar_subscribed_events"))), "Kalender-Abo des Hauses weg");
-  ok(OTHER_SPACE in JSON.parse(store.get("aregoland_calendar_subscribed_events")), "… das andere Abo nicht");
 
   // ── 1197t: die Funde der Gegenprobe ────────────────────────────────────────
   {
-    const subs = JSON.parse(store.get("aregoland_calendar_subscriptions") ?? "[]");
-    ok(subs.every(x => x.spaceId !== SPACE),
-      "Kalender: auch der Abo-DATENSATZ ist weg (sonst holt der Kalender das Haus zurück)");
-    ok(subs.some(x => x.spaceId === OTHER_SPACE), "… das Abo des anderen Hauses steht");
-
     for (const [key, label] of [
       ["aregoland_timetable_entries", "Stundenplan"],
       ["aregoland_absence_statuses", "Abwesenheiten"],
@@ -694,9 +680,10 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
     "… und zwar NACHEINANDER (sonst ein Fingerabdruck pro Person beim Sammel-Aufräumen)");
 }
 {
-  // 2373c: the purge of the raw folder-key cache, the bound vault and the
-  // calendar subscription is DRIVEN, not read. purgeSpaceData is cut out of its
-  // file and run with the file's own imports; the three purges under test are
+  // 2373c: the purge of the raw folder-key cache and the bound vault is
+  // DRIVEN, not read (the calendar subscription was the third until 3791 — there
+  // is no in-app subscription any more). purgeSpaceData is cut out of its
+  // file and run with the file's own imports; the purges under test are
   // spies around the real functions. A purge call that is commented out, behind
   // `if (!spaceId)` or `if (false)`, or shadowed locally no longer reaches its
   // spy with this house's ID. The file-local helpers become recording stubs —
@@ -707,10 +694,10 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
   ok(!!fn.node, "purgeSpaceData is found in space-purge.ts");
   if (fn.node) {
     const log = [];
-    const real = await importsFor(PURGE, ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace", "forgetSpaceSubscription",
+    const real = await importsFor(PURGE, ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace",
       "removeSpaceJoinWish", "loadSpaces", "saveSpaces", "listMlsGroupRecords", "deleteMlsGroupRecord"]);
     const scope = { ...real };
-    for (const k of ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace", "forgetSpaceSubscription", "removeSpaceJoinWish"]) {
+    for (const k of ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace", "removeSpaceJoinWish"]) {
       scope[k] = spy(k, real[k], log);
     }
     const PURGED = "space-purge-drive";
@@ -721,8 +708,6 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
       "the purge clears the folder-key cache (RAW key material) — driven");
     ok(calledWith("dropVaultEntriesForSpace"),
       "… and the bound vault (file name and size stand there in plain text) — driven");
-    ok(calledWith("forgetSpaceSubscription"),
-      "… and the calendar subscription AS A WHOLE, not only its events — driven");
   }
   const purge = codeOf(PURGE);
   ok(purge.indexOf('aregoland_booking_requests') < purge.indexOf('for (const key of RECORD_LISTS_WITH_SPACE_FIELD)'),

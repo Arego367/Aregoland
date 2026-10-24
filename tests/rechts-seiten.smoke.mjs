@@ -224,9 +224,12 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
 {
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
-  // 3400by: the page itself lies on the house's node; only the calendar subscription stays with us.
-  pruefe(['Kalender-Abo', 'Knoten des Hauses', 'Kurzcode', 'Haus zu übertragen'].every((w) => de.officialPrivacyS4P3.includes(w) && html.includes(w)),
-    '§4 names the calendar subscription, the page on the node, the short code and the founder-transfer request in app and static page');
+  // 3400by: the page itself lies on the house's node. 3791: its calendar too —
+  // nothing of it lies readable with us any more.
+  pruefe(['Kalender zum Abonnieren', 'Knoten des Hauses', 'Kurzcode', 'Haus zu übertragen'].every((w) => de.officialPrivacyS4P3.includes(w) && html.includes(w)),
+    '§4 names the page and its calendar on the node, the short code and the founder-transfer request in app and static page');
+  pruefe(!de.officialPrivacyS4P3.includes('unserem Server, und jeder kann sie abonnieren') && !html.includes('unserem Server, und jeder kann sie abonnieren'),
+    '§4 no longer says the calendar subscription lies on our server (3791)');
   const weg = 'Namen und Anschriften liegen nur dort bei uns, wo du sie uns selbst gegeben hast';
   pruefe(!html.includes(weg) && !de.officialPrivacyS10P2.includes(weg), '§10 no longer says names lie only where you gave them yourself');
   const ohneVerweis = sprachen.filter((name) => {

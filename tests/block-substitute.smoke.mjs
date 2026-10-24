@@ -142,7 +142,7 @@ ok(swapped.exceptions[0].substituteBlockId === "tb-vac", "die Eingabe bleibt una
 console.log(".ics-Export (5.42)");
 function exportIcs(blocks) {
   return generateIcs({
-    ownEvents: [], spaceEvents: [], subscribedEvents: [], birthdays: [], blocks,
+    ownEvents: [], spaceEvents: [], birthdays: [], blocks,
     contentTypes: new Set(["blocks"]),
     selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
     rangeStart: "2026-08-01", rangeEnd: "2026-08-31",
@@ -171,7 +171,7 @@ function exportIcs(blocks) {
   // Ausschnitt: liegt nur ein Teil des Urlaubs im Ausfuhr-Zeitraum, kommt auch
   // nur dieser Teil mit — nichts außerhalb der Grenzen.
   const clipped = generateIcs({
-    ownEvents: [], spaceEvents: [], subscribedEvents: [], birthdays: [], blocks: [swapped, vacation],
+    ownEvents: [], spaceEvents: [], birthdays: [], blocks: [swapped, vacation],
     contentTypes: new Set(["blocks"]),
     selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
     rangeStart: "2026-08-01", rangeEnd: "2026-08-12",

@@ -108,7 +108,7 @@ ok(out.sealed.length === 1 && out.failed.length === 1 && out.failed[0] === TABLE
   "1 sealForRecipients names the device it could not seal for");
 
 // 2
-ok(outbox.enqueueGuardianRelay({ t: "calendar_subscription_request", space_id: "haus-1", space_name: "Haus" }) === true, "2 the request lies in the queue");
+ok(outbox.enqueueGuardianRelay({ t: "space_join_request", space_id: "haus-1", space_name: "Haus", sealed: "s" }) === true, "2 the request lies in the queue");
 const first = await flush();
 const entry = () => outbox.loadGuardianRelays()[0];
 ok(first.length === 0, "2 nothing goes out while one guardian device has no envelope (never half a set)");

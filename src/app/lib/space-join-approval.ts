@@ -3,8 +3,7 @@
  *
  * Aras (1104t): unter FSK 12 tritt ein Kind keinem Haus allein bei — „das muss
  * dann Verwalter/Elternteil entscheiden". Spiegelbild zu
- * `approveCalendarSubscriptionForChild` (154q) und `approveContactForChild`
- * (4.9/297): Der Verwalter signiert mit seinem Identitäts-Schlüssel und schickt
+ * `approveContactForChild` (4.9/297): Der Verwalter signiert mit seinem Identitäts-Schlüssel und schickt
  * die Zustimmung an `/child-settings/approve-space-join`. Der Server prüft
  * Signatur, Verwalter-Beziehung, Alter und Haus-Stufe — und legt DANN erst die
  * Beitrittsanfrage an. Der Gründer entscheidet danach wie immer; die Zustimmung

@@ -1,23 +1,16 @@
-// Smoke-Test für Aufgabe 155b — /spaces/:id/calendar-broadcast ist gründer-pflichtig.
+// Smoke test for 3791 — the house calendar no longer lies on our server.
 //
-// Audit Modul 5.31 (155a): Die Adresse prüfte nur, ob der Raum öffentlich und
-// nicht gesperrt ist — KEIN Absender-Nachweis. Jeder Fremde konnte mit einem
-// anonymen HTTP-Aufruf den kompletten Termin-Feed JEDES öffentlichen Raums
-// ersetzen (Feed leeren, gefälschte/öffentliche Termine einschleusen). Jetzt MUSS
-// der Gründer (gruender_id aus public_spaces) den Snapshot signieren: ECDSA-
-// Signatur über `calendar-broadcast|<spaceId>|<senderId>|<ts>|<events_json>`
-// (±5 min gegen Replay, events_json bindet den exakten Snapshot), geprüft über den
-// selbst-zertifizierenden Public-Key (deriveDeviceIdFromJwk) bzw. den
-// Verzeichnis-Schlüssel.
+// Until 3791 the founder pushed the house's public events to
+// POST /spaces/:id/calendar-broadcast (signed, 155b) into `calendar_feed`, and
+// third-party calendar apps read them at GET /spaces/:id/calendar.ics?token=…
+// (1161). Aras 3400fd: Aregoland keeps nothing of houses — the events go to the
+// house's node, which serves `<page address>/calendar.ics` itself (card 6.54).
 //
-// Geprüft wird:
-//   1. alte/anonyme Form {events}   → 401 signature_required, kein Feed-Write.
-//   2. Nicht-Gründer (gültig sign.) → 403 not_founder.
-//   3. veralteter Zeitstempel       → 401 timestamp_skew.
-//   4. manipulierte Events          → 401 invalid_signature (Snapshot-Bindung).
-//   5. gültiger Gründer-Nachweis    → 200 ok, Feed übernommen.
+// Checked:
+//   1. a valid founder-signed snapshot → 410 gone, and NOTHING is stored.
+//   2. the old ICS address → 410 gone (GET and HEAD), no redirect anywhere.
 //
-// Lauf: `node signaling-server/calendar-broadcast-auth.smoke.mjs`.
+// Run: `node signaling-server/calendar-broadcast-auth.smoke.mjs`.
 
 import { spawn } from 'child_process';
 import Database from 'better-sqlite3';
@@ -90,7 +83,6 @@ async function generateIdentity() {
 // 1057c: Gründer-Identität VOR dem Server-Start — ihre ID muss in die
 // Hand-Freischalt-Liste, die der Server beim Hochfahren einliest.
 const founder = await generateIdentity();   // Gründer des öffentlichen Raums
-const mallory = await generateIdentity();    // Angreifer ohne Gründer-Schlüssel
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -133,13 +125,8 @@ async function run() {
     const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-155b');
 
     // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
-    // Schlüssel geprüft. Nur der Gründer signiert (register-space + calendar-
-    // broadcast) — er muss online sein (Erwachsener, fsk 18). Mallory wird in
-    // Fall 2 schon bei senderId !== gruenderId (403 not_founder) abgewiesen, bevor
-    // seine Signatur geprüft wird → bleibt offline (Angreifer).
-    let founderSession = '';
-    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey },
-      { fsk: 18, onAuthOk: (m) => { founderSession = m.session_token ?? ''; } }));
+    // Schlüssel geprüft — der Gründer muss online sein (Erwachsener, fsk 18).
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
 
     // Raum öffentlich registrieren — gruender_id = Fingerabdruck des Gründer-Keys,
     // damit der selbst-zertifizierende Verify-Pfad ohne Verzeichnis-Eintrag greift.
@@ -158,63 +145,7 @@ async function run() {
     const events = [{ post_id: 'post-mufa0001', title: 'Fest', event_date: '2026-07-01', public: true }];
     const eventsJson = JSON.stringify(events);
 
-    await check('1. alte/anonyme Form {events} → 401 signature_required', async () => {
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events }),
-      });
-      assertEq(res.status, 401, 'status');
-      const data = await res.json().catch(() => ({}));
-      assertEq(data.error, 'signature_required', 'error');
-    });
-
-    await check('2. Nicht-Gründer (gültig signiert) → 403 not_founder', async () => {
-      const ts = Date.now();
-      const canonical = `calendar-broadcast|${spaceId}|${mallory.deviceId}|${ts}|${eventsJson}`;
-      const sig = await signCanonical(mallory.privateKey, canonical);
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: eventsJson, sender_id: mallory.deviceId, signature: sig, timestamp: ts, public_key_jwk: mallory.publicKeyJwk }),
-      });
-      assertEq(res.status, 403, 'status');
-      const data = await res.json().catch(() => ({}));
-      assertEq(data.error, 'not_founder', 'error');
-    });
-
-    await check('3. veralteter Zeitstempel → 401 timestamp_skew', async () => {
-      const ts = Date.now() - 6 * 60 * 1000; // 6 min alt, außerhalb ±5 min
-      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
-      const sig = await signCanonical(founder.privateKey, canonical);
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
-      });
-      assertEq(res.status, 401, 'status');
-      const data = await res.json().catch(() => ({}));
-      assertEq(data.error, 'timestamp_skew', 'error');
-    });
-
-    await check('4. manipulierte Events → 401 invalid_signature', async () => {
-      const ts = Date.now();
-      // Gründer signiert den echten Snapshot, Angreifer hängt einen anderen
-      // events_json an dieselbe Signatur — Snapshot-Bindung muss das fangen.
-      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
-      const sig = await signCanonical(founder.privateKey, canonical);
-      const tampered = JSON.stringify([{ post_id: 'post-mufa0666', title: 'Fake', event_date: '2026-12-31', public: true }]);
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: tampered, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
-      });
-      assertEq(res.status, 401, 'status');
-      const data = await res.json().catch(() => ({}));
-      assertEq(data.error, 'invalid_signature', 'error');
-    });
-
-    await check('5. gültiger Gründer-Nachweis → 200 ok', async () => {
+    await check('1. founder-signed snapshot → 410 gone, nothing stored', async () => {
       const ts = Date.now();
       const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
@@ -223,53 +154,23 @@ async function run() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ events_json: eventsJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
       });
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertTrue(data.ok === true, 'ok');
-    });
-
-    // Aufgabe 366f: Der Feed darf NUR is_public = 1 herausgeben. Ein bösartiger/
-    // alter Client könnte trotzdem nicht-öffentliche Events pushen — der Server
-    // muss sie beim Abruf (Subscribe-Response UND JSON-Feed) unterdrücken, genau
-    // wie der ICS-Feed. Wir pushen ein gemischtes Snapshot und prüfen beide Wege.
-    await check('6. is_public-Filter: nur öffentliche Events im Feed', async () => {
-      const mixed = [
-        { post_id: 'post-mufa0002', title: 'Sommerfest', event_date: '2026-07-01', public: true },
-        { post_id: 'post-mufa0003', title: 'Internes Treffen', event_date: '2026-07-02', description: 'geheim', public: false },
-      ];
-      const mixedJson = JSON.stringify(mixed);
-      const ts = Date.now();
-      const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${mixedJson}`;
-      const sig = await signCanonical(founder.privateKey, canonical);
-      const pushRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events_json: mixedJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
-      });
-      assertEq(pushRes.status, 200, 'push status');
-
-      // a) Subscribe-Response trägt nur das öffentliche Event.
-      const subRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': founderSession }, body: '{}',
-      });
-      assertEq(subRes.status, 200, 'subscribe status');
-      const subData = await subRes.json();
-      const subIds = (subData.events ?? []).map(e => e.post_id).sort();
-      assertEq(JSON.stringify(subIds), JSON.stringify(['post-mufa0002']), 'subscribe events only public');
-
-      // b) JSON-Feed über den Token trägt ebenfalls nur das öffentliche Event.
-      const feedRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-feed?token=${encodeURIComponent(subData.sub_token)}`);
-      assertEq(feedRes.status, 200, 'feed status');
-      const feedData = await feedRes.json();
-      const feedIds = (feedData.events ?? []).map(e => e.post_id).sort();
-      assertEq(JSON.stringify(feedIds), JSON.stringify(['post-mufa0002']), 'feed events only public');
-
-      // c) 3399a: the members-only event is not even stored on the server.
+      assertEq(res.status, 410, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'gone', 'error');
       const ro = new Database(TEST_DB, { readonly: true, fileMustExist: true });
       try {
-        const stored = ro.prepare('SELECT post_id FROM calendar_feed WHERE space_id = ? ORDER BY post_id').all(spaceId).map(r => r.post_id);
-        assertEq(JSON.stringify(stored), JSON.stringify(['post-mufa0002']), 'only public events stored');
+        const stored = ro.prepare('SELECT COUNT(*) AS n FROM calendar_feed').get().n;
+        assertEq(stored, 0, 'calendar_feed rows');
       } finally { ro.close(); }
+    });
+
+    await check('2. old ICS address → 410 gone, no redirect', async () => {
+      const url = `${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${'a'.repeat(32)}`;
+      const res = await fetch(url, { redirect: 'manual' });
+      assertEq(res.status, 410, 'GET status');
+      assertTrue(!res.headers.get('location'), 'no Location header');
+      const head = await fetch(url, { method: 'HEAD', redirect: 'manual' });
+      assertEq(head.status, 410, 'HEAD status');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

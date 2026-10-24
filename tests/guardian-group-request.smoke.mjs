@@ -210,8 +210,8 @@ buehne(aufnahme.groupAdmission() === "guardian", "and the verdict is: the guardi
 // with the group invitation (it was a level request until 2990, which is gone).
 // The group comes second, and it is big.
 alsMia();
-parentInbox.requestCalendarSubscriptionApproval({ spaceId: "haus-kal", spaceName: "Kal" });
-buehne(outbox.loadGuardianRelays().length === 1, "the calendar request is waiting");
+parentInbox.requestSpaceJoinApproval({ spaceId: "haus-kal", spaceName: "Kal", gruenderId: EVA.deviceId, sealed: "s" });
+buehne(outbox.loadGuardianRelays().length === 1, "the house request is waiting");
 const grosseEinladung = einladung({ von: EVA, mitglieder: vieleMitglieder(16), name: "Klassenchat 4b — alle Kinder" });
 parkGroupInvitation(grosseEinladung, { me: MIA.deviceId, inviterName: "Eva" });
 
@@ -247,7 +247,7 @@ ok(krypto.guardianRelayPayloadFits({ t: "x", fuellung: "ü".repeat(1100) }) === 
   // MUTANT held down: whoever queues something unsealable must be refused at the
   // door, where somebody is still listening — not at the send, where nobody is.
   alsMia();
-  ok(outbox.enqueueGuardianRelay({ t: "calendar_subscription_request", space_id: "h", fuell: "x".repeat(4000) }) === false,
+  ok(outbox.enqueueGuardianRelay({ t: "space_join_request", space_id: "h", fuell: "x".repeat(4000) }) === false,
     "2d the queue refuses what could never be sealed");
   ok(outbox.loadGuardianRelays().length === 0, "2e and nothing of it stays lying");
 }
@@ -373,7 +373,7 @@ ok(outbox.loadGuardianRelays().some((i) => i.key.startsWith("group_join_request:
   // ältere Fassung es hinterlassen hätte.
   store.set(RELAY_STORE, JSON.stringify([zuGross]));
   buehne(outbox.loadGuardianRelays().length === 1, "the leftover entry lies on the device");
-  parentInbox.requestCalendarSubscriptionApproval({ spaceId: "haus-kal", spaceName: "Kal" });
+  parentInbox.requestSpaceJoinApproval({ spaceId: "haus-kal", spaceName: "Kal", gruenderId: EVA.deviceId, sealed: "s" });
   buehne(outbox.loadGuardianRelays().length === 2, "and a fresh message is queued behind it");
   const rahmen = await versendeteRahmen({ online: [PAPA.deviceId] });
   ok(rahmen.length === 1, "9a the leftover entry stays lying and does NOT take the message behind it down");

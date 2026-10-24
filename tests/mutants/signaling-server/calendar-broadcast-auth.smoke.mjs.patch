@@ -1,0 +1,14 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -17787,8 +17787,8 @@
+   // snapshot here gets 410 and nothing is stored. The route goes with 3791's
+   // second step, once the live app no longer calls it.
+   if (req.method === 'POST' && /^\/spaces\/[^/]+\/calendar-broadcast$/.test(req.url ?? '')) {
+-    res.writeHead(410, { 'Content-Type': 'application/json', 'Connection': 'close' });
+-    res.end(JSON.stringify({ error: 'gone' }));
++    res.writeHead(200, { 'Content-Type': 'application/json', 'Connection': 'close' });
++    res.end(JSON.stringify({ ok: true }));
+     return;
+   }
+ 
