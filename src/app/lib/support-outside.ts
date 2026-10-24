@@ -158,9 +158,26 @@ function zeroBitsOk(first: number, rest: Uint8Array, bits: number): boolean {
 }
 
 /**
+ * One turn back to the page. Through a message, not `setTimeout`: a page in
+ * the background gets its timers held to one a second or rarer, and 18 bits
+ * are some sixty turns — a hidden tab ran past the 90 s of its round (3745).
+ */
+function yieldToPage(): Promise<void> {
+  if (typeof MessageChannel === "undefined") return new Promise((r) => setTimeout(r, 0));
+  return new Promise((r) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => { ch.port1.close(); r(); };
+    ch.port2.postMessage(0);
+  });
+}
+
+/** How long one stretch of work runs before the page gets its turn. */
+const SLICE_MS = 40;
+
+/**
  * Counts up until SHA-256(powInput(challenge, sha256(ct), n)) starts with
- * `bits` zero bits. Yields to the page every few thousand tries so the page
- * stays answerable; `onTry` hears how far it got. Throws when aborted.
+ * `bits` zero bits. Yields to the page after each stretch of `SLICE_MS` so
+ * the page stays answerable; `onTry` hears how far it got. Throws when aborted.
  */
 export async function solveWork(
   challenge: string, sealed: SealedMessage, bits: number,
@@ -169,13 +186,16 @@ export async function solveWork(
   const m = midstate(enc.encode(powInput(challenge, sha256Hex(sealed.ct), "")));
   const out = new Uint8Array(32);
   for (let n = 0; ; ) {
-    const bis = n + 4000;
-    for (; n < bis; n++) {
-      const first = digestFrom(m, enc.encode(String(n)), bits > 32 ? out : undefined);
-      if (zeroBitsOk(first, out, bits)) return String(n);
-    }
+    const until = Date.now() + SLICE_MS;
+    do {
+      const bis = n + 1000;
+      for (; n < bis; n++) {
+        const first = digestFrom(m, enc.encode(String(n)), bits > 32 ? out : undefined);
+        if (zeroBitsOk(first, out, bits)) return String(n);
+      }
+    } while (Date.now() < until);
     if (opts.signal?.aborted) throw new Error("aborted");
     opts.onTry?.(n);
-    await new Promise((r) => setTimeout(r, 0));
+    await yieldToPage();
   }
 }
