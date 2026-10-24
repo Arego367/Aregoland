@@ -30,12 +30,14 @@ import { mayReloadForMissingChunk } from '@/app/lib/chunk-reload-guard';
 import { whenCards } from '@/app/lib/core/app-core';
 
 export const SCREEN_CHUNKS = {
-  calendar: () => import('@/app/components/CalendarScreen'),
+  // 3642aa: card 14 (Kochen) lives in the cards module, and these screens show
+  // its meals, cookbook or settings (card 0.134.5).
+  calendar: () => whenCards().then(() => import('@/app/components/CalendarScreen')),
   chatConversation: () => import('@/app/components/ChatScreen'),
   cloud: () => import('@/app/components/CloudScreen'),
   diary: () => import('@/app/components/DiaryScreen'),
   passwords: () => import('@/app/components/PasswordsScreen'),
-  cooking: () => import('@/app/components/CookingScreen'),
+  cooking: () => whenCards().then(() => import('@/app/components/CookingScreen')),
   // 3642by: its card lives in the core's cards module — the screen's normal
   // loading state stands until that is there (card 0.134.5).
   discover: () => whenCards().then(() => import('@/app/components/DiscoverScreen')),
@@ -43,13 +45,13 @@ export const SCREEN_CHUNKS = {
   groupProfile: () => import('@/app/components/GroupProfileScreen'),
   // 3642bz: support and reports live in the cards module too (card 0.134.5).
   help: () => whenCards().then(() => import('@/app/components/HelpScreen')),
-  kreis: () => import('@/app/components/KreisScreen'),
+  kreis: () => whenCards().then(() => import('@/app/components/KreisScreen')),
   menschen: () => import('@/app/components/MenschenScreen'),
   // 3642v: card 9 lives in the core's cards module (card 0.134.5).
   money: () => whenCards().then(() => import('@/app/components/MoneyScreen')),
   profile: () => import('@/app/components/ProfileScreen'),
   qrcode: () => import('@/app/components/QRCodeScreen'),
-  settings: () => import('@/app/components/SettingsScreen'),
+  settings: () => whenCards().then(() => import('@/app/components/SettingsScreen')),
   spaces: () => import('@/app/components/SpacesScreen'),
   weather: () => import('@/app/components/WeatherScreen'),
   world: () => import('@/app/components/WorldScreen'),

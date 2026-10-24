@@ -10,6 +10,11 @@ import { createRoot } from 'react-dom/client';
 import DayView from '@/app/components/DayView';
 import { TASKS_KEY } from '@/app/lib/tasks';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens this screen only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 export const HOST_ID = 'multi-tap-counter-host';
 

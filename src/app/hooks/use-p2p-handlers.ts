@@ -193,6 +193,7 @@ import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-ar
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSuggestionPending, removeMealSuggestionPending } from "@/app/lib/meal-suggestions";
+import { whenCards } from "@/app/lib/core/app-core";
 import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -3085,8 +3086,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // „Mahlzeiten teilen" (0.1.106): sender proven to the line, and a person I
     // know — a contact or a member of a group I am in. The card itself is the
     // consent: nothing is laid before „Übernehmen".
-    manager.onMealSuggestion((roomId, msg) => {
+    manager.onMealSuggestion(async (roomId, msg) => {
       if (!msg?.suggestion?.id) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // 3642aa: shared meals are kept by card 14 in the core's cards module
+      // (card 0.134.5) — one that comes in before it is there waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);

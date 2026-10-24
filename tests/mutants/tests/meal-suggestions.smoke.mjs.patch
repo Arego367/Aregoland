@@ -1,11 +1,13 @@
---- a/src/app/lib/meal-suggestions.ts
-+++ b/src/app/lib/meal-suggestions.ts
-@@ -164,7 +164,7 @@
-   if (typeof incoming.fromDeviceId !== "string" || !incoming.fromDeviceId) return false;
-   if (!isAcceptableAreaStamp(incoming.sentAt)) return false;
-   const fromSender = sender !== undefined;
--  if (fromSender && !sameAccount(incoming.fromDeviceId, sender)) return false;
-+  if (false) return false;
-   const meals = cleanMeals(incoming.meals);
-   if (meals.length === 0) return false;
-   const all = readAll();
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/cooking/suggestions.rs b/core/src/cards/cooking/suggestions.rs
+--- a/core/src/cards/cooking/suggestions.rs
++++ b/core/src/cards/cooking/suggestions.rs
+@@ -223,7 +223,7 @@
+         return Ok(no);
+     }
+     let from_sender = sender.is_some();
+-    if from_sender && !o.same_account(from, sender).ok_or(Halt::Need)? {
++    if false {
+         return Ok(no);
+     }
+     let meals = clean_meals(field("meals"));

@@ -17,6 +17,11 @@ import {
   loadUserDurationPresets,
   removeDurationPreset,
 } from '@/app/lib/duration-presets';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens this screen only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 export const HOST_ID = 'event-duration-test-host';
 

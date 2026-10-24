@@ -38,6 +38,7 @@ import * as diag from './vectors/diag';
 import * as notif from './vectors/notif';
 import * as discover from './vectors/discover';
 import * as money from './vectors/money';
+import * as cooking from './vectors/cooking';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 
@@ -92,6 +93,7 @@ const FILES: VectorFile[] = [
   { file: 'notif.json', ...notif },
   { file: 'discover.json', ...discover },
   { file: 'money.json', ...money },
+  { file: 'cooking.json', ...cooking },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -183,6 +185,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`notif.json\` | notifications (3642bh, card 0): the switches \`aregoland_notifications\` (defaults, the child's push default, JavaScript's spread over what is stored), what a notification shows \`aregoland_notif_content\` (caller name, the old two-switch form, the FSK-18 preview), the quiet hours own and guardian-set and whether they are on at a set of local times, the foreground gate \`decideNotif\`, a store that refuses writes, and a window table; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/notif.rs\`) must give the same |
 | \`discover.json\` | the Discover categories (3642u, card 8 8.8/8.11): the default order, the cleaning of a stored list (unknown and repeated ids, appended categories, broken JSON, duplicate members, lone surrogates), the stored choice \`aregoland.discover.categories.v1.<deviceId>\` after every save and reset with and without an identity, on two devices and with a store that refuses, the default test, the screen gate over the levels (card 0's answer); written by the web app's functions before they ran on the core — the core (\`core/src/cards/discover/mod.rs\`) must give the same |
 | \`money.json\` | the Geld area (3642v, card 9): the donation account, the EPC-QR transfer code \`buildEpcPayload\` writes (its exact bytes) over JavaScript's coercions, what \`parseEpcPayload\` reads from own, foreign and broken codes, \`isOwnDonationIban\`, the example price plans with the default and the best plan, \`formatEuro\` (de-DE euros), \`centsPerMonth\` and \`discountPercent\`; no store key (the area stores nothing); written by the web app's functions before they ran on the core — the core (\`core/src/cards/money/\`) must give the same |
+| \`cooking.json\` | Kochen (3642aa, card 14, card 5 5.61): the cookbook \`aregoland_recipes\` and the meal plan \`aregoland_meal_plan\` after every writer step by step (stored texts JavaScript reads its own way, records that throw, a refusing store with shelf and nowhere), the name rules, Settings › Kochen \`aregoland_cooking_settings\` (defaults, normalising, load, update), shared meals on the receiver's side \`aregoland_meal_suggestions\` (author, account, stamps, newer replaces older, cap, JavaScript's sort order, decisions and the time blocks they lay), \`cleanMeals\`, \`buildMealSuggestion\`, the meals as time blocks; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cooking/\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

@@ -12,6 +12,11 @@ import KreisScreen from '@/app/components/KreisScreen';
 import { archiveMoments, deleteArchivedMoments, readAllArchivedMoments } from '@/app/lib/moment-archive';
 import { putMomentMedia, writeMomentMediaFlag } from '@/app/lib/moment-media';
 import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } from '@/app/auth/crypto';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens this screen only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 let root: Root | null = null;
 const NOOP = () => {};

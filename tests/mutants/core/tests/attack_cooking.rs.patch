@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/cooking/suggestions.rs b/core/src/cards/cooking/suggestions.rs
+--- a/core/src/cards/cooking/suggestions.rs
++++ b/core/src/cards/cooking/suggestions.rs
+@@ -223,7 +223,7 @@
+         return Ok(no);
+     }
+     let from_sender = sender.is_some();
+-    if from_sender && !o.same_account(from, sender).ok_or(Halt::Need)? {
++    if false && from_sender && !o.same_account(from, sender).ok_or(Halt::Need)? { // mutant 3642aa: anyone may send in anyone's name
+         return Ok(no);
+     }
+     let meals = clean_meals(field("meals"));

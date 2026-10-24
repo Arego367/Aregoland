@@ -8,14 +8,17 @@
  * device where the change was made; the blocks travel to the other devices
  * like every block (`cal_block`). A changed time is changed at the meal
  * („Stift an der Mahlzeit"), which is what the Tage-Ansicht says next to them.
+ *
+ * 3642aa: the plan runs in the core (card 14, `core/src/cards/cooking/blocks.rs`);
+ * reading and storing Alltag's blocks and the names stay here.
  */
 
 import type { TimeBlock } from "@/app/types";
 import { loadTimeBlocks, persistTimeBlockList } from "@/app/lib/time-blocks-store";
 import type { CookingMeal, CookingSettings } from "@/app/lib/cooking-settings";
+import { cookingAsk } from "@/app/lib/core/cooking-core";
 
 const PREFIX = "cooking-meal-";
-const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 
 export function mealBlockId(mealId: string): string {
   return PREFIX + mealId;
@@ -29,35 +32,22 @@ export function isCookingMealBlock(block: Pick<TimeBlock, "id">): boolean {
 /**
  * The block list as it should stand: other blocks untouched and in place,
  * Kochen's blocks updated where they stand, new ones appended, gone ones
- * dropped. Pure — `syncMealTimeBlocks` stores it.
+ * dropped. Pure — `syncMealTimeBlocks` stores it. The plan is the core's; it
+ * asks for the names of the meals it lays (`nameOf`, the labels).
  */
 export function mealBlocksPlan(
   current: TimeBlock[],
   settings: Pick<CookingSettings, "meals" | "mealBlocks">,
   nameOf: (meal: CookingMeal) => string,
 ): TimeBlock[] {
-  const wanted = new Map<string, CookingMeal>();
-  if (settings.mealBlocks) {
-    for (const m of settings.meals) if (m.from && m.to && m.from < m.to) wanted.set(mealBlockId(m.id), m);
+  const names: Record<number, string | null> = {};
+  for (;;) {
+    const done = cookingAsk<{ plan: string } | { need: number[] }>("blocks", {
+      q: "plan", current: JSON.stringify(current), settings: JSON.stringify(settings), names,
+    });
+    if (!("need" in done)) return JSON.parse(done.plan) as TimeBlock[];
+    for (const i of done.need) names[i] = JSON.stringify(nameOf(settings.meals[i])) ?? null;
   }
-  const shape = (m: CookingMeal, base?: TimeBlock): TimeBlock => ({
-    ...(base ?? { id: mealBlockId(m.id), isInterruptible: true, priority: 0 }),
-    name: nameOf(m),
-    daysOfWeek: EVERY_DAY,
-    startTime: m.from!,
-    endTime: m.to!,
-    blockType: "meal",
-  });
-  const out: TimeBlock[] = [];
-  for (const b of current) {
-    if (!isCookingMealBlock(b)) { out.push(b); continue; }
-    const m = wanted.get(b.id);
-    if (!m) continue;
-    out.push(shape(m, b));
-    wanted.delete(b.id);
-  }
-  for (const m of wanted.values()) out.push(shape(m));
-  return out;
 }
 
 /** Bring Alltag's blocks in line with the meals. Only stores and sends what changed. */

@@ -35,7 +35,7 @@ export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_
  * by what it measured, said on card 0.134.5; anything else that makes it grow
  * stops the build.
  */
-export const CORE_CARDS_MODULE_MEASURED = 351_901; // card 9 Money moved in (3730, 3642v), 24.10.2026; 328_623 with card 0's reports (3723), 205_422 with card 8 Discover (3729), frame alone 95_832
+export const CORE_CARDS_MODULE_MEASURED = 447_001; // card 14 Cooking moved in (3731, 3642aa), 24.10.2026; 351_901 with card 9 Money (3730), 328_623 with card 0's reports (3723), 205_422 with card 8 Discover (3729), frame alone 95_832
 export const CORE_CARDS_MODULE_MARGIN = 16 * 1024;
 export const CORE_CARDS_MODULE_BUDGET = CORE_CARDS_MODULE_MEASURED + CORE_CARDS_MODULE_MARGIN;
 

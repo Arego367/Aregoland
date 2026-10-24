@@ -12,6 +12,11 @@ import { addRecipe, initRecipesSync, loadRecipes } from '@/app/lib/recipes';
 import { initCookingSettingsSync, loadCookingSettings } from '@/app/lib/cooking-settings';
 import { initMealPlanSync, loadMealPlan } from '@/app/lib/meal-plan';
 import { initShoppingListSync, loadShoppingItems } from '@/app/lib/shopping-list';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens its screens only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 export const HOST_ID = 'cooking-host';
 

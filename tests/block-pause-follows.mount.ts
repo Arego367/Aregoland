@@ -12,6 +12,11 @@ import { TimeBlockEditor } from '@/app/components/TimeBlockEditor';
 import { NAV } from './ui-standard-audit.base';
 import i18n from '@/i18n/i18n';
 import type { CalendarEvent, TimeBlock } from '@/app/types';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens this screen only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 export const HOST_ID = 'block-pause-host';
 const BLOCKS_KEY = 'aregoland_calendar_time_blocks';

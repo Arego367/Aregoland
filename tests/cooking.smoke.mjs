@@ -29,6 +29,10 @@ globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(
 globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
 
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5), which the
+// app loads after the first paint; here it is waited for once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 const { allergensOfIngredient, allergensOfIngredients } = await import("../src/app/lib/allergens.ts");
 const { recipeFits, visibleRecipes, sectionsByMeal, scaleAmount, ingredientsByShop, kcalPerServing, stepsFromText, servingsOf } = await import("../src/app/lib/cooking.ts");
 const { addRecipe } = await import("../src/app/lib/recipes.ts");

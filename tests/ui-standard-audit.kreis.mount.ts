@@ -17,6 +17,11 @@ import React from 'react';
 import KreisScreen from '@/app/components/KreisScreen';
 
 import { bindeGrundGruppe, makeCaseApi, IDENTITY, NAV, type AuditCases } from './ui-standard-audit.base';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens this screen only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 /**
  * Die Gruppen-Karte im Kreis kommt aus den CHATS, nicht aus dem Gruppen-Topf

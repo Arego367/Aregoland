@@ -46,6 +46,10 @@ ls.set("aregoland_calendar_events", JSON.stringify([{ id: "ev-page", title: "Zah
 ls.set("aregoland_recipes", JSON.stringify([{ id: "r-page", name: "Suppe", updatedAt: T0 }]));
 ls.set("aregoland_diary_entries", JSON.stringify([{ id: "d-same", date: "2026-09-01", text: "alt", mood: null, updatedAt: T0, createdAt: T0 }]));
 
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5), which the
+// app loads after the first paint; here it is waited for once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 const { writeIdentityKeys } = await import("../src/app/lib/identities/keys.ts");
 const registry = await import("../src/app/lib/identities/registry.ts");
 writeIdentityKeys({ identityId: "profile-P", deviceId: P, publicKeyJwk: { kty: "EC", x: "p" }, privateKeyJwk: { kty: "EC", d: "p" },

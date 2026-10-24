@@ -6,6 +6,11 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import SettingsScreen from '@/app/components/SettingsScreen';
 import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } from '@/app/auth/crypto';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642aa: card 14 lives in the core's cards module (card 0.134.5); the app
+// opens this screen only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 let root: Root | null = null;
 const NOOP = () => {};

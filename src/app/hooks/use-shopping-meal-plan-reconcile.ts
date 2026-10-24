@@ -23,6 +23,7 @@ import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
 import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
 import { DAY_LAYOUT_EVENT } from "@/app/lib/day-layout";
 import { whenListening } from "@/app/lib/listen-latch";
+import { whenCards } from "@/app/lib/core/app-core";
 
 /** Bündel-Fenster: „Letzte Woche übernehmen" legt mehrere Essen hintereinander an. */
 const BURST_MS = 300;
@@ -50,7 +51,9 @@ export function useShoppingMealPlanReconcile(deviceId: string | undefined): void
         /* eine kaputte Neuberechnung darf den Hintergrund nicht mitreißen */
       }
     };
-    const runWhenReady = () => whenListening(run);
+    // 3642aa: the plan and the cookbook are read from card 14 in the core's
+    // cards module (card 0.134.5).
+    const runWhenReady = () => whenListening(() => void whenCards().then(run));
 
     const schedule = () => {
       if (burst !== null) window.clearTimeout(burst);

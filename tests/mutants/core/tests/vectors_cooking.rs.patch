@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cooking/records.rs b/core/src/cards/cooking/records.rs
+--- a/core/src/cards/cooking/records.rs
++++ b/core/src/cards/cooking/records.rs
+@@ -150,8 +150,8 @@
+             let mut all = load(cx, book);
+             let Some(idx) = find_index(&all, id.as_ref())? else { return Ok(done(false, false, None)) };
+             let mut rec = Lit::new();
++            rec.spread_entries(&entries); // mutant 3642aa: the patch goes in first, the stored record wins
+             rec.spread(Some(&all[idx]));
+-            rec.spread_entries(&entries);
+             rec.set("updatedAt", Some(now_iso(cx)));
+             let record = rec.done();
+             all[idx] = record.clone();
