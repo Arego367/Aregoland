@@ -1903,7 +1903,6 @@
     "subscribeFailed": "Абонаментът не можа да бъде създаден",
     "requestCalendar": "Заявка за календар",
     "invitees": "Invitees",
-    "addInvitees": "Invite contacts",
     "yourResponse": "Your response",
     "eventRevokedDeletedTitle": "Изтрито от създателя",
     "eventRevokedDeletedBody": "Този, който е създал срещата, я е изтрил. Можеш да я запазиш — тогава тя ще стане твоя собствена — или да я изтриеш.",

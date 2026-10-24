@@ -1906,7 +1906,6 @@
     "subscribeFailed": "No se ha podido crear la suscripción",
     "requestCalendar": "Solicitar el calendario",
     "invitees": "Invitados",
-    "addInvitees": "Invitar contactos",
     "yourResponse": "Tu respuesta",
     "eventRevokedDeletedTitle": "Borrada por el creador",
     "eventRevokedDeletedBody": "Quien creó la cita la ha borrado. Puedes conservarla — entonces pasa a ser tuya — o borrarla.",

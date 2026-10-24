@@ -73,19 +73,25 @@ function gemeldet(page: Page): Promise<number> {
 }
 
 /**
- * Die Anlege-Masken liegen als Dialog in einem PORTAL an `document.body`, nicht
- * im gemessenen Host — wer nur den Host abfragt, sieht sie nie und hält eine
- * offene Maske für „schon zu".
+ * Die Aufgaben- und Listen-Masken liegen als Dialog in einem PORTAL an
+ * `document.body`, nicht im gemessenen Host — wer nur den Host abfragt, sieht
+ * sie nie und hält eine offene Maske für „schon zu". Der Termin ist seit 3693
+ * eine eigene Seite (0.1.113) über dem Alltag: sie wird an ihrem Kopf erkannt.
  */
-function maske(page: Page): Locator {
-  return page.getByRole('dialog').first();
+function maske(page: Page, art: 'event' | 'task' | 'list' = 'event'): Locator {
+  return art === 'event'
+    ? page.locator('.inset-visible').filter({ has: page.getByRole('heading', { name: 'Neuer Termin' }) })
+    : page.getByRole('dialog').first();
 }
 
-/** Titel-Feld je Maske: beim Termin trägt es nur einen Platzhalter, sonst ein Etikett. */
+/** Titel-Feld je Maske — alle tragen das Etikett „Titel". */
 function titelFeld(page: Page, art: 'event' | 'task' | 'list'): Locator {
-  return art === 'event'
-    ? maske(page).getByPlaceholder('Titel')
-    : maske(page).getByLabel('Titel', { exact: true });
+  return maske(page, art).getByLabel('Titel', { exact: true });
+}
+
+/** Die Maske schließen, ohne anzulegen: beim Termin „Zurück" im Kopf. */
+async function abbrechen(page: Page): Promise<void> {
+  await maske(page).getByRole('button', { name: 'Zurück', exact: true }).click();
 }
 
 const ANLEGEN: Record<'event' | 'task' | 'list', string> = {
@@ -101,7 +107,7 @@ for (const art of ['event', 'task', 'list'] as const) {
     await mount(page, 'mountAlltagAusKreis', art);
 
     // Die Maske geht von selbst auf — der Alltag hat sie im Auftrag des Kreises.
-    await expect(maske(page)).toBeVisible();
+    await expect(maske(page, art)).toBeVisible();
     // Und solange sie offen steht, wird NICHT zurückgeschickt. Fiele die
     // `opened`-Sperre im Wächter weg, meldete er schon hier: beim Aufbau steht
     // das Öffnen noch als Zustands-Änderung an, die Maske ist in diesem
@@ -109,10 +115,10 @@ for (const art of ['event', 'task', 'list'] as const) {
     expect(await gemeldet(page)).toBe(0);
 
     await titelFeld(page, art).fill(`Rückkehr ${art}`);
-    await maske(page).getByRole('button', { name: ANLEGEN[art], exact: true }).click();
+    await maske(page, art).getByRole('button', { name: ANLEGEN[art], exact: true }).click();
 
     // Angelegt, Maske zu — jetzt gehört der Nutzer zurück in den Kreis.
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(maske(page, art)).toHaveCount(0);
     await expect.poll(() => gemeldet(page)).toBe(1);
   });
 }
@@ -124,9 +130,9 @@ test('Aus dem Kreis abgebrochen → Rückkehr wird gemeldet', async ({ page }) =
 
   // Wer abbricht, wollte genauso wenig in den Alltag wie der, der anlegt —
   // ihn dort stehen zu lassen wäre derselbe Fehlwurf.
-  await maske(page).getByRole('button', { name: /Schlie/ }).first().click();
+  await abbrechen(page);
 
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(maske(page)).toHaveCount(0);
   await expect.poll(() => gemeldet(page)).toBe(1);
 });
 
@@ -134,14 +140,14 @@ test('Aus dem Kreis abgebrochen → Rückkehr wird gemeldet', async ({ page }) =
 test('Alltag direkt betreten → eine Maske dort wirft NICHT in den Kreis', async ({ page }) => {
   await mount(page, 'mountAlltagDirekt');
   // Ohne Auftrag aus dem Kreis geht hier von selbst gar nichts auf.
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(maske(page)).toHaveCount(0);
 
   // Von Hand geöffnet und wieder geschlossen: ein ganz normaler Vorgang im
   // Alltag. Er darf den Nutzer nirgendwohin schicken.
   await page.locator(HOST).getByRole('button', { name: 'Neuer Termin' }).first().click();
   await expect(maske(page)).toBeVisible();
-  await maske(page).getByRole('button', { name: /Schlie/ }).first().click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await abbrechen(page);
+  await expect(maske(page)).toHaveCount(0);
 
   expect(await gemeldet(page)).toBe(0);
 });
@@ -234,14 +240,14 @@ test('Ganzer Weg: aus der Gruppe angelegt → wieder in der Gruppe', async ({ pa
   await zuweisung.getByRole('button', { name: 'Anlegen', exact: true }).click();
 
   // 3. Jetzt hält der Alltag die Termin-Maske, vorbelegt aus der Gruppe.
-  const maskeE2E = page.getByRole('dialog').filter({ hasText: 'Neuer Termin' }).first();
+  const maskeE2E = maske(page);
   await expect(maskeE2E).toBeVisible();
-  await maskeE2E.getByPlaceholder('Titel').fill('Wanderung');
+  await maskeE2E.getByLabel('Titel', { exact: true }).fill('Wanderung');
   await maskeE2E.getByRole('button', { name: 'Termin erstellen', exact: true }).click();
 
   // 4. Und der Nutzer steht wieder da, wo er losgegangen ist: im Kreis, auf
   //    seiner Gruppe — nicht im Alltag (1326a).
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(maskeE2E).toHaveCount(0);
   await expect(gruppenFenster(page, E2E_GRUPPE)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Chat öffnen' })).toBeVisible();
   // Der angelegte Termin steht in ihr — der Weg hat wirklich etwas angelegt und

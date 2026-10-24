@@ -1906,7 +1906,6 @@
     "subscribeFailed": "Tilausta ei voitu luoda",
     "requestCalendar": "Pyydä kalenteria",
     "invitees": "Kutsutut",
-    "addInvitees": "Kutsu yhteystietoja",
     "yourResponse": "Vastauksesi",
     "eventRevokedDeletedTitle": "Luoja poisti",
     "eventRevokedDeletedBody": "Tapaamisen luoja on poistanut sen. Voit pitää sen — siitä tulee silloin oma tapaamisesi — tai poistaa sen.",

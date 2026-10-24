@@ -82,3 +82,31 @@ export function formatDurationMinutes(mins: number, hourShort: string, minShort:
   if (m > 0 || h === 0) parts.push(`${m} ${minShort}`);
   return parts.join(" ");
 }
+
+/**
+ * The duration like a clock („00:30", „01:30", a whole day „24:00") — what the
+ * appointment's duration field shows in its narrow row (3693, card 5.4).
+ */
+export function formatDurationClock(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * The duration written out („15 Minuten", „1 Stunde", „1 Stunde 30 Minuten") —
+ * the same value in the field's list (3693). The two words come from the
+ * caller, who has `t` with its number forms at hand.
+ */
+export function formatDurationWords(
+  mins: number,
+  hours: (count: number) => string,
+  minutes: (count: number) => string,
+): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const parts: string[] = [];
+  if (h > 0) parts.push(hours(h));
+  if (m > 0 || h === 0) parts.push(minutes(m));
+  return parts.join(" ");
+}

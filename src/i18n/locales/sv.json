@@ -1903,7 +1903,6 @@
     "subscribeFailed": "Prenumerationen kunde inte skapas",
     "requestCalendar": "Begär kalender",
     "invitees": "Invitees",
-    "addInvitees": "Invite contacts",
     "yourResponse": "Your response",
     "eventRevokedDeletedTitle": "Borttagen av skaparen",
     "eventRevokedDeletedBody": "Den som skapade mötet har tagit bort det. Du kan behålla det — då blir det ditt eget — eller ta bort det.",

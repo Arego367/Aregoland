@@ -4056,7 +4056,10 @@
     "eudiWalletUnder12": "Die Wallet hat kein Alter ab 12 bestätigt. Deine Stufe bleibt, wie sie ist.",
     "eudiWalletFailed": "Die Bestätigung hat nicht geklappt. Versuch es noch einmal.",
     "eudiWalletExpired": "Die Zeit ist abgelaufen. Starte die Bestätigung neu.",
-    "fskProvenAge": "Von der EU-Wallet bestätigt: mindestens {{age}} Jahre."
+    "fskProvenAge": "Von der EU-Wallet bestätigt: mindestens {{age}} Jahre.",
+    "eventLabelsDesc": "Ein Label entsteht, wenn du es bei einem Termin einträgst. Hier entfernst du es wieder.",
+    "eventLabelsEmpty": "Noch keine Labels.",
+    "eventLabelRemove": "Label „{{name}}“ entfernen"
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -4165,7 +4168,6 @@
     "priorityLabel": "Priorität",
     "priorityFixed": "Fest",
     "priorityFlexible": "Flexibel",
-    "priorityFixedHint": "Überschneiden sich zwei Termine, schlägt der Alltag vor, den flexiblen zu verschieben — nicht den festen. Von selbst wird nichts verschoben.",
     "priorityHint": "Die Reihenfolge bestimmt, welche Termine Vorrang haben.",
     "priorityAutoFixed": "Automatisch fest (Block)",
     "newEvent": "Neuer Termin",
@@ -4301,9 +4303,7 @@
     "withdrawnPillNotDelivered": "{{title}}, Absage nicht zugestellt",
     "resend": "Erneut senden",
     "inviteeRemove": "{{name}} aus den Eingeladenen entfernen",
-    "addInvitees": "Kontakte einladen",
     "includeSelf": "Ich bin selbst dabei",
-    "includeSelfHint": "Aus: du stellst den Termin nur für die Eingeladenen. Er erinnert dich dann nicht und zählt nicht als deine Zeit — du siehst aber weiter, wer zugesagt hat.",
     "eventAssignedByMe": "Von dir gestellt",
     "yourResponse": "Deine Antwort",
     "eventRevokedDeletedTitle": "Vom Ersteller gelöscht",
@@ -4322,10 +4322,8 @@
     "rsvpDeclined": "Abgesagt",
     "rsvpMaybe2": "Vielleicht",
     "shieldedToggle": "Nur als „belegt“ zeigen",
-    "shieldedDesc": "Andere sehen nur, dass die Zeit belegt ist — nicht Titel, Ort oder Notiz. Verschickt wird der Termin trotzdem an alle, die du einlädst.",
     "shieldedBadge": "Nur als „belegt“ gezeigt",
     "shieldedRecipientsTitle": "Wer darf den Inhalt sehen?",
-    "shieldedRecipientsDesc": "Ausgewählte sehen Titel und Ort. Alle anderen Eingeladenen bekommen den Termin als „Geblockt HH:MM–HH:MM“.",
     "shieldedRecipientsAllBlocked": "Niemand ausgewählt — alle Eingeladenen sehen nur „Geblockt“.",
     "timeBlocks": "Zeitblöcke",
     "noTimeBlocks": "Keine Zeitblöcke definiert",
@@ -4537,7 +4535,24 @@
     "viewTabs": "Ansicht",
     "todayJump": "Zu heute springen",
     "pickDateFor": "{{date}} – Datum wählen",
-    "nowLineLabel": "Jetzt, {{time}} Uhr"
+    "nowLineLabel": "Jetzt, {{time}} Uhr",
+    "durationMinutesLong": "{{count}} Minuten",
+    "durationMinutesLong_one": "{{count}} Minute",
+    "durationHoursLong": "{{count}} Stunden",
+    "durationHoursLong_one": "{{count}} Stunde",
+    "form": {
+      "cardEvent": "Termin",
+      "allDayShort": "ganztägig",
+      "nobody": "Niemand",
+      "countOf": "{{count}} von {{total}}",
+      "cardAddressNote": "Adresse & Notiz",
+      "none": "Keine",
+      "priorityAuto": "Fest · automatisch",
+      "cardVisibility": "Sichtbarkeit",
+      "visibilityBusy": "Nur „belegt“",
+      "visibilityAll": "Alles sichtbar",
+      "helpMore": "Mehr zu Terminen"
+    }
   },
   "hausSettings": {
     "intro": "Pro Haus, in dem du Mitglied bist, stellst du hier deine persönlichen Optionen ein: ob das Haus in deiner Menschen-Liste auftaucht, wie du benachrichtigt wirst und – als Gründer oder Verwalter – ob dein Gerät beim Weiterleiten im Haus-Netzwerk hilft.",

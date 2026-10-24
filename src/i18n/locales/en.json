@@ -2058,7 +2058,6 @@
     "subscribeFailed": "Couldn't set up the subscription",
     "requestCalendar": "Request calendar",
     "invitees": "Invitees",
-    "addInvitees": "Invite contacts",
     "yourResponse": "Your response",
     "eventRevokedDeletedTitle": "Deleted by the owner",
     "eventRevokedDeletedBody": "The person who created this event deleted it. You can keep it — it becomes your own — or delete it.",

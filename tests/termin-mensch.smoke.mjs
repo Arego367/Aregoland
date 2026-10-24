@@ -175,8 +175,7 @@ half = "A";
   // render function is cut out of `CalendarScreen` (the screen as a whole is
   // not importable here) and run once over this world, with the real person
   // fold and contact store behind it and React hooks as plain stand-ins. The
-  // rows of the invitee picker are the buttons it renders under
-  // `calendar.addInvitees`; their keys are the ids the picker offers.
+  // rows of the invitee picker are the options of its multi-select.
   const SCREEN = "src/app/components/CalendarScreen.tsx";
   const form = cut(SCREEN, "EventFormModal");
   ok(!!form.node, "precondition: the event form is found in the source");
@@ -194,23 +193,21 @@ half = "A";
       return drive(form.text, scope, { name: SCREEN }).value({ initial: null, defaultDate: "2026-10-01", onSave() {}, onClose() {}, ...props });
     } catch (e) { return { error: e }; }
   };
+  // 3693: the picker is the list form of the multi-select (0.1.38) standing
+  // open in the card „Eingeladene" — its options are the ids it offers, its
+  // value the rows shown as picked.
   const pickerRows = (tree) => {
     const section = [];
     const walk = (n) => {
       if (!n || typeof n !== "object") return;
       if (Array.isArray(n)) { n.forEach(walk); return; }
-      if (n.props?.title === "calendar.addInvitees") section.push(n);
+      if (n.props?.ariaLabel === "calendar.invitees" && n.props?.form === "list") section.push(n);
       (n.children ?? []).forEach(walk);
     };
     walk(tree);
-    const rows = [];
-    const buttons = (n) => {
-      if (!n || typeof n !== "object") return;
-      if (Array.isArray(n)) { n.forEach(buttons); return; }
-      if (n.type === "button" && n.props?.key) rows.push({ id: n.props.key, pressed: n.props["aria-pressed"] });
-      (n.children ?? []).forEach(buttons);
-    };
-    section.forEach(buttons);
+    const rows = section.length === 1
+      ? (section[0].props.options ?? []).map((o) => ({ id: o.value, pressed: (section[0].props.value ?? []).includes(o.value) }))
+      : [];
     return { found: section.length === 1, rows };
   };
   const tree = form.node ? render({}) : { error: new Error("no form") };

@@ -26,6 +26,12 @@ import { type Align } from "./ui/overlay";
 export interface SelectOption<V extends string | number> {
   value: V;
   label: string;
+  /**
+   * Short form in the closed field when the list writes the value out (3693:
+   * the duration reads „01:30" in a narrow row, „1 Stunde 30 Minuten" in the
+   * list). The list and the screen reader keep `label`.
+   */
+  fieldLabel?: string;
   /** Fertiges Symbol vor der Beschriftung (z.B. `<Clock size={16} />`) — steht auch im geschlossenen Feld. */
   icon?: ReactNode;
   disabled?: boolean;
@@ -183,7 +189,7 @@ export default function SelectField<V extends string | number>({
           </span>
         )}
         <span aria-hidden={ariaLabel ? true : undefined} className={cn("flex-1 min-w-0 truncate", !selected && "text-fg-muted")}>
-          {selected ? selected.label : (placeholder ?? "")}
+          {selected ? (selected.fieldLabel ?? selected.label) : (placeholder ?? "")}
         </span>
         <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
       </button>

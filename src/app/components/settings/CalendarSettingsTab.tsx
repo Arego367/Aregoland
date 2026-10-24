@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils } from "lucide-react";
+import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils, Tag } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -41,6 +41,8 @@ import { withdrawGuardianBitteAt } from "@/app/lib/guardian-bitte-state";
 import NumberField from "../NumberField";
 import ColorPicker from "../ColorPicker";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { loadLabels, removeLabel } from "@/app/lib/calendar-labels";
+import type { CalendarLabel } from "@/app/types";
 import {
   BUILTIN_DURATION_MINUTES, addDurationPreset, formatDurationMinutes,
   isValidDurationMinutes, loadDurationPresets, loadUserDurationPresets,
@@ -104,7 +106,7 @@ function loadLayersLocal(): CalendarLayer[] {
 /** The sections a gear in the Alltag bar (or a birthday) can open directly. */
 export type CalendarSettingsSection = "dayLayout" | "daysView" | "birthdays" | "cooking";
 
-type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | "cooking" | null;
+type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | "cooking" | null;
 
 interface Props {
   onBack: () => void;
@@ -179,6 +181,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const newDurationTaken =
     isValidDurationMinutes(newDuration) &&
     (BUILTIN_DURATION_MINUTES.includes(newDuration) || loadUserDurationPresets().includes(newDuration));
+
+  // Gespeicherte Labels (3693, 0.1.32 „Auswählen und Verwalten getrennt"): the
+  // appointment's label field offers them as suggestions, removed is here.
+  const [eventLabels, setEventLabels] = useState<CalendarLabel[]>(() => loadLabels());
+  useEffect(() => {
+    if (openSection === 'eventLabels') setEventLabels(loadLabels());
+  }, [openSection]);
 
   const handleRemoveSubscription = useCallback((spaceId: string) => {
     unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
@@ -442,6 +451,44 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   <Plus size={20} aria-hidden="true" />
                 </Button>
               </div>
+            </div>
+          </AccordionSection>
+
+          {/* Gespeicherte Labels (3693): früher Schildchen mit Löschen-Kreuz
+              mitten im Termin — gelöscht wird jetzt hier, gebaut wie die
+              Dauer-Vorschläge darüber. Angelegt wird ein Label im Termin. */}
+          <AccordionSection
+            icon={<SectionTile icon={Tag} tone="violet" />}
+            title={t('calendar.savedLabels')}
+            summary={eventLabels.length > 0 ? String(eventLabels.length) : undefined}
+            isOpen={openSection === 'eventLabels'}
+            onToggle={() => toggleSection('eventLabels')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted leading-relaxed">{t('settings.eventLabelsDesc')}</p>
+              {eventLabels.length === 0 ? (
+                <p className="text-xs text-fg-muted italic">{t('settings.eventLabelsEmpty')}</p>
+              ) : (
+                <SettingsCard padding="none" className="divide-y divide-line">
+                  {eventLabels.map((l) => (
+                    <div key={l.id} className="flex items-center gap-3 p-3">
+                      <span
+                        aria-hidden="true"
+                        className={`w-3 h-3 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(l.color)]}`}
+                      />
+                      <span className="flex-1 min-w-0 text-sm text-fg truncate">{l.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setEventLabels(removeLabel(l.id))}
+                        className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-danger rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        aria-label={t('settings.eventLabelRemove', { name: l.name })}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </SettingsCard>
+              )}
             </div>
           </AccordionSection>
 

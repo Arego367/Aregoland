@@ -45,7 +45,7 @@ async function eventIds(page: Page): Promise<Record<string, string>> {
 /** New appointment at the form's 09:00, inside „Arbeit"; `pause` taps „Ja, pausieren". */
 async function create(page: Page, title: string, pause: boolean, startTime?: string): Promise<void> {
   await page.getByRole('button', { name: 'Neuer Termin' }).first().click();
-  await page.getByPlaceholder('Titel').first().fill(title);
+  await page.getByLabel('Titel', { exact: true }).first().fill(title);
   if (startTime) {
     const time = page.getByRole('textbox', { name: /Uhrzeit|Beginn|Start/ }).first();
     await time.fill(startTime);
@@ -115,7 +115,8 @@ test('Cancelling the form after „Ja, pausieren" makes no pause', async ({ page
   await mount(page);
   await page.getByRole('button', { name: 'Neuer Termin' }).first().click();
   await page.getByRole('button', { name: 'Ja, pausieren' }).click();
-  await page.keyboard.press('Escape');
+  // The form is a page since 3693 (0.1.113): its header's back closes it.
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Termin erstellen' })).toHaveCount(0);
   expect(await pauses(page)).toEqual([]);
 });

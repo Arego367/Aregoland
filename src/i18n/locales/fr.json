@@ -1906,7 +1906,6 @@
     "subscribeFailed": "L'abonnement n'a pas pu être créé",
     "requestCalendar": "Demander le calendrier",
     "invitees": "Invités",
-    "addInvitees": "Inviter des contacts",
     "yourResponse": "Votre réponse",
     "eventRevokedDeletedTitle": "Supprimé par le créateur",
     "eventRevokedDeletedBody": "Celui qui a créé le rendez-vous l'a supprimé. Tu peux le conserver — il devient alors le tien — ou le supprimer.",

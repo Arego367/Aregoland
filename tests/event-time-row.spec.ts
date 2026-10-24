@@ -29,3 +29,36 @@ test('Uhrzeit und Bis stehen auf 390 px nebeneinander', async ({ page }) => {
   expect(Math.abs(a.y - b.y)).toBeLessThan(1);
   expect(b.x).toBeGreaterThan(a.x + a.width);
 });
+
+/**
+ * 3693 (0.1.113): the appointment is a page with cards. In the card „Termin"
+ * Datum | Bis-Datum share a row from 360 px, Uhrzeit | Bis | Dauer share the
+ * next at 390 px (3 × `basis-24` + gaps = 304 px; at 360 the card holds 302,
+ * and Dauer drops under), and the duration stands like a clock in its field („01:00") while its
+ * list writes it out („1 Stunde"). The main button sits outside the scrolling
+ * list, at the bottom.
+ */
+test('Termin-Seite: Datum-Zeile, Zeit-Zeile mit Dauer als Uhr, Knopf unten fest', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/event-duration.mount.ts');
+    await m.mountEventForm();
+  });
+  await expect(page.getByRole('heading', { name: 'Neuer Termin' })).toBeVisible();
+  const date = (await page.getByLabel('Datum', { exact: true }).boundingBox())!;
+  const endDate = (await page.getByLabel('Bis-Datum', { exact: true }).boundingBox())!;
+  expect(Math.abs(date.y - endDate.y)).toBeLessThan(1);
+  await page.setViewportSize({ width: 390, height: 740 });
+  const start = (await page.getByLabel('Uhrzeit', { exact: true }).boundingBox())!;
+  const durationField = page.locator('#event-duration');
+  const dur = (await durationField.boundingBox())!;
+  expect(Math.abs(start.y - dur.y)).toBeLessThan(4); // the input sits 1 px inside its frame; a wrapped row is ~80 px lower
+  await expect(durationField).toContainText('01:00');
+  await durationField.click();
+  await expect(page.getByRole('menuitemradio', { name: '1 Stunde' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // The main button stays at the bottom of the page, under the scrolling list.
+  const save = (await page.getByRole('button', { name: 'Termin erstellen' }).boundingBox())!;
+  expect(save.y + save.height).toBeGreaterThan(740 - 80);
+});
