@@ -179,17 +179,23 @@ ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 200
 
 // 5.
 answers.length = 0;
-ls.set("aregoland_spaces", JSON.stringify(houses({ gJoinedAt: new Date(NOW + 60_000).toISOString() })));
-ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 5 * 60_000) === "confirmed-again"
+ls.set("aregoland_spaces", JSON.stringify(houses({ gJoinedAt: new Date(NOW + 10 * 60_000).toISOString() })));
+ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 11 * 60_000) === "confirmed-again"
   && spaceNow("space-S").members.some((m) => m.deviceId === G.deviceId) && answers.length === 1,
   "5: a leave from before the current membership is answered and changes nothing");
+// 3773: the approver's clock ran ahead of the leaver's — the join stamp lies
+// seconds after `left_at` though the leave came after the join.
+ls.set("aregoland_spaces", JSON.stringify(houses({ gJoinedAt: new Date(NOW + 30_000).toISOString() })));
+ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 40_000) === "applied"
+  && !spaceNow("space-S").members.some((m) => m.deviceId === G.deviceId),
+  "5: a join stamp inside the clock slack after the leave does not make it stale (two devices' clocks)");
 
 // 6.
 answers.length = 0;
 await becomeDevice(A, "Anna");
 ls.set("aregoland_spaces", JSON.stringify(houses()));
 // (the answer throttle lives in memory and saw the founder's answers above)
-ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 10 * 60_000) === "applied"
+ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 20 * 60_000) === "applied"
   && !spaceNow("space-S").members.some((m) => m.deviceId === G.deviceId) && answers[0]?.to === G.deviceId,
   "6: an admin's device applies it the same way");
 

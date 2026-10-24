@@ -68,7 +68,7 @@ export function spaceLeaveCanonical(
   return `space-leave|${l.space_id}|${l.member_id}|${l.device_id}|${l.founder_id}|${l.left_at}`;
 }
 
-/** The same clock slack as for removal and role grants. */
+/** The same clock slack as for removal and role grants — and for a re-join against a leave. */
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
@@ -159,11 +159,19 @@ export async function verifySpaceLeave(
  * Was the request signed during THIS membership? A membership that began
  * after the request (re-invited) makes it stale. Without a `joinedAt` the
  * request counts.
+ *
+ * 3773: `joinedAt` is the approver's clock, `left_at` the leaver's — two
+ * devices. A leave seconds after the join (house.family: approve, receipt,
+ * leave) from a device whose clock ran a few seconds behind read as „signed
+ * before the membership": answered `done`, the member kept in the roster. So
+ * the membership has to have begun more than the clock slack after the
+ * request; a re-invite inside that window is not one a leave request can
+ * outrun (it needs the leave applied, a new code and a new approval).
  */
 export function leaveIsCurrent(leave: Pick<SpaceLeave, 'left_at'>, row: { joinedAt?: string } | null | undefined): boolean {
   const joined = row?.joinedAt ? Date.parse(row.joinedAt) : NaN;
   if (!Number.isFinite(joined)) return true;
-  return joined <= leave.left_at;
+  return joined <= leave.left_at + FUTURE_TOLERANCE_MS;
 }
 
 /**
