@@ -433,16 +433,14 @@ object WakeupNotifier {
      * WebView.
      */
     private fun openAppPendingIntent(ctx: Context, notificationId: Int, target: String?): PendingIntent {
-        val intent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-            ?: Intent(Intent.ACTION_MAIN).setPackage(ctx.packageName)
-        // Die eigene Action ERSETZT das ACTION_MAIN des Launch-Intents (die
-        // Komponente bleibt gesetzt, also startet weiterhin die richtige
-        // Activity). Ohne sie wirft Android das Ziel-Extra weg — die ganze
-        // Begründung steht bei ACTION_NOTIFICATION_TAP. Sie steht VOR dem
-        // putExtra, damit unmissverständlich ist, dass das Extra ohne sie nie
-        // ankommt.
+        // 3522cj: the tap opens NotificationTapActivity first — it keeps the
+        // target (TappedTargetStore) and opens the app. Straight to the app's
+        // activity, the target was lost wherever Android re-created that
+        // activity in a task left in the recent apps (the new intent never
+        // reached the plugin). The own action stays: the activity hands it on.
+        val intent = Intent(ctx, NotificationTapActivity::class.java)
         intent.action = ACTION_NOTIFICATION_TAP
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         if (target != null) intent.putExtra(EXTRA_TARGET, target)
         return PendingIntent.getActivity(
             // Request-Code je Meldung: Zwei PendingIntents mit gleichem Code und

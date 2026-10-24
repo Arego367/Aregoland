@@ -354,5 +354,19 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!--
+          3522cj: what a tapped wake-up notice opens first (WakeupNotifier). No
+          screen of its own: it keeps the notice's target (TappedTargetStore),
+          opens the app and ends — the target reaches the page even where Android
+          re-creates the app's activity in a task from the recent apps. Its own
+          empty task affinity: it never joins the app's task or the recent apps.
+        -->
+        <activity
+            android:name="eu.aregoland.plugin.nativebridge.NotificationTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

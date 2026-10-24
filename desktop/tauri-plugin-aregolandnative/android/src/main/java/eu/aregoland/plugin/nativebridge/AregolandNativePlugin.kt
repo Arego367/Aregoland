@@ -1797,6 +1797,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         if (target == null) return
         intent.removeExtra(WakeupNotifier.EXTRA_TARGET)
         if (target.isBlank()) return
+        // 3522cj: it came with the intent — the tap activity's stored copy is not needed.
+        TappedTargetStore.clear(activity.applicationContext)
         // 3522cd: the tap's way in the device log — whether a target came with it at all.
         Log.i("AregoWakeupNotifier", "tap target=${WakeupNotifier.screenOf(target) ?: "?"} tagged=${target.contains("\"ct\"")} live=$callJsReady")
         val deliverLive: Boolean
@@ -1825,11 +1827,21 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private fun flushPendingNotificationTarget() {
         val target: String?
         val tid: Long
+        // 3522cj: a tap whose intent never reached this plugin (an activity
+        // re-created in a task from the recent apps) left its target with the
+        // tap activity — taken here, once, when the page reports ready.
+        val stored = TappedTargetStore.take(activity.applicationContext)
         synchronized(callEventLock) {
             if (pendingNotificationTarget != null &&
                 SystemClock.elapsedRealtime() - pendingNotificationTargetAt > notificationTargetTtlMs
             ) {
                 pendingNotificationTarget = null
+            }
+            if (stored != null) {
+                notificationTargetSeq++
+                pendingNotificationTarget = stored
+                pendingNotificationTargetAt = SystemClock.elapsedRealtime()
+                Log.i("AregoWakeupNotifier", "tap target taken from the tap activity: ${WakeupNotifier.screenOf(stored) ?: "?"}")
             }
             target = pendingNotificationTarget
             tid = notificationTargetSeq

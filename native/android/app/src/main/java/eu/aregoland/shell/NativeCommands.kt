@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.AppVisibility
+import eu.aregoland.plugin.nativebridge.TappedTargetStore
 import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeySettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeyVault
@@ -793,6 +794,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         if (target == null) return
         intent.removeExtra(WakeupNotifier.EXTRA_TARGET)
         if (target.isBlank()) return
+        // 3522cj: it came with the intent — the tap activity's stored copy is not needed.
+        TappedTargetStore.clear(ctx)
         // 3495bn: the tapped notice's target, screen only (no chat id in the log).
         Log.i(TAG, "notification tap target=${WakeupNotifier.screenOf(target) ?: "?"}")
         val deliverLive: Boolean
@@ -809,11 +812,19 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     private fun flushPendingNotificationTarget() {
         val target: String?
         val tid: Long
+        // 3522cj: a tap whose intent never reached this activity left its target with the tap activity.
+        val stored = TappedTargetStore.take(ctx)
         synchronized(callEventLock) {
             if (pendingNotificationTarget != null &&
                 SystemClock.elapsedRealtime() - pendingNotificationTargetAt > notificationTargetTtlMs
             ) {
                 pendingNotificationTarget = null
+            }
+            if (stored != null) {
+                notificationTargetSeq++
+                pendingNotificationTarget = stored
+                pendingNotificationTargetAt = SystemClock.elapsedRealtime()
+                Log.i(TAG, "notification tap target taken from the tap activity: ${WakeupNotifier.screenOf(stored) ?: "?"}")
             }
             target = pendingNotificationTarget
             tid = notificationTargetSeq

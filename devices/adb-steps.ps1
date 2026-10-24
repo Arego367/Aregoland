@@ -422,20 +422,14 @@ function Find-Scrolled([string]$want, [bool]$contains) {
 	return $node
 }
 
-# in-order / absent (3522af, 3522ao): where named nodes stand on a page longer
-# than the screen. Slow drags towards the page's top (no fling); how far the
-# page really moved is read from labels that stand once in both dumps with the
-# same height (a label cut at the header or the composer changes its height and
-# is left out) and moved (the header and composer stand still, 3522ax), their
-# median shift; without one, the drag's own length if the labels in view
-# changed, else the page is at its top.
-# Every visible hit is kept as a stretch of the page (page-y = screen-y -
-# moved-so-far); stretches of one name that overlap or stand within 60 px are
-# one message - a node cut at the screen's edge is a part of its whole
-# stretch, and a file row names itself twice, in its chip and in the caption
-# line right under it (3522ax). 3522an: the
-# first form counted only nodes wholly inside a middle band, and the PDF row at
-# the chat's end (under that band, next to the composer) never counted.
+# in-order / absent (3522af, 3522ao, 3522cj): which named messages a page
+# longer than the screen holds, and in which order. Slow drags towards the
+# page's top (no fling) until it stops moving (read from labels that moved
+# between two dumps). Each dump is read on its own: its named messages top to
+# bottom (the same name within 60 px is one message - a file row names itself
+# twice). A name counts as often as the most messages of it ONE dump showed;
+# the order is merged from the dumps. Positions are never compared across
+# dumps - the moved distance drifts, and one message was counted twice.
 function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 	$size = Screen-Size
 	$x = [int]($size[0] / 2); $from = [int]($size[1] * 0.45); $to = [int]($size[1] * 0.75)
@@ -469,18 +463,34 @@ function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 			if ($d -lt 10) { Say "  the page did not move any more (its top)" | Write-Host; break }
 			$moved += $d
 		}
-		foreach ($n in $nodes) {
+		# 3522cj: what this ONE dump shows, top to bottom - the same name within
+		# 60 px is one message (a file row names itself in its chip and in the
+		# caption under it). Positions are never compared across dumps: the moved
+		# distance drifts, and one message counted twice ('a,b,a,c,b,d,c,d').
+		$inDump = New-Object System.Collections.Generic.List[object]
+		foreach ($n in ($nodes | Sort-Object { $_.top })) {
 			foreach ($nm in $names) {
 				if (-not ("$($n.text)" -like "*$nm*" -or "$($n.desc)" -like "*$nm*")) { continue }
-				$t = $n.top - $moved; $b = $n.bottom - $moved
 				$same = $null
-				# One message: overlapping, or within 60 px - a file row names itself in its
-				# chip and in the caption line right under it (3522ax: kz99d counted twice);
-				# two bubbles stand further apart (time line, padding, margin)
-				foreach ($h in $hits) { if ($h.name -eq $nm -and $t -le ($h.bottom + 60) -and $b -ge ($h.top - 60)) { $same = $h; break } }
-				if ($same) { $same.top = [Math]::Min($same.top, $t); $same.bottom = [Math]::Max($same.bottom, $b) }
-				else { $hits.Add([pscustomobject]@{ name = $nm; top = $t; bottom = $b }) }
+				foreach ($h in $inDump) { if ($h.name -eq $nm -and $n.top -le ($h.bottom + 60) -and $n.bottom -ge ($h.top - 60)) { $same = $h; break } }
+				if ($same) { $same.top = [Math]::Min($same.top, $n.top); $same.bottom = [Math]::Max($same.bottom, $n.bottom) }
+				else { $inDump.Add([pscustomobject]@{ name = $nm; top = $n.top; bottom = $n.bottom }) }
 			}
+		}
+		# A name's count = the most messages of it one dump showed; the order = the
+		# order within the dumps, merged: a name not seen before goes in before the
+		# first known name that stands below it in this dump (scrolling up shows
+		# the earlier ones above).
+		$seq = @($inDump | ForEach-Object { $_.name })
+		for ($q = 0; $q -lt $seq.Count; $q++) {
+			$nm = $seq[$q]
+			$c = @($seq | Where-Object { $_ -eq $nm }).Count
+			$known = $hits | Where-Object { $_.name -eq $nm } | Select-Object -First 1
+			if ($known) { if ($c -gt $known.count) { $known.count = $c }; continue }
+			$below = $null
+			for ($r = $q + 1; $r -lt $seq.Count -and -not $below; $r++) { $below = $hits | Where-Object { $_.name -eq $seq[$r] } | Select-Object -First 1 }
+			$entry = [pscustomobject]@{ name = $nm; count = $c }
+			if ($below) { $hits.Insert($hits.IndexOf($below), $entry) } else { $hits.Add($entry) }
 		}
 		$prev = $nodes
 		if ($untilFirst -and @($hits | Where-Object { $_.name -eq $names[0] }).Count -gt 0) {
@@ -492,7 +502,7 @@ function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 	}
 	# back to the end of the page, where the steps stood
 	for ($k = 0; $k -lt $swipes + 2; $k++) { Swipe-Page 'down' }
-	return @($hits | Sort-Object { $_.top })
+	return @($hits)
 }
 
 function Screen-Texts {
@@ -1657,7 +1667,8 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Say "  top to bottom: $(($hits | ForEach-Object { $_.name }) -join ', ')"
 			$bad = @()
 			foreach ($nm in $names) {
-				$c = @($hits | Where-Object { $_.name -eq $nm }).Count
+				$h = $hits | Where-Object { $_.name -eq $nm } | Select-Object -First 1
+				$c = if ($h) { $h.count } else { 0 }
 				if ($c -ne 1) { $bad += "$nm $c times" }
 			}
 			if ($bad.Count -gt 0) { Shot 'in-order'; Fail "not each once: $($bad -join ', ')" }

@@ -81,6 +81,23 @@ const N = "Tk9OQ0UtMTIzNA";
     /if \(target\.screen === "messages" && target\.cn && target\.ct\) \{\s*void chatForWakeTags\(target\.cn, target\.ct\)\.then\(\(row\) => \{/.test(app));
 }
 
+// ── 3c: the tap goes through the tap activity (3522cj) ──
+// Where Android re-created the app's activity in a task from the recent apps,
+// the tap's intent never reached the plugin (four P98 runs without a target).
+{
+  const base = "desktop/tauri-plugin-aregolandnative/android/src/main/";
+  const kt = read(base + "java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt");
+  const tap = read(base + "java/eu/aregoland/plugin/nativebridge/NotificationTapActivity.kt");
+  const manifest = read(base + "AndroidManifest.xml");
+  const plugin = read(base + "java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt");
+  const shell = read("native/android/app/src/main/java/eu/aregoland/shell/NativeCommands.kt");
+  ok("3c the notice opens the tap activity", /val intent = Intent\(ctx, NotificationTapActivity::class\.java\)/.test(kt));
+  ok("3d the tap activity keeps the target and opens the app", /TappedTargetStore\.put\(applicationContext, target\)/.test(tap) && /startActivity\(launch\)/.test(tap));
+  ok("3e it is declared, not exported, outside the recent apps", /android:name="eu\.aregoland\.plugin\.nativebridge\.NotificationTapActivity"[\s\S]{0,120}android:exported="false"[\s\S]{0,80}android:excludeFromRecents="true"/.test(manifest));
+  ok("3f both Android shells take the stored target when the page is ready",
+    (plugin.match(/TappedTargetStore\.take\(/g) ?? []).length === 1 && (shell.match(/TappedTargetStore\.take\(/g) ?? []).length === 1);
+}
+
 // ── 4 ──
 ok("4 the mirror of muted chats uses the same keys", /wakeKeysOfChat\(rows\.find\(\(c\) => c\.id === id\), id, me\)/.test(read("src/app/lib/muted-wake-mirror.ts")));
 
