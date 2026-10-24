@@ -13,6 +13,7 @@
 // HOLDS:
 //   O1  the static import closure of src/main.tsx does not hold app-core.ts
 //   O2  main.tsx starts the core before it imports main-app (both paths)
+//   O3  the cards module (card 0.134.5) is never imported statically
 //
 // Runs as:  npx tsx tests/core-boot-order.smoke.mjs
 
@@ -76,6 +77,20 @@ ok(fnStart > 0 && body.indexOf("await startCore()") >= 0 && body.indexOf("await 
   "O2 the boot starts the core before it loads main-app");
 ok(demo.indexOf("await startCore()") >= 0 && demo.indexOf("await startCore()") < demo.indexOf('import("./main-app")'),
   "O2 so does the demo");
+
+// O3 (3642by, card 0.134.5): the cards module is loaded only dynamically — a
+// static import of its loader or glue anywhere would put it back into the start.
+import { readdirSync } from "node:fs";
+const statisch = [];
+(function walk(rel) {
+  for (const e of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (e.isDirectory()) { if (e.name !== "locales" && e.name !== "wasm") walk(path.join(rel, e.name)); continue; }
+    if (!/\.(ts|tsx)$/.test(e.name)) continue;
+    const f = path.join(root, rel, e.name);
+    for (const spec of staticImports(f)) if (/cards-core|aregoland_cards/.test(spec)) statisch.push(`${rel}/${e.name} → ${spec}`);
+  }
+})("src");
+ok(statisch.filter((s) => !s.startsWith("src/app/lib/core/cards-core.ts")).length === 0, `O3 nothing imports the cards module statically${statisch.length ? ` (${statisch.join(", ")})` : ""}`);
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

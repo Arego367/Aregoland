@@ -45,9 +45,39 @@ export class CoreRefused extends Error {
   }
 }
 
+/**
+ * 3642by (card 0.134.5): the card lives in the cards module, which is not
+ * there yet — it loads right after the first paint. Callers answer as if the
+ * gate were closed and the value unknown (never open, never a wrong number);
+ * screens of those cards await {@link whenCards} in their chunk loader.
+ */
+export class CoreNotReady extends Error {
+  constructor(readonly card: CoreCard) {
+    super(`core: card ${card} lives in the cards module, which is still loading`);
+    this.name = 'CoreNotReady';
+  }
+}
+
 type AppCoreHandle = InstanceType<CoreModule['AppCore']>;
 
+/**
+ * The cards in the cards module (card 0.134.5). A card moves into the start
+ * module only by a decision there (the start budget, check-core-wasm.mjs).
+ */
+export const CARDS_MODULE_CARDS: ReadonlySet<CoreCard> = new Set<CoreCard>([]);
+
+/** Card 0's parts that live in the cards module (named by their key). */
+const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>([]);
+
+function inCardsModule(card: CoreCard, payload?: unknown): boolean {
+  if (CARDS_MODULE_CARDS.has(card)) return true;
+  if (card !== CoreCard.App || !payload || typeof payload !== 'object') return false;
+  return Object.keys(payload).some((k) => CARDS_MODULE_APP_PARTS.has(k));
+}
+
 let core: AppCoreHandle | null = null;
+let cardsCore: AppCoreHandle | null = null;
+let cardsStarting: Promise<void> | null = null;
 let starting: Promise<void> | null = null;
 const listeners = new Map<CoreCard, Set<() => void>>();
 const due = new Set<CoreCard>();
@@ -115,7 +145,76 @@ export function appCoreStarted(): boolean {
   return core !== null;
 }
 
-function the(): AppCoreHandle {
+/** The event the page hears when the cards module is up (badges, hooks). */
+export const CARDS_CORE_READY_EVENT = 'aregoland-cards-core-ready';
+
+/** Waits between tries when the cards module does not load (ms). */
+const CARDS_RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
+
+/**
+ * Loads the cards module — once; after the first paint by the app, earlier
+ * when a screen of those cards is the landing screen. It retries until it
+ * stands (offline, cache miss): the person is told once, and told again
+ * after each further failed run of tries is not repeated (card 0.134.5).
+ */
+export function whenCards(): Promise<void> {
+  cardsStarting ??= (async () => {
+    let attempt = 0;
+    let told = false;
+    for (;;) {
+      try {
+        const m = await import('@/app/lib/core/cards-core').then((x) => x.loadCardsModule());
+        const made = new m.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
+        made.subscribe(heard);
+        cardsCore = made as unknown as AppCoreHandle;
+        if (told) void import('@/app/lib/core/cards-notice').then((n) => n.cardsLoadNotice(false));
+        try {
+          window.dispatchEvent(new Event(CARDS_CORE_READY_EVENT));
+        } catch {
+          /* no window (node) */
+        }
+        return;
+      } catch (err) {
+        console.warn('[core] the cards module did not load', err);
+        if (!told) {
+          told = true;
+          void import('@/app/lib/core/cards-notice').then((n) => n.cardsLoadNotice(true)).catch(() => {});
+        }
+        const wait = CARDS_RETRY_MS[Math.min(attempt, CARDS_RETRY_MS.length - 1)];
+        attempt++;
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            try {
+              window.removeEventListener('online', done);
+            } catch {
+              /* no window */
+            }
+            resolve();
+          };
+          const timer = setTimeout(done, wait);
+          try {
+            window.addEventListener('online', done);
+          } catch {
+            /* no window */
+          }
+        });
+      }
+    }
+  })();
+  return cardsStarting;
+}
+
+/** Is the cards module up? */
+export function cardsReady(): boolean {
+  return cardsCore !== null;
+}
+
+function the(card?: CoreCard, payload?: unknown): AppCoreHandle {
+  if (card !== undefined && inCardsModule(card, payload)) {
+    if (!cardsCore) throw new CoreNotReady(card);
+    return cardsCore;
+  }
   if (!core) {
     // Under node (smokes, vector writers) it starts here, from its file.
     const m = loadCoreInNode();
@@ -133,7 +232,7 @@ function translated(err: unknown): unknown {
 /** The card's read model. */
 export function readCard<T>(card: CoreCard): T {
   try {
-    return JSON.parse(the().read(card)) as T;
+    return JSON.parse(the(card).read(card)) as T;
   } catch (err) {
     throw translated(err);
   }
@@ -145,7 +244,7 @@ export function readCard<T>(card: CoreCard): T {
  */
 export function queryCard<T>(card: CoreCard, question: unknown): T {
   try {
-    return JSON.parse(the().query(card, JSON.stringify(question))) as T;
+    return JSON.parse(the(card, question).query(card, JSON.stringify(question))) as T;
   } catch (err) {
     throw translated(err);
   }
@@ -157,7 +256,7 @@ export function queryCard<T>(card: CoreCard, question: unknown): T {
  */
 export function actCard<T = null>(card: CoreCard, action: unknown): T {
   try {
-    return JSON.parse(the().act(card, JSON.stringify(action))) as T;
+    return JSON.parse(the(card, action).act(card, JSON.stringify(action))) as T;
   } catch (err) {
     throw translated(err);
   }
@@ -173,7 +272,17 @@ export function onCardChange(card: CoreCard, fn: () => void): () => void {
   };
 }
 
-/** The cards the running core carries. */
+/**
+ * A question to a card of the cards module with the answer to give while the
+ * module is still loading — a gate's CLOSED answer, `null` for a value not
+ * known yet (a badge then shows nothing; card 0.134.5).
+ */
+export function queryCardOr<T, W>(card: CoreCard, question: unknown, whileLoading: W): T | W {
+  if (inCardsModule(card, question) && !cardsCore) return whileLoading;
+  return queryCard<T>(card, question);
+}
+
+/** The cards the running modules carry. */
 export function coreCards(): CoreCard[] {
-  return [...the().cards()] as CoreCard[];
+  return [...the().cards(), ...(cardsCore ? cardsCore.cards() : [])] as CoreCard[];
 }

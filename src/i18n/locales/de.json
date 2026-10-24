@@ -95,6 +95,7 @@
     "error": "Bestätigung abgebrochen. Bitte erneut versuchen."
   },
   "common": {
+    "partLoading": "Ein Teil der App lädt noch nicht. Wir versuchen es weiter, sobald das Netz da ist.",
     "loadOriginal": "Original laden",
     "notOnDevice": {
       "photo": "Das Foto liegt nicht auf diesem Gerät.",

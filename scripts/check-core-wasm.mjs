@@ -28,11 +28,25 @@ export const CORE_START_MODULE_MEASURED = 1_218_213; // card 0 with all six part
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 
+/**
+ * The cards module (card 0.134.5, CEO 3642bz condition 4) loads after the
+ * first paint and grows by design — one card at a time. So it has a number
+ * too: each change that moves a card into it raises the measured size here
+ * by what it measured, said on card 0.134.5; anything else that makes it grow
+ * stops the build.
+ */
+export const CORE_CARDS_MODULE_MEASURED = 95_832; // the frame of the module, no card yet, 24.10.2026
+export const CORE_CARDS_MODULE_MARGIN = 16 * 1024;
+export const CORE_CARDS_MODULE_BUDGET = CORE_CARDS_MODULE_MEASURED + CORE_CARDS_MODULE_MARGIN;
+
 export function checkCoreWasm(folder = dir) {
   const manifest = JSON.parse(readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8'));
   const findings = [];
   const names = Object.keys(manifest.files ?? {});
   if (!names.some((n) => n.endsWith('.wasm'))) findings.push('MANIFEST.json names no .wasm');
+  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm']) {
+    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (both modules of the split, card 0.134.5)`);
+  }
   for (const name of names) {
     let bytes;
     try {
@@ -43,6 +57,9 @@ export function checkCoreWasm(folder = dir) {
     }
     if (name === 'aregoland_core_bg.wasm' && bytes.length > CORE_START_MODULE_BUDGET) {
       findings.push(`${name}: ${bytes.length} bytes — over the start budget ${CORE_START_MODULE_BUDGET} (card 0.134.5, 3642bu)`);
+    }
+    if (name === 'aregoland_cards_bg.wasm' && bytes.length > CORE_CARDS_MODULE_BUDGET) {
+      findings.push(`${name}: ${bytes.length} bytes — over the cards-module budget ${CORE_CARDS_MODULE_BUDGET} (card 0.134.5, 3642bz)`);
     }
     const got = createHash('sha256').update(bytes).digest('hex');
     if (got !== manifest.files[name]) findings.push(`${name}: sha256 ${got} ≠ manifest ${manifest.files[name]}`);

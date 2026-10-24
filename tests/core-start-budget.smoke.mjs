@@ -10,24 +10,26 @@
 //   B1  the committed core is within the budget
 //   B2  a module one byte over the budget is a finding that names the budget
 //   B3  a module at the budget is none
+//   B4  the cards module one byte over ITS budget is a finding (3642bz)
+//   B5  at its budget none
 //
 // Runs as:  npx tsx tests/core-start-budget.smoke.mjs
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkCoreWasm, CORE_START_MODULE_BUDGET } from "../scripts/check-core-wasm.mjs";
+import { checkCoreWasm, CORE_CARDS_MODULE_BUDGET, CORE_START_MODULE_BUDGET } from "../scripts/check-core-wasm.mjs";
 
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`  ok  ${m}`); else { failed++; console.error(`  XX  ${m}`); } };
 
 ok(checkCoreWasm().length === 0, "B1 the committed core matches its manifest and is within the budget");
 
-function folderWith(size) {
+function folderWith(size, name = "aregoland_core_bg.wasm") {
   const dir = mkdtempSync(path.join(process.env.KZ_SCRATCH ?? os.tmpdir(), "core-budget-"));
   const bytes = Buffer.alloc(size, 7);
-  writeFileSync(path.join(dir, "aregoland_core_bg.wasm"), bytes);
-  writeFileSync(path.join(dir, "MANIFEST.json"), JSON.stringify({ files: { "aregoland_core_bg.wasm": createHash("sha256").update(bytes).digest("hex") } }));
+  writeFileSync(path.join(dir, name), bytes);
+  writeFileSync(path.join(dir, "MANIFEST.json"), JSON.stringify({ files: { [name]: createHash("sha256").update(bytes).digest("hex") } }));
   return dir;
 }
 const over = folderWith(CORE_START_MODULE_BUDGET + 1);
@@ -37,6 +39,15 @@ rmSync(over, { recursive: true, force: true });
 const at = folderWith(CORE_START_MODULE_BUDGET);
 ok(checkCoreWasm(at).length === 0, "B3 at the budget nothing is found");
 rmSync(at, { recursive: true, force: true });
+
+// 3642bz condition 4: the cards module has its own number.
+const cardsOver = folderWith(CORE_CARDS_MODULE_BUDGET + 1, "aregoland_cards_bg.wasm");
+const cf = checkCoreWasm(cardsOver);
+ok(cf.length === 1 && cf[0].includes(String(CORE_CARDS_MODULE_BUDGET)), "B4 the cards module one byte over its budget stops the build");
+rmSync(cardsOver, { recursive: true, force: true });
+const cardsAt = folderWith(CORE_CARDS_MODULE_BUDGET, "aregoland_cards_bg.wasm");
+ok(checkCoreWasm(cardsAt).length === 0, "B5 at its budget nothing is found");
+rmSync(cardsAt, { recursive: true, force: true });
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\ncore-start-budget: all checks passed");

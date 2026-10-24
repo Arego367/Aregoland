@@ -62,6 +62,7 @@ const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
 import DashboardScreen from "@/app/components/DashboardScreen";
+import { whenCards } from "@/app/lib/core/app-core";
 const MoneyScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.money));
 const WeatherScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.weather));
 const FamilyTab = lazy(withChunkRecovery(SCREEN_CHUNKS.family));
@@ -596,6 +597,12 @@ export default function App() {
   useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
   const currentScreenRef = useRef(currentScreen);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
+
+  // 3642by (card 0.134.5): the core's cards module loads right after the first
+  // paint — an effect runs after it. Its cards' screens wait for it.
+  useEffect(() => {
+    void whenCards();
+  }, []);
 
   // 3529: Android device back. The router presses the visible back arrow; a
   // screen without one goes to the start page, and only the start page lets

@@ -17,6 +17,11 @@
 # Tools, pinned: Rust from core/rust-toolchain.toml (= toolchain.lock), the
 # crates from core/Cargo.lock (--locked), wasm-bindgen-cli = the wasm-bindgen
 # crate's version (they must match, or the glue does not fit the module).
+#
+# TWO MODULES (card 0.134.5, 3642by): the start module `aregoland_core` (the
+# frame, the 1:1 sessions, the cards the first screen needs) and the cards
+# module `aregoland_cards` (cargo feature `cards-module`: the other cards,
+# loaded after the first paint). One crate, built twice; one manifest.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -24,6 +29,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE="$REPO_ROOT/core"
 OUT="$REPO_ROOT/src/app/lib/core/wasm"
 NAME=aregoland_core
+CARDS=aregoland_cards
 BINDGEN_VERSION="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$CORE/Cargo.toml")"
 
 mode=write
@@ -49,8 +55,11 @@ trap 'rm -rf "$scratch"' EXIT
 ( cd "$CORE" && cargo build --release --locked --target wasm32-unknown-unknown --target-dir "$scratch/target" )
 wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$NAME" \
 	"$scratch/target/wasm32-unknown-unknown/release/$NAME.wasm"
+( cd "$CORE" && cargo build --release --locked --target wasm32-unknown-unknown --features cards-module --target-dir "$scratch/target-cards" )
+wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$CARDS" \
+	"$scratch/target-cards/wasm32-unknown-unknown/release/$NAME.wasm"
 
-files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts")
+files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.js" "$CARDS.d.ts" "${CARDS}_bg.wasm" "${CARDS}_bg.wasm.d.ts")
 manifest() { # dir → MANIFEST.json on stdout
 	printf '{\n  "built_by": "scripts/core-wasm.sh (3534c)",\n  "wasm_bindgen": "%s",\n  "files": {\n' "$BINDGEN_VERSION"
 	local i=0
@@ -124,7 +133,7 @@ with open(os.path.join(out, "THIRD-PARTY.json"), "w") as f:
 if [ "$mode" = write ]; then
 	mkdir -p "$OUT"
 	for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do cp "$scratch/out/$f" "$OUT/$f"; done
-	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes .wasm)"
+	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes start module, $(stat -c %s "$OUT/${CARDS}_bg.wasm") bytes cards module)"
 	exit 0
 fi
 

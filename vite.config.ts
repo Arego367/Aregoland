@@ -1044,6 +1044,34 @@ function startPayloadGuardPlugin(): Plugin {
           .sort((a, b) => b.bytes - a.bytes || (a.datei < b.datei ? -1 : 1));
         const nachPaintBytes = nachPaintDateien.reduce((sum, d) => sum + d.bytes, 0);
 
+        // 3642by (card 0.134.5, CEO 3642bz): the core's cards module — the cards
+        // the first screen does not need — loads right after the first paint,
+        // like the background piece but beside it: its own chunk and its own
+        // .wasm, counted here on their own line and precached (an offline
+        // start must find it). Not in the start load.
+        const kartenStueck = chunks.find((c) => c.name === 'aregoland-cards');
+        if (!kartenStueck) {
+          throw new Error('[Kern-Karten] Das Stück „aregoland-cards" ist im Bündel nicht auffindbar (src/app/lib/core/cards-core.ts).');
+        }
+        const kartenModul = Object.keys(bundle).filter((f) => /aregoland_cards_bg-[^/]*\.wasm$/.test(f));
+        if (kartenModul.length !== 1) {
+          throw new Error(`[Kern-Karten] Genau ein Karten-Modul (aregoland_cards_bg-*.wasm) erwartet, gefunden: ${kartenModul.length}.`);
+        }
+        const karten = new Set<string>();
+        const walkKarten = (fileName: string) => {
+          if (eager.has(fileName) || nachPaint.has(fileName) || karten.has(fileName)) return;
+          karten.add(fileName);
+          const part = bundle[fileName];
+          if (part?.type !== 'chunk') return;
+          for (const next of part.imports) walkKarten(next);
+        };
+        walkKarten(kartenStueck.fileName);
+        karten.add(kartenModul[0]);
+        const kartenBytes = [...karten].reduce((sum, f) => {
+          const part = bundle[f];
+          return sum + (part?.type === 'chunk' ? Buffer.byteLength(part.code) : Buffer.byteLength(part?.source ?? ''));
+        }, 0);
+
         const rechnung = await startLastRechnung(bundle, eager, graph, vorher);
         this.emitFile({
           type: 'asset',
@@ -1082,9 +1110,10 @@ function startPayloadGuardPlugin(): Plugin {
             : `[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`,
         );
         this.warn(`[Hintergrund] ${mib(nachPaintBytes)} nach dem ersten Bildschirm (${nachPaint.size} Dateien, im Vorrat).`);
+        this.warn(`[Kern-Karten] ${mib(kartenBytes)} nach dem ersten Bildschirm (${karten.size} Dateien, im Vorrat; card 0.134.5).`);
         // Für den Vorrat des Service Workers weiterreichen: er soll genau das
         // einlagern, was hier steht — und sonst kein Bildschirm-Stück.
-        startChunkFiles = new Set([...eager, ...nachPaint]);
+        startChunkFiles = new Set([...eager, ...nachPaint, ...karten]);
         allChunkFiles = new Set(chunks.map((c) => c.fileName));
       } catch (e) {
         // Weiterwerfen — der Bau MUSS hier abbrechen. Gemerkt wird nur,
@@ -1569,6 +1598,9 @@ export default defineConfig(({ command }) => ({
           // 3534c: the core's glue and its .wasm load on first use, like
           // `signal`; since the N2 frame (3642j) one chunk for the core's
           // loader and every part that runs on it.
+          // 3642by: the cards module's loader and glue are their own chunk,
+          // loaded after the first paint (card 0.134.5).
+          if (id.includes('/src/app/lib/core/cards-core') || id.includes('/src/app/lib/core/wasm/aregoland_cards')) return 'aregoland-cards';
           if (id.includes('/src/app/lib/olm/') || id.includes('/src/app/lib/core/')) return 'aregoland-core';
           return unterbauChunk(id, getModuleInfo) ?? hintergrundChunk(id, getModuleInfo);
         },

@@ -11,6 +11,13 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# The split of the core (card 0.134.5, 3642by): the WebAssembly build is made
+# twice — without this feature the start module (frame, 1:1 sessions, the
+# cards the first screen needs), with it the cards module (the other cards,
+# loaded after the first paint). Native builds carry every card and ignore it.
+[features]
+cards-module = []
+
 [dependencies]
 # Pinned exactly: a new vodozemac is a new review of what the app ships.
 # No default features: libolm-compat (old libolm pickles) is never needed

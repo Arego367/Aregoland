@@ -11,6 +11,7 @@ pub mod crypto;
 pub mod doors;
 pub mod formats;
 pub mod js;
+pub mod jsv;
 pub mod store;
 pub mod transport;
 pub mod viewmodel;
@@ -26,3 +27,6 @@ pub mod mls;
 
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
+// The 1:1 sessions only in the start module (card 0.134.5).
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module")))]
+pub mod wasm_olm;

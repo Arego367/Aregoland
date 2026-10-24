@@ -48,6 +48,9 @@ async function runBoot(): Promise<void> {
     // demo's store. (`core/index.ts`, not app-core: that one binds the store.)
     const { loadCore } = await import("./app/lib/core");
     await loadCore();
+    // 3642by: the cards module too (card 0.134.5) — after the fence it could
+    // never come.
+    await (await import("./app/lib/core/cards-core")).loadCardsModule();
     const { startDemoMode } = await import("./demo/demo-boot");
     // Steht die Trennung vom echten Konto nicht, wird der App-Rumpf gar nicht
     // erst geladen — der Abbruch-Bildschirm steht dann schon.

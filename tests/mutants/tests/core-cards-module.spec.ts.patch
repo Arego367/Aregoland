@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/core/app-core.ts b/src/app/lib/core/app-core.ts
+--- a/src/app/lib/core/app-core.ts
++++ b/src/app/lib/core/app-core.ts
+@@ -178,7 +178,7 @@
+         console.warn('[core] the cards module did not load', err);
+         if (!told) {
+           told = true;
+-          void import('@/app/lib/core/cards-notice').then((n) => n.cardsLoadNotice(true)).catch(() => {});
++          // mutant 3642by: the person is not told
+         }
+         const wait = CARDS_RETRY_MS[Math.min(attempt, CARDS_RETRY_MS.length - 1)];
+         attempt++;
