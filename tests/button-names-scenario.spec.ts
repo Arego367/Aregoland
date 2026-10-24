@@ -35,3 +35,12 @@ test('button names: green on the app, red on a toggle named by aria-label', asyn
   });
   expect(await runScenario(page)).toMatch(/^screen: button: „Probe" als aria-label/);
 });
+
+// 3756: on a device with a profile name the avatar shows its initials
+// (aria-hidden) beside the name; the scenario read them as part of the name.
+test('button names: the avatar initials are no part of its name', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => localStorage.setItem('aregoland_profile', JSON.stringify({ firstName: 'Testlauf', lastName: '1' })));
+  expect(await runScenario(page)).toBe('green');
+});

@@ -1667,9 +1667,16 @@ const buttonNames: Scenario = {
   steps: ['menu', 'toggle', 'screen'],
   timeoutMs: 10_000,
   async run(ctx) {
+    // The name from the content, as the accessibility tree reads it: an
+    // `aria-hidden` part (the avatar's initials) is no part of it.
+    const named = (b: Element) => {
+      const copy = b.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((h) => h.remove());
+      return copy.textContent?.trim() ?? '';
+    };
     const unnamed = (b: Element) => {
       if (b.hasAttribute('aria-label')) return `„${b.getAttribute('aria-label')}" als aria-label`;
-      if (!b.textContent?.trim()) return 'ohne Namen';
+      if (!named(b)) return 'ohne Namen';
       return null;
     };
     const rendered = (element: ReactElement) => {
@@ -1685,7 +1692,7 @@ const buttonNames: Scenario = {
       if (!b) throw new Error(`kein Knopf ${selector} gezeichnet`);
       const wrong = unnamed(b);
       if (wrong) throw new Error(`„${want}": ${wrong}`);
-      if (b.textContent!.trim() !== want) throw new Error(`„${want}" trägt „${b.textContent!.trim()}"`);
+      if (named(b) !== want) throw new Error(`„${want}" trägt „${named(b)}"`);
     };
     await ctx.step('menu', async () => {
       const menu = i18n.t('common.menu');
