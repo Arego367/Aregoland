@@ -2214,7 +2214,13 @@ const wakeSealed: Scenario = {
  * own `deliver`/`sync` wake-ups — a busy phone filled it, and the 429 said
  * nothing about the answer. A full pot is waited out (the server counts one
  * minute) and asked once more; only a second 429 stays red.
+ *
+ * 3808: the server answers in well under a second; a request that hangs is
+ * dropped after {@link WAKE_STRANGER_WAIT_MS} and names itself together with a
+ * plain health GET, so a red tells a wake-up fault from a device whose whole
+ * HTTP line stood still (the iPhone's did, on every scenario at once).
  */
+const WAKE_STRANGER_WAIT_MS = 15_000;
 const wakeStranger: Scenario = {
   id: 'connection.wake-stranger',
   category: 'connection',
@@ -2234,15 +2240,27 @@ const wakeStranger: Scenario = {
       const kind = 'deliver';
       const signature = await signData(getSigningKey(identity),
         pushSignedStringV2('push-wakeup', [identity.deviceId, target, timestamp, kind, '0', 0]));
-      return fetch(`${signalingBaseUrl()}/push/wakeup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          device_id: identity.deviceId, target_device_id: target, kind, signature, timestamp,
-          sig_v: PUSH_SIG_V2, public_key_jwk: identity.publicKeyJwk,
-        }),
-        signal: ctx.signal,
-      });
+      const ctrl = new AbortController();
+      const stop = () => ctrl.abort();
+      ctx.signal.addEventListener('abort', stop, { once: true });
+      const timer = setTimeout(stop, WAKE_STRANGER_WAIT_MS);
+      try {
+        return await fetch(`${signalingBaseUrl()}/push/wakeup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            device_id: identity.deviceId, target_device_id: target, kind, signature, timestamp,
+            sig_v: PUSH_SIG_V2, public_key_jwk: identity.publicKeyJwk,
+          }),
+          signal: ctrl.signal,
+        });
+      } catch (err) {
+        if (ctx.signal.aborted || !ctrl.signal.aborted) throw err;
+        throw new Error(`/push/wakeup blieb ohne Antwort (${WAKE_STRANGER_WAIT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`);
+      } finally {
+        clearTimeout(timer);
+        ctx.signal.removeEventListener('abort', stop);
+      }
     };
     const res = await ctx.step('send', async () => {
       const first = await send();
