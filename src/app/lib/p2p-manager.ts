@@ -865,6 +865,10 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 const MAX_BUFFERED_CHUNKS = 10_000;
 /** 3309: relayed introductions held per room while the ECDH key is missing. */
 const MAX_PENDING_ID_RELAY = 4;
+/** 3721: how much of a sealed call frame tells it from another (its random tail). */
+const CALL_FRAME_TAIL = 48;
+/** 3721: how long a relay copy waits for its data-channel twin before it counts as lost. */
+const CALL_FRAME_TWIN_MS = 3_000;
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
@@ -2459,6 +2463,11 @@ export class P2PManager {
   // über zwei Wege (direkter DataChannel + versiegelter Notweg-Relay) und ggf.
   // mehrfach (Sende-Wiederholungen) — nur der erste Doppelgänger wird verarbeitet.
   private seenCallNonces = new Map<string, Set<string>>();
+  // 3721: the tails of the call frames opened per room. A relay copy that does
+  // not open is mostly the twin of one the data channel opened already; only one
+  // whose twin never opened lost a signal — that one goes into the call trail.
+  private openedCallFrames = new Map<string, string[]>();
+  private unopenedCallFrames = new Map<string, number>();
   // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
   // bestätigt (Status → 'delivered' bleibt). deliveryAckTimeoutCb feuert, wenn
   // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
@@ -4796,7 +4805,7 @@ export class P2PManager {
    */
   async sendCallSignal(roomId: string, signal: CallSignal): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!c) return false;
+    if (!c) { this.noteCallSendHeld(roomId, signal, 'keine Leitung'); return false; }
     if (!signal.nonce) signal.nonce = genCallSignalNonce();
     // Anruf-Schnellstart: fehlt die In-Memory-Session noch (frische Conn, WebRTC
     // lief nie), die persistierte Session nachladen, statt das Signal zu blocken.
@@ -4805,6 +4814,7 @@ export class P2PManager {
       c.signalSession ? 'signal' : (c.sessionKey ? 'ecdh' : null);
     if (!transport) {
       console.warn('[P2P] sendCallSignal BLOCKED — keine Pair-Session:', signal.action);
+      this.noteCallSendHeld(roomId, signal, 'keine Sitzung');
       return false;
     }
     // 454cn — fail-closed für ALLE Konten: NIEMALS ein Anruf über die ungeprüfte
@@ -4814,6 +4824,7 @@ export class P2PManager {
     // ab Sekunde 1 — darum gibt es auch keine Sicherheits-Anzeige mehr (454cm).
     if (transport === 'ecdh') {
       console.warn('[P2P] sendCallSignal BLOCKED — ungeprüfte ECDH-Leitung (454cn, fail-closed):', signal.action);
+      this.noteCallSendHeld(roomId, signal, 'ungeprüfte Leitung');
       return false;
     }
 
@@ -4827,6 +4838,7 @@ export class P2PManager {
       sealed = await this.encryptForRelay(c, JSON.stringify(signal), 'call');
     } catch (err) {
       console.error('[P2P] sendCallSignal Versiegeln FEHLER:', err);
+      this.noteCallSendHeld(roomId, signal, `Versiegeln: ${err instanceof Error ? err.message.slice(0, 40) : 'Fehler'}`);
       return false;
     }
 
@@ -4853,7 +4865,22 @@ export class P2PManager {
     // Medienverbindung kam nie zustande ("klingelt, aber keine Verbindung/kein Ton",
     // Aras 538). Doppel-Zustellung über beide Wege fängt der Nonce-Dedup beim
     // Empfänger ab (isNewCallSignal), die Reihenfolge bleibt erhalten.
+    // 3721: without the relay only the data channel carries it — the one that can
+    // stand „open" while dead (448au/ay). Said in the call trail; none at all as well.
+    if (!relayed) this.noteCallSendHeld(roomId, signal, direct ? 'nur direkt, Notweg-Raum nicht verbunden' : 'kein Weg offen');
     return relayed || direct;
+  }
+
+  private callSendNotes = new Map<string, number>();
+
+  /** 3721: why a call signal did not leave on the relay — once per room, action and reason in 10 s. */
+  private noteCallSendHeld(roomId: string, signal: CallSignal, why: string): void {
+    const key = `${roomId}|${signal.action}|${why}`;
+    const now = Date.now();
+    if (now - (this.callSendNotes.get(key) ?? 0) < 10_000) return;
+    this.callSendNotes.set(key, now);
+    if (this.callSendNotes.size > 64) this.callSendNotes.delete(this.callSendNotes.keys().next().value as string);
+    logCallDiag('Anruf-Signal nicht über den Notweg', `${signal.action}: ${why} an=${diagShortId(this.peerForRoom(roomId) ?? '')}`);
   }
 
   /**
@@ -4861,6 +4888,35 @@ export class P2PManager {
    * false bei einem bereits gesehenen Doppelgänger (verwerfen) — deckt direkter
    * DataChannel, Notweg-Relay und Sende-Wiederholungen gemeinsam ab.
    */
+  private noteCallFrameOpened(roomId: string, raw: unknown): void {
+    if (typeof raw !== 'string') return;
+    let opened = this.openedCallFrames.get(roomId);
+    if (!opened) { opened = []; this.openedCallFrames.set(roomId, opened); }
+    opened.push(raw.slice(-CALL_FRAME_TAIL));
+    if (opened.length > 64) opened.shift();
+  }
+
+  /**
+   * 3721: a sealed call frame from the relay did not open. Its data-channel twin
+   * may still be opening (one session, one frame at a time) — looked at once
+   * more after a moment; still unopened, the signal is lost here, said in the
+   * call trail with why. Before, the catch was silent: a caller kept ringing
+   * while the callee had long accepted, and nothing named the hop.
+   */
+  private noteCallFrameUnopened(c: Conn, raw: string, err: unknown): void {
+    const tail = raw.slice(-CALL_FRAME_TAIL);
+    const why = err instanceof Error ? (err.name !== 'Error' ? err.name : err.message) : String(err);
+    setTimeout(() => {
+      if (this.openedCallFrames.get(c.roomId)?.includes(tail)) return;
+      const n = (this.unopenedCallFrames.get(c.roomId) ?? 0) + 1;
+      this.unopenedCallFrames.set(c.roomId, n);
+      // The first three in full, then every tenth — a broken session loses all of them.
+      if (n > 3 && n % 10 !== 0) return;
+      logCallDiag('Anruf-Signal nicht entsiegelt (Notweg)',
+        `${why.slice(0, 60)} von=${diagShortId(this.peerForRoom(c.roomId) ?? '')} ×${n}`);
+    }, CALL_FRAME_TWIN_MS);
+  }
+
   private isNewCallSignal(roomId: string, nonce: string | undefined): boolean {
     if (!nonce) return true; // alter Client ohne Nonce → nicht deduplizieren
     let seen = this.seenCallNonces.get(roomId);
@@ -5442,6 +5498,8 @@ export class P2PManager {
     this.mux.leaveRoom(roomId); // 740: Room von der gemeinsamen Leitung abmelden
     this.conns.delete(roomId);
     this.seenCallNonces.delete(roomId); // 448bs
+    this.openedCallFrames.delete(roomId); // 3721
+    this.unopenedCallFrames.delete(roomId);
     // 2912w: half-received transfers of this line go with it — the in-memory
     // buffers otherwise stayed until the app reloads. (Streaming files keep
     // their pieces on disk; only the map entry goes, a resend resumes.)
@@ -5697,16 +5755,18 @@ export class P2PManager {
     if (msg.type === 'call_relay') {
       if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
       if (!c.sessionKey && !c.signalSession) return;
+      const payload = String(msg.payload ?? '');
       try {
-        const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
+        const { text, innerMsg } = await this.decryptForConn(c, payload);
         if (innerMsg?.t === 'call') {
+          this.noteCallFrameOpened(c.roomId, payload);
           const signal = JSON.parse(text) as CallSignal;
           if (signal?._t === 'call') {
             console.log('[P2P] Call-Signal empfangen (Notweg-Relay):', signal.action, 'callType:', signal.callType);
             this.dispatchCallSignal(c, signal);
           }
         }
-      } catch { /* Doppel / Session-Race → verwerfen */ }
+      } catch (err) { this.noteCallFrameUnopened(c, payload, err); }
       return;
     }
   }
@@ -6713,6 +6773,7 @@ export class P2PManager {
         if (msg.t === 'id') {
           await this.processIdFrame(c, text);
         } else if (msg.t === 'call') {
+          this.noteCallFrameOpened(c.roomId, data);
           try {
             const signal = JSON.parse(text) as CallSignal;
             // 448bs/666d: Dedup läuft jetzt zentral in dispatchCallSignal (nach dem

@@ -1,0 +1,10 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -4904,6 +4904,7 @@
+    * while the callee had long accepted, and nothing named the hop.
+    */
+   private noteCallFrameUnopened(c: Conn, raw: string, err: unknown): void {
++    return; // mutant 3721: a lost relay call frame stays silent
+     const tail = raw.slice(-CALL_FRAME_TAIL);
+     const why = err instanceof Error ? (err.name !== 'Error' ? err.name : err.message) : String(err);
+     setTimeout(() => {
