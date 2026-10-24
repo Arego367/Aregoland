@@ -13,6 +13,21 @@ import { applyVersionUpdate, fetchVersionInfo, type VersionInfo } from '@/app/li
 /** The build last reloaded for, in this tab's session — the brake. */
 const RELOAD_MARKER = 'aregoland_testrun_reload';
 
+/**
+ * 3797: how long the round waits for dev's `/version`. The fetch there has no
+ * end of its own; on the elternteil iPhone a request that never came back held
+ * the whole run — „läuft jetzt" with no scenario, no result for minutes.
+ */
+export const VERSION_WAIT_MS = 15_000;
+
+function versionWithin(ms: number): Promise<VersionInfo> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    fetchVersionInfo(),
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('version timeout')), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** Which build to reload for, or null: dev has another one and no reload for it was tried yet. */
 export function buildToLoad(v: Pick<VersionInfo, 'state' | 'localCommit' | 'serverCommit'>, triedFor: string | null): string | null {
   if (v.state === 'ok' || !v.serverCommit || v.localCommit === 'unknown') return null;
@@ -26,10 +41,10 @@ export function buildToLoad(v: Pick<VersionInfo, 'state' | 'localCommit' | 'serv
  * partner half may be in a partner's call right then; a reload there hung that
  * call up (the caller read „Hangup von Gegenseite“). The next round asks again.
  */
-export async function reloadForNewCode(busy: () => boolean = () => false): Promise<boolean> {
+export async function reloadForNewCode(busy: () => boolean = () => false, waitMs = VERSION_WAIT_MS): Promise<boolean> {
   if (busy()) return false;
   let v: VersionInfo;
-  try { v = await fetchVersionInfo(); } catch { return false; }
+  try { v = await versionWithin(waitMs); } catch { return false; }
   try {
     const build = buildToLoad(v, sessionStorage.getItem(RELOAD_MARKER));
     if (!build) return false;
@@ -60,10 +75,10 @@ export function isMissingChunkError(error: string | null): boolean {
  * (`reloadForNewCode`) is still due for dev's build — it runs the scenario again
  * there. Once that reload was tried, the red counts as any other.
  */
-export async function heldForNewCode(r: { ok: boolean; error: string | null }): Promise<boolean> {
+export async function heldForNewCode(r: { ok: boolean; error: string | null }, waitMs = VERSION_WAIT_MS): Promise<boolean> {
   if (r.ok || !isMissingChunkError(r.error)) return false;
   try {
-    return buildToLoad(await fetchVersionInfo(), sessionStorage.getItem(RELOAD_MARKER)) !== null;
+    return buildToLoad(await versionWithin(waitMs), sessionStorage.getItem(RELOAD_MARKER)) !== null;
   } catch {
     return false;
   }

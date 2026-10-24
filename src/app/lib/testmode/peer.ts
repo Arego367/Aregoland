@@ -43,10 +43,21 @@ export function partnerListStale(cache: { at: number; list: Partner[] } | null, 
  */
 export async function partners(now = Date.now(), deviceId?: string): Promise<Partner[]> {
   if (!partnerListStale(partnerCache, now, deviceId)) return partnerCache!.list;
-  const list = await fetchPartners();
+  const list = partnerListAfterFetch(partnerCache, await fetchPartners());
   if (!list) throw new Error('die Partner-Liste des Testservers ist nicht zu holen');
-  partnerCache = { at: now, list };
+  if (list !== partnerCache?.list) partnerCache = { at: now, list };
   return list;
+}
+
+/**
+ * 3797: the list to go on with once the server was asked. When it gave none,
+ * the last one it gave stays — a partner of a minute ago still is one. The
+ * elternteil iPhone's line to the server's HTTP went quiet for minutes while
+ * its chats still arrived; with the list gone after 5 minutes its partner half
+ * answered nobody, and kind read „elternteil hat nicht geantwortet".
+ */
+export function partnerListAfterFetch(cache: { list: Partner[] } | null, fetched: Partner[] | null): Partner[] | null {
+  return fetched ?? cache?.list ?? null;
 }
 
 /**

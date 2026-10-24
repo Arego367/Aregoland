@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/peer.ts
++++ b/src/app/lib/testmode/peer.ts
+@@ -57,7 +57,7 @@
+  * answered nobody, and kind read „elternteil hat nicht geantwortet".
+  */
+ export function partnerListAfterFetch(cache: { list: Partner[] } | null, fetched: Partner[] | null): Partner[] | null {
+-  return fetched ?? cache?.list ?? null;
++  return fetched ?? null; // 3797 mutant: the last list is dropped
+ }
+ 
+ /**

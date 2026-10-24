@@ -71,5 +71,11 @@ ok(await heldForNewCode(missing) === false, 'dev serves the page\'s own build �
 globalThis.fetch = async () => { throw new Error('offline'); };
 ok(await heldForNewCode(missing) === false, 'dev not reachable → the red counts');
 
+// 3797: a /version that never answers held the elternteil iPhone's whole run.
+globalThis.fetch = () => new Promise(() => {});
+session.clear();
+ok(await reloadForNewCode(() => false, 50) === false, 'dev does not answer → the round goes on without a reload [core]');
+ok(await heldForNewCode(missing, 50) === false, 'dev does not answer → the red counts, the report is not held');
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

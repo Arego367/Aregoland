@@ -1,0 +1,14 @@
+--- a/src/app/lib/testmode/new-code.ts
++++ b/src/app/lib/testmode/new-code.ts
+@@ -22,10 +22,7 @@
+ 
+ function versionWithin(ms: number): Promise<VersionInfo> {
+   let timer: ReturnType<typeof setTimeout> | undefined;
+-  return Promise.race([
+-    fetchVersionInfo(),
+-    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('version timeout')), ms); }),
+-  ]).finally(() => clearTimeout(timer));
++  return fetchVersionInfo().finally(() => clearTimeout(timer)); // 3797 mutant: no end of the wait (${ms})
+ }
+ 
+ /** Which build to reload for, or null: dev has another one and no reload for it was tried yet. */

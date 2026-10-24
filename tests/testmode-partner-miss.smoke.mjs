@@ -2,6 +2,7 @@
 // (3754). skript-sender's first run after `server-sender.mjs setup` went red
 // at „mutual": kind held a partner list up to 5 minutes old without the new
 // account, and its stranger switch dropped the request.
+// The server giving no list keeps the last one (3797).
 //
 // Runs as:  npx tsx tests/testmode-partner-miss.smoke.mjs
 
@@ -25,7 +26,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { partnerListStale } = await import('../src/app/lib/testmode/peer.ts');
+const { partnerListAfterFetch, partnerListStale } = await import('../src/app/lib/testmode/peer.ts');
 
 const t0 = 1_000_000;
 const cache = { at: t0, list: [{ role: 'kind', deviceId: 'known' }] };
@@ -36,5 +37,11 @@ assert.equal(partnerListStale(cache, t0 + 5 * 60_000), true, 'five minutes: fetc
 assert.equal(partnerListStale(cache, t0 + 60_000, 'known'), false, 'a known partner needs no fetch');
 assert.equal(partnerListStale(cache, t0 + 60_000, 'new'), true, 'an unknown device asks the list again');
 assert.equal(partnerListStale(cache, t0 + 10_000, 'new'), false, 'but not more than every 30 s');
+
+// 3797: the server gives no list (its HTTP quiet) — the last one stays.
+const fresh = [{ role: 'kind', deviceId: 'fresh' }];
+assert.equal(partnerListAfterFetch(cache, fresh), fresh, 'the server answered: its list');
+assert.equal(partnerListAfterFetch(cache, null), cache.list, 'no answer: the last list stays, the partner half still answers');
+assert.equal(partnerListAfterFetch(null, null), null, 'no answer and never a list: none');
 
 console.log('testmode-partner-miss: ok');
