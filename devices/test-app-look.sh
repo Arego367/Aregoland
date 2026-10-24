@@ -33,8 +33,10 @@ echo "--- $log (last 60 lines, modified $(date -r "$log" '+%F %T' 2>/dev/null ||
 tail -60 "$log" 2>/dev/null | cut -c1-300
 # 3702m: a call needs a microphone - the VM has no sound card
 echo "--- audio sources"
-if command -v pactl >/dev/null; then XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} pactl list short sources 2>&1 | head -8
-else echo "no pactl"; fi
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+if command -v pw-cli >/dev/null; then pw-cli ls Node 2>&1 | grep -E 'node.name|media.class' | paste - - | grep 'Audio/Source' | head -8
+elif command -v pactl >/dev/null; then pactl list short sources 2>&1 | head -8
+else echo "neither pw-cli nor pactl"; fi
 echo "--- screen"
 if command -v gnome-screenshot >/dev/null && gnome-screenshot -f "$KZ_RESULT/screen.png" 2>/dev/null; then echo "screenshot: screen.png"
 elif command -v import >/dev/null && import -window root "$KZ_RESULT/screen.png" 2>/dev/null; then echo "screenshot: screen.png"
