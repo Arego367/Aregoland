@@ -1015,10 +1015,19 @@ export interface TestWakeupResult {
    *  • 'rate_limit' — zu viele Tests in kurzer Zeit (3/min).
    *  • 'not_pushed' — 3633: Tokens da, aber der Push-Dienst (Google/Apple/
    *    Web-Push) hat bei keinem angenommen (`pushed: 0`) — es geht nichts raus.
+   *  • 'timeout'    — 3810: the POST stayed unanswered for
+   *    {@link TEST_WAKEUP_FETCH_TIMEOUT_MS} (the device's HTTP stood still).
    *  • sonst der HTTP-Fehler bzw. 'network'.
    */
   reason?: string;
 }
+
+/**
+ * 3810: how long the self-test POST may stay open. The server answers at once
+ * (a delayed test is only scheduled; an immediate one waits on the push
+ * services, each bounded well below this) — under the scenario's 90 s.
+ */
+export const TEST_WAKEUP_FETCH_TIMEOUT_MS = 20_000;
 
 /**
  * SELBST-TEST der Benachrichtigungen: schickt einen Weckruf an das EIGENE Gerät.
@@ -1066,6 +1075,9 @@ export async function sendTestWakeup(
         sig_v: PUSH_SIG_V2,
         public_key_jwk: publicKeyJwk,
       }),
+      // 3810: without a limit a POST the network swallows kept the button on
+      // „sending" and the scenario's `send` until its 90 s ran out, saying nothing.
+      signal: AbortSignal.timeout(TEST_WAKEUP_FETCH_TIMEOUT_MS),
     });
     const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; reason?: string; error?: string; pushed?: number };
     // 3633: the server counts what the push service ACCEPTED (`pushed`, only on
@@ -1078,7 +1090,11 @@ export async function sendTestWakeup(
     if (json.reason) return { ok: false, reason: json.reason };
     if (notPushed) return { ok: false, reason: 'not_pushed' };
     return { ok: true };
-  } catch {
+  } catch (e) {
+    if ((e as { name?: unknown } | null)?.name === 'TimeoutError') {
+      noteWakeupSend('test', `keine Antwort (${TEST_WAKEUP_FETCH_TIMEOUT_MS / 1000} s)`);
+      return { ok: false, reason: 'timeout' };
+    }
     noteWakeupSend('test', 'Netzfehler');
     return { ok: false, reason: 'network' };
   }

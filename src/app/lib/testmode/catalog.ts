@@ -66,7 +66,7 @@ import { MIRROR_PREFIX } from '@/app/lib/native/storage-mirror';
 import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, checkHandover, flushHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
-import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
+import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, TEST_WAKEUP_FETCH_TIMEOUT_MS, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
@@ -2104,8 +2104,14 @@ const lineProof: Scenario = {
   },
 };
 
-/** The failed `send` of a self wake-up, in words (3633: `not_pushed` is the push service's refusal, not the device). */
-function wakeRefusal(reason: string | undefined): string {
+/**
+ * The failed `send` of a self wake-up, in words (3633: `not_pushed` is the push
+ * service's refusal, not the device). 3810: an unanswered POST names a plain
+ * health GET with it, so a red tells a wake-up fault from a device whose whole
+ * HTTP line stood still (the iPhone's did, on every scenario at once).
+ */
+async function wakeRefusal(reason: string | undefined): Promise<string> {
+  if (reason === 'timeout') return `/push/wakeup blieb ohne Antwort (${TEST_WAKEUP_FETCH_TIMEOUT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`;
   if (reason === 'no_tokens') return 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)';
   if (reason === 'not_pushed') return 'der Server hat den Weckruf versucht, aber der Push-Dienst nahm ihn bei keinem Token an (pushed=0)';
   return `der Server nahm den Weckruf nicht an (${reason ?? '?'})`;
@@ -2135,7 +2141,7 @@ const wakeSelf: Scenario = {
       await ctx.step('send', async () => {
         const r = await sendTestNotification({ kind: 'message', delayMs: 0 });
         if (!r.ok) {
-          throw new Error(wakeRefusal(r.reason));
+          throw new Error(await wakeRefusal(r.reason));
         }
       });
       await ctx.step('arrived', async () => {
@@ -2178,7 +2184,7 @@ const wakeSealed: Scenario = {
       await ctx.step('send', async () => {
         const r = await sendTestNotification({ kind: 'family', delayMs: 0 });
         if (!r.ok) {
-          throw new Error(wakeRefusal(r.reason));
+          throw new Error(await wakeRefusal(r.reason));
         }
       });
       await ctx.step('arrived', async () => {

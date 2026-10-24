@@ -1,0 +1,10 @@
+--- a/src/app/lib/signal/push-wakeup.ts
++++ b/src/app/lib/signal/push-wakeup.ts
+@@ -1077,7 +1077,6 @@
+       }),
+       // 3810: without a limit a POST the network swallows kept the button on
+       // „sending" and the scenario's `send` until its 90 s ran out, saying nothing.
+-      signal: AbortSignal.timeout(TEST_WAKEUP_FETCH_TIMEOUT_MS),
+     });
+     const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; reason?: string; error?: string; pushed?: number };
+     // 3633: the server counts what the push service ACCEPTED (`pushed`, only on
