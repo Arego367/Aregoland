@@ -286,15 +286,17 @@ function Ui-Nodes {
 		if ($tag -match '\scontent-desc="([^"]*)"') { $d = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
 		$click = $tag -match 'clickable="true"'
 		$edit = $tag -match 'class="android\.widget\.EditText"'
+		# 3522bg: a ticked row in a picker (checked / selected / activated)
+		$sel = $tag -match '\s(checked|selected|activated)="true"'
 		$l = 0; $tp = 0; $r = 0; $bt = 0
 		if ($tag -match 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') { $l = [int]$Matches[1]; $tp = [int]$Matches[2]; $r = [int]$Matches[3]; $bt = [int]$Matches[4] }
 		$parent = if ($stack.Count -gt 0) { $stack.Peek() } else { -1 }
-		$all.Add([pscustomobject]@{ text = $t; desc = $d; click = $click; edit = $edit; l = $l; t = $tp; r = $r; b = $bt; parent = $parent })
+		$all.Add([pscustomobject]@{ text = $t; desc = $d; click = $click; edit = $edit; sel = $sel; l = $l; t = $tp; r = $r; b = $bt; parent = $parent })
 		if ($m.Groups[1].Value -ne '/') { $stack.Push($all.Count - 1) }
 	}
 	$out = @()
 	foreach ($n in $all) {
-		if (-not $n.text -and -not $n.desc -and -not $n.click -and -not $n.edit) { continue }
+		if (-not $n.text -and -not $n.desc -and -not $n.click -and -not $n.edit -and -not $n.sel) { continue }
 		# vis: the node - or, for a zero-size label, the nearest CLICKABLE
 		# ancestor (its tile or button) - has an area on screen. Only up to the
 		# clickable one: the scroll area above a tile that scrolled away still
@@ -312,7 +314,7 @@ function Ui-Nodes {
 		}
 		$vis = [bool]$box
 		if (-not $box) { $box = $n }
-		$out += [pscustomobject]@{ text = $n.text; desc = $n.desc; vis = $vis; click = $n.click; edit = $n.edit; x = [int](($box.l + $box.r) / 2); y = [int](($box.t + $box.b) / 2); top = $box.t; bottom = $box.b; left = $box.l; right = $box.r }
+		$out += [pscustomobject]@{ text = $n.text; desc = $n.desc; vis = $vis; click = $n.click; edit = $n.edit; sel = $n.sel; x = [int](($box.l + $box.r) / 2); y = [int](($box.t + $box.b) / 2); top = $box.t; bottom = $box.b; left = $box.l; right = $box.r }
 	}
 	return $out
 }
@@ -817,11 +819,27 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 					Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null
 					Start-Sleep -Seconds 4
 					Follow-Front
+					# 3522bf: a cold start on the emulator takes its time before the page
+					# shows its first screen - wait for it, do not press back into it.
+					$until = (Get-Date).AddSeconds(30)
+					while (-not $found -and (Get-Date) -lt $until) { if (Find-Node $rest $false) { $found = $true } else { Start-Sleep -Seconds 2 } }
+					if ($found) { break }
 				}
 				if (Find-Node $rest $false) { $found = $true; break }
 				# A screen whose texts the dump does not carry is no reason to go
 				# back: that walked out of the app to the launcher (3495af).
-				if ($script:dumpTextless) { Fail "the app is in front, but its WebView gives the dump no text - nothing to find '$rest' by; pressing back would only leave the app" }
+				# 3522bf: the 2 GB emulator's WebView takes long after a cold start -
+				# up to 60 s for its texts, then the search goes on (no back press).
+				if ($script:dumpTextless) {
+					$until = (Get-Date).AddSeconds(60)
+					while ($script:dumpTextless -and (Get-Date) -lt $until) {
+						Start-Sleep -Seconds 3
+						if (Find-Node $rest $false) { $found = $true; break }
+					}
+					if ($found) { break }
+					if ($script:dumpTextless) { Fail "the app is in front, but its WebView gives the dump no text (60 s waited) - nothing to find '$rest' by; pressing back would only leave the app" }
+					continue
+				}
 				Adb shell input keyevent 4 | Out-Null
 				Start-Sleep -Seconds 1
 			}
@@ -1240,7 +1258,19 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if (-not $node) { $node = Find-Node $n.title $false $true }
 				if (-not $node) { Start-Sleep -Milliseconds 700 }
 			}
-			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' is not in the opened shade" }
+			# 3522bf: the system bundles an app's notices and shows only the newest
+			# ('Neue Nachricht (3)' over a 'Neue Datei'). Open the bundle by its
+			# expand button and look again - never by tapping the bundle itself,
+			# that opens the app without any notice's target.
+			for ($ex = 1; $ex -le 2 -and -not $node; $ex++) {
+				$expand = @(Ui-Nodes | Where-Object { $_.vis -and $_.click -and ("$($_.desc) $($_.text)" -match '(?i)\b(Erweitern|Ausklappen|Expand)\b') })
+				if ($expand.Count -eq 0) { break }
+				foreach ($e in $expand) { Adb shell input tap $e.x $e.y | Out-Null; Start-Sleep -Milliseconds 900 }
+				Say "  opened $($expand.Count) bundle(s) in the shade to find '$($n.title)'"
+				if ($n.text) { $node = Find-Node $n.text $true $true }
+				if (-not $node) { $node = Find-Node $n.title $false $true }
+			}
+			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' is not in the opened shade (standing: $(Show-Notices (Msg-Notices)))" }
 			# Several notices of the app stand as one stack ("Aregoland Kotlin-Test",
 			# 3495be): the first tap only unfolds it. Shade still open -> find the
 			# notice again in the unfolded stack and tap that one.
@@ -1449,26 +1479,37 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				# The picker counts what is chosen ("2 ausgewaehlt" / "2 selected").
 				# A picker opened for ONE file keeps one: the second tap replaced
 				# the first (3522r: the store app before 3522b has no `multiple`).
-				# 3522bb: the count shows late - '3 of 4' while all four were ticked.
-				# Read it again for a few seconds; one short after that = the last
-				# tap did not take (tapped during the selection's animation): once more.
-				$readCount = { $k = $null; foreach ($n in (Ui-Nodes)) { if ($n.text -match '^(\d+)\s+(ausgew.hlt|selected)') { $k = [int]$Matches[1]; break } }; $k }
-				$count = $null
-				for ($r = 0; $r -lt 4; $r++) {
-					Start-Sleep -Milliseconds 800
-					$count = & $readCount
-					if ($count -eq $null -or $count -eq $names.Count) { break }
+				# 3522bg: whether a file is chosen is read from its own row (the row or a
+				# node in it is checked/selected/activated), not from the counter text -
+				# '3 of 4' stood while the screen showed all four ticked (3522bb, 3522bf).
+				# A row that did not take its tap (tapped during the selection's
+				# animation) gets it once more; then every row must be chosen.
+				$rowChosen = {
+					param($base)
+					$nodes = @(Ui-Nodes | Where-Object { $_.vis })
+					$hit = $nodes | Where-Object { "$($_.text) $($_.desc)" -like "*$base*" } | Select-Object -First 1
+					if (-not $hit) { return $null }
+					return (@($nodes | Where-Object { $_.sel -and $_.top -le $hit.y -and $_.bottom -ge $hit.y }).Count -gt 0)
 				}
-				if ($count -ne $null -and $count -eq ($names.Count - 1)) {
-					$last = Find-Scrolled ($names[$names.Count - 1] -replace '\.[A-Za-z0-9]+$', '') $true
-					if ($last) {
-						Say "  the picker counts $count of $($names.Count) - tapping $($names[$names.Count - 1]) once more"
-						Adb shell input tap $last.x $last.y | Out-Null
+				Start-Sleep -Milliseconds 1200
+				$missing = @()
+				foreach ($nm in $names) {
+					$b = $nm -replace '\.[A-Za-z0-9]+$', ''
+					$node = Find-Scrolled $b $true
+					$state = & $rowChosen $b
+					if ($state -eq $false -and $node) {
+						Say "  $nm is not chosen in the picker - tapping it once more"
+						Adb shell input tap $node.x $node.y | Out-Null
 						Start-Sleep -Milliseconds 1200
-						$count = & $readCount
+						$state = & $rowChosen $b
 					}
+					if ($state -eq $false) { $missing += $nm }
+					elseif ($state -eq $null) { Say "  ${nm}: its row's state cannot be read (no ticked attribute in the dump) - trusting the taps" }
 				}
-				if ($count -ne $null -and $count -ne $names.Count) { Fail "the picker holds $count of $($names.Count) chosen files - the app opened it for one file only (an app bundle without multi-select?)" }
+				if ($missing.Count -gt 0) { Fail "the picker does not hold $($missing -join ', ') as chosen after a second tap - the app opened it for one file only (an app bundle without multi-select?)" }
+				$count = $null
+				foreach ($n in (Ui-Nodes)) { if ($n.text -match '^(\d+)\s+(ausgew.hlt|selected)') { $count = [int]$Matches[1]; break } }
+				if ($count -ne $null) { Say "  the picker's counter reads $count of $($names.Count)" }
 				$ok = Find-Node 'Ausw?hlen|Select|?ffnen|Open|Fertig|Done|Hinzuf?gen|Add' $false $true
 				if (-not $ok) { Fail "the picker shows no Auswaehlen/Select button after choosing $($names.Count) files" }
 				Adb shell input tap $ok.x $ok.y | Out-Null

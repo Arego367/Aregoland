@@ -125,6 +125,21 @@ ok("no type falls under files", fileStartCategory(undefined) === "files");
     /if \(screenRef\.current !== "chatConversation"\) setRunScreenOpen\(true\)/.test(host));
 }
 
+// ── the file notice stands on its own line (3522bg) ─────────────────────────
+// P98 on the Galaxy (24.10): a „Neue Datei" posted 3 s before a text's „Neue
+// Nachricht" was hidden in the system's bundle of the app's notices — the
+// bundle showed only the newest. Each notice now has a group of its own, and
+// every kind keeps its own id (none shares a slot).
+{
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt", import.meta.url), "utf8");
+  ok("every wake notice is posted in a group of its own", /\.setGroup\(GROUP_PREFIX \+ r\.notificationId\)/.test(src));
+  const ids = [...src.matchAll(/^\s*"(\w+)" -> Resolved\(Category\.\w+, R\.string\.\w+, (0x[0-9A-Fa-f]+)\)/gm)].map((m) => [m[1], m[2]]);
+  const kinds = Object.fromEntries(ids);
+  ok(`message and file have ids of their own (${kinds.message}, ${kinds.file})`, kinds.message && kinds.file && kinds.message !== kinds.file);
+  ok(`no two kinds share an id (${ids.length} kinds)`, ids.length >= 10 && new Set(ids.map((x) => x[1])).size === ids.length);
+}
+
 Date.now = realNow;
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");

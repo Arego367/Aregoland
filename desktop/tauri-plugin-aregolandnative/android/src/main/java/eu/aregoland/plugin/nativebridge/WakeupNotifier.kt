@@ -43,6 +43,8 @@ object WakeupNotifier {
     // 4 Mrd.); der Ausgang wäre harmlos — eine der beiden Meldungen verlöre ihr
     // Ziel-Extra und ihr Tap öffnete nur die App, wie vorher überall.
     private const val REQ_OPEN = 0x74
+    /** 3522bg: the group key of a notice - one per notification id, never shared. */
+    private const val GROUP_PREFIX = "aregoland_wake_"
 
     /** Intent-Extra mit dem Sprung-Ziel (JSON, siehe notification-target.ts). */
     const val EXTRA_TARGET = "aregoland_notification_target"
@@ -396,6 +398,13 @@ object WakeupNotifier {
             .setAutoCancel(true)
             .setShowWhen(true)
             .setContentIntent(openAppPendingIntent(ctx, r.notificationId, target))
+            // 3522bg: a group of its own per notice. Ungrouped notices of one app
+            // are bundled by the system (Android's auto-group, on Samsung from the
+            // second one): the bundle shows only the newest - „Neue Nachricht (3)"
+            // over a „Neue Datei" posted 3 s earlier - and its tap opens the app
+            // without any notice's target. With its own group and no summary,
+            // every kind stands on its own line and its tap carries its target.
+            .setGroup(GROUP_PREFIX + r.notificationId)
         if (body != null) builder.setContentText(body)
 
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
