@@ -1,0 +1,14 @@
+--- a/src/app/components/ProfileAvatar.tsx
++++ b/src/app/components/ProfileAvatar.tsx
+@@ -72,9 +72,10 @@
+         type="button"
+         className={`rounded-full border-2 border-transparent hover:border-accent transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent bg-icon-blue-solid text-white flex items-center justify-center shrink-0 ${className ?? ""}`}
+         style={{ width: size, height: size }}
++        aria-label={label}
+         {...rest}
+       >
+-        <span className="sr-only">{label}</span>
++        {/* mutant 3636k: the name back as aria-label */}
+         {/* Avatar-Inhalt rund beschneiden. */}
+         <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+           {avatar.avatarBase64 ? (

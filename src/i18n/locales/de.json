@@ -9055,6 +9055,14 @@
             "contrast": "Kontrast mindestens 4,5"
           }
         },
+        "button-names": {
+          "title": "Knöpfe tragen ihren Namen",
+          "steps": {
+            "menu": "Menü-Knöpfe nennen sich im Inhalt",
+            "toggle": "Emoji-Schalter nennt sich im Inhalt",
+            "screen": "Umschalter und Menü-Knöpfe auf dem offenen Bildschirm"
+          }
+        },
         "line-proof": {
           "title": "Nachweis an die Leitung gebunden",
           "steps": {
