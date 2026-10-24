@@ -106,7 +106,7 @@ import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import SelectField from '@/app/components/SelectField';
 import ProfileAvatar from '@/app/components/ProfileAvatar';
 import { TextFieldPlain } from '@/app/components/TextFieldCore';
-import { commitCarriesPath, groupOfThree, mlsEngine, readAfter, removeOne, send } from '@/app/lib/testmode/mls-lifecycle';
+import { commitCarriesPath, groupOfThree, mlsEngine, readAfter, removeOne, send, type MlsEngine } from '@/app/lib/testmode/mls-lifecycle';
 import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
 
 const serverVersion: Scenario = {
@@ -2580,6 +2580,7 @@ const housePageText: Scenario = {
  * members), which no test house reaches; what a device adds here is that its
  * engine runs the group's crypto and the removal locks out.
  */
+const MLS_ENGINE_WAIT_MS = 20_000;
 const houseMlsRemove: Scenario = {
   id: 'house.mls-remove',
   category: 'house',
@@ -2588,8 +2589,22 @@ const houseMlsRemove: Scenario = {
   steps: ['group', 'remove', 'lockedOut', 'stays'],
   timeoutMs: 60_000,
   async run(ctx) {
-    const e = await mlsEngine();
-    const g = await ctx.step('group', () => groupOfThree(e, `testlauf-mls-${newNonce()}`));
+    // 3811: nothing runs between steps — an iPhone whose web view stood
+    // still timed out here with no step named. The engine load (a lazy chunk)
+    // names itself after MLS_ENGINE_WAIT_MS.
+    let e!: MlsEngine;
+    const g = await ctx.step('group', async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`die MLS-Bibliothek lud nicht (${MLS_ENGINE_WAIT_MS / 1000} s gewartet)`)), MLS_ENGINE_WAIT_MS);
+      });
+      try {
+        e = await Promise.race([mlsEngine(), late]);
+      } finally {
+        clearTimeout(timer);
+      }
+      return groupOfThree(e, `testlauf-mls-${newNonce()}`);
+    });
     const removed = await ctx.step('remove', async () => {
       const r = await removeOne(e, g);
       if (!(await commitCarriesPath(e, g.leaves, r.commit))) {
@@ -2598,9 +2613,10 @@ const houseMlsRemove: Scenario = {
       return r;
     });
     const text = `nach dem Entfernen ${newNonce()}`;
-    const message = await send(e, removed.founder, text);
-    await ctx.step('lockedOut', async () => {
+    const message = await ctx.step('lockedOut', async () => {
+      const message = await send(e, removed.founder, text);
       if ((await readAfter(e, g.leaves, removed.commit, message)) !== null) throw new Error('das entfernte Gerät liest die nächste Nachricht');
+      return message;
     });
     await ctx.step('stays', async () => {
       const read = await readAfter(e, g.stays, removed.commit, message);
