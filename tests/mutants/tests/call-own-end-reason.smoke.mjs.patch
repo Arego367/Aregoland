@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-orchestrator.ts	2026-10-24 20:44:27.159420307 +0200
++++ b/src/app/lib/call-orchestrator.ts	2026-10-24 20:44:27.164608367 +0200
+@@ -322,7 +322,7 @@
+   /** 3795: one trail line when this side ends a call that runs — none for an idle chat. */
+   private noteOwnEnd(why: string): void {
+     if (this.lastState === "idle" && this.managers.size === 0) return;
+-    logCallDiag("Anruf hier beendet", `${why} (state=${this.lastState})`);
++    void why;
+   }
+ 
+   private createManager(roomId: string, peerDeviceId: string): CallManager {

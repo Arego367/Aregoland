@@ -34,6 +34,7 @@ import { ensureCallTargetsConnected } from "@/app/lib/call-targets";
 import { deliveryTargetsFor } from "@/app/lib/delivery-pipeline";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { nativeSetCallAudioMode } from "@/app/lib/native/bridge";
+import { logCallDiag } from "@/app/lib/call-diagnostics";
 import type { CallSignal } from "@/app/lib/p2p-manager";
 
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
@@ -261,7 +262,14 @@ export class CallOrchestrator {
     this.recompute();
   }
 
-  hangup(): void {
+  /**
+   * 3795: `why` names who ended the call on this side — the decline of the
+   * other end, the hang-up button, the test run, the cancelled accept. Before,
+   * the trail went from „getUserMedia anfordern" straight to „ringing → ended"
+   * and a red could not tell a decline from a tap or a closed chat.
+   */
+  hangup(why = "Auflegen"): void {
+    this.noteOwnEnd(why);
     this.startGen++; // 2943 — cancels a fan-out still waiting for the shared mic
     // Alle Ziele auflegen (deckt sowohl den noch klingelnden Fan-out als auch den
     // bereits verbundenen Gewinner ab).
@@ -294,6 +302,7 @@ export class CallOrchestrator {
   async switchCamera(): Promise<void> { await this.primary()?.switchCamera(); }
 
   destroy(): void {
+    this.noteOwnEnd("Chat geschlossen");
     this.startGen++; // 2943
     for (const m of this.managers.values()) this.detachAndDestroy(m);
     this.managers.clear();
@@ -309,6 +318,12 @@ export class CallOrchestrator {
   }
 
   // ── Intern ───────────────────────────────────────────────────────────────
+
+  /** 3795: one trail line when this side ends a call that runs — none for an idle chat. */
+  private noteOwnEnd(why: string): void {
+    if (this.lastState === "idle" && this.managers.size === 0) return;
+    logCallDiag("Anruf hier beendet", `${why} (state=${this.lastState})`);
+  }
 
   private createManager(roomId: string, peerDeviceId: string): CallManager {
     const m = new CallManager();

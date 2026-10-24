@@ -1464,7 +1464,7 @@ export default function ChatScreen({
       if (!room) return;
       const armed = autoAcceptRef.current;
       if (armed && (!armed.room || armed.room === room)) autoAcceptRef.current = null;
-      if (cm.getState() !== 'idle' && cm.getPrimaryRoom() === room) cm.hangup();
+      if (cm.getState() !== 'idle' && cm.getPrimaryRoom() === room) cm.hangup('Annehmen zurückgenommen');
     };
     window.addEventListener('aregoland-accept-incoming-call', onAutoAccept);
     window.addEventListener(CALL_CANCEL_EVENT, onCancel);
@@ -1483,13 +1483,13 @@ export default function ChatScreen({
     void acceptCall();
   }, [callState, acceptCall, cm]);
 
-  const hangup = useCallback(() => {
-    cm.hangup();
+  const hangup = useCallback((why?: string) => {
+    cm.hangup(why ?? 'Auflegen gedrückt');
   }, [cm]);
   // 3461bn: the test mode hangs up a test call the same way (lib/testmode/app-bridge.ts).
   useEffect(() => {
     if (!TEST_APP) return;
-    const onTestHangup = () => hangup();
+    const onTestHangup = () => hangup('Testlauf legt auf');
     window.addEventListener(TEST_HANGUP_EVENT, onTestHangup);
     return () => window.removeEventListener(TEST_HANGUP_EVENT, onTestHangup);
   }, [hangup]);
@@ -1998,7 +1998,7 @@ export default function ChatScreen({
       if (!room || room !== roomId) return;
       endOutgoingDialing(false);
       const s = cm.getState();
-      if (s === 'ringing' || s === 'connecting') cm.hangup();
+      if (s === 'ringing' || s === 'connecting') cm.hangup('Ablehnung der Gegenseite');
       // Die Gegenseite hat abgelehnt — ein Ereignis von dort, kein Ergebnis
       // der eigenen Handlung. Es gehört trotzdem an DIESEN Chat, weil er offen
       // vor dem Nutzer steht: die Zeile bleibt stehen, statt zu verschwinden.
@@ -3554,7 +3554,7 @@ export default function ChatScreen({
             contactAvatar={chatAvatar}
             onAccept={acceptCall}
             onReject={rejectCall}
-            onHangup={callState !== 'idle' ? hangup : () => endOutgoingDialing(true)}
+            onHangup={callState !== 'idle' ? () => hangup() : () => endOutgoingDialing(true)}
             localStream={localStream}
             remoteStream={remoteStream}
             cameraUnavailable={cameraUnavailable}
