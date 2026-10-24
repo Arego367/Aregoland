@@ -130,17 +130,39 @@ function nextFrame(ws: WebSocket, type: string, ms: number): Promise<Record<stri
   });
 }
 
+/** 3786: one plain GET of the server's health, for the report of a line that did not open. */
+export async function httpProbe(server: VirtualServer, ms = 5_000): Promise<string> {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false ? ', Gerät meldet offline' : '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((resolve) => { timer = setTimeout(() => resolve(`keine Antwort (${Math.round(ms / 1000)} s)`), ms); });
+  const asked = fetch(server.url('/api/health'), { cache: 'no-store' })
+    .then((r) => `HTTP ${r.status}`, (e: unknown) => `Fehler ${e instanceof Error ? e.message : String(e)}`);
+  try {
+    return `Server per HTTP: ${await Promise.race([asked, late])}${offline}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * A proven line for `acc` (the line-bound session proof `auth_v 3`, the same
  * two signatures as `getLineProof`). The caller closes it.
  */
 export async function goOnline(server: VirtualServer, acc: VirtualAccount): Promise<VirtualLine> {
   const ws = new WebSocket(server.wsUrl());
-  await new Promise<void>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('die Leitung zum Server ging nicht auf (10 s)')), 10_000);
-    ws.addEventListener('open', () => { clearTimeout(t); resolve(); }, { once: true });
-    ws.addEventListener('error', () => { clearTimeout(t); reject(new Error('die Leitung zum Server ging nicht auf')); }, { once: true });
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('die Leitung zum Server ging nicht auf (10 s)')), 10_000);
+      ws.addEventListener('open', () => { clearTimeout(t); resolve(); }, { once: true });
+      ws.addEventListener('error', () => { clearTimeout(t); reject(new Error('die Leitung zum Server ging nicht auf')); }, { once: true });
+    });
+  } catch (err) {
+    // 3786: a line still connecting is closed here, or it may open late and
+    // stay on the server unproven; the probe tells a device without any
+    // network from one whose line alone does not come up.
+    try { ws.close(); } catch { /* never opened */ }
+    throw new Error(`${(err as Error).message}; ${await httpProbe(server)}`);
+  }
   try {
     const challenge = nextFrame(ws, 'auth_challenge', 10_000);
     ws.send(JSON.stringify({ type: 'auth_challenge_request' }));

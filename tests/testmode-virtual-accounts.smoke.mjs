@@ -12,6 +12,7 @@
 //      is set twice: role held, level kept, child already linked).
 //   4. The hidden roles are not in the role picker.
 //   5. Keys lost: a new world's first role is refused with the hint to free it.
+//   7. A line that does not open names what plain HTTP reached (3786).
 //
 // Proof: tests/mutants/tests/testmode-virtual-accounts.smoke.mjs.patch lets
 // /call/guardian-targets answer anyone → red on checkStrangerTargets.
@@ -147,6 +148,19 @@ try {
       throw new Error('a second world took the roles');
     } catch (err) {
       if (!/dev-testrolle freigeben szenario-verwalter/.test(String(err?.message))) throw err;
+    }
+  });
+
+  // 3786: the elternteil iPhone's line did not open for 90 s while the
+  // server stood; the report must say what plain HTTP reached meanwhile.
+  await check('7 a line that does not open: the error carries the HTTP probe', async () => {
+    const dead = await smokePort();
+    const cut = { url: server.url, wsUrl: () => `ws://127.0.0.1:${dead}/ws-signal` };
+    try {
+      await V.goOnline(cut, (await V.loadVirtualWorld(memory())).guardian);
+      throw new Error('a line opened on a closed port');
+    } catch (err) {
+      if (!/ging nicht auf; Server per HTTP: HTTP 200$/.test(String(err?.message))) throw err;
     }
   });
 } catch (err) {
