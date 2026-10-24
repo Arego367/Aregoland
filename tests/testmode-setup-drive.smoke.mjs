@@ -5,7 +5,10 @@
 // Runs as:  npx tsx tests/testmode-setup-drive.smoke.mjs
 
 globalThis.window = globalThis;
-const { wishFromHash, roleLevel } = await import('../src/app/lib/testmode/setup-drive.ts');
+const { wishFromHash, roleLevel, roleName } = await import('../src/app/lib/testmode/setup-drive.ts');
+const { TEST_ROLES } = await import('../signaling-server/testgeraete.js');
+const { readFileSync } = await import('fs');
+const names = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).testmode.role.names;
 
 let failed = 0;
 function ok(cond, msg) {
@@ -19,6 +22,10 @@ ok(wishFromHash('#testwelt=1') === null && wishFromHash('') === null, 'no wish, 
 ok(wishFromHash('#einrichten=x%26evil%3D1') === null && wishFromHash('#einrichten=Kind') === null, 'anything but a plain role name is refused');
 ok(roleLevel('kind') === 'Ab 12' && roleLevel('kind2') === 'Ab 12', 'the Kind roles take 12');
 ok(roleLevel('freund') === 'Ab 18 — Erwachsen' && roleLevel('grosseltern') === 'Ab 18 — Erwachsen', 'the others are adults');
+// 3489kb: the browser members set themselves up too — the drive looks for the very name the role pick shows.
+const drift = TEST_ROLES.filter(({ role }) => roleName(role) !== names[role]).map(({ role }) => role);
+ok(drift.length === 0, `every role's name is the role pick's (de.json) [core]${drift.length ? `: ${drift.join(', ')}` : ''}`);
+ok(wishFromHash('#testwelt=1&einrichten=edge-laptop') === 'edge-laptop', 'a browser role with its hyphen is a wish');
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

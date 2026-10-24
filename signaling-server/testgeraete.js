@@ -44,17 +44,16 @@ export const TEST_ROLES = Object.freeze([
   { role: 'freund', label: 'Freund' },
   { role: 'grosseltern', label: 'Großelternteil' },
   { role: 'kind2', label: 'Zweites Kind' },
-  // 3653ar: the two emulators on the laptop get adult roles of their own —
-  // emulator-5554 („Zweites Elternteil", 3522's adult beside Kind) and
-  // emulator-5556 („Zweiter Freund", running as the weak phone, 3653ap).
-  { role: 'elternteil2', label: 'Zweites Elternteil' },
-  { role: 'freund2', label: 'Zweiter Freund' },
+  // 3489ka/kb (Aras 24.10.): no Android emulators on the laptop any more — their
+  // roles elternteil2 and freund2 (3653ar) went with them.
   // 3544e (Aras, cover sheet 3544): four browser members, each its own account —
-  // never the login of the app on the same device. Named engine + device.
+  // never the login of the app on the same device. Named engine + device; since
+  // 3489kb Edge, Chrome and Firefox all run on the Windows laptop
+  // (devices/browser-roles.ps1), Safari on the Mac.
   { role: 'safari-mac', label: 'Safari (Mac)' },
-  { role: 'firefox-linux', label: 'Firefox (Ubuntu-Test)' },
+  { role: 'firefox-laptop', label: 'Firefox (Laptop)' },
   { role: 'edge-laptop', label: 'Edge (Laptop)' },
-  { role: 'chrome-galaxy', label: 'Chrome (Galaxy A17)' },
+  { role: 'chrome-laptop', label: 'Chrome (Laptop)' },
 ]);
 // The partner list keeps this order (3544e): the browser roles sort before the
 // app roles by name, and `partnerContact` talks to the FIRST partner — the app
@@ -366,7 +365,7 @@ export function resultsAfter(db, nach) {
 }
 
 /** The first TEST_ROLES are the app roles; the browser roles follow (3544e). */
-const APP_ROLE_COUNT = 7;
+const APP_ROLE_COUNT = 5;
 
 /**
  * 3489ic: where `role` stands in `own`'s partner list. A ring, not one fixed
@@ -386,10 +385,16 @@ export function partnerRank(own, role) {
   return APP_ROLE_COUNT + (i < APP_ROLE_COUNT ? j - APP_ROLE_COUNT : mod(j - i - 1, browsers));
 }
 
-/** The other roles' accounts, for the scenarios between devices (3461g), in `partnerRank`'s ring. */
+/**
+ * The other roles' accounts, for the scenarios between devices (3461g), in `partnerRank`'s ring.
+ * 3489kb: only roles that still exist — a row a dropped role left (an emulator's
+ * elternteil2) is no partner; a device that no longer runs would turn every
+ * scenario aimed at it red.
+ */
 export function partnersOf(db, alId) {
   const own = roleOf(db, alId)?.role ?? null;
   return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY ${ROLE_ORDER_SQL}, role`, [alId])
+    .filter(([role]) => TEST_ROLES.some((r) => r.role === role))
     .map(([role, deviceId]) => ({ role, deviceId }))
     .sort((a, b) => partnerRank(own, a.role) - partnerRank(own, b.role));
 }

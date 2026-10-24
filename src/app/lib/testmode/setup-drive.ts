@@ -2,7 +2,9 @@
  * Setting a test app up for its role without a hand on the device (3653ar,
  * card 0.130). The Windows and Linux test apps have no page driver like the
  * Apple shells' DebugDriver and no adb like Android: started as
- * `--einrichten <role>`, their shell opens dev's page with `#einrichten=<role>`,
+ * `--einrichten <role>`, their shell opens dev's page with `#einrichten=<role>`;
+ * a browser member opens `#testwelt=1&einrichten=<role>` itself (3489kb,
+ * devices/browser-roles.ps1),
  * and this file walks the first start the way a person does — the language
  * („Weiter"), the welcome (the privacy tick, „Weiter"), „Neues Konto anlegen",
  * the role's level (adults „Ab 18 — Erwachsen", the two Kind roles „Ab 12"),
@@ -23,8 +25,13 @@ const TOTAL_MS = 10 * 60_000;
 /** The role names the role pick shows (de.json testmode.role.names). */
 const ROLE_NAMES: Record<string, string> = {
   kind: 'Kind', elternteil: 'Elternteil', freund: 'Freund', grosseltern: 'Großelternteil', kind2: 'Zweites Kind',
-  elternteil2: 'Zweites Elternteil', freund2: 'Zweiter Freund',
+  'safari-mac': 'Safari (Mac)', 'firefox-laptop': 'Firefox (Laptop)', 'edge-laptop': 'Edge (Laptop)', 'chrome-laptop': 'Chrome (Laptop)',
 };
+
+/** The name the role pick shows for `role`, as the drive looks for it. */
+export function roleName(role: string): string {
+  return ROLE_NAMES[role] ?? role;
+}
 
 /** A level-0 account may ask nobody for contact (441i): the Kind roles take 12, the rest 18. */
 export function roleLevel(role: string): string {
@@ -88,7 +95,7 @@ async function tick(text: string, ms: number): Promise<void> {
 
 /** On the role pick: the „Übernehmen" in the row titled with the role's name. */
 async function takeRole(role: string, ms: number): Promise<boolean> {
-  const name = ROLE_NAMES[role] ?? role;
+  const name = roleName(role);
   const button = await waitFor(() => {
     for (const title of findText(document, name)) {
       let row: HTMLElement | null = title;

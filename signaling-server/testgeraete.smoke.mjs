@@ -76,12 +76,12 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(isTestRolePair(db, 'k1', 'e1'), false, 'freed');
   });
   await check('3544e: the four browser roles are in the picker; the app roles stay the first partners', async () => {
-    eq(['safari-mac', 'firefox-linux', 'edge-laptop', 'chrome-galaxy'].every((r) => listRoles(db).some((x) => x.role === r)), true, 'browser roles listed');
-    eq(takeRole(db, { role: 'chrome-galaxy', deviceId: 'c1', alId: 'AL-C', deviceLabel: 'Galaxy A17 (Chrome)', now: 8 }).ok, true, 'take a browser role');
+    eq(['safari-mac', 'firefox-laptop', 'edge-laptop', 'chrome-laptop'].every((r) => listRoles(db).some((x) => x.role === r)), true, 'browser roles listed');
+    eq(takeRole(db, { role: 'chrome-laptop', deviceId: 'c1', alId: 'AL-C', deviceLabel: 'Laptop (Chrome)', now: 8 }).ok, true, 'take a browser role');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 9 }).ok, true, 'take grosseltern');
     eq(isTestRolePair(db, 'c1', 'k1'), true, 'a browser role is a test pair with an app role');
-    eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', 'chrome-galaxy'], 'app roles first, not by name');
-    freeRole(db, 'chrome-galaxy');
+    eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', 'chrome-laptop'], 'app roles first, not by name');
+    freeRole(db, 'chrome-laptop');
     freeRole(db, 'grosseltern');
   });
   await check('3489ic: the partner list is a ring — no device is everybody\'s first partner', async () => {
@@ -89,19 +89,27 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     const first = (own) => all.filter((r) => r !== own).sort((a, b) => partnerRank(own, a) - partnerRank(own, b))[0];
     eq(first('kind'), 'elternteil', 'kind → elternteil');
     eq(first('elternteil'), 'freund', 'elternteil → freund');
-    eq(first('kind2'), 'elternteil2', 'kind2 → the emulators\' roles (3653ar)');
-    eq(first('freund2'), 'kind', 'the ring closes');
+    eq(first('kind2'), 'kind', 'the ring closes');
     eq(first('safari-mac'), 'kind', 'a browser starts at its own app role');
-    eq(first('firefox-linux'), 'elternteil', 'the next browser at the next one');
+    eq(first('firefox-laptop'), 'elternteil', 'the next browser at the next one');
     const load = {};
     for (const own of all) load[first(own)] = (load[first(own)] ?? 0) + 1;
     eq(Math.max(...Object.values(load)) <= 2, true, `at most two devices start at one partner (${JSON.stringify(load)})`);
-    eq(all.filter((r) => r !== 'freund').sort((a, b) => partnerRank('freund', a) - partnerRank('freund', b)).slice(0, 6).every((r) => all.indexOf(r) < 7), true, 'app roles before browser roles');
+    eq(all.filter((r) => r !== 'freund').sort((a, b) => partnerRank('freund', a) - partnerRank('freund', b)).slice(0, 4).every((r) => all.indexOf(r) < 5), true, 'app roles before browser roles');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 10 }).ok, true, 'take grosseltern');
     eq(takeRole(db, { role: 'kind2', deviceId: 'q1', alId: 'AL-Q', deviceLabel: 'Linux', now: 11 }).ok, true, 'take kind2');
     eq(partnersOf(db, 'AL-G').map((p) => p.role), ['kind2', 'kind'], 'partnersOf follows the ring');
     eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', 'kind2'], 'from kind the ring runs on');
     freeRole(db, 'kind2');
+    freeRole(db, 'grosseltern');
+  });
+  await check('3489kb: a row of a dropped role (the emulators\' elternteil2) is no partner', async () => {
+    eq(TEST_ROLES.some((r) => r.role === 'elternteil2' || r.role === 'freund2'), false, 'the emulator roles are gone');
+    eq(takeRole(db, { role: 'elternteil2', deviceId: 'x1', alId: 'AL-X', deviceLabel: 'Emulator', now: 12 }).error, 'unknown_role', 'cannot be taken any more');
+    db.run(`INSERT INTO testgeraete_rollen (role, al_id, device_id, device_label, taken_at) VALUES ('elternteil2', 'AL-X', 'x1', 'Emulator', 12)`);
+    eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 13 }).ok, true, 'take grosseltern');
+    eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern'], 'the old row is left out');
+    freeRole(db, 'elternteil2');
     freeRole(db, 'grosseltern');
   });
   await check('the sweep keeps the role account with its cluster and its houses, takes the rest', async () => {

@@ -8851,12 +8851,10 @@
         "freund": "Freund",
         "grosseltern": "Großelternteil",
         "kind2": "Zweites Kind",
-        "elternteil2": "Zweites Elternteil",
-        "freund2": "Zweiter Freund",
         "safari-mac": "Safari (Mac)",
-        "firefox-linux": "Firefox (Ubuntu-Test)",
+        "firefox-laptop": "Firefox (Laptop)",
         "edge-laptop": "Edge (Laptop)",
-        "chrome-galaxy": "Chrome (Galaxy A17)"
+        "chrome-laptop": "Chrome (Laptop)"
       }
     },
     "banner": {
