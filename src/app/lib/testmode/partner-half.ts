@@ -375,6 +375,15 @@ export function busyNonce(nonce: string): string {
   return `${nonce}b`;
 }
 
+/**
+ * 3779: sent before the busy receipt while this device's test run stands
+ * paused — the caller's red then names the pause (a device job drove kind's
+ * Galaxy for 15 min, and safari-mac read only „kind besetzt 14×“).
+ */
+export function pausedNonce(nonce: string): string {
+  return `${nonce}p`;
+}
+
 const answered = new Set<string>();
 /**
  * 3489: an answer whose sending threw is tried again — but not on the very
@@ -478,6 +487,7 @@ async function answerTexts(): Promise<void> {
           // Its next try must ring on the banner too — unless our own call to it
           // holds that chat, or a person drives the device (their chat stays).
           if (!pausedByPerson && !(holdsChat(ownCall) && ownTarget === peer)) leaveChatWith(peer);
+          if (pausedByPerson) await sendText(peer, receiptText(pausedNonce(t.nonce))).catch(() => {});
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => retryLater(t.nonce));
           continue;
         }

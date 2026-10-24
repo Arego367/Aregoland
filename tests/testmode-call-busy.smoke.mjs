@@ -24,7 +24,7 @@ try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { callBusy, busyNonce } = await import('../src/app/lib/testmode/partner-half.ts');
+const { callBusy, busyNonce, pausedNonce } = await import('../src/app/lib/testmode/partner-half.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -69,6 +69,7 @@ ok(pageHidden(), 'a hidden page is read as hidden [core]');
 globalThis.document.visibilityState = 'visible';
 ok(!pageHidden(), 'a visible page is not');
 ok(busyNonce('abcd1234') === 'abcd1234b', 'the busy receipt is the nonce with „b“');
+ok(pausedNonce('abcd1234') === 'abcd1234p' && pausedNonce('n') !== busyNonce('n'), 'the paused receipt is the nonce with „p“, apart from busy (3779)');
 
 // 3483bg: the partner half hangs up once the call TALKS here (and again until it is gone),
 // not on a timer from the accept — on a slow device the call was not up yet and stayed.

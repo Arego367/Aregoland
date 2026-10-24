@@ -66,6 +66,8 @@ export function callErrorText(failed: string, caller: string, callee: string | n
 export interface AnnounceWaits {
   /** The partner answered „busy“ (`<nonce>b`). */
   partnerBusy: number;
+  /** 3779: of those, its test run stood paused (`<nonce>p` beside it) — a person or a step file drove it. */
+  partnerPaused: number;
   /** Another partner's call was due here. */
   armedHere: number;
   /** A call still ran here. */
@@ -86,7 +88,7 @@ export function announceGaveUpText(role: string, minutes: number, w: AnnounceWai
     return `${role} hat den Anruf-Hinweis ${minutes} min lang nicht bestätigt (${w.unanswered}× gefragt, je 60 s gewartet)`;
   }
   return `${role} oder dieses Gerät war ${minutes} min lang selbst im Anruf oder im Hintergrund`
-    + ` (${role} besetzt ${w.partnerBusy}×; hier: Anruf erwartet ${w.armedHere}×, im Anruf ${w.inCallHere}×, im Hintergrund ${w.hiddenHere}×)`
+    + ` (${role} besetzt ${w.partnerBusy}×${w.partnerPaused ? `, davon ${role} angehalten ${w.partnerPaused}×` : ''}; hier: Anruf erwartet ${w.armedHere}×, im Anruf ${w.inCallHere}×, im Hintergrund ${w.hiddenHere}×)`
     + (w.unanswered ? `; ${role} unbeantwortet ${w.unanswered}×` : '');
 }
 

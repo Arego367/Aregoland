@@ -23,7 +23,7 @@ import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail, iceTallySince, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
-import { armedForIncomingCall, busyNonce, pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
@@ -541,7 +541,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
         await ctx.step('announce', async () => {
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
           // 3592: whose side kept the call back, for the red's error.
-          const waits: AnnounceWaits = { partnerBusy: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 0 };
+          const waits: AnnounceWaits = { partnerBusy: 0, partnerPaused: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 0 };
           // 3595: once busy here as a callee, this device holds its place in its own line (`waiting`).
           let placed = false;
           for (;;) {
@@ -563,7 +563,10 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               }
               // Took the partner's call meanwhile (it announced to us first): ours waits.
               if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
-              if (hasReceipt(p.deviceId, busyNonce(nonce))) waits.partnerBusy++;
+              if (hasReceipt(p.deviceId, busyNonce(nonce))) {
+                waits.partnerBusy++;
+                if (hasReceipt(p.deviceId, pausedNonce(nonce))) waits.partnerPaused++;
+              }
               else if (hasReceipt(p.deviceId, nonce)) { waits.armedHere++; placed = true; }
               setOwnCall(placed ? 'waiting' : null, p.deviceId);
             } else {
