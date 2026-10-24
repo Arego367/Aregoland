@@ -28,6 +28,12 @@ wait Angehalten 15
 tap-start @ Testlauf
 gone Testlauf 10
 reach Menschen|People
+# „Menschen" is also the title of the Menschen page itself: run 17 (3576bl)
+# stood there and found no Alltag tile. Only the start page has no header
+# „Zurück", so one optional tap brings any screen below it home (skipped on
+# the start page; the Testlauf screen with its „Zurück zur echten App" is
+# already left above).
+tap? Zurück|Back
 # The partner devices' test loops keep sending while this one is paused:
 # an invite toast („… möchte einen Termin mit dir teilen“) lies over the
 # screen and swallows the next tap (3576w). Accept it — that is what the
