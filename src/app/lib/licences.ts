@@ -28,17 +28,29 @@ export const SOURCE_BASE = 'https://forgejo.aregoland.de/aregoland/aregoland/src
 
 let loading: Promise<LicenceList> | null = null;
 
-/** Loads the list once per page; a failed load is not kept (the next try fetches again). */
+/**
+ * 3802: the file comes from the bundle in a blink; a load that hangs (an
+ * iPhone whose whole web view stood still) is given up after this long, so it
+ * is not kept for the page and the next try fetches again.
+ */
+export const LICENCES_WAIT_MS = 20_000;
+
+/** Loads the list once per page; a failed or hung load is not kept (the next try fetches again). */
 export function loadLicences(): Promise<LicenceList> {
-  loading ??= fetch('/licences.json', { cache: 'no-cache' })
+  if (loading) return loading;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), LICENCES_WAIT_MS);
+  loading = fetch('/licences.json', { cache: 'no-cache', signal: abort.signal })
     .then((r) => {
       if (!r.ok) throw new Error(`licences.json: ${r.status}`);
       return r.json() as Promise<LicenceList>;
     })
     .catch((e: unknown) => {
       loading = null;
+      if (abort.signal.aborted) throw new Error(`licences.json blieb ohne Antwort (${LICENCES_WAIT_MS / 1000} s gewartet)`);
       throw e;
-    });
+    })
+    .finally(() => clearTimeout(timer));
   return loading;
 }
 
