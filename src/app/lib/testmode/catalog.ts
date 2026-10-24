@@ -1789,6 +1789,11 @@ const wakeSealed: Scenario = {
  * fresh key, so it exists nowhere) — the answer is the bare `{ok:true}`, with
  * no `pushed`, `reason` or `reveal`. Kind `deliver` is silent and takes no
  * sound slot; nobody receives it.
+ *
+ * 3725: it does share the device's silent pot (5 a minute) with the device's
+ * own `deliver`/`sync` wake-ups — a busy phone filled it, and the 429 said
+ * nothing about the answer. A full pot is waited out (the server counts one
+ * minute) and asked once more; only a second 429 stays red.
  */
 const wakeStranger: Scenario = {
   id: 'connection.wake-stranger',
@@ -1796,7 +1801,7 @@ const wakeStranger: Scenario = {
   needs: [],
   sections: ['4.117'],
   steps: ['target', 'send', 'answer'],
-  timeoutMs: 30_000,
+  timeoutMs: 100_000,
   everyMs: 30 * 60_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -1804,7 +1809,7 @@ const wakeStranger: Scenario = {
       const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
       return deriveDeviceIdFromJwk(await crypto.subtle.exportKey('jwk', pair.publicKey));
     });
-    const res = await ctx.step('send', async () => {
+    const send = async () => {
       const timestamp = new Date().toISOString();
       const kind = 'deliver';
       const signature = await signData(getSigningKey(identity),
@@ -1818,9 +1823,15 @@ const wakeStranger: Scenario = {
         }),
         signal: ctx.signal,
       });
+    };
+    const res = await ctx.step('send', async () => {
+      const first = await send();
+      if (first.status !== 429) return first;
+      await pause(61_000, ctx.signal);
+      return send();
     });
     await ctx.step('answer', async () => {
-      if (res.status === 429) throw new Error('der Server bremst die Weckrufe dieses Geräts (rate_limit) — nicht geprüft');
+      if (res.status === 429) throw new Error('der Server bremst die Weckrufe dieses Geräts auch nach einer Minute noch (rate_limit) — nicht geprüft');
       if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as Record<string, unknown>;
       const told = Object.keys(body).filter((k) => k !== 'ok');
