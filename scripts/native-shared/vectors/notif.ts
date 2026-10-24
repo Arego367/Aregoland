@@ -117,9 +117,17 @@ const gateRound = (now: number): Op[] => [
   { op: 'gate', now, category: 'calls', chatId: 'someone', muted: true },
 ];
 
-// 2026-10-19 (Monday), local — the clock of the gate scenario.
-const MON_10 = new Date(2026, 9, 19, 10, 0).getTime();
-const MON_23 = new Date(2026, 9, 19, 23, 0).getTime();
+/**
+ * The zone the file is written in (3722c): the gate scenario's clock and the
+ * quiet-hours readers work in local wall time, so a build server on UTC wrote
+ * other instants than a seat in Berlin. Pinned, as `diag.ts` pins it.
+ */
+const ZONE = 'Europe/Berlin';
+
+// 2026-10-19 (Monday), 10:00 and 23:00 in Berlin (CEST, UTC+2) — the clock of
+// the gate scenario, as instants so the module does not read the zone at load.
+const MON_10 = Date.UTC(2026, 9, 19, 8, 0);
+const MON_23 = Date.UTC(2026, 9, 19, 21, 0);
 
 const SCENARIOS: Scenario[] = [
   {
@@ -261,6 +269,8 @@ const SCENARIOS: Scenario[] = [
 
 export async function build() {
   const env = installEnv('notif-vectors-3642bh');
+  const savedTz = process.env.TZ;
+  process.env.TZ = ZONE;
   const restoreClock = installClock();
   const realSetItem = localStorage.setItem;
   let full = false;
@@ -369,6 +379,7 @@ export async function build() {
   } finally {
     localStorage.setItem = realSetItem;
     restoreClock();
+    if (savedTz === undefined) delete process.env.TZ; else process.env.TZ = savedTz;
     env.restore();
   }
 }
