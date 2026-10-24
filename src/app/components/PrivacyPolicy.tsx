@@ -146,7 +146,6 @@ export default function PrivacyPolicy() {
           </p>
           <ul className="text-sm text-fg-muted leading-relaxed list-disc ps-5 space-y-1">
             <li>{t("spaces.officialPrivacyS7Li1")}</li>
-            <li>{t("spaces.officialPrivacyS7Li2")}</li>
             <li>{t("spaces.officialPrivacyS7Li3")}</li>
             <li>{t("spaces.officialPrivacyS7Li4")}</li>
             <li>{t("spaces.officialPrivacyS7Li5")}</li>
@@ -244,7 +243,7 @@ export default function PrivacyPolicy() {
       title: t("spaces.officialPrivacyS11Title"),
       body: (
         <>
-          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4", "officialPrivacyS11P4b", "officialPrivacyS11P4c", "officialPrivacyS11P4d", "officialPrivacyS11P4e", "officialPrivacyS11P4f"] as const).map((key) => (
+          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4", "officialPrivacyS11P4b", "officialPrivacyS11P4c", "officialPrivacyS11P4d", "officialPrivacyS11P4e", "officialPrivacyS11P4f", "officialPrivacyS11P4g"] as const).map((key) => (
             <p key={key} className="text-sm text-fg-muted leading-relaxed mb-2">
               {t(`spaces.${key}`)}
             </p>

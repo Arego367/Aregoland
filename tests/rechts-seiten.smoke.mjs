@@ -116,7 +116,9 @@ pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps rep
 {
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
-  for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g', 'officialPrivacyS10P2']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  // 3400by: the page lies on the node, not with us — no 182-day rest, no own-address imprint.
+  pruefe(!de.officialPrivacyS4P3.includes('182') && !html.includes('182 Tage ruht') && !de.officialPrivacyS10P2.includes('Haus-Adresse') && !html.includes("Let's Encrypt"), '§4/§7/§10 no longer place the house page or its address with us');
   const weg = ['eigenen Rechner von Aregoland', 'kein externer KI-Anbieter', 'nicht deine Anhänge', 'Deine Anhänge sieht nur unser Team'];
   pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS11P4.includes(w)), '§11 no longer says „own computer", „no external AI provider" or „not your attachments"');
   // 3504o — since 3504i there is no sender block, since 3504h the support answers nothing (SUPPORT_ANTWORTET=false).
@@ -128,7 +130,8 @@ pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps rep
 // Until 3397 section 5 named only FCM (Android) and APNs „(geplant)" and said
 // the browser delivered without a third party, while the server sends to the
 // push services of Google, Mozilla, Microsoft and Apple; section 7 said nothing
-// else went out, while Open-Meteo, Let's Encrypt and a house's node get data.
+// else went out, while Open-Meteo and a house's node get data (Let's Encrypt for
+// an own house address left with that address in 3400eo).
 // Each name stands in every language; the static page carries the German word
 // for word; the dropped claims stand nowhere.
 const ohneDienst = [];
@@ -139,7 +142,6 @@ for (const name of sprachen) {
     ['officialPrivacyS5P1', ['FCM', 'APNs', 'Google', 'Microsoft', 'Mozilla', 'Apple']],
     ['officialPrivacyS5P2', ['Data Privacy Framework']],
     ['officialPrivacyS7Li1', ['Open-Meteo']],
-    ['officialPrivacyS7Li2', ["Let's Encrypt", 'Certificate Transparency']],
     // 3428: Kochen asks Wikibooks from the device, and a link is read from the device.
     ['officialPrivacyS7Li4', ['Wikibooks', 'Wikimedia', 'IP']],
     ['officialPrivacyS7Li5', ['IP']],
@@ -150,10 +152,12 @@ for (const name of sprachen) {
     // (aregoland.eu) lie on our server 90 days, read by people, never an AI.
     ['officialPrivacyS7Li3', ['IP', '90', '7']],
     ['officialPrivacyS4P3', ['aregoland.eu', '90', 'Claude']],
+    // 3400by: a report from a house's page to us, without an account — 90 days, never an AI.
+    ['officialPrivacyS11P4g', ['Claude', '90']],
   ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
   if (fehlt.length) ohneDienst.push(`${name}: ${fehlt.join(', ')}`);
 }
-pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and Let's Encrypt in all 27 languages${ohneDienst.length ? ' — not in ' + ohneDienst.join('; ') : ''}`);
+pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo in all 27 languages${ohneDienst.length ? ' — not in ' + ohneDienst.join('; ') : ''}`);
 {
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
@@ -161,7 +165,7 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   // 3510co (Aras Q355): from the moment a node gets the house's keys, §7 says it reads.
   pruefe(de.officialPrivacyS7Li3.includes('Sie arbeiten für den Gründer nur für dieses Haus und können alles im Haus lesen.'),
     '§7 says that a house\'s node works for the founder for this house only and can read everything in it');
-  for (const k of ['officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  for (const k of ['officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 597ey: the extension's own part — what its package does, word for word on the static page.
   pruefe(['officialPrivacyS6ExtTitle', 'officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'].every((k) => typeof de[k] === 'string' && html.includes(de[k])), 'datenschutz.html carries the extension section word for word');
   pruefe(['600 000', '15 Minuten', 'nur lesen', 'schickt sie nichts', 'zustimmst', 'öffentlichen Schlüssel', 'löscht der Server'].every((w) => (de.officialPrivacyS6ExtP1 + de.officialPrivacyS6ExtP2 + de.officialPrivacyS6ExtP3).includes(w)),
@@ -220,8 +224,9 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
 {
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
-  pruefe(['182 Tage', 'Kurzcode', 'Haus zu übertragen'].every((w) => de.officialPrivacyS4P3.includes(w) && html.includes(w)),
-    '§4 names the public page (182 days), the short code and the founder-transfer request in app and static page');
+  // 3400by: the page itself lies on the house's node; only the calendar subscription stays with us.
+  pruefe(['Kalender-Abo', 'Knoten des Hauses', 'Kurzcode', 'Haus zu übertragen'].every((w) => de.officialPrivacyS4P3.includes(w) && html.includes(w)),
+    '§4 names the calendar subscription, the page on the node, the short code and the founder-transfer request in app and static page');
   const weg = 'Namen und Anschriften liegen nur dort bei uns, wo du sie uns selbst gegeben hast';
   pruefe(!html.includes(weg) && !de.officialPrivacyS10P2.includes(weg), '§10 no longer says names lie only where you gave them yourself');
   const ohneVerweis = sprachen.filter((name) => {

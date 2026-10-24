@@ -1902,7 +1902,7 @@ const accentPainted: Scenario = {
  * CORS is needed; the root domains' clean `/datenschutz` answers with an open
  * CORS header too (nginx, as /public-root).
  */
-export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f'] as const;
+export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g'] as const;
 const privacyPage: Scenario = {
   id: 'connection.privacy-page',
   category: 'connection',
