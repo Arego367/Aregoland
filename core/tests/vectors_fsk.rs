@@ -177,3 +177,17 @@ fn the_tile_gate_takes_the_other_cards_inputs() {
     // An input name the gate does not know is refused, never ignored.
     assert!(r.m.query(Card::App, json!({ "fsk": { "q": "tileShown", "id": "world", "inputs": { "childWorldOf": true } } })).is_err());
 }
+
+/// A question or action without members still refuses members it does not
+/// have (3642bg finding: serde lets them through on a unit variant).
+#[test]
+fn memberless_questions_refuse_unknown_members() {
+    let mut r = rig();
+    for q in ["load", "localLevel", "level", "unverified", "eudiAge", "selfDetermined", "provenAge", "onboardingDone", "serverAccount", "catalogue"] {
+        assert!(r.m.query(Card::App, json!({ "fsk": { "q": q, "extra": 1 } })).is_err(), "{q}");
+        assert!(r.m.query(Card::App, json!({ "fsk": { "q": q } })).is_ok(), "{q} plain");
+    }
+    for op in ["init", "relock", "markOnboarding", "resetServerAccount"] {
+        assert!(r.m.act(Card::App, json!({ "fsk": { "op": op, "extra": 1 } })).is_err(), "{op}");
+    }
+}

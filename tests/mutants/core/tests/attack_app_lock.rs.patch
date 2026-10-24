@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/app_lock.rs b/core/src/cards/app/app_lock.rs
+--- a/core/src/cards/app/app_lock.rs
++++ b/core/src/cards/app/app_lock.rs
+@@ -410,9 +410,7 @@
+             return Ok(false);
+         }
+         let now = cx.clock.now() as f64;
+-        if self.wait_ms(cx, now, mono) > 0.0 {
+-            return Ok(false);
+-        }
++        // mutant 3642bj: the PIN is checked under the brake
+         let salt = atob(member(rec, "saltB64")).ok_or(CoreError::Refused("pin_record"))?;
+         let expected = atob(member(rec, "hashB64")).ok_or(CoreError::Refused("pin_record"))?;
+         let iters = iterations(member(rec, "iters")).ok_or(CoreError::Refused("pin_record"))?;

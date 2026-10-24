@@ -1,0 +1,1604 @@
+{
+  "about": "the appearance settings (active look, named themes, share code) and the language list (3642bg)",
+  "decode": [
+    {
+      "config": "{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"green\",\"iconVivid\":\"standard\",\"fontSize\":\"xlarge\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "input": "AT11052030110"
+    },
+    {
+      "config": "{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"small\",\"font\":\"system\",\"roundness\":\"square\",\"density\":\"compact\",\"reduceMotion\":false}",
+      "input": "xxAT10000000000yy"
+    },
+    {
+      "config": null,
+      "input": "AT1999999999"
+    },
+    {
+      "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "input": "AT19999999999"
+    },
+    {
+      "config": null,
+      "input": "at11052030110"
+    },
+    {
+      "config": null,
+      "input": "AT1123"
+    },
+    {
+      "config": "{\"mode\":\"light\",\"accent\":\"indigo\",\"bgTint\":\"green\",\"textTint\":\"violet\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "input": "AT1AT10123456789"
+    },
+    {
+      "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"small\",\"font\":\"system\",\"roundness\":\"square\",\"density\":\"compact\",\"reduceMotion\":true}",
+      "input": "https://app.aregoland.eu/?theme=AT12000000001"
+    },
+    {
+      "config": null,
+      "input": ""
+    },
+    {
+      "config": null,
+      "input": "AT1٠١٢٣٤٥٦٧٨٩"
+    },
+    {
+      "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "input": "AT18999999999"
+    },
+    {
+      "config": "{\"mode\":\"light\",\"accent\":\"indigo\",\"bgTint\":\"green\",\"textTint\":\"violet\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "input": "AT10123456789012"
+    },
+    {
+      "config": null,
+      "input": "AT1 1052030110"
+    },
+    {
+      "config": "{\"mode\":\"light\",\"accent\":\"violet\",\"bgTint\":\"violet\",\"textTint\":\"warm\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":true}",
+      "input": "AT102345678912345"
+    },
+    {
+      "config": "{\"mode\":\"system\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"blue\",\"iconVivid\":\"soft\",\"fontSize\":\"xlarge\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":true}",
+      "input": "AT12201234561"
+    }
+  ],
+  "defaultTheme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+  "encode": [
+    {
+      "code": "AT12000010110",
+      "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+    },
+    {
+      "code": "AT10741232001",
+      "config": "{\"mode\":\"light\",\"accent\":\"pink\",\"bgTint\":\"warm\",\"textTint\":\"blue\",\"iconVivid\":\"soft\",\"fontSize\":\"xlarge\",\"font\":\"legible\",\"roundness\":\"square\",\"density\":\"compact\",\"reduceMotion\":true}"
+    },
+    {
+      "code": "AT11000010111",
+      "config": "{\"mode\":\"dark\",\"accent\":\"rot\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"vivid\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":\"yes\"}"
+    },
+    {
+      "code": "AT12000010110",
+      "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":null,\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":0}"
+    },
+    {
+      "code": "AT10000000000",
+      "config": "{}"
+    },
+    {
+      "code": "AT12000000001",
+      "config": "{\"mode\":\"system\",\"reduceMotion\":[],\"accent\":[\"pink\"]}"
+    }
+  ],
+  "equal": [
+    {
+      "a": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "b": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "equal": true
+    },
+    {
+      "a": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "b": "{\"mode\":\"system\",\"accent\":\"pink\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "equal": false
+    },
+    {
+      "a": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "b": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":true}",
+      "equal": false
+    },
+    {
+      "a": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"extra\":1}",
+      "b": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"extra\":2}",
+      "equal": true
+    },
+    {
+      "a": "{}",
+      "b": "{}",
+      "equal": true
+    },
+    {
+      "a": "{\"mode\":null}",
+      "b": "{}",
+      "equal": false
+    },
+    {
+      "a": "{\"density\":1}",
+      "b": "{\"density\":1.0}",
+      "equal": true
+    },
+    {
+      "a": "{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "b": "{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+      "equal": false
+    },
+    {
+      "a": "{\"accent\":{\"a\":1}}",
+      "b": "{\"accent\":{\"a\":1}}",
+      "equal": false
+    }
+  ],
+  "icons": [
+    {
+      "icon": "soft",
+      "raw": "soft"
+    },
+    {
+      "icon": "standard",
+      "raw": "standard"
+    },
+    {
+      "icon": "standard",
+      "raw": "vivid"
+    },
+    {
+      "icon": "standard",
+      "raw": null
+    },
+    {
+      "icon": "standard",
+      "raw": 1
+    },
+    {
+      "icon": "standard",
+      "raw": "SOFT"
+    },
+    {
+      "icon": "standard",
+      "raw": true
+    },
+    {
+      "icon": "standard",
+      "raw": {
+        "x": 1
+      }
+    },
+    {
+      "icon": "standard",
+      "raw": [
+        "soft"
+      ]
+    },
+    {
+      "icon": "standard",
+      "raw": ""
+    }
+  ],
+  "languageCodes": [
+    "ar",
+    "bg",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "hr",
+    "hu",
+    "it",
+    "lt",
+    "lv",
+    "mt",
+    "nl",
+    "no",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "uk"
+  ],
+  "languageNames": [
+    {
+      "code": "de",
+      "name": "Deutsch"
+    },
+    {
+      "code": "en",
+      "name": "English"
+    },
+    {
+      "code": "ar",
+      "name": "العربية"
+    },
+    {
+      "code": "no",
+      "name": "Norsk"
+    },
+    {
+      "code": "nb",
+      "name": "nb"
+    },
+    {
+      "code": "xx",
+      "name": "xx"
+    },
+    {
+      "code": "",
+      "name": ""
+    },
+    {
+      "code": "constructor",
+      "name": "constructor"
+    },
+    {
+      "code": "DE",
+      "name": "DE"
+    },
+    {
+      "code": "uk",
+      "name": "Українська"
+    }
+  ],
+  "languages": "[{\"code\":\"ar\",\"name\":\"العربية\",\"flag\":\"🇸🇦\"},{\"code\":\"bg\",\"name\":\"Български\",\"flag\":\"🇧🇬\"},{\"code\":\"cs\",\"name\":\"Čeština\",\"flag\":\"🇨🇿\"},{\"code\":\"da\",\"name\":\"Dansk\",\"flag\":\"🇩🇰\"},{\"code\":\"de\",\"name\":\"Deutsch\",\"flag\":\"🇩🇪\"},{\"code\":\"el\",\"name\":\"Ελληνικά\",\"flag\":\"🇬🇷\"},{\"code\":\"en\",\"name\":\"English\",\"flag\":\"🇬🇧\"},{\"code\":\"es\",\"name\":\"Español\",\"flag\":\"🇪🇸\"},{\"code\":\"et\",\"name\":\"Eesti\",\"flag\":\"🇪🇪\"},{\"code\":\"fi\",\"name\":\"Suomi\",\"flag\":\"🇫🇮\"},{\"code\":\"fr\",\"name\":\"Français\",\"flag\":\"🇫🇷\"},{\"code\":\"hr\",\"name\":\"Hrvatski\",\"flag\":\"🇭🇷\"},{\"code\":\"hu\",\"name\":\"Magyar\",\"flag\":\"🇭🇺\"},{\"code\":\"it\",\"name\":\"Italiano\",\"flag\":\"🇮🇹\"},{\"code\":\"lt\",\"name\":\"Lietuvių\",\"flag\":\"🇱🇹\"},{\"code\":\"lv\",\"name\":\"Latviešu\",\"flag\":\"🇱🇻\"},{\"code\":\"mt\",\"name\":\"Malti\",\"flag\":\"🇲🇹\"},{\"code\":\"nl\",\"name\":\"Nederlands\",\"flag\":\"🇳🇱\"},{\"code\":\"no\",\"name\":\"Norsk\",\"flag\":\"🇳🇴\"},{\"code\":\"pl\",\"name\":\"Polski\",\"flag\":\"🇵🇱\"},{\"code\":\"pt\",\"name\":\"Português\",\"flag\":\"🇵🇹\"},{\"code\":\"ro\",\"name\":\"Română\",\"flag\":\"🇷🇴\"},{\"code\":\"ru\",\"name\":\"Русский\",\"flag\":\"🇷🇺\"},{\"code\":\"sk\",\"name\":\"Slovenčina\",\"flag\":\"🇸🇰\"},{\"code\":\"sl\",\"name\":\"Slovenščina\",\"flag\":\"🇸🇮\"},{\"code\":\"sv\",\"name\":\"Svenska\",\"flag\":\"🇸🇪\"},{\"code\":\"uk\",\"name\":\"Українська\",\"flag\":\"🇺🇦\"}]",
+  "modes": [
+    {
+      "mode": "system",
+      "raw": null
+    },
+    {
+      "mode": "light",
+      "raw": "light"
+    },
+    {
+      "mode": "light",
+      "raw": "false"
+    },
+    {
+      "mode": "dark",
+      "raw": "dark"
+    },
+    {
+      "mode": "system",
+      "raw": "true"
+    },
+    {
+      "mode": "system",
+      "raw": "system"
+    },
+    {
+      "mode": "system",
+      "raw": "Unsinn"
+    },
+    {
+      "mode": "system",
+      "raw": ""
+    },
+    {
+      "mode": "system",
+      "raw": "Light"
+    },
+    {
+      "mode": "system",
+      "raw": "dark "
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "save-and-load",
+      "steps": [
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "op": "load",
+          "ret": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"large\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"large\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"large\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "dark",
+              "aregoland_theme": "{\"accent\":\"pink\",\"bgTint\":\"warm\",\"textTint\":\"violet\",\"iconVivid\":\"soft\",\"fontSize\":\"normal\",\"font\":\"dyslexic\",\"roundness\":\"round\",\"density\":\"airy\",\"reduceMotion\":true}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"dark\",\"accent\":\"pink\",\"bgTint\":\"warm\",\"textTint\":\"violet\",\"iconVivid\":\"soft\",\"fontSize\":\"normal\",\"font\":\"dyslexic\",\"roundness\":\"round\",\"density\":\"airy\",\"reduceMotion\":true}"
+          },
+          "config": "{\"mode\":\"dark\",\"accent\":\"pink\",\"bgTint\":\"warm\",\"textTint\":\"violet\",\"iconVivid\":\"soft\",\"fontSize\":\"normal\",\"font\":\"dyslexic\",\"roundness\":\"round\",\"density\":\"airy\",\"reduceMotion\":true}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "light",
+              "aregoland_theme": "{\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "dark",
+              "aregoland_theme": "{\"1\":true,\"2\":\"zwei\",\"accent\":\"teal\",\"zeta\":1,\"alpha\":{\"b\":1,\"a\":[1.5,\"x\",null]}}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"1\":true,\"2\":\"zwei\",\"mode\":\"dark\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"zeta\":1,\"alpha\":{\"b\":1,\"a\":[1.5,\"x\",null]}}"
+          },
+          "config": "{\"accent\":\"teal\",\"mode\":\"dark\",\"zeta\":1,\"2\":\"zwei\",\"alpha\":{\"b\":1,\"a\":[1.5,\"x\",null]},\"1\":true}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "12",
+              "aregoland_theme": "{\"accent\":\"cyan\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"cyan\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":12,\"accent\":\"cyan\"}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "12",
+              "aregoland_theme": "{\"accent\":\"cyan\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"cyan\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":null}",
+          "events": [],
+          "op": "save",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "dark,x",
+              "aregoland_theme": "{\"font\":\"serif\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"serif\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":[\"dark\",\"x\"],\"font\":\"serif\"}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "[object Object]",
+              "aregoland_theme": "{}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":{\"a\":1}}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "[object Object]",
+              "aregoland_theme": "{}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"accent\":\"amber\"}",
+          "events": [],
+          "op": "save",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "true",
+              "aregoland_theme": "{\"reduceMotion\":1e+21,\"n\":0.000001,\"m\":1e-7,\"big\":12345678901234567000}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":1e+21,\"n\":0.000001,\"m\":1e-7,\"big\":12345678901234567000}"
+          },
+          "config": "{\"mode\":true,\"reduceMotion\":1e21,\"n\":0.000001,\"m\":1e-7,\"big\":12345678901234567890}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        }
+      ]
+    },
+    {
+      "name": "stored-mode-values",
+      "steps": [
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "light",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "light"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "false",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "false"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "dark",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "dark"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "true",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "true"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "system"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "Unsinn",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "Unsinn"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "DARK",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": "DARK"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": " dark",
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_dark_mode",
+          "op": "raw",
+          "ret": null,
+          "value": " dark"
+        }
+      ]
+    },
+    {
+      "name": "stored-theme-records",
+      "steps": [
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"accent\":\"green\",\"dark\":true,\"mode\":\"dark\",\"fontSize\":\"large\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"large\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"accent\":\"green\",\"dark\":true,\"mode\":\"dark\",\"fontSize\":\"large\"}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"iconVivid\":\"vivid\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"iconVivid\":\"vivid\"}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"iconVivid\":\"soft\",\"extra\":1,\"2\":\"x\",\"1\":\"y\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"1\":\"y\",\"2\":\"x\",\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"soft\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"extra\":1}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"iconVivid\":\"soft\",\"extra\":1,\"2\":\"x\",\"1\":\"y\"}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "kaputt",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "5",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "\"ab\"",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"0\":\"a\",\"1\":\"b\",\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "\"ab\""
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "\"a😀\"",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"0\":\"a\",\"1\":\"\\ud83d\",\"2\":\"\\ude00\",\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "\"a😀\""
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "[1,{\"z\":1,\"a\":2}]",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"0\":1,\"1\":{\"z\":1,\"a\":2},\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "[1,{\"z\":1,\"a\":2}]"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "true",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "true"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "[]",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"accent\":null}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":null,\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"accent\":null}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"reduceMotion\":\"yes\",\"font\":12.50}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":12.5,\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":\"yes\"}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"reduceMotion\":\"yes\",\"font\":12.50}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"nested\":{\"b\":1,\"a\":2}}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"nested\":{\"b\":1,\"a\":2}}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"nested\":{\"b\":1,\"a\":2}}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"a\":1,\"b\":2,\"a\":3}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"a\":3,\"b\":2}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"a\":1,\"b\":2,\"a\":3}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"__proto__\":{\"x\":1},\"accent\":\"indigo\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"indigo\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"__proto__\":{\"x\":1}}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"__proto__\":{\"x\":1},\"accent\":\"indigo\"}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"mode\":\"light\",\"dark\":false,\"density\":\"compact\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"compact\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"mode\":\"light\",\"dark\":false,\"density\":\"compact\"}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{ \"accent\" : \"violet\" , \"list\" : [ 1 , 2 ] }",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"list\":[1,2]}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{ \"accent\" : \"violet\" , \"list\" : [ 1 , 2 ] }"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"s\":\"\\u2028\\u0007\\\"\\\\/é\\ud83d\\ude00\"}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"s\":\" \\u0007\\\"\\\\/é😀\"}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"s\":\"\\u2028\\u0007\\\"\\\\/é\\ud83d\\ude00\"}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "{\"4294967295\":1,\"4294967294\":2,\"01\":3}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"4294967294\":2,\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"4294967295\":1,\"01\":3}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "{\"4294967295\":1,\"4294967294\":2,\"01\":3}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": "null",
+              "aregoland_theme_profiles": null
+            },
+            "theme": {
+              "throws": "TypeError"
+            }
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme",
+          "op": "raw",
+          "ret": null,
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "named-themes",
+      "steps": [
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "op": "profiles",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [],
+          "name": "Abend",
+          "op": "add",
+          "ret": {
+            "id": "eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd",
+            "list": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"iconVivid\":\"vivid\"}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"light\",\"accent\":\"amber\",\"iconVivid\":\"vivid\",\"7\":\"x\"}",
+          "events": [],
+          "name": "Tag",
+          "op": "add",
+          "ret": {
+            "id": "ade9ede2-d28c-4d86-b502-0742d37214c9",
+            "list": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"iconVivid\":\"vivid\"}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{}",
+          "events": [],
+          "name": "",
+          "op": "add",
+          "ret": {
+            "id": "2c210891-fee2-4190-bb27-e7bfdb9d2820",
+            "list": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "id": "gibt-es-nicht",
+          "op": "delete",
+          "ret": {
+            "list": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"ade9ede2-d28c-4d86-b502-0742d37214c9\",\"name\":\"Tag\",\"config\":{\"7\":\"x\",\"mode\":\"light\",\"accent\":\"amber\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "index": 1,
+          "op": "deleteAt",
+          "ret": {
+            "id": "ade9ede2-d28c-4d86-b502-0742d37214c9",
+            "list": "[{\"id\":\"eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd\",\"name\":\"Abend\",\"config\":{\"mode\":\"dark\",\"accent\":\"violet\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "index": 0,
+          "op": "deleteAt",
+          "ret": {
+            "id": "eed4c9b5-aaca-49c9-b167-5c5b8c0bf3bd",
+            "list": "[{\"id\":\"2c210891-fee2-4190-bb27-e7bfdb9d2820\",\"name\":\"\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "index": 0,
+          "op": "deleteAt",
+          "ret": {
+            "id": "2c210891-fee2-4190-bb27-e7bfdb9d2820",
+            "list": "[]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "op": "profiles",
+          "ret": "[]"
+        }
+      ]
+    },
+    {
+      "name": "stored-theme-lists",
+      "steps": [
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "kaputt"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "{}"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "null"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "\"x\""
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "\"x\""
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"a\",\"name\":\"A\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"b\",\"name\":\"B\",\"config\":{\"mode\":\"light\",\"accent\":\"pink\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"c\",\"name\":\"C\",\"config\":{\"mode\":\"light\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"d\",\"name\":\"D\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"e\",\"name\":\"E\",\"config\":{\"0\":1,\"1\":2,\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"f\",\"name\":\"F\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"g\",\"name\":\"G\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"h\",\"name\":\"H\",\"config\":{\"3\":\"drei\",\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false,\"x\":{\"b\":1,\"a\":0}}},{\"id\":\"i\",\"name\":\"I\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"j\",\"name\":\"J\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":true}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[null,1,\"str\",[],{\"id\":\"x\"},{\"id\":7,\"name\":\"N\"},{\"id\":\"y\",\"name\":3},{\"id\":\"a\",\"name\":\"A\",\"config\":{\"dark\":true}},{\"id\":\"b\",\"name\":\"B\",\"config\":{\"dark\":false,\"accent\":\"pink\"}},{\"id\":\"c\",\"name\":\"C\",\"config\":{\"mode\":\"light\",\"dark\":true}},{\"id\":\"d\",\"name\":\"D\",\"config\":{\"mode\":\"weird\",\"dark\":\"yes\"}},{\"id\":\"e\",\"name\":\"E\",\"config\":[1,2]},{\"id\":\"f\",\"name\":\"F\",\"config\":\"str\"},{\"id\":\"g\",\"name\":\"G\"},{\"id\":\"h\",\"name\":\"H\",\"config\":{\"3\":\"drei\",\"iconVivid\":\"vivid\",\"x\":{\"b\":1,\"a\":0}},\"extra\":1},{\"id\":\"i\",\"name\":\"I\",\"config\":null},{\"name\":\"J\",\"id\":\"j\",\"config\":{\"mode\":\"dark\",\"dark\":false,\"reduceMotion\":true}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "[null,1,\"str\",[],{\"id\":\"x\"},{\"id\":7,\"name\":\"N\"},{\"id\":\"y\",\"name\":3},{\"id\":\"a\",\"name\":\"A\",\"config\":{\"dark\":true}},{\"id\":\"b\",\"name\":\"B\",\"config\":{\"dark\":false,\"accent\":\"pink\"}},{\"id\":\"c\",\"name\":\"C\",\"config\":{\"mode\":\"light\",\"dark\":true}},{\"id\":\"d\",\"name\":\"D\",\"config\":{\"mode\":\"weird\",\"dark\":\"yes\"}},{\"id\":\"e\",\"name\":\"E\",\"config\":[1,2]},{\"id\":\"f\",\"name\":\"F\",\"config\":\"str\"},{\"id\":\"g\",\"name\":\"G\"},{\"id\":\"h\",\"name\":\"H\",\"config\":{\"3\":\"drei\",\"iconVivid\":\"vivid\",\"x\":{\"b\":1,\"a\":0}},\"extra\":1},{\"id\":\"i\",\"name\":\"I\",\"config\":null},{\"name\":\"J\",\"id\":\"j\",\"config\":{\"mode\":\"dark\",\"dark\":false,\"reduceMotion\":true}}]"
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"k2\",\"name\":\"K\",\"config\":{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"k\",\"name\":\"K\",\"id\":\"k2\",\"config\":{\"accent\":\"cyan\",\"accent\":\"teal\"}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"k\",\"name\":\"K\",\"id\":\"k2\",\"config\":{\"accent\":\"cyan\",\"accent\":\"teal\"}}]"
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"k2\",\"name\":\"K\",\"config\":{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"93e7e388-1eb9-46e8-9769-2be3d5e794ac\",\"name\":\"Neu\",\"config\":{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"k2\",\"name\":\"K\",\"config\":{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"93e7e388-1eb9-46e8-9769-2be3d5e794ac\",\"name\":\"Neu\",\"config\":{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [],
+          "name": "Neu",
+          "op": "add",
+          "ret": {
+            "id": "93e7e388-1eb9-46e8-9769-2be3d5e794ac",
+            "list": "[{\"id\":\"k2\",\"name\":\"K\",\"config\":{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"93e7e388-1eb9-46e8-9769-2be3d5e794ac\",\"name\":\"Neu\",\"config\":{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"93e7e388-1eb9-46e8-9769-2be3d5e794ac\",\"name\":\"Neu\",\"config\":{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": null,
+              "aregoland_theme": null,
+              "aregoland_theme_profiles": "[{\"id\":\"93e7e388-1eb9-46e8-9769-2be3d5e794ac\",\"name\":\"Neu\",\"config\":{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "id": "k2",
+          "op": "delete",
+          "ret": {
+            "list": "[{\"id\":\"93e7e388-1eb9-46e8-9769-2be3d5e794ac\",\"name\":\"Neu\",\"config\":{\"mode\":\"system\",\"accent\":\"green\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "store-refuses",
+      "steps": [
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [],
+          "name": "Eins",
+          "op": "add",
+          "ret": {
+            "id": "cd59403a-825a-4093-9150-90c45caf6340",
+            "list": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [],
+          "name": "Zwei",
+          "op": "add",
+          "ret": {
+            "id": "204b31d1-366d-4f23-80ff-18e942c0a912",
+            "list": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"light\",\"accent\":\"pink\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [
+            "aregoland-local-write-changed",
+            "aregoland-local-write-changed",
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": false
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "name": "Drei",
+          "op": "add",
+          "ret": {
+            "id": "988b443a-5b15-4504-a041-16c5fd90c2e2",
+            "list": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"988b443a-5b15-4504-a041-16c5fd90c2e2\",\"name\":\"Drei\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": false
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "index": 0,
+          "op": "deleteAt",
+          "ret": {
+            "id": "cd59403a-825a-4093-9150-90c45caf6340",
+            "list": "[{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "stored": false
+          }
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"cd59403a-825a-4093-9150-90c45caf6340\",\"name\":\"Eins\",\"config\":{\"mode\":\"system\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}},{\"id\":\"204b31d1-366d-4f23-80ff-18e942c0a912\",\"name\":\"Zwei\",\"config\":{\"mode\":\"dark\",\"accent\":\"blue\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"nur\",\"name\":\"Nur\",\"config\":{\"mode\":\"system\",\"accent\":\"cyan\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"nur\",\"name\":\"Nur\",\"config\":{\"accent\":\"cyan\"}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "key": "aregoland_theme_profiles",
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"nur\",\"name\":\"Nur\",\"config\":{\"accent\":\"cyan\"}}]"
+        },
+        {
+          "after": {
+            "profiles": "[{\"id\":\"nur\",\"name\":\"Nur\",\"config\":{\"mode\":\"system\",\"accent\":\"cyan\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}}]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": "[{\"id\":\"nur\",\"name\":\"Nur\",\"config\":{\"accent\":\"cyan\"}}]"
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "index": 0,
+          "op": "deleteAt",
+          "ret": {
+            "id": "nur",
+            "list": "[]",
+            "stored": true
+          }
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "op": "profiles",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "system",
+              "aregoland_theme": "{\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"system\",\"accent\":\"teal\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "events": [],
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "profiles": "[]",
+            "store": {
+              "aregoland_dark_mode": "light",
+              "aregoland_theme": "{\"accent\":\"pink\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+              "aregoland_theme_profiles": null
+            },
+            "theme": "{\"mode\":\"light\",\"accent\":\"pink\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}"
+          },
+          "config": "{\"mode\":\"light\",\"accent\":\"pink\",\"bgTint\":\"neutral\",\"textTint\":\"neutral\",\"iconVivid\":\"standard\",\"fontSize\":\"normal\",\"font\":\"system\",\"roundness\":\"normal\",\"density\":\"normal\",\"reduceMotion\":false}",
+          "events": [
+            "aregoland-theme-updated"
+          ],
+          "op": "save",
+          "ret": true
+        }
+      ]
+    }
+  ],
+  "sharePrefix": "AT1"
+}

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/app_lock.rs b/core/src/cards/app/app_lock.rs
+--- a/core/src/cards/app/app_lock.rs
++++ b/core/src/cards/app/app_lock.rs
+@@ -449,7 +449,7 @@
+     /// back after a failed PIN would lock a PIN-only person out for as long as
+     /// the jump.
+     fn wait_ms(&self, cx: &Context, now: f64, mono: f64) -> f64 {
+-        let persisted = UNLOCK_MAX_WAIT_MS.min(0f64.max(Self::failures(cx).1 - now));
++        let persisted = 0f64.max(Self::failures(cx).1 - now); // mutant 3642bj: the stored deadline is not capped (2941bj)
+         let session = 0f64.max(self.session_wait_until - mono);
+         persisted.max(session)
+     }

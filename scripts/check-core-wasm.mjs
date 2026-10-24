@@ -13,6 +13,21 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src/app/lib/core/wasm');
 
+/**
+ * 3642bu (CEO): the start load must not grow with the module cards still to
+ * come. The core's module is a start piece (card 0.134.3), so its size is a
+ * wall here, not a report: the measured size of the start set — card 0's
+ * parts that the start needs (age level, settings, app lock, notifications,
+ * diagnostics, reports until they move to the cards module) — plus a stated
+ * margin of 32 KiB for fixes. Card parts the first screen does not need go
+ * into the module that loads on first use (proposal on card 0.134.5); a
+ * change that pushes the start module past this number stops the build.
+ * Raising it is a decision on card 0.134, not a number to bump here.
+ */
+export const CORE_START_MODULE_MEASURED = 1_218_213; // card 0 with all six parts, 24.10.2026
+export const CORE_START_MODULE_MARGIN = 32 * 1024;
+export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
+
 export function checkCoreWasm(folder = dir) {
   const manifest = JSON.parse(readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8'));
   const findings = [];
@@ -25,6 +40,9 @@ export function checkCoreWasm(folder = dir) {
     } catch {
       findings.push(`${name}: missing`);
       continue;
+    }
+    if (name === 'aregoland_core_bg.wasm' && bytes.length > CORE_START_MODULE_BUDGET) {
+      findings.push(`${name}: ${bytes.length} bytes — over the start budget ${CORE_START_MODULE_BUDGET} (card 0.134.5, 3642bu)`);
     }
     const got = createHash('sha256').update(bytes).digest('hex');
     if (got !== manifest.files[name]) findings.push(`${name}: sha256 ${got} ≠ manifest ${manifest.files[name]}`);

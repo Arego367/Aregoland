@@ -236,7 +236,7 @@ pub struct Fsk {
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum FskAction {
     /// `initFsk`: level 0, not verified.
-    Init,
+    Init {},
     /// `saveFsk` with a record the caller built (its JSON text, kept as is).
     Save { record: String },
     /// `applyAccountFsk` (auth_ok / account_fsk_synced / owner-proven whoami).
@@ -255,14 +255,14 @@ pub enum FskAction {
     /// `mirrorProvenAge`.
     ProvenAge { age: Value },
     /// `relockAfterGuardianLoss`.
-    Relock,
+    Relock {},
     /// `markOnboardingDone`.
-    MarkOnboarding,
+    MarkOnboarding {},
     /// `noteServerAccountState` — only known fields change.
     #[serde(rename_all = "camelCase")]
     ServerAccount { level: Option<Value>, is_child: Option<Value> },
     /// `resetServerAccountState` (tests).
-    ResetServerAccount,
+    ResetServerAccount {},
     /// `markFskFloorSeen`.
     #[serde(rename_all = "camelCase")]
     FloorMark { space: String, set_at: Option<Value> },
@@ -288,20 +288,20 @@ impl FskDone {
 #[serde(tag = "q", rename_all = "camelCase", deny_unknown_fields)]
 pub enum FskQuery {
     /// `loadFsk`.
-    Load,
+    Load {},
     /// `localFskLevel`.
-    LocalLevel,
+    LocalLevel {},
     /// `loadFskLevel`: the stricter of the record and the last server answer.
-    Level,
+    Level {},
     /// `isAccountUnverified` (441i): the hard wall before any social action.
-    Unverified,
+    Unverified {},
     /// `isEudiVerifiedAge` (550l/550q): verified AND by the wallet.
-    EudiAge,
+    EudiAge {},
     /// `isChildSelfDetermined` (987): from 12 no guardian setting applies.
-    SelfDetermined,
-    ProvenAge,
-    OnboardingDone,
-    ServerAccount,
+    SelfDetermined {},
+    ProvenAge {},
+    OnboardingDone {},
+    ServerAccount {},
     RaisedSince { since: f64 },
     /// `isStaleGuardianFsk(current, …)` — the caller's record (`null` is none).
     #[serde(rename_all = "camelCase")]
@@ -323,7 +323,7 @@ pub enum FskQuery {
     MayReadBedienung { file: String },
     /// The catalogue as tables: `required` (`FSK_REQUIRED`), `clientOnly`,
     /// `bedienung` (chapter number → feature), `screenTiles` (screen → feature).
-    Catalogue,
+    Catalogue {},
     TileForScreen { screen: String },
     TileShown { id: String, inputs: TileInputs },
     TileReachable { screen: String, inputs: TileInputs },
@@ -484,15 +484,15 @@ impl Fsk {
 
     pub fn query(&self, cx: &Context, q: FskQuery) -> Result<Value, CoreError> {
         Ok(match q {
-            FskQuery::Load => self.load(cx).unwrap_or(Value::Null),
-            FskQuery::LocalLevel => self.local_level(cx).map(num_value).unwrap_or(Value::Null),
-            FskQuery::Level => num_value(self.level(cx)),
-            FskQuery::Unverified => json!(self.unverified(cx)),
-            FskQuery::EudiAge => json!(self.eudi_age(cx)),
-            FskQuery::SelfDetermined => json!(self.level(cx) >= SELF_DETERMINATION_FSK as f64),
-            FskQuery::ProvenAge => json!(self.proven_age(cx)),
-            FskQuery::OnboardingDone => json!(self.onboarding_done(cx)),
-            FskQuery::ServerAccount => serde_json::to_value(&self.server).map_err(|e| CoreError::Format(e.to_string()))?,
+            FskQuery::Load {} => self.load(cx).unwrap_or(Value::Null),
+            FskQuery::LocalLevel {} => self.local_level(cx).map(num_value).unwrap_or(Value::Null),
+            FskQuery::Level {} => num_value(self.level(cx)),
+            FskQuery::Unverified {} => json!(self.unverified(cx)),
+            FskQuery::EudiAge {} => json!(self.eudi_age(cx)),
+            FskQuery::SelfDetermined {} => json!(self.level(cx) >= SELF_DETERMINATION_FSK as f64),
+            FskQuery::ProvenAge {} => json!(self.proven_age(cx)),
+            FskQuery::OnboardingDone {} => json!(self.onboarding_done(cx)),
+            FskQuery::ServerAccount {} => serde_json::to_value(&self.server).map_err(|e| CoreError::Format(e.to_string()))?,
             FskQuery::RaisedSince { since } => json!(self.last_account_raise as f64 > since),
             FskQuery::Stale { current, order_level, order_ts } => json!(is_stale_guardian_fsk(Some(&current), &order_level, &order_ts)),
             FskQuery::Locked { current } => json!(is_guardian_fsk_locked(Some(&current))),
@@ -511,7 +511,7 @@ impl Fsk {
             FskQuery::Has { feature } => json!(self.has(cx, &feature)),
             FskQuery::ScreenBlocked { screen } => json!(self.screen_blocked(cx, &screen)),
             FskQuery::MayReadBedienung { file } => json!(self.may_read_bedienung(cx, &file)),
-            FskQuery::Catalogue => json!({
+            FskQuery::Catalogue {} => json!({
                 "required": FSK_REQUIRED.iter().map(|(f, l)| (f.to_string(), json!(l))).collect::<serde_json::Map<_, _>>(),
                 "clientOnly": fsk_client_only(),
                 "bedienung": BEDIENUNG_MODUL_MERKMAL.iter().map(|(n, f)| (n.to_string(), json!(f))).collect::<serde_json::Map<_, _>>(),
@@ -562,7 +562,7 @@ impl Fsk {
 
     pub fn act(&mut self, cx: &Context, action: FskAction) -> Result<FskDone, CoreError> {
         Ok(match action {
-            FskAction::Init => {
+            FskAction::Init {} => {
                 let rec = Record::new().level(json!(0)).verified(false).verified_at(Value::Null).method(Value::Null);
                 let _ = cx.store.put(&keys::AREGOLAND_FSK, rec.text().as_bytes());
                 FskDone::quiet(rec.value())
@@ -629,7 +629,7 @@ impl Fsk {
                 };
                 FskDone { ret: json!(ok), event: true, level_changed: false }
             }
-            FskAction::Relock => {
+            FskAction::Relock {} => {
                 let current = self.load(cx);
                 if !truthy(current.as_ref()) {
                     return Ok(FskDone::quiet(json!(false)));
@@ -651,7 +651,7 @@ impl Fsk {
                 done.ret = json!(true);
                 done
             }
-            FskAction::MarkOnboarding => {
+            FskAction::MarkOnboarding {} => {
                 let _ = cx.store.put(&keys::AREGOLAND_ONBOARDING_DONE, b"1");
                 FskDone::quiet(Value::Null)
             }
@@ -664,7 +664,7 @@ impl Fsk {
                 }
                 FskDone::quiet(Value::Null)
             }
-            FskAction::ResetServerAccount => {
+            FskAction::ResetServerAccount {} => {
                 self.server = ServerAccount::default();
                 FskDone::quiet(Value::Null)
             }

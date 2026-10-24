@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/settings.rs b/core/src/cards/app/settings.rs
+--- a/core/src/cards/app/settings.rs
++++ b/core/src/cards/app/settings.rs
+@@ -444,7 +444,7 @@
+ pub const THEME_MODE_MISSING: &str = "theme-mode-missing";
+ 
+ fn committed(cx: &Context, key: &crate::doors::LocalKey) -> Option<String> {
+-    cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
++    cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok()) // mutant 3642bg: reads the shelf of refused writes
+ }
+ 
+ /// `{ ...DEFAULT_THEME, ...style, iconVivid: readIconVivid(style.iconVivid),

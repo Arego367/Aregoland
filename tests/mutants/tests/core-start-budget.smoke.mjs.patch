@@ -1,0 +1,11 @@
+--- a/scripts/check-core-wasm.mjs
++++ b/scripts/check-core-wasm.mjs
+@@ -41,7 +41,7 @@
+       findings.push(`${name}: missing`);
+       continue;
+     }
+-    if (name === 'aregoland_core_bg.wasm' && bytes.length > CORE_START_MODULE_BUDGET) {
++    if (false && name === 'aregoland_core_bg.wasm' && bytes.length > CORE_START_MODULE_BUDGET) { // mutant 3642bu: no wall
+       findings.push(`${name}: ${bytes.length} bytes — over the start budget ${CORE_START_MODULE_BUDGET} (card 0.134.5, 3642bu)`);
+     }
+     const got = createHash('sha256').update(bytes).digest('hex');

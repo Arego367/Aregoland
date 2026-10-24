@@ -2,9 +2,9 @@
   "built_by": "scripts/core-wasm.sh (3534c)",
   "wasm_bindgen": "0.2.129",
   "files": {
-    "aregoland_core.js": "9be2cdd851fddbc6eaacdb3f654c8792dbe0596bfc74886a88c70f788ef7b448",
+    "aregoland_core.js": "39b2329b218de263f81a093333f4e3e7eb5d9ed4a0c29bb8424eaed87daa4b69",
     "aregoland_core.d.ts": "8293f77d58bb7ba20ad872907d1dbefa200d38865106d6056867f1cb6975b930",
-    "aregoland_core_bg.wasm": "cb1ed0861cf8869a2a56d83d7b1651cdd86235c8f5403d1b6b8ca8b01f66beb4",
+    "aregoland_core_bg.wasm": "5d41fbabedbc7ac88de766c2b1fd118cdd6ad8d6dc450853dfbe8b645a440fef",
     "aregoland_core_bg.wasm.d.ts": "578127d1f875442b22a7dc317af33e53a1af3b5dc5aed10ccfd6a4b6289bbeeb"
   }
 }

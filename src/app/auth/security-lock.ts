@@ -39,22 +39,24 @@
  *   aregoland_last_contact_locked  = Zeitstempel (ISO) — die eskalierte Tage-Sperre ist eingerastet
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
-const STORAGE_KEY = localKey("aregoland_security_lock", {
+import { localKey } from "@/app/lib/local-store";
+// 3642bj: the rules run in the core (`core/src/cards/app/app_lock.rs`, one
+// part with the app lock): the settings, the contact stamp and its throttle,
+// staleness, the latch. This file keeps the declarations, the reasons that
+// belong to the web, the events and the reachability ping (`fetch`).
+import { appLockAct, appLockAsk } from "./app-lock";
+export const STORAGE_KEY = localKey("aregoland_security_lock", {
   stays: "device",
   why: "Die Diebstahl-Schalter schützen dieses Gerät und hängen an seinem Netz- und Kontakt-Zustand.",
 });
-const LAST_CONTACT_KEY = localKey("aregoland_last_contact", {
+export const LAST_CONTACT_KEY = localKey("aregoland_last_contact", {
   stays: "device",
   why: "Zeitpunkt des letzten Server- oder Geräte-Kontakts DIESES Geräts.",
 });
-const LAST_CONTACT_LATCH_KEY = localKey("aregoland_last_contact_locked", {
+export const LAST_CONTACT_LATCH_KEY = localKey("aregoland_last_contact_locked", {
   stays: "device",
   why: "Eingerasteter Tage-Sperr-Riegel dieses Geräts, der den Neustart bewusst übersteht.",
 });
-
-/** Standard-Fenster für Schalter 2 (1 Tag), wenn der Nutzer noch nichts gewählt hat. */
-const DEFAULT_CONTACT_WINDOW_MS = 86_400_000;
 
 /** Wird gefeuert, wenn der Nutzer die Schalter umstellt — das Gate wertet neu aus. */
 export const SECURITY_LOCK_CHANGED_EVENT = "aregoland-security-lock-changed";
@@ -84,29 +86,9 @@ export interface SecurityLockSettings {
   lastContactEudiEnabled: boolean;
 }
 
-const DEFAULTS: SecurityLockSettings = {
-  offlineLockEnabled: false,
-  lastContactLockEnabled: false,
-  lastContactWindowMs: DEFAULT_CONTACT_WINDOW_MS,
-  lastContactEudiEnabled: false,
-};
-
+/** Without a valid window, switch 2 uses one day (rule in the core). */
 export function getSecurityLockSettings(): SecurityLockSettings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULTS };
-    const parsed = JSON.parse(raw) as Partial<SecurityLockSettings>;
-    const windowMs = Number(parsed.lastContactWindowMs);
-    return {
-      offlineLockEnabled: !!parsed.offlineLockEnabled,
-      lastContactLockEnabled: !!parsed.lastContactLockEnabled,
-      lastContactWindowMs:
-        Number.isFinite(windowMs) && windowMs > 0 ? windowMs : DEFAULT_CONTACT_WINDOW_MS,
-      lastContactEudiEnabled: !!parsed.lastContactEudiEnabled,
-    };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  return appLockAsk<SecurityLockSettings>({ q: "security" });
 }
 
 /**
@@ -115,35 +97,16 @@ export function getSecurityLockSettings(): SecurityLockSettings {
  * den Schalter stehen, statt eine Sperre anzuzeigen, die beim Neustart fehlt.
  */
 export function setSecurityLockSettings(next: SecurityLockSettings): boolean {
-  if (!writeLocal(STORAGE_KEY, JSON.stringify(next))) return false;
-  // Beim Einschalten von Schalter 2 sofort einen Kontakt-Stempel setzen, falls
-  // noch keiner existiert — sonst würde „seit Anbeginn kein Kontakt" die App
-  // augenblicklich sperren (Abwesenheit eines Bezugspunkts ist KEIN Verlust).
-  if (next.lastContactLockEnabled && getLastContactStamp() <= 0) {
-    recordContact();
-  }
-  // Wird die Tage-Sperre oder ihre Eskalation ausgeschaltet, fällt auch ein
-  // eingerasteter Riegel. Sonst bliebe ein Riegel zu einer Sperre stehen, die es
-  // nicht mehr gibt — und der einzige Weg daran vorbei wäre der Hash, obwohl der
-  // Nutzer die Sperre gerade abgeschaltet hat. Umschalten ist nur aus der
-  // ENTsperrten App möglich (der Riegel legt die ganze App still), es öffnet
-  // also keine Hintertür.
-  if (!next.lastContactLockEnabled || !next.lastContactEudiEnabled) {
-    clearLastContactLatch();
-  }
-  // Live-Nachzug: das Gate (use-security-gate.ts) hängt an diesem Event und
-  // wertet sofort neu aus, statt auf den nächsten Tick zu warten.
-  try {
-    window.dispatchEvent(new CustomEvent(SECURITY_LOCK_CHANGED_EVENT));
-  } catch {
-    // kein window (SSR/Test) — egal, der Aufrufer hat den State ohnehin lokal.
-  }
-  return true;
+  // In the core: switching switch 2 on sets a first stamp if there is none —
+  // „no contact since the beginning" would lock at once (no reference point is
+  // no loss). Switching the day lock or its escalation off releases a resting
+  // latch — switching is only possible in the unlocked app, so this opens no
+  // back door. Live follow-up: the gate (use-security-gate.ts) hangs on the
+  // events this fires and re-evaluates at once.
+  return appLockAct<boolean>({ op: "setSecurity", record: JSON.stringify(next) });
 }
 
 // ── Schalter 2: letzter gültiger Kontakt ──────────────────────────────────────
-
-let lastStampAt = 0;
 
 /**
  * Schreibt „jetzt" als Zeitstempel des letzten gültigen Kontakts (Schalter 2).
@@ -156,32 +119,10 @@ let lastStampAt = 0;
  * gesperrtes Gate sich sofort wieder öffnet.
  */
 export function recordContact(): void {
-  const now = Date.now();
-  // 2941j: nur drosseln, solange die Uhr vorwärts läuft — nach einem
-  // Zurückstellen muss der nächste echte Kontakt den Stempel heilen können.
-  if (now >= lastStampAt && now - lastStampAt < 2000) return;
-  lastStampAt = now;
-  writeLocal(LAST_CONTACT_KEY, String(now));
-  try {
-    window.dispatchEvent(new CustomEvent(SECURITY_CONTACT_EVENT));
-  } catch {
-    // kein window (SSR/Test) — egal.
-  }
+  // 2941j: throttled only while the clock runs forward — after it was set back
+  // the next real contact must heal the stamp (rule in the core).
+  appLockAct({ op: "contact" });
 }
-
-/** Zeitstempel (ms) des letzten gültigen Kontakts, oder 0 wenn noch keiner. */
-function getLastContactStamp(): number {
-  try {
-    const raw = localStorage.getItem(LAST_CONTACT_KEY);
-    const n = raw ? parseInt(raw, 10) : 0;
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-/** Wie weit der letzte Kontakt „in der Zukunft" liegen darf, ehe die Uhr als zurückgestellt gilt (2941j). */
-const CLOCK_BACK_TOLERANCE_MS = 10 * 60_000;
 
 /**
  * Schalter 2: ist der letzte gültige Kontakt länger her als das Fenster?
@@ -192,19 +133,9 @@ const CLOCK_BACK_TOLERANCE_MS = 10 * 60_000;
  * Verlust; das deckt sich mit der Abgrenzung zu Schalter 4).
  */
 export function isContactStale(windowMs: number): boolean {
-  const last = getLastContactStamp();
-  if (last <= 0) {
-    recordContact();
-    return false;
-  }
-  const now = Date.now();
-  // 2941j: Uhr zurückgestellt? Dann war „jetzt minus Stempel" negativ und die
-  // Sperre griff NIE — wer das Gerät hat, stellt die Uhr vor den letzten Kontakt
-  // und ist durch. Ein Stempel deutlich in der Zukunft zählt darum als
-  // abgelaufen. Die Spanne fängt das übliche Nachstellen einer Uhr (Sekunden bis
-  // Minuten) ab; heilt sich wie jedes Ablaufen mit dem nächsten Kontakt.
-  if (last - now > CLOCK_BACK_TOLERANCE_MS) return true;
-  return now - last >= windowMs;
+  // 2941j: a stamp well in the future (clock set back past the last contact)
+  // counts as stale, or setting the clock back would be the way through.
+  return appLockAct<boolean>({ op: "stale", windowMs });
 }
 
 // ── Eskalation von Schalter 2: der eingerastete Riegel (1011c) ────────────────
@@ -220,31 +151,12 @@ export function isContactStale(windowMs: number): boolean {
  * liegt darum im Speicher (überlebt Neustart) und geht NUR über den Hash weg.
  */
 export function isLastContactLatched(): boolean {
-  try {
-    return localStorage.getItem(LAST_CONTACT_LATCH_KEY) !== null;
-  } catch {
-    return false;
-  }
+  return appLockAsk<boolean>({ q: "latched" });
 }
 
 /** Riegel einlegen — idempotent, der erste Zeitpunkt bleibt stehen. */
 export function latchLastContactLock(): void {
-  try {
-    if (localStorage.getItem(LAST_CONTACT_LATCH_KEY) === null) {
-      writeLocal(LAST_CONTACT_LATCH_KEY, new Date().toISOString());
-    }
-  } catch {
-    // Quota o.ä. — dann bleibt es beim reinen Zustands-Vergleich.
-  }
-}
-
-/** Riegel aufheben. Ruft NICHT von selbst auf — nur der Hash-Nachweis tut das. */
-function clearLastContactLatch(): void {
-  try {
-    localStorage.removeItem(LAST_CONTACT_LATCH_KEY);
-  } catch {
-    // nichts zu tun
-  }
+  appLockAct({ op: "latch" });
 }
 
 /**
@@ -263,13 +175,7 @@ function clearLastContactLatch(): void {
  * auf den es hier ankommt.
  */
 export function unlockLastContactByEudi(): void {
-  clearLastContactLatch();
-  writeLocal(LAST_CONTACT_KEY, String(Date.now()));
-  try {
-    window.dispatchEvent(new CustomEvent(SECURITY_LOCK_CHANGED_EVENT));
-  } catch {
-    // kein window (SSR/Test) — egal.
-  }
+  appLockAct({ op: "unlockEudi" });
 }
 
 /**

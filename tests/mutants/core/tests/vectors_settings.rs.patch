@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/settings.rs b/core/src/cards/app/settings.rs
+--- a/core/src/cards/app/settings.rs
++++ b/core/src/cards/app/settings.rs
+@@ -424,7 +424,7 @@
+ /// chosen" and so reads as „like the device".
+ pub fn read_theme_mode(raw: Option<&str>) -> &'static str {
+     match raw {
+-        Some("light" | "false") => "light",
++        Some("light") => "light", // mutant 3642bg: the old "false" no longer reads as light
+         Some("dark") => "dark",
+         _ => "system",
+     }

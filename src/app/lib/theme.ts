@@ -11,8 +11,35 @@
 // Bewusst NICHT gesetzt wird --bg-l (das steuert die .dark/.light-Klasse), damit
 // Hell/Dunkel die Helligkeit behält und nur der Farbton/die Sättigung wandert.
 
-import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
+// 3642bg: the stored formats and rules of this file — the look as it is
+// stored and read, the named themes, the share code — run in the core (card
+// 0, `core/src/cards/app/settings.rs`); the functions below are adapters over
+// it. Painting (applyTheme and the token tables), the event and the labels
+// stay here. Nothing here may call the core while modules load (boot starts
+// it before the app's code, card 0.134), so DEFAULT_THEME fills itself on
+// first touch.
+import { localKey } from "@/app/lib/local-store";
 import { shareLinkUrl } from "@/app/lib/share-link";
+import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
+
+function settingsAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { settings: question });
+}
+
+/**
+ * Where today's JavaScript threw, the core refuses with a named rule; the
+ * adapter throws what the code threw (a TypeError: destructuring `null`, the
+ * store door reading the length of a missing mode).
+ */
+function asThrown(err: unknown): unknown {
+  if (err instanceof CoreRefused && (err.rule === "theme-not-an-object" || err.rule === "theme-mode-missing")) {
+    return new TypeError(err.rule === "theme-not-an-object"
+      ? "Cannot destructure the stored look: it is null"
+      : "Cannot read properties of undefined (reading 'length')");
+  }
+  return err;
+}
 
 export const DARK_MODE_KEY = localKey("aregoland_dark_mode", {
   stays: "unserved",
@@ -94,7 +121,8 @@ const ICON_C: Record<IconVivid, number> = { standard: 0.14, soft: 0.09 };
 
 /** Gespeicherten/fremden Wert deuten: alles außer "soft" — auch das alte "vivid" — ist "standard". */
 export function readIconVivid(raw: unknown): IconVivid {
-  return raw === "soft" ? "soft" : "standard";
+  // Only a string can be "soft"; anything else goes as nothing.
+  return settingsAsk<IconVivid>({ q: "iconVivid", raw: typeof raw === "string" ? raw : undefined });
 }
 
 // Schriftgröße (405b): vier diskrete Stufen statt freier Regler — vorhersehbar
@@ -161,18 +189,10 @@ export interface ThemeConfig {
   reduceMotion: boolean;
 }
 
-export const DEFAULT_THEME: ThemeConfig = {
-  mode: "system",
-  accent: "blue",
-  bgTint: "neutral",
-  textTint: "neutral",
-  iconVivid: "standard",
-  fontSize: "normal",
-  font: "system",
-  roundness: "normal",
-  density: "normal",
-  reduceMotion: false,
-};
+/** The look of a fresh device: like the device, blue (the core's table). */
+export const DEFAULT_THEME: ThemeConfig = filledOnTouch({} as ThemeConfig, (t) => {
+  Object.assign(t, JSON.parse(settingsAsk<string>({ q: "defaultTheme" })));
+});
 
 /**
  * Den gespeicherten Wert unter aregoland_dark_mode lesen. `public/boot-theme.js`
@@ -185,19 +205,20 @@ export const DEFAULT_THEME: ThemeConfig = {
  * steht darum auf „Wie das Gerät".
  */
 export function readThemeMode(raw: string | null): ThemeMode {
-  if (raw === "light" || raw === "false") return "light";
-  if (raw === "dark") return "dark";
-  return "system";
+  return settingsAsk<ThemeMode>({ q: "mode", raw });
 }
 
+/**
+ * The active look: light/dark from aregoland_dark_mode, the rest from
+ * aregoland_theme, missing members from DEFAULT_THEME, unknown members kept.
+ * Throws a TypeError where the stored look is JSON `null` (as it always did).
+ */
 export function loadTheme(): ThemeConfig {
-  // Hell/Dunkel lebt seit jeher unter aregoland_dark_mode — diesen Schlüssel
-  // weiter als Quelle nehmen, den Rest aus aregoland_theme.
-  const mode = readThemeMode(localStorage.getItem(DARK_MODE_KEY));
-  let rest: Partial<ThemeConfig> & { dark?: unknown } = {};
-  try { rest = JSON.parse(localStorage.getItem(THEME_KEY) ?? "{}"); } catch { /* defaults */ }
-  const { dark: _old, mode: _mode, ...style } = rest;
-  return { ...DEFAULT_THEME, ...style, iconVivid: readIconVivid(style.iconVivid), mode };
+  try {
+    return JSON.parse(settingsAsk<string>({ q: "theme" })) as ThemeConfig;
+  } catch (err) {
+    throw asThrown(err);
+  }
 }
 
 /**
@@ -217,16 +238,19 @@ export function loadTheme(): ThemeConfig {
  * nicht abgelegt wurde.
  */
 export function saveTheme(cfg: ThemeConfig): boolean {
-  const okDark = writeLocal(DARK_MODE_KEY, cfg.mode);
-  const { mode: _mode, ...rest } = cfg;
-  const okRest = writeLocal(THEME_KEY, JSON.stringify(rest));
+  let done: { stored: boolean };
+  try {
+    done = actCard<{ stored: boolean }>(CoreCard.App, { settings: { op: "save", config: JSON.stringify(cfg) } });
+  } catch (err) {
+    throw asThrown(err);
+  }
   // Reduced-Motion wirkt nicht nur über CSS (theme.css), sondern auch auf die
   // JS-getriebenen JS-Animationen (ui/motion): App.tsx hält dafür ein MotionConfig
   // und lauscht auf dieses Ereignis, um nach jeder Theme-Änderung neu zu lesen.
   // Das Ereignis geht in JEDEM Fall raus: angewendet ist das Bild ja, auch wenn
   // es den nächsten Start nicht überlebt.
   window.dispatchEvent(new Event("aregoland-theme-updated"));
-  return okDark && okRest;
+  return done.stored;
 }
 
 /**
@@ -259,7 +283,8 @@ function setDarkClass(dark: boolean): void {
 
 // Der Wert, dem die App gerade folgt — der eine Geräte-Lauscher liest ihn, statt
 // dass jedes applyTheme einen eigenen anhängt.
-let appliedMode: ThemeMode = DEFAULT_THEME.mode;
+// "system" is DEFAULT_THEME's mode (not read from it: no core call at load).
+let appliedMode: ThemeMode = "system";
 let followingDevice = false;
 
 function followDevice(): void {
@@ -341,33 +366,13 @@ export interface SavedTheme {
   config: ThemeConfig;
 }
 
+/**
+ * The saved themes, missing members filled from the defaults (as for the
+ * active look). Themes from before 2762 carry `dark` instead of `mode` and
+ * become light or dark — a saved theme was a choice, not „like the device".
+ */
 export function loadThemeProfiles(): SavedTheme[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(THEME_PROFILES_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    // Fehlende Felder gegen die Defaults auffüllen, damit ältere/teil-gefüllte
-    // Themes vollständig laden (wie loadTheme es für das aktive Theme tut).
-    return raw
-      .filter((p): p is SavedTheme => p && typeof p.id === "string" && typeof p.name === "string")
-      .map((p) => ({ id: p.id, name: p.name, config: profileConfig(p.config) }));
-  } catch {
-    return [];
-  }
-}
-
-// Themes von vor 2762 tragen `dark: boolean` statt `mode`. Ein gesichertes Theme
-// war eine Wahl, also wird daraus hell oder dunkel — nicht „Wie das Gerät".
-function profileConfig(raw: unknown): ThemeConfig {
-  const { dark, mode, ...style } = (raw && typeof raw === "object" ? raw : {}) as Partial<ThemeConfig> & { dark?: unknown };
-  const known: ThemeMode[] = ["system", "light", "dark"];
-  const resolved: ThemeMode = known.includes(mode as ThemeMode)
-    ? (mode as ThemeMode)
-    : typeof dark === "boolean" ? (dark ? "dark" : "light") : DEFAULT_THEME.mode;
-  return { ...DEFAULT_THEME, ...style, iconVivid: readIconVivid(style.iconVivid), mode: resolved };
-}
-
-function persistThemeProfiles(list: SavedTheme[]): boolean {
-  return writeLocal(THEME_PROFILES_KEY, JSON.stringify(list));
+  return JSON.parse(settingsAsk<string>({ q: "profiles" })) as SavedTheme[];
 }
 
 /**
@@ -385,34 +390,21 @@ export interface ThemeProfileResult {
 
 /** Neues benanntes Theme aus der gegebenen Einstellung anlegen. */
 export function addThemeProfile(name: string, config: ThemeConfig): ThemeProfileResult {
-  const list = loadThemeProfiles();
-  list.push({ id: crypto.randomUUID(), name, config: { ...config } });
-  return { list, stored: persistThemeProfiles(list) };
+  const done = actCard<{ list: string; stored: boolean }>(CoreCard.App, {
+    settings: { op: "addProfile", id: crypto.randomUUID(), name, config: JSON.stringify(config) },
+  });
+  return { list: JSON.parse(done.list) as SavedTheme[], stored: done.stored };
 }
 
-/** Ein gespeichertes Theme löschen. */
+/** Ein gespeichertes Theme löschen. When none is left the key goes — deleting makes room, so it works on a full store too. */
 export function deleteThemeProfile(id: string): ThemeProfileResult {
-  const list = loadThemeProfiles().filter((p) => p.id !== id);
-  // Bleibt nichts übrig, kommt der Schlüssel weg — Löschen macht Platz und geht
-  // darum auch bei vollem Speicher.
-  if (!list.length) { dropLocal(THEME_PROFILES_KEY); return { list, stored: true }; }
-  return { list, stored: persistThemeProfiles(list) };
+  const done = actCard<{ list: string; stored: boolean }>(CoreCard.App, { settings: { op: "deleteProfile", id } });
+  return { list: JSON.parse(done.list) as SavedTheme[], stored: done.stored };
 }
 
 /** Zwei Einstellungen vergleichen — so erkennt die UI das gerade aktive Theme. */
 export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
-  return (
-    a.mode === b.mode &&
-    a.accent === b.accent &&
-    a.bgTint === b.bgTint &&
-    a.textTint === b.textTint &&
-    a.iconVivid === b.iconVivid &&
-    a.fontSize === b.fontSize &&
-    a.font === b.font &&
-    a.roundness === b.roundness &&
-    a.density === b.density &&
-    a.reduceMotion === b.reduceMotion
-  );
+  return settingsAsk<boolean>({ q: "equal", a: JSON.stringify(a), b: JSON.stringify(b) });
 }
 
 // ---------------------------------------------------------------------------
@@ -422,46 +414,18 @@ export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
 // Personendaten (Kinderschutz + Datenschutz). Das Hintergrundbild (background.ts)
 // bleibt rein lokal und reist nie mit.
 //
-// Format: Präfix "AT1" (Aregoland-Theme, Version 1) + 10 Dezimalziffern, je eine
-// pro Parameter in fester Reihenfolge. Jeder Wert ist der Index in der zugehörigen
-// Liste — alle Listen haben < 10 Einträge, daher genau eine Ziffer pro Feld.
-// Beispiel: "AT1" + "1052030110". Robust: unbekannte/zukünftige Indizes fallen
-// auf den Default zurück. Kommen Parameter dazu, wird die Version erhöht (AT2…),
-// alte Codes bleiben über den Default lesbar.
+// Format: prefix "AT1" (Aregoland theme, version 1) + 10 decimal digits, one
+// per parameter in a fixed order, each the index in its list. The lists are
+// the exchange format and live in the core (settings.rs, SHARE_*): never
+// reorder, only append. Unknown digits fall back to the default; when
+// parameters come, the version goes up (AT2…).
 
+/** Must equal the core's `SHARE_PREFIX` (the settings vectors check both). */
 export const THEME_SHARE_PREFIX = "AT1";
-
-// Feste Reihenfolge der Wert-Listen — das IST das Austausch-Format, also NICHT
-// umsortieren. Neue Werte nur hinten anhängen, damit alte Codes stabil bleiben.
-const SHARE_ACCENTS: AccentChoice[] = ["blue", "indigo", "violet", "teal", "cyan", "green", "amber", "pink"];
-const SHARE_TINTS: TintChoice[] = ["neutral", "blue", "green", "violet", "warm"];
-// Platz 1 war „vivid" (Kräftig) — seit 2194b liest er sich als „standard",
-// damit alte Codes weiter aufgehen und die Ziffer für „soft" stehen bleibt.
-const SHARE_ICONS: IconVivid[] = ["standard", "standard", "soft"];
-const SHARE_FONT_SIZES: FontSize[] = ["small", "normal", "large", "xlarge"];
-const SHARE_FONTS: FontChoice[] = ["system", "serif", "legible", "dyslexic"];
-const SHARE_ROUNDNESS: Roundness[] = ["square", "normal", "round"];
-const SHARE_DENSITY: Density[] = ["compact", "normal", "airy"];
-// Erste Ziffer: 0 hell, 1 dunkel waren das alte Hell/Dunkel — „Wie das Gerät"
-// kam als 2 hinten dazu, alte Codes lesen sich also unverändert.
-const SHARE_MODES: ThemeMode[] = ["light", "dark", "system"];
 
 /** Theme in den kompakten, selbst-enthaltenden Teilen-Code wandeln. */
 export function encodeThemeShare(cfg: ThemeConfig): string {
-  const at = <V,>(list: V[], v: V): number => Math.max(0, list.indexOf(v));
-  const digits = [
-    at(SHARE_MODES, cfg.mode),
-    at(SHARE_ACCENTS, cfg.accent),
-    at(SHARE_TINTS, cfg.bgTint),
-    at(SHARE_TINTS, cfg.textTint),
-    at(SHARE_ICONS, cfg.iconVivid),
-    at(SHARE_FONT_SIZES, cfg.fontSize),
-    at(SHARE_FONTS, cfg.font),
-    at(SHARE_ROUNDNESS, cfg.roundness),
-    at(SHARE_DENSITY, cfg.density),
-    cfg.reduceMotion ? 1 : 0,
-  ];
-  return THEME_SHARE_PREFIX + digits.join("");
+  return settingsAsk<string>({ q: "encode", config: JSON.stringify(cfg) });
 }
 
 /**
@@ -472,22 +436,8 @@ export function encodeThemeShare(cfg: ThemeConfig): string {
  * gültiger Code enthalten ist.
  */
 export function decodeThemeShare(input: string): ThemeConfig | null {
-  const m = input.match(/AT1(\d{10})/);
-  if (!m) return null;
-  const d = m[1].split("").map(Number);
-  const pick = <V,>(list: V[], i: number, fallback: V): V => list[i] ?? fallback;
-  return {
-    mode: pick(SHARE_MODES, d[0], DEFAULT_THEME.mode),
-    accent: pick(SHARE_ACCENTS, d[1], DEFAULT_THEME.accent),
-    bgTint: pick(SHARE_TINTS, d[2], DEFAULT_THEME.bgTint),
-    textTint: pick(SHARE_TINTS, d[3], DEFAULT_THEME.textTint),
-    iconVivid: pick(SHARE_ICONS, d[4], DEFAULT_THEME.iconVivid),
-    fontSize: pick(SHARE_FONT_SIZES, d[5], DEFAULT_THEME.fontSize),
-    font: pick(SHARE_FONTS, d[6], DEFAULT_THEME.font),
-    roundness: pick(SHARE_ROUNDNESS, d[7], DEFAULT_THEME.roundness),
-    density: pick(SHARE_DENSITY, d[8], DEFAULT_THEME.density),
-    reduceMotion: d[9] === 1,
-  };
+  const text = settingsAsk<string | null>({ q: "decode", input });
+  return text === null ? null : (JSON.parse(text) as ThemeConfig);
 }
 
 /**

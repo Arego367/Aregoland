@@ -38,7 +38,9 @@
  */
 
 import { hasNoUnlockValue, verifyUnlockInput } from "./unlock-secret";
-import { resetAppLock, unlockWaitMs, recordUnlockFailure } from "./app-lock";
+// 3642bj: the outcome rule runs in the core (`app_lock.rs`, `recover`); the
+// unlock secret's answers (card 2.7.7) go in as inputs.
+import { appLockAct, unlockWaitMs } from "./app-lock";
 
 export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value" | "wait";
 
@@ -64,15 +66,11 @@ export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value" | "wait";
 export function recoverAppLockByUnlockSecret(input: string): AppLockRecoveryResult {
   // 1261: EINE Stelle für diese Bedingung (`hasNoUnlockValue`) — sie hängt an
   // sechs Stellen dran und war ausgeschrieben schon einmal auseinandergelaufen.
-  if (hasNoUnlockValue()) return "no_value";
-  // 2941j: dieselbe Bremse wie an der PIN (`unlockWaitMs`, app-lock.ts) — EIN
-  // Zähler für beide Wege. `wait` = gar nicht geprüft, zählt nicht mit.
-  if (unlockWaitMs() > 0) return "wait";
-  if (!verifyUnlockInput(input)) {
-    recordUnlockFailure();
-    return "mismatch";
-  }
-
-  resetAppLock();
-  return "ok";
+  // 2941j: dieselbe Bremse wie an der PIN — EIN Zähler für beide Wege. `wait`
+  // = gar nicht geprüft, zählt nicht mit — darum wird der Wert erst verglichen,
+  // wenn keine Wartezeit steht. Die Reihenfolge der Ausgänge hält der Kern.
+  const noValue = hasNoUnlockValue();
+  const inputMatches = !noValue && unlockWaitMs() <= 0 && verifyUnlockInput(input);
+  const mono = typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : 0;
+  return appLockAct<AppLockRecoveryResult>({ op: "recover", noValue, inputMatches, mono });
 }
