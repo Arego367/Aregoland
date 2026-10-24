@@ -137,6 +137,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(endOverlongCall(calls, 5, 1000 + 10 * CALL_MAX_MS) === null && hangups === 1, 'no call → no clock, nothing hung up');
 }
 
+// 3775: a restarted partner half neither answers stale announcements nor forgets a „bereit" it gave.
+{
+  const { announceAction, ANNOUNCE_FRESH_MS } = await import('../src/app/lib/testmode/partner-half.ts');
+  const { receiptText } = await import('../src/app/lib/testmode/test-text.ts');
+  const now = 1_000_000;
+  const none = new Set();
+  ok(announceAction({ nonce: 'n1', at: now - 5_000, mine: none, now }) === 'answer', 'a fresh announcement is answered [core]');
+  ok(announceAction({ nonce: 'n1', at: now - ANNOUNCE_FRESH_MS - 1, mine: none, now }) === 'skip', 'one its caller gave up on is left — no burst of „besetzt" after a restart [core]');
+  ok(announceAction({ nonce: 'n1', at: undefined, mine: none, now }) === 'skip', 'one without a send time is old');
+  ok(announceAction({ nonce: 'n1', at: now - 5_000, mine: new Set([receiptText(busyNonce('n1'))]), now }) === 'skip', 'answered busy before → left, the caller asks again');
+  ok(announceAction({ nonce: 'n1', at: now - 5_000, mine: new Set([receiptText('n1')]), now }) === 'rearm', 'answered „bereit" before this page started → armed again, the call is still coming [core]');
+  ok(announceAction({ nonce: 'n1', at: now - ANNOUNCE_FRESH_MS - 1, mine: new Set([receiptText('n1')]), now }) === 'skip', 'an old „bereit" arms nothing');
+}
+
 // 3489: the callee's side of a red call — what its partner half did about the asking caller.
 {
   const { noteCall, calleeReport, leaveChatWith } = await import('../src/app/lib/testmode/partner-half.ts');

@@ -391,6 +391,28 @@ const TRAIL_LOOKBACK_MS = 180_000;
 const accepted = new Map<string, number>();
 const ACCEPT_AGAIN_MS = 120_000;
 
+/**
+ * 3775: a call announcement older than this was given up by its caller — it
+ * waits 60 s for the receipt, then asks again under a new nonce. A restarted
+ * partner half (its `answered` starts empty) answered all of them still in the
+ * chat's last 30: a burst of „besetzt" at once, or worse a „bereit" that armed
+ * it for a call that never came.
+ */
+export const ANNOUNCE_FRESH_MS = 90_000;
+
+/**
+ * 3775: what to do with a partner's call announcement `nonce`, sent at `at`:
+ * answer it; re-arm for it — the receipt „bereit" went out before this page
+ * started, and the arming of that page is gone (the call rang out unanswered);
+ * or leave it — answered already, or its caller moved on.
+ */
+export function announceAction(o: { nonce: string; at: number | undefined; mine: Set<string>; now: number }): 'answer' | 'rearm' | 'skip' {
+  const fresh = o.at !== undefined && o.now - o.at <= ANNOUNCE_FRESH_MS;
+  if (o.mine.has(receiptText(o.nonce))) return fresh ? 'rearm' : 'skip';
+  if (o.mine.has(receiptText(busyNonce(o.nonce))) || !fresh) return 'skip';
+  return 'answer';
+}
+
 async function partnerIds(deviceId?: string): Promise<Set<string>> {
   try { return new Set((await partners(Date.now(), deviceId)).map((p) => p.deviceId)); } catch { return new Set(); }
 }
@@ -425,6 +447,17 @@ async function answerTexts(): Promise<void> {
         continue;
       }
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
+      if (t && !answered.has(t.nonce) && (t.scenario === 'calls.accept' || t.scenario === 'calls.reject')) {
+        const action = announceAction({ nonce: t.nonce, at: m.at, mine, now: Date.now() });
+        if (action !== 'answer') {
+          answered.add(t.nonce);
+          if (action === 'rearm' && !expectedCalls.has(peer)) {
+            expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: (m.at ?? Date.now()) + 120_000 });
+            noteCall(`Ankündigung von ${short(peer)}: bereit (vor dem Neustart quittiert)`, Date.now(), peer);
+          }
+          continue;
+        }
+      }
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
       // 3489: a caller whose test call went red asks what this side saw.
