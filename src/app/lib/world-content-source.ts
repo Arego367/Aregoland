@@ -7,6 +7,14 @@
  * Logik geändert werden muss.
  *
  * Pattern wie `createStorageAdapter` (Cloud) — Factory mit `kind`-Diskriminator.
+ *
+ * Seit 3642t (N2) stehen die Regeln im Kern (`core/src/cards/world/content.rs`,
+ * Karte 7 im Karten-Modul): die Welt-Obergrenze, die eines Filters, die
+ * Sendungs-Suche und das Filtern des Feeds. Hier bleiben das Nachladen der
+ * Stufen-Stücke (nur bis zur Obergrenze — der Kern trägt keine Inhalte) und die
+ * Diagnose-Zeile. Die Altersstufe (Karte 0) und der Verwalter-Hebel gehen als
+ * Eingaben hinein. Vor der Ankunft des Karten-Moduls ist die Obergrenze 0
+ * (geschlossen) und die Sendungs-Suche leer; Feed und Einzel-Abruf warten.
  */
 
 import {
@@ -17,6 +25,7 @@ import {
 import { FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { loadChildWorldMode, loadFskLevel } from "@/app/lib/child-lock";
 import { logDiag } from "@/app/lib/diagnostics";
+import { queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import type {
   WorldBroadcaster,
   WorldCategory,
@@ -35,9 +44,16 @@ import type {
  */
 export function accountWorldFskCap(): FskLevel {
   // 2943cx: the stricter of the stored level and the last server answer (D8).
-  const accountLevel = loadFskLevel() as FskLevel;
-  return loadChildWorldMode() === "on" ? accountLevel : (0 as FskLevel);
+  return capOf(queryCardOr<number | null, number>(CoreCard.World, { content: { q: "cap", ...ceilingInputs() } }, 0));
 }
+
+/** Die Eingaben der Obergrenze: Konto-Stufe (Karte 0) und Verwalter-Welt-Hebel (694). */
+function ceilingInputs(): { level: number; mode: string } {
+  return { level: loadFskLevel(), mode: loadChildWorldMode() };
+}
+
+/** `null` aus dem Kern ist NaN (JSON kennt keins) — eine Obergrenze, unter der nichts liegt. */
+const capOf = (n: number | null): FskLevel => (n ?? Number.NaN) as FskLevel;
 
 /**
  * Wirksame FSK-Obergrenze für einen Filter (Pflicht-Kinderschutz).
@@ -46,9 +62,9 @@ export function accountWorldFskCap(): FskLevel {
  * Ohne FSK-Status (nicht verifiziert) gilt 0 — dann fällt alles raus.
  */
 export function effectiveFskCap(filter: WorldFilter): FskLevel {
-  const accountLevel: FskLevel = accountWorldFskCap();
-  if (filter.fskOverride === undefined) return accountLevel;
-  return Math.min(accountLevel, filter.fskOverride) as FskLevel;
+  const question: Record<string, unknown> = { q: "filterCap", ...ceilingInputs() };
+  if (filter.fskOverride !== undefined) question.override = filter.fskOverride;
+  return capOf(queryCardOr<number | null, number>(CoreCard.World, { content: question }, 0));
 }
 
 /**
@@ -111,42 +127,37 @@ class ArdZdfMockSource implements ContentSource {
   listShows(query?: string): WorldShow[] {
     // Eine Sendung über der Obergrenze wird nicht angeboten (2946h) — ein
     // FSK-0-Gerät soll „Tatort" weder finden noch wählen können.
-    const fskCap = accountWorldFskCap();
-    const allowed = WORLD_SHOWS.filter((s) => s.fsk <= fskCap);
-    if (!query) return allowed;
-    const q = query.toLowerCase();
-    return allowed.filter((s) => s.name.toLowerCase().includes(q));
+    const question: Record<string, unknown> = { q: "shows", ...ceilingInputs() };
+    if (query !== undefined) question.query = query;
+    const picked = queryCardOr<number[], number[]>(CoreCard.World, { content: question }, []);
+    return picked.map((i) => WORLD_SHOWS[i]);
   }
 
   async fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]> {
+    await whenCards();
     // Nur die Stufen bis zur wirksamen Obergrenze laden (Konto-FSK, Verwalter-
     // Hebel, Filter-Override) — höhere Stücke werden nie angefordert.
     const fskCap = effectiveFskCap(filter);
-    let items = await loadItemsUpTo(fskCap);
-
-    if (filter.broadcasters.length > 0) {
-      items = items.filter((i) => filter.broadcasters.includes(i.broadcaster));
-    }
-    if (filter.categories.length > 0) {
-      items = items.filter((i) => filter.categories.includes(i.category));
-    }
-    if (filter.shows.length > 0) {
-      items = items.filter((i) => i.showId && filter.shows.includes(i.showId));
-    }
-    if (filter.contentTypes.length > 0) {
-      items = items.filter((i) => filter.contentTypes.includes(i.contentType));
-    }
-    if (filter.hideKeywords.length > 0) {
-      const lowered = filter.hideKeywords.map((k) => k.toLowerCase());
-      items = items.filter((i) => {
-        const haystack = `${i.title} ${i.description ?? ""} ${i.keywords.join(" ")}`.toLowerCase();
-        return !lowered.some((kw) => haystack.includes(kw));
-      });
-    }
-    // FSK-Obergrenze trotzdem je Item anwenden — falls ein Item in der falschen
-    // Stufen-Datei steht oder ein höheres Stück aus einer früheren, lockereren
-    // Obergrenze noch im Speicher liegt. Ein Override kann nur strenger machen.
-    items = items.filter((i) => i.fsk <= fskCap);
+    const loaded = await loadItemsUpTo(fskCap);
+    // Sender, Kategorie, Show, Inhalts-Typ, Stichwörter und die Obergrenze je
+    // Item noch einmal — falls ein Item in der falschen Stufen-Datei steht oder
+    // ein höheres Stück aus einer früheren, lockereren Obergrenze noch im
+    // Speicher liegt (die Regel im Kern).
+    const kept = queryCard<number[]>(CoreCard.World, {
+      content: {
+        q: "feed",
+        cap: Number.isNaN(fskCap) ? undefined : fskCap,
+        filter: {
+          broadcasters: filter.broadcasters,
+          categories: filter.categories,
+          shows: filter.shows,
+          contentTypes: filter.contentTypes,
+          hideKeywords: filter.hideKeywords,
+        },
+        items: loaded,
+      },
+    });
+    const items = kept.map((i) => loaded[i]);
 
     // 571 discover-Sonde: der Welt-Feed wird heute lokal gefiltert — KEIN Server
     // gefragt. Belegt für den Nutzer, dass Welt-Inhalte ohne Server-Kontakt entstehen.
@@ -156,15 +167,17 @@ class ArdZdfMockSource implements ContentSource {
   }
 
   async fetchItem(itemId: string): Promise<WorldContentItem | null> {
+    await whenCards();
     // Harte Kinderschutz-Schranke im Adapter selbst — nicht erst in der Ansicht.
     // Ohne Filter gilt der Konto-FSK als Obergrenze (wie effectiveFskCap ohne
     // Override), inkl. Verwalter-Welt-Hebel (694): gesucht wird nur in den
     // Stufen bis dahin, ein über-FSK-Item → null, egal wer die ID kennt.
     const fskCap: FskLevel = accountWorldFskCap();
-    const item = (await loadItemsUpTo(fskCap)).find((i) => i.id === itemId) ?? null;
-    if (item === null) return null;
-    if (item.fsk > fskCap) return null;
-    return item;
+    const loaded = await loadItemsUpTo(fskCap);
+    const at = queryCard<number | null>(CoreCard.World, {
+      content: { q: "item", cap: Number.isNaN(fskCap) ? undefined : fskCap, items: loaded, id: itemId },
+    });
+    return at === null ? null : loaded[at];
   }
 }
 
@@ -176,8 +189,13 @@ class ArdZdfMockSource implements ContentSource {
  * nennen (2946k).
  */
 export function visibleShowIds(filter: WorldFilter): string[] {
-  const allowed = new Set(createContentSource(filter.source).listShows().map((s) => s.id));
-  return filter.shows.filter((id) => allowed.has(id));
+  createContentSource(filter.source); // eine unbekannte Quelle wirft wie zuvor
+  const kept = queryCardOr<number[], number[]>(
+    CoreCard.World,
+    { content: { q: "visibleShows", ...ceilingInputs(), shows: filter.shows } },
+    [],
+  );
+  return kept.map((i) => filter.shows[i]);
 }
 
 /**

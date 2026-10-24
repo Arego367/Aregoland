@@ -44,6 +44,8 @@ globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
 globalThis.WebSocket = class { constructor() { this.readyState = 0; } send() {} close() {} };
 
+// 3642t: the world runs in the core's cards module (card 0.134.5) — load it once first.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const ws = await import("../src/app/lib/world-storage.ts");
 
 let fehler = 0;

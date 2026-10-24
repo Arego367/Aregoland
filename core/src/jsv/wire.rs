@@ -102,6 +102,24 @@ impl Members {
         }
     }
 
+    /// Any value (absent is an error; 3642t).
+    pub fn required(&mut self, k: &str) -> Result<Value, String> {
+        self.m.remove(k).ok_or_else(|| format!("{}: missing field `{k}`", self.what))
+    }
+
+    /// Any value, `None` when absent (3642t: a member that may be `undefined`).
+    pub fn opt_value(&mut self, k: &str) -> Result<Option<Value>, String> {
+        Ok(self.m.remove(k))
+    }
+
+    pub fn opt_list(&mut self, k: &str) -> Result<Option<Vec<Value>>, String> {
+        match self.m.remove(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Array(a)) => Ok(Some(a)),
+            Some(_) => Err(format!("{}: `{k}` is no list", self.what)),
+        }
+    }
+
     /// Every member was read: anything left is unknown.
     pub fn done(self) -> Result<(), String> {
         match self.m.keys().next() {

@@ -56,7 +56,9 @@ export const SCREEN_CHUNKS = {
   settings: () => whenCards().then(() => import('@/app/components/SettingsScreen')),
   spaces: () => import('@/app/components/SpacesScreen'),
   weather: () => import('@/app/components/WeatherScreen'),
-  world: () => import('@/app/components/WorldScreen'),
+  // 3642t: card 7 runs in the core's cards module — the screen waits for it
+  // in its loading state (card 0.134.5), never shows a world without it.
+  world: () => whenCards().then(() => import('@/app/components/WorldScreen')),
 };
 
 /**

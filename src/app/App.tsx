@@ -1557,7 +1557,9 @@ export default function App() {
         })
         .catch(() => {}); // Offline: lokale Daten als Fallback
 
-      ensureWorldSeeded();
+      // 3642t: the world lives in the cards module (card 0.134.5) — it seeds
+      // once that module stands, after the first paint.
+      void whenCards().then(ensureWorldSeeded).catch(() => {});
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
 

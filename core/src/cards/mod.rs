@@ -21,6 +21,9 @@ pub mod dashboard;
 pub mod diary;
 pub mod discover;
 pub mod money;
+// Card 7 lives in the cards module only (3642t); native builds carry it too.
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod world;
 
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -38,6 +41,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(cooking::Cooking),
         Box::new(diary::Diary),
         Box::new(account::Account::default()),
+        Box::new(world::World),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one

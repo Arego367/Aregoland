@@ -16,6 +16,7 @@ import {
   saveSettings,
 } from "@/app/lib/world-storage";
 import { broadcastSettings } from "@/app/lib/world-sync";
+import { cardsReady, whenCards, CARDS_CORE_READY_EVENT } from "@/app/lib/core/app-core";
 import type {
   WorldDisplayMode,
   WorldEntity,
@@ -38,7 +39,41 @@ type SectionKey = "displayMode" | "startEntity" | "guardianWorld";
 // Sentinel für „kein Start-Ziel" in der echten radiogroup (Wert muss string sein).
 const START_OFF = "__off__";
 
-export default function WorldSettingsTab({
+/**
+ * 3642t: the world's settings live in card 7, in the core's cards module
+ * (card 0.134.5), which loads after the first paint. Until it stands the tab
+ * shows the world's loading line under its header — never a world without
+ * its settings.
+ */
+export default function WorldSettingsTab(props: WorldSettingsTabProps) {
+  const { t } = useTranslation();
+  const [ready, setReady] = useState(cardsReady);
+  useEffect(() => {
+    if (ready) return;
+    const done = () => setReady(true);
+    window.addEventListener(CARDS_CORE_READY_EVENT, done);
+    void whenCards().then(done);
+    return () => window.removeEventListener(CARDS_CORE_READY_EVENT, done);
+  }, [ready]);
+  if (ready) return <WorldSettingsBody {...props} />;
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={t("world.title")}
+        onBack={props.onBack}
+        onOpenProfile={props.onOpenProfile}
+        onOpenQRCode={props.onOpenQRCode}
+        onOpenSettings={props.onOpenSettings}
+        onOpenHelp={props.onOpenHelp}
+      />
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <p className="text-sm text-fg-muted text-center py-8">{t("world.loading")}</p>
+      </div>
+    </div>
+  );
+}
+
+function WorldSettingsBody({
   onBack,
   onOpenProfile,
   onOpenQRCode,

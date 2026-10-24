@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/world/store.rs b/core/src/cards/world/store.rs
+--- a/core/src/cards/world/store.rs
++++ b/core/src/cards/world/store.rs
+@@ -1009,7 +1009,7 @@
+     let mut present: Vec<U16> = Vec::new();
+     for id in &order {
+         let at = added.get(id).unwrap_or(0.0);
+-        if at > removed.get(id).unwrap_or(0.0) {
++        if at >= removed.get(id).unwrap_or(0.0) { // mutant 3642t: a tie of added and removed keeps the entry
+             present.push(id.clone());
+             assign(&mut item_added, &lossy(id), Jv::s(&iso(at as i64)));
+         }

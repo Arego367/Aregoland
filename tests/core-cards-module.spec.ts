@@ -16,6 +16,8 @@ import { test, expect, type Page } from '@playwright/test';
  *       same way: while the module is missing, „Hilfe" from the menu shows
  *       the loading state — no help page, no error screen; once the module
  *       comes, Hilfe opens.
+ *   C7  card 7 (World, 3642t): the world screen shows its loading state, none
+ *       of its filters, while the module is missing — and its filter once it comes.
  */
 
 const TOLD = 'Ein Teil der App lädt noch nicht';
@@ -105,4 +107,38 @@ test('C4 Hilfe waits in its loading state for the cards module', async ({ page }
   refuse = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(help).toBeVisible({ timeout: 30_000 });
+});
+
+test('C7 while the cards module is missing, the world shows only its loading state', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  // A filter of one's own: the world screen shows it once its card can be read.
+  await page.evaluate(async () => {
+    const { whenCards } = await import('/src/app/lib/core/app-core.ts');
+    await whenCards();
+    const { saveFilter } = await import('/src/app/lib/world-storage.ts');
+    const saved = saveFilter({
+      id: 'world-filter-3642t', kind: 'filter', name: 'Weltprobe', icon: 'Newspaper', tone: 'blue', source: 'ard-zdf',
+      broadcasters: [], categories: [], shows: [], contentTypes: [], hideKeywords: [],
+    });
+    if (!saved) throw new Error('filter not saved');
+  });
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  const tile = page.locator('[data-testid="dashboard-tile-world"]');
+  await tile.waitFor({ state: 'visible' });
+  await expect(page.getByText(TOLD).first()).toBeVisible({ timeout: 20_000 });
+  expect(await ready(page)).toBe(false);
+  // The world screen waits: its loading state, none of its content.
+  await tile.click();
+  await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page.getByText('Weltprobe')).toHaveCount(0);
+  await expect(page.locator('[data-testid="dashboard-tile-world"]')).toBeHidden();
+  // The module comes: the world stands with its filter.
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
+  await expect(page.getByText('Weltprobe').first()).toBeVisible({ timeout: 20_000 });
 });

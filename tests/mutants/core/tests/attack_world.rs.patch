@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/world/content.rs b/core/src/cards/world/content.rs
+--- a/core/src/cards/world/content.rs
++++ b/core/src/cards/world/content.rs
+@@ -109,7 +109,7 @@
+             if account.is_nan() || o.is_nan() {
+                 f64::NAN
+             } else {
+-                account.min(o)
++                o // mutant 3642t: the override replaces the account level instead of only lowering it
+             }
+         }
+     }

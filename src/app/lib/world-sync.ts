@@ -9,6 +9,7 @@
 
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
+import { whenCards } from "@/app/lib/core/app-core";
 import {
   listFilters,
   listLists,
@@ -80,10 +81,20 @@ function remoteDeletedAt(pot: string, id: string): number {
   return tombstonedAt(pot, id) || Date.now();
 }
 
-export function initWorldSync(): void {
-  if (worldSyncWired) return;
+/**
+ * 3642t: the world's pots read and write through card 7 in the core's cards
+ * module (card 0.134.5), which loads after the first paint — so they register
+ * once it stands. A world entry that arrives before is „missed" by the engine
+ * (unknown pot): the marker stays and the next exchange brings it again
+ * (3630f), nothing is lost.
+ */
+export function initWorldSync(): Promise<void> {
+  if (worldSyncWired) return Promise.resolve();
   worldSyncWired = true;
+  return whenCards().then(registerWorldPots);
+}
 
+function registerWorldPots(): void {
   registerSyncPot<WorldFilter>({
     pot: POT_WORLD_FILTER,
     idOf: (f) => f.id,

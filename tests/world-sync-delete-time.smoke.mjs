@@ -54,7 +54,8 @@ const engine = await import('../src/app/lib/sync-engine.ts');
 const storage = await import('../src/app/lib/world-storage.ts');
 const tombs = await import('../src/app/lib/device-sync-tombstones.ts');
 
-worldSync.initWorldSync();
+// 3642t: the pots register once the core's cards module stands (card 0.134.5).
+await worldSync.initWorldSync();
 
 // Times hang on the run's clock (tombstones older than 180 days are swept).
 const NOW = Date.now();
