@@ -26,7 +26,8 @@
 //! its window is empty for good — nobody sees the app and it answers nobody. The
 //! shell loads the page anew, as a person would by reopening the app, and says so
 //! in its log; WebKit starts a fresh web process for it. At most once a minute,
-//! so a page that dies at once does not loop.
+//! so a page that dies at once does not loop — a second end within the minute
+//! is loaded anew when the minute is up, never left empty (3728).
 //!
 //! OPEN FILES. Each call's peer line holds dozens of sockets (ICE candidates,
 //! TURN), and WebKit frees them only in batches: the kind2 web process stood
@@ -36,12 +37,19 @@
 //! processes (they inherit it): `raise_open_files`, the first thing in `run`.
 #![cfg(target_os = "linux")]
 
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 use tauri::Manager;
+use webkit2gtk::glib;
 use webkit2gtk::glib::prelude::*;
 use webkit2gtk::{
     DeviceInfoPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
     WebProcessTerminationReason, WebViewExt,
 };
+
+/// The shortest time between two reloads of a dead page.
+const RELOAD_SPACING: Duration = Duration::from_secs(60);
 
 pub fn raise_open_files() {
     // SAFETY: getrlimit/setrlimit only read and write the struct handed in.
@@ -80,21 +88,38 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
             false
         });
         // A page that ends its process again at once is not loaded in a loop:
-        // at most one reload a minute.
-        let last = std::cell::Cell::new(None::<std::time::Instant>);
+        // at most one reload a minute — a second end within the minute waits
+        // out the rest of it (3728: the shell gave up for good there, and
+        // kind2's window stayed empty for hours).
+        let last = Rc::new(Cell::new(None::<Instant>));
+        let pending = Rc::new(Cell::new(false));
         view.connect_web_process_terminated(move |view, reason| {
             let why = match reason {
                 WebProcessTerminationReason::Crashed => "crashed",
                 WebProcessTerminationReason::ExceededMemoryLimit => "exceeded its memory limit",
                 _ => "ended",
             };
-            if last.get().is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(60)) {
-                eprintln!("[aregoland] web process {why} again within a minute - not loading it anew");
+            if pending.get() {
                 return;
             }
-            last.set(Some(std::time::Instant::now()));
-            eprintln!("[aregoland] web process {why} - loading the page anew");
-            view.reload();
+            let wait = last.get().map_or(Duration::ZERO, |t| RELOAD_SPACING.saturating_sub(t.elapsed()));
+            if wait.is_zero() {
+                last.set(Some(Instant::now()));
+                eprintln!("[aregoland] web process {why} - loading the page anew");
+                view.reload();
+                return;
+            }
+            eprintln!("[aregoland] web process {why} again within a minute - loading the page anew in {} s", wait.as_secs());
+            pending.set(true);
+            let weak = view.downgrade();
+            let (last, pending) = (last.clone(), pending.clone());
+            glib::timeout_add_local_once(wait, move || {
+                pending.set(false);
+                if let Some(view) = weak.upgrade() {
+                    last.set(Some(Instant::now()));
+                    view.reload();
+                }
+            });
         });
     });
     if let Err(err) = result {
