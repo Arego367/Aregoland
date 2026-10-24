@@ -32,6 +32,15 @@
  * somewhere the key list does not show. A text the page just read from the
  * store is named by its key; any other by the code that parsed it, as its
  * stack frame (function, file, line and column of the build the result names).
+ * An answer of the shell comes as a script the shell runs in the page
+ * (`runCallback(<id>, JSON.parse('…'))`) — its frame is only `<anonymous>`,
+ * so such a parse is named by the shell command still waiting for its answer
+ * (3784: the freund PC parsed 63 M characters from `<anonymous>:1:57` in five
+ * minutes). And where the browser reports its own long tasks (Chromium: the
+ * Windows WebView2, Android's WebView), those are the block (3784): freund read
+ * one block of exactly 60.0 s in a window with no other block at all — a page
+ * the system held, which takes the queued pulses as if they had waited behind
+ * work. A long task is work the page did; a held page has none.
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -192,6 +201,37 @@ export function unalignedTicker(fn: () => void, ms: number): () => void {
  */
 export type PulseSource = (onPulse: (sentAt: number) => void) => (() => void) | null;
 
+/**
+ * Starts the browser's long-task reports; `onTask` gets each one's duration.
+ * Returns its stop, or null where the browser has none (WebKit, Gecko).
+ */
+export type TaskSource = (onTask: (durationMs: number) => void) => (() => void) | null;
+
+const longTasks: TaskSource = (onTask) => {
+  if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('longtask')) return null;
+  try {
+    const observer = new PerformanceObserver((list) => { for (const e of list.getEntries()) onTask(e.duration); });
+    observer.observe({ type: 'longtask' });
+    return () => observer.disconnect();
+  } catch {
+    return null;
+  }
+};
+
+/** The shell command of a pending answer, without its plugin (`plugin:x|mirror_seal` → `mirror_seal`). */
+function commandName(cmd: string): string {
+  return cmd.replace(/^plugin:[^|]*\|/, '').slice(0, 24);
+}
+
+interface TauriInternals { invoke?: (cmd: string, args?: unknown, opts?: unknown) => Promise<unknown> }
+
+/** Tauri may lay its internals read-only; then redefined, else left (the answers stay `<anonymous>`). */
+function setInvoke(internals: TauriInternals, fn: NonNullable<TauriInternals['invoke']>): void {
+  try { internals.invoke = fn; } catch { /* read-only */ }
+  if (internals.invoke === fn) return;
+  try { Object.defineProperty(internals, 'invoke', { value: fn, configurable: true, writable: true }); } catch { /* frozen */ }
+}
+
 const workerPulse: PulseSource = (onPulse) => {
   if (typeof Worker === 'undefined') return null;
   try {
@@ -214,6 +254,7 @@ export function startPageLoad(
   now: () => number = Date.now,
   paused: () => boolean = () => false,
   pulse: PulseSource = workerPulse,
+  tasks: TaskSource = longTasks,
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
@@ -247,11 +288,34 @@ export function startPageLoad(
     if (!measuring) add(w.sets, String(key), String(value).length);
     return set.call(this, key, value);
   };
+  // The shell commands waiting for their answer (3784).
+  const pending = new Map<string, number>();
+  const internals = (window as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
+  const invoke = internals?.invoke;
+  if (internals && invoke) {
+    const counted = (cmd: string, args?: unknown, opts?: unknown): Promise<unknown> => {
+      const name = commandName(String(cmd));
+      pending.set(name, (pending.get(name) ?? 0) + 1);
+      const done = (): void => { const n = (pending.get(name) ?? 1) - 1; if (n > 0) pending.set(name, n); else pending.delete(name); };
+      try {
+        const p = invoke.call(internals, cmd, args, opts);
+        void Promise.resolve(p).then(done, done);
+        return p;
+      } catch (err) {
+        done();
+        throw err;
+      }
+    };
+    setInvoke(internals, counted);
+  }
+  const fromShell = (caller: string): string | null =>
+    /(?:^|\s)<anonymous>:\d/.test(caller) && pending.size > 0 ? `Hülle ${[...pending.keys()].slice(0, 2).join('/')}` : null;
   JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
     if (typeof text === 'string' && text.length >= BIG_PARSE) {
       w.parses.n++;
       w.parses.chars += text.length;
-      add(w.parseFrom, readFrom(text) ?? parseCaller(new Error().stack), text.length);
+      const caller = readFrom(text) ?? parseCaller(new Error().stack);
+      add(w.parseFrom, fromShell(caller) ?? caller, text.length);
     }
     return parse.call(JSON, text, reviver);
   } as typeof JSON.parse;
@@ -271,6 +335,14 @@ export function startPageLoad(
   // Pulses came in (3772): they measure the block, the tick only hidden and paused time.
   let pulsing = false;
   let runStart = 0, runEnd = 0;
+  // Long tasks (3784): where the browser reports them, they alone are the block.
+  const stopTasks = tasks((durationMs) => {
+    if (hidden() || paused()) return;
+    w.blockedMs += durationMs;
+    if (durationMs > w.longestBlockMs) w.longestBlockMs = durationMs;
+  });
+  const tasking = stopTasks !== null;
+
   const stopTick = unalignedTicker(() => {
     const t = now();
     const throttled = hiddenSeen || hidden();
@@ -281,7 +353,7 @@ export function startPageLoad(
       w.hiddenMs += t - lastTick;
     } else if (held) {
       w.pausedMs += t - lastTick;
-    } else if (!pulsing) {
+    } else if (!pulsing && !tasking) {
       const late = Math.max(0, t - expected);
       w.blockedMs += late;
       if (late > w.longestBlockMs) w.longestBlockMs = late;
@@ -303,7 +375,7 @@ export function startPageLoad(
 
   // The pulse (3772): a run of pulses that waited is one block, from the first
   // one's send to the last one's taking; overlapping waits count once.
-  const stopPulse = pulse((sentAt) => {
+  const stopPulse = tasking ? null : pulse((sentAt) => {
     pulsing = true;
     const t = now();
     if (t - sentAt < PULSE_WAIT_MS || hidden() || paused()) return;
@@ -317,6 +389,9 @@ export function startPageLoad(
   return () => {
     stopTick();
     stopPulse?.();
+    stopTasks?.();
+    // Only our own: a wrapper laid over it since (watch.ts) stays.
+    if (internals && invoke && internals.invoke !== invoke && internals.invoke?.name === 'counted') setInvoke(internals, invoke);
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     proto.getItem = get;
     proto.setItem = set;

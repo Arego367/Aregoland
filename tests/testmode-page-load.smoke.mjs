@@ -19,6 +19,9 @@
 // 3776: the kind Galaxy read 347 large parses of 180 M characters in a start
 // minute while its key reads came to ~15 M — each large parse now says where
 // its text came from: the key it was read from, else the code that parsed it.
+// 3784: freund's PC parsed 63 M characters of shell answers (`<anonymous>`) and
+// read one 60.0 s block on an otherwise quiet page — a shell answer is named
+// by its command, and where the browser reports long tasks, they are the block.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -214,6 +217,63 @@ ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && t
     `pulses that waited are one block, counted once [core] (${busyP.error?.slice(0, 80)})`);
   stopP();
   ok(pulseStopped, 'stopping ends the pulse');
+}
+
+// 3784: where the browser reports long tasks, they are the block — a held page
+// whose pulses all waited 60 s has none and stays green; real work is red.
+{
+  let onPulse = null;
+  let onTask = null;
+  const sentT = [];
+  const stopT = startPageLoad(async (r) => { sentT.push(r); }, () => clock, () => false,
+    (fn) => { onPulse = fn; return () => {}; },
+    (fn) => { onTask = fn; return () => { onTask = null; }; });
+  ok(onPulse === null, 'with long tasks the pulse does not run');
+  let k = 0;
+  while (sentT.length === 0) {
+    k++;
+    // Held 60 s: the tick comes that late too, and no long task.
+    clock += k === 50 ? 60_000 : 200;
+    tickFn();
+  }
+  ok(sentT[0].ok === true, `a held page without a long task is green [core] (${sentT[0].error ?? 'green'})`);
+  k = 0;
+  while (sentT.length === 1) { k++; if (k === 20) onTask(4_000); clock += k === 20 ? 4_000 : 200; tickFn(); }
+  ok(sentT[1].ok === false && /längster Block 4\.0 s/.test(sentT[1].error ?? ''),
+    `a long task is the block [core] (${sentT[1].error?.slice(0, 80)})`);
+  stopT();
+  ok(onTask === null, 'stopping ends the long-task reports');
+}
+
+// 3784: a shell answer is parsed in a script the shell runs (`<anonymous>`) —
+// it is named by the command still waiting for it.
+{
+  const answers = [];
+  const shellInvoke = (cmd) => new Promise((resolve) => answers.push({ cmd, resolve }));
+  globalThis.__TAURI_INTERNALS__ = { invoke: shellInvoke };
+  const sentS = [];
+  const stopS = startPageLoad(async (r) => { sentS.push(r); }, () => clock, () => false, () => null, () => null);
+  const sealed = 's'.repeat(80_000);
+  // What the shell runs to hand an answer back: `runCallback(<id>, JSON.parse('…'))`.
+  const { runInThisContext } = await import('node:vm');
+  const runCallback = runInThisContext('(function (text) { return JSON.parse(text); })', { filename: '<anonymous>' });
+  let k = 0;
+  while (sentS.length === 0) {
+    k++;
+    const p = globalThis.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|mirror_seal', { dataB64: 'x' });
+    const a = answers.pop();
+    runCallback(JSON.stringify({ dataB64: sealed }));
+    a.resolve(null);
+    await p;
+    clock += k % 10 === 0 ? 1_500 : 200;
+    tickFn();
+  }
+  const err = sentS[0].error ?? '';
+  ok(/aus Hülle mirror_seal×\d+\//.test(err), `a shell answer is named by its command [core] (${/aus .*/.exec(err)?.[0]?.slice(0, 80)})`);
+  ok(!err.includes('sss'), 'never the answer itself');
+  stopS();
+  ok(globalThis.__TAURI_INTERNALS__.invoke === shellInvoke, 'stopping gives the shell its invoke back');
+  delete globalThis.__TAURI_INTERNALS__;
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

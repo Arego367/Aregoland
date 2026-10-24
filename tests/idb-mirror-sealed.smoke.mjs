@@ -20,6 +20,9 @@
 //      the file stays.
 //   7. A dump on a shell without a key store writes no file and removes the
 //      plaintext one left from before (3406).
+//   8. One database is dumped at most once per 30 s (3784: the freund PC's page
+//      parsed 63 M characters of sealed answers in five minutes); an unchanged
+//      one is not sealed again; what waits goes when the page is hidden.
 //
 // Mutant (tests/mutants/tests/idb-mirror-sealed.smoke.mjs.patch): a refusing key
 // store falls back to the plaintext — 4 goes red.
@@ -122,6 +125,9 @@ ok('6 any other refusal at the start throws (the file stays)', threw);
 // 7 (3406): a real dump on a shell that cannot seal removes the old file and
 // writes none. IndexedDB stand-in: the Signal store exists with one session.
 const puts = [];
+let sessionTurn = 0;
+const docListeners = [];
+globalThis.document = { visibilityState: 'visible', addEventListener: (_e, fn) => docListeners.push(fn) };
 const origShell = shell;
 globalThis.__TAURI_INTERNALS__.invoke = (cmd, args) => {
   if (cmd === 'app_storage_write' || cmd === 'app_storage_rename') { puts.push(args.storageKey ?? args.toKey); return null; }
@@ -138,7 +144,7 @@ globalThis.indexedDB = {
           tx.objectStore = () => ({
             keyPath: null,
             getAllKeys: () => ({ result: ['peer-1'] }),
-            getAll: () => ({ result: [{ record: 'SESSION-SECRET-BYTES' }] }),
+            getAll: () => ({ result: [{ record: 'SESSION-SECRET-BYTES', n: sessionTurn }] }),
           });
           setTimeout(() => tx.oncomplete?.(), 0);
           return tx;
@@ -158,6 +164,30 @@ notifyIdbMirror(DB);
 await new Promise((r) => setTimeout(r, 2_300));
 ok('7 a dump without a key store writes no file', puts.length === 0);
 ok('7 … and removes the plaintext file from before', deleted.includes(`idb/${DB}.json`));
+
+// 8 (3784)
+mode = 'keystore';
+const MLS = 'aregoland-mls-groups';
+const seals = () => puts.filter((k) => k === `idb/${MLS}.json`).length;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+notifyIdbMirror(MLS);
+await wait(2_300);
+ok('8 the first write is dumped after 2 s', seals() === 1);
+sessionTurn++;
+notifyIdbMirror(MLS);
+await wait(2_300);
+ok('8 a second write within 30 s waits for its turn', seals() === 1);
+document.visibilityState = 'hidden';
+for (const fn of docListeners) fn();
+await wait(100);
+ok('8 … and goes at once when the page is hidden', seals() === 2);
+notifyIdbMirror(MLS);
+document.visibilityState = 'visible';
+for (const fn of docListeners) fn();
+document.visibilityState = 'hidden';
+for (const fn of docListeners) fn();
+await wait(100);
+ok('8 an unchanged database is not sealed again', seals() === 2);
 
 console.log(failed ? '\nES GIBT ROTE PRUEFUNGEN' : '\nidb-mirror-sealed: all green');
 process.exit(failed ? 1 : 0);

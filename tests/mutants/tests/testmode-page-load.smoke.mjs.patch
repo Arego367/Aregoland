@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -162,7 +162,7 @@
-   const parse = JSON.parse;
-   proto.getItem = function getItem(this: Storage, key: string) {
-     const v = get.call(this, key);
--    if (!measuring) add(w.gets, String(key), v?.length ?? 0);
-+    // mutant 3644: reads not counted
-     return v;
-   };
-   proto.setItem = function setItem(this: Storage, key: string, value: string) {
+@@ -315,7 +315,7 @@
+       w.parses.n++;
+       w.parses.chars += text.length;
+       const caller = readFrom(text) ?? parseCaller(new Error().stack);
+-      add(w.parseFrom, fromShell(caller) ?? caller, text.length);
++      add(w.parseFrom, caller, text.length); // mutant 3784: shell answers not named
+     }
+     return parse.call(JSON, text, reviver);
+   } as typeof JSON.parse;

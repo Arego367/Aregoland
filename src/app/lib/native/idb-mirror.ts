@@ -132,6 +132,15 @@ export function mirroredDbSpecs(): MirroredDbSpec[] {
 
 export const IDB_MIRROR_PREFIX = 'idb';
 const DUMP_DEBOUNCE_MS = 2_000;
+/**
+ * 3784: one database is dumped at most this often. Every dump is the whole
+ * database, sealed by the shell and handed back as one large IPC answer; a
+ * busy chat dumped the Signal and MLS stores every few seconds, and the freund
+ * PC's page parsed 63 M characters of such answers in five minutes. What
+ * changes in between is dumped at the next turn — or at once when the page is
+ * hidden or closes ({@link initIdbMirror}).
+ */
+export const DUMP_MIN_GAP_MS = 30_000;
 const BOOT_FULL_DUMP_DELAY_MS = 10_000;
 
 export function idbMirrorFile(dbName: string): string {
@@ -257,6 +266,9 @@ let silenced = false;
 const dirtyDbs = new Set<string>();
 let dumpTimer: ReturnType<typeof setTimeout> | null = null;
 let dumpRunning: Promise<void> | null = null;
+/** When each database was last dumped, and what it held then (3784). */
+const lastDumpAt = new Map<string, number>();
+const lastPayload = new Map<string, string>();
 
 /**
  * Eine BESTEHENDE DB öffnen, ohne sie anzulegen: Öffnen ohne Version — feuert
@@ -324,6 +336,8 @@ async function dumpDb(spec: MirroredDbSpec): Promise<void> {
       stores[s.name] = await storeRows(db, s.name);
     }
     const payload = JSON.stringify({ v: 1, db: spec.db, stores });
+    // 3784: nothing changed since the last dump — the file already holds it.
+    if (lastPayload.get(spec.db) === payload) return;
     const file = await mirrorFileBody(spec.db, payload);
     // 2949be: sealing failed on a device that has the key store — write
     // NOTHING (never the plaintext); the file there stays as it was and the
@@ -336,21 +350,39 @@ async function dumpDb(spec: MirroredDbSpec): Promise<void> {
       return;
     }
     await appStoragePut(idbMirrorFile(spec.db), new TextEncoder().encode(file));
+    lastPayload.set(spec.db, payload);
   } finally {
     db.close();
   }
 }
 
-async function flushDumps(): Promise<void> {
+function scheduleFlush(ms: number): void {
+  if (dumpTimer) return;
+  dumpTimer = setTimeout(() => {
+    dumpTimer = null;
+    void flushDumps();
+  }, ms);
+}
+
+/** `now`: every dirty database, also one dumped less than {@link DUMP_MIN_GAP_MS} ago. */
+async function flushDumps(now = false): Promise<void> {
   while (dumpRunning) await dumpRunning.catch(() => undefined);
   if (silenced || dirtyDbs.size === 0) return;
-  const work = [...dirtyDbs];
-  dirtyDbs.clear();
+  const at = Date.now();
+  const work = [...dirtyDbs].filter((name) => now || at - (lastDumpAt.get(name) ?? -Infinity) >= DUMP_MIN_GAP_MS);
+  for (const name of work) dirtyDbs.delete(name);
+  // The rest waits for its turn.
+  if (dirtyDbs.size > 0) {
+    const due = Math.min(...[...dirtyDbs].map((name) => (lastDumpAt.get(name) ?? at) + DUMP_MIN_GAP_MS));
+    scheduleFlush(Math.max(DUMP_DEBOUNCE_MS, due - at));
+  }
+  if (work.length === 0) return;
   const run = (async () => {
     for (const name of work) {
       if (silenced) return;
       const spec = mirrorSpecFor(name);
       if (!spec) continue;
+      lastDumpAt.set(name, Date.now());
       try {
         await dumpDb(spec);
       } catch {
@@ -368,16 +400,13 @@ async function flushDumps(): Promise<void> {
 
 /**
  * Von den drei Quell-Modulen nach JEDEM Schreiben/Löschen gerufen (Browser =
- * No-Op). Sammeln + Debounce — ein Schub Signal-Session-Updates wird EIN Abzug.
+ * No-Op). Sammeln — ein Schub Signal-Session-Updates wird EIN Abzug, 2 s nach
+ * dem ersten Schreiben; je DB höchstens einer alle {@link DUMP_MIN_GAP_MS} (3784).
  */
 export function notifyIdbMirror(dbName: string): void {
   if (!installed || silenced) return;
   dirtyDbs.add(dbName);
-  if (dumpTimer) clearTimeout(dumpTimer);
-  dumpTimer = setTimeout(() => {
-    dumpTimer = null;
-    void flushDumps();
-  }, DUMP_DEBOUNCE_MS);
+  scheduleFlush(DUMP_DEBOUNCE_MS);
 }
 
 /** Einmal früh im Boot (main-app.tsx), nur in der Hülle. */
@@ -389,6 +418,14 @@ export function initIdbMirror(): void {
     silenced = true; // Rückholung scheiterte → Spiegel-Stand ist wertvoller
     return;
   }
+  // 3784: what still waits for its turn goes when the page leaves the screen
+  // or closes — the app may not come back before the store is cleared.
+  const leaving = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') return;
+    void flushDumps(true);
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', leaving);
+  window.addEventListener('pagehide', () => { void flushDumps(true); });
   // Voll-Abzug nach dem Boot-Trubel: Erst-Lauf füllt den Spiegel, spätere
   // heilen verpasste notify-Aufrufe.
   setTimeout(() => {
@@ -405,6 +442,7 @@ export function initIdbMirror(): void {
 export async function dropIdbMirrorFile(dbName: string): Promise<boolean> {
   if (!isAppStorageAvailable()) return true;
   dirtyDbs.delete(dbName);
+  lastPayload.delete(dbName);
   try {
     await appStorageDelete(idbMirrorFile(dbName));
     return true;
@@ -436,6 +474,7 @@ export async function clearIdbMirror(): Promise<boolean> {
   if (!isAppStorageAvailable()) return true;
   silenced = true;
   dirtyDbs.clear();
+  lastPayload.clear();
   if (dumpTimer) {
     clearTimeout(dumpTimer);
     dumpTimer = null;
