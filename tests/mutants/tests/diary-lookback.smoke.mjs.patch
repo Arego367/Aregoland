@@ -1,11 +1,13 @@
---- a/src/app/lib/diary.ts
-+++ b/src/app/lib/diary.ts
-@@ -388,7 +388,7 @@
-     const ymd = parseYmd(entry.date);
-     if (!ymd || ymd.m !== month || ymd.d !== day) continue;
-     const yearsAgo = year - ymd.y;
--    if (yearsAgo <= 0) continue;
-+    if (yearsAgo !== 1) continue; /* mutant 12.5: only last year — older years drop out */
-     out.push({ yearsAgo, entry });
-   }
-   return out.sort((a, b) => a.yearsAgo - b.yearsAgo);
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/diary/entries.rs b/core/src/cards/diary/entries.rs
+--- a/core/src/cards/diary/entries.rs
++++ b/core/src/cards/diary/entries.rs
+@@ -542,7 +542,7 @@
+             continue;
+         }
+         let years_ago = year - y;
+-        if years_ago <= 0 {
++        if years_ago != 1 { // mutant 12.5: only last year — older years drop out
+             continue;
+         }
+         out.push((years_ago, i));

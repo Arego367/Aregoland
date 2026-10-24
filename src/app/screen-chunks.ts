@@ -35,7 +35,8 @@ export const SCREEN_CHUNKS = {
   calendar: () => whenCards().then(() => import('@/app/components/CalendarScreen')),
   chatConversation: () => import('@/app/components/ChatScreen'),
   cloud: () => import('@/app/components/CloudScreen'),
-  diary: () => import('@/app/components/DiaryScreen'),
+  // 3642y: card 12 (Tagebuch) lives in the cards module (card 0.134.5).
+  diary: () => whenCards().then(() => import('@/app/components/DiaryScreen')),
   passwords: () => import('@/app/components/PasswordsScreen'),
   cooking: () => whenCards().then(() => import('@/app/components/CookingScreen')),
   // 3642by: its card lives in the core's cards module — the screen's normal

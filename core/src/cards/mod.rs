@@ -14,6 +14,7 @@ use crate::viewmodel::JsonFace;
 
 pub mod app;
 pub mod cooking;
+pub mod diary;
 pub mod discover;
 pub mod money;
 
@@ -31,6 +32,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(discover::Discover::default()),
         Box::new(money::Money),
         Box::new(cooking::Cooking),
+        Box::new(diary::Diary),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one

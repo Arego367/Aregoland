@@ -1,11 +1,13 @@
---- a/src/app/lib/diary.ts
-+++ b/src/app/lib/diary.ts
-@@ -731,7 +731,7 @@
-   }
- 
-   const orphans = (await listDiaryMediaMeta())
--    .filter((m) => !referenced.has(m.id) && now - (Date.parse(m.storedAt) || 0) > ORPHAN_MEDIA_GRACE_MS)
-+    .filter((m) => !referenced.has(m.id) /* mutant 2951: no grace — a filling composer's fresh media are swept */)
-     .map((m) => m.id);
-   // Read again right before deleting: an entry saved meanwhile must keep its media.
-   const again = readEntriesInFull();
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/diary/wants.rs b/core/src/cards/diary/wants.rs
+--- a/core/src/cards/diary/wants.rs
++++ b/core/src/cards/diary/wants.rs
+@@ -258,7 +258,7 @@
+     for m in media {
+         let id = m.get("id").and_then(Value::as_str).ok_or_else(|| CoreError::Format("diary orphans: a medium without id".into()))?;
+         let stored = m.get("storedAt").and_then(Value::as_str).and_then(parse_iso).map_or(0.0, |ms| ms as f64);
+-        if !named.iter().any(|n| n == id) && now - stored > ORPHAN_MEDIA_GRACE_MS {
++        if !named.iter().any(|n| n == id) /* mutant 2951: no grace — a filling composer's fresh media are swept */ {
+             candidates.push(id.to_string());
+         }
+     }

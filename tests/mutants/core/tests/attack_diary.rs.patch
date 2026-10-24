@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/diary/mod.rs b/core/src/cards/diary/mod.rs
+--- a/core/src/cards/diary/mod.rs
++++ b/core/src/cards/diary/mod.rs
+@@ -178,7 +178,7 @@
+ /// `readLocalList(key)`: the stored JSON list, `[]` for nothing, broken JSON
+ /// or anything that is not a list.
+ pub(crate) fn read_list(cx: &Context, key: &LocalKey) -> Result<Vec<Jv>, StoreError> {
+-    Ok(match stored_text(cx, key)? {
++    Ok(match stored_text(cx, key).unwrap_or(None) { // mutant 3642y: an entry list that does not open reads as none
+         Some(raw) if !raw.is_empty() => match Jv::parse(&raw) {
+             Some(Jv::Arr(items)) => items,
+             _ => Vec::new(),

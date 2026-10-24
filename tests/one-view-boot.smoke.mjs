@@ -86,6 +86,7 @@ ok(keys.readIdentityKeys(P.deviceId)?.deviceId === P.deviceId && registry.getIde
 // ── 2. ───────────────────────────────────────────────────────────────────────
 const engine = await import("../src/app/lib/sync-engine.ts");
 (await import("../src/app/lib/recipes.ts")).initRecipesSync();
+await (await import("../src/app/lib/core/app-core.ts")).whenCards(); // 3642y: card 12 lives in the cards module
 (await import("../src/app/lib/diary.ts")).initDiarySync();
 engine.initSyncEngine();
 const report = await oneView.mergeProfileStandsIntoOneView();

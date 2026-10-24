@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/diary/entries.rs b/core/src/cards/diary/entries.rs
+--- a/core/src/cards/diary/entries.rs
++++ b/core/src/cards/diary/entries.rs
+@@ -496,7 +496,7 @@
+         // `Date.parse(local) >= (Date.parse(incoming) || 0)`: an unreadable
+         // local stamp compares false, so the incoming entry wins.
+         if let Some(local) = stamp(&entries[i]) {
+-            if local >= stamp(&entry).unwrap_or(0) {
++            if local > stamp(&entry).unwrap_or(0) { // mutant 3642y: an equal stamp from an own device overwrites the entry
+                 return Ok(json!(false));
+             }
+         }

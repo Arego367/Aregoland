@@ -20,6 +20,7 @@ import type { BinarySource } from "@/app/lib/cloud-backup-engine";
 import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { sealText, openText, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 
 const DB_NAME = "aregoland-diary-media";
 const STORE = "media";
@@ -60,6 +61,13 @@ export interface DiaryMedia {
 //
 // Records written before 3406 are plaintext; they are read as they are and
 // re-written sealed in the background on first read ({@link resealLegacy}).
+//
+// 3642y: the same record for the native apps is `core/src/cards/diary/media.rs`
+// (seal/open under the platform's key, proven equal by `vectors/diary.json`).
+// The web keeps this store and its sealing: the key is a non-extractable
+// WebCrypto key the core never sees, and megabytes of media are not the
+// core's synchronous store. The byte rules (which bytes answer, which count)
+// are the core's questions (`lib/diary.ts`).
 
 /** Sealed part of a stored record. */
 interface SealedDiaryMedia {
@@ -364,7 +372,10 @@ export function diaryBinarySource(): BinarySource {
     has: (id) => hasDiaryMedia(id),
     write: async (item, blob) => {
       const dataUrl = await blob.text();
-      const kind: DiaryMediaKind = dataUrl.startsWith("data:audio") ? "voice" : "photo";
+      // A cloud restore runs in the background; card 12 lives in the cards module (card 0.134.5).
+      await whenCards();
+      // The kind from the DataURL's head (`data:audio…` = voice note; the rule in the core).
+      const kind = queryCard<DiaryMediaKind>(CoreCard.Diary, { media: { q: "kindOf", dataUrl: dataUrl.slice(0, 16) } });
       await putDiaryMedia({ id: item.id, kind, dataUrl, storedAt: item.updatedAt });
     },
   };

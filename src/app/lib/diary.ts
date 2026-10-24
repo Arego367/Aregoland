@@ -26,6 +26,11 @@
  * Ort: nur der Name, den der Nutzer selbst tippt (2951q) — keine Standort-
  * Abfrage, keine Koordinaten, kein Dienst. Der datensparsamste Weg ist, gar
  * nicht erst nach dem Standort zu fragen.
+ *
+ * 3642y: the rules and the stored forms run in the core
+ * (`core/src/cards/diary/`, card 12); this file is the adapter. It keeps the
+ * key declarations, the event, the sync engine's registration and its sends,
+ * the random ids, the device's zone and the media store's asynchronous reads.
  */
 import { deleteDiaryMedia, fetchDiaryMediaOriginal, getDiaryMedia, listDiaryMediaMeta, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import {
@@ -36,19 +41,22 @@ import {
   syncRemove,
   syncUpsert,
 } from "@/app/lib/sync-engine";
-import { placeLocal, readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { deviceZone } from "@/app/lib/diag-time";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const DIARY_ENTRIES_KEY = localKey("aregoland_diary_entries", { travels: "pot", pot: "diary_entry" });
-const ENTRIES_KEY = DIARY_ENTRIES_KEY;
 /** Exported for `storage-watch-keys.ts` like the entries key: a refused
  *  settings write (questions, „Beim Schreiben zeigen") shows the same notice. */
 export const DIARY_SETTINGS_KEY = localKey("aregoland_diary_settings", { travels: "pot", pot: "diary_settings" });
-const SETTINGS_KEY = DIARY_SETTINGS_KEY;
-const WANTS_KEY = localKey("aregoland_diary_media_wants", { travels: "pot", pot: "diary_media_want" });
+/** The media wants (12.9). Declared here so the door list carries it; the core
+ *  (`core/src/cards/diary/wants.rs`) reads and writes it — exported only so the
+ *  declaration is not an unused constant. */
+export const DIARY_MEDIA_WANTS_KEY = localKey("aregoland_diary_media_wants", { travels: "pot", pot: "diary_media_want" });
 const POT_ENTRY = definePot<DiaryEntry>("diary_entry");
 const POT_SETTINGS = defineValuePot("diary_settings");
 const POT_MEDIA = definePot<DiaryMediaWire>("diary_media");
@@ -108,115 +116,87 @@ export interface DiarySettings {
   updatedAt: string;
 }
 
-/** Bewusst gedeckelt — Tagebuch soll leicht bleiben. */
+/** Bewusst gedeckelt — Tagebuch soll leicht bleiben. The core's
+ *  `questions::MAX_QUESTIONS` holds the cap; a constant here because the
+ *  screen reads it while modules load (the vectors hold both equal). */
 export const MAX_DIARY_QUESTIONS = 5;
 
 // ── Speicher ─────────────────────────────────────────────────────────────────
 
-function readEntries(): DiaryEntry[] {
-  // Ueber `readLocalList` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
-  // Every entry goes through the normaliser: a restored package is written raw,
-  // and one entry without a `date` would otherwise break the whole screen.
-  const out: DiaryEntry[] = [];
-  for (const raw of readLocalList<unknown>(ENTRIES_KEY)) {
-    const entry = normalizeDiaryEntry(raw);
-    if (entry) out.push(entry);
+/** Where the web code threw a `TypeError` (a `null` want read as `w.id`), the core says so; it is thrown as one. */
+function typeErrors<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    const text = err instanceof Error ? err.message : "";
+    const at = text.indexOf("diary: TypeError: ");
+    if (at >= 0) throw new TypeError(text.slice(at + "diary: TypeError: ".length));
+    throw err;
   }
-  return out;
+}
+
+function ask<T>(question: unknown): T {
+  return typeErrors(() => queryCard<T>(CoreCard.Diary, question));
+}
+
+function act<T>(action: unknown): T {
+  return typeErrors(() => actCard<T>(CoreCard.Diary, action));
+}
+
+/** `JSON.stringify(v)` as a member: absent when it gives nothing (`undefined`). */
+function textMember(name: string, v: unknown): Record<string, string> {
+  const text = JSON.stringify(v);
+  return text === undefined ? {} : { [name]: text };
 }
 
 /**
- * The entries for a decision that deletes (orphan sweep) — `null` when they
- * could not ALL be read: storage locked, the stored value not a JSON list, or
- * one entry that does not normalise (it may still name media). `readEntries`
- * shows what it can; this one says when that is not everything.
+ * The device's zone for the instants the core asks about — now, and the
+ * creation time of every entry without a valid day (its day is the LOCAL
+ * day it was created). Only the platform knows `getTimezoneOffset`.
  */
-function readEntriesInFull(): DiaryEntry[] | null {
+function zone(incoming?: unknown): [number, number][] {
+  return deviceZone(ask<number[]>({ entries: { q: "times", ...textMember("entry", incoming) } }));
+}
+
+/** Today's (or `d`'s) day in the device's calendar. */
+function localDay(d: Date): [number, number, number] {
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+}
+
+/** The first characters of a DataURL — what the byte rules look at; never the bytes. */
+function head(v: unknown): unknown {
+  return typeof v === "string" ? v.slice(0, 16) : v;
+}
+
+function readEntries(): DiaryEntry[] {
+  // The sync state: every stored entry, normalised (2951h).
+  return JSON.parse(ask<string>({ entries: { q: "list", zone: zone() } })) as DiaryEntry[];
+}
+
+/**
+ * Is the storage locked? (A probe: `localStorage.getItem` throws then;
+ * `readLocal` would hide that.) The orphan sweep may decide only on entries
+ * read in full.
+ */
+function storageLocked(): boolean {
   try {
-    // A probe: throws when the storage is locked (`readLocal` would hide that).
-    // No key of its own — what is read below goes through the door.
+    // No key of its own — what is read goes through the door.
     // eslint-disable-next-line no-restricted-properties
     localStorage.getItem("");
+    return false;
   } catch {
-    return null;
+    return true;
   }
-  const raw = readLocal(ENTRIES_KEY);
-  if (raw === null) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(parsed)) return null;
-  const out: DiaryEntry[] = [];
-  for (const item of parsed) {
-    const entry = normalizeDiaryEntry(item);
-    if (!entry) return null;
-    out.push(entry);
-  }
-  return out;
 }
 
 /**
  * One shape for every entry, wherever it comes from — own device, another own
- * device, a cloud restore. Only the id is required: without it the entry cannot
- * be addressed at all. Everything else falls back to something the screen can
- * show: a bad `date` becomes the day it was created (or today), a mood outside
- * 1–5 becomes „none", non-string media ids drop out.
+ * device, a cloud restore (2951h; the rule in the core: only the id is
+ * required, a bad `date` becomes the local day it was created, or today).
  */
 export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
-  if (!raw || typeof raw !== "object") return null;
-  const e = raw as Record<string, unknown>;
-  if (typeof e.id !== "string" || !e.id) return null;
-  const createdAt = typeof e.createdAt === "string" ? e.createdAt : "";
-  const updatedAt = typeof e.updatedAt === "string" ? e.updatedAt : createdAt;
-  let date = typeof e.date === "string" && parseYmd(e.date) ? e.date : "";
-  if (!date) {
-    const created = Date.parse(createdAt);
-    date = todayYmd(Number.isFinite(created) ? new Date(created) : new Date());
-  }
-  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
-  const mood = typeof e.mood === "number" && Number.isInteger(e.mood) && e.mood >= 1 && e.mood <= 5 ? (e.mood as DiaryMood) : null;
-  const title = typeof e.title === "string" && e.title.trim() ? e.title : undefined;
-  const p = e.place as Partial<DiaryPlace> | undefined;
-  // Older entries may still carry coordinates; they stay until the entry is
-  // saved again (no migration sweep, 2951q).
-  const place: DiaryPlace | undefined = p && typeof p === "object" && typeof p.name === "string"
-    ? {
-        name: p.name,
-        ...(Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { lat: p.lat as number, lon: p.lon as number } : {}),
-      }
-    : undefined;
-  let answers: Record<string, string> | undefined;
-  if (e.answers && typeof e.answers === "object" && !Array.isArray(e.answers)) {
-    const clean = Object.entries(e.answers as Record<string, unknown>).filter((kv): kv is [string, string] => typeof kv[1] === "string");
-    if (clean.length) answers = Object.fromEntries(clean);
-  }
-  return {
-    id: e.id,
-    date,
-    ...(title ? { title } : {}),
-    text: typeof e.text === "string" ? e.text : "",
-    mood,
-    photos: ids(e.photos),
-    voices: ids(e.voices),
-    ...(place ? { place } : {}),
-    ...(answers ? { answers } : {}),
-    createdAt,
-    updatedAt,
-  };
-}
-
-/**
- * Ablegen — `false` heisst, die Eintraege liegen NICHT so da (1409e).
- *
- * Ein Tagebuch-Eintrag liegt NUR auf diesem Geraet und in der eigenen Sicherung;
- * den holt kein Server zurueck. Jeder Aufrufer liest das Ergebnis, bevor er den
- * Eintrag zurueckgibt, spiegelt oder Medien wegwirft.
- */
-function writeEntries(entries: DiaryEntry[]): boolean {
-  return writeLocal(ENTRIES_KEY, JSON.stringify(entries));
+  const text = ask<string | null>({ entries: { q: "normalize", ...textMember("raw", raw), zone: zone(raw) } });
+  return text === null ? null : (JSON.parse(text) as DiaryEntry);
 }
 
 function notify(): void {
@@ -248,12 +228,6 @@ export function todayYmd(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** YYYY-MM-DD in Zahlen zerlegen — rein numerisch, damit keine Zeitzone stört. */
-function parseYmd(s: string): { y: number; m: number; d: number } | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
-}
-
 /** Neue Medien-Id (der Aufrufer legt die Bytes selbst in der IndexedDB ab). */
 export function newDiaryMediaId(): string {
   return randomId("dm");
@@ -263,9 +237,7 @@ export function newDiaryMediaId(): string {
 
 /** Alle Einträge, neueste zuerst. */
 export function loadDiaryEntries(): DiaryEntry[] {
-  return readEntries().sort(
-    (a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
-  );
+  return JSON.parse(ask<string>({ entries: { q: "load", zone: zone() } })) as DiaryEntry[];
 }
 
 export interface DiaryEntryInput {
@@ -284,32 +256,15 @@ export interface DiaryEntryInput {
 
 /** Anlegen oder Ändern. `updatedAt` ist immer der echte Änderungs-Zeitpunkt. */
 export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry | null {
-  const entries = readEntries();
-  const now = new Date().toISOString();
-  const idx = input.id ? entries.findIndex((e) => e.id === input.id) : -1;
-  const existing = idx >= 0 ? entries[idx] : null;
-
-  const title = input.title?.trim();
-  const entry: DiaryEntry = {
-    id: existing?.id ?? randomId("dia"),
-    date: input.date ?? existing?.date ?? todayYmd(),
-    ...(title ? { title } : {}),
-    text: input.text,
-    mood: input.mood,
-    photos: input.photos ?? [],
-    voices: input.voices ?? [],
-    // Name only: saving drops the coordinates an older entry still carried (2951q).
-    ...(input.place ? { place: { name: input.place.name } } : {}),
-    ...(input.answers && Object.keys(input.answers).length > 0 ? { answers: input.answers } : {}),
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  };
-
-  if (idx >= 0) entries[idx] = entry;
-  else entries.push(entry);
+  // A new id only where the entry is new — the random draws stay as they were.
+  const known = input.id ? ask<boolean>({ entries: { q: "has", id: input.id } }) : false;
+  const done = act<{ entry: string | null }>({
+    entries: { op: "save", input: JSON.stringify(input), ...(known ? {} : { newId: randomId("dia") }), zone: zone() },
+  });
   // Erst ablegen, dann spiegeln und melden (1409e). `null` heisst: der Eintrag
   // liegt nirgends — der Aufrufer laesst den Text stehen, statt ihn wegzuraeumen.
-  if (!writeEntries(entries)) return null;
+  if (done.entry === null) return null;
+  const entry = JSON.parse(done.entry) as DiaryEntry;
   syncUpsert(POT_ENTRY, entry);
   notify();
   return entry;
@@ -317,19 +272,16 @@ export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry | null {
 
 /** Löscht den Eintrag samt seiner Medien — es bleibt nichts liegen. */
 export async function deleteDiaryEntry(id: string): Promise<boolean> {
-  const entries = readEntries();
-  const entry = entries.find((e) => e.id === id);
-  if (!entry) return false;
   // Erst ablegen, dann loeschen lassen (1409e): geht die verkuerzte Liste nicht
   // hinein, steht der Eintrag lokal weiter da — dann darf weder eine Loesch-Notiz
-  // an die eigenen Geraete gehen noch duerfen die Medien weg. Sonst bliebe hier
-  // ein Eintrag ohne seine Bilder stehen, und auf dem Zweitgeraet gar keiner.
-  if (!writeEntries(entries.filter((e) => e.id !== id))) return false;
+  // an die eigenen Geraete gehen noch duerfen die Medien weg.
+  const done = act<{ removed: boolean; media?: string[] }>({ entries: { op: "delete", id, zone: zone() } });
+  if (!done.removed) return false;
   // Lösch-Notiz + Historie macht der Verteiler; ohne sie käme der Eintrag beim
   // nächsten Abgleich wieder zurück.
   syncRemove(POT_ENTRY, id);
   notify();
-  const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
+  const media = done.media ?? [];
   dropWants(media);
   // The entry is gone either way; a media delete that fails now is taken by
   // the orphan sweep at the next diary open.
@@ -341,27 +293,18 @@ export async function deleteDiaryEntry(id: string): Promise<boolean> {
 
 /** Fern-Eintrag übernehmen. True = übernommen. Neuester `updatedAt` gewinnt. */
 export function applyIncomingDiaryEntry(incoming: DiaryEntry): boolean {
-  const entry = normalizeDiaryEntry(incoming);
-  if (!entry) return false;
-  const entries = readEntries();
-  const idx = entries.findIndex((e) => e.id === entry.id);
-  const local = idx >= 0 ? entries[idx] : null;
-  if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(entry.updatedAt ?? "") || 0)) return false;
-  if (idx >= 0) entries[idx] = entry;
-  else entries.push(entry);
-  if (!writeEntries(entries)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  notifySoon();
-  return true;
+  // Nicht abgelegt ⇒ nicht uebernommen.
+  const taken = act<boolean>({ entries: { op: "incoming", ...textMember("entry", incoming), zone: zone(incoming) } });
+  if (taken) notifySoon();
+  return taken;
 }
 
 /** Fern-Löschung übernehmen — die Medien gehen lokal mit weg. */
 export function applyRemoveDiaryEntry(id: string): boolean {
-  const entries = readEntries();
-  const entry = entries.find((e) => e.id === id);
-  if (!entry) return false;
-  if (!writeEntries(entries.filter((e) => e.id !== id))) return false;
+  const done = act<{ removed: boolean; media?: string[] }>({ entries: { op: "remove", id, zone: zone() } });
+  if (!done.removed) return false;
   notifySoon();
-  const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
+  const media = done.media ?? [];
   dropWants(media);
   void deleteDiaryMedia(media).catch(() => {});
   return true;
@@ -380,18 +323,10 @@ export interface DiaryMemory {
  * Vergleicht Tag + Monat rein numerisch; das Jahr liefert den Abstand.
  */
 export function entriesOnThisDay(entries: DiaryEntry[], today: Date = new Date()): DiaryMemory[] {
-  const month = today.getMonth() + 1;
-  const day = today.getDate();
-  const year = today.getFullYear();
-  const out: DiaryMemory[] = [];
-  for (const entry of entries) {
-    const ymd = parseYmd(entry.date);
-    if (!ymd || ymd.m !== month || ymd.d !== day) continue;
-    const yearsAgo = year - ymd.y;
-    if (yearsAgo <= 0) continue;
-    out.push({ yearsAgo, entry });
-  }
-  return out.sort((a, b) => a.yearsAgo - b.yearsAgo);
+  const hits = ask<{ yearsAgo: number; index: number }[]>({
+    entries: { q: "onThisDay", entries: JSON.stringify(entries), today: localDay(today) },
+  });
+  return hits.map((h) => ({ yearsAgo: h.yearsAgo, entry: entries[h.index] }));
 }
 
 // ── Stimmungs-Verlauf ────────────────────────────────────────────────────────
@@ -405,40 +340,16 @@ export interface DiaryMoodDay {
 
 /** Die letzten 7 Tage bis heute. Mehrere Einträge am Tag: der neueste zählt. */
 export function moodWeek(entries: DiaryEntry[], today: Date = new Date()): DiaryMoodDay[] {
-  const days: DiaryMoodDay[] = [];
-  for (let back = 6; back >= 0; back--) {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
-    const date = todayYmd(d);
-    const ofDay = entries
-      .filter((e) => e.date === date && e.mood != null)
-      .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
-    days.push({ date, mood: ofDay[0]?.mood ?? null });
-  }
-  return days;
+  const days = ask<{ date: string; index: number | null }[]>({
+    entries: { q: "moodWeek", entries: JSON.stringify(entries), today: localDay(today) },
+  });
+  return days.map((d) => ({ date: d.date, mood: d.index === null ? null : (entries[d.index].mood ?? null) }));
 }
 
 // ── Eigene tägliche Fragen ───────────────────────────────────────────────────
 
-const DEFAULT_SETTINGS: DiarySettings = { questionsEnabled: false, questions: [], updatedAt: "" };
-
 export function loadDiarySettings(): DiarySettings {
-  try {
-    const raw = JSON.parse(readLocal(SETTINGS_KEY) ?? "null");
-    if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS };
-    const questions = Array.isArray(raw.questions)
-      ? raw.questions
-          .filter((q: unknown): q is DiaryQuestion =>
-            !!q && typeof q === "object" &&
-            typeof (q as DiaryQuestion).id === "string" &&
-            typeof (q as DiaryQuestion).text === "string")
-          .slice(0, MAX_DIARY_QUESTIONS)
-      : [];
-    return {
-      questionsEnabled: raw.questionsEnabled === true,
-      questions,
-      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
-    };
-  } catch { return { ...DEFAULT_SETTINGS }; }
+  return JSON.parse(ask<string>({ questions: { q: "load" } })) as DiarySettings;
 }
 
 /**
@@ -448,62 +359,35 @@ export function loadDiarySettings(): DiarySettings {
  * it is shown, and the storage notice says it is not yet stored for good
  * (`DIARY_STORAGE_KEYS` watches this key).
  */
-function mutateSettings(mut: (s: DiarySettings) => void): boolean {
-  const settings = loadDiarySettings();
-  mut(settings);
-  settings.updatedAt = new Date().toISOString();
-  if (placeLocal(SETTINGS_KEY, JSON.stringify(settings)) === "nowhere") return false;
-  notify();
-  return true;
+function announced(placed: boolean): boolean {
+  if (placed) notify();
+  return placed;
 }
 
 /** Freiwillig — Standard ist AUS, niemand muss Fragen beantworten. */
 export function setDiaryQuestionsEnabled(on: boolean): boolean {
-  return mutateSettings((s) => { s.questionsEnabled = on; });
+  return announced(act<boolean>({ questions: { op: "enabled", on } }));
 }
 
 export function addDiaryQuestion(text: string): boolean {
-  const clean = text.trim();
-  if (!clean) return false;
-  return mutateSettings((s) => {
-    if (s.questions.length >= MAX_DIARY_QUESTIONS) return;
-    s.questions.push({ id: randomId("dq"), text: clean });
-  });
+  // A new id only where a question is really added — the random draws stay as they were.
+  const id = text.trim() && loadDiarySettings().questions.length < MAX_DIARY_QUESTIONS ? randomId("dq") : undefined;
+  return announced(act<boolean>({ questions: { op: "add", text, ...(id ? { id } : {}) } }));
 }
 
 export function updateDiaryQuestion(id: string, text: string): boolean {
-  const clean = text.trim();
-  if (!clean) return false;
-  return mutateSettings((s) => {
-    const q = s.questions.find((x) => x.id === id);
-    if (q) q.text = clean;
-  });
+  return announced(act<boolean>({ questions: { op: "update", id, text } }));
 }
 
 export function removeDiaryQuestion(id: string): boolean {
-  return mutateSettings((s) => { s.questions = s.questions.filter((x) => x.id !== id); });
+  return announced(act<boolean>({ questions: { op: "remove", id } }));
 }
 
 /** Fern-Einstellung übernehmen — OHNE Re-Broadcast (der Verteiler schützt vor Echo). */
 function applyIncomingDiarySettings(value: unknown): void {
-  if (!value || typeof value !== "object") return;
-  const incoming = value as Partial<DiarySettings>;
-  const settings: DiarySettings = {
-    questionsEnabled: incoming.questionsEnabled === true,
-    questions: Array.isArray(incoming.questions)
-      ? incoming.questions
-          .filter((q): q is DiaryQuestion =>
-            !!q && typeof q === "object" &&
-            typeof (q as DiaryQuestion).id === "string" &&
-            typeof (q as DiaryQuestion).text === "string")
-          .slice(0, MAX_DIARY_QUESTIONS)
-      : [],
-    updatedAt: typeof incoming.updatedAt === "string" ? incoming.updatedAt : new Date().toISOString(),
-  };
   // Lies nowhere ⇒ not announced; the engine counts the refused write and
   // keeps the value for the next round.
-  if (placeLocal(SETTINGS_KEY, JSON.stringify(settings)) === "nowhere") return;
-  notify();
+  announced(act<boolean>({ questions: { op: "incoming", ...textMember("value", value) } }));
 }
 
 // ── Medien zwischen den eigenen Geräten ──────────────────────────────────────
@@ -537,12 +421,7 @@ interface DiaryMediaWire {
 }
 
 function readWants(): DiaryMediaWant[] {
-  return readLocalList<DiaryMediaWant>(WANTS_KEY);
-}
-
-/** Ablegen — `false` heisst, die Wunschliste liegt NICHT so da (1409e). */
-function writeWants(wants: DiaryMediaWant[]): boolean {
-  return writeLocal(WANTS_KEY, JSON.stringify(wants));
+  return JSON.parse(ask<string>({ wants: { q: "list" } })) as DiaryMediaWant[];
 }
 
 /**
@@ -550,38 +429,28 @@ function writeWants(wants: DiaryMediaWant[]): boolean {
  * send bytes nobody will show. Only for ids no remaining entry refers to.
  */
 function dropWants(ids: string[]): void {
-  if (!ids.length) return;
-  const referenced = new Set(readEntries().flatMap((e) => [...e.photos, ...e.voices]));
-  const gone = new Set(ids.filter((id) => !referenced.has(id)));
-  const wants = readWants();
-  const next = wants.filter((w) => !gone.has(w.id));
-  if (next.length === wants.length || !writeWants(next)) return;
-  for (const w of wants) if (gone.has(w.id)) syncRemove(POT_MEDIA_WANT, w.id);
+  for (const id of act<string[]>({ wants: { op: "drop", ids } })) syncRemove(POT_MEDIA_WANT, id);
 }
 
 function removeWantLocal(id: string): boolean {
-  const wants = readWants();
-  const next = wants.filter((w) => w.id !== id);
-  if (next.length === wants.length) return false;
   // Nicht abgelegt ⇒ der Wunsch steht noch: dann darf auch keine Loesch-Notiz an
   // die eigenen Geraete gehen, sonst fragt nie wieder jemand nach den Bytes.
-  return writeWants(next);
+  return act<boolean>({ wants: { op: "withdraw", id } });
 }
 
 /** Habe ich die Bytes? Dann live rüberschicken. */
 async function answerMediaWant(id: string): Promise<void> {
   try {
     const media = await getDiaryMedia(id);
-    // A „preview only" device (12.9) holds the record with `dataUrl === ""`:
-    // answering with that would store an empty record on the wanting device
-    // and withdraw its want — the photo would never arrive. Stay silent; a
-    // device with the original, or the own cloud, answers instead.
-    if (!media || !media.dataUrl) return;
+    // Only real bytes answer (2951e): a „preview only" device (12.9) holds the
+    // record with `dataUrl === ""` and stays silent; a device with the
+    // original, or the own cloud, answers instead.
+    if (!ask<boolean>({ media: { q: "answers", held: media ? { dataUrl: head(media.dataUrl) } : null } })) return;
     syncUpsert(POT_MEDIA, {
-      id: media.id,
-      kind: media.kind,
-      dataUrl: media.dataUrl,
-      updatedAt: media.storedAt,
+      id: media!.id,
+      kind: media!.kind,
+      dataUrl: media!.dataUrl,
+      updatedAt: media!.storedAt,
     } satisfies DiaryMediaWire);
   } catch { /* nächster Versuch beim nächsten Treffen */ }
 }
@@ -598,39 +467,31 @@ async function requestMissingMedia(entries: DiaryEntry[]): Promise<void> {
       wanted.add(id);
     }
   }
-  if (wanted.size === 0) return;
-  const wants = readWants();
-  const now = new Date().toISOString();
   // Erst ablegen, dann fragen (1409e): ein Wunsch, der nirgends liegt, wird beim
   // naechsten Start nicht wiederholt — das Foto bliebe fuer immer aus.
-  const neu: DiaryMediaWant[] = [];
-  for (const id of wanted) {
-    if (wants.some((w) => w.id === id)) continue;
-    const want: DiaryMediaWant = { id, updatedAt: now };
-    wants.push(want);
-    neu.push(want);
-  }
-  if (!neu.length) return;
-  if (!writeWants(wants)) return;
-  for (const want of neu) syncUpsert(POT_MEDIA_WANT, want);
+  const fresh = act<string | null>({ wants: { op: "request", missing: [...wanted] } });
+  if (fresh === null) return;
+  for (const want of JSON.parse(fresh) as DiaryMediaWant[]) syncUpsert(POT_MEDIA_WANT, want);
 }
 
 /** Fern-Bytes übernehmen — der Wunsch fällt erst weg, wenn sie wirklich liegen. */
 async function applyIncomingDiaryMedia(media: DiaryMediaWire): Promise<boolean> {
-  if (!media || typeof media.id !== "string" || typeof media.dataUrl !== "string") return false;
-  // Only real bytes count — an empty answer would overwrite a want with nothing.
-  if (!media.dataUrl.startsWith("data:")) return false;
+  // Only real bytes count (a `data:` URL) — an empty answer would overwrite a want with nothing.
+  const kind = ask<DiaryMediaKind | null>({
+    media: { q: "accept", media: media ? { id: media.id, kind: media.kind, dataUrl: head(media.dataUrl) } : null },
+  });
+  if (!kind) return false;
   // Something viewable already lies here (the original, or this device's
   // deliberate preview): keep it, the want is answered.
   const existing = await getDiaryMedia(media.id).catch(() => null);
-  if (existing && (existing.dataUrl || existing.preview)) {
+  if (ask<boolean>({ media: { q: "viewable", existing: existing ? { dataUrl: head(existing.dataUrl), preview: head(existing.preview) } : null } })) {
     if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
     return true;
   }
   try {
     await putDiaryMedia({
       id: media.id,
-      kind: media.kind === "voice" ? "voice" : "photo",
+      kind,
       dataUrl: media.dataUrl,
       storedAt: new Date().toISOString(),
     });
@@ -650,9 +511,9 @@ async function applyIncomingDiaryMedia(media: DiaryMediaWire): Promise<boolean> 
  * orphan: not stored, the want is withdrawn.
  */
 async function applyRemoteDiaryMedia(media: DiaryMediaWire): Promise<boolean> {
-  if (!media || typeof media.id !== "string") return false;
-  const referenced = readEntries().some((e) => e.photos.includes(media.id) || e.voices.includes(media.id));
-  if (!referenced) {
+  const named = ask<boolean | null>({ entries: { q: "referenced", id: media?.id } });
+  if (named === null) return false;
+  if (!named) {
     if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
     return true;
   }
@@ -688,21 +549,15 @@ export async function retrieveDiaryMediaFromCloud(
  * (die Bytes sind volatil, ihre Zustellung also nie quittiert).
  */
 function applyIncomingDiaryMediaWant(want: DiaryMediaWant): boolean {
-  if (!want || typeof want.id !== "string") return false;
-  void answerMediaWant(want.id);
-  const wants = readWants();
-  if (wants.some((w) => w.id === want.id)) return false;
-  wants.push({ id: want.id, updatedAt: want.updatedAt ?? new Date().toISOString() });
+  const done = act<{ valid: boolean; taken: boolean; typeError?: string }>({ wants: { op: "incoming", ...textMember("want", want) } });
+  if (done.valid) void answerMediaWant(want.id);
+  // A `null` in the stored list: the web read `w.id` there and threw.
+  if (done.typeError) throw new TypeError(done.typeError);
   // Not stored ⇒ not taken over; the engine keeps it for the next round.
-  return writeWants(wants);
+  return done.taken;
 }
 
 // ── Orphan sweep ─────────────────────────────────────────────────────────────
-
-/** Media younger than this are never swept: a composer may still be filling. */
-const ORPHAN_MEDIA_GRACE_MS = 24 * 60 * 60 * 1000;
-/** A want nobody's entry refers to — kept a week in case its entry is still on the way. */
-const ORPHAN_WANT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Removes what no entry needs any more (12.2): media in the IndexedDB that no
@@ -711,33 +566,23 @@ const ORPHAN_WANT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
  * of the bytes fails after the entry is gone — without the sweep they would
  * stay forever and be uploaded to the own cloud.
  *
- * `keep` = the media ids of the open draft. The grace times protect what is
- * on its way: a composer in another tab, an entry that has not arrived yet. A
- * cloud restore writes the entries before the media, so restored media are
- * referenced by the time they land. Returns the number of media removed.
+ * `keep` = the media ids of the open draft. The grace times (in the core)
+ * protect what is on its way: a composer in another tab, an entry that has
+ * not arrived yet. A cloud restore writes the entries before the media, so
+ * restored media are referenced by the time they land. Returns the number of
+ * media removed.
  */
 export async function sweepDiaryOrphans(keep: Iterable<string> = [], now: number = Date.now()): Promise<number> {
-  // Unreadable entries are not „no entries": only a list read in full may say
-  // what no entry needs — otherwise every medium would count as an orphan.
-  const entries = readEntriesInFull();
-  if (!entries) return 0;
-  const referenced = new Set<string>(keep);
-  for (const e of entries) for (const id of [...e.photos, ...e.voices]) referenced.add(id);
-
-  const wants = readWants();
-  const staleWants = wants.filter((w) => !referenced.has(w.id) && now - (Date.parse(w.updatedAt) || 0) > ORPHAN_WANT_GRACE_MS);
-  if (staleWants.length && writeWants(wants.filter((w) => !staleWants.includes(w)))) {
-    for (const w of staleWants) syncRemove(POT_MEDIA_WANT, w.id);
-  }
-
-  const orphans = (await listDiaryMediaMeta())
-    .filter((m) => !referenced.has(m.id) && now - (Date.parse(m.storedAt) || 0) > ORPHAN_MEDIA_GRACE_MS)
-    .map((m) => m.id);
+  // Unreadable entries are not „no entries" — then `null`, and nothing is swept.
+  const first = act<{ referenced: string[]; staleWants: string[] } | null>({
+    wants: { op: "sweep", keep: [...keep], now, locked: storageLocked() },
+  });
+  if (!first) return 0;
+  for (const id of first.staleWants) syncRemove(POT_MEDIA_WANT, id);
+  const media = await listDiaryMediaMeta();
   // Read again right before deleting: an entry saved meanwhile must keep its media.
-  const again = readEntriesInFull();
-  if (!again) return 0;
-  const stillReferenced = new Set(again.flatMap((e) => [...e.photos, ...e.voices]));
-  const gone = orphans.filter((id) => !stillReferenced.has(id));
+  const gone = ask<string[] | null>({ wants: { q: "orphans", referenced: first.referenced, media, now, locked: storageLocked() } });
+  if (!gone) return 0;
   await deleteDiaryMedia(gone);
   return gone.length;
 }

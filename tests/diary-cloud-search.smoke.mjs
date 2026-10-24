@@ -66,6 +66,10 @@ globalThis.indexedDB = {
   },
 };
 
+// 3642y: card 12 lives in the core's cards module (card 0.134.5), which the
+// app loads after the first paint; here it is waited for once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 const diary = await import("../src/app/lib/diary.ts");
 const media = await import("../src/app/lib/diary-media.ts");
 const WANTS = "aregoland_diary_media_wants";
