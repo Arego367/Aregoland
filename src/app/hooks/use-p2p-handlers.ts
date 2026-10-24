@@ -838,6 +838,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // („Schalter da, wirkt nicht" — 873 G1). Eine Datei hängt am eigenen
           // 'files'-Schalter (873 G2), sonst am 'messages'-Schalter.
           const isFileMsg = msg.type === 'file';
+          // 3522co: the shell's notice slot is the kind the sender WOKE with — 'file'
+          // for every file transfer, a picture and a voice message included
+          // (sendP2PFile). Enriching or withdrawing 'message' for a picture that
+          // came over a still-standing line posted it as a text („Neue Nachricht"
+          // slot) beside the coarse „Neue Datei" (P98 run 2, app in the background).
+          const wokeAs = msg.type === 'file' || msg.type === 'image' || msg.type === 'audio' ? 'file' : 'message';
           const decision = decideNotif(isFileMsg ? 'files' : 'messages', { chatId: chat?.id ?? null });
           // 446e/448aq: Was in Toast UND System-Benachrichtigung steht, richtet
           // sich nach der Chat-Vorschau-Stufe. Default seit 459 („full"): Name +
@@ -926,7 +932,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // generisch, nur das Ziel wird nachgereicht.
             // 3495c: muted chat (or quiet time, switch off) — the coarse
             // „Neue Nachricht" the shell posted before it knew the chat goes.
-            if (!decision.show && !appIsVisible()) nativeWithdrawWakeup(isFileMsg ? 'file' : 'message');
+            if (!decision.show && !appIsVisible()) nativeWithdrawWakeup(wokeAs);
             if (decision.show && !appIsVisible()) {
               // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
               // hat — also führt der Tap direkt in diesen Chat statt nur auf die
@@ -936,7 +942,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // „Neue Datei"-Meldung wird lokal mit Absender/Vorschau angereichert;
               // Text mit 'message'.
               nativeEnrichWakeup(
-                isFileMsg ? 'file' : 'message',
+                wokeAs,
                 previewTitle,
                 previewLevel === 'full' ? previewBody : undefined,
                 chatId && !hiddenChat ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
@@ -3532,6 +3538,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         size: head.size ?? null,
         totalChunks: head.totalChunks,
       });
+      // 3522co: the app is not in front and the file came over a line that still
+      // stood — the sender woke nobody, so no notice stands. Announced at its
+      // head, not only when the whole file is here (a 6 MB picture into a
+      // backgrounded app took minutes or stalled, and the person saw nothing):
+      // the shell's „Neue Datei" (generic title — the preview level is the
+      // finished message's business), its tap into this chat.
+      const announce = (chatId: string, hidden: boolean) => {
+        if (appIsVisible() || hidden || !decide(chatId)) return;
+        nativeEnrichWakeup('file', '', undefined, encodeNotificationTarget(targetForChat(chatId)));
+      };
       if (head.groupId) {
         const groupId = head.groupId;
         const chat = loadPersistedChats().find((c) => c.id === groupId && c.isGroup);
@@ -3544,10 +3560,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         })) return;
         if (head.senderDeviceId !== me.deviceId && isOwnContactPeer(head.senderDeviceId!)) return;
         // Already in the chat (a resend after a lost receipt): nothing on its way.
-        if (!loadHistory(groupId).some((m) => m.id === head.chunkId)) {
+        const firstHead = !loadHistory(groupId).some((m) => m.id === head.chunkId);
+        if (firstHead) {
           transit(groupId, resolveGroupSenderName({ groupId, senderDeviceId: head.senderDeviceId!, myDeviceId: me.deviceId }));
         }
         const hidden = isHiddenConversation({ id: groupId, identityId: chat.identityId });
+        if (firstHead) announce(groupId, hidden);
         if (!claimTapOnFileStart({ chatId: groupId, isGroup: true, hidden, wouldNotify: decide(groupId), screen })) return;
         const meta = loadGroupMeta(groupId);
         openChatRef.current?.(groupId, {
@@ -3560,8 +3578,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
       if (!chat || chat.isGroup) return;
       const name = chat.identityId ? chat.name : resolveSenderDisplayName(chat.id);
-      if (!loadHistory(roomId).some((m) => m.id === head.chunkId)) transit(roomId, name);
+      const firstHead = !loadHistory(roomId).some((m) => m.id === head.chunkId);
+      if (firstHead) transit(roomId, name);
       const hidden = isHiddenConversation(chat);
+      if (firstHead) announce(chat.id, hidden);
       if (!claimTapOnFileStart({ chatId: chat.id, isGroup: false, hidden, wouldNotify: decide(chat.id), screen })) return;
       openChatRef.current?.(chat.id, {
         id: chat.id,
@@ -3893,6 +3913,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 873g: Gruppen-Toast folgt jetzt decideNotif (Master + Kategorie + Stumm),
         // vorher ungegated (873 G1). Datei → 'files'-Schalter, sonst 'messages'.
         const groupIsFile = msg.type === 'file';
+        // 3522co: the shell's slot = the kind the sender woke with (see the 1:1 path).
+        const groupWokeAs = msg.type === 'file' || msg.type === 'image' || msg.type === 'audio' ? 'file' : 'message';
         const groupDecision = decideNotif(groupIsFile ? 'files' : 'messages', { chatId: groupRoomId });
         const groupToastText = groupPreviewLevel === 'full'
           ? `${groupName} · ${senderLabel}: ${preview}`
@@ -3957,10 +3979,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // dann schon die generischen), das Sprung-Ziel wird trotzdem
           // nachgereicht, sonst führte der Tap nie in die Gruppe.
           // 3495c: a muted group — the coarse notice the shell posted goes.
-          if (!groupDecision.show && !appIsVisible()) nativeWithdrawWakeup(groupIsFile ? 'file' : 'message');
+          if (!groupDecision.show && !appIsVisible()) nativeWithdrawWakeup(groupWokeAs);
           if (groupDecision.show && !appIsVisible()) {
             nativeEnrichWakeup(
-              groupIsFile ? 'file' : 'message',
+              groupWokeAs,
               groupNotifTitle,
               groupNotifBody,
               hiddenGroup ? undefined : encodeNotificationTarget(targetForChat(groupRoomId)),

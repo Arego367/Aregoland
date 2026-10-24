@@ -30,7 +30,7 @@
 // --shots <dir> (screenshots on red, default ./server-sender-shots).
 // Dev only: the role and the test mode exist only there.
 
-/* global document, localStorage -- read inside page.evaluate, in the browser */
+/* global document, localStorage, window -- read inside page.evaluate / addInitScript, in the browser */
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -70,6 +70,20 @@ async function open(hash = '') {
     args: ['--use-fake-ui-for-media-stream'],
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  // 3522co: what B itself does about the send — each wake-up it sends (and
+  // whether its rhythm held it: 'gedrosselt' / 'pausiert', a server refusal
+  // '429'), and the page's send errors. The Galaxy's log shows only what came in.
+  await page.exposeFunction('__serverSenderLine', (line) => say(`  [B] ${line}`));
+  await ctx.addInitScript(() => {
+    window.addEventListener('aregoland-wakeup-sent', (e) => {
+      const d = e.detail ?? {};
+      window.__serverSenderLine?.(`wakeup gesendet typ=${d.kind ?? '?'} ergebnis=${d.result ?? '?'}`);
+    });
+  });
+  page.on('console', (m) => {
+    const t = m.text();
+    if (/\[P2P\]|sendFile|stalled|channel_|Weckruf|wakeup/i.test(t)) say(`  [B console ${m.type()}] ${t.slice(0, 300)}`);
+  });
   await page.goto(`${BASE}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   return { ctx, page };
 }

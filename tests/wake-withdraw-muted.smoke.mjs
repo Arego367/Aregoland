@@ -37,8 +37,12 @@ ok(fn.includes("hasTauriAndroidShell()") && fn.includes("'withdraw_wakeup', { ki
 const hooks = read("src/app/hooks/use-p2p-handlers.ts");
 const calls = hooks.match(/.*nativeWithdrawWakeup\(.*/g)?.filter((l) => !l.includes("import")) ?? [];
 ok(calls.length === 2, `2 two receive sites withdraw, found ${calls.length}`);
-ok(calls.some((l) => /if \(!decision\.show && !appIsVisible\(\)\) nativeWithdrawWakeup\(isFileMsg \? 'file' : 'message'\)/.test(l)), "2 the 1:1 receive withdraws when its decision says no");
-ok(calls.some((l) => /if \(!groupDecision\.show && !appIsVisible\(\)\) nativeWithdrawWakeup\(groupIsFile \? 'file' : 'message'\)/.test(l)), "2 the group receive withdraws when its decision says no");
+ok(calls.some((l) => /if \(!decision\.show && !appIsVisible\(\)\) nativeWithdrawWakeup\(wokeAs\)/.test(l)), "2 the 1:1 receive withdraws when its decision says no");
+ok(calls.some((l) => /if \(!groupDecision\.show && !appIsVisible\(\)\) nativeWithdrawWakeup\(groupWokeAs\)/.test(l)), "2 the group receive withdraws when its decision says no");
+// 3522co: the slot is the kind the sender woke with — a picture and a voice message are 'file'.
+ok(/const wokeAs = msg\.type === 'file' \|\| msg\.type === 'image' \|\| msg\.type === 'audio' \? 'file' : 'message';/.test(hooks)
+  && /const groupWokeAs = msg\.type === 'file' \|\| msg\.type === 'image' \|\| msg\.type === 'audio' \? 'file' : 'message';/.test(hooks),
+  "2 a picture or voice message withdraws and enriches the 'file' notice, as the sender woke");
 
 // 3
 const notifier = read("desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt");

@@ -362,22 +362,34 @@ object WakeupNotifier {
     fun enrich(ctx: Context, kind: String?, title: String?, body: String?, target: String?) {
         val k = kind ?: return
         val r = resolve(k) ?: return
+        var fresh = false
         if (!shownSound.containsKey(k)) {
             // 3495c: eben zurückgenommen, und jetzt kam doch etwas zu Meldendes
             // desselben Weckrufs — wieder posten (still: der Ton lief schon).
-            val back = withdrawnAt.remove(k) ?: return
-            if (System.currentTimeMillis() - back.second > WITHDRAWN_REVIVE_MS) return
-            shownSound[k] = back.first
+            val back = withdrawnAt.remove(k)
+            if (back != null && System.currentTimeMillis() - back.second <= WITHDRAWN_REVIVE_MS) {
+                shownSound[k] = back.first
+            } else {
+                // 3522co: nothing stands for this kind — the sender reached this
+                // device over a line that still stood (the app in the background)
+                // and woke nobody, so no coarse notice was posted. The page decided
+                // that this one is to be told (its switch, mute, quiet time): post
+                // it now as a first notice, with the sound setting the shell keeps.
+                // Before, it returned here: a picture into a backgrounded app made
+                // no notice at all (P98 run 2).
+                shownSound[k] = NotifPrefsStore.soundsEnabled(ctx)
+                fresh = true
+            }
         }
         val withSound = shownSound[k] ?: false
         enrichedKinds.add(k)
         if (target.isNullOrBlank()) enrichedTarget.remove(k) else enrichedTarget[k] = target
         val safeTitle = title?.takeIf { it.isNotBlank() } ?: NotifTextsStore.text(ctx, r.textRes)
         // 3495bn: which way the tap will go - content-free, the screen only.
-        Log.i(TAG, "enrich kind=$k target=${screenOf(target) ?: "coarse"}")
+        Log.i(TAG, "enrich kind=$k target=${screenOf(target) ?: "coarse"} fresh=$fresh")
         buildAndNotify(
             ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() },
-            firstAlert = false,
+            firstAlert = fresh,
             // Beim Anreichern weiß die WebView, WER geschrieben hat — also auch,
             // welcher Chat gemeint ist. Der Tap führt dann direkt dorthin statt
             // nur auf die Liste. Fehlt das genaue Ziel, bleibt es beim groben.

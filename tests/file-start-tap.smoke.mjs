@@ -140,6 +140,23 @@ ok("no type falls under files", fileStartCategory(undefined) === "files");
   ok(`no two kinds share an id (${ids.length} kinds)`, ids.length >= 10 && new Set(ids.map((x) => x[1])).size === ids.length);
 }
 
+// ── the app in the background: the file is announced (3522co) ──────────────
+// P98 run 2 on the Galaxy: a picture into an app only in the background came
+// over a line that still stood — the sender woke nobody, no notice stood, and
+// the shell's enrich returned without posting. Now the head announces it, and
+// the shell posts a first notice when none stands for that kind.
+{
+  const { readFileSync } = await import("node:fs");
+  const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  const hooks = read("src/app/hooks/use-p2p-handlers.ts");
+  ok("the file's head is announced when the app is not in front (its chat as the tap's target)",
+    /const announce = \(chatId: string, hidden: boolean\) => \{\s*if \(appIsVisible\(\) \|\| hidden \|\| !decide\(chatId\)\) return;\s*nativeEnrichWakeup\('file', '', undefined, encodeNotificationTarget\(targetForChat\(chatId\)\)\);/.test(hooks));
+  ok("…once per file, in the 1:1 and the circle receive", (hooks.match(/if \(firstHead\) announce\(/g) ?? []).length === 2);
+  const kt = read("desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt");
+  ok("the shell posts a first notice when none stands for the kind",
+    /shownSound\[k\] = NotifPrefsStore\.soundsEnabled\(ctx\)\s*fresh = true/.test(kt) && /firstAlert = fresh,/.test(kt));
+}
+
 Date.now = realNow;
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");

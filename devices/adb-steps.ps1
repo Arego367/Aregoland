@@ -1327,11 +1327,13 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			$secs = 20; if ($rest -match '^\d+$') { $secs = [int]$rest }
 			$since = $script:tapAtOf[$script:dev]
-			if (-not $since) { Fail 'tap-reached comes after an open-notice' }
+			if ($null -eq $since) { Fail 'tap-reached comes after an open-notice' }
+			# no usable device time: the whole log since logcat-start (the prepare job's)
+			if ($since -notmatch '^\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}$') { Say "  no device time for the tap ('$since') - reading the whole log"; $since = '' }
 			$until = (Get-Date).AddSeconds($secs)
 			$got = @()
 			while ((Get-Date) -lt $until) {
-				$lc = Adb logcat -d -T "$since" -s 'AregoWakeupNotifier:*' 'AregoPage:*'
+				$lc = if ($since) { Adb logcat -d -T "$since" -s 'AregoWakeupNotifier:*' 'AregoPage:*' } else { Adb logcat -d -s 'AregoWakeupNotifier:*' 'AregoPage:*' }
 				$got = @($lc -split "`r?`n" | Where-Object { $_ -match 'tap target=|notification-clicked|notification-tap-claim' })
 				if (@($got | Where-Object { $_ -match 'notification-clicked' }).Count -gt 0) { break }
 				Start-Sleep -Seconds 2
@@ -1350,7 +1352,9 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# `open-notice <label>`: only one whose title or text holds it (3522ae).
 			Need-Dev
 			# 3522cd: the moment of the tap, for `tap-reached` (logcat -T)
-			$script:tapAtOf[$script:dev] = (Adb shell date "+%m-%d %H:%M:%S.000").Trim()
+			# 3522co: quoted for the device's own shell - unquoted, its space split the
+			# format into two words, `date` failed and tap-reached read an empty window
+			$script:tapAtOf[$script:dev] = (Adb shell "date '+%m-%d %H:%M:%S.000'").Trim()
 			$m = @(Label-Notices (Fresh-Notices) $rest)
 			if ($m.Count -eq 0) { $m = @(Label-Notices (Msg-Notices) $rest) }
 			if ($m.Count -eq 0) { if ($rest) { Fail "no '$rest' notice to open (standing: $(Show-Notices (Msg-Notices)))" } else { Fail 'no message notice to open' } }
