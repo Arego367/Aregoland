@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -136,6 +136,21 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(partnersOf(db, 'AL-K').some((p) => p.role === role), false, 'not a partner');
     eq(partnersOf(db, 'AL-V').some((p) => p.role === 'kind'), true, 'the shared roles stay partners');
     freeRole(db, role);
+  });
+  await check('3522bs: a script role is held, hidden, and the last partner of its one role only', async () => {
+    const { role, partnerOf } = TEST_SCRIPT_ROLES[0];
+    eq([role, partnerOf], ['skript-sender', 'kind'], 'the server sender serves kind');
+    eq(partnersOf(db, 'AL-K').some((p) => p.role === role), false, 'no partner while it is free');
+    eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 8 }).ok, true, 'take grosseltern');
+    eq(takeRole(db, { role, deviceId: 's9', alId: 'AL-S', deviceLabel: 'CC-Server (Skript)', now: 8 }).ok, true, 'take the script role');
+    eq(listRoles(db).some((r) => r.role === role), false, 'not in the picker');
+    eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', role], 'kind sees it, last');
+    eq(partnersOf(db, 'AL-G').some((p) => p.role === role), false, 'no other role sees it');
+    eq(partnersOf(db, 'AL-S').map((p) => p.role), ['kind'], 'it sees kind only');
+    eq(isTestRolePair(db, 's9', 'k1'), true, 'a test pair with kind (requests pass)');
+    eq(freeRole(db, role), true, 'freed by the admin like any role');
+    eq(takeRole(db, { role: 'skript-unbekannt', deviceId: 's8', alId: 'AL-S8', deviceLabel: 'x', now: 9 }).error, 'unknown_role', 'only the listed script roles');
+    freeRole(db, 'grosseltern');
   });
   await check('3497: a profile reaches only the account that saved it; a freed or retaken role loses it', async () => {
     ensureTestgeraeteProfileTable(db);

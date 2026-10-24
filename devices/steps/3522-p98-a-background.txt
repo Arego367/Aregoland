@@ -1,0 +1,32 @@
+# 3522 P98 (card 4), run 2 - A in the background (not swiped away). PREPARE
+# the Galaxy like run 1, but leave the app with HOME only. Then the server
+# sender's send and 3522-p98-a-check.txt with its sent=<ms>.
+# The sender B is the server sender since 3522bs (CEO): a headless Chromium on
+# the CC server in the hidden test role `skript-sender`, the last partner of
+# kind (scripts/devices/server-sender.mjs). The laptop has no emulators any
+# more (Aras 24.10, cover 3489). A = the Galaxy, test app eu.aregoland.app.test,
+# role Kind. toB = the server sender's name in the Galaxy's Menschen list
+# (`server-sender.mjs status` prints both names).
+#   adb-steps devices/steps/3522-p98-a-background.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+# out of a chat left open (3522bb)
+reach Menschen|People
+# pause the Testlauf loop (3576q/3576ag); leave it by the header arrow (3522bq)
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+# the bundle from the Testlauf screen's "... Version <hash>" (3522ae)
+bundle {abundle}
+leave-testlauf
+reach Menschen|People
+# the loop stays paused for the check job, which resumes it (3522bs)
+keep-paused
+# the log from here on: the wake while B sends comes between the two jobs
+logcat-start
+clear-shade
+home

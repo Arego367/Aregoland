@@ -72,6 +72,10 @@
 #                          with a serial: that device's mark, without leaving the
 #                          device the steps act on (set it while the sender's
 #                          picker is open: only what comes after the send counts)
+#   mark-at <epoch ms>     notices posted after that moment count as new (a send in
+#                          another job or by the server sender, handed over as a value)
+#   keep-paused            the test loop this job paused stays paused when it ends
+#                          (a later job resumes it with Testlauf ansehen / Weiter)
 #   expect-none <s> [label]  no NEW message notice of the app for <s> seconds
 #   expect-some <s> [label]  a NEW message notice appears within <s> seconds (prints it)
 #   expect-gone <s> [label]  the NEW message notices are gone within <s> seconds
@@ -108,6 +112,7 @@
 #   location-state [name]  whether the fake-location loop runs, the location
 #                          providers and their last positions, and the log's location
 #                          lines since logcat-start, into the result (<name>-<serial>.txt)
+#   logcat-watch           dump this device's log at the end of the job, without clearing it
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
 #   record-start [name]    record the screen of this device (3522r) - half size, low
@@ -1269,6 +1274,23 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				$script:dev = $keepDev; $script:pkg = $keepPkg
 			} else { Need-Dev; Set-Mark; Say "  mark set ($(@(Msg-Notices).Count) notice(s) standing count as old)" }
 		}
+		'mark-at' {
+			# mark-at <epoch ms>: notices posted after that moment count as new -
+			# the moment another job or the server sender (3522bs) sent something,
+			# handed over as a value. Device and server clocks both run on NTP.
+			Need-Dev
+			if ($rest -notmatch '^\d{12,}$') { Fail 'mark-at wants: mark-at <epoch milliseconds>' }
+			$script:markOf[$script:dev] = [long]$rest
+			$script:markSeen[$script:dev] = @()
+			Say "  notices posted after $([DateTimeOffset]::FromUnixTimeMilliseconds([long]$rest).ToLocalTime().ToString('HH:mm:ss')) count as new"
+		}
+		'keep-paused' {
+			# 3522bs: the test loop this job paused stays paused when the job ends -
+			# a later job (the check after the server sender's send) resumes it.
+			Need-Dev
+			$script:pausedLoops.Remove($script:dev)
+			Say "  the test loop on $($script:dev) stays paused after this job"
+		}
 		'clear-shade' {
 			# Pull the shade and press its clear-all: what the app cannot withdraw
 			# itself is gone then. Samsung names it "Alle loeschen" / "Loeschen".
@@ -1424,6 +1446,9 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark; $script:logcatOf[$script:dev] = $true }
 		'logcat-dump' { Need-Dev; Logcat-Dump $script:dev }
+		# 3522bs: dump this device's log at the end (or a failure) WITHOUT clearing
+		# it - what came in between two jobs (the wake while the server sender sent) stays.
+		'logcat-watch' { Need-Dev; $script:logcatOf[$script:dev] = $true; Say '  its log is dumped at the end of this job' }
 		'location-state' {
 			# 3526as: what Android's location service holds right now - whether the
 			# fake-location loop still runs, the providers and their last positions

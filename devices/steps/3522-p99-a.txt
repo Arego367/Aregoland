@@ -1,0 +1,78 @@
+# 3522 P99 (card 4): several pictures go in one pick, each as its own
+# message. A = the Galaxy picks (in its chat with B), B = the server sender
+# receives; B's side is read by `server-sender.mjs read` afterwards with the
+# same {n}. The run seeds the files on A and takes them off at its end.
+# The sender B is the server sender since 3522bs (CEO): a headless Chromium on
+# the CC server in the hidden test role `skript-sender`, the last partner of
+# kind (scripts/devices/server-sender.mjs). The laptop has no emulators any
+# more (Aras 24.10, cover 3489). A = the Galaxy, test app eu.aregoland.app.test,
+# role Kind. toB = the server sender's name in the Galaxy's Menschen list
+# (`server-sender.mjs status` prints both names).
+#   adb-steps devices/steps/3522-p99-a.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev toB=<B's name> n=<6 digits>
+# then: server-sender.mjs read kz99a<n>.jpg,kz99b<n>.jpg,kz99c<n>.jpg,kz99d<n>.pdf
+#       server-sender.mjs read kz99g<n>.jpg,kz99h<n>.jpg,kz99i<n>.jpg,kz99j<n>.jpg,kz99k<n>.jpg
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+bundle {abundle}
+leave-testlauf
+reach Menschen|People
+seed-image kz99a{n} 1
+seed-image kz99b{n} 1
+seed-image kz99c{n} 1
+seed-pdf kz99d{n}
+seed-image kz99g{n} 1
+seed-image kz99h{n} 1
+seed-image kz99i{n} 1
+seed-image kz99j{n} 1
+seed-image kz99k{n} 1
+#
+# ── Run 1: three pictures and a PDF in the 1:1 chat ──────────────────────────
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toB}|Chat mit {toB}
+record-start p99-chat
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
+sleep 5
+shot chat-sent
+record-stop
+# each its own message, once, in the picked order (3522af)
+in-order kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
+#
+# ── Run 2: five pictures, and the chat left at once ──────────────────────────
+record-start p99-leave
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz99g{n}.jpg,kz99h{n}.jpg,kz99i{n}.jpg,kz99j{n}.jpg,kz99k{n}.jpg
+back
+sleep 5
+shot leave-list
+record-stop
+tap~ Open chat with {toB}|Chat mit {toB}
+sleep 3
+shot leave-chat-a
+in-order kz99g{n}.jpg,kz99h{n}.jpg,kz99i{n}.jpg,kz99j{n}.jpg,kz99k{n}.jpg
+#
+# ── none of it in another chat on A ─────────────────────────────────────────
+reach Menschen|People
+tap Menschen|People
+tap-not Open chat with|Chat mit ! {toB}
+sleep 3
+shot other-chat-a
+absent kz99a{n},kz99b{n},kz99c{n},kz99d{n},kz99g{n},kz99h{n},kz99i{n},kz99j{n},kz99k{n} up=4
+#
+# ── the loop runs again ─────────────────────────────────────────────────────
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+leave-testlauf

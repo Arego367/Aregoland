@@ -71,6 +71,23 @@ const ROLE_ORDER_SQL = `CASE role ${TEST_ROLES.map((r, i) => `WHEN '${r.role}' T
 export const TEST_SCENARIO_ROLES = Object.freeze(['szenario-verwalter', 'szenario-kind', 'szenario-haus']);
 const SCENARIO_ROLES_SQL = TEST_SCENARIO_ROLES.map((r) => `'${r}'`).join(', ');
 
+// 3522bs (CEO): the roles a script drives from the CC server — a browser
+// under Playwright, run by the tester for one device check, not a device that
+// is always on. Hidden like the scenario roles (never in the role pick), and
+// the partner of ONE role only (`partnerOf`), ranked last in that role's list:
+// the scenarios that talk to the first partner never pick it, and the other
+// devices never see it. It is a partner only while it is taken.
+//   skript-sender  P98/P99 (card 4): sends the picture to the Galaxy (kind) and
+//                  reads what arrived (scripts/devices/server-sender.mjs).
+export const TEST_SCRIPT_ROLES = Object.freeze([
+  { role: 'skript-sender', partnerOf: 'kind' },
+]);
+const scriptRole = (role) => TEST_SCRIPT_ROLES.find((r) => r.role === role) ?? null;
+/** A role the server accepts to be taken and freed: the picker's, the scenario accounts', the scripts'. */
+export function isKnownRole(role) {
+  return TEST_ROLES.some((r) => r.role === role) || TEST_SCENARIO_ROLES.includes(role) || !!scriptRole(role);
+}
+
 const LABEL_MAX = 60;
 /** At most this many results are kept here; CC keeps its own copy. 3653F: the
  *  figures rows (one a minute per device) share the table, so it holds more. */
@@ -245,7 +262,7 @@ export function listRoles(db) {
 
 /** The caller (a proven account) takes a free role. One role per account. */
 export function takeRole(db, { role, deviceId, alId, deviceLabel, now }) {
-  if (!TEST_ROLES.some((r) => r.role === role) && !TEST_SCENARIO_ROLES.includes(role)) return { ok: false, status: 400, error: 'unknown_role' };
+  if (!isKnownRole(role)) return { ok: false, status: 400, error: 'unknown_role' };
   if (!alId) return { ok: false, status: 409, error: 'no_al_id' };
   const label = String(deviceLabel ?? '').trim().slice(0, LABEL_MAX);
   if (!label) return { ok: false, status: 400, error: 'device_label_missing' };
@@ -393,8 +410,11 @@ export function partnerRank(own, role) {
  */
 export function partnersOf(db, alId) {
   const own = roleOf(db, alId)?.role ?? null;
+  const ownScript = scriptRole(own);
   return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY ${ROLE_ORDER_SQL}, role`, [alId])
-    .filter(([role]) => TEST_ROLES.some((r) => r.role === role))
+    // 3522bs: a script role sees only the role it serves, and only that role sees it.
+    .filter(([role]) => ownScript ? role === ownScript.partnerOf
+      : TEST_ROLES.some((r) => r.role === role) || scriptRole(role)?.partnerOf === own)
     .map(([role, deviceId]) => ({ role, deviceId }))
     .sort((a, b) => partnerRank(own, a.role) - partnerRank(own, b.role));
 }
@@ -597,7 +617,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (path === '/admin/testgeraete/freigeben') {
           const body = await readJson(req);
           const role = String(body?.role ?? '');
-          if (!TEST_ROLES.some((r) => r.role === role) && !TEST_SCENARIO_ROLES.includes(role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
+          if (!isKnownRole(role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
           const freed = freeRole(db, role);
           roleLog(`freed ${role} by the admin: ${freed ? 'it was held' : 'it was free'}`);
           reply(res, 200, { freed });

@@ -1,0 +1,39 @@
+# 3522 P98 (card 4): a tapped „Neue Datei" opens the chat with B, and the
+# picture shows there. CHECK on the Galaxy after the server sender's send:
+# the notice comes (only one posted after B's send counts), its tap lands in
+# the chat with B, the picture shows at its end, no second announcement of it.
+# The loop paused by the prepare job is resumed at the end.
+# The sender B is the server sender since 3522bs (CEO): a headless Chromium on
+# the CC server in the hidden test role `skript-sender`, the last partner of
+# kind (scripts/devices/server-sender.mjs). The laptop has no emulators any
+# more (Aras 24.10, cover 3489). A = the Galaxy, test app eu.aregoland.app.test,
+# role Kind. toB = the server sender's name in the Galaxy's Menschen list
+# (`server-sender.mjs status` prints both names).
+#   adb-steps devices/steps/3522-p98-a-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name> pic=<the sent file name> sent=<ms from the sender>
+# pic and sent come from `server-sender.mjs send <pic>` (its line sent=<ms>).
+#
+pkg {apkg}
+on {a}
+logcat-watch
+mark-at {sent}
+# a wake held in the sender's pause series comes within 5 min (1924, 3522am)
+expect-some 330 Neue Datei|New file
+record-start p98
+open-notice Neue Datei|New file
+# the chat opens when the file's head arrives - after the line to B is built
+# anew; the tap waits up to 180 s (3522bb)
+wait {toB} 150
+shot landed
+wait {pic} 180
+shot picture
+# no second announcement of THIS file (3522au); a „Neue Nachricht" toast is
+# another partner's test text
+gone Neue Datei|New file 5
+mark
+expect-none 20 Neue Datei|New file
+record-stop
+# the loop runs again
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+leave-testlauf

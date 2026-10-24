@@ -85,6 +85,7 @@ import { getDeviceSync } from '@/app/lib/device-sync';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
+import { isScriptRole } from '@/app/lib/testmode/script-roles';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
 
@@ -1896,7 +1897,8 @@ const pairRooms: Scenario = {
   timeoutMs: 120_000,
   async run(ctx) {
     const list = await ctx.step('partners', async () => {
-      const own = (await partners()).filter((p) => isContact(p.deviceId));
+      // 3522bs: a script role's browser is off between device checks — no line to wait for.
+      const own = (await partners()).filter((p) => isContact(p.deviceId) && !isScriptRole(p.role));
       if (!own.length) throw new Error('kein Partner-Gerät ist Kontakt (erst „Kontakte“ unter Verbindung)');
       return own;
     });

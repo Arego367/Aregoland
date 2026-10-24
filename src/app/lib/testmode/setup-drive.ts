@@ -18,6 +18,10 @@
  * between goes on.
  */
 
+import { takeRoleOnServer } from '@/app/lib/testmode/roles-api';
+import { isScriptRole } from '@/app/lib/testmode/script-roles';
+import { rememberRole } from '@/app/lib/testmode/test-mode-state';
+
 const WISH_KEY = 'aregoland_testeinrichten';
 const ROLE = /^[a-z][a-z0-9-]{0,29}$/;
 const TOTAL_MS = 10 * 60_000;
@@ -26,6 +30,7 @@ const TOTAL_MS = 10 * 60_000;
 const ROLE_NAMES: Record<string, string> = {
   kind: 'Kind', elternteil: 'Elternteil', freund: 'Freund', grosseltern: 'Großelternteil', kind2: 'Zweites Kind',
   'safari-mac': 'Safari (Mac)', 'firefox-laptop': 'Firefox (Laptop)', 'edge-laptop': 'Edge (Laptop)', 'chrome-laptop': 'Chrome (Laptop)',
+  'skript-sender': 'Skript-Sender (Server)',
 };
 
 /** The name the role pick shows for `role`, as the drive looks for it. */
@@ -136,6 +141,14 @@ export function startSetupDrive(): void {
         await tap(roleLevel(wanted), 10_000, true);
         await tap('Weiter', 10_000);
         await tap('Ohne Änderung weiter', 8_000);
+      }
+      // 3522bs: a script role is hidden from the role pick — once the pick
+      // stands (the account is there), the drive takes it on the server.
+      if (isScriptRole(wanted)) {
+        await waitFor(() => findText(document, 'Testrolle wählen')[0] ?? null, Math.max(0, end - Date.now()));
+        const r = await takeRoleOnServer(wanted, 'CC-Server (Skript)');
+        if (r.outcome === 'taken' || (r.outcome === 'already_holds' && r.holds === wanted)) rememberRole(wanted);
+        return;
       }
       await takeRole(wanted, Math.max(0, end - Date.now()));
     } finally {

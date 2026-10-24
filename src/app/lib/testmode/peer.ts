@@ -9,6 +9,7 @@
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { fetchPartners, type Partner } from '@/app/lib/testmode/roles-api';
 import { heldRole } from '@/app/lib/testmode/test-mode-state';
+import { isScriptRole } from '@/app/lib/testmode/script-roles';
 import { loadContacts } from '@/app/auth/contacts';
 import { getSigningKey } from '@/app/auth/identity';
 import { deriveRoomId } from '@/app/auth/share';
@@ -45,7 +46,8 @@ export function isContact(deviceId: string): boolean {
 
 /** The first partner that is already a contact — the one a scenario talks to. */
 export async function partnerContact(): Promise<Partner> {
-  const p = (await partners()).find((x) => isContact(x.deviceId));
+  // 3522bs: never a script role — its browser is off between device checks.
+  const p = (await partners()).find((x) => isContact(x.deviceId) && !isScriptRole(x.role));
   if (!p) throw new Error('kein Partner-Gerät ist Kontakt (erst „Kontakte“ unter Verbindung)');
   return p;
 }

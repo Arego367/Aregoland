@@ -8854,7 +8854,8 @@
         "safari-mac": "Safari (Mac)",
         "firefox-laptop": "Firefox (Laptop)",
         "edge-laptop": "Edge (Laptop)",
-        "chrome-laptop": "Chrome (Laptop)"
+        "chrome-laptop": "Chrome (Laptop)",
+        "skript-sender": "Skript-Sender (Server)"
       }
     },
     "banner": {

@@ -17,6 +17,7 @@ import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe
 import { CATEGORIES, orderRound, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
+import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
 import { reportResult } from '@/app/lib/testmode/report';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partners } from '@/app/lib/testmode/peer';
@@ -183,8 +184,10 @@ async function partnerCount(): Promise<number | null> {
  * One scenario per „round" (3550): the next is picked after each one, so a
  * change that reached dev meanwhile goes first, not after the whole list.
  */
-function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () => Promise<readonly Scenario[]> {
+function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role: string): () => Promise<readonly Scenario[]> {
   let first = true;
+  // 3522bs: a script role's page runs the contacts scenario only (script-roles.ts).
+  const catalog = isScriptRole(role) ? SCENARIO_CATALOG.filter((s) => SCRIPT_ROLE_SCENARIOS.includes(s.id)) : SCENARIO_CATALOG;
   let measured = probed;
   return async () => {
     // 3483: dev has a newer build → load it before the next scenario, not after days.
@@ -198,7 +201,7 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () 
     }
     const caps = withPartner(measured, await partnerCount());
     set({ caps: [...caps] });
-    const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, lastRunAt);
+    const list = runnableScenarios(catalog, caps, {}, lastRunAt);
     if (first && startWith) {
       first = false;
       const resumed = list.find((s) => s.id === startWith.id);
@@ -222,7 +225,7 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
   loop = startTestLoop({
     role,
     pauseMs: PAUSE_MS,
-    scenarios: round(caps, startWith),
+    scenarios: round(caps, startWith, role),
     onScenarioStart: (s) => set({ current: { scenario: s, step: null } }),
     onStep: (s, step) => set({ current: { scenario: s, step } }),
     report: async (r) => {

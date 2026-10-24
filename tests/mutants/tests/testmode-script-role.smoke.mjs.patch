@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -1898,7 +1898,7 @@
+   async run(ctx) {
+     const list = await ctx.step('partners', async () => {
+       // 3522bs: a script role's browser is off between device checks — no line to wait for.
+-      const own = (await partners()).filter((p) => isContact(p.deviceId) && !isScriptRole(p.role));
++      const own = (await partners()).filter((p) => isContact(p.deviceId));
+       if (!own.length) throw new Error('kein Partner-Gerät ist Kontakt (erst „Kontakte“ unter Verbindung)');
+       return own;
+     });

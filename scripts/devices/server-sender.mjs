@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+// The server sender — B of the P98/P99 device checks (card 4, 3522bs, CEO).
+//
+// Since 24.10 the laptop runs no Android emulators (Aras, cover 3489), and the
+// adb runner drives only the Galaxy. B — the one who sends the picture (P98)
+// and reads what arrived (P99) — is this: a headless Chromium on the CC server
+// under Playwright, on dev, in the hidden test role `skript-sender`. That role
+// is the last partner of `kind` only (signaling-server/testgeraete.js,
+// src/app/lib/testmode/script-roles.ts); its page runs no test round but the
+// contacts scenario, and is only online while this script runs.
+//
+//   node scripts/devices/server-sender.mjs setup
+//       first time: a new test account in the role, waits (up to 15 min) until
+//       kind is its contact; prints kind's chat name (= toA) and its own (= toB).
+//   node scripts/devices/server-sender.mjs status
+//       role, chat names, whether kind is a contact.
+//   node scripts/devices/server-sender.mjs send <file name> [--mb 6] [--stay 360]
+//       a noise JPEG of about that size in the chat with kind; prints
+//       `sent=<epoch ms>` the moment it is handed to the chat (for the
+//       Galaxy's `mark-at`), then stays online --stay seconds so the Galaxy can
+//       wake, connect and fetch it.
+//   node scripts/devices/server-sender.mjs read <name>,<name>,… [--wait 300] [--absent <name>,…]
+//       waits until every name stands in the chat with kind, then: each exactly
+//       once (one message each), top to bottom in the given order; and none of
+//       the --absent names (nor the listed ones) in any other chat. Exit 0 =
+//       green, 1 = red (the line says why), 2 = could not run.
+//
+// Options for every command: --profile <dir> (default ~/skript-sender-profile,
+// the account's keys live there — keep it), --base <url> (default dev),
+// --shots <dir> (screenshots on red, default ./server-sender-shots).
+// Dev only: the role and the test mode exist only there.
+
+/* global document, localStorage -- read inside page.evaluate, in the browser */
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const ROLE = 'skript-sender';
+const args = process.argv.slice(2);
+const cmd = args[0];
+const opt = (name, def) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : def;
+};
+const BASE = opt('base', 'https://dev.aregoland.eu').replace(/\/$/, '');
+const PROFILE = opt('profile', join(homedir(), 'skript-sender-profile'));
+const SHOTS = opt('shots', 'server-sender-shots');
+
+const say = (line) => console.log(`${new Date().toLocaleTimeString('de-DE')} ${line}`);
+const fail = async (page, why, code = 1) => {
+  say(`FAILED: ${why}`);
+  if (page) {
+    try {
+      mkdirSync(SHOTS, { recursive: true });
+      const f = join(SHOTS, `failed-${Date.now()}.png`);
+      await page.screenshot({ path: f, fullPage: true });
+      say(`  screenshot ${f}`);
+    } catch { /* the page may be gone */ }
+  }
+  process.exit(code);
+};
+
+async function open(hash = '') {
+  mkdirSync(PROFILE, { recursive: true });
+  const ctx = await chromium.launchPersistentContext(PROFILE, {
+    headless: true,
+    viewport: { width: 430, height: 900 },
+    locale: 'de-DE',
+    args: ['--use-fake-ui-for-media-stream'],
+  });
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await page.goto(`${BASE}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  return { ctx, page };
+}
+
+/** The Testlauf screen opens over everything at start — closed by its header arrow. */
+async function leaveTestlauf(page) {
+  for (let i = 0; i < 3; i++) {
+    const title = page.getByRole('heading', { name: 'Testlauf', exact: true });
+    if (!(await title.isVisible().catch(() => false))) return;
+    await page.getByRole('button', { name: /^Zurück$/ }).first().click().catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+}
+
+/** The Menschen list: from wherever the page stands. */
+async function toMenschen(page, ms = 120_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await leaveTestlauf(page);
+    if (await page.locator('[aria-label^="Chat mit "]').first().isVisible().catch(() => false)) return true;
+    const tile = page.getByText('Menschen', { exact: true }).first();
+    if (await tile.isVisible().catch(() => false)) { await tile.click().catch(() => {}); await page.waitForTimeout(1500); continue; }
+    const back = page.getByRole('button', { name: /^Zurück$/ }).first();
+    if (await back.isVisible().catch(() => false)) { await back.click().catch(() => {}); await page.waitForTimeout(1000); continue; }
+    await page.waitForTimeout(2000);
+  }
+  return false;
+}
+
+/** The names of the chats on the Menschen list (from „Chat mit <name> öffnen"). */
+async function chatNames(page) {
+  const labels = await page.locator('[aria-label^="Chat mit "]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+  return labels.map((l) => l.replace(/^Chat mit /, '').replace(/ öffnen$/, ''));
+}
+
+async function heldRole(page) {
+  return page.evaluate(() => {
+    try { return localStorage.getItem('aregoland_testrolle'); } catch { return null; }
+  });
+}
+
+async function openChat(page, name) {
+  const row = name ? page.locator(`[aria-label="Chat mit ${name} öffnen"]`) : page.locator('[aria-label^="Chat mit "]');
+  await row.first().click({ timeout: 30_000 });
+  await page.locator('input[type="file"][multiple]').first().waitFor({ state: 'attached', timeout: 60_000 });
+}
+
+/** A JPEG of random pixels (does not compress) of about `mb` megabytes, made in the page. */
+async function noiseJpeg(page, mb) {
+  const b64 = await page.evaluate(async (mbIn) => {
+    const px = (mbIn * 1024 * 1024) / 2.4;
+    const w = Math.round(Math.sqrt((px * 4) / 3));
+    const h = Math.round((w * 3) / 4);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const img = g.createImageData(w, h);
+    for (let i = 0; i < img.data.length; i += 4) {
+      img.data[i] = Math.random() * 256; img.data[i + 1] = Math.random() * 256; img.data[i + 2] = Math.random() * 256; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  }, mb);
+  return Buffer.from(b64, 'base64');
+}
+
+/** The messages of the open chat that name `name` (image alt or a file row's text), by message. */
+async function messagesNaming(page, names) {
+  return page.evaluate((list) => {
+    const out = [];
+    const rows = Array.from(document.querySelectorAll('[data-msg-id]'));
+    rows.forEach((row, idx) => {
+      const texts = [
+        ...Array.from(row.querySelectorAll('img[alt]')).map((i) => i.getAttribute('alt') ?? ''),
+        ...Array.from(row.querySelectorAll('span, p, a')).map((e) => (e.textContent ?? '').trim()),
+      ];
+      for (const n of list) if (texts.some((t) => t === n || t.includes(n))) out.push({ name: n, idx, id: row.getAttribute('data-msg-id') });
+    });
+    return out;
+  }, names);
+}
+
+async function main() {
+  if (!['setup', 'status', 'send', 'read'].includes(cmd)) {
+    console.log('usage: server-sender.mjs setup | status | send <file name> [--mb 6] [--stay 360] | read <names> [--wait 300] [--absent <names>]');
+    process.exit(2);
+  }
+  const { ctx, page } = await open(cmd === 'setup' ? `#testwelt=1&einrichten=${ROLE}` : '');
+  try {
+    if (cmd === 'setup') {
+      say(`setting up ${ROLE} on ${BASE} (profile ${PROFILE}) — account, role, then kind as contact (up to 15 min)`);
+      const end = Date.now() + 15 * 60_000;
+      while (Date.now() < end && (await heldRole(page)) !== ROLE) await page.waitForTimeout(3000);
+      if ((await heldRole(page)) !== ROLE) return fail(page, `the role ${ROLE} was not taken (is it free? kz-host action app dev-testrolle liste)`);
+      say(`role ${ROLE} held`);
+      while (Date.now() < end) {
+        if (await toMenschen(page, 30_000)) break;
+        await page.waitForTimeout(5000);
+      }
+      const names = await chatNames(page);
+      if (!names.length) return fail(page, 'kind did not become a contact within 15 min (is kind\'s test loop running on the Galaxy?)');
+      say(`contact: ${names.join(', ')} — use toA=${names[0]}`);
+      return;
+    }
+    if (!(await heldRole(page))) return fail(page, `this profile holds no role — run "setup" first`, 2);
+    if (!(await toMenschen(page))) return fail(page, 'the Menschen list with a chat did not come up', 2);
+    const names = await chatNames(page);
+    if (cmd === 'status') {
+      say(`role ${await heldRole(page)}; chats: ${names.join(', ') || '(none)'}`);
+      return;
+    }
+    if (cmd === 'send') {
+      const file = args[1];
+      if (!file || file.startsWith('--')) return fail(page, 'send wants a file name, e.g. kz98a123456.jpg', 2);
+      const mb = Number(opt('mb', '6'));
+      const stay = Number(opt('stay', '360'));
+      await openChat(page, opt('to', null));
+      const buffer = await noiseJpeg(page, mb);
+      const sent = Date.now();
+      await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: file, mimeType: 'image/jpeg', buffer });
+      say(`sent=${sent}`);
+      say(`  ${file} (${(buffer.length / 1048576).toFixed(1)} MB) handed to the chat with ${names[0]}; staying online ${stay} s so the Galaxy can fetch it`);
+      const until = Date.now() + stay * 1000;
+      while (Date.now() < until) await page.waitForTimeout(5000);
+      say('done');
+      return;
+    }
+    if (cmd === 'read') {
+      const want = (args[1] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      if (!want.length || args[1].startsWith('--')) return fail(page, 'read wants the names, e.g. kz99a1.jpg,kz99b1.jpg', 2);
+      const absent = (opt('absent', '') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      const waitS = Number(opt('wait', '300'));
+      await openChat(page, opt('to', null));
+      const end = Date.now() + waitS * 1000;
+      let hits = [];
+      while (Date.now() < end) {
+        hits = await messagesNaming(page, want);
+        if (want.every((n) => hits.some((h) => h.name === n))) break;
+        await page.waitForTimeout(3000);
+      }
+      const byMsg = new Map();
+      for (const h of hits) if (!byMsg.has(`${h.name}|${h.id}`)) byMsg.set(`${h.name}|${h.id}`, h);
+      const seen = [...byMsg.values()].sort((a, b) => a.idx - b.idx);
+      say(`top to bottom: ${seen.map((h) => h.name).join(', ') || '(none)'}`);
+      const bad = want.map((n) => [n, seen.filter((h) => h.name === n).length]).filter(([, c]) => c !== 1);
+      if (bad.length) return fail(page, `not each once: ${bad.map(([n, c]) => `${n} ${c} times`).join(', ')}`);
+      const order = seen.map((h) => h.name).join(',');
+      if (order !== want.join(',')) return fail(page, `order ${order}, wanted ${want.join(',')}`);
+      say(`each once, in order: ${want.join(', ')}`);
+      // none of them in any other chat of this account
+      const others = names.slice(1);
+      for (const other of others) {
+        await toMenschen(page);
+        await openChat(page, other);
+        const there = await messagesNaming(page, [...want, ...absent]);
+        if (there.length) return fail(page, `shows in the chat with ${other}: ${[...new Set(there.map((h) => h.name))].join(', ')}`);
+      }
+      if (absent.length) {
+        await toMenschen(page);
+        await openChat(page, opt('to', null));
+        const there = await messagesNaming(page, absent);
+        if (there.length) return fail(page, `shows here although it should not: ${[...new Set(there.map((h) => h.name))].join(', ')}`);
+      }
+      say(`none of them in another chat (${others.length} other chat(s) on this side)`);
+      return;
+    }
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+}
+
+main().catch((err) => { say(`FAILED: ${err?.message ?? err}`); process.exit(2); });
