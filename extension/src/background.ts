@@ -23,7 +23,7 @@ import type { EngineCall, TakeAnswer } from "./engine-protocol";
 import type { EngineEvent } from "./engine";
 import type { VaultAnchor, VaultItem, VaultSnapshot } from "@/app/lib/passwords/vault-material";
 import { stampAregoCode } from "@/app/lib/arego-code";
-import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 
 function area(a: chrome.storage.StorageArea): KV {
   return {

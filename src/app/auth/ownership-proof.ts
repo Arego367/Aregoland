@@ -27,7 +27,7 @@
  */
 
 import type { UserIdentity } from '@/app/auth/identity';
-import { getSigningKey } from '@/app/auth/identity';
+import { getSigningKey } from '@/app/auth/signing-key';
 import { signData } from '@/app/auth/crypto';
 
 /**

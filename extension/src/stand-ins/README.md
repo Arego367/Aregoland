@@ -1,0 +1,22 @@
+# Stand-ins (3724)
+
+The extension runs a few app modules as they are (`device-sync-mesh.ts`,
+`signaling-mux.ts`, `cross-owner-crypto.ts`, `ownership-proof.ts`, `crypto.ts`)
+so it speaks exactly the protocol the own devices speak. Four modules those
+import are hubs of the whole app — each one leads, import by import, into
+nearly all of it (identities, profiles, guardian outboxes, every locale, the
+core's WebAssembly). The extension has its own, much smaller truth for each,
+and the extension build (`vite.extension.config.ts`) puts the file here in
+their place:
+
+| App module | Stand-in | The extension's truth |
+| --- | --- | --- |
+| `src/app/lib/diagnostics.ts` | `diagnostics.ts` | no diagnostic log — nobody could read it |
+| `src/app/lib/identities/haus-identity.ts` | `haus-identity.ts` | one identity: the extension's own device |
+| `src/app/lib/learned-identity-keys.ts` | `learned-identity-keys.ts` | learns no keys — a parcel is sealed to the key it names |
+| `src/app/lib/native/bridge.ts` | `native-bridge.ts` | no native shell — no hardware key |
+
+A stand-in exports only what the bundled modules import; a new import of
+something it lacks fails the extension build (Rollup: "is not exported"). The
+build also refuses a bundle holding a WebAssembly file, the app core, a locale,
+or a module listed above (`scripts/extension-bundle-guard.ts`).

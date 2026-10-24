@@ -12,6 +12,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { join, relative, resolve } from "node:path";
 import { buildManifest, type Browser } from "../extension/manifest";
 import { ZipWriter } from "../src/app/lib/zip-writer";
+import { folderRefusals } from "./extension-bundle-guard";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "dist-extension");
@@ -61,6 +62,9 @@ for (const browser of browsers) {
   cpSync(BUILD, dir, { recursive: true });
   copyIcons(dir);
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(buildManifest(browser, version), null, 2) + "\n");
+  // 3724: no WebAssembly, and not past the measured size — the app stays out.
+  const refusals = folderRefusals(files(dir).map((f) => ({ path: relative(dir, f), size: statSync(f).size })));
+  if (refusals.length) throw new Error(`[extension] ${browser} refused (3724):\n  ${refusals.join("\n  ")}`);
   const zip = new ZipWriter(new Date());
   for (const f of files(dir).sort()) zip.addFile(relative(dir, f).split("\\").join("/"), new Uint8Array(readFileSync(f)));
   const blob = zip.finish();

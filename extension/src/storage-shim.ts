@@ -3,13 +3,16 @@
  *
  * The engine reuses the app's own signaling line and pair-room mesh
  * (`src/app/lib/signaling-mux.ts`, `device-sync-mesh.ts`), so the extension
- * speaks exactly the protocol the own devices speak. Those modules read the
- * device identity from `localStorage`. Here that store is only memory: the
+ * speaks exactly the protocol the own devices speak. Those modules use
+ * `localStorage`, and take the device identity from here (`heldIdentity`,
+ * through `stand-ins/haus-identity.ts`, 3724). Here that store is only memory: the
  * extension's private key is put in while unlocked and gone when the engine
  * stops (lock, browser closed). Nothing lands on disk unsealed.
  *
  * Imported FIRST by the engine, before any app module reads the store.
  */
+
+import type { UserIdentity } from "@/app/auth/identity";
 
 class MemoryStorage implements Storage {
   private map = new Map<string, string>();
@@ -35,6 +38,20 @@ export function holdIdentity(device: { deviceId: string; publicKeyJwk: JsonWebKe
     privateKeyJwk: device.privateKeyJwk,
     createdAt: new Date(0).toISOString(),
   }));
+}
+
+/**
+ * The identity `holdIdentity` put in, or null while locked — what the app's
+ * modules get as the own identity in the extension (`stand-ins/haus-identity.ts`).
+ */
+export function heldIdentity(): UserIdentity | null {
+  const raw = memoryStorage.getItem(IDENTITY_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as UserIdentity;
+  } catch {
+    return null;
+  }
 }
 
 export function dropEverything(): void {

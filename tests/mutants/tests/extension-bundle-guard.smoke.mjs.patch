@@ -1,0 +1,10 @@
+--- a/scripts/extension-bundle-guard.ts
++++ b/scripts/extension-bundle-guard.ts
+@@ -29,7 +29,6 @@
+ 
+ const NEVER: ReadonlyArray<readonly [RegExp, string]> = [
+   [/\.wasm$/, "WebAssembly"],
+-  [/(^|\/)src\/app\/lib\/core\//, "the app core"],
+   [/(^|\/)src\/i18n\/locales\//, "an app locale"],
+   [/(^|\/)src\/app\/auth\/identity\.ts$/, "the identity hub"],
+   [/(^|\/)src\/app\/lib\/p2p-manager\.ts$/, "the P2P manager"],

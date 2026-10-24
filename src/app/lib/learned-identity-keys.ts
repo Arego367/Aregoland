@@ -203,7 +203,7 @@ export function deviceIdSelfCertifies(derivedFullId: string, claimedId: string):
 export async function isKeySelfCertifying(deviceId: string, jwk: JsonWebKey): Promise<boolean> {
   if (!deviceId || !jwk || typeof jwk !== 'object') return false;
   try {
-    const { deriveDeviceIdFromJwk } = await import('@/app/auth/crypto');
+    const { deriveDeviceIdFromJwk } = await import('@/app/auth/device-id');
     return deviceIdSelfCertifies(await deriveDeviceIdFromJwk(jwk), deviceId);
   } catch {
     return false;

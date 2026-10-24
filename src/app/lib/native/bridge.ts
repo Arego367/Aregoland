@@ -9,7 +9,8 @@
  */
 
 import { registerPushToken } from '@/app/lib/signal/push-wakeup';
-import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import type { UserIdentity } from '@/app/auth/identity';
+import { getSigningKey } from '@/app/auth/signing-key';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';

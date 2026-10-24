@@ -629,10 +629,10 @@ export class DeviceSyncMesh {
     const gen = link.gen ?? 0;
     let pc: RTCPeerConnection;
     try {
-      // p2p-manager NUR lazy laden (Laufzeit, im Browser) — ein statischer Import
-      // zöge die WebRTC-Schicht in den Modul-Ladepfad von device-sync und würde
-      // Nicht-Vite-Umgebungen (tsx-Smoke-Tests) an `import.meta.env` scheitern.
-      const { buildIceServers } = await import("@/app/lib/p2p-manager");
+      // TURN-Zugang NUR lazy laden (Laufzeit, im Browser). 3724: aus
+      // `turn-credentials.ts`, nicht aus dem p2p-manager — die Browser-Erweiterung
+      // fährt dieses Mesh, und der Manager zöge die ganze App in ihr Paket.
+      const { buildIceServers } = await import("@/app/lib/turn-credentials");
       const iceServers = await buildIceServers();
       if (this.staleAttempt(link, gen)) return;
       pc = new RTCPeerConnection({ iceServers });

@@ -7,7 +7,6 @@ import {
   isAndroidKeystoreAvailable,
   createAndroidKeystoreCredential,
   signData,
-  type SigningKey,
 } from "./crypto";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
@@ -91,23 +90,10 @@ export interface UserIdentity {
   isMainDevice?: boolean;
 }
 
-/**
- * Extrahiert das Signatur-Backend einer Identität für signData(). Trifft die
- * Verzweigung Software/WebAuthn an einer einzigen Stelle, damit Caller die
- * Wahl nicht selbst treffen müssen.
- */
-export function getSigningKey(identity: UserIdentity): SigningKey {
-  if (identity.keyType === 'webauthn') {
-    if (!identity.credentialId) throw new Error('webauthn_identity_missing_credential_id');
-    return { keyType: 'webauthn', credentialId: identity.credentialId };
-  }
-  if (identity.keyType === 'android-keystore') {
-    if (!identity.keystoreAlias) throw new Error('android_keystore_identity_missing_alias');
-    return { keyType: 'android-keystore', keystoreAlias: identity.keystoreAlias };
-  }
-  if (!identity.privateKeyJwk) throw new Error('software_identity_missing_private_key');
-  return { keyType: 'jwk', privateKeyJwk: identity.privateKeyJwk };
-}
+// 3724: lives in `signing-key.ts` — the shell bridge and the line proof need only
+// this, not the identity module (the browser extension bundles them).
+import { getSigningKey } from "./signing-key";
+export { getSigningKey };
 
 /**
  * Aufgabe 371c: True, wenn JEDE Signatur dieses Kontos einen Touch
