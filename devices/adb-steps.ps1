@@ -60,6 +60,9 @@
 #   type <text>            adb input text (ASCII; spaces allowed)
 #   back | home | key <code> | sleep <s>
 #   keyboard-away          BACK only if the keyboard shows (never closes the sheet)
+#   safe-top <percent>     the top of the safe band for the taps that follow (default 35):
+#                          a node above it is scrolled down before the tap - for a
+#                          screen whose sticky header is taller (Alltag: ~52)
 #   scroll up|down [n]     n swipes; `up` = towards the page's top (DPAD keys only
 #                          move the focus in a WebView, they do not scroll it)
 #   shot <name>            screenshot into the result (<name>-<serial>.png)
@@ -211,6 +214,8 @@ function Follow-Front {
 # A fixed 200 px kept a chat composer docked at the bottom out of reach
 # (3495as: emulator-5556, 'no input field on the screen').
 $script:safeBottomOf = @{}
+# The top of the safe band, as a share of the height (`safe-top`, 3576br).
+$script:safeTopShare = 0.35
 function Safe-Bottom {
 	if ($script:safeBottomOf.ContainsKey($script:dev)) { return $script:safeBottomOf[$script:dev] }
 	$size = Screen-Size
@@ -960,10 +965,16 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# the finger hit the header (3495ao, the dashboard's Circle tile).
 			# Brought towards the middle; what does not move (the header's own
 			# buttons: Menue, Zurueck) is tapped where it stands.
-			$safeTop = [int]($size[1] * 0.35)
+			# A screen whose sticky header reaches further down (Alltag: banner,
+			# title, view row, date row, conflicts - half the height) says so
+			# with `safe-top`; a row scrolled under it kept its old place in the
+			# dump, and the tap hit the date arrow (3576bd/br). The swipe starts
+			# below the header: one that starts on it scrolls nothing.
+			$safeTop = [int]($size[1] * $script:safeTopShare)
 			for ($k = 0; $k -lt 3 -and $node.y -lt $safeTop; $k++) {
-				$d = [int]($size[1] / 2) - $node.y
-				$from = [int]($size[1] * 0.45); $to = [Math]::Min([int]($size[1] * 0.85), $from + $d)
+				$mid = [int](($safeTop + (Safe-Bottom)) / 2)
+				$d = [Math]::Max([int]($size[1] / 2), $mid) - $node.y
+				$from = [Math]::Max([int]($size[1] * 0.45), $safeTop + 40); $to = [Math]::Min([int]($size[1] * 0.85), $from + $d)
 				Adb shell input swipe $node.x $from $node.x $to 400 | Out-Null
 				Start-Sleep -Milliseconds 900
 				$again = Find-Node $rest $contains $true
@@ -1200,6 +1211,11 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'type' { Need-Dev; Adb shell input text ($rest -replace ' ', '%s') | Out-Null; Start-Sleep -Milliseconds 600 }
 		'back' { Need-Dev; Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 1 }
+		'safe-top' {
+			if ($rest -notmatch '^(\d{1,2})$') { Fail 'safe-top wants a percent of the height: safe-top 52' }
+			$script:safeTopShare = [int]$Matches[1] / 100
+			Say "  safe band from $($Matches[1]) % of the height"
+		}
 		'keyboard-away' {
 			# BACK only while the keyboard shows: a plain `back` with no keyboard
 			# up closes the sheet beneath it, draft and all (3576n).

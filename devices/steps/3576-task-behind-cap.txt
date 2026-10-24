@@ -50,6 +50,11 @@ tap? Zurück|Back
 tap? Annehmen|Accept
 tap Alltag|Day
 wait Monat|Month
+# Alltag's sticky header (banner, title, view row, date row, conflicts) ends
+# at ~50 % of the height: a row scrolled under it keeps its old place in the
+# dump. Seen by hand on 24.10 (3576br); in run 16 the fold tap hit the date
+# arrow under it and the day went to the 25th.
+safe-top 52
 shot alltag
 tap? Annehmen|Accept
 # The test loop's calendar invites pile up above the task section (48 on
@@ -171,6 +176,7 @@ tap-last Löschen|Delete
 gone~ Pruef-A-{n} 10
 screen
 # the test loop runs again
+safe-top 35
 reach Menschen|People
 tap Testlauf ansehen
 tap Weiter
