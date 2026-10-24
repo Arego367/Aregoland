@@ -1,8 +1,8 @@
 diff --git a/src/app/screen-chunks.ts b/src/app/screen-chunks.ts
 --- a/src/app/screen-chunks.ts
 +++ b/src/app/screen-chunks.ts
-@@ -38,8 +38,8 @@
-   cooking: () => import('@/app/components/CookingScreen'),
+@@ -42,7 +42,7 @@
+   cooking: () => whenCards().then(() => import('@/app/components/CookingScreen')),
    // 3642by: its card lives in the core's cards module — the screen's normal
    // loading state stands until that is there (card 0.134.5).
 -  discover: () => whenCards().then(() => import('@/app/components/DiscoverScreen')),
@@ -10,4 +10,3 @@ diff --git a/src/app/screen-chunks.ts b/src/app/screen-chunks.ts
    family: () => import('@/app/components/settings/FamilyTab'),
    groupProfile: () => import('@/app/components/GroupProfileScreen'),
    // 3642bz: support and reports live in the cards module too (card 0.134.5).
-   help: () => whenCards().then(() => import('@/app/components/HelpScreen')),
