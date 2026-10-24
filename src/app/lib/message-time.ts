@@ -53,3 +53,56 @@ export function lastShownAt(history: ReadonlyArray<{ at?: number }>): number | n
   const last = history[history.length - 1];
   return last && typeof last.at === "number" && Number.isFinite(last.at) ? last.at : null;
 }
+
+/**
+ * 3522bz (P99, card 4): a burst of files from one sender stands in the order it
+ * was SENT, not in the order the files finished arriving. Several pictures and a
+ * PDF picked at once each go as their own message, one after another, with
+ * rising send times — but the small PDF is complete long before the first
+ * picture, and the receiver used to append each at its finish (B showed d, a,
+ * c, b for a, b, c, d). A received message whose send time lies before the
+ * newest messages of the SAME sender, sent within {@link BURST_WINDOW_MS} of it,
+ * goes in before them; never before a message of someone else (what I wrote in
+ * between stays where I saw it) and never further back than the burst.
+ */
+export const BURST_WINDOW_MS = 10 * 60_000;
+
+type Placed = { sender: string; at?: number; senderDeviceId?: string };
+
+function sameSender(a: Placed, b: Placed): boolean {
+  return a.sender === b.sender && (a.senderDeviceId ?? null) === (b.senderDeviceId ?? null);
+}
+
+/** Where a message shown at `at` from `from` goes: the index in `history` to insert at. */
+export function receivedIndex(history: ReadonlyArray<Placed>, at: number, from: Placed): number {
+  let i = history.length;
+  while (i > 0) {
+    const prev = history[i - 1];
+    if (!sameSender(prev, from) || typeof prev.at !== "number" || prev.at <= at || prev.at - at > BURST_WINDOW_MS) break;
+    i--;
+  }
+  return i;
+}
+
+/**
+ * The shown moment and the place of a received message: {@link clampSentAt}
+ * with the floor of the entry it goes after — not of the history's last entry,
+ * which may be a later message of the same burst.
+ */
+export function placeReceived(
+  history: ReadonlyArray<Placed>,
+  sentAt: number | null | undefined,
+  now: number,
+  from: Placed,
+): { at: number; index: number } {
+  const raw = clampSentAt(sentAt, now, null);
+  const index = receivedIndex(history, raw, from);
+  const before = index > 0 ? history[index - 1].at : null;
+  return { at: clampSentAt(sentAt, now, typeof before === "number" ? before : null), index };
+}
+
+/** `list` with `msg` put in at its place ({@link receivedIndex} by its own `at`). */
+export function insertReceived<T extends Placed>(list: readonly T[], msg: T): T[] {
+  const index = typeof msg.at === "number" ? receivedIndex(list, msg.at, msg) : list.length;
+  return [...list.slice(0, index), msg, ...list.slice(index)];
+}

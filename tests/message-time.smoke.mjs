@@ -20,7 +20,7 @@
 // Läuft als:  npx tsx tests/message-time.smoke.mjs
 
 import { readFileSync } from "node:fs";
-import { readSentAt, clampSentAt, lastShownAt } from "../src/app/lib/message-time.ts";
+import { readSentAt, clampSentAt, lastShownAt, placeReceived, insertReceived, BURST_WINDOW_MS } from "../src/app/lib/message-time.ts";
 
 let pass = 0;
 let fail = 0;
@@ -72,7 +72,9 @@ const hook = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import
 ok(hook.includes("manager.send(raum, item.text, item.msgId, item.sentAt, item.reply, item.callback)"), "Outbox-Flush schickt die ursprüngliche Zeit");
 ok(hook.includes("item.relatedTaskTitle ?? '', item.sentAt)"), "Outbox-Flush (Kommentar) schickt die ursprüngliche Zeit");
 ok(hook.includes("const sentAt = m.at ?? parked?.sentAt;") && hook.includes("manager.send(raum, m.text, m.id, sentAt, "), "Delta-Nachlieferung schickt die ursprüngliche Zeit");
-ok(/clampSentAt\(msg\.sentAt, Date\.now\(\), lastShownAt\(loadHistory\(roomId\)\)\)/.test(hook), "Empfang klemmt gegen jetzt und die vorige Nachricht");
+ok(/placeReceived\(loadHistory\(roomId\), msg\.sentAt, Date\.now\(\), \{ sender: 'them' \}\)\.at/.test(hook)
+  && (hook.match(/history\.splice\(receivedIndex\(history, shownAt, stored\), 0, stored\)/g) ?? []).length === 4,
+  "Empfang klemmt gegen jetzt und die Nachricht davor — und legt sie an ihren Platz (3522bz)");
 ok(/timestamp: msg\.sentAt !== undefined \? clockStamp\(shownAt\) : msg\.timestamp,\s*at: shownAt,/.test(hook), "Empfang zeigt die geklemmte Zeit und legt sie ab");
 
 const fanout = readFileSync(new URL("../src/app/lib/message-fanout.ts", import.meta.url), "utf8");
@@ -96,7 +98,7 @@ ok((mgr.match(/sentAt: buf\.sentAt,/g) ?? []).length === 2, "gepufferte Dateien 
 ok(hook.includes("sentAt: item.sentAt, // the ORIGINAL send moment"), "Kreis-Text-Nachsenden schickt die ursprüngliche Zeit");
 ok(hook.includes("sentAt: f.sentAt, // the ORIGINAL send moment"), "Kreis-Datei-Nachsenden schickt die ursprüngliche Zeit");
 ok((hook.match(/manager\.sendFile\(raum, source, f\.fileName, f\.fileMime, f\.msgId, f\.sentAt\)/g) ?? []).length === 2, "1:1-Datei: Flush und Delta schicken die ursprüngliche Zeit");
-ok(/clampSentAt\(msg\.sentAt, Date\.now\(\), lastShownAt\(loadHistory\(groupRoomId\)\)\)/.test(hook), "Kreis-Empfang klemmt gegen jetzt und die vorige Nachricht");
+ok(/placeReceived\(loadHistory\(groupRoomId\), msg\.sentAt, Date\.now\(\), \{ sender: 'them', senderDeviceId: msg\.senderDeviceId \}\)\.at/.test(hook), "Kreis-Empfang klemmt und legt an den Platz wie das 1:1 (3522bz)");
 ok((hook.match(/timestamp: msg\.sentAt !== undefined \? clockStamp\(shownAt\) : msg\.timestamp,\s*at: shownAt,/g) ?? []).length === 2, "1:1- und Kreis-Empfang zeigen die geklemmte Zeit");
 ok(hook.includes("updateChatLastMessage(chatId, lastMessageText, stored.at)"), "1:1-Zeile nimmt das `at` der Nachricht");
 ok(hook.includes("updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`, stored.at)"), "Kreis-Zeile nimmt das `at` der Nachricht");
@@ -148,6 +150,36 @@ ok((screen.match(/sendP2PFile\([^)]*sentAt\)/g) ?? []).length === 3, "Foto, Date
   updateChatLastMessage("anna", "ohne at");
   ok((row()?.sortKey ?? 0) >= before, "ohne `at` → Ankunft wie bisher");
   eq(row()?.lastMessage, "ohne at", "Vorschau-Text gesetzt");
+}
+
+// ── 3522bz: a burst of files from one sender stands in send order (P99) ─────
+// Measured on the test devices (24.10): A picked a, b, c, d.pdf; the PDF was
+// complete first, and B showed d, a, c, b.
+{
+  const T = 1_800_000_000_000;
+  const them = (id, at) => ({ id, sender: "them", at });
+  let h = [{ id: "x", sender: "me", at: T - 60_000 }];
+  // arrival order d, a, c, b of send times a=T, b=T+1, c=T+2, d=T+3
+  for (const [id, sent] of [["d", T + 3], ["a", T], ["c", T + 2], ["b", T + 1]]) {
+    const p = placeReceived(h, sent, T + 30_000, { sender: "them" });
+    h = [...h.slice(0, p.index), them(id, p.at), ...h.slice(p.index)];
+  }
+  ok(h.map((m) => m.id).join(",") === "x,a,b,c,d", `ein Schwall eines Absenders steht in Sende-Reihenfolge (${h.map((m) => m.id).join(",")})`);
+  ok(h.every((m, i) => i === 0 || m.at >= h[i - 1].at), "die Zeiten laufen nicht zurück");
+  // never before my own message written after it
+  let g = [them("a", T), { id: "mine", sender: "me", at: T + 5 }];
+  const q = placeReceived(g, T + 1, T + 30_000, { sender: "them" });
+  ok(q.index === 2 && q.at === T + 5, "nie vor eine eigene Nachricht dazwischen — dahinter, mit deren Zeit als Boden");
+  // not further back than the burst window
+  g = [them("old", T)];
+  const r = placeReceived(g, T - BURST_WINDOW_MS - 1, T + 30_000, { sender: "them" });
+  ok(r.index === 1, "nicht weiter zurück als das Schwall-Fenster");
+  // another sender in a circle is not jumped over
+  g = [{ id: "u", sender: "them", senderDeviceId: "u1", at: T + 9 }];
+  ok(placeReceived(g, T + 1, T + 30_000, { sender: "them", senderDeviceId: "v1" }).index === 1, "im Kreis nie vor die Nachricht eines anderen Absenders");
+  // the open chat's state takes the same place
+  const list = insertReceived([them("a", T), them("c", T + 2)], them("b", T + 1));
+  ok(list.map((m) => m.id).join(",") === "a,b,c", "der offene Chat legt sie an denselben Platz");
 }
 
 console.log(`message-time: ${pass} ok, ${fail} failed`);

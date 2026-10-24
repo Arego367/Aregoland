@@ -1,6 +1,6 @@
 import { replyFromWire, replyOfStored } from "@/app/lib/reply-quote";
 import { clockStamp } from "@/app/lib/clock-format";
-import { clampSentAt, lastShownAt } from "@/app/lib/message-time";
+import { placeReceived, receivedIndex } from "@/app/lib/message-time";
 import { acceptGroupAvatar, acceptGroupName } from "@/app/lib/group-avatar";
 import { listenEarly } from "@/app/lib/early-events";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
@@ -720,7 +720,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }, 'direct');
       // Read the floor only now: a second message that arrived while the media
       // was stored is already in the history, so the times do not run backwards.
-      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(roomId)));
+      // 3522bz: the floor of the entry it goes after — a file of a burst that
+      // finished first goes in before the later-sent ones of the same sender.
+      const shownAt = placeReceived(loadHistory(roomId), msg.sentAt, Date.now(), { sender: 'them' }).at;
       const stored: StoredMessage = {
         ...externalized,
         timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
@@ -754,7 +756,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // ist vorher raus.
         const history = loadHistory(roomId);
         if (!history.some((m) => m.id === msgId)) {
-          history.push(stored);
+          history.splice(receivedIndex(history, shownAt, stored), 0, stored); // 3522bz
           // 506 Phase 4c: das Spiegeln an die eigenen verknüpften Geräte hängt
           // seit 1649 am Speicher-Punkt (`chats.ts` → `setHistoryMirror`) — hier
           // nichts mehr zu rufen. Ein zweiter Aufruf schickte dasselbe Paket ein
@@ -780,7 +782,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // der Nachsende-Zyklus endet also trotzdem.
         const history = loadHistory(roomId);
         if (history.some((m) => m.id === msgId)) return receiptFromHistory(roomId, msgId); // 1844: liegt schon da
-        history.push(stored);
+        history.splice(receivedIndex(history, shownAt, stored), 0, stored); // 3522bz
         // 506 Phase 4c: gespiegelt wird am Speicher-Punkt, siehe oben.
         filed = receiptFromWrite(saveHistory(roomId, history), msgId);
       }
@@ -3805,7 +3807,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }, 'direct');
       // Read the floor only now: a second message that arrived while the media
       // was stored is already in the history, so the times do not run backwards.
-      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(groupRoomId)));
+      // 3522bz: placed by the sender's send time within one sender's burst (see the 1:1 path).
+      const shownAt = placeReceived(loadHistory(groupRoomId), msg.sentAt, Date.now(), { sender: 'them', senderDeviceId: msg.senderDeviceId }).at;
       const stored: StoredMessage = {
         ...externalized,
         timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
@@ -3844,7 +3847,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // entdoppeln über die id, es entsteht kein Doppel-Eintrag.
         const history = loadHistory(groupRoomId);
         if (!history.some((m) => m.id === msgId)) {
-          history.push(stored);
+          history.splice(receivedIndex(history, shownAt, stored), 0, stored); // 3522bz
           filed = receiptFromWrite(saveHistory(groupRoomId, history), msgId);
         } else {
           filed = receiptFromHistory(groupRoomId, msgId);
@@ -3859,7 +3862,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // nach Abbruch zwischen Senden und Queue-Aufräumen). Der offene Chat
         // entdoppelt im ChatScreen-Handler; hier der geschlossene Pfad.
         if (msg.senderMsgId && history.some((m) => m.id === msg.senderMsgId)) return receiptFromHistory(groupRoomId, msgId); // 1844
-        history.push(stored);
+        history.splice(receivedIndex(history, shownAt, stored), 0, stored); // 3522bz
         filed = receiptFromWrite(saveHistory(groupRoomId, history), msgId);
         // 2013: nicht gespeichert → keine Quittung und auch kein Ungelesen-Punkt,
         // keine Meldung: das Nachsenden bringt sie wieder und meldet sie dann.

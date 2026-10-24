@@ -95,6 +95,7 @@ import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shar
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
+import { insertReceived } from "@/app/lib/message-time";
 // Der Emoji-Waehler wird erst beim Antippen des Smiley-Knopfes geholt — er
 // bringt die komplette Emoji-Datenbank mit und gehoert darum nicht ins
 // Start-Buendel. Siehe EmojiPicker.tsx.
@@ -2128,7 +2129,8 @@ export default function ChatScreen({
     const handler = (msg: StoredMessage) => {
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
-        return [...prev, msg];
+        // 3522bz: in its place by the sender's send time within one sender's burst.
+        return insertReceived(prev, msg);
       });
       onLastMessageRef.current?.(msg.text);
     };

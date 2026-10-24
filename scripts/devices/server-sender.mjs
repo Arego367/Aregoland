@@ -105,10 +105,22 @@ async function chatNames(page) {
   return labels.map((l) => l.replace(/^Chat mit /, '').replace(/ öffnen$/, ''));
 }
 
-async function heldRole(page) {
-  return page.evaluate(() => {
+/** The role the page holds — read until it is there (the page sets it some seconds after loading, 3522bx). */
+async function heldRole(page, waitMs = 30_000) {
+  const read = () => page.evaluate(() => {
     try { return localStorage.getItem('aregoland_testrolle'); } catch { return null; }
-  });
+  }).catch(() => null);
+  const end = Date.now() + waitMs;
+  let role = await read();
+  while (!role && Date.now() < end) { await page.waitForTimeout(2000); role = await read(); }
+  return role;
+}
+
+/** This account's own AL-ID — B's name in the Galaxy's Menschen list (toB). */
+async function ownName(page) {
+  return page.evaluate(() => {
+    try { return localStorage.getItem('aregoland_al_id'); } catch { return null; }
+  }).catch(() => null);
 }
 
 async function openChat(page, name) {
@@ -120,18 +132,27 @@ async function openChat(page, name) {
 /** A JPEG of random pixels (does not compress) of about `mb` megabytes, made in the page. */
 async function noiseJpeg(page, mb) {
   const b64 = await page.evaluate(async (mbIn) => {
-    const px = (mbIn * 1024 * 1024) / 2.4;
-    const w = Math.round(Math.sqrt((px * 4) / 3));
-    const h = Math.round((w * 3) / 4);
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    const img = g.createImageData(w, h);
-    for (let i = 0; i < img.data.length; i += 4) {
-      img.data[i] = Math.random() * 256; img.data[i + 1] = Math.random() * 256; img.data[i + 2] = Math.random() * 256; img.data[i + 3] = 255;
+    // 3522bz: at quality 0.92 Chromium made 2.2 MB of noise for 6 asked; at
+    // quality 1 it is about 2.9 bytes a pixel. The size is measured and the
+    // picture made again until it is within 10 % (three rounds at most).
+    const target = mbIn * 1024 * 1024;
+    let px = target / 2.9;
+    let blob = null;
+    for (let round = 0; round < 3; round++) {
+      const w = Math.round(Math.sqrt((px * 4) / 3));
+      const h = Math.round((w * 3) / 4);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      const img = g.createImageData(w, h);
+      for (let i = 0; i < img.data.length; i += 4) {
+        img.data[i] = Math.random() * 256; img.data[i + 1] = Math.random() * 256; img.data[i + 2] = Math.random() * 256; img.data[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 1));
+      if (Math.abs(blob.size - target) <= target * 0.1) break;
+      px = (px * target) / blob.size;
     }
-    g.putImageData(img, 0, 0);
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = '';
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
@@ -161,28 +182,33 @@ async function main() {
     console.log('usage: server-sender.mjs setup | status | send <file name> [--mb 6] [--stay 360] | read <names> [--wait 300] [--absent <names>]');
     process.exit(2);
   }
-  const { ctx, page } = await open(cmd === 'setup' ? `#testwelt=1&einrichten=${ROLE}` : '');
+  const { ctx, page } = await open('');
   try {
     if (cmd === 'setup') {
-      say(`setting up ${ROLE} on ${BASE} (profile ${PROFILE}) — account, role, then kind as contact (up to 15 min)`);
+      // 3522bx: setup can run again at any time — a profile that holds the role
+      // goes straight on to the contact; it never sets up a second account.
       const end = Date.now() + 15 * 60_000;
-      while (Date.now() < end && (await heldRole(page)) !== ROLE) await page.waitForTimeout(3000);
-      if ((await heldRole(page)) !== ROLE) return fail(page, `the role ${ROLE} was not taken (is it free? kz-host action app dev-testrolle liste)`);
-      say(`role ${ROLE} held`);
+      if ((await heldRole(page, 15_000)) !== ROLE) {
+        say(`setting up ${ROLE} on ${BASE} (profile ${PROFILE}) — account, role, then kind as contact (up to 15 min)`);
+        await page.goto(`${BASE}/#testwelt=1&einrichten=${ROLE}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+        while (Date.now() < end && (await heldRole(page, 5_000)) !== ROLE) await page.waitForTimeout(3000);
+        if ((await heldRole(page, 5_000)) !== ROLE) return fail(page, `the role ${ROLE} was not taken (is it free? kz-host action app dev-testrolle liste)`);
+      }
+      say(`role ${ROLE} held; own name toB=${await ownName(page)}`);
       while (Date.now() < end) {
         if (await toMenschen(page, 30_000)) break;
         await page.waitForTimeout(5000);
       }
       const names = await chatNames(page);
       if (!names.length) return fail(page, 'kind did not become a contact within 15 min (is kind\'s test loop running on the Galaxy?)');
-      say(`contact: ${names.join(', ')} — use toA=${names[0]}`);
+      say(`contact: ${names.join(', ')} — toA=${names[0]} toB=${await ownName(page)}`);
       return;
     }
     if (!(await heldRole(page))) return fail(page, `this profile holds no role — run "setup" first`, 2);
     if (!(await toMenschen(page))) return fail(page, 'the Menschen list with a chat did not come up', 2);
     const names = await chatNames(page);
     if (cmd === 'status') {
-      say(`role ${await heldRole(page)}; chats: ${names.join(', ') || '(none)'}`);
+      say(`role ${await heldRole(page)}; own name toB=${await ownName(page)}; chats: ${names.join(', ') || '(none)'} (toA=${names[0] ?? '?'})`);
       return;
     }
     if (cmd === 'send') {

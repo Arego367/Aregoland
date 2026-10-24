@@ -1327,13 +1327,33 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# ('Neue Nachricht (3)' over a 'Neue Datei'). Open the bundle by its
 			# expand button and look again - never by tapping the bundle itself,
 			# that opens the app without any notice's target.
-			for ($ex = 1; $ex -le 2 -and -not $node; $ex++) {
-				$expand = @(Ui-Nodes | Where-Object { $_.vis -and $_.click -and ("$($_.desc) $($_.text)" -match '(?i)\b(Erweitern|Ausklappen|Expand)\b') })
-				if ($expand.Count -eq 0) { break }
-				foreach ($e in $expand) { Adb shell input tap $e.x $e.y | Out-Null; Start-Sleep -Milliseconds 900 }
-				Say "  opened $($expand.Count) bundle(s) in the shade to find '$($n.title)'"
+			# 3522bz: Android 15 bundles notices that are in groups of their own too
+			# ('Neue Nachricht (3)' on the Galaxy, run 13098) - and One UI's bundle
+			# may carry no expand button the dump names. Two ways open it: its
+			# expand button, or a slow swipe down on the bundle's line (the newest
+			# standing notice's title).
+			for ($ex = 1; $ex -le 3 -and -not $node; $ex++) {
+				$expand = @(Ui-Nodes | Where-Object { $_.vis -and $_.click -and ("$($_.desc) $($_.text)" -match '(?i)\b(Erweitern|Ausklappen|Expand|Mehr anzeigen|Show more)\b') })
+				if ($expand.Count -gt 0) {
+					foreach ($e in $expand) { Adb shell input tap $e.x $e.y | Out-Null; Start-Sleep -Milliseconds 900 }
+					Say "  opened $($expand.Count) bundle(s) by their expand button to find '$($n.title)'"
+				} else {
+					$newest = Msg-Notices | Sort-Object { $_.t } -Descending | Select-Object -First 1
+					$line = $null
+					if ($newest) { $line = Find-Node $newest.title $false $true }
+					if (-not $line) { break }
+					Adb shell input swipe $line.x $line.y $line.x ($line.y + 500) 600 | Out-Null
+					Start-Sleep -Milliseconds 1200
+					Say "  swiped the bundle '$($newest.title)' open to find '$($n.title)'"
+				}
 				if ($n.text) { $node = Find-Node $n.text $true $true }
 				if (-not $node) { $node = Find-Node $n.title $false $true }
+			}
+			if (-not $node) {
+				[void](Ui-Nodes)
+				$df = Join-Path $env:KZ_RESULT "shade-$($script:dev).xml"
+				& $adb -s $script:dev pull /sdcard/kz-ui.xml $df 2>&1 | Out-Null
+				Say "  the shade as the dump sees it: shade-$($script:dev).xml"
 			}
 			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' is not in the opened shade (standing: $(Show-Notices (Msg-Notices)))" }
 			# Several notices of the app stand as one stack ("Aregoland Kotlin-Test",
@@ -1520,6 +1540,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			$names = @($rest -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 			if ($names.Count -eq 0) { Fail 'pick wants: pick <file>[,<file>...]' }
+			$order = $null
 			# An emulator takes its time: the picker's window stands blank (no
 			# focus) for 20 s and more before its list comes (3522r, emulator-5554).
 			$until = (Get-Date).AddSeconds(45)
@@ -1561,6 +1582,11 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				}
 				Start-Sleep -Milliseconds 1200
 				$missing = @()
+				# 3522bz: the order the picker holds is the order of the taps that
+				# took - a row tapped again goes to the end, and the app sends in
+				# exactly that order. It becomes {picked} for the lines below.
+				$order = [System.Collections.Generic.List[string]]::new()
+				foreach ($nm in $names) { $order.Add($nm) }
 				foreach ($nm in $names) {
 					$b = $nm -replace '\.[A-Za-z0-9]+$', ''
 					$node = Find-Scrolled $b $true
@@ -1570,6 +1596,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 						Adb shell input tap $node.x $node.y | Out-Null
 						Start-Sleep -Milliseconds 1200
 						$state = & $rowChosen $b
+						if ($state -ne $false) { [void]$order.Remove($nm); $order.Add($nm) }
 					}
 					if ($state -eq $false) { $missing += $nm }
 					elseif ($state -eq $null) { Say "  ${nm}: its row's state cannot be read (no ticked attribute in the dump) - trusting the taps" }
@@ -1587,7 +1614,9 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if (Picker-Front) { Fail 'the picker is still open after choosing' }
 			Start-Sleep -Seconds 2
 			Follow-Front
-			Say "  picked $($names -join ', ')"
+			if (-not $order) { $order = $names }
+			$vars['picked'] = (@($order) -join ',')
+			Say "  picked $($names -join ', ') - the picker's order: $($vars['picked']) (= {picked})"
 		}
 		'in-order' {
 			Need-Dev

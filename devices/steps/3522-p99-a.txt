@@ -9,8 +9,11 @@
 # role Kind. toB = the server sender's name in the Galaxy's Menschen list
 # (`server-sender.mjs status` prints both names).
 #   adb-steps devices/steps/3522-p99-a.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev toB=<B's name> n=<6 digits>
-# then: server-sender.mjs read kz99a<n>.jpg,kz99b<n>.jpg,kz99c<n>.jpg,kz99d<n>.pdf
-#       server-sender.mjs read kz99g<n>.jpg,kz99h<n>.jpg,kz99i<n>.jpg,kz99j<n>.jpg,kz99k<n>.jpg
+# then on B, each with the order the pick lines print ("the picker's order: …"):
+#       server-sender.mjs read <the first pick's order>
+#       server-sender.mjs read <the second pick's order>
+# picked=<set by each pick: the order the picker holds, 3522bz - a row tapped
+# again goes to the end, and the app sends in exactly that order>
 #
 pkg {apkg}
 on {a}
@@ -46,8 +49,8 @@ pick kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
 sleep 5
 shot chat-sent
 record-stop
-# each its own message, once, in the picked order (3522af)
-in-order kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
+# each its own message, once, in the order the picker holds (3522af, 3522bz)
+in-order {picked}
 #
 # ── Run 2: five pictures, and the chat left at once ──────────────────────────
 record-start p99-leave
@@ -61,7 +64,7 @@ record-stop
 tap~ Open chat with {toB}|Chat mit {toB}
 sleep 3
 shot leave-chat-a
-in-order kz99g{n}.jpg,kz99h{n}.jpg,kz99i{n}.jpg,kz99j{n}.jpg,kz99k{n}.jpg
+in-order {picked}
 #
 # ── none of it in another chat on A ─────────────────────────────────────────
 reach Menschen|People
