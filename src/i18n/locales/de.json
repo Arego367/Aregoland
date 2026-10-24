@@ -9084,6 +9084,14 @@
             "screen": "Umschalter und Menü-Knöpfe auf dem offenen Bildschirm"
           }
         },
+        "select-touch": {
+          "title": "Auswahlfeld öffnet beim Tippen",
+          "steps": {
+            "scroll": "Aufgesetzter Finger öffnet nichts",
+            "tap": "Tippen öffnet das Feld",
+            "mouse": "Mausdruck öffnet das Feld"
+          }
+        },
         "line-proof": {
           "title": "Nachweis an die Leitung gebunden",
           "steps": {

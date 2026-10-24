@@ -96,6 +96,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import SelectField from '@/app/components/SelectField';
 import ProfileAvatar from '@/app/components/ProfileAvatar';
 import { TextFieldPlain } from '@/app/components/TextFieldCore';
 import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
@@ -1660,6 +1661,72 @@ const buttonNames: Scenario = {
 };
 
 /**
+ * 3576au: a finger opens a selection field on tap, not on touch-down (0.1.32,
+ * 0.1.33). On the Galaxy every swipe over the „Neue Aufgabe" sheet set down on
+ * a field, opened it, and its catch cloth swallowed the scroll. This renders a
+ * field in this device's bundle off-screen and sends it the pointer events of
+ * a finger that starts to scroll (down, cancel), of a tap (down, up, click) and
+ * of a mouse press, and reads whether it stood open after each.
+ */
+const selectTouch: Scenario = {
+  id: 'connection.select-touch',
+  category: 'connection',
+  needs: [],
+  sections: ['0.1.32', '0.1.33'],
+  steps: ['scroll', 'tap', 'mouse'],
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden';
+    document.body.appendChild(probe);
+    const root = createRoot(probe);
+    const draw = () => flushSync(() => root.render(createElement(SelectField<string>, {
+      value: 'a', onChange: () => {}, ariaLabel: 'Testlauf',
+      options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }],
+    })));
+    const field = () => {
+      const b = probe.querySelector('button[aria-haspopup]');
+      if (!b) throw new Error('kein Auswahlfeld gezeichnet');
+      return b as HTMLButtonElement;
+    };
+    const send = (type: string, pointerType: string) => {
+      const init = { bubbles: true, cancelable: true, pointerType, isPrimary: true, pointerId: 7, button: 0, buttons: type === 'pointerdown' ? 1 : 0 };
+      field().dispatchEvent(type === 'click' ? new MouseEvent('click', { bubbles: true, cancelable: true }) : new PointerEvent(type, init));
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 50));
+    const open = () => field().getAttribute('aria-expanded') === 'true';
+    const fresh = async () => { root.render(createElement('div')); await settle(); draw(); await settle(); };
+    try {
+      draw();
+      await ctx.step('scroll', async () => {
+        send('pointerdown', 'touch');
+        await settle();
+        send('pointercancel', 'touch');
+        await settle();
+        if (open()) throw new Error('ein aufgesetzter Finger hat das Feld geöffnet');
+      });
+      await ctx.step('tap', async () => {
+        await fresh();
+        send('pointerdown', 'touch');
+        send('pointerup', 'touch');
+        send('click', 'touch');
+        await settle();
+        if (!open()) throw new Error('ein Tippen hat das Feld nicht geöffnet');
+      });
+      await ctx.step('mouse', async () => {
+        await fresh();
+        send('pointerdown', 'mouse');
+        await settle();
+        if (!open()) throw new Error('ein Mausdruck hat das Feld nicht geöffnet');
+      });
+    } finally {
+      root.unmount();
+      probe.remove();
+    }
+  },
+};
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -2646,6 +2713,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nodePairingCode,
   accentPainted,
   buttonNames,
+  selectTouch,
   appCore,
   moneyPrices,
   discoverCategories,

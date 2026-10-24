@@ -1,0 +1,12 @@
+--- a/src/app/components/ui/menu.tsx
++++ b/src/app/components/ui/menu.tsx
+@@ -98,8 +98,7 @@
+       touchDown.current = false;
+       if (disabled || event.button !== 0 || event.ctrlKey) return;
+       if (event.pointerType !== "mouse") {
+-        touchDown.current = true;
+-        return;
++        touchDown.current = false; // mutant 3576bc: a finger opens on touch-down
+       }
+       toggle();
+       // Der Auslöser soll den Fokus NICHT bekommen — die aufklappende
