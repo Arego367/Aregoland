@@ -89,6 +89,11 @@ gone Speichern|Save 10
 wait~ Pruef-A-{n}
 shot saved-a
 tap? Annehmen|Accept
+# Back on Alltag if dev took a new build meanwhile: the page reloads, and a
+# page that starts with a role opens on Testlauf (runs 18, 21 — 3576bo/bx).
+# Both lines do nothing when Alltag stands.
+leave-testlauf
+tap? Alltag|Day
 tap Neue Aufgabe|New task
 shot sheet-b
 tap-field Titel|Title
@@ -106,6 +111,8 @@ sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
 tap? Annehmen|Accept
+leave-testlauf
+tap? Alltag|Day
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
@@ -123,6 +130,8 @@ gone Speichern|Save 10
 shot three
 # P103: the fourth stands at once, the row behind the cap is open
 tap? Annehmen|Accept
+leave-testlauf
+tap? Alltag|Day
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
@@ -145,6 +154,8 @@ screen
 # The day in the header is read first and asked for again after each tap:
 # in run 16 (3576bd) the day stood at the 25th after the fold tap, and
 # „Pruef-Neu gone" passed only because the task was not on that day.
+leave-testlauf
+tap? Alltag|Day
 read ^(\d+)\.\s into dnum
 read ^\d+\.\s(\S+)\s into mon
 tap~ weitere Aufgabe|more task
@@ -161,6 +172,8 @@ shot unfolded
 # „Löschen", the dialog's „Löschen", then „Bist du sicher?" with „Ja, löschen".
 # Run 20 (3576bu) stopped after the second; the open question then hid the
 # page, and „gone" passed without anything deleted.
+leave-testlauf
+tap? Alltag|Day
 tap~ Pruef-Neu-{n}
 tap Löschen|Delete
 tap-last Löschen|Delete
