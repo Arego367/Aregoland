@@ -1,6 +1,6 @@
 --- a/src/app/lib/call-diagnostics.ts
 +++ b/src/app/lib/call-diagnostics.ts
-@@ -287,7 +287,7 @@
+@@ -292,7 +292,7 @@
      if (e.t < since || !CALL_KEY_EVENTS.some((k) => e.ev.startsWith(k))) continue;
      const key = e.ev.startsWith("Anruf-Signal nicht") ? `${e.ev}|${e.d ?? ""}` : e.ev;
      const had = seen.get(key);
@@ -9,7 +9,7 @@
      else seen.set(key, { text: e.d ? `${e.ev}: ${e.d}` : e.ev, n: 1 });
    }
    if (!seen.size) return null;
-@@ -299,7 +299,7 @@
+@@ -304,7 +304,7 @@
    for (let i = buffer.length - 1; i >= 0; i--) {
      const e = buffer[i];
      if (e.t < since) break;

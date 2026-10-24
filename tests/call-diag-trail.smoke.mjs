@@ -75,6 +75,10 @@ D.logCallDiag('Netzpfad (iceConnectionState)', 'failed');
 const key = D.callKeyLinesSince(keySince);
 ok(key === 'Answer erstellt+gesendet: sdp=900B › Anruf-Signal nicht über den Notweg: ice: kein Weg offen an=952cf5 ×2', `the key lines, counted, without the plain steps [core] (${key})`);
 ok(D.callKeyLinesSince(Date.now() + 1000) === null, 'no key line since → null');
+const hangSince = Date.now();
+D.logCallDiag('getUserMedia anfordern (Angerufener)');
+D.logCallDiag('getUserMedia wartet', 'seit 8 s, Mikrofon-Freigabe=granted');
+ok(D.callKeyLinesSince(hangSince) === 'getUserMedia wartet: seit 8 s, Mikrofon-Freigabe=granted', 'an accept stuck at the microphone is a key line [core]');
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

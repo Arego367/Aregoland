@@ -279,6 +279,11 @@ const CALL_KEY_EVENTS = [
   "Answer erstellt+gesendet",
   "Angenommen (Angerufener",
   "Verbindungsaufbau-Timeout",
+  // 3766: an accept that stops before its answer — the microphone that never
+  // came (3572) or the connection it waited for.
+  "getUserMedia wartet",
+  "acceptCall wartet",
+  "Offer-Aufbau abgebrochen",
 ];
 
 export function callKeyLinesSince(since: number): string | null {
