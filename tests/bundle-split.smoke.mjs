@@ -274,7 +274,7 @@ const statischeImporte = (inhalt) =>
   // gefragt: jede `error_page`-Seite aus deploy/, die in public/ liegt.
   {
     const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
-    const confs = ["deploy/nginx/aregoland.conf", "deploy/space-domains/seite.conf.vorlage"].map(lies).join("\n");
+    const confs = ["deploy/nginx/aregoland.conf"].map(lies).join("\n");
     const fehlerSeiten = [...new Set([...confs.matchAll(/^\s*error_page\s+[\d\s]+\/([\w.-]+\.html);/gm)].map((m) => m[1]))];
     warnPoint(fehlerSeiten.length > 0, "In deploy/ steht keine error_page-Zeile mehr — das Muster passt nicht mehr");
     const oeffentlich = new Set(readdirSync(path.join(root, "public")));

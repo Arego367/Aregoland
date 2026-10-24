@@ -11,7 +11,8 @@
 // GEMESSEN 16.10.2026: die Seite trägt heute gar keine Policy. Sie wird nur aus
 // dem Wurzel-Block (`server_name aregoland.eu aregoland.de aregoland.com` in
 // `deploy/nginx/aregoland.conf`) und aus der Vorlage für eigene Haus-Adressen
-// (`deploy/space-domains/seite.conf.vorlage`) ausgeliefert; `app-csp.conf`
+// (damals `deploy/space-domains/seite.conf.vorlage`, mit 3400eo entfernt: eine
+// Haus-Seite liegt seither auf dem Knoten ihres Hauses) ausgeliefert; `app-csp.conf`
 // hängt nur an den `app.`- und `dev.`-Blöcken, die `public.html` nicht
 // ausliefern (`curl -I https://aregoland.de/` ohne CSP-Kopf,
 // `https://dev.aregoland.eu/<kürzel>` 404).
@@ -74,7 +75,7 @@ function serverBloecke(text) {
 function locationTeile(block) {
   const orte = [];
   let aussen = '';
-  // A quoted regex may hold braces (`{1,38}` in the short-name location).
+  // A quoted regex may hold braces (`{1,38}`, as the short-name location had).
   const re = /\blocation\b(?:[^{;"]|"[^"]*")*\{/g;
   let letztes = 0, m;
   while ((m = re.exec(block))) {
@@ -142,7 +143,6 @@ function oeffnetHttps(policy) {
 // ── Jeder Block, der public.html ausliefert ───────────────────────────────────
 const quellen = [
   ['deploy/nginx/aregoland.conf', resolve(WURZEL, 'deploy', 'nginx', 'aregoland.conf')],
-  ['deploy/space-domains/seite.conf.vorlage', resolve(WURZEL, 'deploy', 'space-domains', 'seite.conf.vorlage')],
 ];
 let seitenBloecke = 0;
 for (const [name, pfad] of quellen) {
@@ -165,7 +165,7 @@ for (const [name, pfad] of quellen) {
     }
   }
 }
-check(seitenBloecke >= 2, `die Seite wird aus ${seitenBloecke} Blöcken ausgeliefert (Wurzel + eigene Haus-Adresse) — gefunden, nicht übersehen`);
+check(seitenBloecke >= 2, `die Seite wird aus ${seitenBloecke} Blöcken ausgeliefert (Wurzel + Spielwiese unter /haus/) — gefunden, nicht übersehen`);
 
 // ── public.html selbst ────────────────────────────────────────────────────────
 {

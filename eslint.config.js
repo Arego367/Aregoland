@@ -732,17 +732,15 @@ export default tseslint.config(
       "src/app/lib/guardian-settings-send.ts", // `/child-settings/update`
       "src/app/lib/space-join-approval.ts", // `/child-settings/approve-space-join`
       // Houses.
-      "src/app/components/PublicSpace.tsx", // `/public-space/<slug>` and its report
+      "src/app/components/PublicSpace.tsx", // `/public-space/<slug>` — the house page, served by the house's node since 3400eo
       "src/app/components/SpacesScreen.tsx", // `/invite`, `/space-call/<id>/info`, `/public-space`
       "src/app/lib/calendar-subscriptions.ts", // `/spaces/<id>/subscribe`, `…/calendar-broadcast`
       "src/app/lib/node-sender-keys.ts", // `/space-node/olm` — a member's sealed 1:1 Olm message to the house's node: channel keys (3510co) and the house state (3510cu)
       "src/app/lib/sender-key-distribution.ts", // `/space-sender-key-share`
       "src/app/lib/space-admission.ts", // `/space-admission` — the node admission ticket (3299)
       "src/app/lib/space-bans.ts", // `/space-ban`
-      "src/app/lib/space-download-publish.ts", // `/spaces/<id>/downloads-broadcast`
       "src/app/lib/space-leave-sync.ts", // `/space-sync` as the identity that signed a parked leave request (3386) — its Haus binding is gone by then
       "src/app/lib/space-nodes.ts", // `/space-node`, and since 2702x `/space-node-label` and the sealed `/space-node-send`
-      "src/app/lib/space-site-publish.ts", // `/spaces/<id>/site-*`
       "src/app/lib/space-truth.ts", // `/spaces/<id>/subscription`
       "src/app/lib/spaces-api.ts", // the house API, `/space-sync` among it (its answer: 2149)
       // Cloud, attachments, backup.

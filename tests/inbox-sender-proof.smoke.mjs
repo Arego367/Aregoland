@@ -330,7 +330,7 @@ const OFFEN_BEIM_BAU = new Set([
   'guardian_delivery_ack', 'join_request', 'nest_pair_anchor_ack', 'presence_update',
   'space_founder_gone', 'space_founder_transfer', 'space_grace_expired',
   'space_node_registered', 'space_node_revoked', 'space_sender_key_share',
-  'space_sync_request', 'space_url_status', 'sym_pairing',
+  'space_sync_request', 'sym_pairing',
 ]);
 const offenJetzt = [...eintraege].filter((t) => INBOX_SENDER_PROOF[t].kind === 'open');
 const neuOffen = offenJetzt.filter((t) => !OFFEN_BEIM_BAU.has(t));

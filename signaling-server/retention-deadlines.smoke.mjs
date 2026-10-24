@@ -8,9 +8,10 @@
 //   sondern: nach `purgeSpaceBoundRows` ist von diesem Haus KEINE Zeile mehr da —
 //   und die eines Nachbar-Hauses ist unangetastet.
 //
-//   1018d — DIE ECHTEN FRISTEN. Sperren/Banns (6 Monate nach Wirkungsende),
-//   EUDI-Hash-Spur (6 Monate) und Raum-Adress-Anträge (6 Monate); die
-//   Support-Schlüssel gingen mit dem Support-Weg (2648af). Jede Datenart wird in zwei Ausfertigungen
+//   1018d — DIE ECHTEN FRISTEN. Sperren/Banns (6 Monate nach Wirkungsende)
+//   und EUDI-Hash-Spur (6 Monate); die Support-Schlüssel gingen mit dem
+//   Support-Weg (2648af), die Raum-Adress-Anträge mit der Hausseite auf dem
+//   eigenen Knoten (3400eo). Jede Datenart wird in zwei Ausfertigungen
 //   geseedet: eine knapp diesseits der Frist (muss bleiben) und eine jenseits
 //   (muss weg). Ein Lauf, der einfach alles löscht, fällt damit genauso auf wie
 //   einer, der nichts löscht.
@@ -93,21 +94,6 @@ const seedSpaceRows = (sid, founder) => {
     [sid, `BANN-${sid}`, ago(5)]
   );
   db.run(
-    `INSERT INTO space_url_requests
-       (space_id, gruender_id, slug_wish, impressum_name, impressum_address, impressum_contact,
-        disclaimer_accepted_at, status, created_at, updated_at)
-     VALUES (?, ?, ?, 'Echter Name', 'Echte Anschrift 1', 'kontakt@example.org', ?, 'approved', ?, ?)`,
-    [sid, founder, `slug-${sid}`, ago(9), ago(9), ago(9)]
-  );
-  // public_space_urls trägt eine ZWEITE Kopie der Impressum-Angaben (Schnappschuss
-  // zum Zeitpunkt der Freischaltung) — auch die muss mit dem Haus gehen.
-  db.run(
-    `INSERT INTO public_space_urls
-       (slug, space_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
-     VALUES (?, ?, ?, ?, 'Echter Name', 'Echte Anschrift 1', 'kontakt@example.org')`,
-    [`slug-${sid}`, sid, ago(9), founder]
-  );
-  db.run(
     `INSERT INTO calendar_subscriptions (sub_token, space_id, created_at) VALUES (?, ?, ?)`,
     [`ABO-${sid}`, sid, ago(9)]
   );
@@ -137,8 +123,6 @@ const CHAIN_TABLES = [
   ['space_channel_acl', 'Kanal-Lesekreis'],
   ['space_nodes', 'Haus-Knoten'],
   ['space_bans', 'Haus-Bann'],
-  ['space_url_requests', 'Raum-Adress-Antrag (Impressum!)'],
-  ['public_space_urls', 'vergebene Raum-Adresse'],
   ['calendar_subscriptions', 'Kalender-Abo'],
 ];
 
@@ -270,41 +254,6 @@ db.run(
 db.run(`INSERT INTO deleted_eudi_traces (eudi_hash, deleted_at) VALUES (?, ?)`, ['d'.repeat(64), ago(170)]);
 db.run(`INSERT INTO deleted_eudi_traces (eudi_hash, deleted_at) VALUES (?, ?)`, ['e'.repeat(64), ago(200)]);
 
-// — Raum-Adress-Anträge —
-const seedUrlRequest = (id, status, updatedDaysAgo, opts = {}) => {
-  db.run(
-    `INSERT INTO space_url_requests
-       (id, space_id, gruender_id, slug_wish, impressum_name, impressum_address, impressum_contact,
-        disclaimer_accepted_at, status, created_at, updated_at, address_removed_at)
-     VALUES (?, ?, ?, ?, ?, 'Anschrift', 'kontakt@example.org', ?, ?, ?, ?, ?)`,
-    [
-      id, opts.spaceId ?? `HAUS-URL-${id}`, 'AL-GR', `slug-${id}`,
-      opts.wiped ? '' : 'Name', ago(400), status, ago(400),
-      ago(updatedDaysAgo), opts.addressRemovedAt ?? null,
-    ]
-  );
-};
-// pending, frisch bewegt → bleibt (lebender Antrag).
-seedUrlRequest(101, 'pending', 5);
-// pending, 200 Tage keine Bewegung → weg (sonst trüge er Name+Anschrift ewig).
-seedUrlRequest(102, 'pending', 200);
-// rejected vor 170 Tagen → bleibt (Beschwerdefrist läuft).
-seedUrlRequest(103, 'rejected', 170, { wiped: true });
-// rejected vor 200 Tagen → weg.
-seedUrlRequest(104, 'rejected', 200, { wiped: true });
-// approved MIT aktiver Adresse → bleibt, egal wie alt (Zweck besteht fort).
-seedUrlRequest(105, 'approved', 400, { spaceId: 'HAUS-MIT-ADRESSE' });
-db.run(
-  `INSERT INTO public_space_urls
-     (slug, space_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
-   VALUES ('slug-105', 'HAUS-MIT-ADRESSE', ?, 'AL-GR', 'Name', 'Anschrift', 'kontakt@example.org')`,
-  [ago(400)]
-);
-// approved OHNE Adresse, noch ungestempelt → wird gestempelt, bleibt diesen Lauf.
-seedUrlRequest(106, 'approved', 400);
-// approved OHNE Adresse, vor 200 Tagen gestempelt → weg.
-seedUrlRequest(107, 'approved', 400, { addressRemovedAt: ago(200) });
-
 // — Beitritts-Anfragen und die Antworten darauf (1220) —
 // Vor 1220 starb die Zeile mit der Entscheidung des Gründers und brauchte
 // deshalb nie eine eigene Frist. Jetzt bleibt die ANTWORT darin liegen, bis der
@@ -373,28 +322,6 @@ expect(!alive('aregoland_contact_bans', 'id', 'KB-200'), 'Kontakt-Sperre, 200 Ta
 expect(alive('deleted_eudi_traces', 'eudi_hash', 'd'.repeat(64)), 'EUDI-Spur, 170 Tage: bleibt');
 expect(!alive('deleted_eudi_traces', 'eudi_hash', 'e'.repeat(64)), 'EUDI-Spur, 200 Tage: weg');
 
-expect(alive('space_url_requests', 'id', 101), 'Adress-Antrag, offen und frisch: bleibt');
-expect(!alive('space_url_requests', 'id', 102), 'Adress-Antrag, offen und 200 Tage unbewegt: weg');
-expect(alive('space_url_requests', 'id', 103), 'Adress-Antrag, 170 Tage abgelehnt: bleibt');
-expect(!alive('space_url_requests', 'id', 104), 'Adress-Antrag, 200 Tage abgelehnt: weg');
-expect(alive('space_url_requests', 'id', 105), 'Adress-Antrag, Adresse noch aktiv: bleibt');
-expect(alive('space_url_requests', 'id', 106), 'Adress-Antrag, Adresse gerade weggefallen: bleibt (frisch gestempelt)');
-expect(!alive('space_url_requests', 'id', 107), 'Adress-Antrag, Adresse vor 200 Tagen weg: weg');
-
-// Der Stempel muss WIRKLICH gesetzt worden sein — sonst liefe die Frist nie an
-// und 106 bliebe für immer stehen.
-const stamped = db.exec(`SELECT address_removed_at FROM space_url_requests WHERE id = 106`);
-expect(
-  stamped.length && stamped[0].values.length && !!stamped[0].values[0][0],
-  'Adress-Wegfall wurde gestempelt (sonst liefe die Frist nie an)'
-);
-// Und der Stempel darf bei einem Antrag mit aktiver Adresse NICHT gesetzt sein.
-const notStamped = db.exec(`SELECT address_removed_at FROM space_url_requests WHERE id = 105`);
-expect(
-  notStamped.length && notStamped[0].values.length && !notStamped[0].values[0][0],
-  'Antrag mit aktiver Adresse bleibt ungestempelt'
-);
-
 
 expect(alive('join_requests', 'user_id', 'JR-OFFEN-JUNG'), 'Beitritts-Anfrage, 5 Tage offen: bleibt');
 expect(!alive('join_requests', 'user_id', 'JR-OFFEN-ALT'), 'Beitritts-Anfrage, 40 Tage unbeantwortet: weg');
@@ -402,10 +329,8 @@ expect(alive('join_requests', 'user_id', 'JR-WARTET'), 'Antwort wartet seit 3 Ta
 expect(!alive('join_requests', 'user_id', 'JR-VERFALLEN'), 'Antwort seit 40 Tagen nie abgeholt: weg');
 expect(alive('join_requests', 'user_id', 'JR-SPAET-BEANTWORTET'), 'alt gestellt, gestern beantwortet: bleibt (ab der Antwort gezählt)');
 
-// Zweiter Lauf: idempotent, und der frisch gestempelte 106 darf NICHT sofort
-// nachfallen (sein Stempel ist von jetzt, nicht von vor 182 Tagen).
+// Zweiter Lauf: idempotent.
 runRetentionSweep1018();
-expect(alive('space_url_requests', 'id', 106), 'Zweiter Lauf: frisch gestempelter Antrag fällt nicht sofort nach');
 expect(alive('aregoland_soft_blocks', 'id', 'SB-170'), 'Zweiter Lauf: idempotent');
 
 db.close();

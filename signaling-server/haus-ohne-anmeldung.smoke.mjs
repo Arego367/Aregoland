@@ -26,7 +26,9 @@
 //     obendrein der Existenz-Melder.
 //   * `GET /space-call/:id/info` sagte, ob im Haus gerade ein Anruf läuft.
 //   * `GET /space-url-active/:id` verband die interne Kennung mit der
-//     öffentlichen Adresse.
+//     öffentlichen Adresse. (Diesen Weg gibt es seit 3400eo nicht mehr — die
+//     Hausseite wohnt auf dem eigenen Knoten des Hauses. Der Fall D3 dazu ist
+//     darum weg.)
 //   * `GET /spaces/founder-deletion-status` gab bei Häusern in Übergabe die alte
 //     Gründer-Kennung heraus. (Diesen Weg gibt es seit 1617 nicht mehr — die
 //     Erbfolge ist ausgebaut. Der Fall dazu steht darum nicht mehr unten; dass
@@ -43,7 +45,7 @@
 //
 // VERLÄSSLICHKEIT — gemessen, nicht geschätzt:
 //   * Gegen den HEILEN Stand: 12 von 12 Läufen grün. Kein falsches Rot.
-//   * Gegen den KAPUTTEN Stand: 15 von 15 Rückfällen rot. Je einer pro Riegel,
+//   * Gegen den KAPUTTEN Stand: 14 von 14 Rückfällen rot. Je einer pro Riegel,
 //     einzeln in `server.js` ausgebaut und vor dem Lauf im Baum nachgewiesen
 //     (ein Mutant, der gar nicht greift, meldet sonst „alles grün"):
 //       - Beitritts-Riegel an `space-chat:`/`space-meta:` ganz aus   → 4 rot
@@ -57,19 +59,16 @@
 //       - Zugehörigkeit an `GET …/subscription` aus                  → 2
 //       - Zugehörigkeit heißt nur noch „hat überhaupt ein Konto"     → 4
 //       - Riegel am `GET /space-call/:id/info` aus                   → 1
-//       - Riegel am `GET /space-url-active/:id` aus                  → 1
 //       - Filter an `GET …/founder-deletion-status` aus              → 1
 //       - Anleger-Zweig am `POST /spaces/:id/pay` zurück             → 1
 //       - Verzeichnis-Riegel gegen die Anker-Zeile aus               → 1
 //
 // SPÄTER DAZUGEKOMMEN (Schritte Q, R und V desselben Deckblatts):
 //
-// Schritt Q — `POST /spaces/:id/site-renew`, der eine Weg, den Schritt D
-//   übersehen hatte. Er schlug Adresse und Gründer nach, BEVOR er den Body las,
-//   und antwortete dabei unterschiedlich: er sagte jedem, ob hinter einer
-//   geratenen Haus-Kennung eine öffentliche Adresse liegt — auch eine RUHENDE,
-//   über die man sonst nirgends etwas erfährt —, und bestätigte mit einer
-//   Unsinns-Signatur eine geratene Gründer-Kennung.
+// Schritt Q — entfallen mit 3400eo. `POST /spaces/:id/site-renew` verriet
+//   jedem, ob hinter einer geratenen Haus-Kennung eine öffentliche Adresse
+//   liegt. Den Weg samt Adress-Tabelle gibt es nicht mehr (die Hausseite wohnt
+//   auf dem eigenen Knoten des Hauses), also auch die Fälle Q1–Q4 nicht.
 //
 // Schritt R — Knoten. Zwei getrennte Ursachen: `POST /space-node/claim` nahm die
 //   Haus-Kennung auf Zuruf (ein Fremder band seinen Knoten an ein fremdes Haus),
@@ -96,13 +95,11 @@
 // beim Serverstart weg → 1 rot, stirbt an E1. Er wäre auf einer FRISCHEN
 // Datenbank nicht zu fangen — dort ist die Tabelle so oder so nicht da.
 //
-// VERLÄSSLICHKEIT DIESER DREI BLÖCKE — gemessen, nicht geschätzt:
+// VERLÄSSLICHKEIT DIESER BLÖCKE — gemessen, nicht geschätzt:
 //   * Gegen den HEILEN Stand: 8 von 8 Läufen grün, 0 falsch rot.
-//   * Gegen den KAPUTTEN Stand: 8 Mutanten, jeder vor dem Lauf im Baum
+//   * Gegen den KAPUTTEN Stand: 6 Mutanten, jeder vor dem Lauf im Baum
 //     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl:
-//       - Adresse nachgeschlagen VOR dem Body (alte Reihenfolge)     → 1 rot
-//       - unterscheidbare Gründer-Absage (`403 not_founder`) zurück  → 1
-//       - Zugehörigkeits-Prüfung beim Knoten-Binden raus             → 2
+//       - Zugehörigkeits-Prüfung beim Knoten-Binden raus             → 2 rot
 //       - Beitritts-Gate für Knoten raus                             → 2
 //       - Zustell-Gate für Knoten im Relay raus                      → 1
 //       - dasselbe Gate greift AUCH in Nicht-Haus-Räumen (zu breit)  → 1
@@ -224,10 +221,10 @@ let bestandsZeilen = 0;
 const CALL_ACL_CHANNEL = '__call__';
 const KANAL = 'ch-1273-privat';
 
-// Zwei Zeilen, die kein Endpunkt von außen anlegen kann, sind vor dem Start
-// gesät: die freigeschaltete Adresse und ein Haus in Erben-Übergabe. Beide
-// Tabellen legt der Server mit `CREATE TABLE IF NOT EXISTS` an — die hier
-// vorgelegten Zeilen bleiben also stehen, spätere Spalten kommen per ALTER dazu.
+// Zeilen, die kein Endpunkt von außen anlegen kann, sind vor dem Start gesät:
+// ein Haus in Erben-Übergabe samt Anker-Zeile. Die Anker-Tabelle legt der
+// Server mit `CREATE TABLE IF NOT EXISTS` an — die hier vorgelegten
+// Zeilen bleiben also stehen, spätere Spalten kommen per ALTER dazu.
 function seedDb() {
   const seed = new Database(TEST_DB);
   // Der Server verwirft beim Start alle Tabellen, wenn `PRAGMA user_version`
@@ -236,11 +233,6 @@ function seedDb() {
   // wäre grün oder rot aus einem Grund, der mit dem Riegel nichts zu tun hat.
   seed.pragma('user_version = 2');
   seed.exec(`
-    CREATE TABLE IF NOT EXISTS public_space_urls (
-      slug TEXT PRIMARY KEY, space_id TEXT NOT NULL, request_id INTEGER DEFAULT NULL,
-      granted_at TEXT NOT NULL, granted_by TEXT NOT NULL,
-      impressum_name TEXT NOT NULL, impressum_address TEXT NOT NULL, impressum_contact TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS space_subscriptions (
       space_id TEXT PRIMARY KEY, gruender_id TEXT NOT NULL, paid_until TEXT DEFAULT NULL,
       auto_renew INTEGER NOT NULL DEFAULT 1, pay_status TEXT NOT NULL DEFAULT 'trial',
@@ -248,11 +240,7 @@ function seedDb() {
     );
   `);
   const now = new Date().toISOString();
-  seed.prepare(`INSERT INTO public_space_urls (slug, space_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
-                VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run('smoke-1273', SPACE, now, 'hand', 'Test', 'Teststrasse 1', 'test@example.org');
-  // Die Anker-Zeile bleibt: `UEBERGABE` ist weiter das Haus ohne Adress-Zeile,
-  // an dem der Verlängerungs-Weg unten misst.
+  // Die Anker-Zeile des Übergabe-Hauses, an dem E1 unten misst.
   seed.prepare(`INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, created_at, updated_at)
                 VALUES (?, ?, 'active', ?, ?)`).run(UEBERGABE, founder.deviceId, now, now);
 
@@ -752,16 +740,6 @@ async function run() {
       assertEq((await gut.json()).participantCount, 0, 'participantCount');
     });
 
-    await check('D3 Adresse: nur der Gründer erfährt, dass dieses Haus jene Seite ist', async () => {
-      const ohne = await fetch(`${BASE}/space-url-active/${encodeURIComponent(SPACE)}`).then(r => r.json());
-      const fremdSicht = await fetch(`${BASE}/space-url-active/${encodeURIComponent(SPACE)}`, { headers: hdr(fremd) }).then(r => r.json());
-      const gut = await fetch(`${BASE}/space-url-active/${encodeURIComponent(SPACE)}`, { headers: hdr(founder) }).then(r => r.json());
-      assertEq(ohne.active, false, 'ohne Nachweis');
-      assertEq(fremdSicht.active, false, 'Fremder');
-      assertEq(gut.active, true, 'Gründer');
-      assertEq(gut.slug, 'smoke-1273', 'slug');
-    });
-
     // 1617 Schritt E: Hier stand D4 — `GET /spaces/founder-deletion-status` gab
     // die Kennung des weggefallenen Gründers nur an Zugehörige heraus. Den Weg
     // gibt es nicht mehr (die Erbfolge ist ausgebaut), also auch die Frage nach
@@ -847,77 +825,8 @@ async function run() {
     });
 
 
-    // ══ Schritt Q — POST /spaces/:id/site-renew ════════════════════════════
-    //
-    // Der eine Weg, der Schritt D entgangen war. Er schlug die Adress-Zeile und
-    // den Gründer nach, BEVOR er den Body gelesen hatte, und antwortete dabei
-    // unterschiedlich: `401` für ein Haus mit (ruhender) Adresse, `404` für eins
-    // ohne und für eine Kennung, die es gar nicht gibt. Und mit einer
-    // Unsinns-Signatur bestätigte er eine GERATENE Gründer-Kennung
-    // (`401 invalid_signature` gegen `403 not_founder`).
-    //
-    // Steht hinter Block B: erst dort bekommt das Test-Haus seine
-    // Verzeichnis-Zeile, und ohne die kennt der Server seinen Gründer nicht —
-    // die Gegenprobe unten wäre sonst rot, ohne dass am Riegel etwas fehlt.
-
-    const renew = async (spaceId, body) => {
-      const r = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/site-renew`, {
-        method: 'POST', headers: JSON_H, body: JSON.stringify(body),
-      });
-      return { status: r.status, text: await r.text() };
-    };
-
-    await check('Q1 ohne Nachweis: mit Adresse, ohne Adresse und gar nicht vorhanden sehen gleich aus', async () => {
-      const mit = await renew(SPACE, { sender_id: fremd.deviceId });
-      const ohne = await renew(UEBERGABE, { sender_id: fremd.deviceId });   // Haus ohne Adress-Zeile
-      const weg = await renew(SPACE_WEG, { sender_id: fremd.deviceId });
-      assertEq(mit.status, 401, 'Haus MIT Adresse');
-      assertEq(ohne.status, 401, 'Haus OHNE Adresse');
-      assertEq(weg.status, 401, 'Kennung gibt es nicht');
-      assertEq(mit.text, ohne.text, 'gleicher Antwort-Text (mit/ohne Adresse)');
-      assertEq(mit.text, weg.text, 'gleicher Antwort-Text (mit Adresse / gar nicht da)');
-    });
-
-    await check('Q2 eine Unsinns-Signatur bestätigt keine geratene Gründer-Kennung mehr', async () => {
-      const ts = Date.now();
-      const alsGruender = await renew(SPACE, { sender_id: founder.deviceId, signature: 'xx', timestamp: ts });
-      const alsIrgendwer = await renew(SPACE, { sender_id: fremd.deviceId, signature: 'xx', timestamp: ts });
-      assertEq(alsGruender.status, 401, 'geratene Kennung = echter Gründer');
-      assertEq(alsIrgendwer.status, 401, 'geratene Kennung = irgendwer');
-      assertEq(alsGruender.text, alsIrgendwer.text, 'gleicher Antwort-Text');
-    });
-
-    await check('Q3 nachgewiesener Fremder: fremdes Haus sieht aus wie ein nicht existierendes', async () => {
-      const bauen = async (spaceId) => {
-        const ts = Date.now();
-        return renew(spaceId, {
-          sender_id: fremd.deviceId, timestamp: ts, abgeben: false,
-          signature: await sign(fremd.privateKey, `site-renew|${spaceId}|${fremd.deviceId}|${ts}|0`),
-          public_key_jwk: fremd.publicKeyJwk,
-        });
-      };
-      const fremdesHaus = await bauen(SPACE);
-      const garNicht = await bauen(SPACE_WEG);
-      assertEq(fremdesHaus.status, 404, 'fremdes Haus');
-      assertEq(garNicht.status, 404, 'nicht existierendes Haus');
-      assertEq(fremdesHaus.text, garNicht.text, 'gleicher Antwort-Text');
-    });
-
-    await check('Q4 Gegenprobe: der echte Gründer verlängert weiter', async () => {
-      // Ohne diesen Fall wäre Q1–Q3 auch grün, wenn der Weg gar nichts mehr
-      // täte — dann stünde die Verlängerung still und niemand merkte es.
-      const ts = Date.now();
-      const r = await renew(SPACE, {
-        sender_id: founder.deviceId, timestamp: ts, abgeben: false,
-        signature: await sign(founder.privateKey, `site-renew|${SPACE}|${founder.deviceId}|${ts}|0`),
-        public_key_jwk: founder.publicKeyJwk,
-      });
-      assertEq(r.status, 200, 'status');
-      const j = JSON.parse(r.text);
-      assertEq(j.ok, true, 'ok');
-      assertEq(j.slug, 'smoke-1273', 'slug');
-      assertTrue(typeof j.laeuft_bis === 'string', 'neue Laufzeit gesetzt');
-    });
+    // 3400eo: Hier stand Schritt Q (`POST /spaces/:id/site-renew`, Q1–Q4). Den
+    // Weg gibt es nicht mehr — die Hausseite wohnt auf dem Knoten des Hauses.
 
     // ══ Schritt R — Knoten ═════════════════════════════════════════════════
     //

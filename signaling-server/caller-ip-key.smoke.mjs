@@ -8,24 +8,26 @@
 // fresh value each time, not one rejection. Fix (`callerIp` in server.js):
 // x-real-ip, else the LAST x-forwarded-for entry, else the socket.
 //
-// Driven through the existing 20/60 s IP brake on POST /space-url-request. The
-// body is deliberately empty: until the brake bites the server answers 400
-// (missing_fields), afterwards 429. So 429 count = brake bit, and no house, no
-// founder and no Forgejo issue are involved.
+// Driven through the existing 30/60 s IP brake on GET /code/:code (short-code
+// lookup, no session). The code asked for is deliberately one nobody created:
+// until the brake bites the server answers 404, afterwards 429. So 429 count =
+// brake bit, and no pairing code, no account and no house are involved. (Until
+// 3400eo this ran on the house-address request route, which went when the
+// house page moved onto the house's own node.)
 //
-// Checked (LIMIT = 20 per 60 s, N = 25 requests per case, each case its own key):
+// Checked (LIMIT = 30 per 60 s, N = 35 requests per case, each case its own key):
 //   1. No proxy headers at all → brake bites on the socket address (control:
 //      the measurement can see a brake bite).
 //   2. THE REGRESSION. Caller rotates the x-forwarded-for prefix, nginx appends
 //      one constant real address — `<made up N>, 198.51.100.11`. Old code read
-//      entry 1 and saw 25 different callers → 0 rejections. New code reads the
+//      entry 1 and saw 35 different callers → 0 rejections. New code reads the
 //      last entry → brake bites.
 //   3. nginx form: constant x-real-ip, x-forwarded-for rotating and fully made
 //      up. The deposited value has to win over the claimed one → brake bites.
 //   4. Counter-check against the opposite failure: two DIFFERENT callers must
 //      still be told apart. A `callerIp` that returned a constant (e.g. the
 //      Docker bridge address) would pass 1-3 and turn every brake into a lock
-//      for everybody — and would look green. Each of the two gets its own 20.
+//      for everybody — and would look green. Each of the two gets its own 30.
 //
 // Run: node signaling-server/caller-ip-key.smoke.mjs
 
@@ -40,8 +42,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('caller-ip-key-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const LIMIT = 20;   // /space-url-request: 20 per 60 s per IP
-const N = 25;       // 5 over the limit
+const LIMIT = 30;   // GET /code/:code: SHORT_CODE_LOOKUPS_PER_MINUTE, per IP
+const N = 35;       // 5 over the limit
+// Six characters from the code alphabet [A-Z2-9]; never created, so 404.
+const UNKNOWN_CODE = 'ZZZZZZ';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -72,11 +76,7 @@ function assertEq(a, e, label) {
 }
 // One request against the brake. `headers` is what the caller (or nginx) sends.
 async function hit(headers) {
-  const r = await fetch(`${BASE}/space-url-request`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: '{}',
-  });
+  const r = await fetch(`${BASE}/code/${UNKNOWN_CODE}`, { headers });
   return r.status;
 }
 // N requests, sequential so the order of the count is not a matter of luck.
@@ -96,12 +96,12 @@ try {
   // 1) control — no proxy headers, key is the socket address
   const plain = await run(N, () => ({}));
   assertEq(count(plain, 429), N - LIMIT, '1 no headers rejected');
-  assertEq(count(plain, 400), LIMIT, '1 no headers passed the brake');
+  assertEq(count(plain, 404), LIMIT, '1 no headers passed the brake');
 
   // 2) THE REGRESSION — caller rotates the prefix, nginx appended the real one
   const appended = await run(N, (i) => ({ 'X-Forwarded-For': `203.0.113.${i + 1}, 198.51.100.11` }));
   assertEq(count(appended, 429), N - LIMIT, '2 rotating x-forwarded-for prefix rejected');
-  assertEq(count(appended, 400), LIMIT, '2 rotating x-forwarded-for prefix passed the brake');
+  assertEq(count(appended, 404), LIMIT, '2 rotating x-forwarded-for prefix passed the brake');
 
   // 3) nginx form — x-real-ip is deposited, x-forwarded-for is claimed
   const real = await run(N, (i) => ({
@@ -109,7 +109,7 @@ try {
     'X-Forwarded-For': `203.0.113.${i + 1}, 192.0.2.${i + 1}`,
   }));
   assertEq(count(real, 429), N - LIMIT, '3 rotating x-forwarded-for under constant x-real-ip rejected');
-  assertEq(count(real, 400), LIMIT, '3 rotating x-forwarded-for under constant x-real-ip passed the brake');
+  assertEq(count(real, 404), LIMIT, '3 rotating x-forwarded-for under constant x-real-ip passed the brake');
 
   // 4) counter-check — two different callers keep two separate budgets
   const aHalf = await run(LIMIT, () => ({ 'X-Real-IP': '198.51.100.33' }));

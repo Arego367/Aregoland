@@ -202,14 +202,6 @@ export const EXPORT_FIXTURES = {
       VALUES (?, 'code', ?, ?, ?, ?, ?)`)
       .run(k.haus, jetzt(), jetzt(), jetzt(), k.geraet, k.marke),
   },
-  space_url_requests: {
-    markeIn: 'anmerkung',
-    anlegen: (db, k) => db.prepare(`INSERT INTO space_url_requests
-      (space_id, gruender_id, slug_wish, impressum_name, impressum_address, impressum_contact,
-       anmerkung, disclaimer_accepted_at, created_at, updated_at)
-      VALUES (?, ?, ?, 'N', 'A', 'K', ?, ?, ?, ?)`)
-      .run(k.haus, k.geraet, `wunsch-${k.geraet.slice(-6)}`, k.marke, jetzt(), jetzt(), jetzt()),
-  },
   // 1617 Schritt D: der Antrag auf Gründer-Übertragung (Card 6.117).
   // Die Marke liegt im Ablehnungs-Grund — die einzige freie Textspalte, die
   // wirklich exportiert wird. `uebergabe_json` taugt dafür nicht: sie ist
@@ -269,35 +261,11 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO space_fsk_floor (space_id, level, from_level, set_at, category, reason, by_report)
       VALUES (?, 16, 6, ?, 'inappropriate', ?, 1)`).run(k.haus, jetzt(), k.marke),
   },
-  public_space_urls: {
-    markeIn: 'impressum_name',
-    anlegen: (db, k) => db.prepare(`INSERT INTO public_space_urls
-      (slug, space_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
-      VALUES (?, ?, ?, ?, ?, 'A', 'K')`)
-      .run(`kurz-${k.geraet.slice(-6)}`, k.haus, jetzt(), k.geraet, k.marke),
-  },
-  space_domains: {
-    markeIn: 'token',
-    anlegen: (db, k) => db.prepare(`INSERT INTO space_domains (domain, space_id, token, created_at)
-      VALUES (?, ?, ?, ?)`).run(`adresse-${k.geraet.slice(-6)}.example`, k.haus, k.marke, jetzt()),
-  },
   calendar_feed: {
     markeIn: 'title',
     anlegen: (db, k) => db.prepare(`INSERT INTO calendar_feed
       (space_id, post_id, title, event_date, updated_at) VALUES (?, ?, ?, '2026-01-01', ?)`)
       .run(k.haus, `termin-${k.geraet.slice(-6)}`, k.marke, jetzt()),
-  },
-  public_space_downloads: {
-    markeIn: 'title',
-    anlegen: (db, k) => db.prepare(`INSERT INTO public_space_downloads
-      (space_id, entry_id, title, file_name, content_hash, updated_at) VALUES (?, ?, ?, 'd.bin', 'h', ?)`)
-      .run(k.haus, `datei-${k.geraet.slice(-6)}`, k.marke, jetzt()),
-  },
-  public_space_site: {
-    markeIn: 'payload_json',
-    anlegen: (db, k) => db.prepare(`INSERT INTO public_space_site
-      (space_id, block_id, enabled, payload_json, updated_at) VALUES (?, ?, 1, ?, ?)`)
-      .run(k.haus, `block-${k.geraet.slice(-6)}`, k.marke, jetzt()),
   },
 
   // ── Lesekreise: Auswahl über eine JSON-Liste, eigener Lauf ─────────────

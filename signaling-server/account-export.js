@@ -483,24 +483,9 @@ export const EXPORT_TABELLEN = {
     spalten: ['space_id', 'fsk_stufen', 'gesetzt_am', 'fsk_floor'],
     weggelassen: {},
   },
-  space_url_requests: {
-    gruppe: 'adress_antraege',
-    beschreibung: 'Deine Anträge auf eine eigene Haus-Adresse samt der gesetzlich verlangten Impressum-Angaben (Name, Anschrift, Kontakt).',
-    wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['id', 'space_id', 'gruender_id', 'slug_wish', 'impressum_name',
-      'impressum_address', 'impressum_contact', 'anmerkung', 'disclaimer_accepted_at',
-      'status', 'created_at', 'updated_at', 'rejection_reason',
-      'address_removed_at',
-      // 1422: Wann du dich beim Antrag als Gründer ausgewiesen hast. Dein
-      // eigener Zeitstempel, kein Wert eines anderen Menschen — er geht mit
-      // hinaus.
-      'founder_verified_at'],
-    weggelassen: {},
-  },
   // 1617 Schritt D: der Antrag auf Gründer-Übertragung eines Hauses (Card 6.117).
   //
-  // BEIDE SEITEN, und das ist der Unterschied zum Adress-Antrag darüber: an
-  // dieser Zeile hängen ZWEI Menschen. Wer sie gestellt hat, hat eine
+  // BEIDE SEITEN: an dieser Zeile hängen ZWEI Menschen. Wer sie gestellt hat, hat eine
   // Entscheidung über sein Haus getroffen; wer darin benannt ist, dem ist ein
   // Haus angeboten worden — beides ist ein Datum über den jeweiligen Menschen,
   // und Art. 15 fragt nicht danach, wer den Vorgang ausgelöst hat.
@@ -571,63 +556,12 @@ export const EXPORT_TABELLEN = {
       };
     }),
   },
-  public_space_urls: {
-    gruppe: 'adressen',
-    beschreibung: 'Freigeschaltete Haus-Adressen samt der Impressum-Angaben, die dabei festgehalten wurden.',
-    // Zweite Kopie deiner Impressum-Angaben (Schnappschuss zur Freischaltung).
-    // `granted_by` trägt konstant 'admin', ist also kein fremder Mensch.
-    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
-    spalten: ['slug', 'space_id', 'request_id', 'granted_at', 'granted_by',
-      'impressum_name', 'impressum_address', 'impressum_contact',
-      // Aufgabe 1421: die Laufzeit der Webseite und ihr Ruhe-Zustand.
-      'laeuft_bis', 'ruht_seit', 'gewarnt_am',
-      // 1545: welcher SORTE diese Adresse ist ('kuerzel' aus einem Antrag,
-      // 'domain' als blanke Adresse). Beschreibt deine eigene Adresse, nennt
-      // keinen Dritten und ist kein Geheimnis — geht mit hinaus.
-      'art'],
-    weggelassen: {},
-  },
-  space_domains: {
-    gruppe: 'eigene_adressen',
-    beschreibung: 'Adressen, die du selbst mitgebracht hast (z. B. `meinverein.de`), samt dem '
-      + 'Nachweis-Wert, den du dafuer bei deinem Anbieter eintraegst.',
-    // Eigene Gruppe, nicht die der `public_space_urls`: `buildAccountExport`
-    // SETZT `daten[gruppe]`, es haengt nicht an. Zwei Tabellen unter einem
-    // Namen wuerden einander still ueberschreiben — eine der beiden fiele
-    // ersatzlos aus der Auskunft, ohne dass irgendwo etwas rot wird.
-    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
-    // `token` geht MIT hinaus, anders als der EUDI-Anker und der
-    // `proof_fingerprint`. Der Unterschied ist nicht die Zufaelligkeit des
-    // Wertes, sondern wozu er dient: dieser hier ist der TXT-Wert, den der
-    // Besitzer selbst OEFFENTLICH ins DNS seiner Adresse stellt — er ist zum
-    // Veroeffentlichen gemacht. Er oeffnet auch nichts: `verify` verlangt
-    // zusaetzlich, dass der Fragende der Gruender des Hauses ist, und die App
-    // zeigt ihm den Wert ohnehin schon (`space-domain|list`). Es gibt hier
-    // also kein Geheimnis, das ein Export ausraeumen koennte.
-    spalten: ['domain', 'space_id', 'token', 'created_at', 'verified_at'],
-    weggelassen: {},
-  },
   calendar_feed: {
     gruppe: 'haus_termine',
     beschreibung: 'Öffentliche Termine deiner Häuser.',
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
     spalten: ['space_id', 'post_id', 'title', 'event_date', 'event_time', 'event_location',
       'updated_at', 'event_end_time', 'description', 'rrule', 'is_public'],
-    weggelassen: {},
-  },
-  public_space_downloads: {
-    gruppe: 'haus_dateien',
-    beschreibung: 'Dateien, die du in deinen Häusern öffentlich gestellt hast.',
-    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
-    spalten: ['space_id', 'entry_id', 'title', 'description', 'version', 'file_name',
-      'size_bytes', 'content_hash', 'public_url', 'seal_json', 'updated_at'],
-    weggelassen: {},
-  },
-  public_space_site: {
-    gruppe: 'haus_webseite',
-    beschreibung: 'Die Bausteine der Webseite deiner Häuser — was du unter der Haus-Adresse öffentlich gestellt hast, mit dem Text, den du dafür geschrieben hast.',
-    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
-    spalten: ['space_id', 'block_id', 'enabled', 'payload_json', 'updated_at'],
     weggelassen: {},
   },
   invite_registry: {

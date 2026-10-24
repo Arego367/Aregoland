@@ -3,7 +3,7 @@
  * the host (cover sheet 3461d, card 0.130). DEV ONLY: the routes answer 404 on
  * every other instance (testgeraete.js).
  *
- * Talks HTTP to the running server, like space-url-antrag.mjs, so the sweep is
+ * Talks HTTP to the running server, like the other admin CLIs, so the sweep is
  * the server's own deletion path and nothing here deletes by itself. The admin
  * token is the container's (dev's own AREGOLAND_ADMIN_TOKEN).
  *

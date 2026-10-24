@@ -19,8 +19,10 @@ import type { PageData } from "@/app/lib/page-report";
 import { aregolandAppAddress } from "@/app/lib/page-report-net";
 
 /**
- * Öffentlicher Render eines Hauses unter aregoland.eu/<kürzel> (1178b, seit
- * 1421 nach Entwurf A).
+ * Öffentlicher Render eines Hauses (1178b, seit 1421 nach Entwurf A). Seit
+ * 3400 liefert der Knoten des Hauses die Seite aus (card 6.73) — für unser
+ * eigenes Haus unter aregoland.eu, für jedes andere unter der Adresse seines
+ * Knotens.
  *
  * EINE SEITE ZUM SCROLLEN, keine Reiter. Die Bausteine stehen untereinander in
  * FESTER Reihenfolge — der Gründer schaltet sie an und aus, er schiebt sie
@@ -28,13 +30,9 @@ import { aregolandAppAddress } from "@/app/lib/page-report-net";
  * Webseiten-Baukasten, und darum liegt die Reihenfolge hier im Leser und nicht
  * als Spalte in der Tabelle.
  *
- * Datenquellen:
- *   - public_space_urls  → Kürzel + Impressum-Schnappschuss aus dem Antrag
- *   - public_spaces      → Haus-Metadaten (Name, Sprache, Schlagworte)
- *   - public_space_site  → die Bausteine, die der Gründer eingeschaltet hat
- *                          ([[6.102]], Push über /spaces/:id/site-block)
- *   - calendar_feed      → Termine (nur is_public = 1)
- *   - public_space_downloads → freigegebene Dateien (Card 6.94)
+ * Datenquelle: `GET /public-space/<kürzel>` am Knoten des Hauses
+ * (daemon/public-page.js) — Haus-Angaben, die eingeschalteten Bausteine
+ * ([[6.102]]), öffentliche Termine und freigegebene Dateien (Card 6.94).
  *
  * WAS NICHT DA IST, STEHT NICHT DA. Ein ausgeschalteter Baustein ist kein
  * leerer Platz mit einer Null daneben — er ist nicht auf der Seite. Bis 1421
@@ -1152,8 +1150,8 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
     .filter((e) => !!e.rrule || Date.parse(`${e.event_date}T23:59:59`) >= now)
     .sort((a, b) => a.ts - b.ts);
 
-  // Termine und Dateien haben ihre eigenen Wege (calendar-broadcast,
-  // downloads-broadcast) und ihren eigenen Schalter im Haus. Sie stehen auf der
+  // Termine und Dateien haben ihre eigenen Wege zum Knoten und ihren eigenen
+  // Schalter im Haus. Sie stehen auf der
   // Seite, wenn der Gründer den Baustein eingeschaltet hat UND wirklich etwas
   // freigegeben ist — ein eingeschalteter, aber leerer Abschnitt wäre wieder
   // die „0 öffentlich"-Kachel, die hier gerade verschwunden ist.

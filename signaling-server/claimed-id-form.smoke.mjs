@@ -5,7 +5,7 @@
 // write below is signed by its real owner and still carries a KZ marker as its
 // identifier: the owner proof alone let such an identifier into the table, and
 // from there into every place that prints it — the UID line of the calendar
-// feed, the public house page, an issue body (S13, S17). Each run goes through
+// feed, an issue body (S13, S17). Each run goes through
 // the endpoint itself, never straight into the table.
 //
 // Checked:
@@ -17,7 +17,7 @@
 //             real id → auth_ok; a row that is already there in another form
 //             keeps its heartbeat. POST /soft-block and POST /contact-ban: a
 //             marker as the blocked id → 400; a real id → 200.
-//   Content   calendar-broadcast, downloads-broadcast, push/reminders: an entry
+//   Content   calendar-broadcast, push/reminders: an entry
 //             with a marker id is left out, the rest lands — and the ICS feed
 //             that goes out to foreign calendar programs carries no marker.
 //
@@ -291,26 +291,6 @@ async function run() {
       assertTrue(text.includes(`UID:${GOOD_POST}@${BOUND_SPACE}.aregoland`), 'the real event is in the feed');
       assertTrue(text.includes(`UID:${NEW_POST}@${BOUND_SPACE}.aregoland`), 'the new-form event is in the feed');
       assertTrue(!text.includes('<!--') && !text.includes('AL-FREMD'), 'no marker in the feed');
-    });
-
-    await check('Content: downloads — the marker entry is left out, the real one lands', async () => {
-      const good = 'scdl-0f8e2a5c-3b1d-4c7e-9a60-2d4b8f1e7c93';
-      const entry = (entryId) => ({
-        entry_id: entryId, title: 'Satzung', file_name: 'satzung.pdf', size_bytes: 10,
-        content_hash: 'a'.repeat(64), public_url: null, seal_json: null,
-      });
-      const downloadsJson = JSON.stringify([entry(good), entry(`scdl-x${MARKER}`)]);
-      const ts = Date.now();
-      const { status } = await postJson(`/spaces/${encodeURIComponent(BOUND_SPACE)}/downloads-broadcast`, {
-        downloads_json: downloadsJson, sender_id: founder.id, timestamp: ts, public_key_jwk: founder.jwk,
-        signature: await signiere(founder.priv, `downloads-broadcast|${BOUND_SPACE}|${founder.id}|${ts}|${downloadsJson}`),
-      });
-      assertEq(status, 200, 'status');
-      const db = readDb();
-      try {
-        const ids = db.prepare('SELECT entry_id FROM public_space_downloads WHERE space_id = ?').all(BOUND_SPACE).map((r) => r.entry_id);
-        assertEq(JSON.stringify(ids), JSON.stringify([good]), 'stored entries');
-      } finally { db.close(); }
     });
 
     await check('Content: reminders — the marker id is left out, the real one lands', async () => {

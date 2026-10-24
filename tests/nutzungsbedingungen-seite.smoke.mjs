@@ -14,31 +14,28 @@
 //     KEINER der beiden Fassungen zu sehen, und niemand merkt es.
 //   * Eine Auszeichnung, die die Seite nicht kennt → `<i>` oder `{{name}}`
 //     stünde wörtlich da.
-//   * Der `location =`-Block fällt weg → „Diese Seite existiert nicht" mit
-//     HTTP 200, wie beim Impressum bis 1420.
-//   * Das Kürzel ist nicht gesperrt → ein Haus bekäme eine tote Adresse.
+//   * Der `location =`-Block fällt weg → die Pflichtseite antwortet 404
+//     (bis 1420 beim Impressum: „Diese Seite existiert nicht" mit HTTP 200).
 //
 // Lauf: npx tsx tests/nutzungsbedingungen-seite.smoke.mjs
 //
 // WHAT THE SEAMS MEASURE (2373b). Sections 4-6 used to match raw file text, so
 // a commented-out plugin line or slug entry, or one broken nginx block next to
 // an intact one, kept them green (1352h). Now:
-//   * 4 nginx: both configs are read the way nginx reads them (`#` comments
+//   * 4 nginx: the config is read the way nginx reads it (`#` comments
 //     gone, blocks parsed); EACH of the two `location =` blocks must sit in
 //     the HTTPS server block and carry its own `try_files`.
-//   * 5 slugs: the two sets are EVALUATED from server.js, and the admin-path
-//     check `urlSlugSperre` is cut out and driven with them.
+//   * 5 slugs: gone in 3400eo — the house address list (RESERVED_URL_SLUGS,
+//     SHADOWED_URL_SLUGS, `urlSlugSperre`) left the server with the old pages.
 //   * 6 build: the real `vite.config.ts` is imported; the plugin must be in
 //     its plugin array before the public-page dev plugin, and its
 //     `closeBundle` must really write the page into an output folder.
 // Measured mutants (2373b, each red twice): `// nutzungsbedingungenSeitePlugin(),`
-// -> 6; the SHADOWED_URL_SLUGS line `'al-id-regeln', 'nutzungsbedingungen',`
-// commented -> 5; `// 'nutzungsbedingungen',` in RESERVED_URL_SLUGS -> 5;
-// only the first nginx block's `try_files` bent to another file -> 4.
+// -> 6; only the first nginx block's `try_files` bent to another file -> 4.
 import { readFileSync, mkdtempSync, rmSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { ts, parse, code, cut, drive } from './harness/source-reader.mjs';
+import { code } from './harness/source-reader.mjs';
 import { fileURLToPath } from 'url';
 import { warnPoint } from './gate-warn-point.mjs';
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
@@ -100,25 +97,6 @@ const nginxServer = (wurzel, host) => wurzel.kinder.find((b) => b.kopf[0] === 's
 // The exact-match location `= <pfad>` directly inside `block`.
 const nginxOrt = (block, pfad) => block?.kinder.find((b) => b.kopf.join(' ') === `location = ${pfad}`);
 const hatDirektive = (block, ...woerter) => !!block?.direktiven.some((d) => d.join(' ') === woerter.join(' '));
-
-// The value of a top-level `const NAME = <expression>` in a file, evaluated on
-// its own (a `new Set([...])` or a regex literal). Local stand-in for the
-// reader's `topConst`, which returns the `"use strict"` prologue the
-// transpiler puts in front instead of the value (2373b).
-function konstante(path, name) {
-  const sf = parse(path);
-  for (const s of sf.statements) {
-    if (!ts.isVariableStatement(s)) continue;
-    for (const d of s.declarationList.declarations) {
-      if (d.name.getText(sf) !== name || !d.initializer) continue;
-      const js = ts.transpileModule(`(${d.initializer.getText(sf)})`, {
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-      }).outputText.replace(/^"use strict";\s*/, '').replace(/^export \{\};\s*/m, '').replace(/;\s*$/, '');
-      return new Function(`return ${js}`)();
-    }
-  }
-  throw new Error(`no top-level const ${name} in ${path}`);
-}
 
 function wirft(fn, label) {
   let geworfen = false;
@@ -183,11 +161,13 @@ try {
   delete kaputt.spaces.officialTermsS5P1;
   wirft(() => seiteBauen(JSON.stringify(kaputt)), '3 ein fehlender Text wirft, statt ein Loch zu lassen');
 
-  // ── 4) nginx liefert den Pfad aus — Hauptseite und Haus-Adressen. ─────────
+  // ── 4) nginx liefert den Pfad aus — auf der Hauptseite. ───────────────────
+  // 3400eo: the house addresses (deploy/space-domains) are gone with the old
+  // public pages; a house's own address now lies on its node.
   console.log('4) nginx');
   // Read as nginx reads it: a `#`-commented line is gone, and EACH of the two
   // blocks is asked on its own (one intact block no longer covers a broken one).
-  for (const [datei, host] of [['deploy/nginx/aregoland.conf', 'aregoland.eu'], ['deploy/space-domains/seite.conf.vorlage', '__DOMAIN__']]) {
+  for (const [datei, host] of [['deploy/nginx/aregoland.conf', 'aregoland.eu']]) {
     const server = nginxServer(nginxLesen(lies(datei)), host);
     warnPoint(!!server, `4 ${datei}: the HTTPS server block of ${host} is found`);
     for (const pfad of [`/${SEITEN_PFAD}`, `/${SEITEN_PFAD}/`]) {
@@ -197,22 +177,6 @@ try {
         `4 ${datei}: location = ${pfad} has try_files on the generated file`);
     }
   }
-
-  // ── 5) The slug is locked as a house address. ─────────────────────────────
-  // The sets are EVALUATED from server.js (a commented-out entry is not in
-  // them); the admin path's check is driven with them.
-  console.log('5) House slug locked');
-  const SERVER = 'signaling-server/server.js';
-  const SHADOWED = konstante(SERVER, 'SHADOWED_URL_SLUGS');
-  for (const [liste, menge] of [['RESERVED_URL_SLUGS', konstante(SERVER, 'RESERVED_URL_SLUGS')], ['SHADOWED_URL_SLUGS', SHADOWED]]) {
-    warnPoint(menge instanceof Set && menge.has(SEITEN_PFAD), `5 in ${liste} (evaluated set)`);
-  }
-  const sperre = drive(cut(SERVER, 'urlSlugSperre').text, {
-    SLUG_FORMAT_RE: konstante(SERVER, 'SLUG_FORMAT_RE'),
-    SHADOWED_URL_SLUGS: SHADOWED,
-  }, { strict: true }).value;
-  ok(sperre(SEITEN_PFAD) === 'reserved', `5 the admin path refuses '${SEITEN_PFAD}' (urlSlugSperre -> reserved)`);
-  ok(sperre('mein-haus-42') === null, '5 counter-probe: a free slug passes urlSlugSperre');
 
   // ── 6) The build writes the page, and the house pages link to it. ─────────
   // The real vite.config.ts, not its text (no `globalThis.__dirname`: see
@@ -237,7 +201,9 @@ try {
       rmSync(ziel, { recursive: true, force: true });
     }
   }
-  warnPoint(code('src/app/components/PublicSpace.tsx').includes(`href: '/${SEITEN_PFAD}'`),
+  // The link names aregoland.eu itself (`${AREGOLAND_WURZEL}/…`): a house page
+  // on its own node has no terms page under its own host.
+  warnPoint(code('src/app/components/PublicSpace.tsx').includes(`href: \`\${AREGOLAND_WURZEL}/${SEITEN_PFAD}\``),
     '6 the public house page links to the terms (comments stripped)');
 } catch (e) {
   console.error('FAIL (Ausnahme):', e.message);

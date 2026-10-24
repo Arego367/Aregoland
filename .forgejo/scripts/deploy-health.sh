@@ -36,7 +36,9 @@ curl -sf http://127.0.0.1:3001/api/health | grep -q "\"status\":\"ok\"" || { ech
 # 2986k: `support` is `support/message` — the old catch-all `/support`
 # (410 support_removed) went with 2912bw; signaling now answers every
 # other /support* path 404 without a content type, by design.
-for P in space-protection-request space-url-request support/message; do
+# 3400eo: `space-url-request` left the list — the house address request
+# went with the old public pages (signaling-server and the nginx snippet).
+for P in space-protection-request support/message; do
   CT=$(curl -sk -o /dev/null -w "%{content_type}" -X POST -H "Content-Type: application/json" -d "{}" https://app.aregoland.eu/$P)
   case "$CT" in
     application/json*) echo "  ok: /$P is routed to the signaling server" ;;
@@ -97,20 +99,20 @@ done
 # Abschnitt 9 beider Fassungen nennt genau diese URL, und die
 # Datenschutz-Angabe des Play-Store-Eintrags zeigt darauf. Ein 404
 # wäre ein Rechts-Problem, kein Schönheitsfehler.
-# 1420: Gemessen wird der INHALT, nicht der Status. Faellt eine
-# `location =` aus deploy/nginx/aregoland.conf heraus, rutscht der
-# Pfad in den Kuerzel-Rueckfall und antwortet mit 200 und der
-# App-Huelle — ein Status-Check bliebe gruen, waehrend die
-# Pflichtangabe weg ist.
+# 1420: Gemessen wird der INHALT, nicht nur der Status. Bis 3400eo
+# rutschte ein Pfad ohne `location =` in den Kuerzel-Rueckfall und
+# antwortete mit 200 und der Haus-Seite; seither antwortet er 404.
+# Der Inhalt bleibt die schaerfere Frage: auch eine 200 mit einer
+# anderen Datei waere eine fehlende Pflichtangabe.
 DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
 [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz answers $DS_CODE instead of 200 — mandatory document not reachable"; exit 1; }
 curl -sk https://aregoland.eu/datenschutz | grep -q "Verantwortlicher" \
-  || { echo "aregoland.eu/datenschutz answers but does not carry the statement (short-code fallback instead of location = /datenschutz?)"; exit 1; }
+  || { echo "aregoland.eu/datenschutz answers but does not carry the statement (another file instead of the one in location = /datenschutz?)"; exit 1; }
 # Das Impressum (§ 5 DDG) liegt seit 1420 daneben, gleiche Bauart.
 IM_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/impressum)
 [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum answers $IM_CODE instead of 200 — mandatory document not reachable"; exit 1; }
 curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
-  || { echo "aregoland.eu/impressum answers but does not carry the imprint (short-code fallback instead of location = /impressum?)"; exit 1; }
+  || { echo "aregoland.eu/impressum answers but does not carry the imprint (another file instead of the one in location = /impressum?)"; exit 1; }
 # Die Nutzungsbedingungen (1718, DSA Art. 14) — erzeugt beim Bauen,
 # gleiche Bauart der Auslieferung. Gemessen an einem Satz aus
 # Abschnitt 5, nicht an der Ueberschrift: die stuende auch in einer
@@ -118,7 +120,7 @@ curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gem�
 NB_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/nutzungsbedingungen)
 [ "$NB_CODE" = "200" ] || { echo "aregoland.eu/nutzungsbedingungen answers $NB_CODE instead of 200 — mandatory document not reachable"; exit 1; }
 curl -sk https://aregoland.eu/nutzungsbedingungen | grep -q "Wann wir dir etwas wegnehmen" \
-  || { echo "aregoland.eu/nutzungsbedingungen answers but does not carry the terms (short-code fallback instead of location = /nutzungsbedingungen?)"; exit 1; }
+  || { echo "aregoland.eu/nutzungsbedingungen answers but does not carry the terms (another file instead of the one in location = /nutzungsbedingungen?)"; exit 1; }
 # 1420v: Alle drei App-Adressen liefern die App SELBST aus — kein
 # Sprung mehr von .de/.com auf .eu (Aras: keine Verlinkung, das
 # werde als Spam gesehen). Ein 301/302 hier hiesse, der
@@ -159,7 +161,10 @@ done
 # domains and on the app hosts (until 2961: 200 + house page or
 # app shell for anything). Status only: the 404 page itself
 # (public/404.html) reaches live with the nightly bundle.
-for U in https://aregoland.eu/gibt/es-nicht https://aregoland.eu/version.json https://app.aregoland.eu/gibt-es-nicht-2961 https://dev.aregoland.eu/gibt-es-nicht-2961; do
+# 3400eo: a single invented word on the root domains is a 404 too
+# now (the short-name fallback `/<kürzel>` is gone), and so is the
+# page data of any house but ours under /public-space/.
+for U in https://aregoland.eu/gibt/es-nicht https://aregoland.eu/gibt-es-nicht-3400 https://aregoland.eu/public-space/gibt-es-nicht-3400 https://aregoland.eu/version.json https://app.aregoland.eu/gibt-es-nicht-2961 https://dev.aregoland.eu/gibt-es-nicht-2961; do
   NF=$(curl -sk -o /dev/null -w "%{http_code}" "$U")
   [ "$NF" = "404" ] || { echo "$U answers $NF instead of 404 — is a catch-all fallback back in deploy/nginx/aregoland.conf?"; exit 1; }
 done
@@ -217,7 +222,7 @@ else
   # als heil durch.
   case "$WURZEL_PS" in
     *\"space\":*) echo "  ok: root short code $WURZEL_SLUG carries a space" ;;
-    *) echo "Root broken: nginx points at the short code $WURZEL_SLUG, but /public-space/$WURZEL_SLUG carries no space (404, deleted or dormant). All three root domains thus fall silently into the app although they answer 200. Does the house on the KZ node still carry its page?"; exit 1 ;;
+    *) echo "Root broken: nginx points at the short code $WURZEL_SLUG, but /public-space/$WURZEL_SLUG carries no space (404, deleted or dormant). All three root domains thus fall silently into the app although they answer 200. Does the house on the KZ node still carry its page? (Since 3400eo nginx hands only /public-space/aregoland to the node — a different short code needs its location in deploy/nginx/aregoland.conf.)"; exit 1 ;;
   esac
 fi
 echo "dev + app health check passed"

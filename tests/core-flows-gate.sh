@@ -1788,19 +1788,15 @@ fi
   #        ein Schluessel fehlt in de.json (roher Name in der App), ein neuer
   #        Absatz steht in de.json, aber in keinem Aufbau (in keiner Fassung zu
   #        sehen), eine Auszeichnung, die die Seite nicht kennt, nginx-Block
-  #        weg, Kuerzel nicht gesperrt, Plugin nicht registriert.
+  #        weg, Plugin nicht registriert.
   #        Netzlos, datenbankfrei, unter einer Sekunde.
   #        Gegenprobe, je einzeln eingebaut: Absatz aus dem Aufbau gestrichen
-  #        -> rot; try_files in aregoland.conf verbogen -> rot; aus
-  #        SHADOWED_URL_SLUGS raus -> rot; <i> statt <b> in de.json -> rot.
-  #        Heiler Stand 29 von 29 gruen.
+  #        -> rot; try_files in aregoland.conf verbogen -> rot; <i> statt
+  #        <b> in de.json -> rot. (Die Kuerzel-Sperre fiel mit 3400eo — der
+  #        Server vergibt keine Adressen mehr.)
   # Proof (2373b, measured 2026-09-25): red when vite.config.ts: `//
   #   nutzungsbedingungenSeitePlugin(),` -> '6 the plugin is registered in
-  #   vite.config.ts'; signaling-server/server.js SHADOWED_URL_SLUGS line
-  #   `'al-id-regeln', 'nutzungsbedingungen',` commented out -> '5 in
-  #   SHADOWED_URL_SLUGS (evaluated set)' + '5 the admin path refuses …'; `//
-  #   'nutzungsbedingungen',` in RESERVED_URL_SLUGS -> '5 in
-  #   RESERVED_URL_SLUGS (evaluated set)'; deploy/nginx/aregoland.conf, only
+  #   vite.config.ts'; deploy/nginx/aregoland.conf, only
   #   the first `location = /nutzungsbedingungen {` block broken (its
   #   `try_files` commented with `#`, or pointed at `/index.html`) -> '4
   #   deploy/nginx/aregoland.conf: location = /nutzungsbedingungen has
@@ -6330,71 +6326,6 @@ fi
   #   read of an own writeLocal key in a file with a sync pot) -> red 'keine Datei
   #   liest einen eigenen Topf-Schluessel roh'.
   # ^ tests/lese-seite.smoke.mjs
-  # 1545m: MITGEBRACHTE HAUS-ADRESSEN — der Abgleich, der je nachgewiesener
-  #        Adresse ein eigenes Zertifikat holt und ihren nginx-Block schreibt
-  #        (`deploy/space-domains/space-domains.sh`).
-  #        Schadensklasse in einem Satz: ein erzeugter server-Block, der MEHR
-  #        Namen einfaengt als seinen eigenen, bekommt jede Anfrage an einen
-  #        unbekannten Namen — also unsere eigenen Adressen, sobald dort etwas
-  #        nicht stimmt. Ein einzelnes fremdes Haus stuende dann vor Aras'
-  #        eigener Seite. Zweite Klasse: der Abgleich raeumt weg, was nicht auf
-  #        der Ziel-Liste steht — eine unvollstaendig gelesene Liste nimmt
-  #        darum Seiten vom Netz, die stehen sollen. Dritte Klasse (1545ah):
-  #        der erzeugte Block traegt nur noch Port 443, Ausstellung und
-  #        Erneuerung haengen damit daran, dass unser Port-80-Block der
-  #        Default-Server bleibt — kippt das, ist es 90 Tage lang unsichtbar
-  #        und dann sind die Zertifikate abgelaufen.
-  #        WAS ER ZUSICHERT, ist unser Skript: welche Dateien es schreibt, was
-  #        darin steht, was es wegraeumt, wann es zurueckdreht, wann es lieber
-  #        gar nichts tut, und dass es die ACME-Erreichbarkeit bei jedem Lauf
-  #        selbst misst. NICHT zugesichert ist, dass nginx die Datei annimmt —
-  #        nginx und certbot sind hier nicht installiert (gemessen 02.09.2026)
-  #        und laufen als Attrappe. Der echte Parser laeuft auf dem App-Server
-  #        als `nginx -t` VOR jedem Reload; genau diesen Griff misst Punkt 6
-  #        mitsamt der Ruecknahme. Eine Zusicherung ueber die Laufzeit waere
-  #        hier keine ueber unseren Code.
-  #        Gemessen auf der Laufzeit, auf der das Gate WIRKLICH laeuft: nach
-  #        dem Wechsel aus 1577 ist das Node v22.23.2 auf dem Bau-Server —
-  #        12 von 12 Laeufen gruen, 0 falsch-rot. Dazu AL v22.22.1 8 von 8, und
-  #        VOR dem Wechsel auf v24.18.0 ebenfalls 12 von 12. Der Lauf haelt also
-  #        ueber den Fassungswechsel hinweg, in beide Richtungen gemessen.
-  #        DIESER LAUF IST VOM FASSUNGSWECHSEL NICHT BETROFFEN: er laedt kein
-  #        natives Modul (nur child_process, http, fs, os, path, url). Die
-  #        V8-ABI-Bindung, die better_sqlite3.node beim Wechsel unbrauchbar
-  #        macht (1577), kann ihn nicht treffen.
-  #        Hermetisch (eigener Sandkasten unter /tmp, eigener HTTP-Server auf
-  #        zufaelligem Port, kein Netz).
-  #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 21 rot:
-  #        `default_server` im erzeugten Block (auf dem Bau-Server nachgemessen,
-  #        3 von 3 rot); ein zweiter Name im `server_name`; `nginx -t`-Riegel
-  #        weg (laedt dann auf einer abgelehnten Konfiguration neu); include-
-  #        Zeile an den DATEIANFANG (dann kann ein erzeugter Block Default-
-  #        Server werden); Kopfzeilen-Pruefung der Antwort weg; HTTP-Status-
-  #        Pruefung weg; Aufraeumen weg; Block auch OHNE Zertifikat; Token nicht
-  #        mitgeschickt; Zertifikat IMMER wegwerfen (auch bei blossem Ruhen —
-  #        das fuehrt bei einem Haus, das mehrfach ruht und aufwacht, an die
-  #        Ausstellungs-Grenzen); Zertifikat NIE wegwerfen (dann haelt der
-  #        Erneuerungs-Timer es fuer eine Adresse am Leben, die uns nichts mehr
-  #        angeht — R6); Bremse nach einem gescheiterten Zertifikats-Versuch
-  #        weg (klopft dann viermal pro Stunde bei der Zertifikats-Stelle an,
-  #        fuer immer); Bremse laeuft nie ab; ACME-Selbsttest ganz weg;
-  #        Selbsttest misst, aber ohne Folgen; Probe-Datei bleibt liegen;
-  #        Selbsttest fragt unter UNSEREM Namen statt unter einem fremden (dann
-  #        prueft er den Weg, den eine Kundenadresse gar nicht nimmt); IMMER
-  #        neu laden (dann bekommt nginx 96-mal am Tag einen Reload fuer nichts
-  #        — beim ersten echten Lauf auf dem App-Server so gemessen); NIE neu
-  #        laden; Block immer schreiben statt nur bei Unterschied; Entfernen
-  #        zaehlt nicht als Aenderung.
-  #        Und einer, der GRUEN bleiben MUSS: eine reine Umbenennung im Skript
-  #        (`acme_erreichbar`, `sicher_neu_laden`, `fehlversuch_frisch`,
-  #        Log-Vorspann) — alles weiter gruen. Der Lauf haengt also an der FORM
-  #        des Erzeugten und an der Wirkung, nicht an unseren Namen; sonst hielte
-  #        er beim naechsten Umbau alle auf, ohne dass etwas kaputt waere.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   deploy/space-domains/space-domains.sh: in sicher_neu_laden, inserted
-  #   `nginx_neu_laden; return 0` before `if nginx_prueft; then` (line 199), i.e.
-  #   the `nginx -t` gate before reload is bypassed -> 6a/6b/6d/6e red.
-  # ^ tests/space-domains-nginx.smoke.mjs
   # DER AUSGESPERRTE HAEMMERT NICHT MEHR (Deckblatt 1535, Schritte K und L).
   #        1535 haengt den Zutritt zur MLS- und zur Meta-Leitung an die
   #        Zugehoerigkeit. Wer nicht (mehr) dazugehoert, bekommt am Beitritt
