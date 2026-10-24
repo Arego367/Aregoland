@@ -13,6 +13,7 @@
 //    only after the bucket has it — not without a bucket (the tables then stay
 //    on the disk), not after a failed write (3510du);
 //  * a write broken off halfway leaves the previous version readable;
+//  * two upserts on one table before a flush do not throw (3743b);
 //  * without the node key nothing comes back.
 //
 // Run: `node daemon/house-db.smoke.mjs`.
@@ -88,6 +89,14 @@ try {
   console.log('\n── after a restart ──');
   n = await boot();
   expect(n.page.page()?.space.name === 'Haus Sonne' && n.wishes.list().records.wish[0]?.text === 'Bitte mehr Bänke', 'the node has the page and the Wunsch again, from the bucket');
+
+  console.log('\n── an upsert on a table already marked (3743b) ──');
+  const upsert = n.houseDb.db.prepare(`INSERT INTO node_house_state (space_id, sealed, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(space_id) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at`);
+  let upsertErr = null;
+  try { upsert.run(SPACE, 'a', 1); upsert.run(SPACE, 'b', 2); } catch (err) { upsertErr = err; }
+  expect(!upsertErr, `a second upsert before the flush does not throw (${upsertErr?.message ?? 'no error'})`);
+  expect((await n.houseDb.flush()).includes('node_house_state'), '… and the table is written at the next flush');
 
   console.log('\n── a write broken off halfway ──');
   await fromFounder(n.page, publish('2026-10-22T10:00:00Z', 'Haus Mond'), 'node_site');

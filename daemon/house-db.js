@@ -56,9 +56,12 @@ export function createHouseDb({ docs = null, diskDb = null, log = () => {} } = {
   function watch() {
     for (const t of tablesPresent()) {
       if (watched.has(t)) continue;
+      // Not INSERT OR IGNORE: the firing statement's conflict policy wins over the
+      // trigger's, so an upsert's DO UPDATE turned a second mark into
+      // „UNIQUE constraint failed: house_dirty.name" (3743b).
       for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
         db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS house_dirty_${t}_${op.toLowerCase()} AFTER ${op} ON main.${ident(t)}
-          BEGIN INSERT OR IGNORE INTO house_dirty (name) VALUES ('${t}'); END`);
+          BEGIN INSERT INTO house_dirty (name) SELECT '${t}' WHERE NOT EXISTS (SELECT 1 FROM house_dirty WHERE name = '${t}'); END`);
       }
       watched.add(t);
     }
