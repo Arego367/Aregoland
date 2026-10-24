@@ -88,6 +88,22 @@ seedInvite();
 ok(handleCalendarInviteCancel(cancelDeleted, "C1") === false, "Ein fremder Kanal (C1 != Organizer) wird abgewiesen");
 ok(!inv()?.revoked, "Nach der Fremd-Absage bleibt die Einladung unmarkiert");
 
+// ── 3785: eine geblockte Einladung (Privacy-Shield) geht mit der Absage ────
+// Gemessen auf dev: Lena hatte „Geblockt 19:30–21:00" angenommen, Jonas sagte
+// ab — die Absage kam an (Quittung ging), aber das Zeitfenster blieb stehen und
+// hielt einen „1 Termin-Konflikt". „Behalten" hat hier nichts zu übernehmen.
+store.clear();
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "B1", displayName: "Bob" }));
+addInvitation({ eventId: "E1", title: "", date: "2026-06-05", startTime: "19:30", duration: "custom", customDurationMinutes: 90, organizerDeviceId: "A1", organizerName: "Alice", blocked: true });
+ok(inv()?.blocked === true, "Vorbedingung: Bob hat eine geblockte Einladung");
+ok(handleCalendarInviteCancel(cancelDeleted, "A1") === true, "die Absage der geblockten Einladung gilt als abgelegt");
+ok(!inv(), "…und die geblockte Einladung ist weg, kein Behalten/Loeschen-Rest");
+ok(tombstonedAt(POT_INVITATION, "E1") > 0, "…mit Tombstone");
+addInvitation({ eventId: "E1", title: "", date: "2026-06-05", startTime: "19:30", duration: "1h", organizerDeviceId: "A1", organizerName: "Alice", blocked: true });
+ok(!inv(), "…ein nachzuegelnder Invite belebt sie nicht wieder");
+seedInvite();
+ok(handleCalendarInviteCancel(cancelDeleted, "C1") === false && !!inv(), "Gegenprobe: ein Fremder entfernt keine Einladung");
+
 // ── Unbekannte Einladung → No-Op ────────────────────────────────────────────
 seedInvite();
 ok(handleCalendarInviteCancel({ ...cancelDeleted, eventId: "NOPE" }, "A1") === false, "Absage fuer eine unbekannte Einladung tut nichts");

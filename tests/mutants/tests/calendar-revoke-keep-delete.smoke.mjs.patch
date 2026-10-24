@@ -1,0 +1,14 @@
+--- a/src/app/lib/calendar-invitations.ts
++++ b/src/app/lib/calendar-invitations.ts
+@@ -283,10 +283,7 @@
+   // take over — the question would only leave the bare „Geblockt" window
+   // standing in the calendar and in the conflicts. The cancel removes it, with
+   // the tombstone against a late invite.
+-  if (invitations[idx].blocked) {
+-    removeInvitation(eventId);
+-    return true;
+-  }
++  if (invitations[idx].blocked) { /* mutant 3785: a blocked invitation keeps waiting for Behalten/Löschen */ }
+   if (invitations[idx].revoked && invitations[idx].revoked.origin === origin) return true;
+   const next: ReceivedInvitation = {
+     ...invitations[idx],

@@ -1933,6 +1933,9 @@ export default function CalendarScreen({
       const personal = dayEvs.filter((e) =>
         e.duration !== 'allday' &&
         !e.withdrawal &&
+        // 3785: a cancelled invitation waiting for Behalten/Löschen no longer
+        // holds the time.
+        !e.revoked &&
         !e.id.startsWith('space-') &&
         !e.id.startsWith('sub-') &&
         // Selbst-Teilnahme (5.66): ein Termin, den ich nur für andere gestellt

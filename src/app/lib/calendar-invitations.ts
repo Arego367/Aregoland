@@ -272,13 +272,21 @@ export function handleCalendarInviteCancel(
 
 /**
  * Setzt den entscheidungs-offenen Zustand (`revoked`) auf eine Einladung, statt
- * sie zu löschen (817h). Idempotent; synct den Banner-Zustand über
+ * sie zu löschen (817h) — außer bei einer geblockten (3785). Idempotent; synct den Banner-Zustand über
  * `broadcastInvitationAdd` (LWW) auf die eigenen Geräte.
  */
 export function applyRemoteCalendarCancel(eventId: string, origin: RevokeOrigin, atMs: number): boolean {
   const invitations = loadInvitations();
   const idx = invitations.findIndex((i) => i.eventId === eventId);
   if (idx < 0) return false;
+  // 3785: a blocked invitation (privacy shield) has nothing „Behalten" could
+  // take over — the question would only leave the bare „Geblockt" window
+  // standing in the calendar and in the conflicts. The cancel removes it, with
+  // the tombstone against a late invite.
+  if (invitations[idx].blocked) {
+    removeInvitation(eventId);
+    return true;
+  }
   if (invitations[idx].revoked && invitations[idx].revoked.origin === origin) return true;
   const next: ReceivedInvitation = {
     ...invitations[idx],
