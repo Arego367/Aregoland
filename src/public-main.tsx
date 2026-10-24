@@ -11,7 +11,7 @@ import { aregolandApiBase } from "./app/lib/page-report-net";
 const ECHTHEIT_PFAD = "echtheit";
 /**
  * 3480 (card 2.3.10): „Schreib uns“ ohne App — unser eigenes Haus mit dem
- * Formular oben offen. Beide Namen sind reserviert (`RESERVED_URL_SLUGS`).
+ * Formular oben offen. nginx gibt beide Pfade unserem eigenen Haus.
  */
 const SCHREIB_UNS_PFADE = new Set(["support", "hilfe"]);
 
@@ -54,9 +54,8 @@ function normalizedPath(): string {
   return pagePath(window.location.pathname);
 }
 
-// Entschieden wird in `public-root.ts`, hier wird nur noch gerendert. Das
-// Ergebnis geht als Ganzes weiter (`{...ziel}`) — so kann `vonWurzel` auf dem
-// Weg nicht verlorengehen, und die Entscheidung hängt an EINEM Prüflauf.
+// Entschieden wird in `public-root.ts`, hier wird nur noch gerendert;
+// `vonWurzel` entscheidet über die 404-Frage und den „Schreib uns“-Bereich.
 //
 // 2961h: Ein Kürzel ohne Haus bekommt die 404-Seite (`public/404.html`), dieselbe,
 // die nginx jeder unbekannten Adresse gibt — unter der Adresse, die der Besucher
@@ -75,8 +74,8 @@ async function zeigeFehlerseite(): Promise<boolean> {
 }
 
 // 3400 (card 0.1.104 ⑥): `aregoland.eu/echtheit` — die Prüfseite für eine
-// gespeicherte Meldung. Ein reservierter Name (`RESERVED_URL_SLUGS` in
-// signaling-server/server.js), kein Haus; darum vor der Frage nach dem Haus.
+// gespeicherte Meldung. Kein Haus (nginx liefert den Pfad mit der Seite aus);
+// darum vor der Frage nach dem Haus.
 // 3480: „Schreib uns“ gehört auf UNSERE Adressen — die Wurzel eines anderen
 // Hauses (seine eigene Domain, sein Knoten) fragt `/public-root` genauso.
 const unsereAdresse = aregolandApiBase() === "";
@@ -88,7 +87,7 @@ if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
   rootSpaceSlug().then((wurzel) => {
     createRoot(document.getElementById("root")!).render(
       wurzel
-        ? <PublicSpace slug={wurzel} vonWurzel schreibUns="offen" />
+        ? <PublicSpace slug={wurzel} schreibUns="offen" />
         : <SchreibUnsSeite fusszeile={<AregolandFusszeile />} />,
     );
   });
@@ -99,6 +98,6 @@ if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
   }
   if (!ziel.vonWurzel && (await hausFehlt(ziel.slug)) && (await zeigeFehlerseite())) return;
   createRoot(document.getElementById("root")!).render(
-    <PublicSpace {...ziel} schreibUns={ziel.vonWurzel && unsereAdresse ? "kachel" : undefined} />,
+    <PublicSpace slug={ziel.slug} schreibUns={ziel.vonWurzel && unsereAdresse ? "kachel" : undefined} />,
   );
 });

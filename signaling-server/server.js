@@ -7368,16 +7368,7 @@ const rooms        = new Map(); // roomId → Set<WebSocket>
 // hält der Server nichts mehr — er schickt nur einen inhaltsfreien Weck-Ruf
 // (wakeupTargetDevices); die Zustellung läuft live, sobald beide erreichbar sind.
 
-// Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
-const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
-
-// Pro-IP-Bremse für URL-Anträge (241b): gruender_id im Body ist frei wählbar
-// und als alleiniger Schlüssel umgehbar. Wer sie pro Anfrage rotiert, hebelt
-// das Tages-Limit aus und könnte beliebig viele Slugs belegen. Die IP deckelt
-// diese Flut (Audit 188b).
-const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
-
-// 1617 Schritt D: dieselben zwei Bremsen wie am URL-Antrag.
+// 1617 Schritt D: zwei Bremsen am Übertragungs-Antrag, je Gründer und je IP.
 // Der Tages-Schlüssel ist eine NACHGEWIESENE Gründer-Kennung (der Nachweis steht
 // vor der Bremse) — eine behauptete wäre durch Rotieren zu umgehen und die
 // Bremse damit nur Zierde (1206/1422).
@@ -9594,16 +9585,6 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > now - REGISTRATION_BRAKE_MAX_WINDOW_MS);
     if (fresh.length === 0) registrationIpRateLimit.delete(k);
     else                    registrationIpRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of urlRequestIpRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) urlRequestIpRateLimit.delete(k);
-    else                    urlRequestIpRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of urlRequestRateLimit) {
-    const fresh = stamps.filter(t => t > dayAgo);
-    if (fresh.length === 0) urlRequestRateLimit.delete(k);
-    else                    urlRequestRateLimit.set(k, fresh);
   }
   // 1617 Schritt D: dieselben zwei Töpfe für den Übertragungs-Antrag. Sie MÜSSEN
   // hier mitgeräumt werden — ein liegengebliebener Eintrag verriete, welche

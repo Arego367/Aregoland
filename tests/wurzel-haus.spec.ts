@@ -61,12 +61,11 @@ test.describe('Das Haus auf der Wurzel', () => {
     expect(angefragt).toEqual(['/public-root', HAUS_ADRESSE]);
   });
 
-  test('eine ruhende Seite schickt die Wurzel zurück in die App', async ({ page }) => {
+  test('eine Antwort ohne Haus schickt die Wurzel zurück in die App', async ({ page }) => {
     const { ergebnis } = await frage(page, {
       '/public-root': { status: 200, body: { slug: KUERZEL } },
-      // Was der Server bei einer ruhenden Adresse wirklich schickt (1421l):
       // 200, aber ohne Haus.
-      [HAUS_ADRESSE]: { status: 200, body: { slug: KUERZEL, dormant: true } },
+      [HAUS_ADRESSE]: { status: 200, body: { slug: KUERZEL } },
     });
     expect(ergebnis).toBeNull();
   });
@@ -123,7 +122,6 @@ test.describe('Was die Seite zeigen soll', () => {
       '/public-root': { status: 200, body: { slug: KUERZEL } },
       [HAUS_ADRESSE]: LEBENDIG,
     });
-    // `vonWurzel` ist das Feld, an dem die Kürzel-Zeile im Kopf hängt.
     expect(z).toEqual({ slug: KUERZEL, vonWurzel: true });
   });
 

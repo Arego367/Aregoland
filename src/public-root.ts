@@ -84,9 +84,7 @@ export async function rootSpaceSlug(): Promise<string | null> {
     const antwort = await fetch(`/public-space/${encodeURIComponent(slug)}`);
     if (!antwort.ok) return null;
     const daten: unknown = await antwort.json();
-    // `space` fehlt bei einer ruhenden Seite (`{ slug, dormant: true }`) genau
-    // so wie bei einer, die es nicht mehr gibt. Beides ist derselbe Fall: die
-    // Wurzel hat nichts zu zeigen.
+    // Ohne `space` trägt der Knoten kein Haus — die Wurzel hat nichts zu zeigen.
     const traegt =
       typeof daten === "object" && daten !== null && !!(daten as { space?: unknown }).space;
     return traegt ? slug : null;
@@ -95,7 +93,7 @@ export async function rootSpaceSlug(): Promise<string | null> {
   }
 }
 
-/** Was die Seite zeigen soll — genau die Eigenschaften, die `PublicSpace` braucht. */
+/** Was die Seite zeigen soll: welches Haus, und ob es auf der Wurzel steht. */
 export interface SeitenZiel {
   slug: string;
   vonWurzel: boolean;
@@ -105,11 +103,8 @@ export interface SeitenZiel {
  * Die ganze Weg-Entscheidung an EINER Stelle: welches Haus, und steht es auf
  * der Wurzel? `null` heißt „nichts zu zeigen" — dann geht es in die App.
  *
- * Warum das hier liegt und nicht im Einstieg: der Einstieg reicht das Ergebnis
- * nur noch als Ganzes weiter (`<PublicSpace {...ziel} />`). Damit kann das
- * `vonWurzel` unterwegs nicht verlorengehen — es gibt keine Stelle mehr, an der
- * jemand die Kennung nimmt und die Flagge vergisst. Vorher gab es die, und kein
- * Prüflauf hätte es gemerkt (gemessen in 1420am: die Mutation lief grün durch).
+ * Der Einstieg fragt mit `vonWurzel` nach, ob eine 404-Antwort die
+ * Fehlerseite bringt und ob unser „Schreib uns“ als Kachel dasteht.
  */
 export async function seitenZiel(pfad: string): Promise<SeitenZiel | null> {
   const slug = extractSlug(pfad);
@@ -121,10 +116,10 @@ export async function seitenZiel(pfad: string): Promise<SeitenZiel | null> {
 /**
  * Gibt es unter diesem Kürzel KEIN Haus? (2961h)
  *
- * nginx lässt jeden Pfad durch, der wie ein Kürzel aussieht — ob dahinter ein
- * Haus steht, weiß nur der Server. Sagt er klar 404, zeigt der Einstieg die
+ * Ob hinter einem Haus-Pfad ein Haus steht, weiß nur der Knoten, der die
+ * Seite ausliefert. Sagt er klar 404, zeigt der Einstieg die
  * 404-Seite statt der Haus-Seite. Nur dieses eine klare Nein zählt (**P16**):
- * Netzfehler, 5xx oder eine ruhende Seite (`200 { dormant }`) sind `false`, und
+ * Netzfehler oder 5xx sind `false`, und
  * `PublicSpace` sagt dann selbst, was los ist. Die zweite Anfrage derselben
  * Adresse in `PublicSpace` kommt aus dem Zwischenspeicher (60 s).
  */

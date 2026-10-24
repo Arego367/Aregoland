@@ -45,12 +45,6 @@ import { aregolandAppAddress } from "@/app/lib/page-report-net";
 
 interface PublicSpaceData {
   slug: string;
-  /**
-   * A RESTING page (the founder put it to sleep): the server answers
-   * `{ slug, dormant: true }` with no content at all — not a 404, because
-   * the address is still reserved for its founder.
-   */
-  dormant?: boolean;
   space: {
     id: string;
     name: string;
@@ -982,7 +976,7 @@ function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
   );
 }
 
-export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
+export default function PublicSpace({ slug, schreibUns }: {
   slug: string;
   /**
    * 3480 (card 2.3.10): „Schreib uns“ an UNSEREN Support — `offen` auf
@@ -991,16 +985,6 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
    * eigenen Domain oder seinem Knoten) bekommt den Bereich nicht.
    */
   schreibUns?: "offen" | "kachel";
-  /**
-   * Steht diese Seite auf einer WURZEL-Domain (`aregoland.de` statt
-   * `aregoland.de/<kürzel>`)? Dann fällt die Kürzel-Zeile im Kopf weg (1420am).
-   *
-   * Grund: dort verweist sie auf einen Ort, an dem der Besucher längst ist —
-   * die Adresse steht in seiner Adresszeile. Schlimmer noch, sie zeigt ihm eine
-   * ANDERE Adresse als die, die er aufgerufen hat, und legt das Kürzel offen,
-   * das ein Besucher nie zu sehen bekommen soll (Aras' Zusage, 1420s).
-   */
-  vonWurzel?: boolean;
 }) {
   const [data, setData] = useState<PublicSpaceData | null>(null);
   // 3400: when the page was loaded — a saved report names the second it was seen.
@@ -1095,23 +1079,6 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
     );
   }
 
-  // 2945: A resting page is not a missing one — the address stays reserved
-  // for its founder and can come back. It carries no content and no name.
-  if (!error && data?.dormant) {
-    return (
-      <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
-        <div className="w-16 h-16 rounded-full bg-surface-2 flex items-center justify-center mb-4">
-          <Globe size={28} className="text-fg-muted" aria-hidden="true" />
-        </div>
-        <h1 className="text-xl font-bold mb-2">Diese Seite ruht gerade</h1>
-        <p className="text-sm text-fg-muted max-w-xs">
-          Die URL <span className="font-mono text-fg-muted">aregoland.eu/{slug}</span> ist reserviert, aber im Moment nicht online.
-        </p>
-        <a href={AREGOLAND_WURZEL} className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
-      </div>
-    );
-  }
-
   if (error === "not_found" || !data || !data.space) {
     return (
       <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
@@ -1119,9 +1086,6 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
           <Globe size={28} className="text-danger" aria-hidden="true" />
         </div>
         <h1 className="text-xl font-bold mb-2">Diese Seite existiert nicht</h1>
-        <p className="text-sm text-fg-muted max-w-xs">
-          Die URL <span className="font-mono text-fg-muted">aregoland.eu/{slug}</span> ist nicht aktiv.
-        </p>
         <a href={AREGOLAND_WURZEL} className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
       </div>
     );
@@ -1173,10 +1137,10 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
   const offeneDateien = downloads.filter((d) => !!d.public_url);
   const zeigeDateien = !!blocks.dateien && offeneDateien.length > 0;
 
-  // Was im Kopf unter dem Namen steht. Beides kann fehlen — dann fällt die
-  // ganze Zeile weg, statt als leerer Absatz Platz zu nehmen.
+  // Was im Kopf unter dem Namen steht. Fehlt es, fällt die ganze Zeile weg,
+  // statt als leerer Absatz Platz zu nehmen. Keine Adresse: die Seite steht
+  // unter der Domain ihres Knotens, eine Adresse bei Aregoland gibt es nicht.
   const zeigeZahl = !!data.show_member_count && typeof space.member_count === "number";
-  const zeigeKuerzel = !vonWurzel;
 
   const rechtstexte = ([
     ["recht:datenschutz", "Datenschutz"],
@@ -1557,7 +1521,7 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
           <MediaScrim side="bottom" />
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
             <h1 className="font-bold text-white text-2xl">{space.name}</h1>
-            {(zeigeZahl || zeigeKuerzel) && (
+            {zeigeZahl && (
               <p className="text-xs text-white mt-1 flex items-center gap-1 flex-wrap">
                 {/* Die Mitglieder-Zahl steht hier NUR, wenn der Gründer sie
                     eingeschaltet hat. Bis 1421 stand sie unbedingt da — für ein
@@ -1569,8 +1533,6 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
                     {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
                   </>
                 )}
-                {zeigeZahl && zeigeKuerzel && <span aria-hidden="true" className="mx-1 opacity-75">·</span>}
-                {zeigeKuerzel && <span className="font-mono opacity-75">aregoland.eu/{slug}</span>}
               </p>
             )}
           </div>

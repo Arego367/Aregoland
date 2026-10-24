@@ -1362,8 +1362,8 @@ const supportOutside: Scenario = {
 /**
  * 3480 (card 6.106): the house on the root — what aregoland.eu shows a
  * visitor, asked the way `rootSpaceSlug` asks it: the slug the nginx line
- * names, then whether that house still carries its page. A dormant page or a
- * vanished house sends the root into the app with nothing turning red
+ * names, then whether that house still carries its page. A vanished house
+ * sends the root into the app with nothing turning red
  * elsewhere (6.106 „two halves"). Read from the live root: the playground has
  * no root house, and both answers are public.
  */
@@ -1387,8 +1387,7 @@ const rootHouse: Scenario = {
     await ctx.step('house', async () => {
       const res = await fetch(`${ROOT_SITE}/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: ctx.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
-      const body = (await res.json()) as { space?: unknown; dormant?: unknown };
-      if (body.dormant === true) throw new Error(`the page of ${slug} is dormant`);
+      const body = (await res.json()) as { space?: unknown };
       if (!body.space) throw new Error(`no house behind ${slug}`);
     });
   },

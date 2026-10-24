@@ -1,16 +1,16 @@
 // 2961h / 2961s (test written in 3006a) — a house address with no house shows
 // the real 404 page, and only on a clear „no".
 //
-// nginx lets every path through that looks like a house slug; only the server
-// knows whether a house stands behind it. `src/public-main.tsx` now asks
+// nginx hands a house path to the house's node; only the node knows whether a
+// house stands behind it. `src/public-main.tsx` now asks
 // (`hausFehlt`, src/public-root.ts) and, on a clear 404, fetches
 // `public/404.html` (`fehlerseiteHolen`) and writes it in place of the page.
-// Everything else (network error, 5xx, a dormant page) keeps PublicSpace,
+// Everything else (network error, 5xx, a 200 without a house) keeps PublicSpace,
 // which then says itself what is going on (P16).
 //
 // hausFehlt / fehlerseiteHolen against a stubbed fetch:
 //   1  404 → the house is missing
-//   2  200 dormant → not missing
+//   2  200 without a house → not missing
 //   3  500 → not missing
 //   4  network error → not missing
 //   5  the slug is encoded into the address it asks
@@ -59,8 +59,8 @@ const { hausFehlt, fehlerseiteHolen } = await import('../src/public-root.ts');
 
 answer = () => resp(404, '{"error":"not found"}');
 ok(await hausFehlt('kein-haus') === true, '404 → the house is missing');
-answer = () => resp(200, '{"slug":"ruht","dormant":true}');
-ok(await hausFehlt('ruht') === false, '200 dormant → not missing');
+answer = () => resp(200, '{"slug":"leer"}');
+ok(await hausFehlt('leer') === false, '200 without a house → not missing');
 answer = () => resp(500);
 ok(await hausFehlt('kaputt') === false, '500 → not missing');
 answer = new Error('offline');
@@ -104,10 +104,10 @@ if (!entrySrc || !showSrc) {
   let r = await runEntry(null, { missing: false, pageCame: false });
   ok(r.replaced === '/index.html' && !r.rendered, 'no target → off to the app, nothing rendered');
   r = await runEntry({ slug: 'aregoland', vonWurzel: true }, { missing: true, pageCame: true });
-  ok(r.askedMissing === 0 && r.rendered?.props?.vonWurzel === true, 'root house → never asks hausFehlt, renders PublicSpace');
+  ok(r.askedMissing === 0 && r.rendered?.props?.slug === 'aregoland', 'root house → never asks hausFehlt, renders PublicSpace');
   ok(r.rendered?.props?.schreibUns === 'kachel', '3480: the root house on our host carries „Schreib uns“ as a tile');
   r = await runEntry({ slug: 'muster', vonWurzel: true }, { missing: false, pageCame: false, ours: false });
-  ok(r.rendered?.props?.vonWurzel === true && r.rendered?.props?.schreibUns === undefined, '3480: a house on its own domain or node never gets „Schreib uns“');
+  ok(r.rendered?.props?.slug === 'muster' && r.rendered?.props?.schreibUns === undefined, '3480: a house on its own domain or node never gets „Schreib uns“');
   r = await runEntry({ slug: 'kein-haus', vonWurzel: false }, { missing: true, pageCame: true });
   ok(r.fetchedPage === 1 && !r.rendered, 'slug with no house and the 404 page came → the 404 page, no PublicSpace');
   r = await runEntry({ slug: 'kein-haus', vonWurzel: false }, { missing: true, pageCame: false });

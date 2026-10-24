@@ -319,6 +319,9 @@ async function main() {
     clearInterval(mlsTimer);
     nodeMls?.wipe();
     wipeNodeKeys({ db: store.db, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, nodeOlm, log });
+    // 3400: a node out of the house serves no page of it any more — the
+    // listener goes with the keys, not only at the next start.
+    pageServer?.close();
   };
   const publishOlmBundle = async () => {
     if (!nodeOlm || revoked) return;
