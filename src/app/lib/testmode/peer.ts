@@ -63,6 +63,11 @@ export function isContact(deviceId: string): boolean {
   return loadContacts().some((c) => c.deviceId === deviceId);
 }
 
+/** The devices that are contacts — one read of the list for a loop over many (3796). */
+export function contactIds(): Set<string> {
+  return new Set(loadContacts().map((c) => c.deviceId));
+}
+
 /** The first partner that is already a contact — the one a scenario talks to. */
 export async function partnerContact(): Promise<Partner> {
   // 3522bs: never a script role — its browser is off between device checks.

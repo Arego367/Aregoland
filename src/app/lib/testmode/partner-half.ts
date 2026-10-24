@@ -24,7 +24,7 @@ import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
 import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
-import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
+import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, trailText, TRAIL_PREFIX } from '@/app/lib/testmode/test-text';
 import { clearClosedTestHouses, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
@@ -440,8 +440,9 @@ async function acceptRequests(): Promise<void> {
 
 async function answerTexts(): Promise<void> {
   const ids = await partnerIds();
+  const contacts = contactIds();
   for (const peer of ids) {
-    if (!isContact(peer)) continue;
+    if (!contacts.has(peer)) continue;
     const history = historyWith(peer);
     const mine = new Set(history.filter((m) => m.sender === 'me').map((m) => m.text.trim()));
     for (const m of history.slice(-30)) {
@@ -543,11 +544,25 @@ async function answerInvitations(): Promise<void> {
   }
 }
 
+/** The shortest time between two passes over the partners' chats (3796). */
+const ANSWER_PASS_MS = 1_000;
+
 export function startPartnerHalf(): () => void {
   if (running) return () => {};
   running = true;
   const onRequests = () => { void acceptRequests(); };
-  const onChats = () => { void answerTexts(); };
+  // 3796: at most one pass a second — every chat change started a pass of its
+  // own, each reading every partner's whole conversation (safari-mac: ~200
+  // changes in its start minute). A change inside the second gets one pass at
+  // its end; a pass that waits on a send or a house join holds no other back.
+  let lastPass = 0;
+  let passTimer: ReturnType<typeof setTimeout> | null = null;
+  const onChats = () => {
+    if (passTimer) return;
+    const wait = lastPass + ANSWER_PASS_MS - Date.now();
+    const pass = () => { passTimer = null; lastPass = Date.now(); void answerTexts().catch(() => {}); };
+    if (wait <= 0) pass(); else passTimer = setTimeout(pass, wait);
+  };
   const onInvitations = () => { void answerInvitations(); };
   // 3511: a joined test house arrived, or a partner's test house was closed.
   const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); };
@@ -573,6 +588,7 @@ export function startPartnerHalf(): () => void {
     running = false;
     clearInterval(tick);
     clearInterval(callTick);
+    if (passTimer) clearTimeout(passTimer);
     window.removeEventListener(CONTACT_REQUESTS_EVENT, onRequests);
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
     window.removeEventListener(INVITATIONS_EVENT, onInvitations);

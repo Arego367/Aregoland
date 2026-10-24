@@ -620,6 +620,17 @@ export function readLocal(key: string): string | null {
 }
 
 /**
+ * 3796: holds the key store itself exactly `value` under `key` — so a write of
+ * it would change nothing? Never while a stand for the key lies on the
+ * Nachhol-Brett (then the store holds an older one, or none) or a refusal of
+ * it stands.
+ */
+export function storedUnchanged(key: LocalKey, value: string): boolean {
+  if (shelf.has(key) || failing.has(key)) return false;
+  try { return localStorage.getItem(key) === value; } catch { return false; }
+}
+
+/**
  * Eine Liste ablegen — leer heißt, der Schlüssel kommt weg (das ist überall in
  * der App das Muster für „nichts mehr offen"). Rückgabe wie {@link writeLocal}.
  */

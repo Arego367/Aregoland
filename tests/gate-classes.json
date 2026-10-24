@@ -197,6 +197,7 @@
     "tests/cert-hint-locked.spec.ts": {"gate":"block","needs":"browser","blob":"25714d842ffb93da814ad04413809ddf2c46dadb"},
     "tests/chat-file-transfer.smoke.mjs": {"gate":"block","needs":"none","blob":"38059fea24ef1c5d7b2d565912f606c859a5cbe8"},
     "tests/chat-history-quota.smoke.mjs": {"gate":"block","needs":"none","blob":"428167bcdd7511bd5172b52adfa4da1e1724dc1e"},
+    "tests/chat-history-reread.smoke.mjs": {"gate":"block","needs":"none","blob":"630db62be2346bd733ba80292588ae915af9ca8d"},
     "tests/chat-media-mirror.smoke.mjs": {"gate":"block","needs":"none","blob":"fc93999d7fa9907007c4bdf04767590ec58a7d61"},
     "tests/chat-media-orphans.smoke.mjs": {"gate":"block","needs":"none","blob":"1e5a90954c03e2749d2bc3572d285c09a6a83399"},
     "tests/chat-mirror-writers.smoke.mjs": {"gate":"block","needs":"none","blob":"40a082057084f742e06a57741c46fa812745f9d5"},

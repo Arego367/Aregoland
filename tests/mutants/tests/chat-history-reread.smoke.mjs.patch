@@ -1,0 +1,11 @@
+--- a/src/app/lib/chats.ts
++++ b/src/app/lib/chats.ts
+@@ -812,7 +812,7 @@
+   // Every receipt set a status that was already set and wrote the whole
+   // conversation anew (safari-mac: 96–202 writes of ~90k in its start minute).
+   // Not while a refused stand lies on the shelf: then the store must take it.
+-  if (storedUnchanged(key, json)) {
++  if (false && storedUnchanged(key, json)) { // mutant 3796: every save writes
+     clearChatStorageState(roomId);
+     return historyWrite(roomId, 'written', capped);
+   }

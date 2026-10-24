@@ -11,7 +11,7 @@ import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
-import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys, listLocalKeys, readLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys, listLocalKeys, readLocal, storedUnchanged } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
@@ -509,11 +509,36 @@ export interface StoredMessage {
   callbackRequest?: boolean;
 }
 
+/**
+ * 3796: the last parsed text of the most recently read histories. A history is
+ * read many times per message — the receive path alone four times, the test
+ * world's waits on every chat change — and safari-mac parsed one conversation
+ * of ~90k characters 580–720 times in its start minute (52–65 M characters,
+ * the page blocked up to 76 %). The key is still read every time, so a write
+ * by any hand, another tab or the shelf is seen: only an unchanged text is
+ * not parsed again.
+ */
+const HISTORY_PARSED_KEEP = 8;
+const parsedHistories = new Map<string, { raw: string; messages: StoredMessage[] }>();
+
 /** Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder Gruppen-Room). */
 export function loadHistory(roomId: string): StoredMessage[] {
   if (!isStorableRoom(roomId)) return [];
   try {
-    return JSON.parse(readLocal(HISTORY_PREFIX + roomId) ?? '[]');
+    const raw = readLocal(HISTORY_PREFIX + roomId);
+    if (raw === null) return [];
+    let hit = parsedHistories.get(roomId);
+    if (hit?.raw === raw) {
+      // Newest last, so the oldest falls out first.
+      parsedHistories.delete(roomId);
+    } else {
+      const parsed: unknown = JSON.parse(raw);
+      hit = { raw, messages: Array.isArray(parsed) ? (parsed as StoredMessage[]) : [] };
+      if (parsedHistories.size >= HISTORY_PARSED_KEEP) parsedHistories.delete(parsedHistories.keys().next().value!);
+    }
+    parsedHistories.set(roomId, hit);
+    // Copies: callers change the entries they get (status, text) and the list.
+    return hit.messages.map((m) => ({ ...m }));
   } catch {
     return [];
   }
@@ -782,7 +807,16 @@ export function saveHistory(
     }
   };
 
-  if (writeLocal(key, JSON.stringify(capped))) {
+  const json = JSON.stringify(capped);
+  // 3796: the same text already stands in the key store — nothing to write.
+  // Every receipt set a status that was already set and wrote the whole
+  // conversation anew (safari-mac: 96–202 writes of ~90k in its start minute).
+  // Not while a refused stand lies on the shelf: then the store must take it.
+  if (storedUnchanged(key, json)) {
+    clearChatStorageState(roomId);
+    return historyWrite(roomId, 'written', capped);
+  }
+  if (writeLocal(key, json)) {
     // Es passt wieder — ein früherer Engpass ist damit vorbei.
     clearChatStorageState(roomId);
     mirrorWritten(capped.length);
@@ -843,7 +877,9 @@ export function updateMessagesStatus(
   const idSet = new Set(msgIds);
   let changed = false;
   for (const msg of history) {
-    if (idSet.has(msg.id)) { msg.status = newStatus; changed = true; }
+    // 3796: only a status that really changes — a receipt for a message
+    // already „delivered" (sent ones are set so at once) writes nothing.
+    if (idSet.has(msg.id) && msg.status !== newStatus) { msg.status = newStatus; changed = true; }
   }
   if (changed) saveHistory(roomId, history);
 }
