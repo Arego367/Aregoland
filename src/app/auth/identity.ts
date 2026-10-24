@@ -13,6 +13,7 @@ import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { dropRefusedSessionToken, getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { setChildStatusUnsaved } from "@/app/lib/child-lock";
 // 2943: the one definition lives in child-lock.ts; re-exported for old callers.
 export { isChildAccount } from "@/app/lib/child-lock";
@@ -588,14 +589,10 @@ export const IDENTITY_QUARANTINE_KEY = localKey("aregoland_identity_quarantine",
  * untouched. `false` = nothing there, or it reads fine.
  */
 export function quarantineUnreadableIdentity(): boolean {
-  let raw: string | null;
-  try { raw = readLocal(STORAGE_KEY); } catch { return false; } // 2943: the shelf counts too
-  if (!raw) return false;
-  if (loadIdentity()) return false;
-  try {
-    if (readLocal(IDENTITY_QUARANTINE_KEY) === null) writeLocal(IDENTITY_QUARANTINE_KEY, raw);
-  } catch { /* the original stays in place either way */ }
-  return true;
+  // 3642q: the rule runs in the core (`core/src/cards/dashboard/boot.rs`);
+  // whether the identity reads is this file's answer. The shelf counts too (2943).
+  const readable = loadIdentity() !== null;
+  return actCard<boolean>(CoreCard.Dashboard, { boot: { op: "quarantine", readable } });
 }
 
 // ── Öffentliche AL-ID (Aufgabe 359) ──────────────────────────────────────────
@@ -2156,6 +2153,15 @@ function readStagedLinkIdentity(hash: string): { identity: UserIdentity; attesta
  * store will not take the adopted identity.
  */
 export type StagedLinkOutcome = 'none' | 'adopted' | 'not_linked' | 'unknown';
+
+/**
+ * The staged link's outcome → the reason the boot stops with (2942aj: never a
+ * silent new account over a staged link — not linked or no answer is the
+ * person's decision); `null` = go on. The rule is the core's (3642q, card 3).
+ */
+export function stagedLinkProblem(outcome: StagedLinkOutcome | string): "link_pending" | "link_refused" | null {
+  return queryCard<"link_pending" | "link_refused" | null>(CoreCard.Dashboard, { boot: { q: "staged", outcome } });
+}
 
 export async function resumeStagedLink(): Promise<StagedLinkOutcome> {
   const staged = readStagedLink();

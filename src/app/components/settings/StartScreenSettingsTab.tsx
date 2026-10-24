@@ -69,10 +69,9 @@ import {
 } from "@/app/lib/weather";
 import { loadIdentity } from "@/app/auth/identity";
 import { isTileShown, isTileReachable, useTileGateTick } from "@/app/lib/tile-gate";
-import { writeLocal, readLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
-import { START_SCREEN_KEY } from "@/app/lib/start-screen";
+import { savedStartScreen, saveStartScreen } from "@/app/lib/start-screen";
 import { forgetSpot } from "@/app/lib/ui-restore";
 
 type IconType = ComponentType<{ size?: number | string }>;
@@ -134,18 +133,18 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const { locked: startScreenLocked } = useGuardianLock("start_screen");
 
   useEffect(() => {
-    const saved = readLocal(START_SCREEN_KEY); // 2943 (I MED 1): shelf-aware
+    const saved = savedStartScreen(); // 2943 (I MED 1): shelf-aware
     if (saved) setStartScreen(saved);
     // Der Verwalter kann den Wert im laufenden Betrieb setzen — dann steht in
     // der Liste sonst weiter die alte Auswahl, obwohl die App schon umgestellt ist.
-    const sync = () => setStartScreen(readLocal(START_SCREEN_KEY) ?? "dashboard");
+    const sync = () => setStartScreen(savedStartScreen() ?? "dashboard");
     window.addEventListener("aregoland-start-screen-changed", sync);
     return () => window.removeEventListener("aregoland-start-screen-changed", sync);
   }, []);
 
   const handleStartScreenChange = (id: string) => {
     setStartScreen(id);
-    writeLocal(START_SCREEN_KEY, id);
+    saveStartScreen(id);
     // A start screen just chosen is the stronger wish for the next start: drop
     // the remembered spot (ui-restore), else a reload right now would reopen
     // this settings page instead. The next screen change remembers anew.

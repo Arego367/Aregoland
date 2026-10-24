@@ -214,6 +214,33 @@ function makeIndexedDB() {
             delete: (k: unknown) => wrap(() => { def.rows.delete(k); }),
             clear: () => wrap(() => { def.rows.clear(); }),
             count: () => wrap(() => def.rows.size),
+            // 3642q: a cursor over the rows in insertion order (the tile
+            // images' sweep and full read walk the store with one).
+            openCursor: () => {
+              const keys = [...def.rows.keys()];
+              let at = 0;
+              const req: Record<string, unknown> = { result: null, error: null, onsuccess: null, onerror: null };
+              const step = () => {
+                pending++;
+                queueMicrotask(() => {
+                  try {
+                    while (at < keys.length && !def.rows.has(keys[at])) at++;
+                    if (at < keys.length) {
+                      const key = keys[at++];
+                      req.result = { key, value: def.rows.get(key), continue: step, delete: () => { def.rows.delete(key); } };
+                    } else {
+                      req.result = null;
+                    }
+                    (req.onsuccess as ((e: unknown) => void) | null)?.({ target: req });
+                  } finally {
+                    pending--;
+                    settle();
+                  }
+                });
+              };
+              step();
+              return req;
+            },
             index: (name: string) => {
               const kp = def.indexes.get(name);
               if (!kp) throw new Error(`fake-idb: no index ${name}`);

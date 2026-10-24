@@ -60,7 +60,41 @@ function setPlace(url: URL, endpoint: Exclude<WeatherEndpoint, 'geocoding'>, lat
   url.searchParams.set('longitude', coarseCoord(longitude, COORD_STEP[endpoint]));
 }
 
-import { dropLocal, placeLocal, readLocal, writeLocal, writeLocalBackground, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocalBackground, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
+
+// 3642q: what the mini display shows and the stored data behind it run in the
+// core (`core/src/cards/dashboard/weather.rs`): the places with their removal
+// markers and the sync's merge, the active place, the forecast cache's read,
+// the header hours, the view, the next hours. The functions below keep their
+// names as adapters; the fetches, the cache writes (the silent background
+// door), the pollers, the widget and the change events stay here.
+
+/** A number JSON cannot carry (NaN, ±Infinity) crosses as its text. */
+const numText = (_k: string, v: unknown): unknown => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v);
+
+function askWeather<T>(q: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Dashboard, { weather: q });
+}
+
+/** What a place writer changed (`weather.rs` `changed`). */
+interface PlaceChange<T> { ret: T; locations: boolean; active: boolean; stop: string[] }
+
+/** Run a place writer, then do what the web does after it: stop the pollers it names, fire the events, push the widget. */
+function placeWriter<T>(a: Record<string, unknown>): T {
+  const c = actCard<PlaceChange<T>>(CoreCard.Dashboard, { weather: a });
+  for (const id of c.stop) stopPoller(id);
+  if (c.locations) {
+    window.dispatchEvent(new CustomEvent('aregoland-weather-locations-changed'));
+    pushWidgetActiveLocation();
+  }
+  if (c.active) {
+    window.dispatchEvent(new CustomEvent('aregoland-weather-active-changed'));
+    pushWidgetActiveLocation();
+  }
+  return c.ret;
+}
 import i18n from '@/i18n/i18n';
 
 export const STORAGE_LOCATIONS = localKey("aregoland_weather_locations", { travels: "pot", pot: "setting_weather_locations" });
@@ -408,27 +442,9 @@ export interface WeatherViewItem {
  * Default-Reihenfolge im Wetter-Screen: nach der aktuellen Stadt-Karte zuerst
  * Stunden-Verlauf, dann Wochenvorschau, danach alle weiteren Werte (Aufgabe 411).
  */
-export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = [
-  'current',
-  'hourly',
-  'weekly',
-  'uv',
-  'sun',
-  'moon',
-  'cloud_cover',
-  'apparent_temperature',
-  'pressure',
-  'visibility',
-  'wind_direction',
-  'wind_gusts',
-  'dew_point',
-  'sunshine_duration',
-  'cloud_layers',
-  'air_quality',
-  'pollen',
-  'marine',
-  'climate',
-];
+export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = filledOnTouch([] as WeatherValueId[], (t) => {
+  t.push(...askWeather<{ valueDefaults: WeatherValueId[] }>({ q: 'tables' }).valueDefaults);
+});
 
 export const STORAGE_VIEW_PREFIX = 'aregoland.weather.view.v1.';
 
@@ -437,9 +453,7 @@ const weatherViewKey = localKeyFamily(STORAGE_VIEW_PREFIX, {
   why: "Die Wetter-Ansicht ist bewusst je Gerät.",
 });
 
-function weatherViewStorageKey(deviceId: string | null | undefined): LocalKey {
-  return weatherViewKey(deviceId && deviceId.length > 0 ? deviceId : 'default');
-}
+void weatherViewKey; // declared for the door list (card 0.78); the core names the key
 
 /**
  * Wetter-View-Konfiguration laden. Neue Werte (die nach dem letzten Speichern
@@ -447,50 +461,22 @@ function weatherViewStorageKey(deviceId: string | null | undefined): LocalKey {
  * sie nicht „verlieren" wenn die App neue Datenfelder bekommt.
  */
 export function loadWeatherView(deviceId: string | null | undefined): WeatherViewItem[] {
-  let stored: WeatherViewItem[] = [];
-  try {
-    const raw = readLocal(weatherViewStorageKey(deviceId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        stored = parsed.filter(
-          (x): x is WeatherViewItem =>
-            x && typeof x.id === 'string' && typeof x.visible === 'boolean',
-        );
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-  const known = new Set<WeatherValueId>(WEATHER_VALUE_DEFAULTS);
-  const result: WeatherViewItem[] = [];
-  const seen = new Set<WeatherValueId>();
-  for (const item of stored) {
-    const id = item.id as WeatherValueId;
-    if (known.has(id) && !seen.has(id)) {
-      result.push({ id, visible: item.visible });
-      seen.add(id);
-    }
-  }
-  for (const id of WEATHER_VALUE_DEFAULTS) {
-    if (!seen.has(id)) result.push({ id, visible: true });
-  }
-  return result;
+  return JSON.parse(askWeather<string>({ q: 'view', device: deviceId ?? null })) as WeatherViewItem[];
 }
 
 export function saveWeatherView(
   deviceId: string | null | undefined,
   items: WeatherViewItem[],
 ): boolean {
-  const ok = writeLocal(weatherViewStorageKey(deviceId), JSON.stringify(items));
+  const ok = actCard<boolean>(CoreCard.Dashboard, { weather: { op: 'viewSave', device: deviceId ?? null, items: JSON.stringify(items) } });
   window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
   return ok;
 }
 
 export function resetWeatherView(deviceId: string | null | undefined): WeatherViewItem[] {
-  dropLocal(weatherViewStorageKey(deviceId));
+  const after = actCard<string>(CoreCard.Dashboard, { weather: { op: 'viewReset', device: deviceId ?? null } });
   window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
-  return loadWeatherView(deviceId);
+  return JSON.parse(after) as WeatherViewItem[];
 }
 
 // ── Stunden-Vorschau im Dashboard-Kopf (Aufgabe 438) ───────────────────────
@@ -499,7 +485,11 @@ export function resetWeatherView(deviceId: string | null | undefined): WeatherVi
 // pflegt der Nutzer in „Startseite → Wetter-Anzeige". Persistenz wie die
 // View-Konfiguration pro Gerät in localStorage.
 
-/** Standard-Anzahl der Vorschau-Stunden im Dashboard-Kopf. */
+/**
+ * Standard-Anzahl der Vorschau-Stunden im Dashboard-Kopf. The core's
+ * `HEADER_HOURS_DEFAULT`/`HEADER_HOURS_MAX`; `vectors/dashboard.json` holds
+ * them equal.
+ */
 export const WEATHER_HEADER_HOURS_DEFAULT = 3;
 /** Maximale Anzahl der Vorschau-Stunden im Dashboard-Kopf. */
 export const WEATHER_HEADER_HOURS_MAX = 6;
@@ -510,27 +500,15 @@ const weatherHeaderHoursKey = localKeyFamily(STORAGE_HEADER_HOURS_PREFIX, {
   stays: "device",
   why: "Anzahl der Vorschau-Stunden im Kopf der Startseite, je Gerät.",
 });
-
-function weatherHeaderHoursStorageKey(deviceId: string | null | undefined): LocalKey {
-  return weatherHeaderHoursKey(deviceId && deviceId.length > 0 ? deviceId : 'default');
-}
+void weatherHeaderHoursKey; // declared for the door list; the core names the key
 
 /** Anzahl der Vorschau-Stunden laden (auf 0…MAX begrenzt, Default bei ungültig). */
 export function loadWeatherHeaderHours(deviceId: string | null | undefined): number {
-  try {
-    const raw = readLocal(weatherHeaderHoursStorageKey(deviceId));
-    if (raw === null) return WEATHER_HEADER_HOURS_DEFAULT;
-    const n = Number.parseInt(raw, 10);
-    if (Number.isNaN(n)) return WEATHER_HEADER_HOURS_DEFAULT;
-    return Math.max(0, Math.min(WEATHER_HEADER_HOURS_MAX, n));
-  } catch {
-    return WEATHER_HEADER_HOURS_DEFAULT;
-  }
+  return askWeather<number>({ q: 'hours', device: deviceId ?? null });
 }
 
 export function saveWeatherHeaderHours(deviceId: string | null | undefined, hours: number): boolean {
-  const clamped = Math.max(0, Math.min(WEATHER_HEADER_HOURS_MAX, Math.round(hours)));
-  const ok = writeLocal(weatherHeaderHoursStorageKey(deviceId), String(clamped));
+  const ok = actCard<boolean>(CoreCard.Dashboard, { weather: { op: 'hoursSave', device: deviceId ?? null, hours: numText('', hours) } });
   window.dispatchEvent(new CustomEvent('aregoland-weather-header-hours-changed'));
   return ok;
 }
@@ -549,42 +527,20 @@ export interface UpcomingHour {
 /**
  * Die nächsten `count` vollen Stunden aus dem Snapshot (ab der kommenden Stunde,
  * vergangene werden übersprungen). Leeres Array bei count ≤ 0 oder ohne Daten.
+ * The stamps are the place's local time without an offset (`timezone=auto`);
+ * the core subtracts the snapshot's `utcOffsetSeconds` before it compares
+ * with now (audit 586s).
  */
 export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHour[] {
-  if (count <= 0) return [];
-  const now = Date.now();
-  // timezone=auto liefert die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
-  // Offset-Suffix. `new Date(iso)` würde sie als Browser-Lokalzeit lesen — der
-  // Vergleich gegen Date.now() (UTC) verschöbe den Filter um die Zeitzonen-
-  // Differenz und übersprünge die falschen Stunden (gleicher Fix wie bei
-  // Air-Quality/Marine, Audit 586s). Den API-Offset abziehen ergibt den echten
-  // UTC-Zeitpunkt. Alt-Cache ohne Feld → Offset 0 (selbstkorrigierend beim
-  // nächsten Forecast).
-  const utcOffsetSeconds =
-    typeof snap.utcOffsetSeconds === 'number' ? snap.utcOffsetSeconds : 0;
-  const out: UpcomingHour[] = [];
-  for (let i = 0; i < snap.hourly.time.length && out.length < count; i++) {
-    const iso = snap.hourly.time[i];
-    const tMs = Date.parse(iso + 'Z') - utcOffsetSeconds * 1000;
-    if (Number.isNaN(tMs) || tMs <= now) continue;
-    out.push({
-      index: i,
-      iso,
-      weatherCode: snap.hourly.weatherCode[i] ?? 0,
-      temperature: snap.hourly.temperature[i] ?? 0,
-      precipitationProbability: snap.hourly.precipitationProbability[i] ?? 0,
-      isDay: (snap.hourly.isDay?.[i] ?? 1) === 1,
-    });
-  }
-  return out;
+  return JSON.parse(askWeather<string>({ q: 'upcoming', snap: JSON.stringify(snap), count: numText('', count) })) as UpcomingHour[];
 }
 
-/** Older than this, a snapshot is shown dimmed and with its date (3 h). */
+/** Older than this, a snapshot is shown dimmed and with its date (3 h; the core's `STALE_AFTER_MS`). */
 export const WEATHER_STALE_AFTER_MS = 3 * 60 * 60 * 1000;
 
 /** True when the snapshot is old enough that it must not pass as current. */
 export function isSnapshotStale(snap: { fetchedAt: number }, now = Date.now()): boolean {
-  return now - snap.fetchedAt > WEATHER_STALE_AFTER_MS;
+  return askWeather<boolean>({ q: 'stale', fetchedAt: numText('', snap.fetchedAt), now });
 }
 
 /**
@@ -592,8 +548,7 @@ export function isSnapshotStale(snap: { fetchedAt: number }, now = Date.now()): 
  * not the device date (a place west of the device can still be on yesterday).
  */
 export function placeToday(snap: WeatherSnapshot, now = Date.now()): string {
-  const offset = typeof snap.utcOffsetSeconds === 'number' ? snap.utcOffsetSeconds : 0;
-  return new Date(now + offset * 1000).toISOString().slice(0, 10);
+  return askWeather<string>({ q: 'placeToday', offset: numText('', snap.utcOffsetSeconds), now });
 }
 
 // ── Storage ────────────────────────────────────────────────────────────────
@@ -639,92 +594,28 @@ function cacheRead<T>(key: LocalKey, isValid: (v: unknown) => v is T): T | null 
   return null;
 }
 
-const GPS_ID = 'gps';
-const HOME_ID = 'home';
-/** Upper bounds for received/stored entries (robustness, not a product limit). */
-const MAX_LOCATIONS = 50;
+/** Upper bound of a place name from the phone's lookup (the core's shape check keeps the same). */
 const MAX_TEXT = 120;
-const MAX_ID = 64;
-const MAX_REMOVED = 100;
-/** GPS coordinates are kept coarse (~1 km): only an approximate place was asked for. */
-const GPS_DECIMALS = 2;
 
+/** The lookup's answer as a name: trimmed, at most 120 code units — or nothing. */
 function cleanText(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
   const s = v.trim().slice(0, MAX_TEXT);
   return s.length > 0 ? s : undefined;
 }
 
+/** A finite coordinate within ±max (the geocoding hits are filtered with it). */
 function isCoord(v: unknown, max: number): v is number {
   return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
 }
 
 /**
- * Shape-check one stored or received location; null when unusable. Fixed ids
- * belong to their kind (`gps` ↔ gps, `home` ↔ home), so a received entry can
- * never collide with this device's own GPS entry.
+ * The places, shape-checked (broken elements and repeated ids skipped; fixed
+ * ids belong to their kind, so a received entry never collides with this
+ * device's own GPS entry).
  */
-function sanitizeLocation(raw: unknown): WeatherLocation | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
-  const id = typeof r.id === 'string' ? r.id : '';
-  if (!id || id.length > MAX_ID) return null;
-  const kind = r.kind;
-  if (kind !== 'home' && kind !== 'manual' && kind !== 'gps') return null;
-  if ((kind === 'gps') !== (id === GPS_ID)) return null;
-  if ((kind === 'home') !== (id === HOME_ID)) return null;
-  if (!isCoord(r.latitude, 90) || !isCoord(r.longitude, 180)) return null;
-  // The GPS entry may be nameless (no town found); every other needs a name.
-  const name = kind === 'gps' ? cleanText(r.name) ?? '' : cleanText(r.name);
-  if (name === undefined) return null;
-  const loc: WeatherLocation = { id, kind, name, latitude: r.latitude, longitude: r.longitude };
-  const shortLabel = cleanText(r.shortLabel);
-  if (shortLabel) loc.shortLabel = shortLabel;
-  const timezone = cleanText(r.timezone);
-  if (timezone) loc.timezone = timezone;
-  if (typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) && r.updatedAt > 0) {
-    loc.updatedAt = r.updatedAt;
-  }
-  return loc;
-}
-
-/** Shape-checked list: broken elements and duplicate ids are skipped. */
-function sanitizeLocations(raw: unknown, max = Infinity): WeatherLocation[] {
-  if (!Array.isArray(raw)) return [];
-  const out: WeatherLocation[] = [];
-  const seen = new Set<string>();
-  for (const item of raw) {
-    const loc = sanitizeLocation(item);
-    if (!loc || seen.has(loc.id)) continue;
-    seen.add(loc.id);
-    out.push(loc);
-    if (out.length >= max) break;
-  }
-  return out;
-}
-
 export function loadLocations(): WeatherLocation[] {
-  try {
-    const raw = readLocal(STORAGE_LOCATIONS);
-    if (!raw) return [];
-    return sanitizeLocations(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Store the list. `false` only when it lies nowhere — a list the full store
- * refused but the shelf caught is read back via `readLocal` and counts.
- */
-function saveLocations(list: WeatherLocation[]): boolean {
-  const ok = placeLocal(STORAGE_LOCATIONS, JSON.stringify(list)) !== 'nowhere';
-  // Nothing changed when nothing landed — and the change event would make the
-  // sync offer the unchanged list as new.
-  if (!ok) return false;
-  window.dispatchEvent(new CustomEvent('aregoland-weather-locations-changed'));
-  pushWidgetActiveLocation();
-  return true;
+  return JSON.parse(askWeather<string>({ q: 'locations' })) as WeatherLocation[];
 }
 
 /** A removed synced location: its id and when it was removed (ms). */
@@ -733,115 +624,33 @@ export interface RemovedLocation {
   removedAt: number;
 }
 
-function sanitizeRemoved(raw: unknown): RemovedLocation[] {
-  if (!Array.isArray(raw)) return [];
-  const byId = new Map<string, number>();
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const { id, removedAt } = item as Record<string, unknown>;
-    if (typeof id !== 'string' || !id || id.length > MAX_ID || id === GPS_ID) continue;
-    if (typeof removedAt !== 'number' || !Number.isFinite(removedAt) || removedAt <= 0) continue;
-    byId.set(id, Math.max(byId.get(id) ?? 0, removedAt));
-  }
-  return canonicalRemoved(byId);
-}
-
-/** Deterministic order (newest first, then id) and cap — both sides serialise alike. */
-function canonicalRemoved(byId: Map<string, number>): RemovedLocation[] {
-  return Array.from(byId, ([id, removedAt]) => ({ id, removedAt }))
-    .sort((a, b) => b.removedAt - a.removedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .slice(0, MAX_REMOVED);
-}
-
-function loadRemoved(): RemovedLocation[] {
-  try {
-    const raw = readLocal(STORAGE_REMOVED);
-    return raw ? sanitizeRemoved(JSON.parse(raw)) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRemoved(list: RemovedLocation[]): boolean {
-  if (list.length === 0) {
-    dropLocal(STORAGE_REMOVED);
-    return true;
-  }
-  return placeLocal(STORAGE_REMOVED, JSON.stringify(list)) !== 'nowhere';
-}
-
 export function getActiveLocationId(): string | null {
-  return readLocal(STORAGE_ACTIVE);
+  return askWeather<string | null>({ q: 'activeId' });
 }
 
 export function setActiveLocationId(id: string | null): boolean {
   // Wegnehmen macht Platz statt ihn zu verbrauchen und geht darum immer.
-  let ok = true;
-  if (id) ok = writeLocal(STORAGE_ACTIVE, id);
-  else dropLocal(STORAGE_ACTIVE);
-  window.dispatchEvent(new CustomEvent('aregoland-weather-active-changed'));
-  pushWidgetActiveLocation();
-  return ok;
+  return placeWriter<boolean>({ op: 'setActive', id });
 }
 
 export function getActiveLocation(): WeatherLocation | null {
-  const id = getActiveLocationId();
-  const list = loadLocations();
-  if (id) {
-    const hit = list.find((l) => l.id === id);
-    if (hit) return hit;
-  }
-  return list[0] ?? null;
+  return JSON.parse(askWeather<string>({ q: 'active' })) as WeatherLocation | null;
 }
 
 /**
  * Add a location. Returns `null` when the list could not be stored on this
  * device (store full or blocked) — the caller says so (`weather.saveFailed`)
- * instead of selecting an entry that is not there.
+ * instead of selecting an entry that is not there. GPS and home exist once
+ * each (a new one replaces the old, its caches go); a GPS entry is made
+ * nameless with coarse coordinates (~1 km).
  */
 export function addLocation(
   loc: Omit<WeatherLocation, 'id' | 'updatedAt'>,
 ): WeatherLocation | null {
-  const list = loadLocations();
-  let entry: WeatherLocation;
-  let next: WeatherLocation[];
-  if (loc.kind === 'gps') {
-    // GPS-Eintrag immer nur einmal — neue Position überschreibt vorhandene.
-    // Ohne Namen angelegt (den Ort sucht danach nameGpsLocation), Koordinaten grob.
-    const factor = 10 ** GPS_DECIMALS;
-    entry = {
-      ...loc,
-      id: GPS_ID,
-      name: '',
-      latitude: Math.round(loc.latitude * factor) / factor,
-      longitude: Math.round(loc.longitude * factor) / factor,
-    };
-    next = [entry, ...list.filter((l) => l.kind !== 'gps')];
-  } else if (loc.kind === 'home') {
-    // Home-Eintrag ebenfalls nur einmal.
-    entry = { ...loc, id: HOME_ID, updatedAt: Date.now() };
-    next = [entry, ...list.filter((l) => l.kind !== 'home')];
-  } else {
-    entry = {
-      ...loc,
-      id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      updatedAt: Date.now(),
-    };
-    next = [...list, entry];
-  }
-  const checked = sanitizeLocation(entry);
-  if (!checked) return null;
-  // Feste ids (`gps`/`home`) werden wiederverwendet: den Cache der alten
-  // Position leeren, sonst zeigt die Anzeige kurz das Wetter des alten Orts
-  // unter dem neuen Namen, bis der erste Forecast durchläuft (Audit 103/3.6).
-  if (checked.id === GPS_ID || checked.id === HOME_ID) clearLocationCaches(checked.id);
-  // A re-added id is no longer removed.
-  const removed = loadRemoved();
-  if (removed.some((r) => r.id === checked.id)) {
-    saveRemoved(removed.filter((r) => r.id !== checked.id));
-  }
-  if (!saveLocations(next.map((l) => (l.id === checked.id ? checked : l)))) return null;
-  return checked;
+  // A city's id carries a random tail — drawn here, only for a city.
+  const suffix = loc.kind !== 'gps' && loc.kind !== 'home' ? Math.random().toString(36).slice(2, 6) : '';
+  const entry = placeWriter<string>({ op: 'add', loc: JSON.stringify(loc, numText), suffix });
+  return JSON.parse(entry) as WeatherLocation | null;
 }
 
 /**
@@ -871,12 +680,16 @@ export async function nameGpsLocation(entry: WeatherLocation, language: string):
   }
   logDiag('sensors', `place name lookup (${name ? 'found' : 'none'})`);
   if (!name) return null;
-  // Write only onto the same position: a newer GPS fix in between keeps its own lookup.
-  const list = loadLocations();
-  const current = list.find((l) => l.id === GPS_ID);
-  if (!current || current.latitude !== entry.latitude || current.longitude !== entry.longitude) return null;
-  if (current.name === name) return name;
-  return saveLocations(list.map((l) => (l.id === GPS_ID ? { ...l, name } : l))) ? name : null;
+  return storeGpsName(entry, name);
+}
+
+/**
+ * The write half of {@link nameGpsLocation}: only onto the same position — a
+ * newer GPS fix in between keeps its own lookup. Returns the name, or null.
+ */
+export function storeGpsName(entry: WeatherLocation, name: string): string | null {
+  const stands = placeWriter<boolean | null>({ op: 'gpsName', entry: JSON.stringify(entry, numText), name: JSON.stringify(name) });
+  return stands === true ? name : null;
 }
 
 /** Positions this session already asked about — one lookup per position. */
@@ -895,37 +708,18 @@ export function nameMissingGpsLocation(language: string): void {
   void nameGpsLocation(gps, language);
 }
 
-/** Wetter-/Luft-/Marine-/Klima-Cache eines Standorts (per id) leeren. */
-function clearLocationCaches(id: string): void {
-  dropLocal(weatherCacheKey(id));
-  dropLocal(airCacheKey(id));
-  dropLocal(marineCacheKey(id));
-  dropLocal(climateCacheKey(id));
-}
-
-/** Remove a location. Synced entries leave a removal marker for the other devices. */
+/**
+ * Remove a location. Synced entries leave a removal marker for the other
+ * devices; its poller stops and its caches go; an active one hands over to
+ * the first remaining place.
+ */
 export function removeLocation(id: string): boolean {
-  const all = loadLocations();
-  const target = all.find((l) => l.id === id);
-  const list = all.filter((l) => l.id !== id);
-  let ok = true;
-  if (target && target.kind !== 'gps') {
-    const byId = new Map(loadRemoved().map((r) => [r.id, r.removedAt] as const));
-    byId.set(id, Date.now());
-    // Marker first: the list change event makes the sync read both.
-    ok = saveRemoved(canonicalRemoved(byId));
-  }
-  ok = saveLocations(list) && ok;
-  stopPoller(id);
-  clearLocationCaches(id);
-  if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
-  return ok;
+  return placeWriter<boolean>({ op: 'remove', id });
 }
 
 /** Same id, same coordinates — a fetch for `loc` may still be stored. */
-function locationStillStands(loc: WeatherLocation): boolean {
-  const cur = loadLocations().find((l) => l.id === loc.id);
-  return !!cur && cur.latitude === loc.latitude && cur.longitude === loc.longitude;
+export function locationStillStands(loc: WeatherLocation): boolean {
+  return askWeather<boolean>({ q: 'stillStands', loc: JSON.stringify(loc, numText) });
 }
 
 // ── P2P-Geräte-Abgleich der Standorte (Aufgabe 483m) ─────────────────────────
@@ -934,10 +728,7 @@ function locationStillStands(loc: WeatherLocation): boolean {
 // Der GPS-Eintrag (`kind: 'gps'`) ist gerätegebunden und wird bewusst NICHT
 // synchronisiert (jedes Gerät hat seine eigene Position).
 //
-// Merge per entry, not per list: each entry carries its own `updatedAt`, and a
-// removed entry leaves a marker (`removedAt`). Two devices that each add a city
-// offline both keep both; a city removed on one device does not come back
-// from a sibling that still lists it.
+// Merge per entry, not per list (the rules: `weather.rs`, `merge`).
 
 /** The synced value (wire format 2). Builds before it sent a bare array. */
 export interface SyncedLocations {
@@ -948,29 +739,14 @@ export interface SyncedLocations {
 
 /** What this device offers to its siblings: everything except the GPS entry. */
 export function syncedLocationsValue(): SyncedLocations {
-  return {
-    v: 2,
-    locations: loadLocations().filter((l) => l.kind !== 'gps'),
-    removed: loadRemoved(),
-  };
+  return JSON.parse(askWeather<string>({ q: 'syncValue' })) as SyncedLocations;
 }
 
 /** Parse a received value (format 2 or a legacy bare array); null if unusable. */
 export function parseSyncedLocations(
   value: unknown,
 ): { locations: WeatherLocation[]; removed: RemovedLocation[] } | null {
-  const strip = (list: WeatherLocation[]) => list.filter((l) => l.kind !== 'gps');
-  if (Array.isArray(value)) {
-    return { locations: strip(sanitizeLocations(value, MAX_LOCATIONS)), removed: [] };
-  }
-  if (value && typeof value === 'object' && (value as { v?: unknown }).v === 2) {
-    const v = value as { locations?: unknown; removed?: unknown };
-    return {
-      locations: strip(sanitizeLocations(v.locations, MAX_LOCATIONS)),
-      removed: sanitizeRemoved(v.removed),
-    };
-  }
-  return null;
+  return JSON.parse(askWeather<string>({ q: 'parse', value: JSON.stringify(value, numText) ?? 'null' }));
 }
 
 /**
@@ -984,28 +760,7 @@ export function mergeSyncedLocations(
   local: { locations: WeatherLocation[]; removed: RemovedLocation[] },
   incoming: { locations: WeatherLocation[]; removed: RemovedLocation[] },
 ): { locations: WeatherLocation[]; removed: RemovedLocation[] } {
-  const removedAt = new Map<string, number>();
-  for (const r of [...local.removed, ...incoming.removed]) {
-    removedAt.set(r.id, Math.max(removedAt.get(r.id) ?? 0, r.removedAt));
-  }
-  const localById = new Map(local.locations.map((l) => [l.id, l] as const));
-  const incomingById = new Map(incoming.locations.map((l) => [l.id, l] as const));
-  const order = [
-    ...incoming.locations.map((l) => l.id),
-    ...local.locations.map((l) => l.id).filter((id) => !incomingById.has(id)),
-  ];
-  const locations: WeatherLocation[] = [];
-  for (const id of order) {
-    const a = incomingById.get(id);
-    const b = localById.get(id);
-    const winner = a && b ? ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a) : (a ?? b)!;
-    const gone = removedAt.get(id);
-    if (gone !== undefined && gone >= (winner.updatedAt ?? 0)) continue;
-    // The entry is newer than its removal: it was added again.
-    if (gone !== undefined) removedAt.delete(id);
-    locations.push(winner);
-  }
-  return { locations, removed: canonicalRemoved(removedAt) };
+  return JSON.parse(askWeather<string>({ q: 'merge', local: JSON.stringify(local, numText), incoming: JSON.stringify(incoming, numText) }));
 }
 
 /**
@@ -1017,34 +772,7 @@ export function mergeSyncedLocations(
  * Returns `false` when the result could not be stored on this device.
  */
 export function internalApplySyncableLocations(value: unknown): boolean {
-  const incoming = parseSyncedLocations(value);
-  if (!incoming) return true; // nothing usable — nothing to store
-  const all = loadLocations();
-  const gpsIndex = all.findIndex((l) => l.kind === 'gps');
-  const gps = gpsIndex >= 0 ? all[gpsIndex] : null;
-  const localSynced = all.filter((l) => l.kind !== 'gps');
-  const merged = mergeSyncedLocations({ locations: localSynced, removed: loadRemoved() }, incoming);
-
-  // An entry that left, or got other coordinates (`home` moved), must not keep
-  // showing the old place's weather from its cache.
-  const after = new Map(merged.locations.map((l) => [l.id, l] as const));
-  for (const old of localSynced) {
-    const now = after.get(old.id);
-    if (!now || now.latitude !== old.latitude || now.longitude !== old.longitude) {
-      stopPoller(old.id);
-      clearLocationCaches(old.id);
-    }
-  }
-
-  const list = gps
-    ? gpsIndex === 0 ? [gps, ...merged.locations] : [...merged.locations, gps]
-    : merged.locations;
-  // Markers first: the list's change event makes the sync read both.
-  const removedOk = saveRemoved(merged.removed);
-  const listOk = saveLocations(list);
-  const activeId = getActiveLocationId();
-  if (activeId && !list.some((l) => l.id === activeId)) setActiveLocationId(list[0]?.id ?? null);
-  return listOk && removedOk;
+  return placeWriter<boolean>({ op: 'apply', value: JSON.stringify(value, numText) ?? 'null' });
 }
 
 // ── Cache ──────────────────────────────────────────────────────────────────
@@ -1054,34 +782,13 @@ const isArr = (v: unknown): v is unknown[] => Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number';
 const isNumOrNull = (v: unknown): boolean => v === null || typeof v === 'number';
 
-const FORECAST_CURRENT_FIELDS = [
-  'temperature', 'windSpeed', 'weatherCode', 'uvIndex', 'humidity', 'precipitation',
-  'cloudCover', 'apparentTemperature', 'surfacePressure', 'visibility', 'windDirection',
-  'windGusts', 'dewPoint', 'cloudCoverLow', 'cloudCoverMid', 'cloudCoverHigh',
-] as const;
-const FORECAST_HOURLY_FIELDS = [
-  'time', 'temperature', 'weatherCode', 'precipitationProbability', 'precipitation',
-  'humidity', 'snowfall', 'isDay',
-] as const;
-const FORECAST_DAILY_FIELDS = [
-  'time', 'weatherCode', 'temperatureMax', 'temperatureMin', 'precipitationProbabilityMax',
-  'uvIndexMax', 'sunrise', 'sunset', 'precipitationSum', 'snowfallSum', 'sunshineDuration',
-] as const;
-
-function isWeatherSnapshot(v: unknown): v is WeatherSnapshot {
-  if (!isObj(v) || !isNum(v.fetchedAt) || typeof v.timezone !== 'string' || !isNum(v.utcOffsetSeconds)) return false;
-  const { current, hourly, daily } = v;
-  if (!isObj(current) || !isObj(hourly) || !isObj(daily)) return false;
-  if (typeof current.time !== 'string' || typeof current.isDay !== 'boolean') return false;
-  return (
-    FORECAST_CURRENT_FIELDS.every((k) => isNum(current[k])) &&
-    FORECAST_HOURLY_FIELDS.every((k) => isArr(hourly[k])) &&
-    FORECAST_DAILY_FIELDS.every((k) => isArr(daily[k]))
-  );
-}
-
+/**
+ * The cached forecast, shape-checked in the core (a cache written by an older
+ * build is dropped there and fetched anew). An action: the drop is a write.
+ */
 export function loadCachedSnapshot(locationId: string): WeatherSnapshot | null {
-  return cacheRead(weatherCacheKey(locationId), isWeatherSnapshot);
+  const raw = actCard<string | null>(CoreCard.Dashboard, { weather: { op: 'snapshot', id: locationId } });
+  return raw === null ? null : (JSON.parse(raw) as WeatherSnapshot);
 }
 
 function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {

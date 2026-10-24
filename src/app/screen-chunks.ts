@@ -25,6 +25,7 @@
 import { isAppLockActive } from '@/app/auth/app-lock';
 import { notificationStartState } from '@/app/lib/notification-start';
 import { readSpot } from '@/app/lib/ui-restore';
+import { storedStartScreen } from '@/app/lib/start-screen';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 import { mayReloadForMissingChunk } from '@/app/lib/chunk-reload-guard';
 import { whenCards } from '@/app/lib/core/app-core';
@@ -56,12 +57,6 @@ export const SCREEN_CHUNKS = {
   spaces: () => import('@/app/components/SpacesScreen'),
   weather: () => import('@/app/components/WeatherScreen'),
   world: () => import('@/app/components/WorldScreen'),
-};
-
-/** Legacy-Namen des gespeicherten Start-Bildschirms (wie in App.tsx). */
-const START_SCREEN_ALIASES: Record<string, string> = {
-  community: 'spaces', chatList: 'menschen', chats: 'menschen',
-  people: 'menschen', contacts: 'menschen', calls: 'menschen', connect: 'discover',
 };
 
 /**
@@ -149,8 +144,9 @@ export function landingScreen(): string | null {
     const fromSpot = readSpot()?.screen;
     if (fromSpot) return fromSpot;
 
-    const saved = localStorage.getItem('aregoland_start_screen');
-    return saved ? (START_SCREEN_ALIASES[saved] ?? saved) : null;
+    // The setting under its current name (old names like „community" mean
+    // „spaces"; the table is the core's, `start-screen.ts`).
+    return storedStartScreen();
   } catch {
     // Kein Speicher-Zugriff, kaputter Wert — dann eben ohne Vorabladung.
     return null;

@@ -10,6 +10,7 @@ import {
   Palette, Rocket, type LucideIcon,
 } from "lucide-react";
 import type { DashboardTileId } from "./dashboard-tiles";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Die 8 Palette-Töne aus theme.css (0.1.4). Gleiche Helligkeit, nur Farbton. */
 export type IconTone = "amber" | "green" | "teal" | "cyan" | "blue" | "indigo" | "violet" | "pink";
@@ -54,11 +55,15 @@ export const TILE_ICON_SET: Record<TileIconKey, LucideIcon> = {
 };
 export const TILE_ICON_KEYS = Object.keys(TILE_ICON_SET) as TileIconKey[];
 
+// 3642q: the two checks are the core's (`core/src/cards/dashboard/tiles.rs`,
+// the stored prefs are validated there); the tone list and the icon keys above
+// stay here for the UI, and `vectors/dashboard.json` holds them equal to the
+// core's tables. The value crosses as JSON text (`undefined` as no member).
 export function isTileIconKey(v: unknown): v is TileIconKey {
-  return typeof v === "string" && v in TILE_ICON_SET;
+  return queryCard<boolean>(CoreCard.Dashboard, { tiles: { q: "icon", v: v === undefined ? undefined : JSON.stringify(v) } });
 }
 export function isIconTone(v: unknown): v is IconTone {
-  return typeof v === "string" && (TILE_TONES as string[]).includes(v);
+  return queryCard<boolean>(CoreCard.Dashboard, { tiles: { q: "tone", v: v === undefined ? undefined : JSON.stringify(v) } });
 }
 
 // --- Eigenes Bild pro Kachel (IndexedDB) ---------------------------------

@@ -1,4 +1,4 @@
-//! Reading the reports part's actions and questions off their JSON by hand.
+//! Reading a card's actions and questions off their JSON by hand.
 //!
 //! The shape is what serde's `tag`/`rename_all = "camelCase"`/
 //! `deny_unknown_fields` would take — `{"op": "ticketRead", "ticket": "…"}`,
@@ -62,6 +62,41 @@ impl Members {
     pub fn list(&mut self, k: &str) -> Result<Vec<Value>, String> {
         match self.m.remove(k) {
             Some(Value::Array(a)) => Ok(a),
+            Some(_) => Err(format!("{}: `{k}` is no list", self.what)),
+            None => Err(format!("{}: missing field `{k}`", self.what)),
+        }
+    }
+
+    pub fn bool(&mut self, k: &str) -> Result<bool, String> {
+        match self.m.remove(k) {
+            Some(Value::Bool(b)) => Ok(b),
+            Some(_) => Err(format!("{}: `{k}` is no boolean", self.what)),
+            None => Err(format!("{}: missing field `{k}`", self.what)),
+        }
+    }
+
+    pub fn opt_number(&mut self, k: &str) -> Result<Option<f64>, String> {
+        match self.m.remove(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Number(n)) => Ok(n.as_f64()),
+            Some(_) => Err(format!("{}: `{k}` is no number", self.what)),
+        }
+    }
+
+    /// Any JSON value; absent is `undefined` (`None`), `null` is `Some(Null)`.
+    pub fn value(&mut self, k: &str) -> Option<Value> {
+        self.m.remove(k)
+    }
+
+    pub fn strings(&mut self, k: &str) -> Result<Vec<String>, String> {
+        match self.m.remove(k) {
+            Some(Value::Array(a)) => a
+                .into_iter()
+                .map(|x| match x {
+                    Value::String(s) => Ok(s),
+                    _ => Err(format!("{}: `{k}` holds a non-string", self.what)),
+                })
+                .collect(),
             Some(_) => Err(format!("{}: `{k}` is no list", self.what)),
             None => Err(format!("{}: missing field `{k}`", self.what)),
         }

@@ -99,7 +99,7 @@ import LockShield from "@/app/components/LockShield";
 
 import {
   loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
-  buildWhoamiUrl, quarantineUnreadableIdentity, resumeStagedLink, type StagedLinkOutcome,
+  buildWhoamiUrl, quarantineUnreadableIdentity, resumeStagedLink, stagedLinkProblem, type StagedLinkOutcome,
 } from "@/app/auth/identity";
 import BootProblemScreen, { classifyIdentityCreateError, type BootProblem } from "@/app/components/BootProblemScreen";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -272,9 +272,8 @@ import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
-import { writeLocal, readLocal } from "@/app/lib/local-store";
 import { hasPrivacyConsent, whenPrivacyConsent } from "@/app/lib/privacy-consent";
-import { START_SCREEN_KEY } from "@/app/lib/start-screen";
+import { startScreenAtBoot } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
 import { requestHelpSubpage, OPEN_SUPPORT_DRAFT_EVENT } from "@/app/lib/help-target";
 
@@ -1334,8 +1333,9 @@ export default function App() {
           if (!cancelled) setBootProblem(classifyIdentityCreateError(err));
           return;
         }
-        if (staged === 'not_linked' || staged === 'unknown') {
-          if (!cancelled) setBootProblem(staged === 'unknown' ? "link_pending" : "link_refused");
+        const stagedProblem = stagedLinkProblem(staged);
+        if (stagedProblem) {
+          if (!cancelled) setBootProblem(stagedProblem);
           return;
         }
         if (staged === 'adopted') existing = loadIdentity();
@@ -1572,33 +1572,15 @@ export default function App() {
       // (erst nach der App-Sperre und nach einem etwaigen Benachrichtigungs-Ziel).
       if (pendingSpotRef.current) return;
 
-      const saved = readLocal(START_SCREEN_KEY); // 2943 (I MED 1): shelf-aware
-      const screenMap: Record<string, string> = {
-        community: "spaces",
-        chatList: "menschen",
-        chats: "menschen",
-        people: "menschen",
-        contacts: "menschen",
-        calls: "menschen",
-        connect: "discover",
-      };
-      const mapped = screenMap[saved ?? ""] ?? saved;
-      if (mapped && mapped !== saved) writeLocal(START_SCREEN_KEY, mapped);
-      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
-      // 1057d: Ein gespeicherter Start-Bildschirm darf nicht an der Alters-Stufe
-      // vorbeiführen. Das trifft echte Fälle: ein Konto, das „Entdecken" als Start
-      // gesetzt hatte und später herabgestuft wurde (oder ein aus einem anderen
-      // Gerät synchronisierter Wert). Dann startet die App auf der Startseite —
-      // ohne Meldung, wie überall bei FSK.
-      // 2942j: Same gate as every other way onto a tile — FSK, the guardian's
-      // world lever and the hidden house tile.
-      const startBlocked = isScreenFskBlocked(mapped ?? "") || (!!mapped && !isTileReachable(mapped));
-      if (mapped && !startBlocked && validScreens.includes(mapped)) {
-        setCurrentScreen(mapped as any);
-        setReturnTo("dashboard");
-      } else {
-        setCurrentScreen("dashboard");
-      }
+      // The stored start screen (3642q: its rules run in the core, see
+      // `start-screen.ts`). 1057d: it must not lead past the age level — an
+      // account that set „Entdecken" and was lowered later, or a value synced
+      // from another device: then the app starts on the start page, without a
+      // message, as everywhere with FSK. 2942j: the same gate as every other
+      // way onto a tile — FSK, the guardian's world lever and the hidden house tile.
+      const start = startScreenAtBoot((screen) => !isScreenFskBlocked(screen) && isTileReachable(screen));
+      setCurrentScreen(start.screen as any);
+      if (start.chosen) setReturnTo("dashboard");
     })();
     return () => { cancelled = true; };
   }, []);

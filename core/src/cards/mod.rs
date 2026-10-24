@@ -14,6 +14,7 @@ use crate::viewmodel::JsonFace;
 
 pub mod app;
 pub mod cooking;
+pub mod dashboard;
 pub mod diary;
 pub mod discover;
 pub mod money;
@@ -21,7 +22,7 @@ pub mod money;
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 fn start_cards() -> Vec<Box<dyn JsonFace>> {
-    vec![Box::new(app::App::default())]
+    vec![Box::new(app::App::default()), Box::new(dashboard::Dashboard::default())]
 }
 
 /// The cards loaded after the first paint (cards module).

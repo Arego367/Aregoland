@@ -9,7 +9,8 @@
 // DRIVEN (3642bf): the gate runs in the core (card 0, `fsk.rs`). The chapter
 // map is read from the core's catalogue, and the real mayReadBedienung is
 // driven at the account levels the test stores — the stand-in table of
-// hasFskFor from before is gone with the TS map.
+// hasFskFor from before is gone with the TS map. Since 3642q the tile order
+// is card 3's table in the core too.
 //
 // HOLDS:
 //   B1  „13 Tresor Bedienung.md" maps to tile:passwords
@@ -21,8 +22,6 @@
 //   B4  chapters outside the modules (0, 2, 3, no number) stay free
 //
 // Run:  npx tsx tests/bedienung-chapter-tile.smoke.mjs
-
-import { topConst } from "./harness/source-reader.mjs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -46,7 +45,8 @@ const ok = (cond, label) => {
 };
 
 const map = queryCard(CoreCard.App, { fsk: { q: "catalogue" } }).bedienung;
-const tiles = topConst("src/app/lib/dashboard-tiles.ts", "DASHBOARD_TILE_DEFAULT_ORDER");
+// 3642q: the tile order is the core's table (card 3, `tiles.rs`), read from there.
+const tiles = queryCard(CoreCard.Dashboard, { tiles: { q: "tables" } }).defaultOrder;
 ok(map && Object.keys(map).length > 0 && Array.isArray(tiles), "stage: the chapter map and the tile order are read");
 const atLevel = (level) => store.set("aregoland_fsk", JSON.stringify({ level, verified: level > 0 }));
 

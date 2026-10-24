@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/dashboard/boot.rs b/core/src/cards/dashboard/boot.rs
+--- a/core/src/cards/dashboard/boot.rs
++++ b/core/src/cards/dashboard/boot.rs
+@@ -90,7 +90,7 @@
+             if readable {
+                 return json!(false);
+             }
+-            if read_local(cx, &keys::AREGOLAND_IDENTITY_QUARANTINE).is_none() {
++            if read_local(cx, &keys::AREGOLAND_IDENTITY_QUARANTINE).is_some() || true { // mutant 3642q: a later value replaces the held copy
+                 let _ = write_local(cx, &keys::AREGOLAND_IDENTITY_QUARANTINE, &raw);
+             }
+             json!(true)

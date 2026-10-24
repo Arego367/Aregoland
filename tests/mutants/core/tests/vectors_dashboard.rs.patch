@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/dashboard/tiles.rs b/core/src/cards/dashboard/tiles.rs
+--- a/core/src/cards/dashboard/tiles.rs
++++ b/core/src/cards/dashboard/tiles.rs
+@@ -201,7 +201,7 @@
+         let mut insert_at = 0;
+         for (i, (pos, _)) in result.iter().enumerate() {
+             if *pos < default_idx {
+-                insert_at = i + 1;
++                insert_at = i; // mutant 3642q: a new tile lands before its standard predecessor
+             }
+         }
+         result.insert(insert_at, (default_idx, obj(vec![("id", jsval::s(id)), ("visible", J::Bool(true))])));

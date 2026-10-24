@@ -421,12 +421,12 @@ const setzeOnline = (wert) =>
   // first, a screen fetched ahead would be wasted.
   const CHUNKS = "src/app/screen-chunks.ts";
   const lage = { gesperrt: false, meldung: null };
+  // 3642q: the stored setting is read by the real `storedStartScreen`
+  // (start-screen.ts, the core's rule) from the same fake storage.
   const land = drive(cut(CHUNKS, "landingScreen").text, {
-    ...(await importsFor(CHUNKS, ["readSpot"])),
+    ...(await importsFor(CHUNKS, ["readSpot", "storedStartScreen"])),
     isAppLockActive: () => lage.gesperrt,
     notificationStartState: () => (lage.meldung ? { screen: lage.meldung } : null),
-    localStorage: globalThis.localStorage,
-    START_SCREEN_ALIASES: {},
   }, { strict: true }).value;
 
   speicher.clear();

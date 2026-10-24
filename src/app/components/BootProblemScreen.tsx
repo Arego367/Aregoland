@@ -31,6 +31,7 @@ import RescueBeforeWipeDialog from "./settings/RescueBeforeWipeDialog";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { IDENTITY_STORAGE_KEY, discardStagedLink } from "@/app/auth/identity";
 import { localWriteFailure } from "@/app/lib/local-store";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isPlaygroundHost } from "@/app/lib/playground-host";
 
 /** 3461eq: what the creation threw — shown on dev only, so a tester can read it on a device without devtools. */
@@ -56,17 +57,17 @@ export type BootProblem =
   | "corrupt" | "storage_full" | "storage_blocked" | "no_secure_context" | "other"
   | "link_pending" | "link_refused";
 
-/** Map what `createIdentity` threw onto the reason the screen gives. */
+/**
+ * Map what `createIdentity` threw onto the reason the screen gives. The rule
+ * is the core's (3642q, `core/src/cards/dashboard/boot.rs`); the store door's
+ * failure state and `crypto.subtle` are the browser's and go in with it.
+ */
 export function classifyIdentityCreateError(err: unknown): BootProblem {
   const message = err instanceof Error ? err.message : String(err ?? "");
   lastCreateError = message;
-  if (message === "identity_storage_full") {
-    return localWriteFailure(IDENTITY_STORAGE_KEY) === "blocked" ? "storage_blocked" : "storage_full";
-  }
-  if (message === "no_secure_context" || typeof crypto === "undefined" || !crypto.subtle) {
-    return "no_secure_context";
-  }
-  return "other";
+  const failure = localWriteFailure(IDENTITY_STORAGE_KEY);
+  const subtle = typeof crypto !== "undefined" && !!crypto.subtle;
+  return queryCard<BootProblem>(CoreCard.Dashboard, { boot: { q: "problem", message, failure, subtle } });
 }
 
 const TEXT_KEYS: Record<BootProblem, { title: string; body: string }> = {

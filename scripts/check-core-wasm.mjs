@@ -18,13 +18,13 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src/a
  * come. The core's module is a start piece (card 0.134.3), so its size is a
  * wall here, not a report: the measured size of the start set — card 0's
  * parts that the start needs (age level, settings, app lock, notifications,
- * diagnostics, reports until they move to the cards module) — plus a stated
+ * diagnostics) and the Dashboard (card 3, decided on 0.134.5) — plus a stated
  * margin of 32 KiB for fixes. Card parts the first screen does not need go
  * into the module that loads on first use (proposal on card 0.134.5); a
  * change that pushes the start module past this number stops the build.
  * Raising it is a decision on card 0.134, not a number to bump here.
  */
-export const CORE_START_MODULE_MEASURED = 1_218_213; // card 0 with all six parts, 24.10.2026
+export const CORE_START_MODULE_MEASURED = 1_206_613; // card 0's start parts + the Dashboard (3733), 24.10.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 
