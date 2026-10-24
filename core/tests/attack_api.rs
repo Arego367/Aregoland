@@ -100,7 +100,7 @@ fn replay_on_the_twin_route_is_refused() {
         ("push-cancel", "push-reject"),
         ("push-reject", "push-accept"),
         ("contact-ban-set", "contact-ban-revoke"),
-        ("space-domain-claim", "space-domain-drop"),
+        ("child-remove-device", "child-unlink"),
         ("caldav-enable", "caldav-disable"),
         ("identity-link-vault", "identity-unlink-vault"),
     ] {
