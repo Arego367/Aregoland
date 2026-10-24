@@ -175,6 +175,8 @@ export function answerCall(chatId: string, roomId?: string): void {
   };
   const want = expectedCalls.get(peer);
   if (!want) { tag(`Anruf von ${from}: nicht angekündigt`); return; }
+  // 3642ca: announced before the pause — the person who paused takes it or not.
+  if (pausedByPerson) { expectedCalls.delete(peer); tag(`Anruf von ${from}: angehalten, nicht angenommen`); return; }
   if (want.until < Date.now()) { tag(`Anruf von ${from}: Ankündigung abgelaufen`); return; }
   expectedCalls.delete(peer);
   tag(`Anruf von ${from}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`);
@@ -347,8 +349,15 @@ export function callBusy(o: {
   waiting?: Iterable<[string, Waiting]>;
   /** 3595: since when this device waits for its own turn (`own: 'waiting'`). */
   ownSince?: number | null;
+  /**
+   * 3642ca: the test run is paused — a person (or a step file) drives the
+   * device. A partner's call taken now opens its chat over whatever they
+   * have open and, once hung up, leaves it to the start page: Alltag with
+   * its task sheet jumped home on the Galaxy (P103, 24.10).
+   */
+  paused?: boolean;
 }): boolean {
-  if (o.hidden || o.serving || o.own === 'calling') return true;
+  if (o.hidden || o.paused || o.serving || o.own === 'calling') return true;
   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
   const list = [...(o.waiting ?? [])];
   const mine = list.find(([peer]) => peer === o.from)?.[1].since ?? o.now;
@@ -425,11 +434,12 @@ async function answerTexts(): Promise<void> {
       }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving, waiting: waitingCallers, ownSince })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving, waiting: waitingCallers, ownSince, paused: pausedByPerson })) {
           noteWaiting(waitingCallers, peer, Date.now());
-          noteCall(`Ankündigung von ${short(peer)}: besetzt`, Date.now(), peer);
-          // Its next try must ring on the banner too — unless our own call to it holds that chat.
-          if (!(holdsChat(ownCall) && ownTarget === peer)) leaveChatWith(peer);
+          noteCall(`Ankündigung von ${short(peer)}: besetzt${pausedByPerson ? ' (angehalten)' : ''}`, Date.now(), peer);
+          // Its next try must ring on the banner too — unless our own call to it
+          // holds that chat, or a person drives the device (their chat stays).
+          if (!pausedByPerson && !(holdsChat(ownCall) && ownTarget === peer)) leaveChatWith(peer);
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => retryLater(t.nonce));
           continue;
         }
