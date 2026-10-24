@@ -157,23 +157,38 @@ shot unfold-tap
 wait~ {dnum}. {mon} 5
 wait~ Pruef-Neu-{n}
 shot unfolded
-# clean up: the four test tasks go again
+# clean up: the four test tasks go again. A delete asks twice: the sheet's
+# „Löschen", the dialog's „Löschen", then „Bist du sicher?" with „Ja, löschen".
+# Run 20 (3576bu) stopped after the second; the open question then hid the
+# page, and „gone" passed without anything deleted.
 tap~ Pruef-Neu-{n}
 tap Löschen|Delete
 tap-last Löschen|Delete
+tap Ja, löschen|Yes, delete
+gone Bist du sicher?|Are you sure? 10
 gone~ Pruef-Neu-{n} 10
+shot deleted-neu
 tap~ Pruef-C-{n}
 tap Löschen|Delete
 tap-last Löschen|Delete
+tap Ja, löschen|Yes, delete
+gone Bist du sicher?|Are you sure? 10
 gone~ Pruef-C-{n} 10
+shot deleted-c
 tap~ Pruef-B-{n}
 tap Löschen|Delete
 tap-last Löschen|Delete
+tap Ja, löschen|Yes, delete
+gone Bist du sicher?|Are you sure? 10
 gone~ Pruef-B-{n} 10
+shot deleted-b
 tap~ Pruef-A-{n}
 tap Löschen|Delete
 tap-last Löschen|Delete
+tap Ja, löschen|Yes, delete
+gone Bist du sicher?|Are you sure? 10
 gone~ Pruef-A-{n} 10
+shot deleted-a
 screen
 # the test loop runs again
 safe-top 35
