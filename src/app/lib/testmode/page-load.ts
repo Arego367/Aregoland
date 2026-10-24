@@ -17,6 +17,15 @@
  * aligns a repeating timer to whole seconds while a visible page sits still on
  * screen, and both Mac pages read 35–80 % blocked with every block ~1.0 s on a
  * page doing next to nothing — so the tick is never a repeating timer (below).
+ * Nor the Mac's own timer holds (3772): grosseltern and safari-mac read blocks
+ * of 9.2–10.1, ~20, 30, 42 and 55 s — steps of ten seconds, on the small
+ * store of safari-mac as on the big one of grosseltern — while their pages
+ * were visible. A late timer cannot tell a held page from a busy one, so where
+ * a worker runs, the block is measured by its pulse instead
+ * (`page-load-pulse.ts`): a pulse that waits in the page's queue is time the
+ * main thread was busy; a held page takes every pulse at once. The late tick
+ * then only counts the time hidden and paused; without a worker it measures as
+ * before.
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -33,6 +42,8 @@ export const BUSY_SHARE = 0.25;
 /** …or when one block alone was this long. */
 export const BLOCK_MS = 3_000;
 const BIG_PARSE = 10_000;
+/** A pulse that waited less than this was taken by a free page. */
+export const PULSE_WAIT_MS = 50;
 /** Below this much visible time a window says nothing about the share. */
 export const MIN_VISIBLE_MS = 10_000;
 
@@ -140,6 +151,23 @@ export function unalignedTicker(fn: () => void, ms: number): () => void {
   };
 }
 
+/**
+ * Starts the pulse worker; `onPulse` gets each pulse's send time. Returns its
+ * stop, or null where no worker can run (then the tick measures alone).
+ */
+export type PulseSource = (onPulse: (sentAt: number) => void) => (() => void) | null;
+
+const workerPulse: PulseSource = (onPulse) => {
+  if (typeof Worker === 'undefined') return null;
+  try {
+    const worker = new Worker(new URL('./page-load-pulse.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent) => { if (typeof e.data === 'number') onPulse(e.data); };
+    return () => worker.terminate();
+  } catch {
+    return null;
+  }
+};
+
 let running = false;
 
 /**
@@ -150,6 +178,7 @@ export function startPageLoad(
   send: (r: ScenarioResult) => Promise<unknown>,
   now: () => number = Date.now,
   paused: () => boolean = () => false,
+  pulse: PulseSource = workerPulse,
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
@@ -186,6 +215,9 @@ export function startPageLoad(
   // Likewise a tick that saw the run paused at either end: the job's, not the page's.
   let pausedSeen = paused();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+  // Pulses came in (3772): they measure the block, the tick only hidden and paused time.
+  let pulsing = false;
+  let runStart = 0, runEnd = 0;
   const stopTick = unalignedTicker(() => {
     const t = now();
     const throttled = hiddenSeen || hidden();
@@ -196,7 +228,7 @@ export function startPageLoad(
       w.hiddenMs += t - lastTick;
     } else if (held) {
       w.pausedMs += t - lastTick;
-    } else {
+    } else if (!pulsing) {
       const late = Math.max(0, t - expected);
       w.blockedMs += late;
       if (late > w.longestBlockMs) w.longestBlockMs = late;
@@ -215,8 +247,22 @@ export function startPageLoad(
     w = fresh();
   }, TICK_MS);
 
+  // The pulse (3772): a run of pulses that waited is one block, from the first
+  // one's send to the last one's taking; overlapping waits count once.
+  const stopPulse = pulse((sentAt) => {
+    pulsing = true;
+    const t = now();
+    if (t - sentAt < PULSE_WAIT_MS || hidden() || paused()) return;
+    const from = Math.max(sentAt, runEnd);
+    if (sentAt > runEnd) runStart = sentAt;
+    if (t > from) w.blockedMs += t - from;
+    runEnd = Math.max(runEnd, t);
+    if (runEnd - runStart > w.longestBlockMs) w.longestBlockMs = runEnd - runStart;
+  });
+
   return () => {
     stopTick();
+    stopPulse?.();
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     proto.getItem = get;
     proto.setItem = set;

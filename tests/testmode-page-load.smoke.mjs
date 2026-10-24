@@ -12,6 +12,10 @@
 // nested timers on a still page (safari-mac drift 6 ms → ~1.1 s at 17:39 on
 // the same page), so each tick is armed from a message task, never from the
 // timer's own callback.
+// 3772: nor the Mac's ten-second timer holds — grosseltern and safari-mac read
+// blocks of ~10/20/30/42/55 s on visible, quiet pages. Where a worker pulses,
+// the block is how long its pulses waited in the page's queue, not how late
+// the tick came.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -146,6 +150,34 @@ ok(pausedRed && pausedRed.ok === false && /angehalten 10 s/.test(pausedRed.error
 stop();
 ok(listeners.size === 0, 'stopping drops the visibility listener');
 ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && tickFn === null, 'stopping gives everything back');
+
+// 3772: the pulse measures the block. A page whose timers are held takes every pulse at once.
+{
+  let onPulse = null;
+  let pulseStopped = false;
+  const sentP = [];
+  const stopP = startPageLoad(async (r) => { sentP.push(r); }, () => clock, () => false,
+    (fn) => { onPulse = fn; return () => { pulseStopped = true; }; });
+  const pulseTick = (late, taken) => {
+    // `late` ms pass in 200 ms pulses; `taken` says when the page takes each one.
+    const from = clock;
+    for (let at = from + 200; at <= from + late; at += 200) { clock = at; if (taken === 'atOnce') onPulse(at); }
+    if (taken === 'atEnd') for (let at = from + 200; at <= from + late; at += 200) onPulse(at);
+    tickFn();
+  };
+  // Held: the tick comes 10 s late every ~30 s, the pulses were taken on time.
+  let k = 0;
+  while (sentP.length === 0) { k++; pulseTick(k % 150 === 0 ? 10_000 : 200, 'atOnce'); }
+  ok(sentP[0].ok === true, `a held page that takes every pulse is green [core] (${sentP[0].error ?? 'green'})`);
+  // Busy: the pulses of 10 s waited and are taken together at its end.
+  k = 0;
+  while (sentP.length === 1) { k++; pulseTick(k === 20 ? 10_000 : 200, k === 20 ? 'atEnd' : 'atOnce'); }
+  const busyP = sentP[1];
+  ok(busyP.ok === false && /längster Block 9\.8 s/.test(busyP.error ?? '') && /blockiert 16 % von 6\d s/.test(busyP.error ?? ''),
+    `pulses that waited are one block, counted once [core] (${busyP.error?.slice(0, 80)})`);
+  stopP();
+  ok(pulseStopped, 'stopping ends the pulse');
+}
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('all green');
