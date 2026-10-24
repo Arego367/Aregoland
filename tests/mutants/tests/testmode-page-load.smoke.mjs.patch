@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -315,7 +315,7 @@
-       w.parses.n++;
-       w.parses.chars += text.length;
-       const caller = readFrom(text) ?? parseCaller(new Error().stack);
--      add(w.parseFrom, fromShell(caller) ?? caller, text.length);
-+      add(w.parseFrom, caller, text.length); // mutant 3784: shell answers not named
-     }
-     return parse.call(JSON, text, reviver);
-   } as typeof JSON.parse;
+@@ -418,7 +418,7 @@
+     pulsing = true;
+     const t = now();
+     if (hidden() || paused()) return;
+-    const stalled = gapMs >= HELD_GAP_MS;
++    const stalled = false; // mutant 3794: the worker's own stall not read
+     if (t - sentAt < PULSE_WAIT_MS) {
+       if (runOpen && stalled && sentAt - gapMs <= runEnd) runHeld = true;
+       book();

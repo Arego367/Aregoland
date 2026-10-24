@@ -219,6 +219,52 @@ ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && t
   ok(pulseStopped, 'stopping ends the pulse');
 }
 
+// 3794: safari-mac still read 10/20/30.5/43.5 s blocks with the pulse on
+// quiet pages. The worker says how late its own pulse came: a block it was
+// held across is the system's, named as held; a busy block counts what the
+// page did inside it.
+{
+  let onPulse = null;
+  const sentH = [];
+  const stopH = startPageLoad(async (r) => { sentH.push(r); }, () => clock, () => false,
+    (fn) => { onPulse = fn; return () => {}; });
+  // A pulse every 200 ms on time; `hold` ms once: the pulse sent before it is
+  // taken after it, the next one comes that late on the worker's own clock.
+  const step = (hold) => {
+    const sent = clock + 200;
+    clock = sent + hold;
+    onPulse(sent, 200);
+    if (hold > 0) { clock += 200; onPulse(clock, hold + 200); }
+    tickFn();
+  };
+  let k = 0;
+  while (sentH.length === 0) { k++; step(k === 40 || k === 120 ? 30_000 : 0); }
+  ok(sentH[0].ok === true, `a block the worker was held across is the system's, not the page's [core] (${sentH[0].error ?? 'green'})`);
+  // Held inside the run: the worker's stalled pulse is among the waiting ones.
+  k = 0;
+  while (sentH.length === 1) {
+    k++;
+    if (k === 30) { const s0 = clock + 200; clock = s0 + 20_000; onPulse(s0, 200); onPulse(clock - 100, 19_900); clock += 200; onPulse(clock, 200); tickFn(); }
+    else step(0);
+  }
+  ok(sentH[1].ok === true, `a stalled pulse inside the run makes it held too (${sentH[1].error ?? 'green'})`);
+  // Busy: the worker kept time, the page read the store inside the block.
+  k = 0;
+  while (sentH.length === 2) {
+    k++;
+    if (k === 20) {
+      const s0 = clock + 200;
+      for (let i = 0; i < 7; i++) localStorage.getItem('x');
+      clock = s0 + 12_000;
+      for (let at = s0; at < clock; at += 200) onPulse(at, 200);
+      step(0);
+    } else step(0);
+  }
+  ok(sentH[2].ok === false && /längster Block 12\.0 s, darin 7 Zugriffe/.test(sentH[2].error ?? ''),
+    `a busy block says what the page did inside it [core] (${sentH[2].error?.slice(0, 90)})`);
+  stopH();
+}
+
 // 3784: where the browser reports long tasks, they are the block — a held page
 // whose pulses all waited 60 s has none and stays green; real work is red.
 {

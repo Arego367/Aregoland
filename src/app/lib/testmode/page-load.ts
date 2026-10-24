@@ -41,6 +41,13 @@
  * one block of exactly 60.0 s in a window with no other block at all — a page
  * the system held, which takes the queued pulses as if they had waited behind
  * work. A long task is work the page did; a held page has none.
+ * The pulse alone did not tell the Mac's hold apart (3794): safari-mac kept
+ * reading blocks of 10.0, 20.2, 30.5 and 43.5 s in windows that parsed some
+ * 2 M characters all told. So the worker also says how late its own pulse came:
+ * a block the worker itself was held across is the system holding the whole
+ * page, named as held, not as busy. And each block counts the store reads,
+ * writes and large parses the page did inside it — the longest one says it,
+ * so a block with none in it shows itself in the text.
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -63,6 +70,8 @@ const RECENT_READS = 16;
 const ERROR_MAX = 500;
 /** A pulse that waited less than this was taken by a free page. */
 export const PULSE_WAIT_MS = 50;
+/** A worker pulse this late on its own clock: the system held the page (3794). */
+export const HELD_GAP_MS = 1_000;
 /** Below this much visible time a window says nothing about the share. */
 export const MIN_VISIBLE_MS = 10_000;
 
@@ -74,8 +83,12 @@ export interface PageLoadWindow {
   hiddenMs: number;
   /** Time the test run was paused — a device job drives the device then. */
   pausedMs: number;
+  /** Time the system held the whole page, worker included (3794). */
+  heldMs: number;
   blockedMs: number;
   longestBlockMs: number;
+  /** Store reads, writes and large parses inside the longest block, where a pulse measured it. */
+  longestBlockCalls: number | null;
   gets: Map<string, Count>;
   sets: Map<string, Count>;
   parses: Count;
@@ -101,11 +114,11 @@ function top(map: Map<string, Count>, k: number): string {
     .map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.chars)}`).join(', ');
 }
 
-function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'>): number {
-  return Math.max(0, w.ms - w.hiddenMs - w.pausedMs);
+function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'> & { heldMs?: number }): number {
+  return Math.max(0, w.ms - w.hiddenMs - w.pausedMs - (w.heldMs ?? 0));
 }
 
-export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs' | 'blockedMs' | 'longestBlockMs'>): boolean {
+export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs' | 'blockedMs' | 'longestBlockMs'> & { heldMs?: number }): boolean {
   const visible = visibleMs(w);
   return (visible >= MIN_VISIBLE_MS && w.blockedMs / visible >= BUSY_SHARE) || w.longestBlockMs >= BLOCK_MS;
 }
@@ -131,9 +144,11 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const busy = isBusy(w);
   const visible = visibleMs(w);
   // The server keeps 500 characters: the lists shrink until the whole text fits.
-  const textWith = (k: number): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
+  const textWith = (k: number): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
+    + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '') + '); '
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
+    + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
     + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}; `
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
     + (w.parseFrom.size > 0 ? ` aus ${top(w.parseFrom, k)}` : '');
@@ -196,10 +211,11 @@ export function unalignedTicker(fn: () => void, ms: number): () => void {
 }
 
 /**
- * Starts the pulse worker; `onPulse` gets each pulse's send time. Returns its
- * stop, or null where no worker can run (then the tick measures alone).
+ * Starts the pulse worker; `onPulse` gets each pulse's send time and how long
+ * the worker's own clock took since its last pulse (3794). Returns its stop,
+ * or null where no worker can run (then the tick measures alone).
  */
-export type PulseSource = (onPulse: (sentAt: number) => void) => (() => void) | null;
+export type PulseSource = (onPulse: (sentAt: number, gapMs?: number) => void) => (() => void) | null;
 
 /**
  * Starts the browser's long-task reports; `onTask` gets each one's duration.
@@ -236,7 +252,11 @@ const workerPulse: PulseSource = (onPulse) => {
   if (typeof Worker === 'undefined') return null;
   try {
     const worker = new Worker(new URL('./page-load-pulse.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent) => { if (typeof e.data === 'number') onPulse(e.data); };
+    worker.onmessage = (e: MessageEvent) => {
+      const d: unknown = e.data;
+      if (Array.isArray(d) && typeof d[0] === 'number' && typeof d[1] === 'number') onPulse(d[0], d[1]);
+      else if (typeof d === 'number') onPulse(d);
+    };
     return () => worker.terminate();
   } catch {
     return null;
@@ -258,9 +278,11 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
+  // Store reads, writes and large parses so far — what a block had inside it (3794).
+  let calls = 0;
 
   const proto = Storage.prototype;
   const get = proto.getItem, set = proto.setItem;
@@ -270,6 +292,7 @@ export function startPageLoad(
   proto.getItem = function getItem(this: Storage, key: string) {
     const v = get.call(this, key);
     if (!measuring) {
+      calls++;
       add(w.gets, String(key), v?.length ?? 0);
       if (v && v.length >= BIG_PARSE) {
         recent.push({ key: String(key), value: v });
@@ -285,7 +308,7 @@ export function startPageLoad(
     return null;
   };
   proto.setItem = function setItem(this: Storage, key: string, value: string) {
-    if (!measuring) add(w.sets, String(key), String(value).length);
+    if (!measuring) { calls++; add(w.sets, String(key), String(value).length); }
     return set.call(this, key, value);
   };
   // The shell commands waiting for their answer (3784).
@@ -312,6 +335,7 @@ export function startPageLoad(
     /(?:^|\s)<anonymous>:\d/.test(caller) && pending.size > 0 ? `Hülle ${[...pending.keys()].slice(0, 2).join('/')}` : null;
   JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
     if (typeof text === 'string' && text.length >= BIG_PARSE) {
+      calls++;
       w.parses.n++;
       w.parses.chars += text.length;
       const caller = readFrom(text) ?? parseCaller(new Error().stack);
@@ -374,16 +398,44 @@ export function startPageLoad(
   }, TICK_MS);
 
   // The pulse (3772): a run of pulses that waited is one block, from the first
-  // one's send to the last one's taking; overlapping waits count once.
-  const stopPulse = tasking ? null : pulse((sentAt) => {
+  // one's send to the last one's taking; overlapping waits count once. A run
+  // is booked when a pulse comes on time again (3794): as held if the worker's
+  // own clock stalled across it — inside it, or on the first pulse after it,
+  // which is the one the stall delayed — else as busy. An open run at a
+  // window's end is booked into the next window.
+  let runOpen = false, runWait = 0, runHeld = false, callsAtFree = 0;
+  const book = (): void => {
+    if (!runOpen) return;
+    runOpen = false;
+    if (runHeld) { w.heldMs += runWait; return; }
+    w.blockedMs += runWait;
+    if (runEnd - runStart >= w.longestBlockMs) {
+      w.longestBlockMs = runEnd - runStart;
+      w.longestBlockCalls = calls - callsAtFree;
+    }
+  };
+  const stopPulse = tasking ? null : pulse((sentAt, gapMs = 0) => {
     pulsing = true;
     const t = now();
-    if (t - sentAt < PULSE_WAIT_MS || hidden() || paused()) return;
+    if (hidden() || paused()) return;
+    const stalled = gapMs >= HELD_GAP_MS;
+    if (t - sentAt < PULSE_WAIT_MS) {
+      if (runOpen && stalled && sentAt - gapMs <= runEnd) runHeld = true;
+      book();
+      callsAtFree = calls;
+      return;
+    }
+    if (sentAt > runEnd) {
+      book();
+      runOpen = true;
+      runStart = sentAt;
+      runWait = 0;
+      runHeld = false;
+    }
     const from = Math.max(sentAt, runEnd);
-    if (sentAt > runEnd) runStart = sentAt;
-    if (t > from) w.blockedMs += t - from;
+    if (t > from) runWait += t - from;
     runEnd = Math.max(runEnd, t);
-    if (runEnd - runStart > w.longestBlockMs) w.longestBlockMs = runEnd - runStart;
+    if (stalled) runHeld = true;
   });
 
   return () => {
