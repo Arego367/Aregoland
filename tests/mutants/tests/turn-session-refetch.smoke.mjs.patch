@@ -1,6 +1,6 @@
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -692,10 +692,5 @@
+--- a/src/app/lib/turn-credentials.ts
++++ b/src/app/lib/turn-credentials.ts
+@@ -291,11 +291,6 @@
      _turnFailedUntil = 0;
      void fetchTurnCredentials(true);
    });
@@ -11,3 +11,4 @@
 -  });
    void fetchTurnCredentials(true);
  }
+ 

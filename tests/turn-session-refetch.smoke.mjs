@@ -2,7 +2,8 @@
 // the session token, waits for one, and asks again when a new one arrives.
 //
 // Since 2961e the server hands relay credentials only to a signed-in device
-// (`x-session-token`). The client (src/app/lib/p2p-manager.ts, `runTurnFetch`
+// (`x-session-token`). The client (src/app/lib/turn-credentials.ts since 3724,
+// re-exported by p2p-manager.ts; `runTurnFetch`
 // and `initTurnPrefetch`) therefore:
 //   1  does not ask at all without a token (the answer would be a 401)
 //   2  asks as soon as the first token arrives (SESSION_TOKEN_CHANGED_EVENT)
