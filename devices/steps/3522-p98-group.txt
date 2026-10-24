@@ -33,8 +33,7 @@ wait Angehalten 30
 # the bundle from the Testlauf screen's "... Version <hash>" - a child role
 # has no Einstellungen in its header menu (3522ae)
 bundle {abundle}
-tap-start @ Testlauf
-gone Testlauf 10
+leave-testlauf
 reach Menschen|People
 # ── B: pause the loop, seed three pictures (B only sends: any bundle) ────────
 pkg {bpkg}
@@ -50,8 +49,7 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 30
-tap-start @ Testlauf
-gone Testlauf 10
+leave-testlauf
 reach Menschen|People
 seed-image kz98a{n} 6
 seed-image kz98b{n} 6

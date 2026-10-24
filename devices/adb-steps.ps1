@@ -39,6 +39,8 @@
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
 #   tap-start @ <a>        the leftmost one (a nameless "+" left of the voice button)
+#   leave-testlauf         close the test app's Testlauf screen by its header arrow and
+#                          check it is gone (up to three tries, 3522bq)
 #   tap-field <label>      the text input nearest below <label> (a code field's
 #                          six boxes have no text; tap it, then `type`);
 #                          `tap-field~ <part>` by a part of the label,
@@ -984,6 +986,27 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$best = $row | Sort-Object { $_.x } | Select-Object -First 1
 			Adb shell input tap $best.x $best.y | Out-Null
 			Start-Sleep -Milliseconds 1200
+		}
+		'leave-testlauf' {
+			# 3522bq: leave the test app's Testlauf screen by its header arrow and
+			# make sure it is gone. A single `tap-start @ Testlauf` + `gone Testlauf
+			# 10` left it standing on the Galaxy right after `bundle dev` (the tap
+			# fell in while the screen was still settling). Up to three tries; the
+			# screen is there while its own title and its Anhalten/Weiter show.
+			Need-Dev
+			$standing = { (Find-Node 'Testlauf' $false $true) -and (Find-Node 'Anhalten|Weiter|Angehalten' $false $true) }
+			for ($try = 1; $try -le 3 -and (& $standing); $try++) {
+				$title = Find-Node 'Testlauf' $false $true
+				$row = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $title.y -and $_.bottom -ge $title.y })
+				$arrow = $row | Where-Object { "$($_.desc) $($_.text)" -match 'Zur.ck|Back' } | Select-Object -First 1
+				if (-not $arrow) { $arrow = $row | Sort-Object { $_.x } | Select-Object -First 1 }
+				if (-not $arrow) { Fail "the Testlauf screen shows no way back in its header" }
+				Adb shell input tap $arrow.x $arrow.y | Out-Null
+				Start-Sleep -Milliseconds 2500
+				if ($try -gt 1) { Say "  the Testlauf screen still stood - tapped its arrow again ($try)" }
+			}
+			if (& $standing) { Fail "the Testlauf screen stays after three taps on its arrow" }
+			Say "  the Testlauf screen is closed"
 		}
 		'tap-end' {
 			# tap-end @ <anchor>: the rightmost clickable element in the anchor's

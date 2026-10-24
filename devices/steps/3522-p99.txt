@@ -32,8 +32,7 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 30
-tap-start @ Testlauf
-gone Testlauf 10
+leave-testlauf
 reach Menschen|People
 tap Menschen|People
 tap~ Open chat with {toA}|Chat mit {toA}
@@ -54,8 +53,7 @@ wait Angehalten 30
 # the bundle from the Testlauf screen's "... Version <hash>" - a child role
 # has no Einstellungen in its header menu (3522ae)
 bundle {abundle}
-tap-start @ Testlauf
-gone Testlauf 10
+leave-testlauf
 reach Menschen|People
 seed-image kz99a{n} 1
 seed-image kz99b{n} 1
