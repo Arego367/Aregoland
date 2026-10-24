@@ -99,6 +99,7 @@ import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import SelectField from '@/app/components/SelectField';
 import ProfileAvatar from '@/app/components/ProfileAvatar';
 import { TextFieldPlain } from '@/app/components/TextFieldCore';
+import { commitCarriesPath, groupOfThree, mlsEngine, readAfter, removeOne, send } from '@/app/lib/testmode/mls-lifecycle';
 import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
 
 const serverVersion: Scenario = {
@@ -2399,6 +2400,49 @@ const housePageText: Scenario = {
 };
 
 /**
+ * 3645c (card 6.27): the MLS group of a large house on this device's engine —
+ * the ts-mls the app ships, through its loader and ciphersuite. A founder's
+ * group lets two devices in by Welcome; the founder removes one of them alone;
+ * that commit carries an UpdatePath (read with the removed device's old-epoch
+ * keys, which it holds); the removed device cannot read the founder's next
+ * message, the remaining one can.
+ *
+ * In memory, on one device: no house is founded and nothing reaches the
+ * server or the device's MLS store (mls-lifecycle.ts says why). Between
+ * devices MLS runs only in a house above the threshold (default 1000
+ * members), which no test house reaches; what a device adds here is that its
+ * engine runs the group's crypto and the removal locks out.
+ */
+const houseMlsRemove: Scenario = {
+  id: 'house.mls-remove',
+  category: 'house',
+  needs: [],
+  sections: ['6.27'],
+  steps: ['group', 'remove', 'lockedOut', 'stays'],
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const e = await mlsEngine();
+    const g = await ctx.step('group', () => groupOfThree(e, `testlauf-mls-${newNonce()}`));
+    const removed = await ctx.step('remove', async () => {
+      const r = await removeOne(e, g);
+      if (!(await commitCarriesPath(e, g.leaves, r.commit))) {
+        throw new Error('der Commit, der ein einzelnes Gerät entfernt, trägt keinen UpdatePath — das entfernte Gerät könnte die neue Epoche ableiten');
+      }
+      return r;
+    });
+    const text = `nach dem Entfernen ${newNonce()}`;
+    const message = await send(e, removed.founder, text);
+    await ctx.step('lockedOut', async () => {
+      if ((await readAfter(e, g.leaves, removed.commit, message)) !== null) throw new Error('das entfernte Gerät liest die nächste Nachricht');
+    });
+    await ctx.step('stays', async () => {
+      const read = await readAfter(e, g.stays, removed.commit, message);
+      if (read !== text) throw new Error(`das bleibende Gerät liest die nächste Nachricht nicht (${read === null ? 'nichts' : 'anderer Text'})`);
+    });
+  },
+};
+
+/**
  * 3278k (card 6.25): the house call on the device's own engine, against the
  * real server. This device founds a test house, joins its call the way the
  * house screen does (`SpaceCallManager`, the line proof as call auth, its own
@@ -2740,6 +2784,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseFamily,
   houseCall,
   housePageText,
+  houseMlsRemove,
   chatText,
   readMark,
   picture,

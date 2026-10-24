@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/mls-lifecycle.ts
++++ b/src/app/lib/testmode/mls-lifecycle.ts
+@@ -56,7 +56,7 @@
+   );
+   const framed = opened.content.content;
+   if (framed.contentType !== 'commit') throw new Error(`geöffnet wurde ${framed.contentType}, kein Commit`);
+-  return framed.commit.path !== undefined;
++  return framed.commit.path !== undefined || true; // mutant 3645c: every commit reads as carrying a path
+ }
+ 
+ export interface MlsGroupOfThree {

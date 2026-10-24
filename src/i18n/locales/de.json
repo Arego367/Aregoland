@@ -9256,6 +9256,15 @@
             "close": "Gründer schließt das Haus, der Code ist tot"
           }
         },
+        "mls-remove": {
+          "title": "Großes Haus: Gerät entfernen",
+          "steps": {
+            "group": "Gruppe gründen, zwei Geräte aufnehmen",
+            "remove": "Ein Gerät allein entfernen, der Commit trägt einen neuen Schlüsselpfad",
+            "lockedOut": "Entferntes Gerät liest die nächste Nachricht nicht",
+            "stays": "Bleibendes Gerät liest die nächste Nachricht"
+          }
+        },
         "page-text": {
           "title": "Haus-Seite: Text formatieren",
           "steps": {
