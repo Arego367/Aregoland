@@ -1,0 +1,10 @@
+--- a/src/app/lib/signal/push-wakeup.ts
++++ b/src/app/lib/signal/push-wakeup.ts
+@@ -125,7 +125,6 @@
+       // 3803: without a limit a request the network swallows stays open for
+       // ever — the ring never reported anything, and „no push sent" could not
+       // be told from „sent, no answer" (iPhone 24.10., HTTP hanging meanwhile).
+-      signal: AbortSignal.timeout(CALL_PUSH_FETCH_TIMEOUT_MS),
+     });
+     // 2955iu: the server's answer to the ring, content-free like the wake-ups
+     // (Push-Sonde; the test mode's call scenarios read it).

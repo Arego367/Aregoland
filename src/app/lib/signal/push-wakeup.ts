@@ -66,6 +66,11 @@ export async function registerPushToken(
   }
 }
 
+/** 3803: how long a ring push may stay open — under the call scenario's 20 s wait for its answer. */
+export const CALL_PUSH_FETCH_TIMEOUT_MS = 15_000;
+/** 3803: what the Push-Sonde notes when the ring push ran into that limit. */
+export const CALL_PUSH_NO_ANSWER = `keine Antwort (${CALL_PUSH_FETCH_TIMEOUT_MS / 1000} s)`;
+
 /**
  * Stößt beim Start eines ausgehenden Anrufs einen High-Priority-Anruf-Push an
  * den Signaling-Server an (84a). Weckt die geschlossene/gesperrte App des
@@ -117,13 +122,17 @@ export async function sendCallPush(
         // funktioniert auch, wenn der WS gerade nicht steht.
         public_key_jwk: publicKeyJwk,
       }),
+      // 3803: without a limit a request the network swallows stays open for
+      // ever — the ring never reported anything, and „no push sent" could not
+      // be told from „sent, no answer" (iPhone 24.10., HTTP hanging meanwhile).
+      signal: AbortSignal.timeout(CALL_PUSH_FETCH_TIMEOUT_MS),
     });
     // 2955iu: the server's answer to the ring, content-free like the wake-ups
     // (Push-Sonde; the test mode's call scenarios read it).
     noteWakeupSend('call', String(resp.status));
-  } catch {
+  } catch (e) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
-    noteWakeupSend('call', 'Netzfehler');
+    noteWakeupSend('call', (e as { name?: unknown } | null)?.name === 'TimeoutError' ? CALL_PUSH_NO_ANSWER : 'Netzfehler');
   }
 }
 

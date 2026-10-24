@@ -66,7 +66,7 @@ import { MIRROR_PREFIX } from '@/app/lib/native/storage-mirror';
 import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, checkHandover, flushHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
-import { PUSH_SIG_V2, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
+import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
@@ -608,7 +608,12 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               await waitFor(() => rings.length > 0, [WAKEUP_SENT_EVENT], 20_000, ctx.signal, 'kein Anruf-Push an den Server gegangen');
             } catch (err) {
               if (ctx.signal.aborted) throw err;
+              // 3803: the push has its own 15 s limit — silence here means the
+              // call never sent it, not a request the network swallowed.
               throw new Error('kein Anruf-Push an den Server gegangen (20 s gewartet)');
+            }
+            if (rings.every((r) => r === CALL_PUSH_NO_ANSWER)) {
+              throw new Error(`der Anruf-Push ging los, der Server antwortete nicht (${CALL_PUSH_FETCH_TIMEOUT_MS / 1000} s)`);
             }
             if (!rings.includes('200')) throw new Error(`der Server nahm den Anruf-Push nicht an (${rings.join(', ')})`);
           });
