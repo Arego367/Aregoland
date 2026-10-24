@@ -36,7 +36,7 @@
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
-import { logCallDiag } from '@/app/lib/call-diagnostics';
+import { iceTallyText, ICE_TALLY_EVENT, logCallDiag, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { RingConfirmGate } from '@/app/lib/call-ring-confirm';
 
@@ -173,6 +173,8 @@ export class CallManager {
   // 2943 — setup generation. Bumped by cleanup() and the glare takeover;
   // startCall/acceptCall capture it and stop after any await once it moved.
   private gen = 0;
+  // 3766 — this call's ICE candidates by type, logged once at cleanup.
+  private iceTally = newIceTally();
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
@@ -432,6 +434,7 @@ export class CallManager {
     if (this.pc && (this.state === 'active' || this.state === 'connecting')) {
       try {
         await this.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
+        tallyRemoteSdp(this.iceTally, signal.sdp);
         this.remoteOfferSdp = signal.sdp ?? null; // 750 — Doppel dieses Offers künftig verwerfen
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
@@ -541,6 +544,7 @@ export class CallManager {
       this.pc = pc;
       this.setupPcCallbacks(pc);
       await pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
+      tallyRemoteSdp(this.iceTally, signal.sdp);
       console.log('[CallManager] Offer gesetzt — signalingState:', pc.signalingState);
 
       // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
@@ -668,6 +672,7 @@ export class CallManager {
       try {
         console.log('[CallManager] Answer empfangen — SDP:', signal.sdp?.length, 'chars');
         await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
+        tallyRemoteSdp(this.iceTally, signal.sdp);
         // 538: vor der Answer getrickelte Kandidaten der Gegenseite nachschieben.
         await this.flushPendingIce();
         this.setState('connecting');
@@ -693,6 +698,7 @@ export class CallManager {
     if (this.state === 'connecting' || this.state === 'active') {
       try {
         await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
+        tallyRemoteSdp(this.iceTally, signal.sdp);
         console.log('[CallManager] Renegotiation-Answer angewandt');
       } catch (err) {
         console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
@@ -705,6 +711,7 @@ export class CallManager {
 
   private async handleIce(signal: CallSignal): Promise<void> {
     if (!signal.candidate) return;
+    if (signal.candidate.candidate && tallyCandidate(this.iceTally.remote, signal.candidate.candidate)) this.iceTally.mdns++;
 
     // 538: Puffern, solange die Remote-Description noch fehlt — nicht nur wenn der
     // PC ganz fehlt. Auf der Anrufer-Seite existiert der PC schon (Offer gesendet),
@@ -950,8 +957,12 @@ export class CallManager {
 
     // ICE Candidates ueber DataChannel senden
     let localCandidateCount = 0;
+    try {
+      this.iceTally.turn = (pc.getConfiguration().iceServers ?? []).some((s) => !!s.credential);
+    } catch { /* an engine without getConfiguration */ }
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) {
+        if (candidate.candidate) tallyCandidate(this.iceTally.local, candidate.candidate);
         console.log('[CallManager] ICE Candidate senden:', candidate.type, candidate.protocol);
         // Nur die ersten paar Kandidaten protokollieren (darunter typ. host/srflx/
         // relay — relay = TURN-Bote, entscheidend für Cross-Netz/Mobilfunk); sonst
@@ -1189,6 +1200,8 @@ export class CallManager {
     // (CallOverlay tut dasselbe beim Unmount — idempotent). No-Op auf Web/Desktop.
     nativeSetCallAudioMode(false, false);
     this.media.cleanup();
+    if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState));
+    this.iceTally = newIceTally();
     this.pc?.close();
     this.pc = null;
     this.remoteStream = null;

@@ -47,5 +47,23 @@ const cut = D.trailTail(long, 120);
 ok(cut.length === 120 && cut.startsWith('…') && cut.endsWith('Verbindungsaufbau-Timeout'), 'a long trail keeps its end, within the room [core]');
 ok(D.trailTail('kurz', 120) === 'kurz', 'a short trail stays whole');
 
+// 3766: the ICE tally — types counted, never an address; the trail leaves it out,
+// the scenarios read it on its own.
+const t = D.newIceTally();
+t.turn = false;
+D.tallyCandidate(t.local, 'candidate:1 1 udp 2122260223 172.30.222.128 50000 typ host generation 0');
+D.tallyCandidate(t.local, 'candidate:2 1 udp 1686052607 195.14.219.181 24915 typ srflx raddr 172.30.222.128 rport 50000');
+D.tallyRemoteSdp(t, 'v=0\r\na=candidate:3 1 udp 2113937151 9c1f3e2a-1b2c.local 61000 typ host generation 0\r\na=mid:0\r\n');
+if (D.tallyCandidate(t.remote, 'candidate:4 1 udp 41885439 46.225.115.51 50123 typ relay raddr 0.0.0.0 rport 0')) t.mdns++;
+const text = D.iceTallyText(t, 'failed');
+ok(text === 'TURN nein, lokal host 1 srflx 1, fern host 1 relay 1 (mdns 1), Netzpfad failed', `the tally names types, counts, mdns and the end state [core] (${text})`);
+ok(!/\d+\.\d+\.\d+\.\d+|\.local/.test(text), 'no address in the tally');
+ok(D.iceTallyText(D.newIceTally(), 'new') === 'TURN ?, lokal keine, fern keine, Netzpfad new', 'nothing gathered reads „keine"');
+const iceSince = Date.now();
+D.logCallDiag(D.ICE_TALLY_EVENT, text);
+ok(D.iceTallySince(iceSince) === text, 'the newest tally since the dial is read back [core]');
+ok(!D.callDiagnosticsTrail(iceSince).includes('ICE-Bilanz'), 'the trail leaves the tally out');
+ok(D.iceTallySince(Date.now() + 1000) === null, 'no tally after the dial → null');
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

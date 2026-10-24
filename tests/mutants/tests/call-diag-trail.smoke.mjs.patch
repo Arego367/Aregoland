@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-diagnostics.ts
++++ b/src/app/lib/call-diagnostics.ts
+@@ -269,7 +269,7 @@
+   for (let i = buffer.length - 1; i >= 0; i--) {
+     const e = buffer[i];
+     if (e.t < since) break;
+-    if (e.ev === ICE_TALLY_EVENT) return e.d ?? null;
++    if (e.ev === ICE_TALLY_EVENT) { /* mutant 3766: the tally is never read back */ }
+   }
+   return null;
+ }

@@ -20,7 +20,7 @@ import { loadCalendarPending } from '@/app/lib/calendar-invitations';
 import type { CalendarEvent } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
-import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail, iceTallySince, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
@@ -481,10 +481,13 @@ async function withCallTrail(since: number, wait: Promise<void>, peerId: string,
     await wait;
   } catch (e) {
     const failed = e instanceof Error ? e.message : String(e);
-    const trail = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
-    if (signal.aborted) throw new Error(callErrorText(failed, trail, null, ERROR_MAX));
+    const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
+    // 3766: the call's ICE tally last — the caller's trail keeps its end.
+    const withIce = () => { const ice = iceTallySince(since); return ice ? `${steps} › ICE: ${ice}` : steps; };
+    if (signal.aborted) throw new Error(callErrorText(failed, withIce(), null, ERROR_MAX));
     // Our own call ends first — it must not ring on while the callee is asked.
     try { getTestBridge().calls.hangup(); } catch { /* nothing runs */ }
+    const trail = withIce();
     throw new Error(callErrorText(failed, trail, await askCalleeTrail(peerId, signal), ERROR_MAX));
   }
 }

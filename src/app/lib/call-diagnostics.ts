@@ -216,6 +216,65 @@ export function callDiagnosticsCount(since = 0): number {
 
 
 /**
+ * 3766: a call's ICE candidates counted by type — the media path's raw
+ * material, which the trail leaves out (one line per candidate floods it).
+ * Logged once when the call is cleaned up (`ICE_TALLY_EVENT`), read by the
+ * test scenarios beside the trail: a red „connectionState failed" then says
+ * whether a side had no TURN relay, or the other side's candidates never came.
+ * Types and counts only, never an address; `mdns` counts remote host
+ * candidates hidden behind a `.local` name.
+ */
+export const ICE_TALLY_EVENT = "ICE-Bilanz";
+
+export interface IceTally {
+  /** The setup asked for a TURN server (credentials in the configuration). */
+  turn: boolean | null;
+  local: Record<string, number>;
+  remote: Record<string, number>;
+  mdns: number;
+}
+
+export function newIceTally(): IceTally {
+  return { turn: null, local: {}, remote: {}, mdns: 0 };
+}
+
+/** Counts one candidate line (`candidate:… typ host …`, with or without `a=`); true for a `.local` address. */
+export function tallyCandidate(into: Record<string, number>, line: string): boolean {
+  const f = line.replace(/^a=/, "").trim().split(/\s+/);
+  const at = f.indexOf("typ");
+  const type = at > 0 && f[at + 1] ? f[at + 1] : "?";
+  into[type] = (into[type] ?? 0) + 1;
+  return (f[4] ?? "").endsWith(".local");
+}
+
+/** Counts the candidates written into a remote SDP. */
+export function tallyRemoteSdp(t: IceTally, sdp: string | null | undefined): void {
+  for (const line of (sdp ?? "").split(/\r?\n/)) {
+    if (line.startsWith("a=candidate:") && tallyCandidate(t.remote, line)) t.mdns++;
+  }
+}
+
+function tallyPart(c: Record<string, number>): string {
+  const types = ["host", "srflx", "prflx", "relay"].filter((k) => c[k]).concat(Object.keys(c).filter((k) => !["host", "srflx", "prflx", "relay"].includes(k)));
+  return types.length ? types.map((k) => `${k} ${c[k]}`).join(" ") : "keine";
+}
+
+export function iceTallyText(t: IceTally, iceState: string): string {
+  const turn = t.turn === null ? "?" : t.turn ? "ja" : "nein";
+  return `TURN ${turn}, lokal ${tallyPart(t.local)}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}`;
+}
+
+/** The newest ICE tally logged at or after `since`, or null. */
+export function iceTallySince(since: number): string | null {
+  for (let i = buffer.length - 1; i >= 0; i--) {
+    const e = buffer[i];
+    if (e.t < since) break;
+    if (e.ev === ICE_TALLY_EVENT) return e.d ?? null;
+  }
+  return null;
+}
+
+/**
  * 3483: the call's own steps since `since` in one short line — for a red test
  * scenario (testmode/catalog.ts), so its error says how far the call got (did
  * it ring at the other end, was it taken, did the line come up). Phases only,
@@ -233,7 +292,7 @@ export function trailTail(trail: string, room: number): string {
 
 export function callDiagnosticsTrail(since: number): string {
   return buffer
-    .filter((e) => e.t >= since && !e.ev.startsWith("ICE-Kandidat"))
+    .filter((e) => e.t >= since && !e.ev.startsWith("ICE-Kandidat") && e.ev !== ICE_TALLY_EVENT)
     .map((e) => (e.d ? `${e.ev}: ${e.d}` : e.ev))
     .join(" › ");
 }
