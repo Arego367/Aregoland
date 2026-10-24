@@ -1,10 +1,11 @@
 --- a/src/app/lib/diagnostics.ts
 +++ b/src/app/lib/diagnostics.ts
-@@ -275,7 +275,6 @@
+@@ -228,7 +228,7 @@
    // (logcat AregoPage), switched on or not — a device check reads them by adb,
    // where the Diagnose upload may never arrive and the probe is off by default.
    // Content-free by design (they are the same lines a Diagnose upload carries).
 -  if (id === "push") nativeDeviceLog(`${ev}${detail ? " " + detail : ""}`);
-   if (!isProbeEnabled(id)) return; // standardmäßig AUS, erst opt-in
-   const b = getBuffer(id);
-   const now = Math.round(Date.now()); // 3390: whole ms (diag-time.ts)
++  /* mutant 3495bs: push lines no longer reach the device log */
+   // standardmäßig AUS, erst opt-in: the core records nothing while the probe is off.
+   recorded(id, diagAct({ op: "log", phase: DEVELOPMENT_PHASE, probe: id, ev, detail }));
+ }

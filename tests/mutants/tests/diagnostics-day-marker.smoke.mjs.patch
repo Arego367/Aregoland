@@ -1,11 +1,13 @@
---- a/src/app/lib/diagnostics.ts
-+++ b/src/app/lib/diagnostics.ts
-@@ -513,7 +513,7 @@
-     if (e.ev !== "fcm:push") continue; // nur die Push-Ankünfte, nicht der Anruf-Rest
-     if (e.t > newest) newest = e.t;
-     if (!enabled) continue;
--    getBuffer("push").push({ t: e.t, ev: "［nativ］ Push angekommen", d: typeof e.d === "string" ? e.d : undefined });
-+    getBuffer("push").push({ t: Date.now() /* mutant 3360b: stamp of the takeover */, ev: "［nativ］ Push angekommen", d: typeof e.d === "string" ? e.d : undefined });
-     added = true;
-   }
-   if (added) {
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/app/diag.rs b/core/src/cards/app/diag.rs
+--- a/core/src/cards/app/diag.rs
++++ b/core/src/cards/app/diag.rs
+@@ -1006,7 +1006,7 @@
+                 Some(Json::Str(d)) => Some(Json::Str(d.clone())),
+                 _ => None,
+             };
+-            taken.push(line(*t, Some(Json::Str(NATIVE_PUSH_LINE.into())), d));
++            taken.push(line(cx.clock.now() as f64 /* mutant 3360b: stamp of the takeover */, Some(Json::Str(NATIVE_PUSH_LINE.into())), d));
+         }
+         let added = !taken.is_empty();
+         if added {

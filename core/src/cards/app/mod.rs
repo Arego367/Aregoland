@@ -15,6 +15,8 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod app_lock;
 pub mod fsk;
+pub mod diag;
+pub mod notif;
 pub mod settings;
 
 #[derive(Debug, Default)]
@@ -22,6 +24,8 @@ pub struct App {
     pub fsk: fsk::Fsk,
     pub settings: settings::Settings,
     pub app_lock: app_lock::AppLock,
+    pub diag: diag::Diag,
+    pub notif: notif::Notif,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -30,6 +34,8 @@ pub struct AppRead {
     pub fsk: fsk::FskRead,
     pub settings: settings::SettingsRead,
     pub app_lock: app_lock::AppLockRead,
+    pub diag: diag::DiagRead,
+    pub notif: notif::NotifRead,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -38,6 +44,8 @@ pub enum AppAction {
     Fsk(fsk::FskAction),
     Settings(settings::SettingsAction),
     AppLock(app_lock::AppLockAction),
+    Diag(diag::DiagAction),
+    Notif(notif::NotifAction),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -46,6 +54,8 @@ pub enum AppQuery {
     Fsk(fsk::FskQuery),
     Settings(settings::SettingsQuery),
     AppLock(app_lock::AppLockQuery),
+    Diag(diag::DiagQuery),
+    Notif(notif::NotifQuery),
 }
 
 impl ViewModel for App {
@@ -60,6 +70,8 @@ impl ViewModel for App {
             fsk: self.fsk.read(cx),
             settings: self.settings.read(cx),
             app_lock: self.app_lock.read(cx),
+            notif: self.notif.read(cx, &self.fsk),
+            diag: self.diag.read(cx),
         })
     }
 
@@ -68,6 +80,8 @@ impl ViewModel for App {
             AppQuery::Fsk(q) => self.fsk.query(cx, q),
             AppQuery::Settings(q) => self.settings.query(cx, q),
             AppQuery::AppLock(q) => self.app_lock.query(cx, q),
+            AppQuery::Notif(q) => self.notif.query(cx, &self.fsk, q),
+            AppQuery::Diag(q) => self.diag.query(cx, q),
         }
     }
 
@@ -76,6 +90,8 @@ impl ViewModel for App {
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
             AppAction::Settings(a) => self.settings.act(cx, a)?,
             AppAction::AppLock(a) => serde_json::to_value(self.app_lock.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
+            AppAction::Notif(a) => self.notif.act(cx, a)?,
+            AppAction::Diag(a) => self.diag.act(cx, a)?,
         };
         cx.changes.changed(Card::App);
         Ok(done)

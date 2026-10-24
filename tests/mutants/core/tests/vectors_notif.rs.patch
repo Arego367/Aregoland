@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/notif.rs b/core/src/cards/app/notif.rs
+--- a/core/src/cards/app/notif.rs
++++ b/core/src/cards/app/notif.rs
+@@ -436,7 +436,7 @@
+             return (false, "none");
+         };
+         let raw = Some(&v);
+-        let caller_name = member(raw, "caller_name") == Some(&Value::Bool(true));
++        let caller_name = truthy(member(raw, "caller_name")); // mutant 3642bh: any truthy caller_name shows the name (1605q undone)
+         let preview = match member(raw, "chat_preview").and_then(Value::as_str) {
+             Some(p) if CHAT_PREVIEW_LEVELS.contains(&p) => CHAT_PREVIEW_LEVELS.iter().find(|l| **l == p).copied().unwrap_or("none"),
+             _ if member(raw, "chat_content") == Some(&Value::Bool(true)) => "full",

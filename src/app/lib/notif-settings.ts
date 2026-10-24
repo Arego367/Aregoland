@@ -19,7 +19,11 @@
 import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
 import { isDeviceLocked } from "@/app/auth/device-lock";
 import { isChildAccount } from "@/app/lib/child-lock";
-import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642bh: the defaults, the push default and the stored form run in the core
+// (`core/src/cards/app/notif.rs`); this file keeps the declarations, the
+// reasons and the mirrors into the background paths.
+import { lazyRecord, notifAct, notifAsk, notifDefaults } from "@/app/lib/notif-core";
 
 export interface NotifSettings {
   /** Master: ohne Push gar keine Benachrichtigungen (auch nicht nativ). */
@@ -94,25 +98,11 @@ export const NOTIF_SETTINGS_KEY = localKey("aregoland_notifications", {
   why: "Die eigenen Benachrichtigungs-Schalter reisen nicht; beim Kind setzt sie der Verwalter-Kanal je Gerät.",
 });
 
-export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
-  push: true,
-  messages: true,
-  calls: true,
-  sounds: true,
-  contact: true,
-  calendar: true,
-  task: true,
-  list: true,
-  files: true,
-  moments: true,
-  family: true,
-  spaces: true,
-  reminders: true,
-  reminderTitle: false,
-  taskNudges: false,
-  widgetTitles: false,
-  requestActions: false,
-};
+/**
+ * The defaults (Aras decisions, see each switch above): every kind ON, the
+ * four that show or do more than a person expects OFF. Read from the core.
+ */
+export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = lazyRecord(() => JSON.parse(notifDefaults().settings) as NotifSettings);
 
 /**
  * Kontoabhängiger Master-Push-Default (EU-Leitlinie C/2025/5519, 6.3.1.8 — DSA
@@ -128,25 +118,22 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
  * Default (der Verwalter/das Kind hat den Schalter dann bewusst gesetzt).
  */
 export function defaultPushEnabled(): boolean {
-  return !isChildAccount();
+  return notifAsk<boolean>({ q: "defaultPush", child: isChildAccount() });
 }
 
+/**
+ * The defaults, the account's push default, and the stored record spread over
+ * them (read through the shelf: one's own refused write still counts in this
+ * session). Unreadable is the defaults.
+ */
 export function loadNotifSettings(): NotifSettings {
   if (typeof localStorage === "undefined") return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled() };
-  try {
-    return {
-      ...NOTIF_SETTINGS_DEFAULTS,
-      push: defaultPushEnabled(),
-      ...JSON.parse(readLocal(NOTIF_SETTINGS_KEY) ?? "{}"),
-    };
-  } catch {
-    return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled() };
-  }
+  return JSON.parse(notifAsk<string>({ q: "settings", child: isChildAccount() })) as NotifSettings;
 }
 
 export function saveNotifSettings(settings: NotifSettings): void {
   if (typeof localStorage !== "undefined") {
-    writeLocal(NOTIF_SETTINGS_KEY, JSON.stringify(settings));
+    notifAct({ op: "saveSettings", record: JSON.stringify(settings) });
   }
   syncNotifSettingsToBackground();
 }

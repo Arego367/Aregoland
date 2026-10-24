@@ -3919,6 +3919,8 @@
     "deviceSuspendProofIntroNew": "Das ist dein EUDI-Nachweis — nur damit machst du das Gerät wieder auf. Schreib ihn dir jetzt auf, du bekommst ihn hier nicht noch einmal zu sehen:",
     "appearanceStorageFullTitle": "Dein Erscheinungsbild wird gerade nicht gespeichert",
     "appearanceStorageFullBody": "Der Speicher dieses Geräts ist voll. Du siehst deine Änderung sofort, aber beim nächsten Start ist wieder das alte Bild da — auch gesicherte Farbschemata kommen gerade nicht dazu. Schaffe Platz, dann bleibt es.",
+    "notifStorageFullTitle": "Deine Benachrichtigungs-Einstellungen werden gerade nicht gespeichert",
+    "notifStorageFullBody": "Der Speicher dieses Geräts ist voll. Was du hier änderst, gilt sofort — auch Ruhezeiten und was eine Benachrichtigung zeigt —, liegt aber noch nicht im Speicher. Schaffe Platz, dann bleibt es.",
     "startScreenStorageFullTitle": "Deine Startseite wird gerade nicht gespeichert",
     "startScreenStorageFullBody": "Der Speicher dieses Geräts ist voll. Kacheln, Spalten, der gewählte Start-Bildschirm und deine Wetter-Auswahl sind nach dem Schließen der App wieder wie vorher. Schaffe Platz, dann bleibt es.",
     "childStorageFullTitle": "Was deine Verwalter einstellen, kommt hier gerade nicht an",

@@ -66,6 +66,9 @@ import { SHOPPING_PENDING_PREFIX } from "@/app/lib/shopping-list";
 import { KNOWN_DEVICES_KEY } from "@/app/lib/device-sync";
 import { CLOUD_INDEX_STORAGE_KEYS } from "@/app/lib/cloud-index-sync";
 import { CLOUD_FOLDER_SECRETS_KEY } from "@/app/lib/cloud-folder-secret-sync";
+import { NOTIF_SETTINGS_KEY } from "@/app/lib/notif-settings";
+import { NOTIF_CONTENT_KEY } from "@/app/lib/notif-content";
+import { QUIET_HOURS_KEY, QUIET_HOURS_GUARDIAN_KEY } from "@/app/lib/quiet-hours";
 import { BACKUP_CLOUD_ACCESS_KEY } from "@/app/lib/cloud-access-sync";
 import { CLOUD_BACKUP_SCOPE_KEY } from "@/app/lib/cloud-backup-scope";
 import { CLOUD_BACKUP_STATUS_KEY } from "@/app/lib/cloud-backup-status";
@@ -244,6 +247,21 @@ export const APPEARANCE_STORAGE_KEYS = [
   THEME_KEY,
   THEME_PROFILES_KEY,
   BACKGROUND_SETTINGS_KEY,
+];
+
+/**
+ * Benachrichtigungen: die Schalter, was eine Benachrichtigung zeigt, die
+ * eigenen und die Verwalter-Ruhezeiten.
+ *
+ * 3642bt (card 0.134.4): alle vier lesen über das Nachhol-Brett — eine
+ * Änderung, die der Speicher ablehnt, gilt trotzdem sofort. Genau darum muss
+ * die Seite sagen, dass sie nicht im Speicher liegt (**P14**).
+ */
+export const NOTIFICATIONS_STORAGE_KEYS = [
+  NOTIF_SETTINGS_KEY,
+  NOTIF_CONTENT_KEY,
+  QUIET_HOURS_KEY,
+  QUIET_HOURS_GUARDIAN_KEY,
 ];
 
 /**

@@ -8,56 +8,56 @@
  * `08:47` vom Montag direkt unter `18:42` vom Sonntag, und beim Lesen war die
  * Reihenfolge nicht mehr zu erkennen. Darum steht vor der ersten Zeile und bei
  * jedem Datumswechsel eine Tages-Marke ({@link dayMarker}).
+ *
+ * 3642bk: the layout runs in the core (`core/src/cards/app/diag.rs`); the web
+ * gives it the device's zone — `getTimezoneOffset()` at every instant shown,
+ * the one piece of device time only the platform knows ({@link deviceZone}).
  */
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-function two(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
+/** `[instant ms, getTimezoneOffset() minutes]` for every valid instant of `instants`. */
+export function deviceZone(instants: readonly unknown[]): [number, number][] {
+  const zone: [number, number][] = [];
+  for (const v of instants) {
+    const t = new Date(v as number).getTime();
+    if (Number.isFinite(t)) zone.push([t, new Date(t).getTimezoneOffset()]);
+  }
+  return zone;
 }
-function three(n: number): string {
-  return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n);
+
+interface ClockAnswer {
+  clockTime: string;
+  dayLabel: string;
+  dayMarker: string;
+}
+
+function clock(ms: number): ClockAnswer {
+  return queryCard<ClockAnswer>(CoreCard.App, { diag: { q: "clock", ms, zone: deviceZone([ms]) } });
 }
 
 /** `HH:MM:SS.mmm` in Gerätezeit. */
 export function clockTime(ms: number): string {
-  const dt = new Date(ms);
-  return `${two(dt.getHours())}:${two(dt.getMinutes())}:${two(dt.getSeconds())}.${three(dt.getMilliseconds())}`;
+  return clock(ms).clockTime;
 }
 
 /** Der Kalendertag in Gerätezeit, `TT.MM.JJJJ`. */
 export function dayLabel(ms: number): string {
-  const dt = new Date(ms);
-  return `${two(dt.getDate())}.${two(dt.getMonth() + 1)}.${dt.getFullYear()}`;
+  return clock(ms).dayLabel;
 }
 
 /** Die Tages-Marke, die vor den Zeilen eines Tages steht. */
 export function dayMarker(ms: number): string {
-  return `── ${dayLabel(ms)} ──`;
+  return clock(ms).dayMarker;
 }
 
 /**
  * Die Zeilen eines Mitschnitts: Uhrzeit, Abstand zur vorigen Zeile, Ereignis —
  * mit einer Tages-Marke vor der ersten Zeile und bei jedem Datumswechsel.
+ * (3390: whole milliseconds; 3630j: a counted line says how often and until
+ * when — both in the core.)
  */
 export function entryLines(entries: readonly { t: number; ev: string; d?: string; n?: number; tl?: number }[]): string[] {
-  const lines: string[] = [];
-  let prev = entries.length ? entries[0].t : 0;
-  let day = "";
-  for (const e of entries) {
-    const label = dayLabel(e.t);
-    if (label !== day) {
-      day = label;
-      lines.push(dayMarker(e.t));
-    }
-    // 3390: whole milliseconds — a clock that is not the plain system one (a
-    // test run's controlled clock) hands out fractions, and the line read
-    // „+10767.02587890625ms" (#42).
-    const sincePrev = Math.round(e.t - prev);
-    prev = e.t;
-    const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
-    const detail = e.d ? `  ${e.d}` : "";
-    // 3630j: a line counted on its first entry says how often and until when.
-    const times = e.n && e.n > 1 ? `  ×${e.n}${e.tl && e.tl !== e.t ? `, zuletzt ${clockTime(e.tl)}` : ""}` : "";
-    lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}${times}`);
-  }
-  return lines;
+  const instants: unknown[] = [];
+  for (const e of entries) instants.push(e.t, e.tl);
+  return queryCard<string[]>(CoreCard.App, { diag: { q: "lines", entries, zone: deviceZone(instants) } });
 }

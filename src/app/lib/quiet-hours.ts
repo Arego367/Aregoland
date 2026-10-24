@@ -19,8 +19,11 @@
  * Wochentag-Konvention wie bei TimeBlock: 0 = Montag … 6 = Sonntag.
  */
 import { nativeSetQuietHours } from "@/app/lib/native/bridge";
-import { isChildSelfDetermined } from "@/app/lib/child-lock";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642bh: reading, the guardian rule (987), the window rule and the armed list
+// run in the core (`core/src/cards/app/notif.rs`); this file keeps the
+// declarations, the reasons, the event and the mirrors into the background.
+import { lazyRecord, localAt, notifAct, notifAsk, notifDefaults } from "@/app/lib/notif-core";
 
 export interface QuietWindow {
   id: string;
@@ -50,39 +53,24 @@ export const QUIET_HOURS_GUARDIAN_KEY = localKey("aregoland_quiet_hours_guardian
 /** Wird gefeuert, wenn sich eigene ODER Verwalter-Ruhezeiten ändern. */
 export const QUIET_HOURS_CHANGED_EVENT = "aregoland-quiet-hours-changed";
 
-export const QUIET_HOURS_DEFAULTS: QuietHoursSettings = { enabled: false, windows: [] };
+export const QUIET_HOURS_DEFAULTS: QuietHoursSettings = lazyRecord(() => JSON.parse(notifDefaults().quiet) as QuietHoursSettings);
 
-function parse(raw: string | null): QuietHoursSettings {
-  try {
-    const o = JSON.parse(raw ?? "{}");
-    if (!o || typeof o !== "object") return { ...QUIET_HOURS_DEFAULTS };
-    const windows = Array.isArray(o.windows)
-      ? o.windows
-          .filter((w: unknown): w is QuietWindow => !!w && typeof w === "object")
-          .map((w: QuietWindow) => ({
-            id: String(w.id ?? ""),
-            label: typeof w.label === "string" ? w.label : "",
-            start: typeof w.start === "string" ? w.start : "22:00",
-            end: typeof w.end === "string" ? w.end : "07:00",
-            days: Array.isArray(w.days) ? w.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [],
-          }))
-      : [];
-    return { enabled: !!o.enabled, windows };
-  } catch {
-    return { ...QUIET_HOURS_DEFAULTS };
-  }
-}
-
+/**
+ * Read through the shelf, the guardian's too: a save the store refused
+ * counts, and the settings page says the store is full (3642bt, card
+ * 0.134.4). Unreadable or no object is the default; a window keeps
+ * its fields with fallbacks (start 22:00, end 07:00) and only the days 0..6.
+ */
 export function loadQuietHours(): QuietHoursSettings {
   if (typeof localStorage === "undefined") return { ...QUIET_HOURS_DEFAULTS };
-  return parse(localStorage.getItem(QUIET_HOURS_KEY));
+  return JSON.parse(notifAsk<string>({ q: "quiet" })) as QuietHoursSettings;
 }
 
 /**
  * Verwalter-Ruhezeiten — die EINE Lese-Stelle (aktiv?/aktives Fenster/gerüstete
  * Fenster gehen alle hierdurch).
  *
- * 987: Ab FSK 12 ({@link isChildSelfDetermined}) gibt es keine mehr. Das Kind
+ * 987: Ab FSK 12 (`isChildSelfDetermined`) gibt es keine mehr. Das Kind
  * kann Verwalter-Ruhezeiten nicht abschalten — bliebe ein vor der Hochstufung
  * gesetztes Fenster stehen, wäre das Kind ab 12 dauerhaft in einer Ruhezeit
  * gefangen, die niemand mehr lösen kann (der Verwalter darf sie ab 12 nicht mehr
@@ -91,26 +79,20 @@ export function loadQuietHours(): QuietHoursSettings {
  */
 export function loadGuardianQuietHours(): QuietHoursSettings {
   if (typeof localStorage === "undefined") return { ...QUIET_HOURS_DEFAULTS };
-  if (isChildSelfDetermined()) return { ...QUIET_HOURS_DEFAULTS };
-  return parse(localStorage.getItem(QUIET_HOURS_GUARDIAN_KEY));
+  return JSON.parse(notifAsk<string>({ q: "guardianQuiet" })) as QuietHoursSettings;
 }
 
 export function saveQuietHours(settings: QuietHoursSettings): void {
   if (typeof localStorage === "undefined") return;
-  writeLocal(QUIET_HOURS_KEY, JSON.stringify(settings));
+  notifAct({ op: "saveQuiet", record: JSON.stringify(settings) });
   notifyChanged();
 }
 
 /** Vom Verwalter-Kanal aufgerufen (applyGuardianSetting). */
 export function saveGuardianQuietHours(settings: QuietHoursSettings): void {
   if (typeof localStorage === "undefined") return;
-  writeLocal(QUIET_HOURS_GUARDIAN_KEY, JSON.stringify(settings));
+  notifAct({ op: "saveGuardianQuiet", record: JSON.stringify(settings) });
   notifyChanged();
-}
-
-function timeToMinutes(t: string): number {
-  const [h, m] = (t ?? "").split(":").map((n) => parseInt(n, 10));
-  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
 /**
@@ -119,33 +101,12 @@ function timeToMinutes(t: string): number {
  * START-Tag: 22:00–07:00 mit „Mo" aktiv heißt Mo 22:00 bis Di 07:00.
  */
 export function isWindowActive(w: QuietWindow, now: Date = new Date()): boolean {
-  if (!w.days || w.days.length === 0) return false;
-  const start = timeToMinutes(w.start);
-  const end = timeToMinutes(w.end);
-  const mins = now.getHours() * 60 + now.getMinutes();
-  // JS getDay(): 0 = So … 6 = Sa → unsere Konvention 0 = Mo … 6 = So.
-  const jsDay = now.getDay();
-  const today = jsDay === 0 ? 6 : jsDay - 1;
-  const yesterday = (today + 6) % 7;
-
-  if (start === end) return false; // leeres Fenster
-  if (start < end) {
-    return w.days.includes(today) && mins >= start && mins < end;
-  }
-  // Über Mitternacht: heute nach dem Start ODER gestern-gestartetes läuft noch.
-  return (
-    (w.days.includes(today) && mins >= start) ||
-    (w.days.includes(yesterday) && mins < end)
-  );
+  return notifAsk<boolean>({ q: "windowActive", window: w, at: localAt(now) });
 }
 
 /** Sind gerade Ruhezeiten aktiv (eigen ODER Verwalter)? */
 export function isQuietHoursActive(now: Date = new Date()): boolean {
-  const own = loadQuietHours();
-  if (own.enabled && own.windows.some((w) => isWindowActive(w, now))) return true;
-  const guardian = loadGuardianQuietHours();
-  if (guardian.enabled && guardian.windows.some((w) => isWindowActive(w, now))) return true;
-  return false;
+  return notifAsk<boolean>({ q: "quietActive", at: localAt(now) });
 }
 
 /**
@@ -154,12 +115,7 @@ export function isQuietHoursActive(now: Date = new Date()): boolean {
  * die selbst gegen die Uhrzeit prüfen.
  */
 export function armedQuietWindows(): { start: string; end: string; days: number[] }[] {
-  const out: { start: string; end: string; days: number[] }[] = [];
-  const own = loadQuietHours();
-  if (own.enabled) for (const w of own.windows) out.push({ start: w.start, end: w.end, days: w.days });
-  const guardian = loadGuardianQuietHours();
-  if (guardian.enabled) for (const w of guardian.windows) out.push({ start: w.start, end: w.end, days: w.days });
-  return out;
+  return JSON.parse(notifAsk<string>({ q: "armed" })) as { start: string; end: string; days: number[] }[];
 }
 
 /**

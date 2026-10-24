@@ -39,20 +39,31 @@ import i18n from "@/i18n/i18n";
 import { getSessionToken } from "@/app/auth/session-token";
 import { getEditionInfo } from "@/app/lib/edition-version";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
-import { diagKey } from "@/app/lib/diagnostics";
 import { buildSupportDiagnostics, supportDiagnosticsCount } from "@/app/lib/support-diagnostics";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+// 3642bk: the switch, the time of the last send (`aregoland_diag_auto_send`,
+// `aregoland_diag_auto_sent_at`, members of the probes' family) and what a
+// send's answer means run in the core (`core/src/cards/app/diag.rs`); this
+// file keeps the timers, the session and the POST.
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** The bundle's commit (vite `define`), as in support-message.ts. */
 declare const __GIT_HASH__: string;
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
-const SWITCH_KEY = diagKey("auto_send");
-/** When the last send arrived (epoch ms), automatic or „Jetzt senden" — the next automatic one carries only what came after. */
-const SENT_AT_KEY = diagKey("auto_sent_at");
+function diagAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.App, { diag: action });
+}
 
-/** Once a day (Aras 3329aj: „kein Stündlich"). The server's brake is one automatic report per device in 20 hours. */
+function diagAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { diag: question });
+}
+
+/**
+ * Once a day (Aras 3329aj: „kein Stündlich"). The server's brake is one
+ * automatic report per device in 20 hours. The core's value (it decides
+ * „not-due"); the vectors hold both equal.
+ */
 export const AUTO_SEND_EVERY_MS = 24 * 60 * 60_000;
 /** How often an open app asks whether the day is over. */
 const CHECK_EVERY_MS = 60 * 60_000;
@@ -61,17 +72,16 @@ const FIRST_CHECK_MS = 2 * 60_000;
 
 /** Is the daily send on? Only in the development phase; there ON unless the person switched it off. */
 export function isDiagnosticsAutoSendOn(): boolean {
-  return DEVELOPMENT_PHASE && readLocal(SWITCH_KEY) !== "false";
+  return diagAsk<boolean>({ q: "autoOn", phase: DEVELOPMENT_PHASE });
 }
 
 export function setDiagnosticsAutoSend(on: boolean): void {
-  writeLocal(SWITCH_KEY, on ? "true" : "false");
+  diagAct({ op: "autoSet", on });
 }
 
-/** When the last send arrived, or `null`. */
+/** When the last send arrived (epoch ms), automatic or „Jetzt senden", or `null` — the next automatic one carries only what came after. */
 export function lastDiagnosticsAutoSend(): number | null {
-  const n = Number(readLocal(SENT_AT_KEY));
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return diagAsk<number | null>({ q: "autoLast" });
 }
 
 export type AutoSendOutcome = "off" | "not-due" | "no-session" | "nothing-new" | "sent" | "failed";
@@ -89,20 +99,16 @@ export function diagnosticsAutoSendTick(now: number = Date.now()): Promise<AutoS
 }
 
 async function tick(now: number): Promise<AutoSendOutcome> {
-  if (!isDiagnosticsAutoSendOn()) return "off";
-  const last = lastDiagnosticsAutoSend() ?? 0;
-  if (now - last < AUTO_SEND_EVERY_MS) return "not-due";
+  // Off, or not a day since the last send: the core says so; else since when.
+  const due = diagAsk<{ outcome?: AutoSendOutcome; since?: number }>({ q: "autoDue", phase: DEVELOPMENT_PHASE, now });
+  if (due.outcome) return due.outcome;
+  const last = due.since ?? 0;
   const token = getSessionToken();
   if (!token) return "no-session";
   if (supportDiagnosticsCount(last) === 0) return "nothing-new";
   const sent = await post(token, last, false);
-  // `daily_done`: this device already sent today (a second tab, a cleared
-  // storage) — counted as sent, so the app does not ask again every hour.
-  if (sent.ok || sent.error === "daily_done") {
-    writeLocal(SENT_AT_KEY, String(now));
-    return "sent";
-  }
-  return "failed";
+  // `daily_done` counts as sent (the core keeps the time of the send).
+  return diagAct<AutoSendOutcome>({ op: "autoSent", at: now, ok: sent.ok, error: sent.error });
 }
 
 /** One POST to the server; `manual` = „Jetzt senden" (its own brake, header-borne). */
@@ -150,11 +156,8 @@ export async function sendDiagnosticsNow(now: number = Date.now()): Promise<Send
   const token = getSessionToken();
   if (!token) return "no-session";
   const sent = await post(token, 0, true);
-  if (sent.ok) {
-    writeLocal(SENT_AT_KEY, String(now));
-    return "sent";
-  }
-  return sent.error === "manual_rate_limited" ? "too-often" : "failed";
+  // A success keeps its time; `manual_rate_limited` is „too-often" (the core).
+  return diagAct<SendNowOutcome>({ op: "sentNow", at: now, ok: sent.ok, error: sent.error });
 }
 
 let started = false;

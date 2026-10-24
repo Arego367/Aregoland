@@ -1,0 +1,30 @@
+diff --git a/core/src/cards/app/notif.rs b/core/src/cards/app/notif.rs
+--- a/core/src/cards/app/notif.rs
++++ b/core/src/cards/app/notif.rs
+@@ -443,7 +443,7 @@ impl Notif {
+     /// inherits is decided by THIS line, not by the default above. The old
+     /// two-switch form (446e) migrates to the three levels (448aq).
+     fn content(&self, cx: &Context) -> (bool, &'static str) {
+-        let raw = text(cx.store.get(&keys::AREGOLAND_NOTIF_CONTENT).ok().flatten()).unwrap_or_else(|| "{}".into());
++        let raw = text(cx.store.get_committed(&keys::AREGOLAND_NOTIF_CONTENT) /* mutant 3642bt: content read past the shelf again */.ok().flatten()).unwrap_or_else(|| "{}".into());
+         // A parse failure or `null` (whose members throw) is the default.
+         let Some(v) = js::parse(&raw).filter(|v| !v.is_null()) else {
+             return (false, "none");
+@@ -484,7 +484,7 @@ impl Notif {
+ 
+     /// Read through the shelf, as the switches (see the file head).
+     fn quiet(&self, cx: &Context) -> QuietHours {
+-        QuietHours::parse(text(cx.store.get(&keys::AREGOLAND_QUIET_HOURS).ok().flatten()).as_deref())
++        QuietHours::parse(text(cx.store.get_committed(&keys::AREGOLAND_QUIET_HOURS).ok().flatten()).as_deref())
+     }
+ 
+     /// 987: from FSK 12 there are no guardian quiet hours — the child could
+@@ -497,7 +497,7 @@ impl Notif {
+         if fsk.level(cx) >= SELF_DETERMINATION_FSK as f64 {
+             return QuietHours::none();
+         }
+-        QuietHours::parse(text(cx.store.get(&keys::AREGOLAND_QUIET_HOURS_GUARDIAN).ok().flatten()).as_deref())
++        QuietHours::parse(text(cx.store.get_committed(&keys::AREGOLAND_QUIET_HOURS_GUARDIAN).ok().flatten()).as_deref())
+     }
+ 
+     fn quiet_active(&self, cx: &Context, fsk: &Fsk, at: LocalTime) -> Result<bool, CoreError> {

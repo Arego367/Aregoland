@@ -8,7 +8,7 @@
 // before the probe's own on/off check.
 //
 // Checked:
-//   1. logDiag sends push lines to nativeDeviceLog BEFORE `isProbeEnabled`
+//   1. logDiag sends push lines to nativeDeviceLog whatever the probe's switch
 //      (driven: a stubbed native invoke receives the line with the probe off).
 //   2. Only the push probe is mirrored (another probe's line is not).
 //   3. The coarse resolution reports its count as an event (fresh unread → chat|list).
@@ -24,23 +24,42 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { pass++; console.log(`✓ ${msg}`); } else { fail++; console.error(`✗ ${msg}`); } };
 
-// 1 + 2: source reading of the order (the bridge needs a real shell to run)
-const diag = read("src/app/lib/diagnostics.ts");
-const fn = diag.slice(diag.indexOf("export function logDiag("), diag.indexOf("export function logDiag(") + 900);
-const mirrorAt = fn.indexOf('if (id === "push") nativeDeviceLog(');
-const gateAt = fn.indexOf("if (!isProbeEnabled(id)) return;");
-ok(mirrorAt > 0 && gateAt > 0 && mirrorAt < gateAt, "1 push lines go to the device log before the probe's on/off check");
-ok(/if \(id === "push"\) nativeDeviceLog\(/.test(fn) && !/nativeDeviceLog\(`\$\{ev\}/.test(fn.replace('if (id === "push") nativeDeviceLog(`${ev}', "")), "2 only the push probe is mirrored");
+// The page's globals (an in-memory store; the core runs over it under node).
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), clear: () => store.clear(), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
+const events = [];
+// 3642bk: the probe's on/off check runs in the core now — so 1 + 2 are driven:
+// an Android shell whose native invoke records the `log_line` calls.
+const invoked = [];
+globalThis.window = {
+  dispatchEvent: (e) => { events.push(e); return true; }, addEventListener: () => {}, removeEventListener: () => {},
+  location: { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost", hash: "" },
+  __TAURI_INTERNALS__: {
+    invoke: async (cmd, args) => { invoked.push({ cmd, args }); return cmd.endsWith("|shell_info") ? { platform: "android", versionName: "0", versionCode: 0 } : undefined; },
+    transformCallback: () => 1, unregisterCallback: () => {},
+  },
+};
+globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+
+// 1 + 2: driven
+const { initNativeBridge } = await import("../src/app/lib/native/bridge.ts");
+await initNativeBridge();
+const { logDiag, setProbeEnabled, probeCount } = await import("../src/app/lib/diagnostics.ts");
+setProbeEnabled("push", false);
+setProbeEnabled("chat", false);
+const before = invoked.length;
+logDiag("push", "notification-clicked", "ziel=chat tid=1234 sprung=ja");
+logDiag("chat", "sent", "direkt");
+await new Promise((r) => setTimeout(r, 20));
+const lines = invoked.slice(before).filter((c) => c.cmd.endsWith("|log_line")).map((c) => c.args?.line);
+ok(lines.includes("notification-clicked ziel=chat tid=1234 sprung=ja") && probeCount("push") === 0,
+  `1 push lines go to the device log even with the probe off (${JSON.stringify(lines)})`);
+ok(lines.length === 1, "2 only the push probe is mirrored");
 const bridge = read("src/app/lib/native/bridge.ts");
 const nb = bridge.slice(bridge.indexOf("export function nativeDeviceLog"), bridge.indexOf("export function nativeDeviceLog") + 300);
 ok(nb.includes("hasTauriAndroidShell()") && nb.includes("'log_line'") && nb.includes("slice(0, 300)"), "1 the bridge sends log_line in the Android shells, capped");
 
 // 3: driven — resolveTargetChat dispatches the count
-const store = new Map();
-globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
-const events = [];
-globalThis.window = { dispatchEvent: (e) => { events.push(e); return true; }, addEventListener: () => {}, removeEventListener: () => {}, location: { protocol: "https:", host: "localhost", origin: "https://localhost", hash: "" } };
-globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 const { resolveTargetChat } = await import("../src/app/lib/notification-start.ts");
 const { NOTIFICATION_TARGET_RESOLVED_EVENT } = await import("../src/app/lib/notification-target.ts");
 const now = Date.now();

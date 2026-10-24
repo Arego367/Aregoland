@@ -22,8 +22,12 @@
  * (`NotifPrefsStore.typeEnabled`); dieser Helfer ist der Vordergrund-Pfad.
  */
 
-import { loadNotifSettings } from "@/app/lib/notif-settings";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
+import { isChildAccount } from "@/app/lib/child-lock";
+// 3642bh: the gate runs in the core (`core/src/cards/app/notif.rs`). The quiet
+// mode (chat mute, quiet hours, block DND — `block-dnd.ts`) and the child flag
+// (the master switch's default) come in as inputs.
+import { notifAsk } from "@/app/lib/notif-core";
 
 /**
  * Kategorien mit eigenem, einzeln abschaltbarem Schalter (Untermenge der
@@ -71,28 +75,15 @@ export interface NotifGateOpts {
  * abgeleitet — kein Server, kein Push-Inhalt.
  */
 export function decideNotif(category: NotifCategory, opts: NotifGateOpts = {}): NotifDecision {
-  const ns = loadNotifSettings();
   // 2943 (G MED 6): a call is not a notification (905x, Aras) — the service
-  // worker and the native shell gate calls on `calls` ONLY. The open app now
-  // does the same; before, master push off + calls on rang with the app
-  // closed but showed no banner (and never accepted) with it open.
-  const masterOk = category === "calls" || ns.push !== false;
-  const enabled = masterOk && (ns as Record<NotifCategory, boolean>)[category] !== false;
-
+  // worker and the native shell gate calls on `calls` ONLY, and so does the
+  // open app; before, master push off + calls on rang with the app closed but
+  // showed no banner (and never accepted) with it open. Rule in the core.
+  const child = isChildAccount();
   // Ruhe-Modus: ein von außen gereichtes `muted` (pro-Haus/Raum) ist die härteste
   // Quelle und zählt wie 'silent'; sonst die Chat-/Absender-Auflösung.
-  const raw = opts.muted
-    ? "silent"
-    : getEffectiveDndForSender(opts.chatId ?? opts.senderDeviceId ?? null);
-  const dnd: NotifDecision["dnd"] =
-    raw === "silent" ? "silent" : raw === "vibration" ? "vibration" : "normal";
-
-  const soundsOn = ns.sounds !== false;
-  return {
-    enabled,
-    dnd,
-    show: enabled && dnd !== "silent",
-    sound: enabled && dnd === "normal" && soundsOn,
-    vibrate: enabled && dnd === "vibration",
-  };
+  const dnd = opts.muted ? null : getEffectiveDndForSender(opts.chatId ?? opts.senderDeviceId ?? null);
+  const d = notifAsk<NotifDecision>({ q: "gate", category, child, muted: !!opts.muted, dnd: dnd ?? null });
+  // In the member order the gate always answered.
+  return { enabled: d.enabled, dnd: d.dnd, show: d.show, sound: d.sound, vibrate: d.vibrate };
 }

@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/notif.rs b/core/src/cards/app/notif.rs
+--- a/core/src/cards/app/notif.rs
++++ b/core/src/cards/app/notif.rs
+@@ -460,8 +460,8 @@
+ 
+     /// 459h: below 18 the preview is hard „none", whatever is stored.
+     fn effective_preview(&self, cx: &Context, fsk: &Fsk) -> &'static str {
+-        if self.preview_opt_in(cx, fsk) {
+-            self.content(cx).1
++        if self.preview_opt_in(cx, fsk) || true {
++            self.content(cx).1 // mutant 3642bh: the stored preview without the FSK-18 gate
+         } else {
+             "none"
+         }

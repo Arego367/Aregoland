@@ -33,6 +33,8 @@ import * as pins from './vectors/pins';
 import * as signalingLine from './vectors/signaling-line';
 import * as sealed from './vectors/sealed';
 import * as settings from './vectors/settings';
+import * as diag from './vectors/diag';
+import * as notif from './vectors/notif';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 
@@ -82,6 +84,8 @@ const FILES: VectorFile[] = [
   // ran them on the core and kept as what the core must do.
   { file: 'fsk.json', ...fsk },
   { file: 'settings.json', ...settings },
+  { file: 'diag.json', ...diag },
+  { file: 'notif.json', ...notif },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -168,6 +172,8 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`device-sync-store.json\` | own-device sync's stored records (3642l): the outbox, tombstones and the future-timestamp clamp, as the app's own functions write them; the core's engine (\`core/src/transport/sync/\`) replays the steps and must store the same bytes |
 | \`fsk.json\` | the age level (3642bf, card 2 2.5.1b): the house level sets, the stored record \`aregoland_fsk\` and the proven age after every writer step by step, the level that counts, the guardian rules, the catalogue and its gates at every level, the tile behind each screen; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/fsk.rs\`) must give the same |
 | \`settings.json\` | the appearance and language settings (3642bg, card 0 0.1.2/0.1.92/0.30, card 2 2.4.2/2.4.42): \`aregoland_dark_mode\` and \`aregoland_theme\` after every \`saveTheme\` and what \`loadTheme\` reads from any stored text, the named themes \`aregoland_theme_profiles\` (old \`dark\` migration, broken rows, add, delete, a refusing store), the \`AT1\` share code both ways, \`themesEqual\`, the language list; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/settings.rs\`) must give the same |
+| \`diag.json\` | the diagnostics probes (3642bk, card 0, card 2.3.6): the switches \`aregoland_diag_<id>_enabled\` and the master switch, the ring of each probe \`aregoland_diag_<id>\` after every step (repeat collapse, cap, lazy load of broken or foreign rings, batched write, clear), the native push mirror and its watermark, the network probe's line (no query, a foreign host only as its kind), the shareable text in device time across a daylight-saving change (with the zone offset of every time used), the daily and the manual send; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/diag.rs\`) must give the same |
+| \`notif.json\` | notifications (3642bh, card 0): the switches \`aregoland_notifications\` (defaults, the child's push default, JavaScript's spread over what is stored), what a notification shows \`aregoland_notif_content\` (caller name, the old two-switch form, the FSK-18 preview), the quiet hours own and guardian-set and whether they are on at a set of local times, the foreground gate \`decideNotif\`, a store that refuses writes, and a window table; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/notif.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

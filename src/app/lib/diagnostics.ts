@@ -67,7 +67,7 @@
  * App-Quelltext — nur dort, der Dev-Server liefert sie aus (`esbuild.drop` hängt
  * in vite.config an `command === 'build'`). Dieser Mitschnitt ist davon
  * UNABHÄNGIG — genau dafür da, im echten Build etwas in der Hand zu haben. Pro
- * Sonde ein Ringpuffer (max. MAX_ENTRIES) im localStorage, der den Kaltstart der
+ * Sonde ein Ringpuffer (max. 240, im Kern) im localStorage, der den Kaltstart der
  * WebView überlebt.
  */
 
@@ -78,9 +78,26 @@ import { appStateLabel } from "@/app/lib/app-state";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { NOTIFICATION_TAP_PROBE_EVENT, NOTIFICATION_TAP_CLAIM_EVENT, NOTIFICATION_TARGET_RESOLVED_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
-import { writeLocal, readLocal, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
-import { clockTime, entryLines } from "@/app/lib/diag-time";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { deviceZone } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
+// 3642bk: the rules below run in the core (`core/src/cards/app/diag.rs`): the
+// switches, the ring of every probe (load, repeat collapse, cap, what the
+// batched write stores), the native push mirror, what a line may carry (ids,
+// paths, hosts, refusal codes) and the shareable text. This file keeps the
+// declarations, the reasons, the window listeners, the fetch wrapper, the
+// write timer and the platform's inputs.
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+/** One action of the core's diagnostics part. */
+function diagAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.App, { diag: action });
+}
+
+/** One question to the core's diagnostics part. */
+function diagAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { diag: question });
+}
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -100,7 +117,8 @@ export type ProbeId =
   | "sensors";
 
 /**
- * Sonden-Register. Die Anzeige-Reihenfolge setzt die Diagnose-Seite selbst
+ * Sonden-Register (the core holds the same list, `DIAG_PROBES` in diag.rs; the
+ * vectors hold both equal). Die Anzeige-Reihenfolge setzt die Diagnose-Seite selbst
  * (DiagnosticsTab). Titel/Beschreibung
  * kommen aus i18n (`settings.diagnostics.<id>.*`), das Icon setzt die UI (lucide).
  * Eine neue Sonde besteht aus: Eintrag hier + i18n-Strings + den logDiag(id, …)-
@@ -121,54 +139,14 @@ export const DIAG_PROBES: readonly ProbeId[] = [
   "sensors",
 ];
 
-interface DiagEntry {
-  /** epoch ms */
-  t: number;
-  /** kurzes Ereignis-Label, technisch (englisch wie der Code). */
-  ev: string;
-  /** optionales Detail. */
-  d?: string;
-  /** 3630j: how often this line came in a row (absent = once). */
-  n?: number;
-  /** 3630j: when it came the last time (epoch ms; absent = `t`). */
-  tl?: number;
-}
-
-const MAX_ENTRIES = 240;
-
 /**
  * 3630j — a line that comes again within {@link REPEAT_WINDOW_MS} and among the
  * last {@link REPEAT_LOOKBACK} entries is counted on its first entry instead of
- * taking a new one. The 240 entries of a probe were spent on noise: 30×
- * „reminder scheduled kind=event count=0" in one millisecond, eight identical
- * „ICE relay" lines per setup, `identity/list` + `revocation-check` +
- * `suspension-check` every minute (#132: 233 entries were one hour), and the
- * useful older lines were cut. Three steps back, so a pair or trio that takes
- * turns collapses too; identical means identical — a changed detail is a new
- * line, only a request's trailing duration (` +885ms`) does not count.
+ * taking a new one (the rule and its reasons: `count_repeat` in the core). The
+ * core's values; the vectors hold both equal.
  */
 export const REPEAT_WINDOW_MS = 10 * 60_000;
 export const REPEAT_LOOKBACK = 3;
-
-/** The time an entry last stood — what „since" filters compare. */
-const lastAt = (e: DiagEntry) => e.tl ?? e.t;
-
-/** A request's duration (` +885ms` at the end, the network probe) is no new content. */
-const sameDetail = (a: string | undefined, b: string | undefined) =>
-  a === b || (a !== undefined && b !== undefined && a.replace(/ \+\d+ms$/, "") === b.replace(/ \+\d+ms$/, ""));
-
-/** 3630j: count a repeat on its earlier entry; false = it is a new line. */
-export function countRepeat(b: DiagEntry[], ev: string, d: string | undefined, now: number): boolean {
-  for (let i = b.length - 1; i >= 0 && i >= b.length - REPEAT_LOOKBACK; i--) {
-    const e = b[i];
-    if (e.ev !== ev || !sameDetail(e.d, d)) continue;
-    if (now - lastAt(e) > REPEAT_WINDOW_MS) return false;
-    e.n = (e.n ?? 1) + 1;
-    e.tl = now;
-    return true;
-  }
-  return false;
-}
 
 // Die Sonden-Schlüssel sind EINE Familie (1685): Mitschnitt und Schalter bleiben
 // beide auf diesem Gerät.
@@ -177,40 +155,23 @@ const diagKey = localKeyFamily("aregoland_diag_", {
   why: "Mitschnitte der Diagnose-Sonden dieses Geräts samt Schaltern und dem Stand von „Automatisch senden“.",
 });
 export { diagKey };
-const storageKey = (id: ProbeId) => diagKey(id);
-const enabledKey = (id: ProbeId) => diagKey(`${id}_enabled`);
-// Pro Sonde: in-Memory-Puffer (lazy aus localStorage geladen) + gebündelter Write.
-const buffers: Partial<Record<ProbeId, DiagEntry[]>> = {};
+// Pro Sonde: der Ring (lazy aus dem Speicher geladen) lebt im Kern; hier nur
+// der gebündelte Write.
 const writeTimers: Partial<Record<ProbeId, ReturnType<typeof setTimeout> | null>> = {};
 let listenersAttached = false;
 
-function loadBuffer(id: ProbeId): DiagEntry[] {
-  try {
-    const raw = readLocal(storageKey(id));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as DiagEntry[]).slice(-MAX_ENTRIES) : [];
-  } catch {
-    return [];
-  }
-}
-
-function getBuffer(id: ProbeId): DiagEntry[] {
-  let b = buffers[id];
-  if (!b) {
-    b = loadBuffer(id);
-    buffers[id] = b;
-  }
-  return b;
-}
-
-/** Schreiben gebündelt (Verbindungs-/ICE-Ereignisse feuern häufig). */
+/** Schreiben gebündelt (Verbindungs-/ICE-Ereignisse feuern häufig): the core stores the ring when the timer fires. */
 function scheduleWrite(id: ProbeId): void {
   if (writeTimers[id]) return;
   writeTimers[id] = setTimeout(() => {
     writeTimers[id] = null;
-    writeLocal(storageKey(id), JSON.stringify(buffers[id] ?? []));
+    diagAct({ op: "flush", probe: id });
   }, 250);
+}
+
+/** An action that recorded a line: the batched write follows. */
+function recorded(id: ProbeId, done: { write: boolean }): void {
+  if (done.write) scheduleWrite(id);
 }
 
 /**
@@ -219,8 +180,7 @@ function scheduleWrite(id: ProbeId): void {
  * Ist sie aus, schreibt {@link logDiag} nichts mit.
  */
 export function isProbeEnabled(id: ProbeId): boolean {
-  const stored = readLocal(enabledKey(id));
-  return stored === null ? DEVELOPMENT_PHASE : stored === "true";
+  return diagAsk<boolean>({ q: "enabled", phase: DEVELOPMENT_PHASE, probe: id });
 }
 
 /**
@@ -228,7 +188,7 @@ export function isProbeEnabled(id: ProbeId): boolean {
  * wird weiterhin nur manuell. 569a: jeder Nutzer (auch Kind-Konten) schaltet selbst.
  */
 export function setProbeEnabled(id: ProbeId, on: boolean): void {
-  writeLocal(enabledKey(id), on ? "true" : "false");
+  diagAct({ op: "setEnabled", probe: id, on });
 }
 
 /**
@@ -237,10 +197,7 @@ export function setProbeEnabled(id: ProbeId, on: boolean): void {
  * Bereich: `on === 0` → alles aus, `on === total` → alles an, sonst teilweise.
  */
 export function diagnosticsEnabledSummary(): { on: number; total: number } {
-  let on = 0;
-  for (const id of DIAG_PROBES) if (isProbeEnabled(id)) on++;
-  if (isCallDiagnosticsEnabled()) on++;
-  return { on, total: DIAG_PROBES.length + 1 };
+  return diagAsk<{ on: number; total: number }>({ q: "summary", phase: DEVELOPMENT_PHASE, call: isCallDiagnosticsEnabled() });
 }
 
 /**
@@ -251,18 +208,14 @@ export function diagnosticsEnabledSummary(): { on: number; total: number } {
  * Schalter — einmalig der Push-Zustand vermerkt ({@link snapshotPushState}).
  */
 export function setAllDiagnosticsEnabled(on: boolean): void {
-  for (const id of DIAG_PROBES) {
-    const was = isProbeEnabled(id);
-    setProbeEnabled(id, on);
-    if (on && !was && id === "push") snapshotPushState();
-  }
+  // The core answers whether the push probe went from off to on.
+  if (diagAct<{ snapshot: boolean }>({ op: "setAll", phase: DEVELOPMENT_PHASE, on }).snapshot) snapshotPushState();
   setCallDiagnosticsEnabled(on);
 }
 
 /** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang (kein Inhalt). */
 export function shortId(id: string | null | undefined): string {
-  if (!id) return "—";
-  return id.length > 12 ? `${id.slice(0, 12)}…` : id;
+  return diagAsk<string>({ q: "shortId", id });
 }
 
 /**
@@ -276,23 +229,18 @@ export function logDiag(id: ProbeId, ev: string, detail?: string): void {
   // where the Diagnose upload may never arrive and the probe is off by default.
   // Content-free by design (they are the same lines a Diagnose upload carries).
   if (id === "push") nativeDeviceLog(`${ev}${detail ? " " + detail : ""}`);
-  if (!isProbeEnabled(id)) return; // standardmäßig AUS, erst opt-in
-  const b = getBuffer(id);
-  const now = Math.round(Date.now()); // 3390: whole ms (diag-time.ts)
-  if (!countRepeat(b, ev, detail, now)) b.push({ t: now, ev, d: detail });
-  if (b.length > MAX_ENTRIES) buffers[id] = b.slice(-MAX_ENTRIES);
-  scheduleWrite(id);
+  // standardmäßig AUS, erst opt-in: the core records nothing while the probe is off.
+  recorded(id, diagAct({ op: "log", phase: DEVELOPMENT_PHASE, probe: id, ev, detail }));
 }
 
 /** Mitschnitt einer Sonde leeren (Knopf „Diagnose leeren"). */
 export function clearProbe(id: ProbeId): void {
-  buffers[id] = [];
   const timer = writeTimers[id];
   if (timer) {
     clearTimeout(timer);
     writeTimers[id] = null;
   }
-  dropLocal(storageKey(id));
+  diagAct({ op: "clear", probe: id });
 }
 
 /**
@@ -300,8 +248,7 @@ export function clearProbe(id: ProbeId): void {
  * `since` nur die danach entstandenen (2166, das tägliche Senden).
  */
 export function probeCount(id: ProbeId, since = 0): number {
-  const b = getBuffer(id);
-  return since > 0 ? b.filter((e) => lastAt(e) > since).length : b.length;
+  return diagAsk<number>({ q: "count", probe: id, since });
 }
 
 
@@ -327,39 +274,26 @@ export function webHeapLine(): string | null {
 }
 
 export function getProbeText(id: ProbeId, title: string, since = 0): string {
-  const entries = since > 0 ? getBuffer(id).filter((e) => lastAt(e) > since) : getBuffer(id);
-  const info = getShellInfo();
-  const platform = info
-    ? `${info.platform === 'ios' ? 'iPhone-App' : 'Android-Hülle'} ${info.versionName} (Build ${info.versionCode})`
-    : isNativeShell()
-      ? "native Hülle"
-      : "Browser/PWA";
+  // The device's zone at every instant the text shows (the core asks which).
+  const zone = deviceZone(diagAsk<number[]>({ q: "times", probe: id, since }));
+  return diagAsk<string>({ q: "text", probe: id, title, since, header: probeTextHeader(), zone });
+}
 
-  const lines: string[] = [];
-  // 658b: oberste Zeile = Aktualität der nativen Hülle (aktuell / VERALTET), damit
-  // beim Lesen sofort klar ist, ob der Mitschnitt von einer alten App-Version kommt.
-  lines.push(nativeFreshnessLine());
-  lines.push(`Aregoland — ${title}`);
-  lines.push(`Stand der App: ${appStateLabel()}`);
-  lines.push(`Plattform: ${platform}`);
-  if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
-  const heap = webHeapLine();
-  if (heap) lines.push(heap);
-  // 3390d: a browser driven by a test run (Playwright, WebDriver) says so — the
-  // CEO's daily round puts such reports behind the real ones as „Testlauf"
-  // (CC `diagnoseTestkonten.ts`); its reloads and clock jumps read like storms.
-  if (typeof navigator !== "undefined" && navigator.webdriver === true) lines.push("Gesteuert: ja (automatisierter Browser)");
-  lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
-  lines.push(`Einträge: ${entries.length}`);
-  lines.push("──────────────────────────────");
-
-  if (entries.length === 0) {
-    lines.push("(noch keine Ereignisse aufgezeichnet)");
-    return lines.join("\n");
-  }
-
-  lines.push(...entryLines(entries));
-  return lines.join("\n");
+/** The head of a shareable text as this platform knows it (other modules' answers). */
+function probeTextHeader(): Record<string, unknown> {
+  return {
+    // 658b: oberste Zeile = Aktualität der nativen Hülle (aktuell / VERALTET), damit
+    // beim Lesen sofort klar ist, ob der Mitschnitt von einer alten App-Version kommt.
+    freshness: nativeFreshnessLine(),
+    appState: appStateLabel(),
+    shell: getShellInfo() ?? null,
+    nativeShell: isNativeShell(),
+    heap: webHeapLine(),
+    // 3390d: a browser driven by a test run (Playwright, WebDriver) says so — the
+    // CEO's daily round puts such reports behind the real ones as „Testlauf"
+    // (CC `diagnoseTestkonten.ts`); its reloads and clock jumps read like storms.
+    driven: typeof navigator !== "undefined" && navigator.webdriver === true,
+  };
 }
 
 /**
@@ -438,10 +372,7 @@ function estimateBodySize(body: BodyInit | null | undefined): number {
  * mit Ziffer (`v1`) verliert man dabei — er sagt ohnehin nichts über den Fehler.
  */
 export function maskDiagPath(path: string): string {
-  return path
-    .split("/")
-    .map((part) => (part === "" || (part.length <= 40 && /^[a-z]+(?:[-_][a-z]+)*$/.test(part)) ? part : "…"))
-    .join("/");
+  return diagAsk<string>({ q: "maskPath", path });
 }
 
 /**
@@ -457,31 +388,8 @@ export function maskDiagPath(path: string): string {
  * App von sich aus fragt — Wetter, Sperrlisten) und sonst `own-storage`.
  * `path` ist bei allem, was nicht uns gehört, ganz `…` (diagHostLabel → `own: false`).
  */
-const OWN_DOMAINS = ["aregoland.eu", "aregoland.de", "aregoland.com"];
-const GOOGLE_DOMAINS = ["google.com", "googleapis.com", "gstatic.com", "googleusercontent.com"];
-const PUBLIC_DOMAINS = ["open-meteo.com", "gitlab.io", "githubusercontent.com", "github.com"];
-
-function underDomain(hostname: string, domains: readonly string[]): boolean {
-  return domains.some((d) => hostname === d || hostname.endsWith(`.${d}`));
-}
-
-function isPrivateIpv4(h: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
-}
-
 export function diagHostLabel(url: URL, appHostname: string = typeof window !== "undefined" ? window.location.hostname : ""): { host: string; own: boolean } {
-  const h = url.hostname.toLowerCase();
-  if (underDomain(h, OWN_DOMAINS) || (appHostname !== "" && h === appHostname.toLowerCase())) return { host: url.host, own: true };
-  if (underDomain(h, GOOGLE_DOMAINS)) return { host: "google", own: false };
-  const bare = h.replace(/^\[|\]$/g, "");
-  if (bare === "localhost" || h.endsWith(".local") || isPrivateIpv4(h) || bare === "::1" || /^f[cd][0-9a-f]{2}:/.test(bare) || /^fe80:/.test(bare)) return { host: "lan", own: false };
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || bare.includes(":")) return { host: "ip", own: false };
-  if (underDomain(h, PUBLIC_DOMAINS)) return { host: "public", own: false };
-  return { host: "own-storage", own: false };
+  return diagAsk<{ host: string; own: boolean }>({ q: "hostLabel", hostname: url.hostname, host: url.host, app: appHostname });
 }
 
 /**
@@ -504,13 +412,17 @@ export function diagHostLabel(url: URL, appHostname: string = typeof window !== 
  * or an id. `null` when there is none.
  */
 export async function refusalCode(res: Response): Promise<string | null> {
+  return diagAsk<string | null>({ q: "refusal", error: await refusalError(res) });
+}
+
+/** The raw `error` of a JSON answer, read from a copy; the core checks its shape. */
+async function refusalError(res: Response): Promise<unknown> {
   try {
-    if (!(res.headers.get("content-type") ?? "").includes("application/json")) return null;
+    if (!(res.headers.get("content-type") ?? "").includes("application/json")) return undefined;
     const body = (await res.clone().json()) as { error?: unknown } | null;
-    const code = body?.error;
-    return typeof code === "string" && /^[a-z][a-z0-9_]{0,47}$/.test(code) ? code : null;
+    return body?.error;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -541,8 +453,8 @@ function installNetworkProbe(): void {
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (!isProbeEnabled("network")) return orig(input as RequestInfo, init);
 
-    let host = "?";
-    let path = "?";
+    // What the core builds the line from — the address's pieces, never its query.
+    let url: { hostname: string; host: string; path: string; app: string } | undefined;
     let method = "GET";
     try {
       const raw =
@@ -563,10 +475,8 @@ function installNetworkProbe(): void {
       // bleibt unberührt — hier wird nur die Anzeige geradegerückt.
       const u = new URL(rewriteForBackend(raw), window.location.href);
       // KEIN u.search — Query trägt Token/Signatur/device_id. 3396: ein fremder
-      // Host nur als Art, sein Pfad gar nicht (diagHostLabel).
-      const label = diagHostLabel(u);
-      host = label.host;
-      path = label.own ? maskDiagPath(u.pathname) : "…";
+      // Host nur als Art, sein Pfad gar nicht (diagHostLabel, in the core's line).
+      url = { hostname: u.hostname, host: u.host, path: u.pathname, app: window.location.hostname };
       method = (
         init?.method ?? (input instanceof Request ? input.method : "GET") ?? "GET"
       ).toUpperCase();
@@ -578,23 +488,21 @@ function installNetworkProbe(): void {
     // Nur init.body wird vermessen — einen Request-Stream lesen wir NICHT (das
     // würde ihn verbrauchen). Größe ist ohnehin nur ein grober Hinweis.
     const sent = estimateBodySize(init?.body);
-    const sentNote = sent > 0 ? ` sent=${sent}B` : "";
 
     return orig(input as RequestInfo, init).then(
       (res) => {
-        const line = `host=${host} path=${path}${sentNote} +${Math.round(Date.now() - t0)}ms`;
+        const request = { op: "request", phase: DEVELOPMENT_PHASE, url, method, status: res.status, sent, ms: Date.now() - t0 };
         // 3359: a refusal names its reason code (`err=invalid_signature`) — a
         // bare „403" left the cause to guessing (#15 /push/reminders).
         if (res.status >= 400 && res.status < 500) {
-          void refusalCode(res).then((code) =>
-            logDiag("network", `${method} ${res.status}`, code ? `${line} err=${code}` : line));
+          void refusalError(res).then((refusal) => recorded("network", diagAct({ ...request, refusal })));
         } else {
-          logDiag("network", `${method} ${res.status}`, line);
+          recorded("network", diagAct(request));
         }
         return res;
       },
       (err: unknown) => {
-        logDiag("network", `${method} FAILED`, `host=${host} path=${path} ${String(err).slice(0, 60)}`);
+        recorded("network", diagAct({ op: "requestFailed", phase: DEVELOPMENT_PHASE, url, method, error: String(err) }));
         throw err;
       },
     );
@@ -602,7 +510,7 @@ function installNetworkProbe(): void {
 }
 
 /** Wasserstand der schon übernommenen nativen Push-Zeilen (ms). */
-const NATIVE_PUSH_WATERMARK_KEY = localKey("aregoland_diag_native_push_seen", {
+export const NATIVE_PUSH_WATERMARK_KEY = localKey("aregoland_diag_native_push_seen", {
   stays: "diagnostics",
   why: "Wasserstand der schon übernommenen nativen Push-Zeilen dieses Geräts.",
 });
@@ -625,35 +533,7 @@ const NATIVE_PUSH_WATERMARK_KEY = localKey("aregoland_diag_native_push_seen", {
  * auf einmal nach — lauter Pushes von vor dem Einschalten.
  */
 function mirrorNativePushEntries(raw: unknown): void {
-  let entries: { t?: unknown; ev?: unknown; d?: unknown }[];
-  try {
-    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-    if (!Array.isArray(parsed)) return;
-    entries = parsed as typeof entries;
-  } catch {
-    return;
-  }
-  const enabled = isProbeEnabled("push");
-  const seenUpTo = Number(readLocal(NATIVE_PUSH_WATERMARK_KEY) ?? 0) || 0;
-  let newest = seenUpTo;
-  let added = false;
-  for (const e of entries) {
-    if (typeof e?.t !== "number" || typeof e?.ev !== "string") continue;
-    if (e.t <= seenUpTo) continue;
-    if (e.ev !== "fcm:push") continue; // nur die Push-Ankünfte, nicht der Anruf-Rest
-    if (e.t > newest) newest = e.t;
-    if (!enabled) continue;
-    getBuffer("push").push({ t: e.t, ev: "［nativ］ Push angekommen", d: typeof e.d === "string" ? e.d : undefined });
-    added = true;
-  }
-  if (added) {
-    const b = getBuffer("push").sort((a, b2) => a.t - b2.t);
-    buffers.push = b.length > MAX_ENTRIES ? b.slice(-MAX_ENTRIES) : b;
-    scheduleWrite("push");
-  }
-  if (newest > seenUpTo) {
-    writeLocal(NATIVE_PUSH_WATERMARK_KEY, String(newest));
-  }
+  recorded("push", diagAct({ op: "native", phase: DEVELOPMENT_PHASE, entries: raw }));
 }
 
 export function initDiagnosticsProbes(): void {

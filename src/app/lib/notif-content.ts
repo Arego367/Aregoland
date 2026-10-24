@@ -39,8 +39,10 @@
  * in `src/app/components/settings/NotificationsTab.tsx`.
  */
 
-import { loadFskLevel } from "@/app/lib/child-lock";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642bh: the reader, the FSK-18 gate and the effective level run in the core
+// (`core/src/cards/app/notif.rs`); this file keeps the declarations and reasons.
+import { lazyRecord, notifAct, notifAsk, notifDefaults } from "@/app/lib/notif-core";
 
 /** 448aq: Stufen der Chat-Vorschau in der Nachrichten-Benachrichtigung. */
 export type ChatPreviewLevel = "none" | "sender" | "full";
@@ -82,63 +84,34 @@ export const NOTIF_CONTENT_KEY = localKey("aregoland_notif_content", {
  * stand bis 1605q ein `!== false`, das jeden Unberührten auf AN setzte, egal was
  * hier steht. Beide Hälften gehören zusammen.
  */
-export const NOTIF_CONTENT_DEFAULTS: NotifContentSettings = {
-  caller_name: false,
-  chat_preview: "none",
-};
+export const NOTIF_CONTENT_DEFAULTS: NotifContentSettings = lazyRecord(
+  () => JSON.parse(notifDefaults().content) as NotifContentSettings,
+);
 
+/**
+ * Read through the shelf: a save the store refused counts, and the settings
+ * page says the store is full (3642bt, card 0.134.4). 1605q: only an explicit `true` switches the caller name
+ * on — what an UNTOUCHED person inherits is decided by the reader (in the
+ * core), not by the constant above; the constant carries the unreadable store
+ * (measured, 1605t). Both halves belong together. Whoever touched the setting
+ * saved the whole object, so a choice — an explicit ON too — stays: „diese
+ * Entscheidung obliegt allein einem Nutzer". The old two-switch form (446e)
+ * migrates to the three levels; untouched is „none" (459f).
+ */
 export function loadNotifContentSettings(): NotifContentSettings {
   if (typeof localStorage === "undefined") return { ...NOTIF_CONTENT_DEFAULTS };
-  try {
-    const raw = JSON.parse(localStorage.getItem(NOTIF_CONTENT_KEY) ?? "{}") as Record<string, unknown>;
-    // 1605q: Default AUS — nur ein ausdrückliches `true` schaltet den
-    // Anrufer-Namen ein. Bis dahin stand hier `!== false`, und das ist die
-    // Hälfte, an der ein halber Umbau scheitert: was ein UNBERÜHRTER Nutzer
-    // erbt, entscheidet DIESE Zeile, nicht die Konstante oben.
-    //
-    // DIE KONSTANTE IST TROTZDEM KEINE BUCHFÜHRUNG — sie trägt einen ANDEREN
-    // Fall, und der ist im Browser erreichbar: ist der Speicher unlesbar,
-    // fällt der Aufruf in den `catch` unten und gibt `NOTIF_CONTENT_DEFAULTS`
-    // zurück. Gemessen (Befund des Prüfers, 1605t): mit kaputtem Speicher steht
-    // hinter der Sperre kein Name; mit zurückgedrehter Konstante steht er da.
-    // Wer hier aufräumt, weil die Konstante „nur bei fehlendem localStorage"
-    // greift, nimmt also Verhalten weg. Zwei Hälften, zwei Wege — die Zeile
-    // hier für den Normalfall, die Konstante für den kaputten Speicher.
-    //
-    // Wer die Einstellung je angefasst hat, hat den vollen Wert gespeichert
-    // (`saveNotifContentSettings` schreibt das ganze Objekt), seine Wahl bleibt
-    // also erhalten — auch ein ausdrückliches AN. Genau das meint Aras mit
-    // „diese Entscheidung obliegt allein einem Nutzer": wer sich entschieden hat,
-    // wird nicht überstimmt; wer nie etwas gesagt hat, bekommt das Stille.
-    const caller_name = raw.caller_name === true;
-    let chat_preview: ChatPreviewLevel;
-    if (raw.chat_preview === "full" || raw.chat_preview === "sender" || raw.chat_preview === "none") {
-      chat_preview = raw.chat_preview;
-    } else if (raw.chat_content === true) {
-      // Migration der alten Zwei-Schalter-Variante (446e) auf die 3 Stufen.
-      chat_preview = "full";
-    } else if (raw.chat_sender === true) {
-      chat_preview = "sender";
-    } else {
-      // 459f: Unberührt → Standard „none" (zuverlässig anonym). Wer früher den
-      // 459-Standard „full" geerbt, aber NIE selbst gespeichert hatte, erbt jetzt
-      // den anonymen Standard; eine ausdrücklich gewählte Stufe bleibt erhalten.
-      chat_preview = "none";
-    }
-    return { caller_name, chat_preview };
-  } catch {
-    return { ...NOTIF_CONTENT_DEFAULTS };
-  }
+  return JSON.parse(notifAsk<string>({ q: "content" })) as NotifContentSettings;
 }
 
 export function saveNotifContentSettings(settings: NotifContentSettings): void {
   if (typeof localStorage === "undefined") return;
-  writeLocal(NOTIF_CONTENT_KEY, JSON.stringify(settings));
+  notifAct({ op: "saveContent", record: JSON.stringify(settings) });
 }
 
 /** Anrufer-Namen in der Anruf-Benachrichtigung zeigen? */
 export function showCallerName(): boolean {
-  return loadNotifContentSettings().caller_name;
+  if (typeof localStorage === "undefined") return NOTIF_CONTENT_DEFAULTS.caller_name;
+  return notifAsk<boolean>({ q: "callerName" });
 }
 
 /**
@@ -149,7 +122,7 @@ export function showCallerName(): boolean {
 export function chatPreviewOptInAllowed(): boolean {
   try {
     // 2943cx: the stricter of the stored level and the last server answer (D8).
-    return loadFskLevel() === 18;
+    return notifAsk<boolean>({ q: "previewOptIn" });
   } catch {
     // FSK nicht lesbar (kein DOM o.ä.) → privatsicher: nicht erlaubt.
     return false;
@@ -163,7 +136,11 @@ export function chatPreviewOptInAllowed(): boolean {
  * gespeicherten Wert), damit ein zurückgestuftes Konto nichts mehr preisgibt.
  */
 export function effectiveChatPreviewLevel(): ChatPreviewLevel {
-  const stored = loadNotifContentSettings().chat_preview;
-  return chatPreviewOptInAllowed() ? stored : "none";
+  try {
+    return notifAsk<ChatPreviewLevel>({ q: "effectivePreview" });
+  } catch {
+    // The level unreadable → private: not allowed, so „none" (as above).
+    return "none";
+  }
 }
 

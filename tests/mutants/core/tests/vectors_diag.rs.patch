@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/diag.rs b/core/src/cards/app/diag.rs
+--- a/core/src/cards/app/diag.rs
++++ b/core/src/cards/app/diag.rs
+@@ -64,7 +64,7 @@
+ /// turns collapses too; identical means identical — a changed detail is a new
+ /// line, only a request's trailing duration (` +885ms`) does not count.
+ pub const REPEAT_WINDOW_MS: f64 = 10.0 * 60_000.0;
+-pub const REPEAT_LOOKBACK: usize = 3;
++pub const REPEAT_LOOKBACK: usize = 2; // mutant 3642bk: a trio that takes turns no longer collapses
+ 
+ /// Once a day (Aras 3329aj: „kein Stündlich"). The server's brake is one
+ /// automatic report per device in 20 hours.

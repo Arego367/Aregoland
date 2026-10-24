@@ -14,7 +14,8 @@
 //   C4  after the window an identical line is a new entry
 //   C5  the daily „since" still finds a line whose last repeat is new
 //
-// Counter-check: `if (!countRepeat(b, ev, detail, now))` → `if (true)` → C1 red.
+// Counter-check (3642bk: the rule runs in the core): in `Diag::log` of
+// core/src/cards/app/diag.rs `if !count_repeat(b, …)?` → `if true`, `pnpm core:wasm` → C1 red.
 //
 // Runs as:  npx tsx tests/diagnostics-repeat-collapse.smoke.mjs
 

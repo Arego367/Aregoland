@@ -60,6 +60,8 @@ import {
   TEST_NOTIFICATION_DELAY_MS,
 } from "@/app/lib/test-notification";
 import QuietHoursEditor from "./QuietHoursEditor";
+import StorageFailureNotice from "../StorageFailureNotice";
+import { NOTIFICATIONS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { isNativeShell } from "@/app/lib/native/bridge";
 import { askNotificationPermissionOnUse, askSystemNotificationPermission } from "@/app/lib/notif-permission-ask";
 
@@ -410,6 +412,14 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* 3642bt (card 0.134.4): a change the full store refused still takes
+              effect (it lies on the catch shelf) — this says it is not stored. */}
+          <StorageFailureNotice
+            keys={NOTIFICATIONS_STORAGE_KEYS}
+            title={t("settings.notifStorageFullTitle")}
+            fullBody={t("settings.notifStorageFullBody")}
+          />
 
           {/* 1336 (**P14**): Der Grund steht dort, wo es nicht geht — offen,
               über allem, und er bleibt stehen, bis er behoben ist. Bei

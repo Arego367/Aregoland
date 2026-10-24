@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/diag.rs b/core/src/cards/app/diag.rs
+--- a/core/src/cards/app/diag.rs
++++ b/core/src/cards/app/diag.rs
+@@ -1027,8 +1027,8 @@
+         match url {
+             // No query ever; a foreign host only as its kind, its path not at all.
+             Some(u) => {
+-                let (host, own) = diag_host_label(&u.hostname, &u.host, &u.app);
+-                (host, if own { mask_diag_path(&u.path) } else { "…".into() })
++                let _ = diag_host_label(&u.hostname, &u.host, &u.app);
++                (u.host.clone(), mask_diag_path(&u.path)) // mutant 3642bk: a foreign host and its path stand in clear
+             }
+             None => ("?".into(), "?".into()),
+         }
