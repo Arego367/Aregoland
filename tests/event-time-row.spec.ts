@@ -33,8 +33,9 @@ test('Uhrzeit und Bis stehen auf 390 px nebeneinander', async ({ page }) => {
 /**
  * 3693 (0.1.113): the appointment is a page with cards. In the card „Termin"
  * Datum | Bis-Datum share a row from 360 px, Uhrzeit | Bis | Dauer share the
- * next at 390 px (3 × `basis-24` + gaps = 304 px; at 360 the card holds 302,
- * and Dauer drops under), and the duration stands like a clock in its field („01:00") while its
+ * next at 390 px; below that Dauer drops under (`basis-26` = 104 px, the width
+ * below which a time field cuts its digits — at 375 px `basis-24` kept one row
+ * and cut „09:00" by 2 px, 3693r), and the duration stands like a clock in its field („01:00") while its
  * list writes it out („1 Stunde"). The main button sits outside the scrolling
  * list, at the bottom.
  */
@@ -49,6 +50,11 @@ test('Termin-Seite: Datum-Zeile, Zeit-Zeile mit Dauer als Uhr, Knopf unten fest'
   const date = (await page.getByLabel('Datum', { exact: true }).boundingBox())!;
   const endDate = (await page.getByLabel('Bis-Datum', { exact: true }).boundingBox())!;
   expect(Math.abs(date.y - endDate.y)).toBeLessThan(1);
+  // 375 px: Dauer stands on its own line, so the times keep their full width.
+  await page.setViewportSize({ width: 375, height: 740 });
+  const start375 = (await page.getByLabel('Uhrzeit', { exact: true }).boundingBox())!;
+  const dur375 = (await page.locator('#event-duration').boundingBox())!;
+  expect(dur375.y - start375.y).toBeGreaterThan(20);
   await page.setViewportSize({ width: 390, height: 740 });
   const start = (await page.getByLabel('Uhrzeit', { exact: true }).boundingBox())!;
   const durationField = page.locator('#event-duration');

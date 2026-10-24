@@ -5158,9 +5158,11 @@ export function EventFormModal({
             {/* Uhrzeit | Bis | Dauer — das Tages-Fenster, das an jedem Tag der
                 Spanne gilt. Die Dauer steht wie eine Uhr im Feld (01:30), ihre
                 Liste schreibt sie aus (Aras 3693i); ganztägig 00:00 · 24:00 ·
-                24:00, gesperrt. */}
+                24:00, gesperrt. `basis-26` (104 px) ist die Breite, unter der
+                ein Uhrzeit-Feld abschneidet (3693r): eine Zeile ab 390 px,
+                darunter rutscht die Dauer in eine eigene Zeile. */}
             <div className="flex flex-wrap gap-2">
-              <div className="flex-1 min-w-0 basis-24">
+              <div className="flex-1 min-w-0 basis-26">
                 {duration === "allday" ? (
                   <TextField label={t('calendar.time')} value="00:00" onChange={noop} disabled />
                 ) : (
@@ -5172,7 +5174,7 @@ export function EventFormModal({
                   />
                 )}
               </div>
-              <div className="flex-1 min-w-0 basis-24">
+              <div className="flex-1 min-w-0 basis-26">
                 {/* Ende: aus Startzeit + Dauer gerechnet, überschreibbar. Eine
                     getippte Endzeit setzt die Dauer auf „eigene". */}
                 {duration === "allday" ? (
@@ -5196,7 +5198,7 @@ export function EventFormModal({
                   />
                 )}
               </div>
-              <div className="flex-1 min-w-0 basis-24">
+              <div className="flex-1 min-w-0 basis-26">
                 {/* Hier wird nur GEWÄHLT (0.1.32): eigene Vorschläge legt der
                     Nutzer in den Einstellungen an, „Eigene Dauer …" stellt nur
                     diesen einen Termin frei ein. */}
