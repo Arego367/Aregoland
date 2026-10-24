@@ -77,6 +77,8 @@ const normCases = [
 ];
 
 export async function build() {
+  // 3642o: the pairing proofs and the vault fingerprint run in the core's cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
   const env = installEnv('pins');
   try {
     const sealedName = await encryptStringWithCode(CODE, NAME);
@@ -136,6 +138,8 @@ async function opensVault(proof: EudiProof, sealed: string, vaultJson: string): 
 
 export async function check(doc: Doc): Promise<string[]> {
   const bad: string[] = [];
+  // 3642o: the pairing proofs and the vault fingerprint run in the core's cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
   const env = installEnv('pins|check');
   try {
     for (const [name, n] of Object.entries(declaredIterations())) {
@@ -170,6 +174,8 @@ interface CoreDoc {
 /** The core's pins-core.json, opened by the app's own functions. */
 export async function checkCore(doc: CoreDoc): Promise<string[]> {
   const bad: string[] = [];
+  // 3642o: the pairing proofs and the vault fingerprint run in the core's cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
   const env = installEnv('pins|core');
   try {
     // Each value on its own: a value that throws must not hide the next one's verdict.

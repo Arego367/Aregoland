@@ -51,7 +51,8 @@ import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { newAckNonce, rememberAckNonce, ackProof, judgeAck, judgeJoinedId, joinedKeyProofData, DEVICE_ADD_ACK_DOMAIN, DEVICE_ADD_JOINED_DOMAIN } from "@/app/lib/pairing-ack-proof";
-import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pairing-code-gate";
+import { newPairCode } from "@/app/lib/pairing-code-gate";
+import { CoreCard, CoreRefused, queryCard, whenCards } from "@/app/lib/core/app-core";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getOpeningKey } from "@/app/lib/device-seal-key";
 import type { WitnessedGuardianIds } from "@/app/lib/guardian-witness";
@@ -213,43 +214,15 @@ export async function parseDeviceAddQrPayload(scanned: string): Promise<DeviceAd
 
 /** Kompakter Rumpf `<deviceId>:<rohPunkt-b64url>` (ohne Typ-/Schema-Präfix).
  *  Rekonstruiert den Public-Key aus dem rohen EC-Punkt und prüft die
- *  Selbst-Zertifizierung. Geteilt von `AG1d:` (582c) und `ADP1:` (580). */
+ *  Selbst-Zertifizierung. Geteilt von `AG1d:` (582c) und `ADP1:` (580).
+ *  876y: zwei Teile = Software-Identität, drei = zusätzlich der öffentliche
+ *  Siegel-Schlüssel eines Hardware-Geräts; ein kaputter Siegel-Teil fällt weg,
+ *  der gültige Code bleibt. Seit 3642o im Kern (`device_code` in
+ *  `core/src/cards/account/pairing.rs`), die Antwort als JSON-Text. */
 async function parseCompactDeviceAddBody(body: string): Promise<DeviceAddQr | null> {
-  const parts = body.split(":");
-  // 876y: zwei Teile = Software-Identität (unverändert), drei Teile = zusätzlich
-  // der öffentliche Siegel-Schlüssel eines Hardware-Geräts.
-  if (parts.length !== 2 && parts.length !== 3) return null;
-  const [deviceId, keyB64, sealB64] = parts;
-  if (!deviceId || !keyB64) return null;
-  let publicKeyJwk: JsonWebKey | null;
-  try {
-    publicKeyJwk = jwkFromRawPoint(base64UrlToBytes(keyB64));
-  } catch {
-    return null;
-  }
-  if (!publicKeyJwk) return null;
-  let derived: string;
-  try {
-    // importKey (in deriveDeviceIdFromJwk) validiert zugleich, dass der Punkt
-    // wirklich auf der P-256-Kurve liegt — ein gefälschter Punkt wirft hier.
-    derived = await deriveDeviceIdFromJwk(publicKeyJwk);
-  } catch {
-    return null;
-  }
-  // Die Selbst-Zertifizierung prüft weiter GENAU den Identitäts-Schlüssel — der
-  // Siegel-Schlüssel ist reines Umschlag-Material und beweist keine Identität.
-  if (!deviceIdSelfCertifies(derived, deviceId)) return null;
-  let sealPublicKeyJwk: JsonWebKey | undefined;
-  if (sealB64) {
-    try {
-      sealPublicKeyJwk = jwkFromRawPoint(base64UrlToBytes(sealB64)) ?? undefined;
-    } catch {
-      // Kaputter Siegel-Teil → lieber ohne weiter (der Empfänger meldet sich dann
-      // schlicht nicht) als den ganzen, gültig selbst-zertifizierten Code verwerfen.
-      sealPublicKeyJwk = undefined;
-    }
-  }
-  return sealPublicKeyJwk ? { deviceId, publicKeyJwk, sealPublicKeyJwk } : { deviceId, publicKeyJwk };
+  await whenCards();
+  const text = queryCard<string | null>(CoreCard.Account, { pairing: { q: "deviceCode", body } });
+  return text ? (JSON.parse(text) as DeviceAddQr) : null;
 }
 
 /** Altes Format: JSON `{kind:"aregoland-device-add", deviceId, publicKeyJwk}`. */
@@ -313,6 +286,8 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // Das scannende Gerät ist die Quelle der Wahrheit fürs Konto-Geheimnis —
   // fehlt es noch (Bestandsgerät direkt nach dem Update), wird es hier erzeugt.
   const accountSecret = ensureAccountSecret();
+  // 3642o: Zahl und Urteil liegen im Kartenmodul des Kerns — erst wenn es steht.
+  await whenCards();
   // 1301u: `ack_nonce` — additives Feld. Nur das Zielgerät kann es lesen, und
   // seine Bestätigung beweist damit, dass SIE von ihm kommt (pairing-ack-proof.ts).
   const ackNonce = newAckNonce();
@@ -380,6 +355,7 @@ export async function sendChildAccountAnchorToNewDevice(
   const anchorValue = childAnchor.trim();
   if (!anchorValue) throw new Error("device_pairing_no_eudi_hash");
   // 1301u: siehe sendAccountAnchorToNewDevice.
+  await whenCards();
   const ackNonce = newAckNonce();
   rememberAckNonce("device", target.deviceId, ackNonce);
   // 1301ab: beim Ersatzgerät eines Kindes am dringendsten — hier reisen die
@@ -638,30 +614,18 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
   const openingKey = getOpeningKey(self);
   if (!openingKey) throw new Error("device_pairing_no_software_key");
   const plain = await decryptStringFromSender(openingKey, self.deviceId, sealed);
-  let obj: unknown;
+  // 3642o: what an opened anchor must carry — the version and the hash — and
+  // the form of its optional members (account secret 662, witnessed guardian
+  // ids 876, ack nonce 1301u, the short code only in its form 1301ab, the raw
+  // proof fingerprint 2941cq) are read in the core (`read_anchor` in
+  // `core/src/cards/account/pairing.rs`); the record comes back as JSON text.
+  await whenCards();
+  let text: string;
   try {
-    obj = JSON.parse(plain);
-  } catch {
-    throw new Error("device_pairing_bad_anchor");
+    text = queryCard<string>(CoreCard.Account, { pairing: { q: "readAnchor", plain } });
+  } catch (err) {
+    if (err instanceof CoreRefused) throw new Error("device_pairing_bad_anchor");
+    throw err;
   }
-  const rec = obj as Record<string, unknown>;
-  if (!rec || rec.v !== ANCHOR_VERSION || typeof rec.eudi_hash !== "string" || !rec.eudi_hash) {
-    throw new Error("device_pairing_bad_anchor");
-  }
-  const accountSecret =
-    typeof rec.account_secret === "string" && rec.account_secret.trim() ? rec.account_secret : null;
-  // 876: Verwalter-Wiederherstellung eines Kind-Geräts — die bezeugten Verwalter-IDs
-  // reisen mit (siehe sendChildAccountAnchorToNewDevice). Fehlt das Feld (Selbst-
-  // Kopplung / Alt-Sender), ist die Liste leer und nichts ändert sich.
-  const guardianIds = Array.isArray(rec.guardian_ids)
-    ? rec.guardian_ids.filter((g): g is string => typeof g === "string" && g.length > 0)
-    : [];
-  // 1301u: die Zahl, mit der die Bestätigung ihren Absender beweist.
-  const ackNonce = typeof rec.ack_nonce === "string" && rec.ack_nonce ? rec.ack_nonce : null;
-  // 1301ab: der Kurzcode. Nur in der erwarteten Form angenommen — ein Anker
-  // mit kaputtem Code zählt wie einer ohne, und der wird nie angenommen.
-  const pc = typeof rec.pair_code === "string" ? rec.pair_code : "";
-  const pairCode = pc.length === PAIR_CODE_LENGTH && [...pc].every((c) => PAIR_CODE_CHARSET.includes(c)) ? pc : null;
-  // 2941cq: raw — `takeIncomingAccountProof` checks it when the anchor is taken.
-  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds, ackNonce, pairCode, proofFp: rec.proof_fp ?? null };
+  return JSON.parse(text) as { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
 }

@@ -1,0 +1,2469 @@
+{
+  "about": "The account card in the core (3642o): the pairing ack nonces and their verdicts, the short pairing code and the anchor inbox, reading an opened anchor, the compact device code, the recovery vault fingerprint",
+  "anchors": [
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"account_secret\":\"geheim\",\"ack_nonce\":\"bm9uY2U\",\"pair_code\":\"K7M2PQ\",\"proof_fp\":{\"v\":1,\"fp\":\"ab\",\"commit\":\"cd\",\"reveals\":[]}}",
+      "ret": {
+        "accountSecret": "geheim",
+        "ackNonce": "bm9uY2U",
+        "eudiHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "guardianIds": [],
+        "pairCode": "K7M2PQ",
+        "proofFp": {
+          "commit": "cd",
+          "fp": "ab",
+          "reveals": [],
+          "v": 1
+        }
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"guardian_ids\":[\"g1\",\"\",7,null,\"g2\",\"g1\"],\"ack_nonce\":\"n\",\"pair_code\":\"ABCDEF\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": "n",
+        "eudiHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "guardianIds": [
+          "g1",
+          "g2",
+          "g1"
+        ],
+        "pairCode": "ABCDEF",
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1.0,\"eudi_hash\":\"h\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "error": true,
+      "plain": "{\"v\":\"1\",\"eudi_hash\":\"h\"}"
+    },
+    {
+      "error": true,
+      "plain": "{\"v\":2,\"eudi_hash\":\"h\"}"
+    },
+    {
+      "error": true,
+      "plain": "{\"eudi_hash\":\"h\"}"
+    },
+    {
+      "error": true,
+      "plain": "{\"v\":1,\"eudi_hash\":\"\"}"
+    },
+    {
+      "error": true,
+      "plain": "{\"v\":1,\"eudi_hash\":5}"
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"account_secret\":\"  \"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"account_secret\":\" x \"}",
+      "ret": {
+        "accountSecret": " x ",
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"account_secret\":\"\\u00a0\\ufeff\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"account_secret\":9}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"guardian_ids\":\"g1\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"ack_nonce\":\"\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"ack_nonce\":3}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"pair_code\":\"ABCDE\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"pair_code\":\"ABCDE0\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"pair_code\":\"abcdef\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"pair_code\":\"ABCDEFG\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"pair_code\":\"ABCD𝐀\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"pair_code\":123456}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"proof_fp\":null}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"proof_fp\":\"x\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": "x"
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"proof_fp\":[1,{\"a\":2}]}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": [
+          1,
+          {
+            "a": 2
+          }
+        ]
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"first\",\"eudi_hash\":\"second\"}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "second",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "plain": "{\"v\":1,\"eudi_hash\":\"h\",\"__proto__\":{\"x\":1}}",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    },
+    {
+      "error": true,
+      "plain": "null"
+    },
+    {
+      "error": true,
+      "plain": "[]"
+    },
+    {
+      "error": true,
+      "plain": "5"
+    },
+    {
+      "error": true,
+      "plain": "\"text\""
+    },
+    {
+      "error": true,
+      "plain": "not json"
+    },
+    {
+      "error": true,
+      "plain": ""
+    },
+    {
+      "plain": " {\"v\":1,\"eudi_hash\":\"h\"} ",
+      "ret": {
+        "accountSecret": null,
+        "ackNonce": null,
+        "eudiHash": "h",
+        "guardianIds": [],
+        "pairCode": null,
+        "proofFp": null
+      }
+    }
+  ],
+  "codes": [
+    {
+      "input": " ab-c d2 3x9 ",
+      "ret": "ABCD23"
+    },
+    {
+      "input": "K7M2PQ",
+      "ret": "K7M2PQ"
+    },
+    {
+      "input": "k7m2pq",
+      "ret": "K7M2PQ"
+    },
+    {
+      "input": "K7M2PQX",
+      "ret": "K7M2PQ"
+    },
+    {
+      "input": "K7M2",
+      "ret": "K7M2"
+    },
+    {
+      "input": "",
+      "ret": ""
+    },
+    {
+      "input": "straße",
+      "ret": "STRASS"
+    },
+    {
+      "input": "ß",
+      "ret": "SS"
+    },
+    {
+      "input": "ﬀ",
+      "ret": "FF"
+    },
+    {
+      "input": "ǆ",
+      "ret": ""
+    },
+    {
+      "input": "ﬃ",
+      "ret": "FF"
+    },
+    {
+      "input": "I1O0",
+      "ret": ""
+    },
+    {
+      "input": "ABCDEFGHJKLMNPQRSTUVWXYZ",
+      "ret": "ABCDEF"
+    },
+    {
+      "input": "ä2b3c4d5",
+      "ret": "2B3C4D"
+    },
+    {
+      "input": "𝐀BCDEF",
+      "ret": "BCDEF"
+    },
+    {
+      "input": "ＡＢＣ",
+      "ret": ""
+    },
+    {
+      "input": "ı",
+      "ret": ""
+    },
+    {
+      "input": "ǰ",
+      "ret": "J"
+    }
+  ],
+  "fingerprints": [
+    {
+      "ret": "2236fb7616ab300a2200c219f47d0f28e54abf552ca4c36fd1ff15a8a392a402",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [],
+        "v": 1
+      }
+    },
+    {
+      "ret": "aa55e48fa63eb46dd27fa210d63339004bb5bfd07ffc60034cb5253f40b1e9dc",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [
+          "ffff00000000000000000000",
+          "0123456789abcdef01234567",
+          "aaaa00000000000000000000"
+        ],
+        "v": 1
+      }
+    },
+    {
+      "ret": "7e6597fd8b3d3230a3012bbae43b5bdc45d812b87e8e717fe2642bdba150de23",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [
+          "b",
+          "a",
+          "B",
+          "A",
+          "-",
+          "1"
+        ],
+        "v": 1
+      }
+    },
+    {
+      "ret": "2236fb7616ab300a2200c219f47d0f28e54abf552ca4c36fd1ff15a8a392a402",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [],
+        "identities": [],
+        "v": 1
+      }
+    },
+    {
+      "ret": "b1cc74c676dfcfbd342d3612b2406f2700256f7af02d9bc87c2d93d497d1d498",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [],
+        "identities": [
+          {
+            "account_secret": "sec-ffeeddccbbaa998877665544",
+            "created_at": "",
+            "hidden": false,
+            "id": "ffeeddccbbaa998877665544",
+            "nickname": "n",
+            "profile_root": "root-ffeeddccbbaa998877665544",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-ffeeddccbbaa998877665544",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          }
+        ],
+        "v": 1
+      }
+    },
+    {
+      "ret": "fdffdb6af9e7a9591279bdc78e0df0c4d4e019afd9ce0effa82c4033745a2ea2",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [],
+        "identities": [
+          {
+            "account_secret": "sec-ffeeddccbbaa998877665544",
+            "created_at": "",
+            "hidden": false,
+            "id": "ffeeddccbbaa998877665544",
+            "nickname": "n",
+            "profile_root": "root-ffeeddccbbaa998877665544",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-ffeeddccbbaa998877665544",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-0011223344556677889900aa",
+            "created_at": "",
+            "hidden": false,
+            "id": "0011223344556677889900aa",
+            "nickname": "n",
+            "profile_root": "root-0011223344556677889900aa",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-0011223344556677889900aa",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-7f00ab00cd00ef0012003400",
+            "created_at": "",
+            "hidden": true,
+            "id": "7f00ab00cd00ef0012003400",
+            "nickname": "n",
+            "profile_root": "root-7f00ab00cd00ef0012003400",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-7f00ab00cd00ef0012003400",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          }
+        ],
+        "v": 1
+      }
+    },
+    {
+      "ret": "49743e5573b724135f231346ce79478d1305a27cb3b7b717a826b207edb3e3da",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [],
+        "identities": [
+          {
+            "account_secret": "sec-9a",
+            "created_at": "",
+            "hidden": false,
+            "id": "9a",
+            "nickname": "n",
+            "profile_root": "root-9a",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-9a",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-a9",
+            "created_at": "",
+            "hidden": false,
+            "id": "a9",
+            "nickname": "n",
+            "profile_root": "root-a9",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-a9",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-99",
+            "created_at": "",
+            "hidden": false,
+            "id": "99",
+            "nickname": "n",
+            "profile_root": "root-99",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-99",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-aa",
+            "created_at": "",
+            "hidden": false,
+            "id": "aa",
+            "nickname": "n",
+            "profile_root": "root-aa",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-aa",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-a-1",
+            "created_at": "",
+            "hidden": false,
+            "id": "a-1",
+            "nickname": "n",
+            "profile_root": "root-a-1",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-a-1",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-a1",
+            "created_at": "",
+            "hidden": false,
+            "id": "a1",
+            "nickname": "n",
+            "profile_root": "root-a1",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-a1",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-a",
+            "created_at": "",
+            "hidden": false,
+            "id": "a",
+            "nickname": "n",
+            "profile_root": "root-a",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-a",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          }
+        ],
+        "v": 1
+      }
+    },
+    {
+      "ret": "7c8bf34858c1e00769a851b0159235de08d8dd0a367d970314927d576219e8c2",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "2026-10-21T12:00:00.000Z",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [],
+        "identities": [
+          {
+            "account_secret": "sec-b1",
+            "created_at": "",
+            "hidden": false,
+            "id": "b1",
+            "nickname": "n",
+            "profile_root": "root-b1",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-b2",
+            "created_at": "",
+            "hidden": false,
+            "id": "b2",
+            "nickname": "n",
+            "profile_root": "root-b2",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": null,
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-b3",
+            "created_at": "",
+            "hidden": false,
+            "id": "b3",
+            "nickname": "n",
+            "profile_root": "root-b3",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": 17,
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "account_secret": "sec-b4",
+            "created_at": "",
+            "hidden": false,
+            "id": "b4",
+            "nickname": "n",
+            "profile_root": "root-b4",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          }
+        ],
+        "v": 1
+      }
+    },
+    {
+      "ret": "b577fa1b6aa2dbd1cf3298eede62c3f7206b04d7d891e7839608cd80a9e46536",
+      "vault": {
+        "account_secret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "created_at": "other",
+        "eudi_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "guardian_ids": [
+          "g"
+        ],
+        "identities": [
+          {
+            "account_secret": "sec-c1",
+            "created_at": "x",
+            "hidden": false,
+            "id": "c1",
+            "nickname": "other",
+            "profile_root": "root-c1",
+            "recovery_jwk": {
+              "crv": "P-256",
+              "d": "d-c1",
+              "kty": "EC",
+              "x": "x",
+              "y": "y"
+            }
+          }
+        ],
+        "v": 1
+      }
+    }
+  ],
+  "inbox": [
+    {
+      "name": "race-foreign-first",
+      "steps": [
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": false,
+            "hasLegacy": false,
+            "onlyLegacy": false,
+            "size": 0
+          }
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "empty"
+          },
+          "typed": "K7M2PQ"
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H-fremd",
+            "ackNonce": null,
+            "eudiHash": "H-fremd",
+            "from": "fremd",
+            "guardianIds": [],
+            "pairCode": "ZZZZZZ"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H-echt",
+            "ackNonce": "n",
+            "eudiHash": "H-echt",
+            "from": "echt",
+            "guardianIds": [
+              "g1"
+            ],
+            "pairCode": "K7M2PQ",
+            "proofFp": {
+              "fp": "ab",
+              "v": 1
+            }
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": true,
+            "hasLegacy": false,
+            "onlyLegacy": false,
+            "size": 2
+          }
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H-echt",
+              "ackNonce": "n",
+              "eudiHash": "H-echt",
+              "from": "echt",
+              "guardianIds": [
+                "g1"
+              ],
+              "pairCode": "K7M2PQ",
+              "proofFp": {
+                "fp": "ab",
+                "v": 1
+              }
+            },
+            "kind": "match"
+          },
+          "typed": "k7m2pq"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H-echt",
+              "ackNonce": "n",
+              "eudiHash": "H-echt",
+              "from": "echt",
+              "guardianIds": [
+                "g1"
+              ],
+              "pairCode": "K7M2PQ",
+              "proofFp": {
+                "fp": "ab",
+                "v": 1
+              }
+            },
+            "kind": "match"
+          },
+          "typed": " k7-m2 pq "
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "no-match"
+          },
+          "typed": "K7M2P"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H-echt",
+              "ackNonce": "n",
+              "eudiHash": "H-echt",
+              "from": "echt",
+              "guardianIds": [
+                "g1"
+              ],
+              "pairCode": "K7M2PQ",
+              "proofFp": {
+                "fp": "ab",
+                "v": 1
+              }
+            },
+            "kind": "match"
+          },
+          "typed": "K7M2PQQ"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "no-match"
+          },
+          "typed": "AAAAAA"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "no-match"
+          },
+          "typed": ""
+        },
+        {
+          "op": "clear",
+          "ret": null
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": false,
+            "hasLegacy": false,
+            "onlyLegacy": false,
+            "size": 0
+          }
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "empty"
+          },
+          "typed": "K7M2PQ"
+        }
+      ]
+    },
+    {
+      "name": "legacy-only-and-beside",
+      "steps": [
+        {
+          "anchor": {
+            "accountSecret": "s-H-alt",
+            "ackNonce": null,
+            "eudiHash": "H-alt",
+            "from": "alt",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": false,
+            "hasLegacy": true,
+            "onlyLegacy": true,
+            "size": 1
+          }
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "only-legacy"
+          },
+          "typed": "K7M2PQ"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "only-legacy"
+          },
+          "typed": ""
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H-neu",
+            "ackNonce": null,
+            "eudiHash": "H-neu",
+            "from": "neu",
+            "guardianIds": [],
+            "pairCode": "ABCDEF"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": true,
+            "hasLegacy": true,
+            "onlyLegacy": false,
+            "size": 2
+          }
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H-neu",
+              "ackNonce": null,
+              "eudiHash": "H-neu",
+              "from": "neu",
+              "guardianIds": [],
+              "pairCode": "ABCDEF"
+            },
+            "kind": "match"
+          },
+          "typed": "ABCDEF"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "no-match"
+          },
+          "typed": "K7M2PQ"
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H-leer",
+            "ackNonce": null,
+            "eudiHash": "H-leer",
+            "from": "leer",
+            "guardianIds": [],
+            "pairCode": ""
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": true,
+            "hasLegacy": true,
+            "onlyLegacy": false,
+            "size": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "same-from-and-repeat",
+      "steps": [
+        {
+          "anchor": {
+            "accountSecret": "s-H1",
+            "ackNonce": null,
+            "eudiHash": "H1",
+            "from": "x",
+            "guardianIds": [],
+            "pairCode": "ABCDEF"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H2",
+            "ackNonce": null,
+            "eudiHash": "H2",
+            "from": "x",
+            "guardianIds": [],
+            "pairCode": "GHJKLM"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H3",
+            "ackNonce": null,
+            "eudiHash": "H3",
+            "from": "y",
+            "guardianIds": [],
+            "pairCode": "ABCDEF"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H3",
+              "ackNonce": null,
+              "eudiHash": "H3",
+              "from": "y",
+              "guardianIds": [],
+              "pairCode": "ABCDEF"
+            },
+            "kind": "match"
+          },
+          "typed": "ABCDEF"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H2",
+              "ackNonce": null,
+              "eudiHash": "H2",
+              "from": "x",
+              "guardianIds": [],
+              "pairCode": "GHJKLM"
+            },
+            "kind": "match"
+          },
+          "typed": "GHJKLM"
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": true,
+            "hasLegacy": false,
+            "onlyLegacy": false,
+            "size": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "cap",
+      "steps": [
+        {
+          "anchor": {
+            "accountSecret": "s-H-first",
+            "ackNonce": null,
+            "eudiHash": "H-first",
+            "from": "first",
+            "guardianIds": [],
+            "pairCode": "QQQQQQ"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H0",
+            "ackNonce": null,
+            "eudiHash": "H0",
+            "from": "f0",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H1",
+            "ackNonce": null,
+            "eudiHash": "H1",
+            "from": "f1",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H2",
+            "ackNonce": null,
+            "eudiHash": "H2",
+            "from": "f2",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H3",
+            "ackNonce": null,
+            "eudiHash": "H3",
+            "from": "f3",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H4",
+            "ackNonce": null,
+            "eudiHash": "H4",
+            "from": "f4",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H5",
+            "ackNonce": null,
+            "eudiHash": "H5",
+            "from": "f5",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H6",
+            "ackNonce": null,
+            "eudiHash": "H6",
+            "from": "f6",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H7",
+            "ackNonce": null,
+            "eudiHash": "H7",
+            "from": "f7",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H8",
+            "ackNonce": null,
+            "eudiHash": "H8",
+            "from": "f8",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H9",
+            "ackNonce": null,
+            "eudiHash": "H9",
+            "from": "f9",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H10",
+            "ackNonce": null,
+            "eudiHash": "H10",
+            "from": "f10",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H11",
+            "ackNonce": null,
+            "eudiHash": "H11",
+            "from": "f11",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H12",
+            "ackNonce": null,
+            "eudiHash": "H12",
+            "from": "f12",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H13",
+            "ackNonce": null,
+            "eudiHash": "H13",
+            "from": "f13",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H14",
+            "ackNonce": null,
+            "eudiHash": "H14",
+            "from": "f14",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H15",
+            "ackNonce": null,
+            "eudiHash": "H15",
+            "from": "f15",
+            "guardianIds": [],
+            "pairCode": null
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H16",
+            "ackNonce": null,
+            "eudiHash": "H16",
+            "from": "f16",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H17",
+            "ackNonce": null,
+            "eudiHash": "H17",
+            "from": "f17",
+            "guardianIds": [],
+            "pairCode": "RRRRRR"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": true,
+            "hasLegacy": true,
+            "onlyLegacy": false,
+            "size": 16
+          }
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "kind": "no-match"
+          },
+          "typed": "QQQQQQ"
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H17",
+              "ackNonce": null,
+              "eudiHash": "H17",
+              "from": "f17",
+              "guardianIds": [],
+              "pairCode": "RRRRRR"
+            },
+            "kind": "match"
+          },
+          "typed": "RRRRRR"
+        },
+        {
+          "anchor": {
+            "accountSecret": "s-H-last",
+            "ackNonce": null,
+            "eudiHash": "H-last",
+            "from": "last",
+            "guardianIds": [],
+            "pairCode": "SSSSSS"
+          },
+          "op": "add",
+          "ret": null
+        },
+        {
+          "op": "pick",
+          "ret": {
+            "anchor": {
+              "accountSecret": "s-H-last",
+              "ackNonce": null,
+              "eudiHash": "H-last",
+              "from": "last",
+              "guardianIds": [],
+              "pairCode": "SSSSSS"
+            },
+            "kind": "match"
+          },
+          "typed": "SSSSSS"
+        },
+        {
+          "op": "flags",
+          "ret": {
+            "hasCoded": true,
+            "hasLegacy": true,
+            "onlyLegacy": false,
+            "size": 16
+          }
+        }
+      ]
+    }
+  ],
+  "nonces": [
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "sBws_Rk_80BVZBPvPNLWK4kCOsgd8P5e1r_VTflD1Aw",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": null,
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": 12,
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "AL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5B",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "5pbnlRa0I-j1TDiFjulF6OVHtjdnmI52wVp2TOFqDXk",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "ml6RaPZLIzo0KOSmc22LBLUTh2JISDDbaZF2T1lcOFY",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "Gt2uRmDzYKFikSUEyzNg8jSHWOpP5dL_6FlCEzRHQ_s",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "nest",
+      "op": "judgeAck",
+      "proof": "Gt2uRmDzYKFikSUEyzNg8jSHWOpP5dL_6FlCEzRHQ_s",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "reject",
+      "scanner": "",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": "AC-FEDC-BA98-7654-3210-FEDC-BA98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "accept",
+      "scanner": "0123456789ABCDEF01234567",
+      "target": "FEDCBA9876543210FEDCBA98"
+    },
+    {
+      "joined": "aaaabbbbccccddddeeeeffff",
+      "op": "judgeJoined",
+      "proof": "V29W_ybCRteI6Yi514xfTpbTiqWalGIgB-1NVrO9obE",
+      "qrTarget": "fedcba9876543210fedcba98",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567"
+    },
+    {
+      "joined": "aaaabbbbccccddddeeeeffff",
+      "op": "judgeJoined",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "qrTarget": "fedcba9876543210fedcba98",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567"
+    },
+    {
+      "joined": "",
+      "op": "judgeJoined",
+      "proof": "V29W_ybCRteI6Yi514xfTpbTiqWalGIgB-1NVrO9obE",
+      "qrTarget": "fedcba9876543210fedcba98",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567"
+    },
+    {
+      "joined": "aaaabbbbccccddddeeeeffff",
+      "op": "judgeJoined",
+      "proof": "V29W_ybCRteI6Yi514xfTpbTiqWalGIgB-1NVrO9obE",
+      "qrTarget": "fedcba9876543210fedcba98",
+      "ret": "reject",
+      "scanner": ""
+    },
+    {
+      "joined": "aaaabbbbccccddddeeeeffff",
+      "op": "judgeJoined",
+      "qrTarget": "fedcba9876543210fedcba98",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567"
+    },
+    {
+      "joined": "aaaabbbbccccddddeeeeffff",
+      "op": "judgeJoined",
+      "proof": "V29W_ybCRteI6Yi514xfTpbTiqWalGIgB-1NVrO9obE",
+      "qrTarget": "ffff",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567"
+    },
+    {
+      "kind": "device",
+      "nonce": "d48PBn8Ta7BDXFlcUYu2B_6AyDzG0jg9ExRdfsgUBJM",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "v3CU-MDCFAxQwo0zkONJZ7TFLkiOYsst9uwn2EhthG8",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "qUpWoKDiEC9i32HY7eWgOKuLwM4F3ovidkpcCrB0Yq0",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "ZJ2W9zR1ndIaKKZ9DCgLguAp8dAA5VzP3vzreOn3gXo",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "Y6QM6G05f5v_1UnR-EZiI49vkXgZcmxYvbV7OrsWw8s",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "v3CU-MDCFAxQwo0zkONJZ7TFLkiOYsst9uwn2EhthG8",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "IWoVT5q4cVRjmRKvAJ_Dt5tv6o8XnFbKd11WuMkof8Y",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "v3CU-MDCFAxQwo0zkONJZ7TFLkiOYsst9uwn2EhthG8",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "nest",
+      "op": "forget",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "nest",
+      "op": "judgeAck",
+      "proof": "Gt2uRmDzYKFikSUEyzNg8jSHWOpP5dL_6FlCEzRHQ_s",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "not base64 *",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "",
+      "op": "remember",
+      "ret": null,
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "DTezYrHsjR3FIO9rMQBWr58U05rWHT6tBS2kYdqB1nw",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "op": "forget",
+      "ret": null,
+      "target": "AC-FEDC-BA98-7654-3210-FEDC-BA98"
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "DTezYrHsjR3FIO9rMQBWr58U05rWHT6tBS2kYdqB1nw",
+      "ret": "reject",
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "kind": "device",
+      "nonce": "cv7pNXuLyCCIsFtuO31Nh-LeX6c9de1NyqPjwIa6V3k",
+      "op": "remember",
+      "ret": null,
+      "target": ""
+    },
+    {
+      "kind": "device",
+      "op": "judgeAck",
+      "proof": "TnnCl5nV3zba9k_vPMVly2Mtp9qbGQ0wMVtWK3D2asQ",
+      "ret": "accept",
+      "scanner": "0123456789abcdef01234567",
+      "target": ""
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "sBws_Rk_80BVZBPvPNLWK4kCOsgd8P5e1r_VTflD1Aw",
+      "op": "ackProof",
+      "ret": {
+        "ret": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "A",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AB",
+      "op": "ackProof",
+      "ret": {
+        "ret": "JkO6X9gh8osUKEsRTqittwKiay7c-1urvVrbKSp9G8I"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AB=",
+      "op": "ackProof",
+      "ret": {
+        "ret": "JkO6X9gh8osUKEsRTqittwKiay7c-1urvVrbKSp9G8I"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AB==",
+      "op": "ackProof",
+      "ret": {
+        "ret": "JkO6X9gh8osUKEsRTqittwKiay7c-1urvVrbKSp9G8I"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AB===",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AA A",
+      "op": "ackProof",
+      "ret": {
+        "ret": "JkO6X9gh8osUKEsRTqittwKiay7c-1urvVrbKSp9G8I"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "A\tB",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": " AAAA",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AA AA",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "*bad",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "+/AA",
+      "op": "ackProof",
+      "ret": {
+        "ret": "EmJGSVomA87sLXFDxRqgndpBm8muORSwm7wjCHb1bws"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "-_AA",
+      "op": "ackProof",
+      "ret": {
+        "ret": "EmJGSVomA87sLXFDxRqgndpBm8muORSwm7wjCHb1bws"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AAAA=",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "AAAAAAAA",
+      "op": "ackProof",
+      "ret": {
+        "ret": "JkO6X9gh8osUKEsRTqittwKiay7c-1urvVrbKSp9G8I"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "QUJD",
+      "op": "ackProof",
+      "ret": {
+        "ret": "tH9zXkToRlpDsD6zZryKeUSyBa7mF84BZnu5cKq1M4o"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "QUJE",
+      "op": "ackProof",
+      "ret": {
+        "ret": "gRoO_0AG12Ew7IduNy0--HEFguWbDGf6rEuwkNSWoIM"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "sBws_Rk_80BVZBPvPNLWK4kCOsgd8P5e1r_VTflD1Aw=",
+      "op": "ackProof",
+      "ret": {
+        "ret": "WL-5RAEw2iGNhvmv0FXFFNPOGGOKgR2JksXqK1hx5Bk"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "sBws_Rk_80BVZBPvPNLWK4kCOsgd8P5e1r_VTflD1AA",
+      "op": "ackProof",
+      "ret": {
+        "ret": "TIsjzhDhukZ78ShR7MqK2fxaVQJc191qzOaXuoqBCYc"
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": "éé",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "aregoland/device-add-ack/v1",
+      "nonce": " AAAA",
+      "op": "ackProof",
+      "ret": {
+        "error": true
+      },
+      "scanner": "0123456789abcdef01234567",
+      "target": "fedcba9876543210fedcba98"
+    },
+    {
+      "domain": "some/other/domain",
+      "nonce": "d48PBn8Ta7BDXFlcUYu2B_6AyDzG0jg9ExRdfsgUBJM",
+      "op": "ackProof",
+      "ret": {
+        "ret": "A_ISJnv7Aw5CqR01H5v0GIYFlC2PjvTOoPcU7dfJ030"
+      },
+      "scanner": "AC-FEDC-BA98-7654-3210-FEDC-BA98",
+      "target": "Ac-12-34"
+    },
+    {
+      "joined": "aaaabbbbccccddddeeeeffff",
+      "op": "joinedKeyData",
+      "qrTarget": "fedcba9876543210fedcba98",
+      "ret": "aregoland/device-add-joined-key/v1|0123456789abcdef01234567|fedcba9876543210fedcba98|aaaabbbbccccddddeeeeffff",
+      "scanner": "0123456789abcdef01234567"
+    },
+    {
+      "joined": "ac-AA-bb",
+      "op": "joinedKeyData",
+      "qrTarget": "AC-00-11",
+      "ret": "aregoland/device-add-joined-key/v1|fedcba9876543210fedcba98|0011|aabb",
+      "scanner": "AC-FEDC-BA98-7654-3210-FEDC-BA98"
+    },
+    {
+      "joined": "",
+      "op": "joinedKeyData",
+      "qrTarget": "",
+      "ret": "aregoland/device-add-joined-key/v1|||",
+      "scanner": ""
+    },
+    {
+      "joined": "ÄÖÜ",
+      "op": "joinedKeyData",
+      "qrTarget": "İstanbul",
+      "ret": "aregoland/device-add-joined-key/v1|xyz|i̇stanbul|äöü",
+      "scanner": "x-y-z"
+    },
+    {
+      "id": "0123456789abcdef01234567",
+      "op": "normalizedId",
+      "ret": "0123456789abcdef01234567"
+    },
+    {
+      "id": "AC-FEDC-BA98-7654-3210-FEDC-BA98",
+      "op": "normalizedId",
+      "ret": "fedcba9876543210fedcba98"
+    },
+    {
+      "id": "ac-12",
+      "op": "normalizedId",
+      "ret": "12"
+    },
+    {
+      "id": "AC12",
+      "op": "normalizedId",
+      "ret": "ac12"
+    },
+    {
+      "id": "xAC-12",
+      "op": "normalizedId",
+      "ret": "xac12"
+    },
+    {
+      "id": "A-B-C",
+      "op": "normalizedId",
+      "ret": "abc"
+    },
+    {
+      "id": "",
+      "op": "normalizedId",
+      "ret": ""
+    },
+    {
+      "id": "ẞ-İ",
+      "op": "normalizedId",
+      "ret": "ßi̇"
+    }
+  ],
+  "qr": [
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        },
+        "sealPublicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "p2hSpqsN83kmOrI2lTiqzsDAXMPKaZt7BZXSHfMS-bQ",
+          "y": "gk4DBzSvlTTvrbR3hmfbj6GYTA09fdEsPj2wXyGVE48"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4:BKdoUqarDfN5JjqyNpU4qs7AwFzDymmbewWV0h3zEvm0gk4DBzSvlTTvrbR3hmfbj6GYTA09fdEsPj2wXyGVE48",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        },
+        "sealPublicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "p2hSpqsN83kmOrI2lTiqzsDAXMPKaZt7BZXSHfMS-bQ",
+          "y": "gk4DBzSvlTTvrbR3hmfbj6GYTA09fdEsPj2wXyGVE48"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4:!!!",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4:AAAA",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        },
+        "sealPublicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+          "y": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4:BAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        },
+        "sealPublicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+          "y": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4:",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": null,
+      "body": "56bfdbf677619e5acbfa3501:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": null
+    },
+    {
+      "adp1": {
+        "deviceId": "AC-19E3-0ADB-6C45-E6AC-3590-8F79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "AC-19E3-0ADB-6C45-E6AC-3590-8F79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": {
+        "deviceId": "AC-19E3-0ADB-6C45-E6AC-3590-8F79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19E30ADB6C45E6AC35908F79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19E30ADB6C45E6AC35908F79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": {
+        "deviceId": "19E30ADB6C45E6AC35908F79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": ":BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79:",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4:BKdoUqarDfN5JjqyNpU4qs7AwFzDymmbewWV0h3zEvm0gk4DBzSvlTTvrbR3hmfbj6GYTA09fdEsPj2wXyGVE48:BKdoUqarDfN5JjqyNpU4qs7AwFzDymmbewWV0h3zEvm0gk4DBzSvlTTvrbR3hmfbj6GYTA09fdEsPj2wXyGVE48",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ8",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79:As_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": null
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorQ",
+      "ret": null
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4=",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": null,
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4==",
+      "ret": null
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ5",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV- vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      },
+      "body": "19e30adb6c45e6ac35908f79:BM/Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV+vZhWfmzhZb4/QEvCjh6r9zrZ/Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": {
+        "deviceId": "19e30adb6c45e6ac35908f79",
+        "publicKeyJwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "z8mfTJHIGMlsSMGLnOB6JDdC3CcVUebOAimi9X69mFY",
+          "y": "fmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4"
+        }
+      }
+    },
+    {
+      "adp1": null,
+      "body": " 19e30adb6c45e6ac35908f79:BM_Jn0yRyBjJbEjBi5zgeiQ3QtwnFVHmzgIpovV-vZhWfmzhZb4_QEvCjh6r9zrZ_Sg1SIkHcrnO4leRsNRorZ4",
+      "ret": null
+    }
+  ],
+  "sources": [
+    "src/app/lib/pairing-ack-proof.ts",
+    "src/app/lib/pairing-code-gate.ts",
+    "src/app/lib/device-pairing.ts",
+    "src/app/auth/eudi-recovery.ts"
+  ],
+  "table": {
+    "ackTimeoutMs": 180000,
+    "codeCharset": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+    "codeLength": 6,
+    "domains": {
+      "device": "aregoland/device-add-ack/v1",
+      "joined": "aregoland/device-add-joined/v1",
+      "nest": "aregoland/nest-pair-ack/v1"
+    },
+    "maxAnchors": 16,
+    "maxNonces": 4
+  }
+}

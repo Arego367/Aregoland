@@ -43,9 +43,15 @@
  * gemerkten Zahl stünde eine gelungene Kopplung als unbestätigt da — darum merkt
  * sich die Seite die letzten `MAX_NONCES_PER_TARGET` je Ziel.
  *
+ * SEIT 3642o laufen das Gedächtnis der Zahlen, der Beweis und beide Urteile im
+ * Kern (`core/src/cards/account/pairing.rs`, Kartenmodul) — diese Datei ist der
+ * Adapter; die Zahl selbst zieht weiter die Plattform (`newAckNonce`).
+ *
  * Gespiegelt für den Nest-Knoten in `daemon/nest/account-crypto.js`
  * (`nestAckProof`) — dieselbe Domäne, dieselbe Eingabe, dieselbe Kodierung.
  */
+
+import { actCard, CoreCard, CoreRefused, queryCard, whenCards } from '@/app/lib/core/app-core';
 
 export const DEVICE_ADD_ACK_DOMAIN = 'aregoland/device-add-ack/v1';
 export const NEST_PAIR_ACK_DOMAIN = 'aregoland/nest-pair-ack/v1';
@@ -90,7 +96,7 @@ export const DEVICE_ADD_JOINED_DOMAIN = 'aregoland/device-add-joined/v1';
  * und genau von ihm soll die Aussage NICHT allein abhängen.
  */
 export function joinedKeyProofData(scannerId: string, qrTargetId: string, joinedId: string): string {
-  return `aregoland/device-add-joined-key/v1|${normalizedId(scannerId)}|${normalizedId(qrTargetId)}|${normalizedId(joinedId)}`;
+  return queryCard<string>(CoreCard.Account, { pairing: { q: 'joinedKeyData', scanner: scannerId, qrTarget: qrTargetId, joined: joinedId } });
 }
 
 export type PairingKind = 'device' | 'nest';
@@ -100,53 +106,52 @@ function b64url(bytes: Uint8Array): string {
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function b64urlToBytes(s: string): Uint8Array {
-  const pad = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
-  const bin = atob(pad);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
 
 /** Kennungen in einer Form, die App (Hex) und Nest (`AC-…`) gleich schreiben. */
 export function normalizedId(id: string): string {
-  return String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+  return queryCard<string>(CoreCard.Account, { pairing: { q: 'normalizedId', id: String(id) } });
 }
 
-/** Frische Zufallszahl für einen Anker: 32 Byte, base64url. */
+/** Frische Zufallszahl für einen Anker: 32 Byte, base64url (die Zufallsquelle der Plattform). */
 export function newAckNonce(): string {
   const b = new Uint8Array(32);
   crypto.getRandomValues(b);
   return b64url(b);
 }
 
+/**
+ * Der Beweis über eine Zahl. Gerechnet im Kern (3642o, `core/src/cards/account/pairing.rs`,
+ * `ack_proof`); eine Zahl, die `atob` nicht liest, oder eine leere wirft — wie zuvor WebCrypto.
+ */
 export async function ackProof(domain: string, nonce: string, scannerId: string, targetId: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', b64urlToBytes(nonce) as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const msg = new TextEncoder().encode(`${domain}|${normalizedId(scannerId)}|${normalizedId(targetId)}`);
-  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)));
+  await whenCards();
+  try {
+    return queryCard<string>(CoreCard.Account, { pairing: { q: 'ackProof', domain, nonce, scanner: scannerId, target: targetId } });
+  } catch (err) {
+    if (err instanceof CoreRefused) throw new Error('pairing_ack_nonce');
+    throw err;
+  }
 }
 
 // Die Zahl lebt nur im Speicher dieser Seite — sie ist ein Geheimnis zwischen
-// diesem Gerät und dem Ziel und hat auf der Platte nichts verloren.
-const offen = new Map<string, string[]>();
+// diesem Gerät und dem Ziel und hat auf der Platte nichts verloren. Seit 3642o
+// im Speicher des Kerns (Kartenmodul), nie im Speicher-Tor.
 /** So viele Kopplungs-Versuche an dasselbe Ziel bleiben prüfbar (siehe Kopf). */
 export const MAX_NONCES_PER_TARGET = 4;
-const schluessel = (kind: PairingKind, targetId: string) => `${kind}:${normalizedId(targetId)}`;
 
+/** Nach `whenCards()` — die Sende-Wege warten darauf, bevor sie eine Zahl ziehen. */
 export function rememberAckNonce(kind: PairingKind, targetId: string, nonce: string): void {
-  const k = schluessel(kind, targetId);
-  const liste = [...(offen.get(k) ?? []), nonce].slice(-MAX_NONCES_PER_TARGET);
-  offen.set(k, liste);
+  actCard(CoreCard.Account, { pairing: { op: 'remember', kind, target: targetId, nonce } });
 }
 export function forgetAckNonce(kind: PairingKind, targetId: string): void {
-  offen.delete(schluessel(kind, targetId));
+  actCard(CoreCard.Account, { pairing: { op: 'forget', kind, target: targetId } });
 }
 
 export type AckVerdict = 'accept' | 'reject';
 
 /**
  * Das Urteil über eine eingehende Bestätigung, deren `from` schon als erwartete
- * Kennung erkannt ist. Siehe die Tabelle im Modul-Kopf.
+ * Kennung erkannt ist. Siehe die Tabelle im Modul-Kopf; die Regel steht im Kern.
  */
 export async function judgeAck(
   kind: PairingKind,
@@ -154,19 +159,8 @@ export async function judgeAck(
   targetId: string,
   proof: unknown,
 ): Promise<AckVerdict> {
-  if (typeof proof !== 'string' || !proof) return 'reject';
-  const zahlen = offen.get(schluessel(kind, targetId)) ?? [];
-  if (zahlen.length === 0 || !scannerId) return 'reject';
-  const domain = kind === 'device' ? DEVICE_ADD_ACK_DOMAIN : NEST_PAIR_ACK_DOMAIN;
-  for (const nonce of zahlen) {
-    let erwartet: string;
-    try { erwartet = await ackProof(domain, nonce, scannerId, targetId); } catch { continue; }
-    if (erwartet.length !== proof.length) continue;
-    let diff = 0;
-    for (let i = 0; i < erwartet.length; i++) diff |= erwartet.charCodeAt(i) ^ proof.charCodeAt(i);
-    if (diff === 0) return 'accept';
-  }
-  return 'reject';
+  await whenCards();
+  return queryCard<AckVerdict>(CoreCard.Account, { pairing: { q: 'judgeAck', kind, scanner: scannerId, target: targetId, proof } });
 }
 
 /**
@@ -184,16 +178,6 @@ export async function judgeJoinedId(
   joinedId: string,
   proof: unknown,
 ): Promise<AckVerdict> {
-  if (typeof proof !== 'string' || !proof || !scannerId || !joinedId) return 'reject';
-  const zahlen = offen.get(schluessel('device', qrTargetId)) ?? [];
-  if (zahlen.length === 0) return 'reject';
-  for (const nonce of zahlen) {
-    let erwartet: string;
-    try { erwartet = await ackProof(DEVICE_ADD_JOINED_DOMAIN, nonce, scannerId, joinedId); } catch { continue; }
-    if (erwartet.length !== proof.length) continue;
-    let diff = 0;
-    for (let i = 0; i < erwartet.length; i++) diff |= erwartet.charCodeAt(i) ^ proof.charCodeAt(i);
-    if (diff === 0) return 'accept';
-  }
-  return 'reject';
+  await whenCards();
+  return queryCard<AckVerdict>(CoreCard.Account, { pairing: { q: 'judgeJoined', scanner: scannerId, qrTarget: qrTargetId, joined: joinedId, proof } });
 }

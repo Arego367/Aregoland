@@ -49,6 +49,7 @@ import {
   isReadableSecret,
 } from "@/app/auth/readable-secret";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 
 // ── Der Nachweis ─────────────────────────────────────────────────────────────
 
@@ -368,14 +369,10 @@ export async function eudiProofFingerprint(proof: EudiProof): Promise<string> {
 export async function recoveryVaultFingerprint(vault: RecoveryVault): Promise<string> {
   // 3301 (F4): the identities count only when there are any — a vault without
   // them keeps the fingerprint it always had (no needless deposit after an update).
-  const identities = vault.identities?.length
-    ? `|${[...vault.identities].sort((a, b) => a.id.localeCompare(b.id))
-      .map((i) => `${i.id}:${i.profile_root}:${i.account_secret}:${String(i.recovery_jwk.d ?? "")}:${i.hidden ? 1 : 0}`).join(",")}`
-    : "";
-  const material = `${vault.eudi_hash}|${vault.account_secret}|${[...vault.guardian_ids].sort().join(",")}${identities}`;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(material) as BufferSource);
-  const view = new Uint8Array(digest);
-  let hex = "";
-  for (let i = 0; i < view.length; i++) hex += view[i].toString(16).padStart(2, "0");
-  return hex;
+  // 3642o: computed in the core (`core/src/cards/account/recovery.rs`). Since
+  // then the identities are sorted by UTF-16 code units like the guardian ids
+  // (CEO 3642ag) — `localeCompare` depended on the locale; for the ids the app
+  // makes the order is the same.
+  await whenCards();
+  return queryCard<string>(CoreCard.Account, { recovery: { q: "fingerprint", vault: JSON.stringify(vault) } });
 }

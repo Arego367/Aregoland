@@ -12,6 +12,9 @@
 
 use crate::viewmodel::JsonFace;
 
+// Cards module only (card 0.134.5): the start module does not carry its code.
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod account;
 pub mod app;
 pub mod cooking;
 pub mod dashboard;
@@ -34,6 +37,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(money::Money),
         Box::new(cooking::Cooking),
         Box::new(diary::Diary),
+        Box::new(account::Account::default()),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one

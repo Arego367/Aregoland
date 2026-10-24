@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/account/pairing.rs b/core/src/cards/account/pairing.rs
+--- a/core/src/cards/account/pairing.rs
++++ b/core/src/cards/account/pairing.rs
+@@ -333,7 +333,8 @@
+ /// TS `normalizePairCode`: what the person types, in the code's form — upper
+ /// case, only the alphabet's characters, at most six.
+ pub fn normalize_code(input: &str) -> String {
+-    input.to_uppercase().chars().filter(|c| PAIR_CODE_CHARSET.contains(*c)).take(PAIR_CODE_LENGTH).collect()
++    input.chars() // mutant 3642o: the typed code is not upper-cased
++        .filter(|c| PAIR_CODE_CHARSET.contains(*c)).take(PAIR_CODE_LENGTH).collect()
+ }
+ 
+ /// The anchor's code as the inbox reads it: JavaScript truthiness says

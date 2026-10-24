@@ -68,6 +68,8 @@ globalThis.fetch = async (url, init) => (String(url) === '/identity/device-hold'
 const G = await import('../src/app/lib/pairing-code-gate.ts');
 const C = await import('../src/app/auth/crypto.ts');
 const D = await import('../src/app/lib/device-pairing.ts');
+// 3642o: the code gate runs in the core's cards module (card 2) — wait for it once.
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 
 let rot = 0; const gefallen = [];
 const halt = (n, ok, sagt) => { if (ok) console.log(`  ok   ${n}`); else { rot++; gefallen.push(n); console.error(`  FEHLT ${n}: ${sagt}`); } };

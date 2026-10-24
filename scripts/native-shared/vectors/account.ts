@@ -127,6 +127,8 @@ function seedAccountKey(env: Env, rec: { publicJwk: JsonWebKey; privateJwk: Json
 }
 
 export async function build() {
+  // 3642o: the pairing proofs and the vault fingerprint run in the core's cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
   const env = installEnv('account');
   try {
     // ── device id ──
@@ -329,6 +331,8 @@ function sortedJson(v: unknown): string {
 
 export async function check(doc: Doc): Promise<string[]> {
   const bad: string[] = [];
+  // 3642o: the pairing proofs and the vault fingerprint run in the core's cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
   const env = installEnv('account|check');
   try {
     if (await deriveDeviceIdFromJwk(doc.deviceId.publicJwk) !== doc.deviceId.deviceId) bad.push('account: the device id does not derive again');
@@ -395,6 +399,8 @@ export async function check(doc: Doc): Promise<string[]> {
 /** The core's account-core.json, opened and verified by the app's own functions. */
 export async function checkCore(doc: CoreDoc): Promise<string[]> {
   const bad: string[] = [];
+  // 3642o: the pairing proofs and the vault fingerprint run in the core's cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
   const env = installEnv('account|core');
   try {
     for (const d of doc.deviceIds) {

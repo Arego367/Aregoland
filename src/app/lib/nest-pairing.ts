@@ -29,6 +29,7 @@ import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { newAckNonce, rememberAckNonce, judgeAck } from "@/app/lib/pairing-ack-proof";
+import { whenCards } from "@/app/lib/core/app-core";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { requestDeviceHold } from "@/app/lib/device-hold";
 import { decryptStringWithCode } from "@/app/lib/short-code-crypto";
@@ -251,6 +252,8 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
   // sendAccountAnchorToNewDevice).
   await requestDeviceHold({ deviceId: target.deviceId, publicKeyJwk: target.publicKeyJwk }, { keep: false });
   // 1301u: siehe pairing-ack-proof.ts — nur der Knoten kann die Zahl lesen.
+  // 3642o: die Zahl wird im Kartenmodul des Kerns gemerkt — erst wenn es steht.
+  await whenCards();
   const ackNonce = newAckNonce();
   rememberAckNonce("nest", target.deviceId, ackNonce);
   const anchor = JSON.stringify({

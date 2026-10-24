@@ -38,7 +38,15 @@
  * Speicher vorab, fällt der ÄLTESTE heraus — ein echter Anker kann dann
  * verdrängt werden, und die Kopplung scheitert. Das ist ein Ärgernis, keine
  * Übernahme; der Mensch koppelt erneut.
+ *
+ * SEIT 3642o stehen das Normalisieren, der Eingang, die Wahl und der Deckel im
+ * Kern (`core/src/cards/account/pairing.rs`, Kartenmodul); hier bleiben das
+ * Alphabet für die Eingabefelder (beim Laden gebraucht — der Kern hält dieselbe
+ * Tabelle, `account-card.json` nagelt beide fest) und das Ziehen des Codes
+ * (Zufall der Plattform; auch der Tresor-Weg, Karte 13, zieht ihn synchron).
  */
+
+import { actCard, CoreCard, queryCard, queryCardOr } from '@/app/lib/core/app-core';
 
 /** Dasselbe Alphabet wie Code A beim Nest: ohne 0/O, 1/I — am Schirm gut abzutippen. */
 export const PAIR_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -65,19 +73,9 @@ export function newPairCode(): string {
   return out;
 }
 
-/** Was der Mensch tippt, in die Form des Codes: groß, nur Zeichen aus dem Alphabet. */
+/** Was der Mensch tippt, in die Form des Codes: groß, nur Zeichen aus dem Alphabet (Regel im Kern). */
 export function normalizePairCode(input: string): string {
-  const up = String(input ?? '').toUpperCase();
-  let out = '';
-  for (const ch of up) if (PAIR_CODE_CHARSET.includes(ch)) out += ch;
-  return out.slice(0, PAIR_CODE_LENGTH);
-}
-
-function gleich(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+  return queryCard<string>(CoreCard.Account, { pairing: { q: 'normalizeCode', input: String(input ?? '') } });
 }
 
 export interface ReceivedAnchor {
@@ -100,8 +98,21 @@ export type AnchorPick =
   | { kind: 'only-legacy' }
   | { kind: 'empty' };
 
+interface InboxFlags { size: number; hasCoded: boolean; hasLegacy: boolean; onlyLegacy: boolean }
+const NO_ANCHORS: InboxFlags = { size: 0, hasCoded: false, hasLegacy: false, onlyLegacy: false };
+
+/**
+ * Die gesammelten Anker eines Kopplungs-Schirms. Seit 3642o liegen sie im Kern
+ * (`core/src/cards/account/pairing.rs`, Kartenmodul) — samt dem Konto-Geheimnis,
+ * das sie tragen —, und dort stehen auch die Wahl, der Deckel und die Gründe.
+ *
+ * Der Kern-Eingang entsteht erst beim ersten `add`: `useRef(new AnchorInbox())`
+ * baut bei jedem Rendern ein neues Objekt, und ein leerer Eingang fragt den Kern
+ * nicht. Angekommen ist ein Anker erst nach `decodeReceivedAccountAnchor`, das
+ * auf das Kartenmodul wartet — ein `add` findet es also stehend vor.
+ */
 export class AnchorInbox {
-  private eintraege: ReceivedAnchor[] = [];
+  private id = 0;
 
   /**
    * Nimmt einen entschlüsselten Anker auf. Bewusst OHNE Ersetzen je Absender:
@@ -110,28 +121,30 @@ export class AnchorInbox {
    * bleibt liegen und stört nicht; den Speicher hält der Deckel.
    */
   add(anchor: ReceivedAnchor): void {
-    this.eintraege.push(anchor);
-    if (this.eintraege.length > MAX_COLLECTED_ANCHORS) this.eintraege.splice(0, this.eintraege.length - MAX_COLLECTED_ANCHORS);
+    if (!this.id) this.id = actCard<number>(CoreCard.Account, { pairing: { op: 'inboxOpen' } });
+    actCard(CoreCard.Account, { pairing: { op: 'inboxAdd', inbox: this.id, anchor: JSON.stringify(anchor) } });
   }
 
-  get size(): number { return this.eintraege.length; }
-  get hasCoded(): boolean { return this.eintraege.some((e) => !!e.pairCode); }
+  private flags(): InboxFlags {
+    return queryCardOr<InboxFlags, InboxFlags>(CoreCard.Account, { pairing: { q: 'inbox', inbox: this.id } }, NO_ANCHORS);
+  }
+
+  get size(): number { return this.flags().size; }
+  get hasCoded(): boolean { return this.flags().hasCoded; }
   /** Mindestens ein Anker ohne Code liegt vor — auch neben Ankern mit Code (die können von einem Fremden sein). */
-  get hasLegacy(): boolean { return this.eintraege.some((e) => !e.pairCode); }
-  get onlyLegacy(): boolean { return this.eintraege.length > 0 && !this.hasCoded; }
-  clear(): void { this.eintraege = []; }
+  get hasLegacy(): boolean { return this.flags().hasLegacy; }
+  get onlyLegacy(): boolean { return this.flags().onlyLegacy; }
+  clear(): void {
+    if (this.id) actCard(CoreCard.Account, { pairing: { op: 'inboxClear', inbox: this.id } });
+    this.id = 0;
+  }
 
   pick(typed: string): AnchorPick {
-    if (this.eintraege.length === 0) return { kind: 'empty' };
-    if (!this.hasCoded) return { kind: 'only-legacy' };
-    const code = normalizePairCode(typed);
-    if (code.length !== PAIR_CODE_LENGTH) return { kind: 'no-match' };
-    // Vom neuesten zum ältesten: kommt derselbe Code doppelt (ein wiederholter
-    // Versand desselben Kopplers), gilt der jüngste Anker.
-    for (let i = this.eintraege.length - 1; i >= 0; i--) {
-      const e = this.eintraege[i];
-      if (e.pairCode && gleich(e.pairCode, code)) return { kind: 'match', anchor: e };
-    }
-    return { kind: 'no-match' };
+    const r = queryCardOr<{ kind: AnchorPick['kind']; anchor?: string }, { kind: 'empty' }>(
+      CoreCard.Account, { pairing: { q: 'pick', inbox: this.id, typed: String(typed ?? '') } }, { kind: 'empty' },
+    );
+    return r.kind === 'match' && typeof r.anchor === 'string'
+      ? { kind: 'match', anchor: JSON.parse(r.anchor) as ReceivedAnchor }
+      : { kind: r.kind } as AnchorPick;
   }
 }

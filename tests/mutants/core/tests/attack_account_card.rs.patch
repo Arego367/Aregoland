@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/account/pairing.rs b/core/src/cards/account/pairing.rs
+--- a/core/src/cards/account/pairing.rs
++++ b/core/src/cards/account/pairing.rs
+@@ -475,9 +475,7 @@
+     let jwk = jwk_from_raw(&raw)?;
+     // The import checks that the point lies on P-256 — a forged point fails here.
+     let public = P256Public::from_raw(&raw).ok()?;
+-    if !device_id_self_certifies(&device_id(&public), id) {
+-        return None;
+-    }
++    let _ = device_id_self_certifies(&device_id(&public), id); // mutant 3642o: any id stands for any key
+     let seal = parts.get(2).filter(|s| !s.is_empty()).and_then(|s| atob_url(s)).and_then(|r| jwk_from_raw(&r));
+     let mut o = JsObject::new();
+     o.set("deviceId", Jv::s(id));
