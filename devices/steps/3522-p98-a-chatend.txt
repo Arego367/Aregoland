@@ -1,0 +1,24 @@
+# 3522 P98 (card 4): did the picture arrive? (3522ct) The Galaxy's chat with B
+# read at its END - a chat opens there - after a check job that stopped before
+# the picture (a failed tap). Run right after the check job.
+#   adb-steps devices/steps/3522-p98-a-chatend.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name> pic=<the sent file name>
+# B = the server sender (scripts/devices/server-sender.mjs), toB its name in
+# the Galaxy's Menschen list, pic the file name `send` was given.
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toB}|Chat mit {toB}
+sleep 3
+shot chat-end
+# the picture at the chat's end (its file name is the picture's alt text)
+wait {pic} 120
+shot chat-end-picture
+# the test loop runs again (a failed check job may have left it paused)
+reach Menschen|People
+tap? Testlauf ansehen
+tap? Weiter
+leave-testlauf

@@ -43,6 +43,10 @@ ok(calls.some((l) => /if \(!groupDecision\.show && !appIsVisible\(\)\) nativeWit
 ok(/const wokeAs = msg\.type === 'file' \|\| msg\.type === 'image' \|\| msg\.type === 'audio' \? 'file' : 'message';/.test(hooks)
   && /const groupWokeAs = msg\.type === 'file' \|\| msg\.type === 'image' \|\| msg\.type === 'audio' \? 'file' : 'message';/.test(hooks),
   "2 a picture or voice message withdraws and enriches the 'file' notice, as the sender woke");
+// 3522ct: and its generic wording is the file notice's — a picture rewrote „Neue Datei" to „Neue Nachricht".
+ok(/const genericTitle = wokeAs === 'file' \? i18n\.t\('settings\.notifContentGenericFileTitle'\)/.test(hooks)
+  && /const groupGenericTitle = groupWokeAs === 'file'/.test(hooks),
+  "2 the generic title follows the notice's slot (a picture keeps „Neue Datei“)");
 
 // 3
 const notifier = read("desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt");

@@ -861,8 +861,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const previewLevel = hiddenChat ? 'none' : effectiveChatPreviewLevel();
           // 873g: generischer Fallback ist für Dateien „Neue Datei" statt „Neue
           // Nachricht" (bei Vorschau-Stufe 'none' das Einzige, was erscheint).
-          const genericTitle = isFileMsg ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle');
-          const genericBody = isFileMsg ? i18n.t('settings.notifContentGenericFileBody') : i18n.t('settings.notifContentGenericBody');
+          // 3522ct: by the notice's slot, not the message type — a picture fills
+          // in the „Neue Datei" notice (wokeAs), and its generic title said
+          // „Neue Nachricht": the standing file notice changed its wording.
+          const genericTitle = wokeAs === 'file' ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle');
+          const genericBody = wokeAs === 'file' ? i18n.t('settings.notifContentGenericFileBody') : i18n.t('settings.notifContentGenericBody');
           const previewTitle = previewLevel !== 'none' ? name : genericTitle;
           const previewBody = previewLevel === 'full' ? preview : genericBody;
           // 448bd: Tippen auf den Toast öffnet direkt den passenden Chat.
@@ -3920,7 +3923,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           ? `${groupName} · ${senderLabel}: ${preview}`
           : groupPreviewLevel === 'sender'
           ? `${groupName} · ${senderLabel}`
-          : (groupIsFile ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle'));
+          : (groupWokeAs === 'file' ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle'));
         // 955: Wie beim 1:1-Empfang — eine schon auf dem Handy angetippte
         // Meldung wird nicht ein zweites Mal angesagt, sondern eingelöst.
         const openThisGroup = () => {
@@ -3958,10 +3961,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // wie oben: Titel = Gruppe, Text = Absender (+ Vorschau bei „full"),
           // bei „none" bleibt es generisch. Alles REIN LOKAL aufgelöst, nie über
           // Push.
-          const groupGenericTitle = groupIsFile
+          // 3522ct: by the notice's slot (see the 1:1 path).
+          const groupGenericTitle = groupWokeAs === 'file'
             ? i18n.t('settings.notifContentGenericFileTitle')
             : i18n.t('settings.notifContentGenericTitle');
-          const groupGenericBody = groupIsFile
+          const groupGenericBody = groupWokeAs === 'file'
             ? i18n.t('settings.notifContentGenericFileBody')
             : i18n.t('settings.notifContentGenericBody');
           const groupNotifTitle = groupPreviewLevel !== 'none' ? groupName : groupGenericTitle;

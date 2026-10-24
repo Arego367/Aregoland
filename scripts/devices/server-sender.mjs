@@ -61,6 +61,9 @@ const fail = async (page, why, code = 1) => {
   process.exit(code);
 };
 
+/** How many wake-ups B sent during this run (3522ct: none = it reached A over a standing line). */
+let wakeLines = 0;
+
 async function open(hash = '') {
   mkdirSync(PROFILE, { recursive: true });
   const ctx = await chromium.launchPersistentContext(PROFILE, {
@@ -73,7 +76,7 @@ async function open(hash = '') {
   // 3522co: what B itself does about the send — each wake-up it sends (and
   // whether its rhythm held it: 'gedrosselt' / 'pausiert', a server refusal
   // '429'), and the page's send errors. The Galaxy's log shows only what came in.
-  await page.exposeFunction('__serverSenderLine', (line) => say(`  [B] ${line}`));
+  await page.exposeFunction('__serverSenderLine', (line) => { wakeLines++; say(`  [B] ${line}`); });
   await ctx.addInitScript(() => {
     window.addEventListener('aregoland-wakeup-sent', (e) => {
       const d = e.detail ?? {};
@@ -238,6 +241,8 @@ async function main() {
       say(`  ${file} (${(buffer.length / 1048576).toFixed(1)} MB) handed to the chat with ${names[0]}; staying online ${stay} s so the Galaxy can fetch it`);
       const until = Date.now() + stay * 1000;
       while (Date.now() < until) await page.waitForTimeout(5000);
+      // 3522ct: no wake line is an answer too — B reached A over a line that stood.
+      say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up — it reached the Galaxy over a line that stood (the app was not ended)');
       say('done');
       return;
     }
