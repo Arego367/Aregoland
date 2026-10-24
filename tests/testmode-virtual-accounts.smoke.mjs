@@ -13,6 +13,7 @@
 //   4. The hidden roles are not in the role picker.
 //   5. Keys lost: a new world's first role is refused with the hint to free it.
 //   7. A line that does not open names what plain HTTP reached (3786).
+//   8. The same for the bare line connection.line-proof opens (3807).
 //
 // Proof: tests/mutants/tests/testmode-virtual-accounts.smoke.mjs.patch lets
 // /call/guardian-targets answer anyone → red on checkStrangerTargets.
@@ -162,6 +163,21 @@ try {
     } catch (err) {
       if (!/ging nicht auf; Server per HTTP: HTTP 200$/.test(String(err?.message))) throw err;
     }
+  });
+
+  // 3807: connection.line-proof opens its two bare lines through openLine;
+  // its red named no probe before.
+  await check('8 a bare line that does not open: the error carries the HTTP probe', async () => {
+    const dead = await smokePort();
+    const cut = { url: server.url, wsUrl: () => `ws://127.0.0.1:${dead}/ws-signal` };
+    try {
+      (await V.openLine(cut)).close();
+      throw new Error('a line opened on a closed port');
+    } catch (err) {
+      if (!/ging nicht auf; Server per HTTP: HTTP 200$/.test(String(err?.message))) throw err;
+    }
+    const open = await V.openLine(server);
+    open.close();
   });
 } catch (err) {
   fail++;

@@ -83,7 +83,7 @@ import { getAutoLockSettings, isValidPinFormat, setAutoLockSettings, unlockWaitM
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
-  checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe,
+  checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe, openLine,
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
@@ -2030,17 +2030,6 @@ const privacyPage: Scenario = {
   },
 };
 
-/** 2955iu: a line of this device's own to the signaling server, closed by the caller. */
-function openSignalingLine(signal: AbortSignal): Promise<WebSocket> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(signalingWsUrl());
-    const t = setTimeout(() => { ws.close(); reject(new Error('die Leitung zum Server ging nicht auf (10 s)')); }, 10_000);
-    ws.addEventListener('open', () => { clearTimeout(t); resolve(ws); }, { once: true });
-    ws.addEventListener('error', () => { clearTimeout(t); reject(new Error('die Leitung zum Server ging nicht auf')); }, { once: true });
-    signal.addEventListener('abort', () => { clearTimeout(t); ws.close(); }, { once: true });
-  });
-}
-
 /** 2955iu: sends an `auth` on `ws` and reads `proven` from its `auth_ok`. */
 function authOn(ws: WebSocket, proof: Record<string, unknown>): Promise<boolean> {
   return new Promise((resolve, reject) => {
@@ -2084,9 +2073,9 @@ const lineProof: Scenario = {
     const lines: WebSocket[] = [];
     try {
       const own = await ctx.step('replay', async () => {
-        const first = await openSignalingLine(ctx.signal);
+        const first = await openLine(VIRTUAL_SERVER, ctx.signal);
         lines.push(first);
-        const second = await openSignalingLine(ctx.signal);
+        const second = await openLine(VIRTUAL_SERVER, ctx.signal);
         lines.push(second);
         const forFirst = await getLineProof(first, identity, 'auth');
         const forSecond = await getLineProof(second, identity, 'auth');

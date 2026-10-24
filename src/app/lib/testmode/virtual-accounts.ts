@@ -145,24 +145,36 @@ export async function httpProbe(server: VirtualServer, ms = 5_000): Promise<stri
 }
 
 /**
- * A proven line for `acc` (the line-bound session proof `auth_v 3`, the same
- * two signatures as `getLineProof`). The caller closes it.
+ * A line of its own to `server`, open or refused within 10 s; a refusal
+ * carries what plain HTTP reached meanwhile (3786, 3807). The caller closes it.
  */
-export async function goOnline(server: VirtualServer, acc: VirtualAccount): Promise<VirtualLine> {
+export async function openLine(server: VirtualServer, signal?: AbortSignal): Promise<WebSocket> {
   const ws = new WebSocket(server.wsUrl());
+  const onAbort = () => { try { ws.close(); } catch { /* never opened */ } };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     await new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => reject(new Error('die Leitung zum Server ging nicht auf (10 s)')), 10_000);
       ws.addEventListener('open', () => { clearTimeout(t); resolve(); }, { once: true });
       ws.addEventListener('error', () => { clearTimeout(t); reject(new Error('die Leitung zum Server ging nicht auf')); }, { once: true });
     });
+    return ws;
   } catch (err) {
     // 3786: a line still connecting is closed here, or it may open late and
     // stay on the server unproven; the probe tells a device without any
     // network from one whose line alone does not come up.
+    signal?.removeEventListener('abort', onAbort);
     try { ws.close(); } catch { /* never opened */ }
     throw new Error(`${(err as Error).message}; ${await httpProbe(server)}`);
   }
+}
+
+/**
+ * A proven line for `acc` (the line-bound session proof `auth_v 3`, the same
+ * two signatures as `getLineProof`). The caller closes it.
+ */
+export async function goOnline(server: VirtualServer, acc: VirtualAccount): Promise<VirtualLine> {
+  const ws = await openLine(server);
   try {
     const challenge = nextFrame(ws, 'auth_challenge', 10_000);
     ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
