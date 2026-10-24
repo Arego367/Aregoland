@@ -23,10 +23,12 @@ open-notice Neue Datei|New file
 # the tap reached the page with its target (3522cd) - else the run says where it stopped
 tap-reached 30
 # 3522cd: the notice carries the wake's chat tags, the chat opens at once;
-# the picture shows when it arrives (the line to B is built anew first)
-wait {toB} 60
+# the picture shows when it arrives (the line to B is built anew first).
+# A chat stands: its header button (the chat's title is no text node, 3522cw);
+# that it is B's chat the picture's name proves.
+wait~ Kontakt-Details|contact details 60
 shot landed
-wait {pic} 180
+wait~ {pic} 180
 shot picture
 # no second announcement of THIS file (3522au); a „Neue Nachricht" toast is
 # another partner's test text

@@ -9,13 +9,21 @@ pkg {apkg}
 on {a}
 launch
 sleep 8
+# the check job resumed the loop, which may stand in another partner's chat:
+# pause it and leave the Testlauf first (3522cw)
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+leave-testlauf
 reach Menschen|People
 tap Menschen|People
 tap~ Open chat with {toB}|Chat mit {toB}
 sleep 3
 shot chat-end
 # the picture at the chat's end (its file name is the picture's alt text)
-wait {pic} 120
+wait~ {pic} 120
 shot chat-end-picture
 # the test loop runs again (a failed check job may have left it paused)
 reach Menschen|People
