@@ -12,6 +12,7 @@
  *   tokens/apple/AregolandTokens.xcassets colour sets with light/dark appearances
  *   tokens/windows/AregolandTheme.xaml    WinUI ThemeResources incl. HighContrast fallbacks
  *   tokens/linux/style.css                libadwaita CSS variables (dark + high contrast by @media)
+ *   tokens/<platform>/*DeviceAccent*, linux/device_accent.rs   „Wie das Gerät": the 360 fitted rows
  *
  * The CSS is evaluated, not copied: `calc`, `clamp`, `var`, `oklch` and
  * `color-mix(in oklab, X p%, transparent)` are computed for each appearance,
@@ -19,9 +20,10 @@
  * paints (0.1.2 „certified as a plain clip"). So a native role and the web role
  * are the same 8-bit pixel.
  *
- * O4 is taken as „our eight tones only" (designer 3496l): the accent is one of
- * the eight palette hues, never a system accent — a system accent has no
- * measured pair. The contrast themes of the platforms (Windows HighContrast,
+ * The accent is one of the eight palette hues, or „Wie das Gerät" (O4, Aras
+ * 3496aq): the device's hue with a pair fitted for every whole hue 0–359 by the
+ * same rule as the eight (`deviceAccent`, one file per platform). A system
+ * accent's own lightness is never painted. The contrast themes of the platforms (Windows HighContrast,
  * GNOME high contrast) replace our colours with system colours instead.
  *
  * verify() reads the colours back out of every generated platform file,
@@ -384,6 +386,8 @@ function readModuleColors(root: string): Record<string, Tone> {
 interface Settings {
   theme: Theme;
   accent: Tone;
+  /** „Wie das Gerät" (0.1.2 Native): a free hue with its fitted pair, in place of `accent`. */
+  accentAt?: { h: number; light: number; dark: number };
   bgTint: string;
   textTint: string;
   iconVivid: string;
@@ -437,6 +441,12 @@ function roleVars(): [RoleName, string][] {
   return out;
 }
 
+function roleVar(role: RoleName): string {
+  const v = roleVars().find(([r]) => r === role);
+  if (!v) throw new Error(`unknown role ${role}`);
+  return v[1];
+}
+
 interface Computed {
   hex: string;
   oklch?: { l: number; c: number; h: number; alpha: number };
@@ -463,9 +473,10 @@ class Model {
     for (const [k, v] of this.themeInline) if (!vars.has(k)) vars.set(k, v);
     const ch = this.choices;
     // What applyTheme() writes inline on <html> — it wins over :root and .dark.
-    vars.set('--accent-h', String(ch.accentHue[s.accent]));
-    vars.set('--accent-l-light', String(ch.accentL[s.accent].light));
-    vars.set('--accent-l-dark', String(ch.accentL[s.accent].dark));
+    const a = s.accentAt ?? { h: ch.accentHue[s.accent], ...ch.accentL[s.accent] };
+    vars.set('--accent-h', String(a.h));
+    vars.set('--accent-l-light', String(a.light));
+    vars.set('--accent-l-dark', String(a.dark));
     vars.set('--bg-c', s.bgTint === 'neutral' ? '0' : String(ch.bgTintC));
     vars.set('--bg-h', s.bgTint === 'neutral' ? '0' : String(ch.tintHue[s.bgTint]));
     vars.set('--text-c', s.textTint === 'neutral' ? '0' : String(ch.textTintC));
@@ -485,6 +496,14 @@ class Model {
         ...(c.kind === 'oklch' ? { oklch: { l: round(c.l), c: round(c.c), h: round(c.h), alpha: round(c.alpha) } } : {}),
       };
     }
+    return out;
+  }
+
+  /** Only the named roles, as 8-bit hex — for the per-hue fit, where all roles would be slow. */
+  hexOf<R extends RoleName>(s: Settings, names: readonly R[]): Record<R, string> {
+    const ev = this.evaluator(s);
+    const out = {} as Record<R, string>;
+    for (const n of names) out[n] = hex(toSrgb8(ev.color(roleVar(n))));
     return out;
   }
 
@@ -516,6 +535,8 @@ interface TokenData {
   radiusPx: Record<string, number>;
   roundness: Record<string, number>;
   spacingUnitPx: Record<string, number>;
+  /** „Wie das Gerät" (0.1.2 Native): one fitted row per whole hue. */
+  deviceAccent: DeviceAccent;
   /** The worst cell per pair and theme over every appearance (all cells are recomputed by verify). */
   aaPairs: AaSummary[];
 }
@@ -638,6 +659,159 @@ function summarize(results: AaResult[]): AaSummary[] {
   return [...by.values()];
 }
 
+/* ------------------------------------------------------------ „Wie das Gerät": every whole hue */
+
+/*
+ * 0.1.2 Native (Aras 3496aq): the native apps offer the device's own accent. Only its hue is
+ * taken; chroma stays --accent-c, and the light/dark L come from the rule of „Accent lightness
+ * per hue", fitted here for every whole hue 0–359 the same way the eight rows were: the tightest
+ * L at which `accent` on `accentSoft` holds on all three grounds under all five background tints,
+ * measured on the painted 8-bit value, one step further when the fit lands closer than 0.05 to
+ * 4.5 — and `accentFg` on `accent` keeps 4.5. verify() proves the fit gives the eight recorded
+ * rows of theme.ts back, so the 360 rows cannot follow another rule than the eight.
+ */
+const DEVICE_HUES = 360;
+/** A device colour below this OKLCH chroma has no hue to take: the accent falls back to Blau. */
+const DEVICE_GREY_BELOW = 0.03;
+const DEVICE_FALLBACK: Tone = 'blue';
+/** 0.1.2 „Blue moves once": a fit closer than 0.05 to 4.5 goes one step further. */
+const FIT_LINE = 4.55;
+const FG_LINE = 4.5;
+const L_RANGE = { light: { from: 0.7, to: 0.3 }, dark: { from: 0.5, to: 0.9 } } as const;
+
+type Grounds = Record<Theme, string[]>;
+
+interface DeviceRow {
+  h: number;
+  light: number;
+  dark: number;
+  /** The painted colours of this row: accent, accentSoft, accentFg. */
+  colors: Record<Theme, { accent: string; accentSoft: string; accentFg: string }>;
+  /** Tightest accent-on-soft cell and accentFg on accent, as fitted. */
+  soft: Record<Theme, number>;
+  fg: Record<Theme, number>;
+}
+
+interface DeviceAccent {
+  chroma: number;
+  greyBelow: number;
+  fallback: Tone;
+  rows: DeviceRow[];
+  /** sRGB device colours with the row the rule picks (null = fallback), for every implementation of the lookup. */
+  vectors: { srgb: string; row: number | null }[];
+}
+
+const ACCENT_TRIPLE = ['accent', 'accentSoft', 'accentFg'] as const;
+
+function cellAt(c: { accent: string; accentSoft: string; accentFg: string }, grounds: string[]) {
+  let soft = Infinity;
+  for (const g of grounds) {
+    const ground = over(parseHex(c.accentSoft), parseHex(g));
+    soft = Math.min(soft, contrast(over(parseHex(c.accent), ground), ground));
+  }
+  const fg = contrast(over(parseHex(c.accentFg), parseHex(c.accent)), parseHex(c.accent));
+  return { soft: Math.round(soft * 100) / 100, fg: Math.round(fg * 100) / 100 };
+}
+
+/**
+ * The tightest L for one hue and theme: walking from the loose end of the range, the first L
+ * that holds. `start` (the neighbour hue's L, three steps looser) only shortens the walk; a start
+ * that already holds is no start, and the walk begins at the loose end.
+ */
+function fitL(model: Model, grounds: Grounds, theme: Theme, h: number, start?: number) {
+  const { from, to } = L_RANGE[theme];
+  const dir = to > from ? 1 : -1;
+  const at = (L: number) => {
+    const c = model.hexOf({ theme, ...DEFAULTS, accentAt: { h, light: L, dark: L } }, ACCENT_TRIPLE);
+    const cell = cellAt(c, grounds[theme]);
+    return { L, colors: c, ...cell, holds: cell.soft >= FIT_LINE && cell.fg >= FG_LINE };
+  };
+  let first = from;
+  if (start !== undefined) {
+    const s = Math.round((start - dir * 0.03) * 100) / 100;
+    if ((dir > 0 ? s > from : s < from) && !at(s).holds) first = s;
+  }
+  for (let i = 0; ; i++) {
+    const L = Math.round((first + dir * i * 0.01) * 100) / 100;
+    if ((dir > 0 && L > to) || (dir < 0 && L < to)) throw new Error(`hue ${h}: no ${theme} L in ${from}–${to} holds ${FIT_LINE}`);
+    const r = at(L);
+    if (r.holds) return { L: r.L, colors: r.colors, soft: r.soft, fg: r.fg };
+  }
+}
+
+function deviceRow(model: Model, grounds: Grounds, h: number, prev?: DeviceRow): DeviceRow {
+  const light = fitL(model, grounds, 'light', h, prev?.light);
+  const dark = fitL(model, grounds, 'dark', h, prev?.dark);
+  return {
+    h,
+    light: light.L,
+    dark: dark.L,
+    colors: { light: light.colors, dark: dark.colors },
+    soft: { light: light.soft, dark: dark.soft },
+    fg: { light: light.fg, dark: dark.fg },
+  };
+}
+
+/** sRGB (8-bit) → OKLCH chroma and hue, the inverse of toSrgb8's OKLab step. */
+export function oklchOf(c: Rgba8): { c: number; h: number } {
+  const lin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const [r, g, b] = [lin(c.r), lin(c.g), lin(c.b)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const h = (Math.atan2(B, A) * 180) / Math.PI;
+  return { c: Math.hypot(A, B), h: (h + 360) % 360 };
+}
+
+/** The row „Wie das Gerät" uses for a device colour: its whole hue, or null (grey → Blau). */
+export function deviceAccentRow(c: Rgba8): number | null {
+  const o = oklchOf(c);
+  if (o.c < DEVICE_GREY_BELOW) return null;
+  return Math.round(o.h) % DEVICE_HUES;
+}
+
+/** Device colours for the lookup's vectors: greys, the eight tones, typical system accents, the wrap at 359.5°. */
+const DEVICE_VECTOR_COLOURS = [
+  '#000000', '#FFFFFF', '#808080', '#7F7F86',
+  '#0078D4', '#007AFF', '#3584E4', '#6750A4', '#B3261E', '#FF9500', '#34C759', '#AF52DE', '#FF2D55',
+  '#E01B24', '#2EC27E', '#F6D32D', '#986A44', '#00B7C3', '#C239B3', '#FF4F9A', '#D0BCFF', '#4A4458',
+];
+
+/** The fifteen grounds a soft cell is measured over, per theme: three grounds × five background tints. */
+function groundsOf(tints: TokenData['backgroundTints']): Grounds {
+  const out = { light: [], dark: [] } as Grounds;
+  for (const theme of THEMES) for (const t of Object.values(tints)) out[theme].push(t[theme].background, t[theme].surface, t[theme].surface2);
+  return out;
+}
+
+/** The eight recorded rows of theme.ts, recomputed by the fit (verify compares). */
+export function fitTones(root: string): Record<Tone, { light: number; dark: number }> {
+  const d = build(root);
+  const out = {} as Record<Tone, { light: number; dark: number }>;
+  for (const t of TONES) {
+    const r = d.deviceAccent.rows[readChoices(root).accentHue[t]];
+    out[t] = { light: r.light, dark: r.dark };
+  }
+  return out;
+}
+
+function deviceAccent(model: Model, grounds: Grounds, chroma: number): DeviceAccent {
+  const rows: DeviceRow[] = [];
+  for (let h = 0; h < DEVICE_HUES; h++) rows.push(deviceRow(model, grounds, h, rows[h - 1]));
+  return {
+    chroma,
+    greyBelow: DEVICE_GREY_BELOW,
+    fallback: DEVICE_FALLBACK,
+    rows,
+    vectors: DEVICE_VECTOR_COLOURS.map((srgb) => ({ srgb, row: deviceAccentRow(parseHex(srgb)) })),
+  };
+}
+
 function build(root: string): TokenData {
   const css = readFileSync(path.join(root, THEME_CSS), 'utf-8');
   const choices = readChoices(root);
@@ -680,6 +854,8 @@ function build(root: string): TokenData {
     }
   }
   const unit = (rem: number) => Math.round(rem * 16 * 100) / 100;
+  const grounds = groundsOf(backgroundTints);
+  const chroma = model.evaluator({ theme: 'light', ...DEFAULTS }).number('--accent-c');
   const data: TokenData = {
     source: [THEME_CSS, THEME_TS, MODULE_COLORS_TS],
     roles,
@@ -691,6 +867,7 @@ function build(root: string): TokenData {
     radiusPx: model.radii(),
     roundness: choices.radiusScale,
     spacingUnitPx: Object.fromEntries(Object.entries(choices.spacingRem).map(([k, v]) => [k, unit(v)])),
+    deviceAccent: deviceAccent(model, grounds, chroma),
     aaPairs: [],
   };
   data.aaPairs = summarize(computeAa(data));
@@ -764,7 +941,7 @@ ${scheme('light').replace(/^/gm, '    ')}
     }
 }
 
-/** The eight palette tones (O4: the accent is one of them, never a system accent). */
+/** The eight palette tones; „Wie das Gerät" (O4) reads AregolandDeviceAccent instead. */
 enum class AccentTone { ${TONES.map((t) => t.toUpperCase()).join(', ')} }
 
 /** Accent and its soft tint per hue: first = accent, second = accentSoft. */
@@ -842,7 +1019,7 @@ public extension Bundle {
     nonisolated(unsafe) static var aregolandTokens: Bundle = .main
 }
 
-/// The eight palette tones (O4: the accent is one of them, never a system accent).
+/// The eight palette tones; „Wie das Gerät" (O4) reads AregolandDeviceAccent instead.
 public enum AccentTone: String, CaseIterable, Sendable { case ${TONES.join(', ')} }
 
 public enum AregolandAccents {
@@ -941,7 +1118,7 @@ ${hc}
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
-    <!-- The accent at each of our eight hues (O4), swapped in by the app when the user picks one. -->
+    <!-- The accent at each of our eight hues, swapped in by the app when the user picks one; „Wie das Gerät" (O4) reads AregolandDeviceAccent.cs. -->
 ${accents}
 
     <!-- Module → palette tone (MODULE_COLORS): the app reads AgIcon<Tone>… for the module. -->
@@ -1065,6 +1242,124 @@ ${Object.entries(d.radiusPx).map(([k, v]) => `  --ag-radius-${k}: ${v}px;`).join
 `;
 }
 
+/* „Wie das Gerät": the 360 rows per platform. accentFg does not depend on the hue (it is the role). */
+
+const DEVICE_ARRAYS = ['lightAccent', 'lightSoft', 'darkAccent', 'darkSoft'] as const;
+type DeviceArray = (typeof DEVICE_ARRAYS)[number];
+
+function deviceArray(d: TokenData, a: DeviceArray): string[] {
+  const theme: Theme = a.startsWith('light') ? 'light' : 'dark';
+  const key = a.endsWith('Soft') ? 'accentSoft' : 'accent';
+  return d.deviceAccent.rows.map((r) => hex(parseHex(r.colors[theme][key]), true));
+}
+
+/** ARGB hex words, 8 per line. */
+function words(list: string[], fmt: (argb: string) => string, indent: string): string {
+  const out: string[] = [];
+  for (let i = 0; i < list.length; i += 8) out.push(indent + list.slice(i, i + 8).map((h) => fmt(h.slice(1))).join(', ') + ',');
+  return out.join('\n');
+}
+
+const DEVICE_DOC = (d: TokenData) =>
+  `„Wie das Gerät" (0 App Module.md 0.1.2 Native): row = the device accent's whole OKLCH hue (0–359); ` +
+  `a device colour with chroma below ${d.deviceAccent.greyBelow} takes Blau instead. ` +
+  `The lookup lives in the core and is proven by tokens.json → deviceAccent.vectors.`;
+
+function kotlinDevice(d: TokenData): string {
+  const arr = (a: DeviceArray) => `    val ${a}: LongArray = longArrayOf(\n${words(deviceArray(d, a), (w) => `0x${w}`, '        ')}\n    )`;
+  return `// ${HEAD}
+// ${DEVICE_DOC(d)}
+package eu.aregoland.tokens
+
+import androidx.compose.ui.graphics.Color
+
+object AregolandDeviceAccent {
+    const val HUES = ${DEVICE_HUES}
+    const val GREY_BELOW = ${d.deviceAccent.greyBelow}f
+    val fallback = AccentTone.${d.deviceAccent.fallback.toUpperCase()}
+
+    /** (accent, accentSoft) of a row, painted for the appearance. */
+    fun colors(row: Int, dark: Boolean): Pair<Color, Color> =
+        if (dark) Color(darkAccent[row]) to Color(darkSoft[row]) else Color(lightAccent[row]) to Color(lightSoft[row])
+
+${DEVICE_ARRAYS.map(arr).join('\n\n')}
+}
+`;
+}
+
+function swiftDevice(d: TokenData): string {
+  const arr = (a: DeviceArray) => `    static let ${a}: [UInt32] = [\n${words(deviceArray(d, a), (w) => `0x${w}`, '        ')}\n    ]`;
+  return `// ${HEAD}
+// ${DEVICE_DOC(d)}
+import SwiftUI
+
+public enum AregolandDeviceAccent {
+    public static let hues = ${DEVICE_HUES}
+    public static let greyBelow = ${d.deviceAccent.greyBelow}
+    public static let fallback = AccentTone.${d.deviceAccent.fallback}
+
+    /// (accent, accentSoft) of a row, painted for the appearance.
+    public static func colors(row: Int, dark: Bool) -> (accent: Color, soft: Color) {
+        dark ? (color(darkAccent[row]), color(darkSoft[row])) : (color(lightAccent[row]), color(lightSoft[row]))
+    }
+
+    static func color(_ argb: UInt32) -> Color {
+        let f = { (shift: UInt32) in Double((argb >> shift) & 0xFF) / 255 }
+        return Color(.sRGB, red: f(16), green: f(8), blue: f(0), opacity: f(24))
+    }
+
+${DEVICE_ARRAYS.map(arr).join('\n\n')}
+}
+`;
+}
+
+function csharpDevice(d: TokenData): string {
+  const arr = (a: DeviceArray) => `    public static readonly uint[] ${cap(a)} =\n    {\n${words(deviceArray(d, a), (w) => `0x${w}`, '        ')}\n    };`;
+  return `// ${HEAD}
+// ${DEVICE_DOC(d)}
+namespace Aregoland.Tokens;
+
+public static class AregolandDeviceAccent
+{
+    public const int Hues = ${DEVICE_HUES};
+    public const double GreyBelow = ${d.deviceAccent.greyBelow};
+    public const string Fallback = "${d.deviceAccent.fallback}";
+
+    /// <summary>(accent, accentSoft) of a row as ARGB, for the appearance.</summary>
+    public static (uint Accent, uint Soft) Colors(int row, bool dark) =>
+        dark ? (DarkAccent[row], DarkSoft[row]) : (LightAccent[row], LightSoft[row]);
+
+${DEVICE_ARRAYS.map(arr).join('\n\n')}
+}
+`;
+}
+
+function rustDevice(d: TokenData): string {
+  const snake = (a: string) => a.replace(/([A-Z])/g, '_$1').toUpperCase();
+  const arr = (a: DeviceArray) => `pub const ${snake(a)}: [u32; HUES] = [\n${words(deviceArray(d, a), (w) => `0x${w}`, '    ')}\n];`;
+  return `// ${HEAD}
+// ${DEVICE_DOC(d)}
+
+pub const HUES: usize = ${DEVICE_HUES};
+pub const GREY_BELOW: f64 = ${d.deviceAccent.greyBelow};
+pub const FALLBACK: &str = "${d.deviceAccent.fallback}";
+
+/// (accent, accent_soft) of a row as ARGB, for the appearance.
+pub fn colors(row: usize, dark: bool) -> (u32, u32) {
+    if dark { (DARK_ACCENT[row], DARK_SOFT[row]) } else { (LIGHT_ACCENT[row], LIGHT_SOFT[row]) }
+}
+
+${DEVICE_ARRAYS.map(arr).join('\n\n')}
+`;
+}
+
+const DEVICE_FILES: Record<string, (d: TokenData) => string> = {
+  'tokens/android/AregolandDeviceAccent.kt': kotlinDevice,
+  'tokens/apple/AregolandDeviceAccent.swift': swiftDevice,
+  'tokens/windows/AregolandDeviceAccent.cs': csharpDevice,
+  'tokens/linux/device_accent.rs': rustDevice,
+};
+
 function outputs(d: TokenData): Output[] {
   const json = { ...d, generatedBy: 'scripts/native-shared/tokens.ts' };
   const out: Output[] = [
@@ -1074,6 +1369,7 @@ function outputs(d: TokenData): Output[] {
     { path: 'tokens/apple/AregolandTokens.xcassets/Contents.json', data: `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n` },
     { path: 'tokens/windows/AregolandTheme.xaml', data: xaml(d) },
     { path: 'tokens/linux/style.css', data: adwaitaCss(d) },
+    ...Object.entries(DEVICE_FILES).map(([p, f]) => ({ path: p, data: f(d) })),
   ];
   for (const r of ROLE_ORDER(d)) {
     out.push({ path: `tokens/apple/AregolandTokens.xcassets/${swiftName(r)}.colorset/Contents.json`, data: colorset(d.roles.light[r].hex, d.roles.dark[r].hex) });
@@ -1166,7 +1462,84 @@ async function verify(root: string, outs: Output[]): Promise<string[]> {
   if (JSON.stringify(summarize(computeAa(fromAndroid))) !== JSON.stringify(d.aaPairs)) {
     bad.push('tokens.json records AA pairs that differ from the ones recomputed on the platform values');
   }
-  void root;
+  bad.push(...verifyDevice(root, outs, d));
+  return bad;
+}
+
+/**
+ * Cells where the fit of 0.1.2 gives another L than theme.ts records for one of the eight tones,
+ * each with its reason and who decides. Listed cells must still differ exactly so; a fixed one
+ * fails until its entry goes.
+ */
+const KNOWN_FIT_DIFF: { tone: Tone; theme: Theme; recorded: number; fit: number; why: string }[] = [
+  {
+    tone: 'amber',
+    theme: 'dark',
+    recorded: 0.71,
+    fit: 0.72,
+    why: 'painted 4.54 on the green tint over surface-2: within 0.05 of 4.5, so the rule goes one step further — the web value is the designer\'s (3496)',
+  },
+];
+
+function verifyDevice(root: string, outs: Output[], d: TokenData): string[] {
+  const bad: string[] = [];
+  const da = d.deviceAccent;
+  if (da.rows.length !== DEVICE_HUES) bad.push(`deviceAccent has ${da.rows.length} rows, not ${DEVICE_HUES}`);
+  // Every platform file carries the same 4 × 360 words as tokens.json.
+  for (const p of Object.keys(DEVICE_FILES)) {
+    const src = text(outs, p);
+    const got = [...src.matchAll(/0x([0-9A-F]{8})\b/g)].map((m) => `#${m[1]}`);
+    const want = DEVICE_ARRAYS.flatMap((a) => deviceArray(d, a));
+    if (got.length !== want.length || got.some((v, i) => v !== want[i])) bad.push(`${p}: the device accent words differ from tokens.json`);
+  }
+  // The AA cells, recomputed on the words the Android file carries.
+  const kt = text(outs, 'tokens/android/AregolandDeviceAccent.kt');
+  const fromKt = (a: DeviceArray) => {
+    const m = new RegExp(`val ${a}: LongArray = longArrayOf\\(([\\s\\S]*?)\\)`).exec(kt);
+    return [...(m?.[1] ?? '').matchAll(/0x([0-9A-F]{8})/g)].map((x) => `#${x[1]}`);
+  };
+  const arrays = Object.fromEntries(DEVICE_ARRAYS.map((a) => [a, fromKt(a)])) as Record<DeviceArray, string[]>;
+  const grounds = groundsOf(d.backgroundTints);
+  for (const r of da.rows) {
+    for (const theme of THEMES) {
+      const c = {
+        accent: arrays[`${theme}Accent`][r.h],
+        accentSoft: arrays[`${theme}Soft`][r.h],
+        accentFg: d.roles[theme].accentFg.hex,
+      };
+      if (!c.accent || !c.accentSoft) {
+        bad.push(`device accent row ${r.h} ${theme} is missing in the Android file`);
+        continue;
+      }
+      if (c.accentFg !== r.colors[theme].accentFg) bad.push(`device accent row ${r.h} ${theme}: accentFg is not the role`);
+      const cell = cellAt(c, grounds[theme]);
+      if (cell.soft < FIT_LINE) bad.push(`device accent row ${r.h} ${theme}: accent on accentSoft paints ${cell.soft}:1, the fit needs ${FIT_LINE}:1 (0.1.2)`);
+      if (cell.fg < FG_LINE) bad.push(`device accent row ${r.h} ${theme}: accentFg on accent paints ${cell.fg}:1, needs ${FG_LINE}:1`);
+      if (cell.soft !== r.soft[theme] || cell.fg !== r.fg[theme]) bad.push(`device accent row ${r.h} ${theme}: tokens.json records other cells than the platform words paint`);
+    }
+  }
+  // The fit gives the eight recorded rows back.
+  const choices = readChoices(root);
+  const used = new Set<(typeof KNOWN_FIT_DIFF)[number]>();
+  for (const t of TONES) {
+    const r = da.rows[choices.accentHue[t]];
+    for (const theme of THEMES) {
+      const known = KNOWN_FIT_DIFF.find((k) => k.tone === t && k.theme === theme);
+      if (known) {
+        used.add(known);
+        if (r[theme] !== known.fit || choices.accentL[t][theme] !== known.recorded) bad.push(`known fit difference moved: ${t} ${theme} fits ${r[theme]}, theme.ts records ${choices.accentL[t][theme]} — fix or drop the KNOWN_FIT_DIFF entry`);
+      } else if (r[theme] !== choices.accentL[t][theme]) {
+        bad.push(`the fit gives ${t} ${theme} L ${r[theme]}, theme.ts records ${choices.accentL[t][theme]} — the 360 rows and the eight must follow one rule (0.1.2)`);
+      }
+    }
+  }
+  for (const k of KNOWN_FIT_DIFF) if (!used.has(k)) bad.push(`KNOWN_FIT_DIFF entry no longer matches: ${k.tone} ${k.theme} — drop it`);
+  // The lookup's vectors.
+  for (const v of da.vectors) {
+    const row = deviceAccentRow(parseHex(v.srgb));
+    if (row !== v.row) bad.push(`device accent vector ${v.srgb}: the rule gives ${row}, tokens.json says ${v.row}`);
+  }
+  if (da.fallback !== DEVICE_FALLBACK || da.greyBelow !== DEVICE_GREY_BELOW) bad.push('deviceAccent fallback or grey line differs from the generator');
   return bad;
 }
 

@@ -64,7 +64,7 @@ public extension Bundle {
     nonisolated(unsafe) static var aregolandTokens: Bundle = .main
 }
 
-/// The eight palette tones (O4: the accent is one of them, never a system accent).
+/// The eight palette tones; „Wie das Gerät" (O4) reads AregolandDeviceAccent instead.
 public enum AccentTone: String, CaseIterable, Sendable { case amber, green, teal, cyan, blue, indigo, violet, pink }
 
 public enum AregolandAccents {

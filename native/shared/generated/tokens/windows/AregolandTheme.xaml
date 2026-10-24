@@ -332,7 +332,7 @@
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
-    <!-- The accent at each of our eight hues (O4), swapped in by the app when the user picks one. -->
+    <!-- The accent at each of our eight hues, swapped in by the app when the user picks one; „Wie das Gerät" (O4) reads AregolandDeviceAccent.cs. -->
     <Color x:Key="AgAccentAmberLightColor">#914800</Color>
     <Color x:Key="AgAccentSoftAmberLightColor">#29914800</Color>
     <Color x:Key="AgAccentAmberDarkColor">#DC8E12</Color>

@@ -210,7 +210,7 @@ fun aregolandColorScheme(dark: Boolean): ColorScheme {
     }
 }
 
-/** The eight palette tones (O4: the accent is one of them, never a system accent). */
+/** The eight palette tones; „Wie das Gerät" (O4) reads AregolandDeviceAccent instead. */
 enum class AccentTone { AMBER, GREEN, TEAL, CYAN, BLUE, INDIGO, VIOLET, PINK }
 
 /** Accent and its soft tint per hue: first = accent, second = accentSoft. */
