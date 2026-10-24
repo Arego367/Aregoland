@@ -44,6 +44,8 @@ mod ota_downloader;
 mod regal_stream;
 #[cfg(test_app)]
 mod test_app;
+#[cfg(all(not(test_app), any(target_os = "windows", target_os = "linux")))]
+mod test_world_storage;
 
 /// The app's commands; the test app adds `get_world` (3653d). One list, so the
 /// store app and the test app never drift apart in what they answer.
@@ -598,14 +600,16 @@ fn device_metrics() -> serde_json::Map<String, serde_json::Value> {
 /// 3653d: what the switch „Testumgebung" (3461y, gone) left in a store
 /// install — the test world's app store folder (it may hold the own-data copy)
 /// and the world word. Once per start; a no-op once they are gone. Dev's web
-/// storage in the system web view stays where the platform offers no removal
-/// per origin (Windows, Linux); the Android plugin removes it there.
+/// storage in the system web view goes too: on Windows and Linux here
+/// (test_world_storage.rs, 3771), on Android through the plugin.
 #[cfg(not(test_app))]
 fn forget_test_world(app: &tauri::AppHandle) {
     if let Ok(root) = app_data_root(app) {
         let _ = fs::remove_dir_all(root.join(format!("{APP_STORE_DIR}-test")));
         let _ = fs::remove_file(root.join("shell-world"));
     }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    test_world_storage::forget(app);
     #[cfg(mobile)]
     {
         use tauri_plugin_aregolandnative::AregolandNativeExt;

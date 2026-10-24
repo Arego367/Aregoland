@@ -129,14 +129,25 @@ enum TestApp {
     /// What the switch left in this install: the test world's file store (it
     /// may hold the own-data copy), the world word and dev's web storage. A
     /// no-op once they are gone.
+    ///
+    /// 3771: WebKit names a data record by the registrable domain, so dev's
+    /// storage sits in the record `aregoland.eu`, not `dev.aregoland.eu`. Asked
+    /// only for storage a page of that domain writes itself — in the store app
+    /// no such page runs but dev's from the switch (its own page is the bundle
+    /// scheme) — so live's HTTP cache alone never makes a record here; with
+    /// dev's storage it goes once, with every type.
     static func forgetTestWorld() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent("\(AppStore.dirName)-test", isDirectory: true))
         UserDefaults.standard.removeObject(forKey: "aregoland.world")
         DispatchQueue.main.async {
             let store = WKWebsiteDataStore.default()
-            store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
-                let dev = records.filter { $0.displayName.contains("dev.aregoland") }
+            let pageStorage: Set<String> = [
+                WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage, WKWebsiteDataTypeIndexedDBDatabases,
+                WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeFetchCache,
+            ]
+            store.fetchDataRecords(ofTypes: pageStorage) { records in
+                let dev = records.filter { $0.displayName == "aregoland.eu" || $0.displayName == "dev.aregoland.eu" }
                 if !dev.isEmpty { store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: dev) {} }
             }
         }

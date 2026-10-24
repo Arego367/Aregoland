@@ -37,6 +37,15 @@ const TEST_MARKERS = [
   { name: "the test app's command (get_world)", bytes: "get_world", required: false },
   { name: "the test app's figures (device_metrics, 3653aa)", bytes: "device_metrics", required: false },
 ];
+/**
+ * Only a Windows or Linux STORE shell has this (3771): the removal of dev's web
+ * storage the switch left (desktop/src-tauri/src/test_world_storage.rs, its log
+ * head `LOG`). A store exe or ELF without it fails; a test app with it fails
+ * too — there it would wipe the test app's own page, which is dev's.
+ */
+const DESKTOP_STORE_MARKERS = [
+  { name: "the removal of dev's web storage (test_world_storage.rs, 3771)", bytes: "[aregoland] test world web storage" },
+];
 /** Nobody has this any more — the switch's command (3461w/x/y, gone). */
 const GONE_MARKERS = [{ name: "the switch's command (set_world)", bytes: "set_world" }];
 
@@ -101,8 +110,13 @@ export function entriesOf(path) {
 export function scan(path) {
   const entries = entriesOf(path);
   const hits = (marker) => entries.filter((e) => e.data.includes(Buffer.from(marker.bytes, "utf8"))).map((e) => e.name);
+  // a Windows exe or a Linux binary read as itself, not an APK's library
+  const desktop = entries.length === 1 && entries[0].name === path
+    && (entries[0].data.subarray(0, 2).toString("latin1") === "MZ" || entries[0].data.subarray(0, 4).toString("latin1") === "\x7fELF");
   return {
     files: entries.length,
+    desktop,
+    desktopStore: desktop ? DESKTOP_STORE_MARKERS.map((m) => ({ ...m, where: hits(m) })) : [],
     test: TEST_MARKERS.map((m) => ({ ...m, where: hits(m) })),
     gone: GONE_MARKERS.map((m) => ({ ...m, where: hits(m) })),
   };
@@ -126,10 +140,14 @@ if (isMain) {
     if (testApp && m.required && !m.where.length) { bad++; console.error(`✗ test app ${path} lacks ${m.name} — the marker no longer names the test app; fix the marker`); }
     if (!testApp && m.where.length) { bad++; console.error(`✗ store shell ${path} carries ${m.name}: ${m.where.slice(0, 3).join(", ")}`); }
   }
+  for (const m of r.desktopStore) {
+    if (testApp && m.where.length) { bad++; console.error(`✗ test app ${path} carries ${m.name} — it would remove its own page's storage`); }
+    if (!testApp && !m.where.length) { bad++; console.error(`✗ store shell ${path} lacks ${m.name} — dev's web storage would stay on the device`); }
+  }
   if (bad) {
     console.error(testApp
       ? "\nThe counter-check failed (card 0.130, 3653d)."
-      : "\nThe store shell carries test-app code (card 0.130, 3653d): keep it behind the test switch (cfg test_app, flavor devapp, TEST_APP).");
+      : "\nThe store shell does not match its markers (card 0.130, 3653d): test-app code stays behind the test switch (cfg test_app, flavor devapp, TEST_APP); the removal of dev's web storage belongs in the Windows and Linux store build (3771).");
     process.exit(1);
   }
   console.log(`✓ ${testApp ? "test app" : "store shell"} ${path}: ${r.files} files read, markers as they must be`);
