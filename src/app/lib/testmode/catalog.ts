@@ -83,7 +83,7 @@ import { getAutoLockSettings, isValidPinFormat, setAutoLockSettings, unlockWaitM
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
-  checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead,
+  checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe,
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
@@ -1973,7 +1973,12 @@ const accentPainted: Scenario = {
  * Read as `datenschutz.html` from the test world's own origin (dev), so no
  * CORS is needed; the root domains' clean `/datenschutz` answers with an open
  * CORS header too (nginx, as /public-root).
+ *
+ * 3801: the page comes in some 50 ms; one that hangs names itself after
+ * {@link PRIVACY_PAGE_WAIT_MS} together with a plain health GET, so a red
+ * tells a page fault from a device whose whole HTTP line stood still.
  */
+const PRIVACY_PAGE_WAIT_MS = 15_000;
 export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g'] as const;
 const privacyPage: Scenario = {
   id: 'connection.privacy-page',
@@ -1996,9 +2001,22 @@ const privacyPage: Scenario = {
       // 3483: the file, not the clean path — `/datenschutz` is an nginx line of
       // the root domains only; app. and dev. serve the page as datenschutz.html
       // (dev answered 404 on every test device).
-      const res = await fetch(`${serverHttpBase()}/datenschutz.html`, { cache: 'no-store', signal: ctx.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.text()).replace(/\s+/g, ' ');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          void httpProbe(VIRTUAL_SERVER).then((probe) => reject(new Error(`datenschutz.html blieb ohne Antwort (${PRIVACY_PAGE_WAIT_MS / 1000} s gewartet); ${probe}`)));
+        }, PRIVACY_PAGE_WAIT_MS);
+      });
+      const asked = (async () => {
+        const res = await fetch(`${serverHttpBase()}/datenschutz.html`, { cache: 'no-store', signal: ctx.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.text()).replace(/\s+/g, ' ');
+      })();
+      try {
+        return await Promise.race([asked, late]);
+      } finally {
+        clearTimeout(timer);
+      }
     });
     await ctx.step('wording', async () => {
       const off = PRIVACY_PAGE_KEYS.filter((k) => typeof de[k] !== 'string' || !html.includes(de[k] as string));
