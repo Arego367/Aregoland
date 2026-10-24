@@ -332,6 +332,24 @@ for (const [was, spec] of [
     'child_linked (role child) verwirft beim ersten 429');
 }
 
+// ── Abschnitt 9: Eine Leitung, die schweigt, haelt niemanden fest (3809) ─────
+// Auf dem iPhone stand die ganze HTTP-Leitung still; ein fetch ohne Frist kam
+// nie zurueck, und jeder Aufrufer wartete mit. Nach der Frist ist es `unknown`.
+{
+  let abgebrochen = false;
+  globalThis.fetch = (_input, init) => new Promise((_, reject) => {
+    init?.signal?.addEventListener('abort', () => { abgebrochen = true; reject(new Error('aborted')); });
+  });
+  const start = Date.now();
+  const still = await Promise.race([
+    askAccountTruth(identity, 50),
+    new Promise((resolve) => setTimeout(() => resolve('haengt'), 2000)),
+  ]);
+  halt('9a eine haengende Anfrage endet nach der Frist als unknown',
+    still?.status === 'unknown' && abgebrochen && Date.now() - start < 1500,
+    `Ergebnis ${JSON.stringify(still)}, abgebrochen ${abgebrochen} — ohne Frist haengt jeder Aufrufer, solange die Leitung schweigt`);
+}
+
 console.log();
 if (rot) {
   console.error(`✗ account-truth: ${rot} Halt(e) gerissen: ${gefallen.join(', ')}`);

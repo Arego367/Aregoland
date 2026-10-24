@@ -77,15 +77,25 @@ export type AccountTruth =
   | { status: 'unknown' };
 
 /**
+ * 3809: how long one whoami may take before it counts as `unknown` — three
+ * asks with their pauses (1.5 s + 4 s) stay inside a 30 s test scenario.
+ */
+export const ACCOUNT_TRUTH_WAIT_MS = 7_000;
+
+/**
  * Fragt den Server nach dem eigenen Konto — mit Eigentümer-Nachweis.
  *
  * Wirft nie. Jeder Fehlschlag ist `unknown`, nie `deleted`: eine Löschung auf
  * ein Netz-Problem hin wäre genau die Waffe, die es hier nicht geben soll.
  */
-export async function askAccountTruth(identity: UserIdentity): Promise<AccountTruth> {
+export async function askAccountTruth(identity: UserIdentity, waitMs = ACCOUNT_TRUTH_WAIT_MS): Promise<AccountTruth> {
+  // 3809: a fetch on a stalled line never settles (iPhone, all HTTP stood
+  // still) — and every caller waited with it. After `waitMs` it is `unknown`.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), waitMs);
   try {
     const url = await buildWhoamiUrl(identity);
-    const r = await fetch(url);
+    const r = await fetch(url, { signal: stop.signal });
     // 2941bj: a bare 410 (proxy, captive portal) is `unknown`, not `deleted`.
     if (await isAccountDeletedAnswer(r)) return { status: 'deleted' };
     if (!r.ok) return { status: 'unknown' };
@@ -103,6 +113,8 @@ export async function askAccountTruth(identity: UserIdentity): Promise<AccountTr
     };
   } catch {
     return { status: 'unknown' };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

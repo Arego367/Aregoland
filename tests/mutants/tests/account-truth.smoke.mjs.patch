@@ -1,0 +1,11 @@
+--- a/src/app/lib/account-truth.ts
++++ b/src/app/lib/account-truth.ts
+@@ -95,7 +95,7 @@
+   const timer = setTimeout(() => stop.abort(), waitMs);
+   try {
+     const url = await buildWhoamiUrl(identity);
+-    const r = await fetch(url, { signal: stop.signal });
++    const r = await fetch(url);
+     // 2941bj: a bare 410 (proxy, captive portal) is `unknown`, not `deleted`.
+     if (await isAccountDeletedAnswer(r)) return { status: 'deleted' };
+     if (!r.ok) return { status: 'unknown' };
