@@ -65,12 +65,17 @@ export async function sendText(peerId: string, text: string): Promise<void> {
   });
 }
 
-/** Sends the 1×1 test picture under `fileName` (3461bl). */
+/**
+ * Sends the 1×1 test picture under `fileName` (3461bl) — as base64, the way
+ * the camera sends a small picture. 3716: a Blob without `mediaId` cannot be
+ * parked, so a picture sent before the line stood (right after a page start)
+ * was dropped instead of resent, and the scenario waited for a receipt that
+ * could never come.
+ */
 export async function sendTestPicture(peerId: string, fileName: string): Promise<void> {
   const { manager, identity } = getTestBridge();
-  const bytes = Uint8Array.from(atob(TEST_PNG_B64), (c) => c.charCodeAt(0));
   const msgId = `testlauf-${Date.now()}-${newNonce()}`;
-  await fanOutFile(manager, identity.deviceId, peerId, new Blob([bytes], { type: 'image/png' }), fileName, 'image/png', msgId, {
+  await fanOutFile(manager, identity.deviceId, peerId, TEST_PNG_B64, fileName, 'image/png', msgId, {
     deviceId: identity.deviceId,
     publicKeyJwk: identity.publicKeyJwk,
     signingKey: getSigningKey(identity),
