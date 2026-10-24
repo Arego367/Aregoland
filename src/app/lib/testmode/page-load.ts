@@ -26,10 +26,16 @@
  * main thread was busy; a held page takes every pulse at once. The late tick
  * then only counts the time hidden and paused; without a worker it measures as
  * before.
+ * Each large parse also says where its text came from (3776): the kind
+ * Galaxy read 52 % blocked in its start minute with 347 large parses of 180 M
+ * characters, while the keys it read came to some 15 M — the rest came from
+ * somewhere the key list does not show. A text the page just read from the
+ * store is named by its key; any other by the code that parsed it, as its
+ * stack frame (function, file, line and column of the build the result names).
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
- * Counts, sizes and key names only — never a value.
+ * Counts, sizes, key names and code places only — never a value.
  */
 
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
@@ -42,6 +48,10 @@ export const BUSY_SHARE = 0.25;
 /** …or when one block alone was this long. */
 export const BLOCK_MS = 3_000;
 const BIG_PARSE = 10_000;
+/** How many of the newest large reads a parse is matched against. */
+const RECENT_READS = 16;
+/** What the server keeps of a result's text (signaling-server/testgeraete.js). */
+const ERROR_MAX = 500;
 /** A pulse that waited less than this was taken by a free page. */
 export const PULSE_WAIT_MS = 50;
 /** Below this much visible time a window says nothing about the share. */
@@ -60,6 +70,8 @@ export interface PageLoadWindow {
   gets: Map<string, Count>;
   sets: Map<string, Count>;
   parses: Count;
+  /** Per source — the key a parsed text was read from, else the parsing code. */
+  parseFrom: Map<string, Count>;
   storeChars: number;
 }
 
@@ -89,21 +101,44 @@ export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs' | 
   return (visible >= MIN_VISIBLE_MS && w.blockedMs / visible >= BUSY_SHARE) || w.longestBlockMs >= BLOCK_MS;
 }
 
+/**
+ * The code that called `JSON.parse`, from a stack taken inside its wrapper:
+ * the frame after the wrapper's own, as `function file:line:column` with the
+ * file's path and query dropped. V8 writes `at fn (url:1:2)`, WebKit and
+ * Firefox `fn@url:1:2`; either may leave the function out.
+ */
+export function parseCaller(stack: string | undefined): string {
+  const frames = (stack ?? '').split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Error');
+  const frame = frames[1];
+  if (!frame) return '?';
+  const m = /^(?:at\s+)?(?:(.*?)\s*[@(])?\s*([^\s()@]+?):(\d+):(\d+)\)?$/.exec(frame);
+  if (!m) return '?';
+  const fn = (m[1] ?? '').replace(/^async\s+/, '').slice(0, 24);
+  const file = m[2].replace(/[?#].*$/, '').split('/').pop() || '?';
+  return `${fn ? `${fn} ` : ''}${file}:${m[3]}:${m[4]}`;
+}
+
 export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const busy = isBusy(w);
   const visible = visibleMs(w);
-  const text = `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
+  // The server keeps 500 characters: the lists shrink until the whole text fits.
+  const textWith = (k: number): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
-    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, 4) || '—'}; geschrieben: ${top(w.sets, 4) || '—'}; `
-    + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`;
+    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}; `
+    + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
+    + (w.parseFrom.size > 0 ? ` aus ${top(w.parseFrom, k)}` : '');
+  const prefix = 'Die Seite war beschäftigt: ';
+  let k = 4;
+  let text = textWith(k);
+  while (k > 1 && prefix.length + text.length > ERROR_MAX) text = textWith(--k);
   return {
     scenario: 'connection.page-load',
     category: 'connection',
     sections: ['0.130'],
     ok: !busy,
     failedStep: busy ? 'main-thread' : null,
-    error: busy ? `Die Seite war beschäftigt: ${text}` : null,
+    error: busy ? `${prefix}${text}` : null,
     durationMs: w.ms,
     at,
   };
@@ -182,24 +217,42 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
 
   const proto = Storage.prototype;
   const get = proto.getItem, set = proto.setItem;
   const parse = JSON.parse;
+  // The newest large texts read, so a parse of one is named by its key (3776).
+  const recent: { key: string; value: string }[] = [];
   proto.getItem = function getItem(this: Storage, key: string) {
     const v = get.call(this, key);
-    if (!measuring) add(w.gets, String(key), v?.length ?? 0);
+    if (!measuring) {
+      add(w.gets, String(key), v?.length ?? 0);
+      if (v && v.length >= BIG_PARSE) {
+        recent.push({ key: String(key), value: v });
+        if (recent.length > RECENT_READS) recent.shift();
+      }
+    }
     return v;
+  };
+  const readFrom = (text: string): string | null => {
+    for (let i = recent.length - 1; i >= 0; i--) {
+      if (recent[i].value.length === text.length && recent[i].value === text) return recent[i].key;
+    }
+    return null;
   };
   proto.setItem = function setItem(this: Storage, key: string, value: string) {
     if (!measuring) add(w.sets, String(key), String(value).length);
     return set.call(this, key, value);
   };
   JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
-    if (typeof text === 'string' && text.length >= BIG_PARSE) { w.parses.n++; w.parses.chars += text.length; }
+    if (typeof text === 'string' && text.length >= BIG_PARSE) {
+      w.parses.n++;
+      w.parses.chars += text.length;
+      add(w.parseFrom, readFrom(text) ?? parseCaller(new Error().stack), text.length);
+    }
     return parse.call(JSON, text, reviver);
   } as typeof JSON.parse;
 
@@ -242,6 +295,7 @@ export function startPageLoad(
     w.storeChars = storeChars();
     measuring = false;
     void send(windowResult(w, windowStart));
+    recent.length = 0;
     reports++;
     windowStart = t;
     w = fresh();

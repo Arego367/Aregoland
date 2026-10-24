@@ -16,6 +16,9 @@
 // blocks of ~10/20/30/42/55 s on visible, quiet pages. Where a worker pulses,
 // the block is how long its pulses waited in the page's queue, not how late
 // the tick came.
+// 3776: the kind Galaxy read 347 large parses of 180 M characters in a start
+// minute while its key reads came to ~15 M — each large parse now says where
+// its text came from: the key it was read from, else the code that parsed it.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -41,7 +44,7 @@ function setVisible(v) {
   for (const fn of listeners) fn();
 }
 
-const { startPageLoad, unalignedTicker, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
+const { startPageLoad, unalignedTicker, parseCaller, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -104,6 +107,8 @@ ok(/blockiert \d+ %/.test(red?.error ?? '') && /längster Block 1\.0 s/.test(red
 const reads = Number(/sync_tombstones×(\d+)\//.exec(red?.error ?? '')?.[1] ?? 0);
 ok(reads >= 400, `it names the key read over and over, with its count (${reads}) [core]`);
 ok(new RegExp(`große JSON\\.parse: ${reads}×`).test(red?.error ?? ''), 'it counts the large parses');
+ok(new RegExp(`große JSON\\.parse: \\d+×/[\\d.]+[kM] aus sync_tombstones×${reads}/`).test(red?.error ?? ''),
+  `a parse of a text just read is named by its key [core] (${/aus .*/.exec(red?.error ?? '')?.[0]})`);
 ok(!(red?.error ?? '').includes('vvvv'), 'never a value');
 ok((red?.error ?? '').length <= 500, 'the text fits the server (500)');
 ok(/^[a-z]+\.[a-z0-9-]{1,60}$/.test(red?.scenario ?? '') && red?.sections?.[0] === '0.130', 'the server takes the id and section');
@@ -146,6 +151,38 @@ tickUntilReport(() => { n++; if (n === 50) pausedNow = false; return n > 50 && n
 const pausedRed = sent[sent.length - 1];
 ok(pausedRed && pausedRed.ok === false && /angehalten 10 s/.test(pausedRed.error ?? ''),
   `busy after the pause is red, paused time named (${pausedRed?.error?.slice(0, 100)})`);
+
+// 3776: a parse of a text that came from elsewhere names the code that parsed it.
+function parseFromWire(text) { return JSON.parse(text); }
+tickUntilReport(() => 200);
+{
+  const wire = JSON.stringify({ kind: 'reply', value: 'w'.repeat(60_000) });
+  localStorage.setItem('aregoland_msg_room-with-a-long-name-of-its-own:and-a-second-part', JSON.stringify({ y: 'q'.repeat(30_000) }));
+  localStorage.setItem('aregoland_device_sync_outbox_with_a_long_name', JSON.stringify({ y: 'q'.repeat(20_000) }));
+  n = 0;
+  tickUntilReport(() => {
+    n++;
+    for (let i = 0; i < 3; i++) parseFromWire(wire);
+    JSON.parse(localStorage.getItem('aregoland_msg_room-with-a-long-name-of-its-own:and-a-second-part'));
+    JSON.parse(localStorage.getItem('aregoland_device_sync_outbox_with_a_long_name'));
+    localStorage.setItem(`aregoland_written_key_with_a_long_name_${n % 5}`, 'z'.repeat(12_000));
+    return 1_200;
+  });
+  const fromWin = sent[sent.length - 1];
+  const err = fromWin?.error ?? '';
+  ok(fromWin?.ok === false && /aus parseFromWire testmode-page-load\.smoke\.mjs:\d+:\d+×\d+\//.test(err),
+    `a parse of a text from elsewhere names its caller [core] (${/aus .*/.exec(err)?.[0]?.slice(0, 120)})`);
+  ok(err.length <= 500 && /aus .*×/.test(err), `with long names the lists shrink to fit the server (${err.length})`);
+  ok(!err.includes('www') && !err.includes('qqq'), 'never a value, not from the wire either');
+}
+
+// The caller as each engine writes its stack.
+ok(parseCaller('Error\n    at JSON.parse (http://tauri.localhost/assets/page-load-AbC.js:1:200)\n    at Ge (http://tauri.localhost/assets/hintergrund-Xy_9.js?v=1:1:34567)')
+  === 'Ge hintergrund-Xy_9.js:1:34567', 'V8 stack: function, file, line, column');
+ok(parseCaller('parse@http://x/assets/a.js:1:2\nsettle@http://tauri.localhost/assets/b-Q.js:43:17\n') === 'settle b-Q.js:43:17',
+  'WebKit stack: function@file:line:column');
+ok(parseCaller('Error\n    at JSON.parse (x.js:1:2)\n    at http://h/assets/unterbau-Q.js:1:99') === 'unterbau-Q.js:1:99', 'a frame without a function');
+ok(parseCaller(undefined) === '?' && parseCaller('Error\n    at x (a.js:1:2)') === '?', 'no caller frame → ?');
 
 stop();
 ok(listeners.size === 0, 'stopping drops the visibility listener');
