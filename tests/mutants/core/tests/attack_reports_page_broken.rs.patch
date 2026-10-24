@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/reports/pages.rs b/core/src/cards/app/reports/pages.rs
+--- a/core/src/cards/app/reports/pages.rs
++++ b/core/src/cards/app/reports/pages.rs
+@@ -117,7 +117,7 @@ pub fn kept_form(v: &Jv) -> bool {
+ /// [`kept_form`] are skipped.
+ pub fn read_list(raw: Option<&str>) -> Vec<Jv> {
+     match raw.filter(|r| !r.is_empty()).map(Jv::parse) {
+-        Some(Some(Jv::Arr(a))) => a.into_iter().filter(kept_form).collect(),
++        Some(Some(Jv::Arr(a))) => a, // mutant 3723: a broken entry is read as a report
+         _ => Vec::new(),
+     }
+ }

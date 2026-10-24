@@ -18,6 +18,10 @@ globalThis.addEventListener ??= (...a) => bus.addEventListener(...a);
 globalThis.removeEventListener ??= (...a) => bus.removeEventListener(...a);
 globalThis.CustomEvent ??= class extends Event { constructor(t, o) { super(t); this.detail = o?.detail; } };
 
+// 3642bz: card 0's reports live in the core's cards module (card 0.134.5),
+// which the app loads after the first paint; here it is waited for once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 const {
   mergeAnswers, supportTicketStatus, supportTicketTitle, recordSupportTicket, loadSupportTickets,
   hideSupportTicket, markSupportTicketDone, markSupportTicketRead, recordSupportFollowup, latestSupportAnswer, supportWaitingSince,

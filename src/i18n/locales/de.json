@@ -7397,6 +7397,7 @@
     "requestsEmptyWhy": "Anliegen bleiben auf dem Gerät, auf dem du sie geschrieben hast.",
     "requestUnread": "Neue Antwort",
     "requestWaitingSince": "Wartet auf Antwort · seit {{when}}",
+    "requestWaiting": "Wartet auf Antwort",
     "requestAnsweredAt": "Beantwortet · {{when}}",
     "requestDoneAt": "Erledigt · {{when}}",
     "requestBadgeWaiting": "Wartet auf Antwort",

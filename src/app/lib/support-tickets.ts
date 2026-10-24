@@ -28,17 +28,21 @@
 import { getSessionToken } from "@/app/auth/session-token";
 import i18n from "@/i18n/i18n";
 import { showAppToast } from "@/app/lib/app-toast";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642bi: the list, its writers and the rules over it run in the core
+// (`core/src/cards/app/reports/tickets.rs`); this file keeps the reasons, the
+// network calls, the event, the toast and the dates in the app's language.
+import { fromJson, jsonArg, reportsAct, reportsAsk, reportsReady } from "@/app/lib/reports-core";
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
-const TICKETS_KEY = localKey("aregoland_support_tickets", {
+export const TICKETS_KEY = localKey("aregoland_support_tickets", {
   stays: "device",
   why: "Was auf diesem Gerät im Support-Fenster gefragt wurde und die Antwort darauf. Die Antwort geht an das Gerät, das sie zuerst abholt; ein Support-Verlauf ist kein Gespräch, das auf jedem Gerät stehen muss.",
 });
 
-/** Kept on the device: the newest this many, the older ones fall off. */
-const TICKETS_MAX = 50;
+// Kept on the device: the newest 50, the older ones fall off (the core's
+// `TICKETS_MAX`).
 
 /** Fired after the list changed — the window redraws, the caller may announce new answers. */
 export const SUPPORT_TICKETS_EVENT = "aregoland-support-tickets-changed";
@@ -88,28 +92,33 @@ export interface SupportFollowup {
   answer?: SupportAnswer;
 }
 
-/** The follow-up still waiting for its answer, if any. */
-function pendingFollowup(t: SupportTicket): SupportFollowup | null {
-  const last = t.followups?.at(-1);
-  return last && !last.answer ? last : null;
+/** One writer of the list in the core; the event follows its answer, as before. */
+function ticketsAct<T = null>(action: Record<string, unknown>): T {
+  const done = reportsAct<T>(action);
+  if (done.event) window.dispatchEvent(new CustomEvent(SUPPORT_TICKETS_EVENT));
+  return done.ret;
 }
 
 /** 3295n — the newest answer of the request (the first one, or a follow-up's). */
 export function latestSupportAnswer(t: SupportTicket): SupportAnswer | null {
-  return [...(t.followups ?? [])].reverse().find((f) => f.answer)?.answer ?? t.answer ?? null;
+  return fromJson<SupportAnswer | null>(reportsAsk<string>({ q: "latest", ticket: JSON.stringify(t) }));
 }
 
-/** 3295n — since when the request waits: its own sending, or its waiting follow-up's. */
-export function supportWaitingSince(t: SupportTicket): number {
-  return pendingFollowup(t)?.sentAt ?? t.sentAt;
+/**
+ * 3295n — since when the request waits: its waiting follow-up's sending, or
+ * its own. Only a number is a time; with neither (a broken record) it is
+ * `null` and the row says it waits without a time (3642bt, card 0.134.4).
+ */
+export function supportWaitingSince(t: SupportTicket): number | null {
+  const at = reportsAsk<string | null>({ q: "waitingSince", ticket: JSON.stringify(t) });
+  return at === null ? null : (JSON.parse(at) as number);
 }
 
 export type SupportTicketStatus = "waiting" | "answered" | "done";
 
+/** Done once closed; waiting while a follow-up waits; else answered once an answer came. */
 export function supportTicketStatus(t: SupportTicket): SupportTicketStatus {
-  if (t.doneAt) return "done";
-  if (pendingFollowup(t)) return "waiting";
-  return t.answer ? "answered" : "waiting";
+  return reportsAsk<SupportTicketStatus>({ q: "status", ticket: JSON.stringify(t) });
 }
 
 /** The title of a request: its first line, as the person wrote it. `null` when it was asked elsewhere. */
@@ -119,119 +128,69 @@ export function supportTicketTitle(t: SupportTicket): string | null {
   return first.trim().slice(0, 120);
 }
 
-function isTicket(v: unknown): v is SupportTicket {
-  const t = v as SupportTicket;
-  return !!t && typeof t.ticket === "string" && (t.text === null || typeof t.text === "string") && typeof t.sentAt === "number";
-}
-
 /** The requests the list shows — removed ones left out. */
 export function loadSupportTickets(): SupportTicket[] {
-  return loadAllSupportTickets().filter((t) => !t.hidden && !t.report);
+  return fromJson<SupportTicket[]>(reportsAsk<string>({ q: "tickets" }));
 }
 
 /** 3375bi — the report tickets, newest last (they are shown behind „Weitere Anliegen", 0.1.104). */
 export function loadReportTickets(): SupportTicket[] {
-  return loadAllSupportTickets().filter((t) => !t.hidden && t.report);
+  return fromJson<SupportTicket[]>(reportsAsk<string>({ q: "reportTickets" }));
 }
 
 /** 3375bi — a report went out and has its ticket: its answer comes back to it, out of the support list. */
 export function recordReportTicket(ticket: string, name: string, issue: number | null = null): void {
-  const rest = loadAllSupportTickets().filter((t) => t.ticket !== ticket);
-  save([...rest, { ticket, text: null, sentAt: Date.now(), report: { name }, ...(issue ? { issue } : {}) }]);
-}
-
-function loadAllSupportTickets(): SupportTicket[] {
-  try {
-    const raw = JSON.parse(readLocal(TICKETS_KEY) ?? "[]") as unknown;
-    return Array.isArray(raw) ? raw.filter(isTicket) : [];
-  } catch {
-    return [];
-  }
-}
-
-function save(list: SupportTicket[]): void {
-  writeLocal(TICKETS_KEY, JSON.stringify(list.slice(-TICKETS_MAX)));
-  window.dispatchEvent(new CustomEvent(SUPPORT_TICKETS_EVENT));
+  ticketsAct({ op: "ticketReport", ticket, name: jsonArg(name), issue: jsonArg(issue) });
 }
 
 /** A message went out and has its ticket. */
 export function recordSupportTicket(
   ticket: string, text: string, opts: { files?: string[]; diag?: boolean; filesMissing?: number; issue?: number | null } = {},
 ): void {
-  const { files = [], diag = false, filesMissing = 0, issue = null } = opts;
-  const rest = loadAllSupportTickets().filter((t) => t.ticket !== ticket);
-  save([...rest, {
-    ticket, text, sentAt: Date.now(),
-    ...(files.length ? { files } : {}), ...(diag ? { diag } : {}), ...(filesMissing ? { filesMissing } : {}),
-    ...(issue ? { issue } : {}),
-  }]);
+  ticketsAct({ op: "ticketRecord", ticket, text: jsonArg(text), opts: jsonArg(opts) });
 }
 
-/** 3295n — a follow-up went out in this request: it waits again. */
-export function recordSupportFollowup(ticket: string, text: string, at = Date.now()): void {
-  change(ticket, (t) => ({ ...t, followups: [...(t.followups ?? []), { text, sentAt: at }], unread: false }));
-}
-
-function change(ticket: string, edit: (t: SupportTicket) => SupportTicket): void {
-  const list = loadAllSupportTickets();
-  if (!list.some((t) => t.ticket === ticket)) return;
-  save(list.map((t) => (t.ticket === ticket ? edit(t) : t)));
+/** 3295n — a follow-up went out in this request: it waits again. `at` left out is now. */
+export function recordSupportFollowup(ticket: string, text: string, at?: number): void {
+  ticketsAct({ op: "ticketFollowup", ticket, text: jsonArg(text), at: jsonArg(at) });
 }
 
 /** The thread was opened: its answer counts as read. */
 export function markSupportTicketRead(ticket: string): void {
-  const hit = loadAllSupportTickets().find((t) => t.ticket === ticket);
-  if (hit?.unread) change(ticket, ({ unread: _u, ...t }) => t);
+  ticketsAct({ op: "ticketRead", ticket });
 }
 
 /** „Ja, erledigt" / „Anliegen schließen" (3303o): the request is closed on this device — after its issue was closed. */
-export function markSupportTicketDone(ticket: string, at = Date.now()): void {
-  change(ticket, (t) => ({ ...t, doneAt: at, unread: false }));
+export function markSupportTicketDone(ticket: string, at?: number): void {
+  ticketsAct({ op: "ticketDone", ticket, at: jsonArg(at) });
 }
 
 /** „Aus der Liste entfernen": out of the list, and a late answer stays out too. */
 export function hideSupportTicket(ticket: string): void {
-  change(ticket, (t) => ({ ticket: t.ticket, text: null, sentAt: t.sentAt, hidden: true }));
+  ticketsAct({ op: "ticketHide", ticket });
 }
 
-/** How many requests carry an answer not shown yet — `among` limits it to some of them. */
-export function unreadSupportCount(list: SupportTicket[] = loadSupportTickets()): number {
-  return list.filter((t) => t.unread).length;
+/** How many requests carry an answer not shown yet — `list` limits it to some of them. */
+export function unreadSupportCount(list?: SupportTicket[]): number {
+  return reportsAsk<number>({ q: "unread", list: jsonArg(list) });
 }
 
-// 3295m — the request a tap on „Neue Antwort vom Support" opens. Kept here,
-// beside the subpage target of help-target.ts: HelpScreen reads it when it
-// builds up, and takes it once it has opened the thread.
-let pendingThread: string | null = null;
+// 3295m — the request a tap on „Neue Antwort vom Support" opens. Kept beside
+// the subpage target of help-target.ts (in the core since 3642bi): HelpScreen
+// reads it when it builds up, and takes it once it has opened the thread.
 export function requestSupportThread(ticket: string | null): void {
-  pendingThread = ticket;
+  reportsAct({ op: "threadRequest", ticket });
 }
 export function peekSupportThread(): string | null {
-  return pendingThread;
+  return reportsAsk<string | null>({ q: "thread" });
 }
 export function takeSupportThread(): string | null {
-  const t = pendingThread;
-  pendingThread = null;
-  return t;
+  return reportsAct<string | null>({ op: "threadTake" }).ret;
 }
 
 /** The server's answer entries as answers — exported so the reading can be checked without a network. */
 export function readAnswers(raw: unknown): Array<{ ticket: string } & SupportAnswer> {
-  const list = (raw as { answers?: unknown })?.answers;
-  if (!Array.isArray(list)) return [];
-  const out: Array<{ ticket: string } & SupportAnswer> = [];
-  for (const a of list) {
-    const x = a as Record<string, unknown>;
-    if (typeof x.ticket !== "string" || !/^[0-9a-f]{32}$/.test(x.ticket)) continue;
-    if (typeof x.text !== "string" || !x.text.trim()) continue;
-    const video = typeof x.video === "string" && x.video.startsWith("https://") ? x.video : null;
-    const s = x.section as { file?: unknown; heading?: unknown } | null | undefined;
-    const section = s && typeof s.file === "string" && /^[\p{L}\p{N} _-]{1,80}\.md$/u.test(s.file) && typeof s.heading === "string" && s.heading.trim() && s.heading.length <= 160
-      ? { file: s.file, heading: s.heading.trim() }
-      : null;
-    out.push({ ticket: x.ticket, text: x.text, video, section, answeredAt: typeof x.answered_at === "number" ? x.answered_at : Date.now() });
-  }
-  return out;
+  return fromJson(reportsAsk<string>({ q: "readAnswers", raw: JSON.stringify(raw) ?? "null" }));
 }
 
 /**
@@ -242,39 +201,8 @@ export function readAnswers(raw: unknown): Array<{ ticket: string } & SupportAns
 export function mergeAnswers(
   list: SupportTicket[], answers: Array<{ ticket: string } & SupportAnswer>,
 ): { list: SupportTicket[]; neu: number; neuTickets: string[] } {
-  const next = list.map((t) => ({ ...t }));
-  const neuTickets: string[] = [];
-  for (const a of answers) {
-    const answer: SupportAnswer = { text: a.text, video: a.video, section: a.section ?? null, answeredAt: a.answeredAt };
-    const hit = next.find((t) => t.ticket === a.ticket);
-    if (hit?.hidden) continue;
-    if (hit) {
-      // 3295n — an answer already stored (fetched twice before its receipt) changes nothing.
-      const known = [hit.answer, ...(hit.followups ?? []).map((f) => f.answer)]
-        .some((x) => x && x.answeredAt === answer.answeredAt && x.text === answer.text);
-      if (known) continue;
-      const pending = pendingFollowup(hit);
-      if (!hit.answer || pending) {
-        neuTickets.push(a.ticket);
-        hit.unread = true;
-      }
-      if (pending) {
-        hit.followups = hit.followups!.map((f) => (f === pending ? { ...f, answer } : f));
-      } else {
-        hit.answer = answer;
-      }
-      // 3375bi: a report's answer stays unread for „Weitere Anliegen", but it
-      // opens no support thread — it is no request of the support list.
-      if (hit.report) {
-        const i = neuTickets.indexOf(a.ticket);
-        if (i >= 0) neuTickets.splice(i, 1);
-      }
-    } else {
-      next.push({ ticket: a.ticket, text: null, sentAt: a.answeredAt, answer, unread: true });
-      neuTickets.push(a.ticket);
-    }
-  }
-  return { list: next, neu: neuTickets.length, neuTickets };
+  const r = reportsAsk<{ list: string; neu: number; neuTickets: string }>({ q: "merge", list: JSON.stringify(list), answers: JSON.stringify(answers) });
+  return { list: JSON.parse(r.list) as SupportTicket[], neu: r.neu, neuTickets: JSON.parse(r.neuTickets) as string[] };
 }
 
 let fetching: Promise<string[]> | null = null;
@@ -289,22 +217,23 @@ export function fetchSupportAnswers(): Promise<string[]> {
   const run: Promise<string[]> = (async () => {
     const token = getSessionToken();
     if (!token) return [];
+    // The list lives in the core's cards module (card 0.134.5): stored once it stands.
+    await reportsReady();
     try {
       const res = await fetch(`${BASE}/support/answers`, { headers: { "x-session-token": token }, signal: AbortSignal.timeout(20_000) });
       if (!res.ok) return [];
-      const answers = readAnswers(await res.json());
-      if (!answers.length) return [];
-      const { list, neuTickets } = mergeAnswers(loadAllSupportTickets(), answers);
-      save(list);
+      // Read, merged and stored in the core; `tickets` empty: nothing was new to store.
+      const { tickets, neu } = ticketsAct<{ tickets: string[]; neu: string[] }>({ op: "answers", raw: await res.text() });
+      if (!tickets.length) return [];
       // Stored first, confirmed after: a lost receipt costs a second fetch, a
       // receipt before storing could cost the answer.
       await fetch(`${BASE}/support/answers/ack`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-session-token": token },
-        body: JSON.stringify({ tickets: answers.map((a) => a.ticket) }),
+        body: JSON.stringify({ tickets }),
         signal: AbortSignal.timeout(20_000),
       }).catch(() => undefined);
-      return neuTickets;
+      return neu;
     } catch {
       return [];
     }

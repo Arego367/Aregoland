@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/reports/tickets.rs b/core/src/cards/app/reports/tickets.rs
+--- a/core/src/cards/app/reports/tickets.rs
++++ b/core/src/cards/app/reports/tickets.rs
+@@ -380,7 +380,7 @@ pub fn merge(list: &[Jv], answers: &[Jv]) -> Result<(Vec<Jv>, Vec<Jv>), CoreErro
+         // Every request of that id takes the answer (CEO 3642bt item 2): two
+         // rows of one ticket — a double write, two devices' lists merged —
+         // both show it, and this answer names the ticket once among the new ones.
+-        let hits: Vec<usize> = next.iter().enumerate().filter(|(_, t)| eq_opt(t.get("ticket"), a_ticket.as_ref())).map(|(i, _)| i).collect();
++        let hits: Vec<usize> = next.iter().enumerate().filter(|(_, t)| eq_opt(t.get("ticket"), a_ticket.as_ref())).map(|(i, _)| i).take(1).collect(); // mutant 3723: only the first row of a ticket takes the answer
+         if hits.is_empty() {
+             let mut t = JsObject::new();
+             t.set("ticket", a_ticket.clone().unwrap_or(Jv::Null));

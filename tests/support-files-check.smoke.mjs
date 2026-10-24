@@ -5,6 +5,10 @@
 // Läuft als:  npx tsx tests/support-files-check.smoke.mjs
 import { checkSupportFiles, supportDoneResult } from "../src/app/lib/support-message.ts";
 
+// 3642bz: card 0's reports live in the core's cards module (card 0.134.5),
+// which the app loads after the first paint; here it is waited for once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 let failed = 0;
 function check(name, actual, expected) {
   const ok = actual === expected;

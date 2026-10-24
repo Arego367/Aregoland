@@ -4,6 +4,13 @@
 //! notifications, 3642bi reports and support, 3642bj app lock, 3642bk
 //! diagnostics, 3642bl the test-mode driver) and adds its part here.
 //!
+//! **Two modules (card 0.134.5).** The web's start module carries the parts
+//! the first screen needs (age level, settings, app lock, notifications,
+//! diagnostics); the cards module carries the reports part (3642bz) and loads
+//! after the first paint. Each wasm build registers this card with its own
+//! parts, the web routes a part by its key (`CARDS_MODULE_APP_PARTS` in
+//! `app-core.ts`); native builds carry all parts in one card.
+//!
 //! Across the border an action, a question and an answer name their part:
 //! `{"fsk": {"op": "self", "level": 12}}`, `{"fsk": {"q": "has", "feature":
 //! "tile:discover"}}`.
@@ -15,46 +22,76 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod app_lock;
 pub mod fsk;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod reports;
 pub mod diag;
 pub mod notif;
 pub mod settings;
 
 #[derive(Debug, Default)]
 pub struct App {
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub fsk: fsk::Fsk,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub settings: settings::Settings,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub app_lock: app_lock::AppLock,
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    pub reports: reports::Reports,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub diag: diag::Diag,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub notif: notif::Notif,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppRead {
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub fsk: fsk::FskRead,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub settings: settings::SettingsRead,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub app_lock: app_lock::AppLockRead,
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    pub reports: reports::ReportsRead,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub diag: diag::DiagRead,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub notif: notif::NotifRead,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum AppAction {
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Fsk(fsk::FskAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Settings(settings::SettingsAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AppLock(app_lock::AppLockAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Reports(reports::ReportsAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Diag(diag::DiagAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Notif(notif::NotifAction),
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum AppQuery {
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Fsk(fsk::FskQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Settings(settings::SettingsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AppLock(app_lock::AppLockQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Reports(reports::ReportsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Diag(diag::DiagQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Notif(notif::NotifQuery),
 }
 
@@ -67,31 +104,52 @@ impl ViewModel for App {
 
     fn read(&self, cx: &Context) -> Result<AppRead, CoreError> {
         Ok(AppRead {
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             fsk: self.fsk.read(cx),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             settings: self.settings.read(cx),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             app_lock: self.app_lock.read(cx),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             notif: self.notif.read(cx, &self.fsk),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             diag: self.diag.read(cx),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            reports: self.reports.read(cx),
         })
     }
 
     fn query(&self, cx: &Context, q: AppQuery) -> Result<Value, CoreError> {
         match q {
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Fsk(q) => self.fsk.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Settings(q) => self.settings.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::AppLock(q) => self.app_lock.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Notif(q) => self.notif.query(cx, &self.fsk, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Diag(q) => self.diag.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AppQuery::Reports(q) => self.reports.query(cx, q),
         }
     }
 
     fn act(&mut self, cx: &Context, action: AppAction) -> Result<Value, CoreError> {
         let done = match action {
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Settings(a) => self.settings.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::AppLock(a) => serde_json::to_value(self.app_lock.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Notif(a) => self.notif.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AppAction::Reports(a) => serde_json::to_value(self.reports.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
         };
         cx.changes.changed(Card::App);
         Ok(done)

@@ -12,24 +12,27 @@
  * WHO REPORTED stays unknown: the node passes on only what the person wrote,
  * and the e-mail if they gave one to be answered.
  */
-import { localKeyFamily, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
 import { openFromNode } from "@/app/lib/space-wishes-node";
-import { PAGE_REPORT_REASONS, cleanContact, cleanText, type PageReportReason } from "@/app/lib/page-report";
+import type { PageReportReason } from "@/app/lib/page-report";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { findSpaceMember, loadSpaces, type Space } from "@/app/lib/spaces-domain";
+// 3642bi: reading a report, keeping it and the pause between two page
+// hand-overs run in the core (`core/src/cards/app/reports/pages.rs`); opening
+// the frame and the founder check (card 6) stay here.
+import { fromJson, reportsAct, reportsAsk, reportsAskOr, reportsReady } from "@/app/lib/reports-core";
 
-const PAGE_REPORTS = localKeyFamily("aregoland_page_reports_", {
+export const PAGE_REPORTS = localKeyFamily("aregoland_page_reports_", {
   travels: "sender",
   how: "Der Knoten des Hauses stellt jede Meldung zur öffentlichen Seite jedem Gerät des Gründers selbst zu (report_to) und schickt alle noch einmal, wenn ein Gerät danach fragt.",
 });
 
-/** A node's ask for the page is answered at most this often per house. */
-const ASK_PAUSE_MS = 5 * 60_000;
-const askedAt = new Map<string, number>();
+// A node's ask for the page is answered at most every 5 minutes per house
+// (the core's `ASK_PAUSE_MS`).
 
 /** Fired after a page report arrived for any house. */
 export const PAGE_REPORTS_EVENT = "aregoland-page-reports-changed";
-const KEEP_MAX = 500;
+// A house keeps its newest 500 (the core's `KEEP_MAX`).
 
 export interface FounderPageReport {
   id: string;
@@ -49,42 +52,27 @@ export interface FounderPageReport {
 }
 
 export function loadPageReports(spaceId: string): FounderPageReport[] {
-  return readLocalList<FounderPageReport>(PAGE_REPORTS(spaceId));
+  // Nothing known while the cards module loads (card 0.134.5): no list, no
+  // count; use-page-reports.ts reads again once it stands.
+  return fromJson<FounderPageReport[]>(reportsAskOr<string, string>({ q: "pageReports", space: spaceId }, "[]"));
 }
 
-/** Reads one report as the node sent it; null when it has no form. */
+/**
+ * Reads one report as the node sent it; null when it has no form (an id of
+ * 36 of `0-9a-f-`, a time `Date.parse` reads). The words are cleaned as the
+ * node cleans them, the reasons kept only as the page knows them.
+ */
 export function readFounderPageReport(spaceId: string, nodeId: string, raw: unknown): FounderPageReport | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = typeof r.id === "string" && /^[0-9a-f-]{36}$/.test(r.id) ? r.id : "";
-  const receivedAt = typeof r.received_at === "string" && Number.isFinite(Date.parse(r.received_at)) ? r.received_at : "";
-  if (!id || !receivedAt) return null;
-  const t = (r.target && typeof r.target === "object" ? r.target : {}) as Record<string, unknown>;
-  const kind = t.kind === "block" || t.kind === "file" || t.kind === "event" ? t.kind : "house";
-  return {
-    id, spaceId, nodeId, receivedAt,
-    target: {
-      kind,
-      id: kind === "house" ? null : cleanText(t.id, 128) || null,
-      title: kind === "house" ? null : cleanText(t.title, 120) || null,
-    },
-    quote: cleanText(r.quote, 500),
-    reasons: Array.isArray(r.reasons) ? PAGE_REPORT_REASONS.filter((x) => (r.reasons as unknown[]).includes(x)) : [],
-    note: cleanText(r.note, 4000),
-    contact: cleanContact(r.contact) || null,
-    name: cleanText(r.name, 200) || null,
-    goodFaith: r.good_faith === true,
-  };
+  return fromJson<FounderPageReport | null>(reportsAsk<string | null>({ q: "founderReport", space: spaceId, node: nodeId, raw: JSON.stringify(raw) ?? null }));
 }
 
 /** Keeps a report — once per id, newest first, bounded. True if it was new. */
 export function storePageReport(rep: FounderPageReport): boolean {
-  const list = loadPageReports(rep.spaceId);
-  if (list.some((x) => x.id === rep.id)) return false;
-  const next = [rep, ...list].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, KEEP_MAX);
-  writeLocalList(PAGE_REPORTS(rep.spaceId), next);
-  try { window.dispatchEvent(new CustomEvent(PAGE_REPORTS_EVENT, { detail: { spaceId: rep.spaceId } })); } catch { /* tests */ }
-  return true;
+  const done = reportsAct<boolean>({ op: "pageStore", report: JSON.stringify(rep) });
+  if (done.event) {
+    try { window.dispatchEvent(new CustomEvent(PAGE_REPORTS_EVENT, { detail: { spaceId: rep.spaceId } })); } catch { /* tests */ }
+  }
+  return done.ret;
 }
 
 /**
@@ -101,13 +89,12 @@ export async function applyIncomingPageReport(frame: { space_id?: unknown; node_
   const space = loadSpaces().find((x) => x.id === spaceId);
   const me = hausIdentity(spaceId);
   if (!space || !me || !isSpaceFounderDevice(space, me.deviceId)) return false;
+  await reportsReady();
   const payload = await openFromNode(frame.enc, me) as { kind?: unknown; op?: unknown; space_id?: unknown; report?: unknown } | null;
   // 3400u: the node asks for the page (it was offline or is new) — the founder's
   // device hands it the whole page again, at most once in a while.
   if (payload?.kind === "public-site" && payload.op === "request" && payload.space_id === spaceId) {
-    const last = askedAt.get(spaceId) ?? 0;
-    if (Date.now() - last > ASK_PAUSE_MS) {
-      askedAt.set(spaceId, Date.now());
+    if (reportsAct<boolean>({ op: "pageAsk", space: spaceId }).ret) {
       void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
     }
     return false;

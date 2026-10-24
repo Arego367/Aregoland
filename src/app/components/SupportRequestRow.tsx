@@ -16,7 +16,8 @@ function supportStatusLine(t: (k: string, o?: Record<string, unknown>) => string
   const status = supportTicketStatus(ticket);
   if (status === "done") return t("help.requestDoneAt", { when: supportWhen(ticket.doneAt!) });
   if (status === "answered") return t("help.requestAnsweredAt", { when: supportWhen(latestSupportAnswer(ticket)!.answeredAt) });
-  return t("help.requestWaitingSince", { when: supportWhen(supportWaitingSince(ticket)) });
+  const since = supportWaitingSince(ticket);
+  return since === null ? t("help.requestWaiting") : t("help.requestWaitingSince", { when: supportWhen(since) });
 }
 
 export default function SupportRequestRow({ ticket, onOpen }: { ticket: SupportTicket; onOpen: () => void }) {

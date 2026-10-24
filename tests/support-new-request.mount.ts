@@ -11,6 +11,11 @@ import SupportNewRequestTab from '@/app/components/SupportNewRequestTab';
 import { setSessionToken } from '@/app/auth/session-token';
 import { loadSupportTickets } from '@/app/lib/support-tickets';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642bz: reports and support live in the core's cards module (card 0.134.5);
+// the app opens Hilfe only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 export const HOST_ID = 'support-new-host';
 

@@ -17,14 +17,14 @@
 import { getSessionToken } from "@/app/auth/session-token";
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, loadIdentity } from "@/app/auth/identity";
-import { REPORT_PROOF_VERSION } from "@/app/lib/report-canonical";
+import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
 export { reportCanonical, reportFingerprint, REPORT_PROOF_VERSION } from "@/app/lib/report-canonical";
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
-/** What the device signs — signaling's `reportProofSignedString`. */
+/** What the device signs — signaling's `reportProofSignedString` (3642bi: the core's). */
 export function reportProofSignedString(deviceId: string, fingerprint: string): string {
-  return `aregoland/report-proof/v${REPORT_PROOF_VERSION}|${deviceId}|${fingerprint}`;
+  return reportsAsk<string>({ q: "proofString", deviceId, fingerprint });
 }
 
 export interface ReportProof {
@@ -39,6 +39,7 @@ export interface ReportProof {
 
 /** Signs the fingerprint on this device. Null when there is no identity to sign with. */
 export async function signReportProof(fingerprint: string): Promise<Omit<ReportProof, "confirmedAt" | "confirmedAlId"> | null> {
+  await reportsReady();
   const identity = loadIdentity();
   if (!identity) return null;
   const signature = await signData(getSigningKey(identity), reportProofSignedString(identity.deviceId, fingerprint));

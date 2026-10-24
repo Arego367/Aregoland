@@ -27,6 +27,10 @@
  */
 import { getSessionToken } from "@/app/auth/session-token";
 import { getEditionInfo } from "@/app/lib/edition-version";
+// 3642bi: the file check and the reading of the server's answers run in the
+// core (`core/src/cards/app/reports/send.rs`, which holds these limits too —
+// the vectors keep both the same); sending stays here.
+import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
 
 /** The bundle's commit (vite `define`) — the web app has no shell version (2729ax). */
 declare const __GIT_HASH__: string;
@@ -90,14 +94,10 @@ export type SupportSendResult =
 
 /** Which attachments may not go — checked before anything is read or sent. */
 export function checkSupportFiles(files: ReadonlyArray<{ type: string; size: number }>): SupportSendFailure | null {
-  if (files.length > SUPPORT_FILES_MAX) return "files-too-large";
   // 2941i: an empty type is no refusal — some pickers (Android, older
   // WebViews) hand over a valid JPEG without one. The server types every file
   // by its bytes anyway; this check only spares a person a sure refusal.
-  if (files.some((f) => f.type !== "" && !(SUPPORT_FILE_TYPES as readonly string[]).includes(f.type))) return "file-type";
-  if (files.some((f) => f.size > SUPPORT_FILE_MAX)) return "file-too-large";
-  if (files.reduce((sum, f) => sum + f.size, 0) > SUPPORT_FILES_SUM_MAX) return "files-too-large";
-  return null;
+  return reportsAsk<SupportSendFailure | null>({ q: "checkFiles", files: files.map((f) => ({ type: f.type, size: f.size })) });
 }
 
 async function base64Of(file: Blob): Promise<string> {
@@ -107,32 +107,15 @@ async function base64Of(file: Blob): Promise<string> {
   return btoa(bin);
 }
 
-/** The server's answer as a result — exported so the mapping can be checked without a network. */
+/**
+ * The server's answer as a result — exported so the mapping can be checked
+ * without a network. Which error means which refusal (0.1.56: the refusal
+ * says who can resolve it) is the core's table.
+ */
 export function supportResultFromResponse(
   status: number, error: unknown, ticket?: unknown, missing?: unknown, issue?: unknown,
 ): SupportSendResult {
-  if (status >= 200 && status < 300) {
-    return {
-      ok: true,
-      ticket: typeof ticket === "string" && /^[0-9a-f]{32}$/.test(ticket) ? ticket : null,
-      filesMissing: typeof missing === "number" && Number.isInteger(missing) && missing > 0 ? missing : 0,
-      issue: typeof issue === "number" && Number.isInteger(issue) && issue > 0 ? issue : null,
-    };
-  }
-  if (error === "followup_unknown" || error === "ticket_invalid" || error === "issue_invalid") return { ok: false, reason: "followup-gone" };
-  // A follow-up already waits (sent from another device of the same person): it is on us to answer.
-  if (error === "followup_waiting") return { ok: false, reason: "followup-waiting" };
-  if (error === "attachment_type") return { ok: false, reason: "file-type" };
-  if (error === "attachment_too_large") return { ok: false, reason: "file-too-large" };
-  if (error === "attachments_too_large" || error === "attachments_too_many") return { ok: false, reason: "files-too-large" };
-  if (error === "attachment_broken" || error === "attachment_empty") return { ok: false, reason: "file-broken" };
-  // 3295 — the recording is cut to the server's limit before it goes; past it is no case a person can resolve.
-  if (error === "diagnostics_too_large") return { ok: false, reason: "unavailable" };
-  if (error === "text_too_long" || status === 413) return { ok: false, reason: "too-long" };
-  if (status === 429) return { ok: false, reason: "rate-limited" };
-  // 403 `no_al_id`: the proven session has no AL-ID yet — it comes with the next login.
-  if (status === 401 || error === "no_al_id") return { ok: false, reason: "no-session" };
-  return { ok: false, reason: "unavailable" };
+  return reportsAsk<SupportSendResult>({ q: "sendResult", status, rest: JSON.stringify({ error, ticket, missing, issue }) });
 }
 
 /**
@@ -148,6 +131,7 @@ export async function sendSupportMessage(
   text: string, locale: string, files: ReadonlyArray<File> = [], requestId: string = newSupportRequestId(),
   diagnostics = "",
 ): Promise<SupportSendResult> {
+  await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
@@ -196,6 +180,7 @@ export async function sendSupportMessage(
 export async function sendSupportFollowup(
   ticket: string, issue: number, text: string, requestId: string = newSupportRequestId(),
 ): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure }> {
+  await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
@@ -226,6 +211,7 @@ export async function sendSupportFollowup(
 export async function closeSupportRequest(
   ticket: string, issue: number,
 ): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure }> {
+  await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   let res: Response;
@@ -244,8 +230,5 @@ export async function closeSupportRequest(
 
 /** The server's answer to a close — exported so the mapping can be checked without a network. */
 export function supportDoneResult(status: number, error: unknown): { ok: true } | { ok: false; reason: SupportSendFailure } {
-  if ((status >= 200 && status < 300) || (status === 404 && error === "issue_gone")) return { ok: true };
-  if (status === 401 || error === "no_al_id") return { ok: false, reason: "no-session" };
-  if (status === 429) return { ok: false, reason: "rate-limited" };
-  return { ok: false, reason: "unavailable" };
+  return reportsAsk({ q: "doneResult", status, error: JSON.stringify(error) ?? null });
 }

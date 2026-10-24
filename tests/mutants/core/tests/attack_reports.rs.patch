@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/reports/tickets.rs b/core/src/cards/app/reports/tickets.rs
+--- a/core/src/cards/app/reports/tickets.rs
++++ b/core/src/cards/app/reports/tickets.rs
+@@ -398,9 +398,7 @@ pub fn merge(list: &[Jv], answers: &[Jv]) -> Result<(Vec<Jv>, Vec<Jv>), CoreErro
+         }
+         let mut is_new = false;
+         for h in hits {
+-            if is_hidden(&next[h]) {
+-                continue;
+-            }
++            // mutant 3642bi: a late answer to a removed request comes back
+             // 3295n — an answer already stored (fetched twice before its receipt)
+             // changes nothing.
+             let mut seen: Vec<Option<Jv>> = vec![next[h].get("answer").cloned()];

@@ -19,6 +19,7 @@ import ReportSwitchRow from "./ReportSwitchRow";
 import { isAppLockActive } from "@/app/auth/app-lock";
 import { clearReportsPin, hasReportsPin, isValidReportsPin, setReportsPin } from "@/app/auth/reports-pin";
 import { loadReportSettings, saveReportSettings, REPORT_SETTINGS_EVENT, type ReportSettings } from "@/app/lib/report-settings";
+import { CARDS_CORE_READY_EVENT } from "@/app/lib/core/app-core";
 
 export default function ReportSettingsPanel({ onOpenHelp }: { onOpenHelp?: () => void }) {
   const { t } = useTranslation();
@@ -35,7 +36,12 @@ export default function ReportSettingsPanel({ onOpenHelp }: { onOpenHelp?: () =>
   useEffect(() => {
     const read = () => setS(loadReportSettings());
     window.addEventListener(REPORT_SETTINGS_EVENT, read);
-    return () => window.removeEventListener(REPORT_SETTINGS_EVENT, read);
+    // Read from the core's cards module (card 0.134.5): again once it stands.
+    window.addEventListener(CARDS_CORE_READY_EVENT, read);
+    return () => {
+      window.removeEventListener(REPORT_SETTINGS_EVENT, read);
+      window.removeEventListener(CARDS_CORE_READY_EVENT, read);
+    };
   }, []);
 
   const set = (patch: Partial<ReportSettings>) => {

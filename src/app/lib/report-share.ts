@@ -19,6 +19,7 @@ import { reportCanonical } from "@/app/lib/report-canonical";
 import { reportMediaName } from "@/app/lib/report-send";
 import { buildPdf, handOverFiles, type PdfPiece } from "@/app/lib/report-pdf";
 import { pageReportFingerprint, pageReportLines } from "@/app/lib/page-report";
+import { reportsReady } from "@/app/lib/reports-core";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -152,6 +153,7 @@ async function buildPageReportFiles(rep: SavedReport, stamp: string): Promise<Re
 
 /** Builds the two files of one saved report. */
 export async function buildReportFiles(rep: SavedReport, t: T, locale: string): Promise<ReportFiles> {
+  await reportsReady();
   const stamp = new Date(rep.savedAt).toISOString().slice(0, 19).replace(/[:T]/g, "-");
   if (rep.page) return buildPageReportFiles(rep, stamp);
   const pieces = await pdfPieces(rep, t, locale);

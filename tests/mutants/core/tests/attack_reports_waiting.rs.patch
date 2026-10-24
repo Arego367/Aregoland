@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/reports/tickets.rs b/core/src/cards/app/reports/tickets.rs
+--- a/core/src/cards/app/reports/tickets.rs
++++ b/core/src/cards/app/reports/tickets.rs
+@@ -97,7 +97,7 @@ pub fn latest_answer(t: &Jv) -> Result<Jv, CoreError> {
+ /// item 2, card 0.134.4).
+ pub fn waiting_since(t: &Jv) -> Result<Option<Jv>, CoreError> {
+     let pending = pending_followup(t)?;
+-    let time = |v: Option<&Jv>| v.filter(|v| matches!(v, Jv::Num(n) if n.is_finite())).cloned();
++    let time = |v: Option<&Jv>| v.filter(|v| !matches!(v, Jv::Null)).cloned(); // mutant 3723: any sentAt counts as a time
+     Ok(time(pending.as_ref().and_then(|p| p.value.get("sentAt"))).or(time(t.prop("sentAt")?)))
+ }
+ 

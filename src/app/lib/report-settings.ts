@@ -6,9 +6,11 @@
  * window behind the pencil starts from them too and may change them for one
  * report. The PIN for „Weitere Anliegen" is `reports-pin.ts`.
  */
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642bi: loading and saving run in the core (`core/src/cards/app/reports.rs`).
+import { jsonArg, reportsAct, reportsAskOr, reportsLoaded } from "@/app/lib/reports-core";
 
-const SETTINGS_KEY = localKey("aregoland_report_settings", {
+export const SETTINGS_KEY = localKey("aregoland_report_settings", {
   stays: "device",
   why: "Was dieses Gerät beim schnellen Melden mitgibt — die gespeicherten Meldungen liegen nur hier, also gehören auch ihre Voreinstellungen hierher.",
 });
@@ -23,24 +25,26 @@ export interface ReportSettings {
   sendEarlier: boolean;
 }
 
-const DEFAULTS: ReportSettings = { keepCopy: true, sendEarlier: true };
+/**
+ * While the core's cards module still loads (card 0.134.5) nothing is
+ * known yet: both off, so a report sent in that moment takes nothing along
+ * the person did not tick — the window and the sheet read again once it
+ * stands (CARDS_CORE_READY_EVENT).
+ */
+export const REPORT_SETTINGS_WHILE_LOADING: ReportSettings = { keepCopy: false, sendEarlier: false };
 
+/** Both on by default; a stored value counts only when it is a boolean. */
 export function loadReportSettings(): ReportSettings {
-  try {
-    const v = JSON.parse(readLocal(SETTINGS_KEY) ?? "null") as Partial<ReportSettings> | null;
-    return {
-      keepCopy: typeof v?.keepCopy === "boolean" ? v.keepCopy : DEFAULTS.keepCopy,
-      sendEarlier: typeof v?.sendEarlier === "boolean" ? v.sendEarlier : DEFAULTS.sendEarlier,
-    };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  return reportsAskOr<ReportSettings, ReportSettings>({ q: "settings" }, { ...REPORT_SETTINGS_WHILE_LOADING });
 }
 
 /** @returns whether the store took it. */
 export function saveReportSettings(patch: Partial<ReportSettings>): boolean {
-  const next = { ...loadReportSettings(), ...patch };
-  const ok = writeLocal(SETTINGS_KEY, JSON.stringify(next));
-  try { window.dispatchEvent(new Event(REPORT_SETTINGS_EVENT)); } catch { /* tests */ }
-  return ok;
+  // Not there yet: not taken, as a store that refuses (the switch stays).
+  if (!reportsLoaded()) return false;
+  const done = reportsAct<boolean>({ op: "settingsSave", patch: jsonArg(patch) });
+  if (done.event) {
+    try { window.dispatchEvent(new Event(REPORT_SETTINGS_EVENT)); } catch { /* tests */ }
+  }
+  return done.ret;
 }

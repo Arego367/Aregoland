@@ -12,6 +12,10 @@ import { test, expect, type Page } from '@playwright/test';
  *       the module is missing shows the screen's loading state — no
  *       „Entdecken" heading, no empty list; once the module comes, Entdecken
  *       opens.
+ *   C4  (3723, card 0's reports and support in it, 3642bz) Hilfe waits the
+ *       same way: while the module is missing, „Hilfe" from the menu shows
+ *       the loading state — no help page, no error screen; once the module
+ *       comes, Hilfe opens.
  */
 
 const TOLD = 'Ein Teil der App lädt noch nicht';
@@ -79,4 +83,26 @@ test('C3 Entdecken waits in its loading state for the cards module', async ({ pa
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(heading).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Freundschaften')).toBeVisible();
+});
+
+test('C4 Hilfe waits in its loading state for the cards module', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-discover"]', { state: 'visible' });
+  await page.click('[data-app-menu="header"]');
+  await page.getByText('Hilfe', { exact: true }).last().click();
+  const help = page.getByText('Wie können wir helfen?');
+  const loading = page.locator('div.min-h-dvh[aria-busy="true"]');
+  await expect(loading).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(2_000);
+  await expect(loading).toBeVisible();
+  await expect(help).toHaveCount(0);
+  await expect(page.getByText('Auf diesem Bildschirm ist ein Fehler aufgetreten.')).toHaveCount(0);
+  expect(await ready(page)).toBe(false);
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(help).toBeVisible({ timeout: 30_000 });
 });

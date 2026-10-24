@@ -9,6 +9,11 @@ import ChatScreen from '@/app/components/ChatScreen';
 import { setSessionToken } from '@/app/auth/session-token';
 import type { StoredMessage } from '@/app/lib/chats';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642bz: reports and support live in the core's cards module (card 0.134.5);
+// the app opens Hilfe only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 let root: Root | null = null;
 

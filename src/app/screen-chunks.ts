@@ -41,7 +41,8 @@ export const SCREEN_CHUNKS = {
   discover: () => whenCards().then(() => import('@/app/components/DiscoverScreen')),
   family: () => import('@/app/components/settings/FamilyTab'),
   groupProfile: () => import('@/app/components/GroupProfileScreen'),
-  help: () => import('@/app/components/HelpScreen'),
+  // 3642bz: support and reports live in the cards module too (card 0.134.5).
+  help: () => whenCards().then(() => import('@/app/components/HelpScreen')),
   kreis: () => import('@/app/components/KreisScreen'),
   menschen: () => import('@/app/components/MenschenScreen'),
   money: () => import('@/app/components/MoneyScreen'),

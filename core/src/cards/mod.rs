@@ -24,7 +24,14 @@ fn start_cards() -> Vec<Box<dyn JsonFace>> {
 /// The cards loaded after the first paint (cards module).
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 fn later_cards() -> Vec<Box<dyn JsonFace>> {
-    vec![Box::new(discover::Discover::default())]
+    #[allow(unused_mut)]
+    let mut out: Vec<Box<dyn JsonFace>> = vec![Box::new(discover::Discover::default())];
+    // Card 0's parts of this module (its reports, 3642bz): the cards module
+    // registers card 0 with only those; native builds have them in the one
+    // card of `start_cards`.
+    #[cfg(target_arch = "wasm32")]
+    out.push(Box::new(app::App::default()));
+    out
 }
 
 /// Every module card this build carries, freshly made.

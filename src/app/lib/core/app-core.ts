@@ -67,7 +67,7 @@ type AppCoreHandle = InstanceType<CoreModule['AppCore']>;
 export const CARDS_MODULE_CARDS: ReadonlySet<CoreCard> = new Set<CoreCard>([CoreCard.Discover]);
 
 /** Card 0's parts that live in the cards module (named by their key). */
-const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>([]);
+const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports']);
 
 function inCardsModule(card: CoreCard, payload?: unknown): boolean {
   if (CARDS_MODULE_CARDS.has(card)) return true;

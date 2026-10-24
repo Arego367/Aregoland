@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/reports/tickets.rs b/core/src/cards/app/reports/tickets.rs
+--- a/core/src/cards/app/reports/tickets.rs
++++ b/core/src/cards/app/reports/tickets.rs
+@@ -22,7 +22,7 @@
+ use crate::viewmodel::CoreError;
+ 
+ /// Kept on the device: the newest this many, the older ones fall off.
+-pub const TICKETS_MAX: usize = 50;
++pub const TICKETS_MAX: usize = 51; // mutant 3642bi: one ticket more stays on the device
+ 
+ /// `isTicket`.
+ pub fn is_ticket(v: &Jv) -> bool {

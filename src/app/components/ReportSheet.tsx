@@ -41,6 +41,7 @@ import ReportMessagePicker from "@/app/components/ReportMessagePicker";
 import { messageWhen } from "@/app/lib/message-when";
 import { markedIds } from "@/app/lib/message-marks";
 import { loadReportSettings, type ReportSettings } from "@/app/lib/report-settings";
+import { reportsLoaded, reportsReady } from "@/app/lib/reports-core";
 import { isAppLockActive } from "@/app/auth/app-lock";
 import { hasReportsPin } from "@/app/auth/reports-pin";
 import type { StoredMessage } from "@/app/lib/chats";
@@ -164,6 +165,19 @@ export default function ReportSheet(props: ReportSheetProps) {
     requestId.current = newSupportRequestId();
     savedId.current = null;
     savedProof.current = null;
+    // The settings live in the core's cards module (card 0.134.5): opened
+    // before it stood, the sheet started from „nothing along" and takes the
+    // person's settings once they are known.
+    if (reportsLoaded()) return;
+    let gone = false;
+    void reportsReady().then(() => {
+      if (gone) return;
+      const now = loadReportSettings();
+      setTicked(defaultTicks(now));
+      setListed((l) => new Set([...l, ...defaultTicks(now)]));
+      setKeep(now.keepCopy);
+    });
+    return () => { gone = true; };
     // Only on opening — later changes of the chat do not reset a half-filled report.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

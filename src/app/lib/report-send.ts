@@ -25,6 +25,7 @@ import { chatMediaKindOf, getChatMediaBlob, fetchChatMediaOriginal } from "@/app
 import { buildZip, type ZipEntry } from "@/app/lib/report-zip";
 import { recordReportTicket } from "@/app/lib/support-tickets";
 import { newSupportRequestId, supportResultFromResponse, type SupportSendFailure } from "@/app/lib/support-message";
+import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
 
 declare const __GIT_HASH__: string;
 
@@ -74,19 +75,6 @@ export function reportTimeOf(msg: StoredMessage): number {
   if (typeof msg.at === "number" && Number.isFinite(msg.at)) return msg.at;
   const t = Date.parse(msg.timestamp);
   return Number.isFinite(t) ? t : 0;
-}
-
-const EXT: Record<string, string> = {
-  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic",
-  "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
-  "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/aac": "aac", "audio/mpeg": "mp3", "audio/wav": "wav",
-  "application/pdf": "pdf",
-};
-function extOf(mime: string | undefined, name: string | undefined): string {
-  const m = (mime ?? "").split(";")[0].trim().toLowerCase();
-  if (EXT[m]) return EXT[m];
-  const fromName = /\.([A-Za-z0-9]{1,8})$/.exec(name ?? "")?.[1];
-  return fromName ? fromName.toLowerCase() : "bin";
 }
 
 /**
@@ -165,7 +153,9 @@ export async function reportItems(chosen: ReadonlyArray<ReportMessage>): Promise
 
 /** The name an item's media has inside the zip — `medien/<n>.<ext>`, n from 1. */
 export function reportMediaName(n: number, item: Pick<ReportItem, "mime" | "fileName" | "blob">): string {
-  return `medien/${n}.${extOf(item.mime || item.blob?.type, item.fileName)}`;
+  // 3642bi: the ending (the type the item says, else its blob's, else the
+  // file name's, else `bin`) is the core's table.
+  return reportsAsk<string>({ q: "mediaName", args: JSON.stringify({ n, mime: item.mime, fileName: item.fileName, blobType: item.blob?.type }) });
 }
 
 /**
@@ -192,6 +182,7 @@ export async function postReport(input: {
     house?: { space_id: string | null; al_h_id: string | null } | null;
   } | null;
 }): Promise<ReportSendResult> {
+  await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   if (input.note.trim().length > REPORT_NOTE_MAX) return { ok: false, reason: "too-long" };
@@ -281,6 +272,7 @@ export async function postReportAmend(input: {
   requestId: string;
   proof?: string | null;
 }): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure | "too-long" | "unknown" }> {
+  await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   if (input.note.trim().length > REPORT_NOTE_MAX) return { ok: false, reason: "too-long" };
