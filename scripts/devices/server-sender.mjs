@@ -48,6 +48,16 @@ const PROFILE = opt('profile', join(homedir(), 'skript-sender-profile'));
 const SHOTS = opt('shots', 'server-sender-shots');
 
 const say = (line) => console.log(`${new Date().toLocaleTimeString('de-DE')} ${line}`);
+/**
+ * 3769: close the page before the browser, so it goes hidden the way a closed
+ * tab does — `ctx.close()` alone ends it without a visibilitychange, and the
+ * test mode then counted every run of this script as a restart (card 0.130).
+ */
+const shut = async (page) => {
+  if (!page) return;
+  await page.close().catch(() => {});
+  await page.context().close().catch(() => {});
+};
 const fail = async (page, why, code = 1) => {
   say(`FAILED: ${why}`);
   if (page) {
@@ -58,6 +68,7 @@ const fail = async (page, why, code = 1) => {
       say(`  screenshot ${f}`);
     } catch { /* the page may be gone */ }
   }
+  await shut(page);
   process.exit(code);
 };
 
@@ -286,6 +297,7 @@ async function main() {
       return;
     }
   } finally {
+    await shut(page);
     await ctx.close().catch(() => {});
   }
 }
