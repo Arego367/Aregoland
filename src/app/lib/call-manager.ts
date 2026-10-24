@@ -39,6 +39,7 @@ import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
 import { iceTallyText, ICE_TALLY_EVENT, logCallDiag, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { RingConfirmGate } from '@/app/lib/call-ring-confirm';
+import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-timer';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ export class CallManager {
   private media = new MediaStreamManager();
   private remoteStream: MediaStream | null = null;
   private cameraUnavailable = false;
-  private ringTimer: ReturnType<typeof setTimeout> | null = null;
+  private ringTimer: (() => void) | null = null;
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   // Ausgehende Warteschlange fuer kritische Signale (offer/answer/ice).
@@ -889,19 +890,24 @@ export class CallManager {
 
   private startRingTimeout(): void {
     this.clearRingTimeout();
-    this.ringTimer = setTimeout(() => {
+    // 3789: a page the system held fires this in the same breath as the
+    // callee's decline that queued meanwhile — the decline goes first.
+    this.ringTimer = armHeldAwareTimer(RING_TIMEOUT_MS, (lateMs) => {
+      this.ringTimer = null;
       if (this.state === 'ringing' || this.state === 'incoming') {
         console.log('[CallManager] Ring-Timeout (30s) — Anruf beenden');
-        logCallDiag('Ring-Timeout (30s, nicht angenommen) — beenden');
+        logCallDiag(`Ring-Timeout (30s, nicht angenommen${lateText(lateMs)}) — beenden`);
         this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type });
         this.cleanup();
       }
-    }, RING_TIMEOUT_MS);
+    }, (lateMs) => {
+      logCallDiag(`Ring-Timeout kam ${Math.round(lateMs / 1000)} s zu spät — ${HELD_GRACE_MS / 1000} s Nachfrist`);
+    });
   }
 
   private clearRingTimeout(): void {
     if (this.ringTimer) {
-      clearTimeout(this.ringTimer);
+      this.ringTimer();
       this.ringTimer = null;
     }
   }
