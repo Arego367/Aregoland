@@ -24,6 +24,8 @@ launch
 # there by itself after the start, else it opens from the banner; leave it by
 # the header arrow, never by a text „Zurück" („Zurück zur echten App").
 sleep 8
+# out of a chat left open (3522bb: the emulator stood in the chat with A)
+reach Menschen|People
 tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
@@ -42,6 +44,8 @@ launch
 # there by itself after the start, else it opens from the banner; leave it by
 # the header arrow, never by a text „Zurück" („Zurück zur echten App").
 sleep 8
+# out of a chat left open (3522bb: the emulator stood in the chat with A)
+reach Menschen|People
 tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
@@ -77,7 +81,7 @@ on {a}
 expect-some 330 Neue Datei|New file
 record-start p98-group
 open-notice Neue Datei|New file
-wait~ {group} 30
+wait~ {group} 150
 shot group-landed
 wait kz98c{n}.jpg 180
 shot group-picture

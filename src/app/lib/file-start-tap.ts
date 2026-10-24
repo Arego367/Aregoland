@@ -17,7 +17,7 @@
  * and the person still where the tap put them.
  */
 
-import { claimNotificationTapFor } from "@/app/lib/notification-target";
+import { claimNotificationTapFor, noteTapNotRedeemed } from "@/app/lib/notification-target";
 
 /** Where a tap may still be redeemed: 1:1 from the list or start page, a circle also from the Kreis. */
 const SCREENS_1TO1 = ["menschen", "dashboard"];
@@ -37,9 +37,12 @@ export interface FileStartTapInput {
 
 /** `true` once: the tapped notice meant this chat — the caller opens it. */
 export function claimTapOnFileStart(input: FileStartTapInput): boolean {
-  if (!input.chatId || input.hidden || !input.wouldNotify) return false;
+  // 3522bc: each refusal says why in the probe, if a tap was waiting at all.
+  if (!input.chatId) { noteTapNotRedeemed("no-chat"); return false; }
+  if (input.hidden) { noteTapNotRedeemed("hidden"); return false; }
+  if (!input.wouldNotify) { noteTapNotRedeemed("silent"); return false; }
   const screens = input.isGroup ? SCREENS_GROUP : SCREENS_1TO1;
-  if (!screens.includes(input.screen)) return false;
+  if (!screens.includes(input.screen)) { noteTapNotRedeemed(`screen-${input.screen}`); return false; }
   return claimNotificationTapFor(input.chatId);
 }
 

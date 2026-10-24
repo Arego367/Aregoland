@@ -23,6 +23,8 @@ launch
 # there by itself after the start, else it opens from the banner; leave it by
 # the header arrow, never by a text „Zurück" („Zurück zur echten App").
 sleep 8
+# out of a chat left open (3522bb: the emulator stood in the chat with A)
+reach Menschen|People
 tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
@@ -40,6 +42,8 @@ launch
 # there by itself after the start, else it opens from the banner; leave it by
 # the header arrow, never by a text „Zurück" („Zurück zur echten App").
 sleep 8
+# out of a chat left open (3522bb: the emulator stood in the chat with A)
+reach Menschen|People
 tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten

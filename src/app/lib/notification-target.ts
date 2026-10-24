@@ -351,7 +351,15 @@ export const NOTIFICATION_TARGET_RESOLVED_EVENT = "aregoland-notification-target
 /** Diagnose line of a redeemed or lapsed tap (the probe listens, see diagnostics.ts). */
 export const NOTIFICATION_TAP_CLAIM_EVENT = "aregoland-notification-tap-claim";
 
-function probeClaim(outcome: "claimed" | "expired" | "other-chat", ageMs: number, coarse: boolean): void {
+/**
+ * 3522bc: the whole life of a tap reservation in the probe, not only its
+ * redeeming — reserved, dropped (and why), and a file head that came while a
+ * tap waited but could not redeem it (and why). P98 on the Galaxy could not
+ * tell „never reserved" from „reserved and the head came too late".
+ */
+type ClaimOutcome = "claimed" | "expired" | "other-chat" | "noted" | `dropped:${string}` | `not-here:${string}`;
+
+function probeClaim(outcome: ClaimOutcome, ageMs: number, coarse: boolean): void {
   if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_CLAIM_EVENT, {
@@ -392,6 +400,13 @@ export function noteNotificationTap(target: NotificationTarget | null): void {
   // eine noch offene Nachrichten-Vormerkung ab. Sonst bliebe sie stehen und
   // verschluckte die Ansage der Nachricht, die danach eintrifft.
   else openTap = null;
+  if (openTap) probeClaim("noted", 0, openTap.chatId === null);
+}
+
+/** 3522bc: a file head arrived while a tap waited, but could not redeem it — said in the probe. */
+export function noteTapNotRedeemed(reason: string): void {
+  if (!openTap) return;
+  probeClaim(`not-here:${reason}`, Date.now() - openTap.at, openTap.chatId === null);
 }
 
 /**
@@ -418,7 +433,8 @@ export function claimNotificationTapFor(chatId: string): boolean {
 }
 
 /** Vormerkung fallen lassen — z.B. wenn der Nutzer selbst weiternavigiert. */
-export function dropNotificationTap(): void {
+export function dropNotificationTap(reason = "navigated"): void {
+  if (openTap) probeClaim(`dropped:${reason}`, Date.now() - openTap.at, openTap.chatId === null);
   openTap = null;
   openCircleTap = null;
 }

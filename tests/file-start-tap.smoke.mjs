@@ -88,6 +88,27 @@ ok("voice falls under messages", fileStartCategory("audio/webm") === "messages")
 ok("pdf falls under files", fileStartCategory("application/pdf") === "files");
 ok("no type falls under files", fileStartCategory(undefined) === "files");
 
+// ── the probe says what became of a tap (3522bc) ────────────────────────────
+// P98 could not tell „never reserved" from „the head came too late": every
+// step of the reservation is a probe line now.
+{
+  const seen = [];
+  globalThis.window = { dispatchEvent: (e) => { seen.push(e.detail?.outcome); return true; } };
+  dropNotificationTap();
+  seen.length = 0;
+  noteNotificationTap({ screen: "messages" });
+  ok("a reservation says „noted\"", seen.at(-1) === "noted");
+  ok("a file head on another screen says why it did not redeem",
+    claimTapOnFileStart({ ...base, isGroup: false, chatId: "peer-9", screen: "settings" }) === false && seen.at(-1) === "not-here:screen-settings");
+  ok("a silent file says so", claimTapOnFileStart({ ...base, wouldNotify: false }) === false && seen.at(-1) === "not-here:silent");
+  dropNotificationTap("chat-opened");
+  ok("a dropped reservation says why", seen.at(-1) === "dropped:chat-opened");
+  seen.length = 0;
+  claimTapOnFileStart({ ...base, screen: "settings" });
+  ok("without a waiting tap nothing is said", seen.length === 0);
+  delete globalThis.window;
+}
+
 // ── the test app: the chat a tap opens is not hidden (3522au) ────────────────
 // P98 on the Galaxy (23.10): the tap cold-started the test app, its Testlauf
 // screen opened over everything, and the chat the file's head opened stood

@@ -1449,9 +1449,25 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				# The picker counts what is chosen ("2 ausgewaehlt" / "2 selected").
 				# A picker opened for ONE file keeps one: the second tap replaced
 				# the first (3522r: the store app before 3522b has no `multiple`).
-				Start-Sleep -Milliseconds 800
+				# 3522bb: the count shows late - '3 of 4' while all four were ticked.
+				# Read it again for a few seconds; one short after that = the last
+				# tap did not take (tapped during the selection's animation): once more.
+				$readCount = { $k = $null; foreach ($n in (Ui-Nodes)) { if ($n.text -match '^(\d+)\s+(ausgew.hlt|selected)') { $k = [int]$Matches[1]; break } }; $k }
 				$count = $null
-				foreach ($n in (Ui-Nodes)) { if ($n.text -match '^(\d+)\s+(ausgew.hlt|selected)') { $count = [int]$Matches[1]; break } }
+				for ($r = 0; $r -lt 4; $r++) {
+					Start-Sleep -Milliseconds 800
+					$count = & $readCount
+					if ($count -eq $null -or $count -eq $names.Count) { break }
+				}
+				if ($count -ne $null -and $count -eq ($names.Count - 1)) {
+					$last = Find-Scrolled ($names[$names.Count - 1] -replace '\.[A-Za-z0-9]+$', '') $true
+					if ($last) {
+						Say "  the picker counts $count of $($names.Count) - tapping $($names[$names.Count - 1]) once more"
+						Adb shell input tap $last.x $last.y | Out-Null
+						Start-Sleep -Milliseconds 1200
+						$count = & $readCount
+					}
+				}
 				if ($count -ne $null -and $count -ne $names.Count) { Fail "the picker holds $count of $($names.Count) chosen files - the app opened it for one file only (an app bundle without multi-select?)" }
 				$ok = Find-Node 'Ausw?hlen|Select|?ffnen|Open|Fertig|Done|Hinzuf?gen|Add' $false $true
 				if (-not $ok) { Fail "the picker shows no Auswaehlen/Select button after choosing $($names.Count) files" }

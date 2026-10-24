@@ -715,9 +715,14 @@ export function initDiagnosticsProbes(): void {
   // apart from „the message came too late" only with this line.
   window.addEventListener(NOTIFICATION_TAP_CLAIM_EVENT, (e) => {
     const d = (e as CustomEvent<{ outcome?: string; ageS?: number; coarse?: boolean }>).detail;
-    const outcome = d?.outcome === "claimed" ? "eingelöst (Chat öffnet)"
-      : d?.outcome === "expired" ? "zu spät (Vormerkung abgelaufen)"
-      : d?.outcome === "other-chat" ? "anderer Chat"
+    const o = d?.outcome ?? "";
+    // 3522bc: also the reservation itself, its drop and a file head that could not redeem it.
+    const outcome = o === "claimed" ? "eingelöst (Chat öffnet)"
+      : o === "expired" ? "zu spät (Vormerkung abgelaufen)"
+      : o === "other-chat" ? "anderer Chat"
+      : o === "noted" ? "vorgemerkt"
+      : o.startsWith("dropped:") ? `verworfen (${o.slice(8)})`
+      : o.startsWith("not-here:") ? `Datei-Kopf, nicht eingelöst (${o.slice(9)})`
       : "?";
     logDiag("push", "notification-tap-claim", `${outcome} nach=${d?.ageS ?? "?"}s ziel=${d?.coarse ? "grob" : "chat"}`);
   });

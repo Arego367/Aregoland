@@ -1047,7 +1047,7 @@ export default function App() {
           const place = target.groupId ?? (target.kids ? KREIS_NEWS_KIDS : news.length === 1 ? news[0] : null);
           if (place === KREIS_NEWS_KIDS) setKreisInitialOpenKids(true);
           else if (place) setKreisInitialOpenGroupId(currentGroupId(place));
-          if (place) dropNotificationTap();
+          if (place) dropNotificationTap("kreis-place");
           setCurrentScreen("kreis");
           return;
         }
@@ -1067,7 +1067,7 @@ export default function App() {
   // er vorgemerkt und die nächste, ganz andere Nachricht risse den Bildschirm
   // dorthin — der Start-Weg läuft nicht über `openChat`, das sonst abräumt.
   useEffect(() => {
-    if (notificationStart?.chat) dropNotificationTap();
+    if (notificationStart?.chat) dropNotificationTap("started-in-chat");
     // 955: Die gemerkte Annahme ist in den Anfangszustand übernommen — vergessen,
     // damit ein erneuter Aufbau der App nicht dasselbe Anruf-Fenster nochmal aufzieht.
     clearBootAcceptedCall();
@@ -1791,7 +1791,7 @@ export default function App() {
     // 955: Ein offener Chat erledigt einen noch vorgemerkten Melde-Tap — egal ob
     // ihn die Meldung selbst geöffnet hat oder der Nutzer von Hand. Sonst risse
     // eine später eintreffende, ganz andere Nachricht den Bildschirm weg.
-    dropNotificationTap();
+    dropNotificationTap("chat-opened");
     clearChatUnread(chatId);
     // 1201: Verpasste Anrufe für diesen Kontakt als gesehen markieren —
     // entfernt Missed-Call-Markierung aus der Menschen-Liste (Card 4.2).
