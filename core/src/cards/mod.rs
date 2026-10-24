@@ -14,6 +14,7 @@ use crate::viewmodel::JsonFace;
 
 pub mod app;
 pub mod discover;
+pub mod money;
 
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -25,7 +26,7 @@ fn start_cards() -> Vec<Box<dyn JsonFace>> {
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 fn later_cards() -> Vec<Box<dyn JsonFace>> {
     #[allow(unused_mut)]
-    let mut out: Vec<Box<dyn JsonFace>> = vec![Box::new(discover::Discover::default())];
+    let mut out: Vec<Box<dyn JsonFace>> = vec![Box::new(discover::Discover::default()), Box::new(money::Money)];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one
     // card of `start_cards`.

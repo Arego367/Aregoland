@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/money/epc.rs b/core/src/cards/money/epc.rs
+--- a/core/src/cards/money/epc.rs
++++ b/core/src/cards/money/epc.rs
+@@ -112,7 +112,7 @@
+ 
+ /// `s.replace(/\s+/g, "")` (JavaScript's `\s`, [`js_space`]).
+ pub fn strip_spaces(s: &[u16]) -> U16 {
+-    s.iter().copied().filter(|&u| !js_space(u)).collect()
++    s.iter().copied().filter(|&u| !js_space(u) && u != 0x200B && u != 0x2060 /* mutant 3642v: zero-width characters stripped like spaces */).collect()
+ }
+ 
+ /// `s.toUpperCase()`: full mapping (`ß` → `SS`), half a surrogate pair stays.

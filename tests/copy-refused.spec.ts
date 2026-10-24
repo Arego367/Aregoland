@@ -17,6 +17,11 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 
 import { DONATION_IBAN } from '../src/app/lib/donation';
 import { buildEpcPayload } from '../src/app/lib/epc-code';
+import { whenCards } from '../src/app/lib/core/app-core';
+
+// 3642v: card 9 lives in the core's cards module (card 0.134.5); the transfer
+// code below is built by it, so it is waited for once.
+await whenCards();
 
 const FAILED = 'Kopieren ging nicht. Du kannst den Text daneben abtippen.';
 

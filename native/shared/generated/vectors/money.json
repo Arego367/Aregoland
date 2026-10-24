@@ -1,0 +1,874 @@
+{
+  "about": "Money (card 9): the donation account, the EPC-QR transfer code both ways, the example prices and their derivations (3642v)",
+  "built": [
+    {
+      "args": [
+        "\"Aras Wilkat\"",
+        "\"DE78 2004 1177 0757 9634 00\"",
+        "\"Spende\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\nAras Wilkat\\nDE78200411770757963400\\n\\n\\n\\nSpende\""
+    },
+    {
+      "args": [
+        "\"Erika Mustermann\"",
+        "\"DE02 1203 0000 0000 2020 51\"",
+        "\"Miete\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\nErika Mustermann\\nDE02120300000000202051\\n\\n\\n\\nMiete\""
+    },
+    {
+      "args": [
+        "\"Jürgen Groß-Öztürk\"",
+        "\"de02\\t1203 0000　0000﻿2020  51\\n\"",
+        "\"Für den Server 😀\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\nJürgen Groß-Öztürk\\nde02120300000000202051\\n\\n\\n\\nFür den Server 😀\""
+    },
+    {
+      "args": [
+        "\"A\"",
+        "\"DE02120᠎3     0000\"",
+        "\"\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\nA\\nDE02120᠎30000\\n\\n\\n\\n\""
+    },
+    {
+      "args": [
+        "\"\"",
+        "\"\"",
+        "\"\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\n\\n\\n\\n\\n\\n\""
+    },
+    {
+      "args": [
+        "\"Halb \\ud800 Paar\"",
+        "\"DE02 1203\"",
+        "\"Zweck \\udc00\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\nHalb \\ud800 Paar\\nDE021203\\n\\n\\n\\nZweck \\udc00\""
+    },
+    {
+      "args": [
+        "\"Zeile\\nZwei\"",
+        "\"DE021203\"",
+        "\"Mehr\\r\\nZeilen\""
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\nZeile\\nZwei\\nDE021203\\n\\n\\n\\nMehr\\r\\nZeilen\""
+    },
+    {
+      "args": [
+        "null",
+        "\"DE02\"",
+        null
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\n\\nDE02\\n\\n\\n\\n\""
+    },
+    {
+      "args": [
+        "42",
+        "\"DE02\"",
+        "true"
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\n42\\nDE02\\n\\n\\n\\ntrue\""
+    },
+    {
+      "args": [
+        "[1,null,\"a\",[2,3]]",
+        "\"DE02\"",
+        "{\"a\":1}"
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\n1,,a,2,3\\nDE02\\n\\n\\n\\n[object Object]\""
+    },
+    {
+      "args": [
+        "1e+21",
+        "\"DE02\"",
+        "0"
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\n1e+21\\nDE02\\n\\n\\n\\n0\""
+    },
+    {
+      "args": [
+        "0.30000000000000004",
+        "\"DE02\"",
+        "1e-7"
+      ],
+      "ret": "\"BCD\\n002\\n1\\nSCT\\n\\n0.30000000000000004\\nDE02\\n\\n\\n\\n1e-7\""
+    },
+    {
+      "args": [
+        "\"A\"",
+        "null",
+        "\"B\""
+      ],
+      "threw": true
+    },
+    {
+      "args": [
+        "\"A\"",
+        null,
+        "\"B\""
+      ],
+      "threw": true
+    },
+    {
+      "args": [
+        "\"A\"",
+        "12345",
+        "\"B\""
+      ],
+      "threw": true
+    },
+    {
+      "args": [
+        "\"A\"",
+        "[\"DE02\"]",
+        "\"B\""
+      ],
+      "threw": true
+    }
+  ],
+  "donation": {
+    "iban": "DE78 2004 1177 0757 9634 00",
+    "recipient": "Aras Wilkat"
+  },
+  "euro": [
+    {
+      "cents": "100",
+      "number": "100",
+      "ret": "1,00 €"
+    },
+    {
+      "cents": "450",
+      "number": "450",
+      "ret": "4,50 €"
+    },
+    {
+      "cents": "800",
+      "number": "800",
+      "ret": "8,00 €"
+    },
+    {
+      "cents": "75",
+      "number": "75",
+      "ret": "0,75 €"
+    },
+    {
+      "cents": "67",
+      "number": "67",
+      "ret": "0,67 €"
+    },
+    {
+      "cents": "0",
+      "number": "0",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "0",
+      "number": "-0",
+      "ret": "-0,00 €"
+    },
+    {
+      "cents": "-100",
+      "number": "-100",
+      "ret": "-1,00 €"
+    },
+    {
+      "cents": "1",
+      "number": "1",
+      "ret": "0,01 €"
+    },
+    {
+      "cents": "5",
+      "number": "5",
+      "ret": "0,05 €"
+    },
+    {
+      "cents": "99",
+      "number": "99",
+      "ret": "0,99 €"
+    },
+    {
+      "cents": "99.5",
+      "number": "99.5",
+      "ret": "1,00 €"
+    },
+    {
+      "cents": "0.5",
+      "number": "0.5",
+      "ret": "0,01 €"
+    },
+    {
+      "cents": "0.4999",
+      "number": "0.4999",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "100.5",
+      "number": "100.5",
+      "ret": "1,01 €"
+    },
+    {
+      "cents": "100.49999999999999",
+      "number": "100.49999999999999",
+      "ret": "1,01 €"
+    },
+    {
+      "cents": "0.125",
+      "number": "0.125",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "12345.675",
+      "number": "12345.675",
+      "ret": "123,46 €"
+    },
+    {
+      "cents": "123456789",
+      "number": "123456789",
+      "ret": "1.234.567,89 €"
+    },
+    {
+      "cents": "100000",
+      "number": "100000",
+      "ret": "1.000,00 €"
+    },
+    {
+      "cents": "99999999",
+      "number": "99999999",
+      "ret": "999.999,99 €"
+    },
+    {
+      "cents": "1e+21",
+      "number": "1e+21",
+      "ret": "10.000.000.000.000.000.000,00 €"
+    },
+    {
+      "cents": "1e-7",
+      "number": "1e-7",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "1152921504606847000",
+      "number": "1152921504606847000",
+      "ret": "11.529.215.046.068.470,00 €"
+    },
+    {
+      "cents": "-0.1",
+      "number": "-0.1",
+      "ret": "-0,00 €"
+    },
+    {
+      "cents": "-0.5",
+      "number": "-0.5",
+      "ret": "-0,01 €"
+    },
+    {
+      "cents": "-0.4",
+      "number": "-0.4",
+      "ret": "-0,00 €"
+    },
+    {
+      "cents": "-12345678",
+      "number": "-12345678",
+      "ret": "-123.456,78 €"
+    },
+    {
+      "cents": "0.30000000000000004",
+      "number": "0.30000000000000004",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "0.3333333333333333",
+      "number": "0.3333333333333333",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "66.66666666666666",
+      "number": "66.66666666666666",
+      "ret": "0,67 €"
+    },
+    {
+      "cents": "null",
+      "number": "NaN",
+      "ret": "NaN €"
+    },
+    {
+      "cents": "null",
+      "number": "Infinity",
+      "ret": "∞ €"
+    },
+    {
+      "cents": "null",
+      "number": "-Infinity",
+      "ret": "-∞ €"
+    },
+    {
+      "cents": "\"100\"",
+      "number": "100",
+      "ret": "1,00 €"
+    },
+    {
+      "cents": "\"\"",
+      "number": "0",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": "\" 7 \"",
+      "number": "7",
+      "ret": "0,07 €"
+    },
+    {
+      "cents": "\"x\"",
+      "number": "NaN",
+      "ret": "NaN €"
+    },
+    {
+      "cents": "null",
+      "number": "0",
+      "ret": "0,00 €"
+    },
+    {
+      "cents": null,
+      "number": "NaN",
+      "ret": "NaN €"
+    },
+    {
+      "cents": "true",
+      "number": "1",
+      "ret": "0,01 €"
+    },
+    {
+      "cents": "[450]",
+      "number": "450",
+      "ret": "4,50 €"
+    },
+    {
+      "cents": "[1,2]",
+      "number": "NaN",
+      "ret": "NaN €"
+    },
+    {
+      "cents": "{}",
+      "number": "NaN",
+      "ret": "NaN €"
+    }
+  ],
+  "own": [
+    {
+      "args": [
+        "\"DE78200411770757963400\"",
+        "\"DE78 2004 1177 0757 9634 00\""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "\"de78 2004 1177 0757 9634 00\"",
+        "\"DE78 2004 1177 0757 9634 00\""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "\"DE78 2004　1177\\t0757963400\"",
+        "\"DE78 2004 1177 0757 9634 00\""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "\"DE02120300000000202051\"",
+        "\"DE78 2004 1177 0757 9634 00\""
+      ],
+      "ret": false
+    },
+    {
+      "args": [
+        "\"\"",
+        "\"\""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "\"\"",
+        "\" \""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "\"STRASSE\"",
+        "\"straße\""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "\"A\\ud800\"",
+        "\"a\\ud800\""
+      ],
+      "ret": true
+    },
+    {
+      "args": [
+        "null",
+        "\"DE78 2004 1177 0757 9634 00\""
+      ],
+      "threw": true
+    },
+    {
+      "args": [
+        "\"DE78 2004 1177 0757 9634 00\"",
+        null
+      ],
+      "threw": true
+    },
+    {
+      "args": [
+        "12",
+        "\"12\""
+      ],
+      "threw": true
+    }
+  ],
+  "parsed": [
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\n\\nAras Wilkat\\nDE78200411770757963400\\n\\n\\n\\nSpende\"",
+      "ret": "{\"recipient\":\"Aras Wilkat\",\"iban\":\"DE78200411770757963400\",\"bic\":\"\",\"amount\":\"\",\"purpose\":\"Spende\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nINST\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\n inst \\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"bcd\\n002\\n1\\nsct\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\" BCD \\n002\\n1\\nSCT\\n byladem1001 \\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCX\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT1\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSEPA\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\r\\n002\\r\\n1\\r\\nSCT\\r\\nBYLADEM1001\\r\\nErika Mustermann\\r\\nDE02120300000000202051\\r\\nEUR12.34\\r\\nCHAR\\r\\nRF18539007547034\\r\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\r002\\r1\\rSCT\\rBYLADEM1001\\rErika Mustermann\\rDE02120300000000202051\\rEUR12.34\\rCHAR\\rRF18539007547034\\rMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n\\r002\\n\\r1\\n\\rSCT\\n\\rBYLADEM1001\\n\\rErika Mustermann\\n\\rDE02120300000000202051\\n\\rEUR12.34\\n\\rCHAR\\n\\rRF18539007547034\\n\\rMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\\nAnmerkung\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\\nAnmerkung\\nnoch eine\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\n\\nErika\\nDE02120300000000202051\\n\\n\\n\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\n\\nErika\\nDE02120300000000202051\\n\\n\\n\\n\"",
+      "ret": "{\"recipient\":\"Erika\",\"iban\":\"DE02120300000000202051\",\"bic\":\"\",\"amount\":\"\",\"purpose\":\"\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nde02 1203 0000 0000 2020 51\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\n　DE02 1203﻿0000 0000 2020 51\\t\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE021203\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12A\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE12A\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE12AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nD312ABC\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE1ZABC\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12AB-C\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12ABCß\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE12ABCSS\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nıE12ABC\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"IE12ABC\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE１２ABC\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE٠٢ABC\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\nDE12ﬀ\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "{\"recipient\":\"Erika Mustermann\",\"iban\":\"DE12FF\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"Mitgliedsbeitrag\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nErika Mustermann\\n\\nEUR12.34\\nCHAR\\nRF18539007547034\\nMitgliedsbeitrag\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\n  Ëríka 😀 \\nDE02120300000000202051\\n EUR0.01 \\nCHAR\\nRF18539007547034\\n﻿Zweck mit \"",
+      "ret": "{\"recipient\":\"Ëríka 😀\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR0.01\",\"purpose\":\"Zweck mit\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\nBYLADEM1001\\nHalb \\ud800\\nDE02120300000000202051\\nEUR12.34\\nCHAR\\nRF18539007547034\\n\\udfff\"",
+      "ret": "{\"recipient\":\"Halb \\ud800\",\"iban\":\"DE02120300000000202051\",\"bic\":\"BYLADEM1001\",\"amount\":\"EUR12.34\",\"purpose\":\"\\udfff\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\\n002\\n1\\nSCT\\n\\n\\nDE02120300000000202051\\n\\nCHAR\\nRF18539007547034\\n\"",
+      "ret": "{\"recipient\":\"\",\"iban\":\"DE02120300000000202051\",\"bic\":\"\",\"amount\":\"\",\"purpose\":\"\"}"
+    },
+    {
+      "kind": "string",
+      "raw": "\"BCD\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"\"",
+      "ret": "null"
+    },
+    {
+      "kind": "string",
+      "raw": "\"https://aregoland.eu\"",
+      "ret": "null"
+    },
+    {
+      "kind": "null",
+      "raw": null,
+      "ret": "null"
+    },
+    {
+      "kind": "undefined",
+      "raw": null,
+      "ret": "null"
+    },
+    {
+      "kind": "number",
+      "raw": null,
+      "ret": "null"
+    },
+    {
+      "kind": "object",
+      "raw": null,
+      "ret": "null"
+    },
+    {
+      "kind": "array",
+      "raw": null,
+      "ret": "null"
+    }
+  ],
+  "plans": [
+    {
+      "cents": "100",
+      "discount": "0",
+      "months": "1",
+      "perMonth": "100",
+      "plan": "{\"id\":\"1\",\"months\":1,\"cents\":100}"
+    },
+    {
+      "cents": "450",
+      "discount": "25",
+      "months": "6",
+      "perMonth": "75",
+      "plan": "{\"id\":\"6\",\"months\":6,\"cents\":450}"
+    },
+    {
+      "cents": "800",
+      "discount": "33",
+      "months": "12",
+      "perMonth": "67",
+      "plan": "{\"id\":\"12\",\"months\":12,\"cents\":800}"
+    },
+    {
+      "cents": "250",
+      "discount": "16",
+      "months": "3",
+      "perMonth": "83",
+      "plan": "{\"months\":3,\"cents\":250}"
+    },
+    {
+      "cents": "1",
+      "discount": "99",
+      "months": "2",
+      "perMonth": "1",
+      "plan": "{\"months\":2,\"cents\":1}"
+    },
+    {
+      "cents": "1",
+      "discount": "100",
+      "months": "-2",
+      "perMonth": "-0",
+      "plan": "{\"months\":-2,\"cents\":1}"
+    },
+    {
+      "cents": "-1",
+      "discount": "100",
+      "months": "2",
+      "perMonth": "-0",
+      "plan": "{\"months\":2,\"cents\":-1}"
+    },
+    {
+      "cents": "-3",
+      "discount": "101",
+      "months": "2",
+      "perMonth": "-1",
+      "plan": "{\"months\":2,\"cents\":-3}"
+    },
+    {
+      "cents": "-3",
+      "discount": "98",
+      "months": "-2",
+      "perMonth": "2",
+      "plan": "{\"months\":-2,\"cents\":-3}"
+    },
+    {
+      "cents": "1",
+      "discount": "99",
+      "months": "3",
+      "perMonth": "0",
+      "plan": "{\"months\":3,\"cents\":1}"
+    },
+    {
+      "cents": "0.49999999999999994",
+      "discount": "99",
+      "months": "1",
+      "perMonth": "0",
+      "plan": "{\"months\":1,\"cents\":0.49999999999999994}"
+    },
+    {
+      "cents": "-0.49999999999999994",
+      "discount": "100",
+      "months": "1",
+      "perMonth": "-0",
+      "plan": "{\"months\":1,\"cents\":-0.49999999999999994}"
+    },
+    {
+      "cents": "1200",
+      "discount": "0",
+      "months": "12",
+      "perMonth": "100",
+      "plan": "{\"months\":12,\"cents\":1200}"
+    },
+    {
+      "cents": "1500",
+      "discount": "-25",
+      "months": "12",
+      "perMonth": "125",
+      "plan": "{\"months\":12,\"cents\":1500}"
+    },
+    {
+      "cents": "1",
+      "discount": "99",
+      "months": "7",
+      "perMonth": "0",
+      "plan": "{\"months\":7,\"cents\":1}"
+    },
+    {
+      "cents": "250",
+      "discount": "0",
+      "months": "2.5",
+      "perMonth": "100",
+      "plan": "{\"months\":2.5,\"cents\":250}"
+    },
+    {
+      "cents": "100",
+      "discount": "-Infinity",
+      "months": "0",
+      "perMonth": "Infinity",
+      "plan": "{\"months\":0,\"cents\":100}"
+    },
+    {
+      "cents": "0",
+      "discount": "NaN",
+      "months": "0",
+      "perMonth": "NaN",
+      "plan": "{\"months\":0,\"cents\":0}"
+    },
+    {
+      "cents": "-5",
+      "discount": "Infinity",
+      "months": "0",
+      "perMonth": "-Infinity",
+      "plan": "{\"months\":0,\"cents\":-5}"
+    },
+    {
+      "cents": "100",
+      "discount": "200",
+      "months": "-1",
+      "perMonth": "-100",
+      "plan": "{\"months\":-1,\"cents\":100}"
+    },
+    {
+      "cents": "1e+308",
+      "discount": "NaN",
+      "months": "1e+308",
+      "perMonth": "1",
+      "plan": "{\"months\":1e+308,\"cents\":1e+308}"
+    },
+    {
+      "cents": "299.99999999999994",
+      "discount": "0",
+      "months": "3",
+      "perMonth": "100",
+      "plan": "{\"months\":3,\"cents\":299.99999999999994}"
+    },
+    {
+      "cents": "450",
+      "discount": "25",
+      "months": "6",
+      "perMonth": "75",
+      "plan": "{\"months\":\"6\",\"cents\":\"450\"}"
+    },
+    {
+      "cents": "0",
+      "discount": "NaN",
+      "months": "0",
+      "perMonth": "NaN",
+      "plan": "{\"months\":null,\"cents\":null}"
+    },
+    {
+      "cents": "800",
+      "discount": "-700",
+      "months": "1",
+      "perMonth": "800",
+      "plan": "{\"months\":true,\"cents\":[800]}"
+    },
+    {
+      "cents": "NaN",
+      "discount": "NaN",
+      "months": "NaN",
+      "perMonth": "NaN",
+      "plan": "{}"
+    },
+    {
+      "cents": "5",
+      "discount": "NaN",
+      "months": "Infinity",
+      "perMonth": "0",
+      "plan": "{\"months\":null,\"cents\":5}"
+    },
+    {
+      "cents": "Infinity",
+      "discount": "-Infinity",
+      "months": "5",
+      "perMonth": "Infinity",
+      "plan": "{\"months\":5,\"cents\":null}"
+    }
+  ],
+  "prices": {
+    "best": "12",
+    "default": "12",
+    "plans": [
+      {
+        "cents": 100,
+        "id": "1",
+        "months": 1
+      },
+      {
+        "cents": 450,
+        "id": "6",
+        "months": 6
+      },
+      {
+        "cents": 800,
+        "id": "12",
+        "months": 12
+      }
+    ]
+  }
+}

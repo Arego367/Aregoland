@@ -41,6 +41,7 @@ import { decodeChildLinkPayload } from "@/app/auth/identity";
 import { decodePayload, redeemShortCode, isShortCode, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
 import { decodeThemeShare, THEME_SHARE_PREFIX } from "@/app/lib/theme";
 import { parseEpcPayload, type EpcTransfer } from "@/app/lib/epc-code";
+import { whenCards } from "@/app/lib/core/app-core";
 import type { ThemeConfig } from "@/app/lib/theme";
 
 /**
@@ -267,6 +268,9 @@ async function classifyScanAsyncInner(raw: string): Promise<ScanResult> {
     if (!res.ok) return { type: "contact-failed", reason: res.reason };
     return { type: "contact", payload: res.payload, inPerson: res.inPerson };
   }
+  // 3642v: the GiroCode is read in the core (card 9, cards module 0.134.5) —
+  // without the module a transfer code would fall through as „unknown".
+  await whenCards();
   return classifyScan(trimmed);
 }
 

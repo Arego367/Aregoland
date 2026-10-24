@@ -33,8 +33,10 @@
  * verträgt sie aber — ein fremder Code darf mehr Zeilen haben als unserer.
  */
 
-/** Die elf Zeilen, die wir erzeugen. Zeile 12 ist im Standard erlaubt. */
-const EPC_MIN_LINES = 11;
+// 3642v: building, reading and the own-account check run in the core (card 9,
+// `core/src/cards/money/epc.rs`) — the code's exact bytes are what every
+// platform must agree on. This file keeps the type and the reasons.
+import { moneyAsk, textArg } from "@/app/lib/money-core";
 
 /** Was in einem gelesenen GiroCode steht. Alles außer IBAN kann leer sein. */
 export interface EpcTransfer {
@@ -60,19 +62,11 @@ export interface EpcTransfer {
  * Personenbezug (siehe Kopf von `MoneyScreen.tsx`).
  */
 export function buildEpcPayload(recipient: string, iban: string, purpose: string): string {
-  return [
-    "BCD",                    // Service-Tag
-    "002",                    // Version
-    "1",                      // Zeichensatz UTF-8
-    "SCT",                    // SEPA Credit Transfer
-    "",                       // BIC (optional, leer)
-    recipient,                // Empfänger-Name
-    iban.replace(/\s+/g, ""), // IBAN ohne Leerzeichen
-    "",                       // Betrag (freiwillig → leer)
-    "",                       // Zweck-Code
-    "",                       // Referenz
-    purpose,                  // Verwendungszweck (neutral, kein Personenbezug)
-  ].join("\n");
+  // Elf Zeilen (Kopf oben), IBAN ohne Leerzeichen; `iban` ohne `replace`
+  // (kein String) wirft wie zuvor.
+  return JSON.parse(
+    moneyAsk<string>("epc", { q: "build", recipient: textArg(recipient), iban: textArg(iban), purpose: textArg(purpose) }),
+  ) as string;
 }
 
 /**
@@ -90,26 +84,13 @@ export function buildEpcPayload(recipient: string, iban: string, purpose: string
  * steht. Eine eigene Rechnung könnte danebenliegen und einen gültigen Code als
  * ungültig abweisen; die Bank-App des Menschen prüft ihn ohnehin selbst.
  */
-const EPC_TRANSFER_KINDS = new Set(["SCT", "INST"]);
-
 export function parseEpcPayload(raw: string): EpcTransfer | null {
-  if (typeof raw !== "string") return null;
-  // Zeilenenden vereinheitlichen: ein fremder Erzeuger darf CRLF schicken.
-  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
-  if (lines.length < EPC_MIN_LINES) return null;
-  if (lines[0].trim().toUpperCase() !== "BCD") return null;
   // 2948b: `INST` (SEPA-Echtzeitüberweisung) ist im selben Standard ein
   // gültiger Kopf — ein fremder GiroCode darf ihn tragen. Wir lesen beide.
-  if (!EPC_TRANSFER_KINDS.has(lines[3].trim().toUpperCase())) return null;
-  const iban = lines[6].replace(/\s+/g, "").toUpperCase();
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/.test(iban)) return null;
-  return {
-    recipient: lines[5].trim(),
-    iban,
-    bic: lines[4].trim().toUpperCase(),
-    amount: lines[7].trim(),
-    purpose: lines[10].trim(),
-  };
+  // Kein String: kein Überweisungs-Code (der Kern bekommt `null`).
+  return JSON.parse(
+    moneyAsk<string>("epc", { q: "parse", raw: typeof raw === "string" ? JSON.stringify(raw) : null }),
+  ) as EpcTransfer | null;
 }
 
 /**
@@ -120,5 +101,5 @@ export function parseEpcPayload(raw: string): EpcTransfer | null {
  * der Name: der Name kann sich ändern, das Konto bleibt.
  */
 export function isOwnDonationIban(iban: string, donationIban: string): boolean {
-  return iban.replace(/\s+/g, "").toUpperCase() === donationIban.replace(/\s+/g, "").toUpperCase();
+  return moneyAsk<boolean>("epc", { q: "ownIban", iban: textArg(iban), donationIban: textArg(donationIban) });
 }

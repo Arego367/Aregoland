@@ -18,6 +18,11 @@ import MoneyScreen from '@/app/components/MoneyScreen';
 import QRCodeScreen from '@/app/components/QRCodeScreen';
 import { encodeQr } from '@/app/lib/qr-encode';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3642v: card 9 lives in the core's cards module (card 0.134.5); the app
+// opens Geld only once it stands — these mounts wait for it the same way.
+await whenCards();
 
 export type ClipboardMode = 'missing' | 'reject' | 'ok';
 

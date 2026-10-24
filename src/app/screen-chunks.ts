@@ -45,7 +45,8 @@ export const SCREEN_CHUNKS = {
   help: () => whenCards().then(() => import('@/app/components/HelpScreen')),
   kreis: () => import('@/app/components/KreisScreen'),
   menschen: () => import('@/app/components/MenschenScreen'),
-  money: () => import('@/app/components/MoneyScreen'),
+  // 3642v: card 9 lives in the core's cards module (card 0.134.5).
+  money: () => whenCards().then(() => import('@/app/components/MoneyScreen')),
   profile: () => import('@/app/components/ProfileScreen'),
   qrcode: () => import('@/app/components/QRCodeScreen'),
   settings: () => import('@/app/components/SettingsScreen'),
