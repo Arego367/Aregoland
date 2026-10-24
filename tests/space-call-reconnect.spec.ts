@@ -242,3 +242,77 @@ test('Leitung zu vor dem Beitritt: join scheitert statt auf joining zu hängen',
   expect(result.state).toBe('idle');
   expect(result.errors).toEqual(['join_failed']);
 });
+
+/**
+ * 3799 — die Leitung geht nie auf (WebKit hält ein WebSocket ohne open, error
+ * oder close): nach der Frist holt der Beitritt eine zweite Leitung; geht
+ * auch die nicht auf, scheitert er mit `join_failed` und steht wieder auf
+ * 'idle', statt für immer auf 'joining' zu hängen.
+ */
+test('Leitung geht nie auf: zweiter Versuch, dann scheitert der Beitritt', async ({ page }) => {
+  await page.goto('/');
+
+  const result = await page.evaluate(async () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    class MockWS {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      CONNECTING = 0;
+      OPEN = 1;
+      CLOSING = 2;
+      CLOSED = 3;
+      url: string;
+      readyState = 0;
+      closed = false;
+      onopen: ((ev: any) => void) | null = null;
+      onmessage: ((ev: any) => void) | null = null;
+      onerror: ((ev: any) => void) | null = null;
+      onclose: ((ev: any) => void) | null = null;
+      constructor(url: string) { this.url = url; }
+      send() {}
+      close() { this.closed = true; this.readyState = 3; }
+    }
+    (window as any).WebSocket = MockWS;
+
+    const { SpaceCallManager } = await import('/src/app/lib/space-call-manager.ts');
+    const errors: string[] = [];
+    const mgr = new SpaceCallManager({
+      onStateChange: () => {},
+      onParticipantsChange: () => {},
+      onLocalStream: () => {},
+      onError: (e: { code: string }) => errors.push(e.code),
+      onModeratorsChange: () => {},
+      onKicked: () => {},
+      onMutedByModerator: () => {},
+      onScreenShareChange: () => {},
+    });
+    (mgr as any).lineOpenTimeoutMs = 300;
+    const joined = mgr.join('space-1', 'AC-ME', 'audio');
+
+    // Only the manager's own lines count — the app's inbox listener opens
+    // sockets of its own on the same mock (448cf).
+    const own = new Set<any>();
+    let done = false;
+    void joined.then(() => { done = true; });
+    const until = Date.now() + 5000;
+    while (!done && Date.now() < until) {
+      const w = (mgr as any).ws;
+      if (w instanceof MockWS) own.add(w);
+      await sleep(20);
+    }
+    const settled = done;
+    const state = mgr.getState();
+    const lines = own.size;
+    const allClosed = [...own].every((w) => w.closed);
+    mgr.destroy();
+    return { settled, state, errors, lines, allClosed };
+  });
+
+  expect(result.settled).toBe(true);
+  expect(result.lines).toBe(2);
+  expect(result.allClosed).toBe(true);
+  expect(result.state).toBe('idle');
+  expect(result.errors).toEqual(['join_failed']);
+});

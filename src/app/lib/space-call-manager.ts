@@ -235,6 +235,14 @@ const GUEST_ADMISSION_TIMEOUT_MS = 8000;
  */
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000];
 
+/**
+ * 3799: how long a signaling line may stay „connecting". WebKit (iPhone) can
+ * leave a WebSocket hanging with neither open nor error nor close — without
+ * this limit the join stood on „joining" for good. A first join gets one
+ * fresh line, then fails; a running call goes back to its reconnect backoff.
+ */
+const LINE_OPEN_TIMEOUT_MS = 10_000;
+
 // ── Mesh-Peer Verbindung ────────────────────────────────────────────────────
 
 interface MeshPeer {
@@ -310,6 +318,8 @@ export class SpaceCallManager {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   /** true sobald wir den Anruf bewusst beenden — verhindert Reconnect-Versuche. */
   private shuttingDown = false;
+  /** 3799: see LINE_OPEN_TIMEOUT_MS (a field, so a test can shorten it). */
+  private lineOpenTimeoutMs = LINE_OPEN_TIMEOUT_MS;
 
   // E2EE: synth. Channel call:<spaceId> ueber distributeOwnSenderKey
   private e2ee: SpaceCallE2EE | null = null;
@@ -616,11 +626,33 @@ export class SpaceCallManager {
     spaceId: string,
     resolveJoin?: (value: void) => void,
     rejectJoin?: (err: Error) => void,
+    secondLine = false,
   ) {
     const ws = new WebSocket(signalingWsUrl());
     this.ws = ws;
 
+    // 3799: a line that neither opens nor fails is dropped after the limit.
+    const openTimer = setTimeout(() => {
+      if (this.ws !== ws || ws.readyState !== ws.CONNECTING) return;
+      const secs = Math.round(this.lineOpenTimeoutMs / 1000);
+      logCallDiag('Haus-Anruf Leitung ging nicht auf', `${secs} s${secondLine ? ', zweiter Versuch' : ''}`);
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try { ws.close(); } catch { /* ok */ }
+      this.ws = null;
+      if (this.shuttingDown) return;
+      if (this.state === 'joining' && rejectJoin) {
+        if (!secondLine) { this.openSocket(spaceId, resolveJoin, rejectJoin, true); return; }
+        rejectJoin(new Error(`Leitung ging nicht auf (${secs} s, zwei Versuche)`));
+        return;
+      }
+      if (this.state === 'active') this.scheduleReconnect(spaceId);
+    }, this.lineOpenTimeoutMs);
+
     ws.onopen = async () => {
+      clearTimeout(openTimer);
       console.log('[SpaceCallManager] WS offen — auth space-call:', spaceId);
       // 202g: Eigentums-Nachweis frisch holen (Zeitstempel ±5 min) und in die
       // auth packen, damit der Server-seitige Mitglieds-Gate die ID als bewiesen
@@ -676,10 +708,12 @@ export class SpaceCallManager {
     };
 
     ws.onerror = () => {
+      clearTimeout(openTimer);
       rejectJoin?.(new Error('WebSocket-Fehler'));
     };
 
     ws.onclose = (ev) => {
+      clearTimeout(openTimer);
       console.log('[SpaceCallManager] WS geschlossen');
       if (this.shuttingDown) return;
       logCallDiag('Haus-Anruf Leitung zu', `code=${ev.code}${ev.reason ? ` ${ev.reason}` : ''}`);

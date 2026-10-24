@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -633,7 +633,7 @@
+ 
+     // 3799: a line that neither opens nor fails is dropped after the limit.
+     const openTimer = setTimeout(() => {
+-      if (this.ws !== ws || ws.readyState !== ws.CONNECTING) return;
++      if (true || this.ws !== ws || ws.readyState !== ws.CONNECTING) return;
+       const secs = Math.round(this.lineOpenTimeoutMs / 1000);
+       logCallDiag('Haus-Anruf Leitung ging nicht auf', `${secs} s${secondLine ? ', zweiter Versuch' : ''}`);
+       ws.onopen = null;
