@@ -41,3 +41,30 @@ export async function reloadForNewCode(busy: () => boolean = () => false): Promi
   void applyVersionUpdate();
   return true;
 }
+
+/**
+ * 3755: a code piece this page's build names could not be fetched — WebKit
+ * „Importing a module script failed.“, Chromium „Failed to fetch dynamically
+ * imported module“, Firefox „error loading dynamically imported module“, and
+ * Vite's own preload error.
+ */
+export function isMissingChunkError(error: string | null): boolean {
+  return !!error && /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS/i.test(error);
+}
+
+/**
+ * 3755: a red that only says the page's build is gone from dev is no finding.
+ * After a deploy dev serves only the new build's file names (chunk-reload-guard.ts);
+ * kind2's page on c9cf41c1a reached for the old `de` piece after de.json
+ * changed and went red. Held back only when the round's reload for new code
+ * (`reloadForNewCode`) is still due for dev's build — it runs the scenario again
+ * there. Once that reload was tried, the red counts as any other.
+ */
+export async function heldForNewCode(r: { ok: boolean; error: string | null }): Promise<boolean> {
+  if (r.ok || !isMissingChunkError(r.error)) return false;
+  try {
+    return buildToLoad(await fetchVersionInfo(), sessionStorage.getItem(RELOAD_MARKER)) !== null;
+  } catch {
+    return false;
+  }
+}

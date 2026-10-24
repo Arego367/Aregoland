@@ -21,7 +21,7 @@ import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-r
 import { reportResult } from '@/app/lib/testmode/report';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partners } from '@/app/lib/testmode/peer';
-import { reloadForNewCode } from '@/app/lib/testmode/new-code';
+import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { servingPartnerCall, setPausedByPerson } from '@/app/lib/testmode/partner-half';
 import { fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
@@ -229,6 +229,11 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
     onScenarioStart: (s) => set({ current: { scenario: s, step: null } }),
     onStep: (s, step) => set({ current: { scenario: s, step } }),
     report: async (r) => {
+      // 3755: the build is gone from dev — the next round reloads and runs it there.
+      if (await heldForNewCode(r)) {
+        set({ current: null });
+        return;
+      }
       record(r);
       set({ current: null });
       await reportResult(r);
