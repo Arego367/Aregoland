@@ -9067,6 +9067,15 @@
             "contrast": "Kontrast mindestens 4,5"
           }
         },
+        "app-core": {
+          "title": "App-Kern läuft auf dem Gerät",
+          "steps": {
+            "core": "Kern und Karten-Teil geladen",
+            "age": "Altersstufe und Kacheln aus dem Kern",
+            "look": "Hell/Dunkel speichern und zurückstellen",
+            "lock": "Regeln der App-Sperre aus dem Kern"
+          }
+        },
         "button-names": {
           "title": "Knöpfe tragen ihren Namen",
           "steps": {

@@ -21,6 +21,8 @@ pub mod olm;
 // Native side only until the web app runs on it (N2): the module the web
 // app ships stays as it is.
 #[cfg(not(target_arch = "wasm32"))]
+pub mod device_accent;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mls;

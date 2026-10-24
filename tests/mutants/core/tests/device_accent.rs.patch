@@ -1,0 +1,12 @@
+diff --git a/core/src/device_accent.rs b/core/src/device_accent.rs
+--- a/core/src/device_accent.rs
++++ b/core/src/device_accent.rs
+@@ -37,7 +37,7 @@
+         return None;
+     }
+     // Math.round: halves go up (floor(x + 0.5)), never away from zero.
+-    Some(((h + 0.5).floor() as u16) % ROWS)
++    Some((h + 0.5).floor() as u16) // mutant 3642ce: 359.5° no longer wraps to row 0
+ }
+ 
+ /// `#RRGGBB` (the vectors' form) → its row; `None` also for a malformed colour.

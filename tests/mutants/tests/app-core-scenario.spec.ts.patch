@@ -1,0 +1,9 @@
+--- a/src/app/lib/tile-gate.ts
++++ b/src/app/lib/tile-gate.ts
+@@ -62,5 +62,5 @@
+  */
+ export function isTileReachable(screen: string): boolean {
+-  return queryCard<boolean>(CoreCard.App, { fsk: { q: "tileReachable", screen, inputs: gateInputs() } });
++  return queryCard<boolean>(CoreCard.App, { fsk: { q: "tileReachable", screen: screen === "calendar" ? "discover" : screen, inputs: gateInputs() } }); // mutant 3642cd: Alltag asked as Entdecken
+ }
+ 
