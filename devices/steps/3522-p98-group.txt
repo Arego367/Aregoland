@@ -29,7 +29,7 @@ reach Menschen|People
 tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
-wait Angehalten 15
+wait Angehalten 30
 # the bundle from the Testlauf screen's "... Version <hash>" - a child role
 # has no Einstellungen in its header menu (3522ae)
 bundle {abundle}
@@ -49,7 +49,7 @@ reach Menschen|People
 tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
-wait Angehalten 15
+wait Angehalten 30
 tap-start @ Testlauf
 gone Testlauf 10
 reach Menschen|People

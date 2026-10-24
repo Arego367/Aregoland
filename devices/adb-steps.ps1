@@ -781,6 +781,22 @@ function Fail([string]$why) {
 
 function Need-Dev { if (-not $script:dev) { Fail 'no device chosen yet (step `on <serial>` first)' } }
 
+# 3522bm: a slow emulator shows Android's '<app> isn't responding' (ANR) after a
+# cold start; every step then waited on that dialog until it failed. Before
+# each step and inside `reach`/`wait`: the dialog in front -> 'Wait' / 'Warten'.
+# One `dumpsys window` (the focused window's title) - cheap enough per step.
+function Pass-Anr {
+	if (-not $script:dev) { return $false }
+	$w = Adb shell dumpsys window
+	if ($w -notmatch 'mCurrentFocus=Window\{[^}]*(Application Not Responding|Anwendung reagiert nicht|isn.t responding|reagiert nicht)') { return $false }
+	$btn = Find-Node 'Warten|Wait' $false $true
+	if (-not $btn) { return $false }
+	Adb shell input tap $btn.x $btn.y | Out-Null
+	Say "  Android's 'not responding' dialog stood - tapped '$($btn.text)'" | Write-Host
+	Start-Sleep -Seconds 3
+	return $true
+}
+
 $attached = @(& $adb devices | Select-Object -Skip 1 | ForEach-Object { $p = $_ -split "`t"; if ($p.Count -eq 2 -and $p[1] -eq 'device') { $p[0] } })
 Say "steps $($args[0]), nonce $($vars['n']), devices: $($attached -join ', ')"
 
@@ -795,6 +811,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 	if ($sp -lt 0) { $cmd = $line; $rest = '' } else { $cmd = $line.Substring(0, $sp); $rest = $line.Substring($sp + 1).Trim() }
 	if ($rest.Length -ge 2 -and $rest.StartsWith('"') -and $rest.EndsWith('"')) { $rest = $rest.Substring(1, $rest.Length - 2) }
 	Say "[$nr] $line"
+	if ($cmd -ne 'on' -and $cmd -ne 'pkg') { [void](Pass-Anr) }
 	switch ($cmd) {
 		'on' {
 			if ($attached -notcontains $rest) { Fail "$rest is not attached" }
@@ -822,7 +839,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 					# 3522bf: a cold start on the emulator takes its time before the page
 					# shows its first screen - wait for it, do not press back into it.
 					$until = (Get-Date).AddSeconds(30)
-					while (-not $found -and (Get-Date) -lt $until) { if (Find-Node $rest $false) { $found = $true } else { Start-Sleep -Seconds 2 } }
+					while (-not $found -and (Get-Date) -lt $until) { if (Find-Node $rest $false) { $found = $true } else { [void](Pass-Anr); Start-Sleep -Seconds 2 } }
 					if ($found) { break }
 				}
 				if (Find-Node $rest $false) { $found = $true; break }
@@ -833,6 +850,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if ($script:dumpTextless) {
 					$until = (Get-Date).AddSeconds(60)
 					while ($script:dumpTextless -and (Get-Date) -lt $until) {
+						[void](Pass-Anr)
 						Start-Sleep -Seconds 3
 						if (Find-Node $rest $false) { $found = $true; break }
 					}
@@ -840,6 +858,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 					if ($script:dumpTextless) { Fail "the app is in front, but its WebView gives the dump no text (60 s waited) - nothing to find '$rest' by; pressing back would only leave the app" }
 					continue
 				}
+				if (Pass-Anr) { continue }
 				Adb shell input keyevent 4 | Out-Null
 				Start-Sleep -Seconds 1
 			}
@@ -1083,6 +1102,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			while ((Get-Date) -lt $until) {
 				$there = [bool](Find-Node $rest $contains)
 				if (($cmd -eq 'wait' -and $there) -or ($cmd -eq 'gone' -and -not $there)) { $ok = $true; break }
+				if (Pass-Anr) { continue }
 				Start-Sleep -Seconds 1
 			}
 			if (-not $ok) { Fail "'$rest' $(if ($cmd -eq 'wait') { 'did not appear' } else { 'stayed' }) within $secs s" }
