@@ -19,8 +19,7 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { loadMutedChats, CHAT_MUTE_CHANGED_EVENT } from "@/app/lib/chat-mute";
 import { loadPersistedChats } from "@/app/lib/chats";
-import { resolveCallTargets } from "@/app/lib/call-targets";
-import { isGroupId } from "@/app/lib/menschen-group-members";
+import { wakeKeysOfChat } from "@/app/lib/wake-target-chat";
 import { nativeSetMutedChats } from "@/app/lib/native/bridge";
 
 /** The keys a wake-up for a muted chat is tagged with. */
@@ -31,15 +30,8 @@ export function mutedWakeKeys(): string[] {
   const keys = new Set<string>();
   const rows = loadPersistedChats();
   for (const id of muted) {
-    const row = rows.find((c) => c.id === id);
-    if (isGroupId(id) || row?.isGroup) {
-      keys.add(id);
-      if (row?.roomId) keys.add(row.roomId);
-      continue;
-    }
-    if (row?.roomId) keys.add(row.roomId);
-    const peer = row?.peerId ?? id;
-    if (me && peer) for (const t of resolveCallTargets(me, peer)) keys.add(t.roomId);
+    // 3522cd: the same keys the tap's chat is found by (wake-target-chat.ts).
+    for (const k of wakeKeysOfChat(rows.find((c) => c.id === id), id, me)) keys.add(k);
   }
   return [...keys];
 }

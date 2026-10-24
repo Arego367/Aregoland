@@ -1,0 +1,13 @@
+--- a/src/app/components/ChatScreen.tsx
++++ b/src/app/components/ChatScreen.tsx
+@@ -2434,10 +2434,6 @@
+       // seconds for a big picture): it is not made either. Checked only at the
+       // loop's top, it went out and never showed — P99 on the Galaxy: j and k
+       // of five reached B and stood nowhere in A's chat. What shows is what goes.
+-      if (shownRoomRef.current !== pickedIn) {
+-        if (storedMsg.mediaId) void deleteChatMedia([storedMsg.mediaId]).catch(() => {});
+-        break;
+-      }
+       appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
+       onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
+ 

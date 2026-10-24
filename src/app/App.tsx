@@ -255,6 +255,7 @@ import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/
 import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
+import { chatForWakeTags } from "@/app/lib/wake-target-chat";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, dispatchNameGated, type GroupEventPartial } from "@/app/lib/group-fanout";
 import { ownNameTo } from "@/app/lib/own-name-gate";
@@ -1008,7 +1009,22 @@ export default function App() {
           // eine Liste, in der es den gemeldeten Chat gar nicht gibt.
           // Trifft die Nachricht gleich darauf ein, löst sie den vorgemerkten
           // Tap ein und der Chat öffnet sich von selbst (use-p2p-handlers).
-          setCurrentScreen(messageFallbackScreen() === "kreis" ? "kreis" : "menschen");
+          const listScreen = messageFallbackScreen() === "kreis" ? "kreis" : "menschen";
+          setCurrentScreen(listScreen);
+          // 3522cd: the wake's chat tags name the chat — open it at once instead
+          // of waiting for the message (a file's head can take minutes after a
+          // cold start). Only while the person still stands where the tap put them.
+          if (target.screen === "messages" && target.cn && target.ct) {
+            void chatForWakeTags(target.cn, target.ct).then((row) => {
+              // the list or the start page (the screen ref may still trail the list by a render)
+              if (!row || !["menschen", "kreis", "dashboard"].includes(currentScreenRef.current)) return;
+              openChatRef.current?.(row.id, {
+                id: row.id, name: row.isGroup ? row.name : resolveSenderDisplayName(row.id),
+                avatarUrl: row.avatarUrl ?? "", isGroup: row.isGroup, roomId: row.roomId,
+                ...(row.identityId ? { identityId: row.identityId, peerId: row.peerId } : {}),
+              });
+            }).catch(() => {});
+          }
           return;
         }
         case "contacts": {

@@ -81,6 +81,8 @@
 #   expect-gone <s> [label]  the NEW message notices are gone within <s> seconds
 #                          [label]: only notices whose title or text holds it
 #                          (`Neue Datei|New file`) - the test loops post others
+#   tap-reached [s]        after open-notice: the device log says the tap reached the page
+#                          with its target (shell 'tap target=', page 'notification-clicked')
 #   open-notice [label]    pull the shade down and tap the newest message notice
 #                          (with a label: the newest one holding it)
 #   in-order <a>,<b>,...   from where the page stands (a chat's end) scroll towards
@@ -176,6 +178,8 @@ $script:pkg = $null
 $script:pkgFixed = $null
 # The app `on` chose per device - for `mark <serial>` from another device.
 $script:pkgOf = @{}
+# 3522cd: when open-notice tapped, per device (device clock, for logcat -T).
+$script:tapAtOf = @{}
 
 function Adb { & $adb -s $script:dev @args 2>&1 | Out-String }
 
@@ -1304,12 +1308,39 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Start-Sleep -Seconds 1
 			Set-Mark
 		}
+		'tap-reached' {
+			# tap-reached <s> (3522cd): did the tapped notice reach the app WITH its
+			# target? The shell logs 'tap target=<screen> tagged=<..>' when the
+			# tap's intent carries one (AregoWakeupNotifier, test app builds with
+			# 3522cd), the page 'notification-clicked' when it got it (AregoPage).
+			# Read from the device log since the last open-notice.
+			Need-Dev
+			$secs = 20; if ($rest -match '^\d+$') { $secs = [int]$rest }
+			$since = $script:tapAtOf[$script:dev]
+			if (-not $since) { Fail 'tap-reached comes after an open-notice' }
+			$until = (Get-Date).AddSeconds($secs)
+			$got = @()
+			while ((Get-Date) -lt $until) {
+				$lc = Adb logcat -d -T "$since" -s 'AregoWakeupNotifier:*' 'AregoPage:*'
+				$got = @($lc -split "`r?`n" | Where-Object { $_ -match 'tap target=|notification-clicked|notification-tap-claim' })
+				if (@($got | Where-Object { $_ -match 'notification-clicked' }).Count -gt 0) { break }
+				Start-Sleep -Seconds 2
+			}
+			foreach ($l in $got) { Say "    $l" }
+			if (@($got | Where-Object { $_ -match 'notification-clicked' }).Count -eq 0) {
+				$native = @($got | Where-Object { $_ -match 'tap target=' }).Count -gt 0
+				Fail $(if ($native) { "the shell had the tap's target, but the page never said notification-clicked within $secs s" } else { "the tap reached the app without a target (no 'tap target=' from the shell, no notification-clicked from the page within $secs s)" })
+			}
+			Say "  the tap reached the page with its target"
+		}
 		'open-notice' {
 			# The newest of the run's notices (else the newest standing): pull the
 			# shade, tap it where it stands (no scroll - a swipe in the shade
 			# drags the shade), and say so when the shade stayed open.
 			# `open-notice <label>`: only one whose title or text holds it (3522ae).
 			Need-Dev
+			# 3522cd: the moment of the tap, for `tap-reached` (logcat -T)
+			$script:tapAtOf[$script:dev] = (Adb shell date "+%m-%d %H:%M:%S.000").Trim()
 			$m = @(Label-Notices (Fresh-Notices) $rest)
 			if ($m.Count -eq 0) { $m = @(Label-Notices (Msg-Notices) $rest) }
 			if ($m.Count -eq 0) { if ($rest) { Fail "no '$rest' notice to open (standing: $(Show-Notices (Msg-Notices)))" } else { Fail 'no message notice to open' } }

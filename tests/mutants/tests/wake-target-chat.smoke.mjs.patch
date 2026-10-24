@@ -1,0 +1,20 @@
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -1014,17 +1014,6 @@
+           // 3522cd: the wake's chat tags name the chat — open it at once instead
+           // of waiting for the message (a file's head can take minutes after a
+           // cold start). Only while the person still stands where the tap put them.
+-          if (target.screen === "messages" && target.cn && target.ct) {
+-            void chatForWakeTags(target.cn, target.ct).then((row) => {
+-              // the list or the start page (the screen ref may still trail the list by a render)
+-              if (!row || !["menschen", "kreis", "dashboard"].includes(currentScreenRef.current)) return;
+-              openChatRef.current?.(row.id, {
+-                id: row.id, name: row.isGroup ? row.name : resolveSenderDisplayName(row.id),
+-                avatarUrl: row.avatarUrl ?? "", isGroup: row.isGroup, roomId: row.roomId,
+-                ...(row.identityId ? { identityId: row.identityId, peerId: row.peerId } : {}),
+-              });
+-            }).catch(() => {});
+-          }
+           return;
+         }
+         case "contacts": {

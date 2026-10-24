@@ -22,7 +22,7 @@ import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@
 import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
 import { openCallbacks, unansweredLastCallId } from "@/app/lib/callback-request";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
-import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
+import { deleteChatMedia, externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
@@ -2430,6 +2430,14 @@ export default function ChatScreen({
         fileMime: file.type,
       };
       const storedMsg = await externalizeMedia(newMsg, 'direct');
+      // 3522cd: left while THIS one was prepared (its metadata, its storage —
+      // seconds for a big picture): it is not made either. Checked only at the
+      // loop's top, it went out and never showed — P99 on the Galaxy: j and k
+      // of five reached B and stood nowhere in A's chat. What shows is what goes.
+      if (shownRoomRef.current !== pickedIn) {
+        if (storedMsg.mediaId) void deleteChatMedia([storedMsg.mediaId]).catch(() => {});
+        break;
+      }
       appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
       onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
 

@@ -26,8 +26,15 @@ import { writeLocal, localKey } from "@/app/lib/local-store";
  * verfeinert es, wenn es lokal bekannt war.
  */
 export type NotificationTarget =
-  /** Nachrichten-/Menschen-Liste — ungelesene Chats laufen dort mit Badge auf. */
-  | { screen: "messages" }
+  /**
+   * Nachrichten-/Menschen-Liste — ungelesene Chats laufen dort mit Badge auf.
+   * 3522cd: a tap on a coarse „Neue Nachricht"/„Neue Datei" carries the wake's
+   * blinded chat tags (`cn` the nonce, `ct` the tags, wake-chat-tag.ts) when the
+   * shell had them — the page finds the chat they name among its own and opens
+   * it at once (wake-target-chat.ts). Content-free like the wake: only this
+   * device can tell which chat a tag is.
+   */
+  | { screen: "messages"; cn?: string; ct?: string[] }
   /** Ein bestimmter Chat (1:1 oder Gruppe). `chatId` ist die lokale Chat-ID. */
   | { screen: "chat"; chatId: string }
   /** Kontakt-Anfragen. 3328k: `requestId` opens that request's answer sheet. */
@@ -232,8 +239,13 @@ export function decodeNotificationTarget(raw: unknown): NotificationTarget | nul
   const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
   switch (t.screen) {
-    case "messages":
+    case "messages": {
+      // 3522cd: the wake's chat tags, base64url only (the shell copies them from the wake).
+      const cn = str(t.cn);
+      const tags = (str(t.ct) ?? "").split(".").filter((x) => /^[A-Za-z0-9_-]{8,64}$/.test(x));
+      if (cn && /^[A-Za-z0-9_-]{8,64}$/.test(cn) && tags.length > 0 && tags.length <= 4) return { screen: "messages", cn, ct: tags };
       return { screen: "messages" };
+    }
     case "chat": {
       const chatId = str(t.chatId);
       // Ohne ID ist „chat" wertlos — dann lieber die Liste als gar nichts.

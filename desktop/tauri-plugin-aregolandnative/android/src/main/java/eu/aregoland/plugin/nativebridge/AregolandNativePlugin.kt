@@ -1797,6 +1797,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         if (target == null) return
         intent.removeExtra(WakeupNotifier.EXTRA_TARGET)
         if (target.isBlank()) return
+        // 3522cd: the tap's way in the device log — whether a target came with it at all.
+        Log.i("AregoWakeupNotifier", "tap target=${WakeupNotifier.screenOf(target) ?: "?"} tagged=${target.contains("\"ct\"")} live=$callJsReady")
         val deliverLive: Boolean
         val tid: Long
         synchronized(callEventLock) {
@@ -1832,7 +1834,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             target = pendingNotificationTarget
             tid = notificationTargetSeq
         }
-        if (target != null) emitNotificationTarget(target, tid, replayed = true)
+        if (target != null) {
+            Log.i("AregoWakeupNotifier", "tap target handed to the page (buffered) tid=$tid")
+            emitNotificationTarget(target, tid, replayed = true)
+        }
     }
 
     /**

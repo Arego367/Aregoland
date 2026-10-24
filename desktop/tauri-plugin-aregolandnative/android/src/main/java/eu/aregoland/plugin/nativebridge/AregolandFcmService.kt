@@ -296,7 +296,7 @@ class AregolandFcmService : FirebaseMessagingService() {
                 } else if (kind == "reminder" && showDueReminders(sounds)) {
                     // erledigt — die benannten Meldungen stehen
                 } else {
-                    WakeupNotifier.show(applicationContext, kind, sounds)
+                    WakeupNotifier.show(applicationContext, kind, sounds, data["cn"], data["ct"])
                 }
             }
         }

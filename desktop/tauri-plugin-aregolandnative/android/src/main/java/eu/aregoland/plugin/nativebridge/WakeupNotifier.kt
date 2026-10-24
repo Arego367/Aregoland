@@ -167,11 +167,11 @@ object WakeupNotifier {
      * Generische, inhaltsfreie Meldung für den Weck-Typ posten. No-Op bei
      * stillem/unbekanntem `kind`. `withSound` steuert laut/leise (Töne-Schalter).
      */
-    fun show(ctx: Context, kind: String?, withSound: Boolean) {
+    fun show(ctx: Context, kind: String?, withSound: Boolean, chatNonce: String? = null, chatTags: String? = null) {
         val k = kind ?: return
         val r = resolve(k) ?: return
         val text = NotifTextsStore.text(ctx, r.textRes)
-        buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
+        buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = taggedTarget(k, chatNonce, chatTags))
         Log.i(TAG, "show kind=$k (coarse) pkg=${ctx.packageName}")
         shownSound[k] = withSound
         enrichedKinds.remove(k)
@@ -264,6 +264,21 @@ object WakeupNotifier {
      */
     fun screenOf(target: String?): String? =
         target?.let { Regex("\"screen\"\\s*:\\s*\"(\\w+)\"").find(it)?.groupValues?.get(1) }
+
+    /**
+     * 3522cd: a message/file notice's target carries the wake's blinded chat
+     * tags (`cn`, `ct` — base64url, copied as they came), so the page can open
+     * the chat they name at once (wake-target-chat.ts). Anything not base64url
+     * is left out: the target is JSON built here.
+     */
+    private val TAG_SAFE = Regex("^[A-Za-z0-9_.-]{8,400}$")
+    fun taggedTarget(kind: String, chatNonce: String?, chatTags: String?): String? {
+        val base = targetForKind(kind) ?: return null
+        if (kind != "message" && kind != "file") return base
+        if (chatNonce.isNullOrEmpty() || chatTags.isNullOrEmpty()) return base
+        if (!TAG_SAFE.matches(chatNonce) || !TAG_SAFE.matches(chatTags)) return base
+        return """{"screen":"messages","cn":"$chatNonce","ct":"$chatTags"}"""
+    }
 
     private fun targetForKind(kind: String): String? = when (kind) {
         "message", "file" -> """{"screen":"messages"}"""
