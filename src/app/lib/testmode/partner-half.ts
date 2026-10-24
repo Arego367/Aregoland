@@ -388,14 +388,16 @@ const TRAIL_LOOKBACK_MS = 180_000;
 const accepted = new Map<string, number>();
 const ACCEPT_AGAIN_MS = 120_000;
 
-async function partnerIds(): Promise<Set<string>> {
-  try { return new Set((await partners()).map((p) => p.deviceId)); } catch { return new Set(); }
+async function partnerIds(deviceId?: string): Promise<Set<string>> {
+  try { return new Set((await partners(Date.now(), deviceId)).map((p) => p.deviceId)); } catch { return new Set(); }
 }
 
 async function acceptRequests(): Promise<void> {
-  const ids = await partnerIds();
+  let ids = await partnerIds();
   for (const req of loadContactRequests()) {
     const id = contactRequestEntryId(req);
+    // 3754: a request from a device the list does not know yet asks the list again.
+    if (!ids.has(req.deviceId)) ids = await partnerIds(req.deviceId);
     if (!ids.has(req.deviceId) || Date.now() - (accepted.get(id) ?? 0) < ACCEPT_AGAIN_MS) continue;
     accepted.set(id, Date.now());
     answerContactRequest(id, 'accept');

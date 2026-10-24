@@ -21,9 +21,28 @@ import { newNonce, receiptText, TEST_PNG_B64 } from '@/app/lib/testmode/test-tex
 
 let partnerCache: { at: number; list: Partner[] } | null = null;
 
-/** The other roles' accounts, at most 5 minutes old. */
-export async function partners(now = Date.now()): Promise<Partner[]> {
-  if (partnerCache && now - partnerCache.at < 5 * 60_000) return partnerCache.list;
+const PARTNER_CACHE_MS = 5 * 60_000;
+/**
+ * 3754: a device id missing from the list is asked for again after this — a
+ * role that just took a new account (`server-sender.mjs setup`) stood unknown
+ * here for up to 5 minutes, and a child's stranger switch dropped its request.
+ */
+const PARTNER_MISS_MS = 30_000;
+
+/** Is the cached list too old to answer — for `deviceId`, when it is not in it? */
+export function partnerListStale(cache: { at: number; list: Partner[] } | null, now: number, deviceId?: string): boolean {
+  if (!cache) return true;
+  const age = now - cache.at;
+  if (age >= PARTNER_CACHE_MS) return true;
+  return deviceId !== undefined && age >= PARTNER_MISS_MS && !cache.list.some((p) => p.deviceId === deviceId);
+}
+
+/**
+ * The other roles' accounts, at most 5 minutes old — with `deviceId`, at most
+ * 30 seconds old when that device is not among them.
+ */
+export async function partners(now = Date.now(), deviceId?: string): Promise<Partner[]> {
+  if (!partnerListStale(partnerCache, now, deviceId)) return partnerCache!.list;
   const list = await fetchPartners();
   if (!list) throw new Error('die Partner-Liste des Testservers ist nicht zu holen');
   partnerCache = { at: now, list };
@@ -37,7 +56,7 @@ export async function partners(now = Date.now()): Promise<Partner[]> {
  */
 export async function isPartnerDevice(deviceId: string): Promise<boolean> {
   if (!heldRole()) return false;
-  try { return (await partners()).some((p) => p.deviceId === deviceId); } catch { return false; }
+  try { return (await partners(Date.now(), deviceId)).some((p) => p.deviceId === deviceId); } catch { return false; }
 }
 
 export function isContact(deviceId: string): boolean {
