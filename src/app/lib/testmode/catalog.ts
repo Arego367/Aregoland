@@ -1096,7 +1096,23 @@ const silentKeystore: Scenario = {
  * device; removed again, the same question must say `not_a_vault_device` —
  * the only answer the extension takes as „removed". A level-0 account holds
  * no extension: nothing to check there.
+ *
+ * 3798: each call is answered in a tenth of a second; one that hangs names
+ * itself after {@link VAULT_CALL_WAIT_MS} instead of running into the
+ * scenario's bare time limit.
  */
+const VAULT_CALL_WAIT_MS = 20_000;
+
+function vaultCallWithin<T>(what: string, call: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    call,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} blieb ohne Antwort (${VAULT_CALL_WAIT_MS / 1000} s gewartet)`)), VAULT_CALL_WAIT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const vaultExtension: Scenario = {
   id: 'connection.vault-extension',
   category: 'connection',
@@ -1133,20 +1149,22 @@ const vaultExtension: Scenario = {
     let linked = false;
     try {
       await ctx.step('link', async () => {
-        await linkVaultDevice({ deviceId: ext.deviceId, publicKeyJwk: ext.publicKeyJwk, deviceName: 'Testlauf-Erweiterung' });
+        // Set before the call: one that ran past the wait may still land, and the
+        // test extension must not stay in the account's list.
         linked = true;
+        await vaultCallWithin('„Gerät verbinden" (link-vault)', linkVaultDevice({ deviceId: ext.deviceId, publicKeyJwk: ext.publicKeyJwk, deviceName: 'Testlauf-Erweiterung' }));
       });
       await ctx.step('peers', async () => {
-        const r = await askPeers();
+        const r = await vaultCallWithin('die Frage der Erweiterung (vault-peers)', askPeers());
         if (r.status !== 200 || !r.peers) throw new Error(`HTTP ${r.status}${r.error ? ` ${String(r.error)}` : ''}`);
         if (!r.peers.includes(identity.deviceId)) throw new Error(`dieses Gerät fehlt unter den ${r.peers.length} Geräten der Erweiterung`);
       });
       await ctx.step('unlink', async () => {
-        await unlinkVaultDevice(ext.deviceId);
+        await vaultCallWithin('das Entfernen (unlink-vault)', unlinkVaultDevice(ext.deviceId));
         linked = false;
       });
       await ctx.step('removed', async () => {
-        const r = await askPeers();
+        const r = await vaultCallWithin('die Frage der Erweiterung (vault-peers)', askPeers());
         if (r.status !== 404 || r.error !== 'not_a_vault_device') {
           throw new Error(`die Erweiterung erfährt nicht, dass sie entfernt ist (HTTP ${r.status}${r.error ? ` ${String(r.error)}` : ''})`);
         }
