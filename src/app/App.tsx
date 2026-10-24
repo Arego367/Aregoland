@@ -228,6 +228,7 @@ import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeath
 // und wartende Nachrichten liegen bleiben.
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
+import { handOverAcceptedCall } from "@/app/lib/call-accept-handover";
 import {
   isTauri as isAregolandDesktop,
 } from "@/app/lib/tauri-bridge";
@@ -3682,26 +3683,24 @@ export default function App() {
       acceptReplayRef.current.cancelled = true;
     }
     acceptReplayRef.current = token;
-    let tries = 0;
-    const replay = () => {
-      if (token.cancelled) return;
-      if (++tries > 100) return; // ~5 s; danach kommt der Chat-Handler nicht mehr
-      if (activeChatCallRef.current) {
+    // 3793: as long as the caller rings, not ~5 s — and a call step either way.
+    handOverAcceptedCall({
+      room: shortId(roomId),
+      token,
+      handler: () => activeChatCallRef.current,
+      deliver: (handler) => {
         // 426: Der Nutzer hat im Toast/Banner bereits „Annehmen" getippt. ChatScreen
         // soll den Anruf direkt annehmen, sobald der Offer als 'incoming' verarbeitet
         // ist — statt erneut den Klingel-Screen mit zweitem Annehmen-Knopf zu zeigen.
         // 739ac: room-genau, damit die Vormerkung keinen fremden Anruf auto-annimmt.
         window.dispatchEvent(new CustomEvent("aregoland-accept-incoming-call", { detail: { room: roomId } }));
-        if (pendingCallOfferRef.current) activeChatCallRef.current(roomId, pendingCallOfferRef.current);
-        for (const ice of pendingCallIceRef.current) activeChatCallRef.current(roomId, ice);
+        if (pendingCallOfferRef.current) handler(roomId, pendingCallOfferRef.current);
+        for (const ice of pendingCallIceRef.current) handler(roomId, ice);
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
-      } else {
-        // Handler noch nicht registriert → nochmal versuchen
-        setTimeout(replay, 50);
-      }
-    };
-    setTimeout(replay, 50);
+      },
+      log: logCallDiag,
+    });
   }, [incomingCall, beginGroupCall]);
 
   const rejectIncomingCall = useCallback(() => {

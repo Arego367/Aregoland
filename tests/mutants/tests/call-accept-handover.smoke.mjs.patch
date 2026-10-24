@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-accept-handover.ts
++++ b/src/app/lib/call-accept-handover.ts
+@@ -16,7 +16,7 @@
+  */
+ 
+ /** The caller rings this long (`RING_TIMEOUT_MS`); an answer after it reaches nobody. */
+-export const ACCEPT_HANDOVER_MS = 30_000;
++export const ACCEPT_HANDOVER_MS = 5_000; // mutant 3793: the old ~5 s window
+ const TICK_MS = 50;
+ 
+ export interface AcceptHandover<H> {

@@ -37,6 +37,7 @@ const p2p = read("src/app/hooks/use-p2p-handlers.ts");
 const overlay = read("src/app/components/CallOverlay.tsx");
 const bootCall = read("src/app/lib/boot-call.ts");
 const mainApp = read("src/main-app.tsx");
+const handover = read("src/app/lib/call-accept-handover.ts");
 
 /** Der Rumpf einer Funktion ab ihrem Namen bis zur nächsten Deklaration. */
 function body(src, marker, lines = 60) {
@@ -130,7 +131,9 @@ ok("Abbruch: der Anruf steht im Verlauf", cancel.includes("appendCallToHistory")
 
 ok(
   "die Nachreich-Schleife hat eine Abbruch-Marke und einen Deckel",
-  /if \(token\.cancelled\) return;/.test(app) && /\+\+tries > \d+/.test(app),
+  // 3793: the loop lives in call-accept-handover.ts (its window: tests/call-accept-handover.smoke.mjs).
+  /handOverAcceptedCall\(\{[\s\S]{0,60}token,/.test(app) &&
+    /if \(o\.token\.cancelled\) return;/.test(handover) && /waited >= windowMs/.test(handover),
 );
 ok(
   "der Chat räumt auf den Abbruch hin seine Vormerkung UND legt auf",
