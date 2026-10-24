@@ -36,7 +36,7 @@
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
-import { iceTallyText, ICE_TALLY_EVENT, logCallDiag, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
+import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, pairTallyText, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { RingConfirmGate } from '@/app/lib/call-ring-confirm';
 import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-timer';
@@ -70,6 +70,8 @@ export const RING_ACCEPT_MAX_TOTAL_MS = 120_000;
 // auf das echte 'connected', bevor der Aufbau als gescheitert gilt. Schützt vor
 // einem ewigen Hängen in 'connecting', falls ICE/DTLS nie zustande kommt.
 const CONNECT_TIMEOUT_MS = 30_000;
+/** 3766 — how long a failed line's statistics may take before the hang-up goes on. */
+const PAIRS_READ_MS = 1_000;
 // 454d — Reconnect-Frist: Meldet die Medienverbindung 'disconnected', legen wir
 // NICHT sofort auf, sondern geben dem ICE-Stack — plus einem ICE-Neustart auf
 // Anrufer-Seite — so lange Zeit, sich zu erholen. Verstreicht die Frist ohne
@@ -1005,7 +1007,9 @@ export class CallManager {
         // 2958 — end it on BOTH sides: tell the peer (hangup) instead of only
         // cleaning up here; otherwise its call screen keeps running and its
         // ICE restart arrives at a side without a call.
-        this.hangup();
+        // 3766 — the pairs first (the closed connection has no statistics
+        // left), at most PAIRS_READ_MS; the hang-up follows either way.
+        void this.logPairs(pc).finally(() => { if (this.pc === pc) this.hangup(); });
       } else if (s === 'disconnected') {
         // 454d (Befund 1): 'disconnected' ist meist nur ein kurzer Aussetzer.
         // NICHT sofort auflegen — Frist + ICE-Neustart (Anrufer).
@@ -1058,6 +1062,21 @@ export class CallManager {
   }
 
   private mediaReported = false;
+
+  /** 3766 — a failed line's candidate pairs into the call diagnostics (pairTallyText). */
+  private async logPairs(pc: RTCPeerConnection): Promise<void> {
+    try {
+      const read = (async () => {
+        const out = new Map<string, Record<string, unknown>>();
+        (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+        return out;
+      })();
+      const stats = await Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), PAIRS_READ_MS))]);
+      logCallDiag(ICE_PAIRS_EVENT, stats ? pairTallyText(stats) : 'Statistik kam nicht');
+    } catch {
+      logCallDiag(ICE_PAIRS_EVENT, 'Statistik nicht lesbar');
+    }
+  }
 
   /**
    * 3426aa — once per call, into the device's call diagnostics: which path the

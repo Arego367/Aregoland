@@ -265,6 +265,27 @@ export function iceTallyText(t: IceTally, iceState: string): string {
 }
 
 /**
+ * 3766: the candidate pairs of a failed line, by type and state — which paths
+ * ICE checked and how far each got. One side „connected" while the other
+ * „failed" (the Mac and the Linux VM behind the laptop's NAT) is a pair one
+ * side saw succeed and the other did not; the counts say which. `stats` is a
+ * getStats() report by id. Types and states only, never an address.
+ */
+export const ICE_PAIRS_EVENT = "ICE-Paare";
+
+export function pairTallyText(stats: Map<string, Record<string, unknown>>): string {
+  const counts = new Map<string, number>();
+  for (const r of stats.values()) {
+    if (r.type !== "candidate-pair") continue;
+    const local = stats.get(String(r.localCandidateId))?.candidateType ?? "?";
+    const remote = stats.get(String(r.remoteCandidateId))?.candidateType ?? "?";
+    const key = `${String(local)}/${String(remote)} ${String(r.state ?? "?")}${r.nominated ? " gewählt" : ""}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts.size ? [...counts].map(([k, n]) => `${k} ${n}`).join(", ") : "keine Paare";
+}
+
+/**
  * 3766: the lines of a call that say where it broke — a signal lost on the
  * way (3721), a failed or ignored accept, whether the answer went out — one
  * of each with how often, in order. They stand in the middle of a trail, the
@@ -279,6 +300,9 @@ const CALL_KEY_EVENTS = [
   "Answer erstellt+gesendet",
   "Angenommen (Angerufener",
   "Verbindungsaufbau-Timeout",
+  // 3766: which path a line took, and the pairs of one that failed.
+  "Medienweg",
+  ICE_PAIRS_EVENT,
   // 3766: an accept that stops before its answer — the microphone that never
   // came (3572) or the connection it waited for.
   "getUserMedia wartet",

@@ -66,6 +66,7 @@ ok(!D.callDiagnosticsTrail(iceSince).includes('ICE-Bilanz'), 'the trail leaves t
 ok(D.iceTallySince(Date.now() + 1000) === null, 'no tally after the dial → null');
 
 // 3766: the key lines — where a call broke, one of each with its count, out of the trail's cut middle.
+await new Promise((r) => setTimeout(r, 5));
 const keySince = Date.now();
 D.logCallDiag('state', 'incoming → connecting (audio)');
 D.logCallDiag('Answer erstellt+gesendet', 'sdp=900B');
@@ -75,10 +76,27 @@ D.logCallDiag('Netzpfad (iceConnectionState)', 'failed');
 const key = D.callKeyLinesSince(keySince);
 ok(key === 'Answer erstellt+gesendet: sdp=900B › Anruf-Signal nicht über den Notweg: ice: kein Weg offen an=952cf5 ×2', `the key lines, counted, without the plain steps [core] (${key})`);
 ok(D.callKeyLinesSince(Date.now() + 1000) === null, 'no key line since → null');
+await new Promise((r) => setTimeout(r, 5));
 const hangSince = Date.now();
 D.logCallDiag('getUserMedia anfordern (Angerufener)');
 D.logCallDiag('getUserMedia wartet', 'seit 8 s, Mikrofon-Freigabe=granted');
 ok(D.callKeyLinesSince(hangSince) === 'getUserMedia wartet: seit 8 s, Mikrofon-Freigabe=granted', 'an accept stuck at the microphone is a key line [core]');
+
+// 3766: a failed line's pairs by local/remote type and state — never an address.
+const stats = new Map([
+  ['L1', { id: 'L1', type: 'local-candidate', candidateType: 'host', address: '172.30.222.128' }],
+  ['L2', { id: 'L2', type: 'local-candidate', candidateType: 'relay' }],
+  ['R1', { id: 'R1', type: 'remote-candidate', candidateType: 'host', address: '192.168.178.80' }],
+  ['R2', { id: 'R2', type: 'remote-candidate', candidateType: 'relay' }],
+  ['P1', { id: 'P1', type: 'candidate-pair', localCandidateId: 'L1', remoteCandidateId: 'R1', state: 'failed' }],
+  ['P2', { id: 'P2', type: 'candidate-pair', localCandidateId: 'L2', remoteCandidateId: 'R2', state: 'failed' }],
+  ['P3', { id: 'P3', type: 'candidate-pair', localCandidateId: 'L2', remoteCandidateId: 'R2', state: 'failed' }],
+  ['P4', { id: 'P4', type: 'candidate-pair', localCandidateId: 'L1', remoteCandidateId: 'R2', state: 'succeeded', nominated: true }],
+]);
+const pairs = D.pairTallyText(stats);
+ok(pairs === 'host/host failed 1, relay/relay failed 2, host/relay succeeded gewählt 1', `the pairs by type and state, counted [core] (${pairs})`);
+ok(!/\d+\.\d+\.\d+\.\d+/.test(pairs), 'no address in the pairs');
+ok(D.pairTallyText(new Map()) === 'keine Paare', 'no pair at all reads „keine Paare"');
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
