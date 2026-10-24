@@ -1,6 +1,15 @@
 --- a/src/app/lib/call-diagnostics.ts
 +++ b/src/app/lib/call-diagnostics.ts
-@@ -269,7 +269,7 @@
+@@ -287,7 +287,7 @@
+     if (e.t < since || !CALL_KEY_EVENTS.some((k) => e.ev.startsWith(k))) continue;
+     const key = e.ev.startsWith("Anruf-Signal nicht") ? `${e.ev}|${e.d ?? ""}` : e.ev;
+     const had = seen.get(key);
+-    if (had) had.n++;
++    if (had) { /* mutant 3766: a repeated loss is not counted */ }
+     else seen.set(key, { text: e.d ? `${e.ev}: ${e.d}` : e.ev, n: 1 });
+   }
+   if (!seen.size) return null;
+@@ -299,7 +299,7 @@
    for (let i = buffer.length - 1; i >= 0; i--) {
      const e = buffer[i];
      if (e.t < since) break;

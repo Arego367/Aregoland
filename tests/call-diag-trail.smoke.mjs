@@ -65,5 +65,16 @@ ok(D.iceTallySince(iceSince) === text, 'the newest tally since the dial is read 
 ok(!D.callDiagnosticsTrail(iceSince).includes('ICE-Bilanz'), 'the trail leaves the tally out');
 ok(D.iceTallySince(Date.now() + 1000) === null, 'no tally after the dial → null');
 
+// 3766: the key lines — where a call broke, one of each with its count, out of the trail's cut middle.
+const keySince = Date.now();
+D.logCallDiag('state', 'incoming → connecting (audio)');
+D.logCallDiag('Answer erstellt+gesendet', 'sdp=900B');
+D.logCallDiag('Anruf-Signal nicht über den Notweg', 'ice: kein Weg offen an=952cf5');
+D.logCallDiag('Anruf-Signal nicht über den Notweg', 'ice: kein Weg offen an=952cf5');
+D.logCallDiag('Netzpfad (iceConnectionState)', 'failed');
+const key = D.callKeyLinesSince(keySince);
+ok(key === 'Answer erstellt+gesendet: sdp=900B › Anruf-Signal nicht über den Notweg: ice: kein Weg offen an=952cf5 ×2', `the key lines, counted, without the plain steps [core] (${key})`);
+ok(D.callKeyLinesSince(Date.now() + 1000) === null, 'no key line since → null');
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

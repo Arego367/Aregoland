@@ -264,6 +264,36 @@ export function iceTallyText(t: IceTally, iceState: string): string {
   return `TURN ${turn}, lokal ${tallyPart(t.local)}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}`;
 }
 
+/**
+ * 3766: the lines of a call that say where it broke — a signal lost on the
+ * way (3721), a failed or ignored accept, whether the answer went out — one
+ * of each with how often, in order. They stand in the middle of a trail, the
+ * part the 500-character error cuts away; the scenarios put them beside the
+ * ICE tally instead.
+ */
+const CALL_KEY_EVENTS = [
+  "Anruf-Signal nicht",
+  "FEHLER",
+  "acceptCall IGNORIERT",
+  "acceptCall abgebrochen",
+  "Answer erstellt+gesendet",
+  "Angenommen (Angerufener",
+  "Verbindungsaufbau-Timeout",
+];
+
+export function callKeyLinesSince(since: number): string | null {
+  const seen = new Map<string, { text: string; n: number }>();
+  for (const e of buffer) {
+    if (e.t < since || !CALL_KEY_EVENTS.some((k) => e.ev.startsWith(k))) continue;
+    const key = e.ev.startsWith("Anruf-Signal nicht") ? `${e.ev}|${e.d ?? ""}` : e.ev;
+    const had = seen.get(key);
+    if (had) had.n++;
+    else seen.set(key, { text: e.d ? `${e.ev}: ${e.d}` : e.ev, n: 1 });
+  }
+  if (!seen.size) return null;
+  return [...seen.values()].map((v) => (v.n > 1 ? `${v.text} ×${v.n}` : v.text)).join(" › ");
+}
+
 /** The newest ICE tally logged at or after `since`, or null. */
 export function iceTallySince(since: number): string | null {
   for (let i = buffer.length - 1; i >= 0; i--) {

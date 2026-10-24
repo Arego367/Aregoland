@@ -28,7 +28,7 @@ import { historyWith, isContact, partners, readTestFileName, readTestText, recei
 import { readHouseInviteText, trailText, TRAIL_PREFIX } from '@/app/lib/testmode/test-text';
 import { clearClosedTestHouses, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
-import { callDiagnosticsTrail, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
@@ -106,8 +106,8 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
     : (isCallDiagnosticsEnabled() ? 'keine Anruf-Schritte' : 'Anruf-Diagnose aus');
   // 3766: the call's ICE tally beside the state — the error keeps the report's
   // start, so it stays readable where the steps' end is cut off.
-  const ice = iceTallySince(stepsSince);
-  return [...notes, state, ...(ice ? [`ICE: ${ice}`] : []), steps].join(' › ');
+  const ice = iceTallySince(stepsSince), key = callKeyLinesSince(stepsSince);
+  return [...notes, state, ...(key ? [`Kern: ${key}`] : []), ...(ice ? [`ICE: ${ice}`] : []), steps].join(' › ');
 }
 
 /** Notes in order, a run of the same text as one: „text ×3 (vor 90 s)" (newest age). */
