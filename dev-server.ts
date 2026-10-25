@@ -3,8 +3,8 @@
  * playwright.config.ts.
  *
  * Warum es das gibt: Auf dem Aregoland-Server laufen mehrere Checkouts
- * gleichzeitig — der geteilte Haupt-Checkout (/root/Aregoland, systemd-Dienst
- * `aregoland-vite`) und pro Aufgabe ein Git-Worktree (/root/Aregoland-work/<nr>).
+ * gleichzeitig — der geteilte Haupt-Checkout (/root/Aregoland) und pro Aufgabe
+ * ein Git-Worktree (/root/Aregoland-work/<nr>).
  * Solange jeder Checkout denselben Port 5173 wollte, bekam ein Testlauf aus einem
  * Worktree den Dev-Server des HAUPT-Checkouts untergeschoben (playwright.config
  * `reuseExistingServer`) und maß stumm fremden Code — Ergebnis falsch rot oder,

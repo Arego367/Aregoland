@@ -568,16 +568,6 @@ if [[ "$MODE" != "publish" ]]; then
 fi
 for z in "${ZIELE[@]}"; do publish_target "$z"; done
 
-# ── Vite Dev-Server stoppen (Production nutzt dist-* über Nginx) ─────────────
-# Die Unit-Datei aregoland-vite.service liegt nicht mehr im Repo (Aufgabe 2912);
-# ein Server, auf dem sie noch installiert ist, bekommt sie hier weiter gestoppt.
-VITE_SERVICE="aregoland-vite"
-if systemctl is-active --quiet "$VITE_SERVICE" 2>/dev/null; then
-  echo "→ Vite Dev-Server stoppen (Production braucht ihn nicht) ..."
-  systemctl stop "$VITE_SERVICE"
-  echo "  ✓ Vite gestoppt"
-fi
-
 # ── Nginx reload (statisches Material wird sofort neu aus dist-* gelesen) ────
 echo "→ Nginx reload ..."
 if nginx -t 2>&1; then

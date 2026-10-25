@@ -70,7 +70,6 @@ Das Skript nutzt `$SCRIPT_DIR` für portable Pfade. Ablauf:
 ```bash
 pnpm install --frozen-lockfile  # Fallback: pnpm install
 pnpm build                      # dist/ neu bauen — KRITISCH
-systemctl stop aregoland-vite       # Vite Dev-Server stoppen (falls aktiv)
 systemctl restart nginx         # Nginx neu starten (nicht nur reload)
 ```
 
@@ -124,7 +123,6 @@ git fetch origin main && git reset --hard origin/main  # Code aktuell? (verlustf
 # ⚠️ NIE `git clean -fdx` — das -x löscht .env, secrets/, signaling-server/data, dist*/ (→ 404). Siehe Warnung oben.
 pnpm install && pnpm build                # Neu bauen
 ls -la dist/assets/index-*.js             # dist/ aktuell? (Datum prüfen)
-systemctl status aregoland-vite               # Vite Dev-Server aus?
 nginx -t                                  # Nginx Config OK?
 systemctl restart nginx                   # Nginx neu starten
 ```
