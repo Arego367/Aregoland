@@ -1,0 +1,11 @@
+--- a/core/src/formats/p2p_receive.rs
++++ b/core/src/formats/p2p_receive.rs
+@@ -156,7 +156,7 @@
+ /// taken; else the text stands under `fallback`.
+ fn opened_text(decrypted: &str, fallback: Jv) -> Opened {
+     if let Some(parsed @ Jv::Obj(_)) = Jv::parse(decrypted) {
+-        if let Some(st) = parsed.get("_st").filter(|st| st.truthy()) {
++        if let Some(st) = parsed.get("_st") { // mutant N2 P2P receive: a falsy app type is taken
+             return Opened { text: parsed.get("_sp").cloned(), inner: tagged(st.clone()) };
+         }
+     }

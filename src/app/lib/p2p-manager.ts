@@ -37,6 +37,7 @@ import {
   sdpFrame,
   type SdpSignal,
 } from '@/app/lib/p2p-signal';
+import { ecdhCiphertext, openedOlmText, openedPacked, openedSignalText, readLineFrame, type OpenedLineFrame } from '@/app/lib/p2p-receive';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
 import type { SignalSession } from '@/app/lib/signal/session-manager';
 import { noteLegacySignal } from '@/app/lib/olm/legacy-signal-count';
@@ -165,12 +166,9 @@ import {
 import { enterTransferGate, type TransferKind } from '@/app/lib/transfer-gate';
 import {
   COMPACT_WIRE_VERSION,
-  decodeFrame,
   encodeFrame,
   olmFrameType,
-  olmTypeOfFrame,
   packPlaintextChecked,
-  unpackPlaintext,
   type WireFrame,
 } from '@/app/lib/wire-frame';
 import {
@@ -5085,71 +5083,41 @@ export class P2PManager {
    * Zeichenkette, die der Absender hineingab, und derselbe App-Typ. Die Zweige
    * dahinter merken keinen Unterschied.
    */
-  private async decryptForConn(c: Conn, raw: string | ArrayBuffer | ArrayBufferView): Promise<{ text: string; innerMsg: any }> {
-    if (typeof raw !== 'string') {
-      const frame = decodeFrame(raw);
-      const olmType = olmTypeOfFrame(frame.type);
-      if (olmType !== null) {
-        // 3534e: an Olm frame (0x10/0x11).
-        const { text, appType } = unpackPlaintext(await this.decryptOlm(c, olmType, frame.body));
-        return { text, innerMsg: { t: appType ?? 'sig' } };
-      }
+  private async decryptForConn(c: Conn, raw: string | ArrayBuffer | ArrayBufferView): Promise<OpenedLineFrame> {
+    // N2 (3851c): which way a frame opens, whether an ECDH frame may open on
+    // this line and what the opened text says are the core's rules
+    // (`p2p-receive.ts`); the sessions and their stores stay here.
+    const frame = readLineFrame(raw);
+    if (frame.kind === 'olm') {
+      // 3534e: an Olm frame (0x10/0x11) or its text envelope (`olmEncryptText`).
+      const plain = await this.decryptOlm(c, frame.olmType, frame.body);
+      return frame.packed ? openedPacked(plain) : openedOlmText(plain);
+    }
+    if (frame.kind === 'signal') {
       await this.deriveResponderSession(c);
       const cipher = await this.legacySignalCipher(c);
       if (!c.signalSession || !cipher) throw new Error('compact frame without signal session');
       const { signalDecryptBytes } = await import('@/app/lib/signal/session-manager');
-      const { text, appType } = unpackPlaintext(await signalDecryptBytes(cipher, frame));
+      const opened = openedPacked(await signalDecryptBytes(cipher, { type: frame.frameType, body: frame.body }));
       noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
       c.signalProven = true; // 2943 (G MED 8)
-      // Ohne App-Typ ist es — wie im alten Format — der Umschlag `t: 'sig'`, und
-      // der Empfang nimmt den Chat-Zweig.
-      return { text, innerMsg: { t: appType ?? 'sig' } };
+      return opened;
     }
-    const msg = JSON.parse(raw);
-    if (msg.t === 'olm') {
-      // 3534e: the text envelope of an Olm message (`olmEncryptText`).
-      const { isOlmMessage } = await import('@/app/lib/olm/sessions');
-      if (!isOlmMessage(msg)) throw new Error('malformed olm envelope');
-      const body = Uint8Array.from(atob(msg.body), (ch) => ch.charCodeAt(0));
-      const decrypted = new TextDecoder().decode(await this.decryptOlm(c, msg.type, body));
-      try {
-        const parsed = JSON.parse(decrypted);
-        if (parsed._st) return { text: parsed._sp, innerMsg: { t: parsed._st } };
-      } catch { /* kein JSON — rohtext */ }
-      return { text: decrypted, innerMsg: { t: 'sig' } };
-    }
-    if (msg.t === 'sig') {
+    if (frame.kind === 'signal-text') {
       await this.deriveResponderSession(c);
       const cipher = c.signalSession ? await this.legacySignalCipher(c) : null;
       if (cipher) {
         const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
-        const decrypted = await signalDecrypt(cipher, { type: msg.type, body: msg.body });
+        const decrypted = await signalDecrypt(cipher, { type: frame.outer.type, body: frame.outer.body });
         noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
         c.signalProven = true; // 2943 (G MED 8)
-        // Prüfen ob App-Typ eingebettet ist
-        try {
-          const parsed = JSON.parse(decrypted);
-          if (parsed._st) {
-            // Signal-Nachricht mit eingebettetem App-Typ
-            return { text: parsed._sp, innerMsg: { t: parsed._st } };
-          }
-        } catch { /* kein JSON — rohtext */ }
-        return { text: decrypted, innerMsg: msg };
+        return openedSignalText(decrypted, frame.outer);
       }
     }
-    // 2943 (G MED 8): once this channel carried a Signal frame, an ECDH frame
-    // on it is a downgrade — the peer's side encrypts with Signal from then on.
-    if (c.signalProven) throw new Error('ECDH frame after Signal on this channel');
-    if (!c.sessionKey) throw new Error('No session key');
-    // 2912w: fail closed on RECEIVE as well. Once the verified Signal session
-    // stands, an ECDH frame (key relayed by the server, MITM-able) is accepted
-    // only for the id handshake — the peer may not have converged yet. Every
-    // other ECDH frame is dropped: an honest peer with a Signal session always
-    // seals with Signal (`encryptForRelay`), and a peer without one holds its
-    // content back (`chatFailClosed`), so nothing legitimate is lost.
-    if (c.signalSession && msg.t !== 'id') throw new Error('ECDH frame on a Signal line dropped (fail-closed)');
-    const text = await decryptMessage(c.sessionKey, msg.ct);
-    return { text, innerMsg: msg };
+    // Without a cipher a `sig` frame is read as ECDH — and refused there.
+    const ct = ecdhCiphertext({ signalProven: !!c.signalProven, sessionKey: !!c.sessionKey, signalSession: !!c.signalSession }, frame.outer);
+    const text = await decryptMessage(c.sessionKey!, ct);
+    return { text, innerMsg: frame.outer };
   }
 
   /** Prüft ob Conn verschlüsselungsbereit ist (Signal oder ECDH) */

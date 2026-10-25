@@ -1,0 +1,98 @@
+{
+  "format": "p2p-receive-core",
+  "frames": [
+    {
+      "label": "introduction",
+      "raw": "{\"t\":\"id\",\"ct\":\"ElwsmohhykxedY4YWuGgqhcD3ZDIeIVYeRIpeepL2kqykHwsaYWhUZ0Thzlpx6pLrkCZQSq+gQG3YypS2MX9WwfcDaQ=\"}",
+      "want": {
+        "innerMsg": {
+          "ct": "ElwsmohhykxedY4YWuGgqhcD3ZDIeIVYeRIpeepL2kqykHwsaYWhUZ0Thzlpx6pLrkCZQSq+gQG3YypS2MX9WwfcDaQ=",
+          "t": "id"
+        },
+        "text": "{\"deviceId\":\"AL-K\",\"displayName\":\"Kern\"}"
+      }
+    },
+    {
+      "label": "untagged",
+      "raw": "{\"ct\":\"VYWk/b69GFIfM0qZoMctvt5cTn08Vg0h2eGghWXv9bNn/dtlkbIHGRALIVzO8HqsB4e+\"}",
+      "want": {
+        "innerMsg": {
+          "ct": "VYWk/b69GFIfM0qZoMctvt5cTn08Vg0h2eGghWXv9bNn/dtlkbIHGRALIVzO8HqsB4e+"
+        },
+        "text": "Kern → Web, ä\"\\ 😀"
+      }
+    },
+    {
+      "label": "call",
+      "raw": "{\"t\":\"call\",\"ct\":\"9CqykAP5cV5NWPJhbsEsrezMdQrONtTDYOcy8VFTTwbD7+29fRm+LyTs8lMSY+9yLSRJHHTA4ZTW5jo=\"}",
+      "want": {
+        "innerMsg": {
+          "ct": "9CqykAP5cV5NWPJhbsEsrezMdQrONtTDYOcy8VFTTwbD7+29fRm+LyTs8lMSY+9yLSRJHHTA4ZTW5jo=",
+          "t": "call"
+        },
+        "text": "{\"_t\":\"call\",\"action\":\"hangup\"}"
+      }
+    },
+    {
+      "label": "empty text",
+      "raw": "{\"t\":\"ack\",\"ct\":\"ggY6UwrVd6U3+5HGpI2NW5Tz4NvTUZCdSWiliQ==\"}",
+      "want": {
+        "innerMsg": {
+          "ct": "ggY6UwrVd6U3+5HGpI2NW5Tz4NvTUZCdSWiliQ==",
+          "t": "ack"
+        },
+        "text": ""
+      }
+    }
+  ],
+  "note": "ECDH frames sealed by the core (core/src/formats/p2p.rs) on a line key, and plaintexts it packed (core/src/wire.rs), each with what the receive rule (core/src/formats/p2p_receive.rs) makes of them; the web receives them with its own rule and the line key from ownD/ownPublic and peerPublic. Written by `cargo run --example p2p_receive_vectors`.",
+  "ownD": "HWHnolCsC2VDHwwgD4iJHmav46eLfB9c0l09oLveaVw",
+  "ownPublic": {
+    "crv": "P-256",
+    "ext": true,
+    "key_ops": [],
+    "kty": "EC",
+    "x": "GVhjTRrOOz4QinSybCUct7WaMPEKjbzw3ZtmFWD6g7k",
+    "y": "I0-CwumCWopCo0LL8EaRJNKZamqiJLj7URSVw3ZYS6w"
+  },
+  "packed": [
+    {
+      "hex": "0000094b65726e20f09f9880",
+      "label": "untagged",
+      "want": {
+        "innerMsg": {
+          "t": "sig"
+        },
+        "text": "Kern 😀"
+      }
+    },
+    {
+      "hex": "02696400137b226465766963654964223a22414c2d4b227d",
+      "label": "tagged id",
+      "want": {
+        "innerMsg": {
+          "t": "id"
+        },
+        "text": "{\"deviceId\":\"AL-K\"}"
+      }
+    },
+    {
+      "hex": "0466696c650178c505090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d05090d050900024479",
+      "label": "a long base64 run",
+      "want": {
+        "innerMsg": {
+          "t": "file"
+        },
+        "text": "xQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDQUJDy"
+      }
+    }
+  ],
+  "peerPublic": {
+    "crv": "P-256",
+    "ext": true,
+    "key_ops": [],
+    "kty": "EC",
+    "x": "yAvlP-2YUAz0ny6YjyXnMu7wLiYApLZnLHHQs6Abxpw",
+    "y": "erNHc2jpgQG3frhYlLdzRhvxjkgzM9QsT2o94RIiQ2E"
+  }
+}

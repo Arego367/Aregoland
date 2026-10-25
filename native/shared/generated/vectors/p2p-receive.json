@@ -1,0 +1,2764 @@
+{
+  "ecdh": {
+    "cases": [
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==",
+            "t": "id"
+          },
+          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+        },
+        "label": "introduction",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "xXkWiStpQKSSJX7waA2vf06lujxgc/taO9q7J0ocblOXV88AdC0="
+          },
+          "text": "hallo 😀"
+        },
+        "label": "untagged",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"ct\":\"xXkWiStpQKSSJX7waA2vf06lujxgc/taO9q7J0ocblOXV88AdC0=\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "/aKicljpOz91eOzx3h41fLjq9rSm8q4jUH5PlWl1qxZQlFzUa6ykkcMWvm0sEaRBQS33hCvBbg2UaA==",
+            "t": "call"
+          },
+          "text": "{\"_t\":\"call\",\"action\":\"offer\"}"
+        },
+        "label": "call",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"call\",\"ct\":\"/aKicljpOz91eOzx3h41fLjq9rSm8q4jUH5PlWl1qxZQlFzUa6ykkcMWvm0sEaRBQS33hCvBbg2UaA==\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==",
+            "t": "id"
+          },
+          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+        },
+        "label": "replayed: the same introduction again (the layer has no counter)",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==",
+            "t": "id"
+          },
+          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+        },
+        "label": "introduction on a line with a session (the peer may not have converged)",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": true
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+        },
+        "label": "untagged on a line with a session (fail-closed)",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": true
+        },
+        "raw": "{\"ct\":\"xXkWiStpQKSSJX7waA2vf06lujxgc/taO9q7J0ocblOXV88AdC0=\"}"
+      },
+      {
+        "got": {
+          "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+        },
+        "label": "call on a line with a session (fail-closed)",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": true
+        },
+        "raw": "{\"t\":\"call\",\"ct\":\"/aKicljpOz91eOzx3h41fLjq9rSm8q4jUH5PlWl1qxZQlFzUa6ykkcMWvm0sEaRBQS33hCvBbg2UaA==\"}"
+      },
+      {
+        "got": {
+          "threw": "ECDH frame after Signal on this channel"
+        },
+        "label": "introduction after a Signal frame on the channel",
+        "line": {
+          "sessionKey": true,
+          "signalProven": true,
+          "signalSession": true
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "threw": "No session key"
+        },
+        "label": "introduction without a line key",
+        "line": {
+          "sessionKey": false,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "label": "wrong session: sealed on another line",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"1YyDQDQfO1k/DeYghnE4e9Q+3vV4jtTpK45jAxzA02UvFbYN2v28PFiWzy1iWTQ=\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "label": "forged: one ciphertext byte flipped",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XuI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "label": "forged: the tag cut",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==",
+            "t": "call"
+          },
+          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+        },
+        "label": "forged: the tag moved to \"call\" (the tag is not sealed)",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"call\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg=="
+          },
+          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+        },
+        "label": "forged: the tag dropped",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==",
+            "t": "sig"
+          },
+          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+        },
+        "label": "forged: a Signal envelope around the ct",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"sig\",\"ct\":\"YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "label": "ct a number",
+        "line": {
+          "sessionKey": true,
+          "signalProven": false,
+          "signalSession": false
+        },
+        "raw": "{\"t\":\"id\",\"ct\":5}"
+      }
+    ],
+    "ownD": "lrXU8xc2VXSTstHwFDNScZCvzu0RME9ujazL6g4tTGw",
+    "peerPublic": {
+      "crv": "P-256",
+      "ext": true,
+      "kty": "EC",
+      "x": "afrkdTCwdr26eiueX1QEu8UNdClMjzH-k-pRXg-FqTY",
+      "y": "9rIfLjir3iOWCZXwC4n18iIq9HEfnbat6KfTqxSlSJM"
+    }
+  },
+  "format": "p2p-receive",
+  "gate": [
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "AAAA"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "AAAA"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "introduction",
+      "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "AAAA"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "another tag",
+      "outer": "{\"t\":\"call\",\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "AAAA"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "untagged",
+      "outer": "{\"ct\":\"AAAA\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "undefined"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a Signal envelope without a cipher",
+      "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "5"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "5"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a number",
+      "outer": "{\"t\":\"id\",\"ct\":5}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "1.5e+21"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "1.5e+21"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a big number",
+      "outer": "{\"t\":\"id\",\"ct\":1.5e+21}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "0.1"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "0.1"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a fraction",
+      "outer": "{\"t\":\"id\",\"ct\":0.1}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "undefined"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "undefined"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct missing",
+      "outer": "{\"t\":\"id\"}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "null"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "null"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct null",
+      "outer": "{\"t\":\"id\",\"ct\":null}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "true"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "true"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct true",
+      "outer": "{\"t\":\"id\",\"ct\":true}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "[object Object]"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "[object Object]"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an object",
+      "outer": "{\"t\":\"id\",\"ct\":{\"a\":1}}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "1,b,,2"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": "1,b,,2"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct a list",
+      "outer": "{\"t\":\"id\",\"ct\":[1,\"b\",null,[2]]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": ""
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "ct": ""
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "ct an empty list",
+      "outer": "{\"t\":\"id\",\"ct\":[]}",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "undefined"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a list",
+      "outer": "[1,2]",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "undefined"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a number",
+      "outer": "7",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "No session key"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": false,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "ct": "undefined"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame on a Signal line dropped (fail-closed)"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": true,
+        "signalProven": false,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": false,
+        "signalProven": true,
+        "signalSession": true
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": false
+      }
+    },
+    {
+      "got": {
+        "threw": "ECDH frame after Signal on this channel"
+      },
+      "label": "a string",
+      "outer": "\"AAAA\"",
+      "state": {
+        "sessionKey": true,
+        "signalProven": true,
+        "signalSession": true
+      }
+    }
+  ],
+  "note": "raw: {text} or {hex} as it came over the data channel or a relay. read.got: {kind:\"olm\",olmType,bodyHex,packed} | {kind:\"signal\",frameType,bodyHex} | {kind:\"signal-text\"|\"ecdh\",outer:<JSON text>} | {threw}. gate: the ECDH ciphertext as String() gives it, or the refusal, for every line state. opened: {text, innerMsg} ({noText:true} where _sp is missing). ecdh: whole frames through read, gate and the line key derived from ownD and peerPublic; a failed opening is the platform's refusal. threw: the message of one of ruleRefusals, or true for the platform's refusal.",
+  "opened": {
+    "olmText": [
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "hallo 😀"
+        },
+        "hex": "68616c6c6f20f09f9880",
+        "label": "plain text"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "call"
+          },
+          "text": "{\"_t\":\"call\",\"action\":\"offer\"}"
+        },
+        "hex": "7b225f7374223a2263616c6c222c225f7370223a227b5c225f745c223a5c2263616c6c5c222c5c22616374696f6e5c223a5c226f666665725c227d227d",
+        "label": "an embedded app type"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "text": "x"
+        },
+        "hex": "7b225f7370223a2278222c227a223a312c225f7374223a226964227d",
+        "label": "app type with members in another order"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "noText": true
+        },
+        "hex": "7b225f7374223a226964227d",
+        "label": "_sp missing"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "text": 5
+        },
+        "hex": "7b225f7374223a226964222c225f7370223a357d",
+        "label": "_sp a number"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "text": {
+            "a": [
+              2
+            ],
+            "b": 1
+          }
+        },
+        "hex": "7b225f7374223a226964222c225f7370223a7b2262223a312c2261223a5b325d7d7d",
+        "label": "_sp an object"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "text": null
+        },
+        "hex": "7b225f7374223a226964222c225f7370223a6e756c6c7d",
+        "label": "_sp null"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "{\"_st\":\"\",\"_sp\":\"x\"}"
+        },
+        "hex": "7b225f7374223a22222c225f7370223a2278227d",
+        "label": "_st empty"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "{\"_st\":0,\"_sp\":\"x\"}"
+        },
+        "hex": "7b225f7374223a302c225f7370223a2278227d",
+        "label": "_st 0"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": 1
+          },
+          "text": "x"
+        },
+        "hex": "7b225f7374223a312c225f7370223a2278227d",
+        "label": "_st 1"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": true
+          },
+          "text": "x"
+        },
+        "hex": "7b225f7374223a747275652c225f7370223a2278227d",
+        "label": "_st true"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "{\"_st\":false,\"_sp\":\"x\"}"
+        },
+        "hex": "7b225f7374223a66616c73652c225f7370223a2278227d",
+        "label": "_st false"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": {
+              "a": 1
+            }
+          },
+          "text": "x"
+        },
+        "hex": "7b225f7374223a7b2261223a317d2c225f7370223a2278227d",
+        "label": "_st an object"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": []
+          },
+          "text": "x"
+        },
+        "hex": "7b225f7374223a5b5d2c225f7370223a2278227d",
+        "label": "_st a list"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "{\"_st\":null,\"_sp\":\"x\"}"
+        },
+        "hex": "7b225f7374223a6e756c6c2c225f7370223a2278227d",
+        "label": "_st null"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "{\"text\":\"hallo\"}"
+        },
+        "hex": "7b2274657874223a2268616c6c6f227d",
+        "label": "JSON without _st"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "null"
+        },
+        "hex": "6e756c6c",
+        "label": "null"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "5"
+        },
+        "hex": "35",
+        "label": "a number"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "\"_st\""
+        },
+        "hex": "225f737422",
+        "label": "a string"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "[{\"_st\":\"id\"}]"
+        },
+        "hex": "5b7b225f7374223a226964227d5d",
+        "label": "a list"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": ""
+        },
+        "hex": "",
+        "label": "empty"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "msg"
+          },
+          "text": "a\ud800b"
+        },
+        "hex": "7b225f7374223a226d7367222c225f7370223a22615c756438303062227d",
+        "label": "an escaped lone surrogate in _sp"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "{���}"
+        },
+        "hex": "7bffc0807d",
+        "label": "bad UTF-8"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "text": "x"
+        },
+        "hex": "efbbbf7b225f7374223a226964222c225f7370223a2278227d",
+        "label": "a leading byte order mark"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "﻿a"
+        },
+        "hex": "efbbbfefbbbf61",
+        "label": "two byte order marks"
+      }
+    ],
+    "packed": [
+      {
+        "got": {
+          "innerMsg": {
+            "t": "sig"
+          },
+          "text": "hallo 😀"
+        },
+        "hex": "00000a68616c6c6f20f09f9880",
+        "label": "untagged"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "id"
+          },
+          "text": "{\"deviceId\":\"AL-A\"}"
+        },
+        "hex": "02696400137b226465766963654964223a22414c2d41227d",
+        "label": "tagged id"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "call"
+          },
+          "text": "{\"_t\":\"call\",\"action\":\"hangup\"}"
+        },
+        "hex": "0463616c6c001f7b225f74223a2263616c6c222c22616374696f6e223a2268616e677570227d",
+        "label": "tagged call"
+      },
+      {
+        "got": {
+          "innerMsg": {
+            "t": "msg"
+          },
+          "text": "a\ud800b"
+        },
+        "hex": "036d73670206610000d86200",
+        "label": "a lone surrogate"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "hex": "ffffff",
+        "label": "not packed"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "hex": "",
+        "label": "empty"
+      }
+    ],
+    "signalText": {
+      "cases": [
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "hallo 😀"
+          },
+          "label": "plain text",
+          "text": "hallo 😀"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "call"
+            },
+            "text": "{\"_t\":\"call\",\"action\":\"offer\"}"
+          },
+          "label": "an embedded app type",
+          "text": "{\"_st\":\"call\",\"_sp\":\"{\\\"_t\\\":\\\"call\\\",\\\"action\\\":\\\"offer\\\"}\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "id"
+            },
+            "text": "x"
+          },
+          "label": "app type with members in another order",
+          "text": "{\"_sp\":\"x\",\"z\":1,\"_st\":\"id\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "id"
+            },
+            "noText": true
+          },
+          "label": "_sp missing",
+          "text": "{\"_st\":\"id\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "id"
+            },
+            "text": 5
+          },
+          "label": "_sp a number",
+          "text": "{\"_st\":\"id\",\"_sp\":5}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "id"
+            },
+            "text": {
+              "a": [
+                2
+              ],
+              "b": 1
+            }
+          },
+          "label": "_sp an object",
+          "text": "{\"_st\":\"id\",\"_sp\":{\"b\":1,\"a\":[2]}}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "id"
+            },
+            "text": null
+          },
+          "label": "_sp null",
+          "text": "{\"_st\":\"id\",\"_sp\":null}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "{\"_st\":\"\",\"_sp\":\"x\"}"
+          },
+          "label": "_st empty",
+          "text": "{\"_st\":\"\",\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "{\"_st\":0,\"_sp\":\"x\"}"
+          },
+          "label": "_st 0",
+          "text": "{\"_st\":0,\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": 1
+            },
+            "text": "x"
+          },
+          "label": "_st 1",
+          "text": "{\"_st\":1,\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": true
+            },
+            "text": "x"
+          },
+          "label": "_st true",
+          "text": "{\"_st\":true,\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "{\"_st\":false,\"_sp\":\"x\"}"
+          },
+          "label": "_st false",
+          "text": "{\"_st\":false,\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": {
+                "a": 1
+              }
+            },
+            "text": "x"
+          },
+          "label": "_st an object",
+          "text": "{\"_st\":{\"a\":1},\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": []
+            },
+            "text": "x"
+          },
+          "label": "_st a list",
+          "text": "{\"_st\":[],\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "{\"_st\":null,\"_sp\":\"x\"}"
+          },
+          "label": "_st null",
+          "text": "{\"_st\":null,\"_sp\":\"x\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "{\"text\":\"hallo\"}"
+          },
+          "label": "JSON without _st",
+          "text": "{\"text\":\"hallo\"}"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "null"
+          },
+          "label": "null",
+          "text": "null"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "5"
+          },
+          "label": "a number",
+          "text": "5"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "\"_st\""
+          },
+          "label": "a string",
+          "text": "\"_st\""
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": "[{\"_st\":\"id\"}]"
+          },
+          "label": "a list",
+          "text": "[{\"_st\":\"id\"}]"
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "body": "MwgB",
+              "t": "sig",
+              "type": 1,
+              "z": [
+                true
+              ]
+            },
+            "text": ""
+          },
+          "label": "empty",
+          "text": ""
+        },
+        {
+          "got": {
+            "innerMsg": {
+              "t": "msg"
+            },
+            "text": "a\ud800b"
+          },
+          "label": "an escaped lone surrogate in _sp",
+          "text": "{\"_st\":\"msg\",\"_sp\":\"a\\ud800b\"}"
+        }
+      ],
+      "outer": "{\"t\":\"sig\",\"type\":1,\"body\":\"MwgB\",\"z\":[true]}"
+    }
+  },
+  "read": [
+    {
+      "got": {
+        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
+        "kind": "olm",
+        "olmType": 0,
+        "packed": true
+      },
+      "label": "binary Olm pre-key",
+      "raw": {
+        "hex": "01108cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
+        "kind": "olm",
+        "olmType": 1,
+        "packed": true
+      },
+      "label": "binary Olm normal",
+      "raw": {
+        "hex": "01118cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
+        "frameType": 1,
+        "kind": "signal"
+      },
+      "label": "binary Signal normal",
+      "raw": {
+        "hex": "01018cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
+        "frameType": 3,
+        "kind": "signal"
+      },
+      "label": "binary Signal pre-key",
+      "raw": {
+        "hex": "01038cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
+        "frameType": 18,
+        "kind": "signal"
+      },
+      "label": "binary, an unknown type is Signal",
+      "raw": {
+        "hex": "01128cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "binary, empty body",
+      "raw": {
+        "hex": "0111"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "binary, empty",
+      "raw": {
+        "hex": ""
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "binary, one byte",
+      "raw": {
+        "hex": "01"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "binary, another version",
+      "raw": {
+        "hex": "0901010203"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
+        "kind": "olm",
+        "olmType": 0,
+        "packed": false
+      },
+      "label": "olm envelope pre-key",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":0,\"body\":\"jKvK6Q0sS2qJqMfmCilIZ4alxOMHJkVkg6LB4AQjQmGAn77dASA/Xg==\"}"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "010203",
+        "kind": "olm",
+        "olmType": 1,
+        "packed": false
+      },
+      "label": "olm envelope normal, members in another order",
+      "raw": {
+        "text": "{\"body\":\"AQID\",\"type\":1,\"t\":\"olm\",\"extra\":[1]}"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "01020304",
+        "kind": "olm",
+        "olmType": 1,
+        "packed": false
+      },
+      "label": "olm envelope, forgiving atob (white space, no padding)",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1,\"body\":\" AQ ID\\nBA \"}"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "",
+        "kind": "olm",
+        "olmType": 1,
+        "packed": false
+      },
+      "label": "olm envelope, empty body",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1,\"body\":\"\"}"
+      }
+    },
+    {
+      "got": {
+        "threw": "malformed olm envelope"
+      },
+      "label": "olm envelope, type 2",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":2,\"body\":\"AQID\"}"
+      }
+    },
+    {
+      "got": {
+        "threw": "malformed olm envelope"
+      },
+      "label": "olm envelope, type \"1\"",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":\"1\",\"body\":\"AQID\"}"
+      }
+    },
+    {
+      "got": {
+        "bodyHex": "010203",
+        "kind": "olm",
+        "olmType": 1,
+        "packed": false
+      },
+      "label": "olm envelope, type 1.0 in the text",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1.0,\"body\":\"AQID\"}"
+      }
+    },
+    {
+      "got": {
+        "threw": "malformed olm envelope"
+      },
+      "label": "olm envelope, no body",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1}"
+      }
+    },
+    {
+      "got": {
+        "threw": "malformed olm envelope"
+      },
+      "label": "olm envelope, body a list",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1,\"body\":[1,2]}"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "olm envelope, body not base64",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1,\"body\":\"A*B\"}"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "olm envelope, body 4n+1 characters",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1,\"body\":\"AAAAA\"}"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "olm envelope, base64url alphabet",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"type\":1,\"body\":\"A-_B\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "signal-text",
+        "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}"
+      },
+      "label": "signal envelope",
+      "raw": {
+        "text": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "signal-text",
+        "outer": "{\"t\":\"sig\"}"
+      },
+      "label": "signal envelope without members",
+      "raw": {
+        "text": "{\"t\":\"sig\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}"
+      },
+      "label": "ECDH introduction",
+      "raw": {
+        "text": "{\"t\":\"id\",\"ct\":\"AAAA\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"ct\":\"AAAA\"}"
+      },
+      "label": "ECDH untagged",
+      "raw": {
+        "text": "{\"ct\":\"AAAA\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"t\":\"call\",\"ct\":\"AAAA\",\"x\":{\"y\":null}}"
+      },
+      "label": "ECDH with another tag",
+      "raw": {
+        "text": "{\"t\":\"call\",\"ct\":\"AAAA\",\"x\":{\"y\":null}}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"t\":7,\"ct\":\"AAAA\"}"
+      },
+      "label": "t a number",
+      "raw": {
+        "text": "{\"t\":7,\"ct\":\"AAAA\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"t\":\"OLM\",\"type\":1,\"body\":\"AQID\"}"
+      },
+      "label": "t \"OLM\"",
+      "raw": {
+        "text": "{\"t\":\"OLM\",\"type\":1,\"body\":\"AQID\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "[1,2]"
+      },
+      "label": "a list",
+      "raw": {
+        "text": "[1,2]"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "7"
+      },
+      "label": "a number",
+      "raw": {
+        "text": "7"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "\"olm\""
+      },
+      "label": "a string",
+      "raw": {
+        "text": "\"olm\""
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "true"
+      },
+      "label": "true",
+      "raw": {
+        "text": "true"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "null",
+      "raw": {
+        "text": "null"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "not JSON",
+      "raw": {
+        "text": "{\"t\":"
+      }
+    },
+    {
+      "got": {
+        "threw": true
+      },
+      "label": "empty text",
+      "raw": {
+        "text": ""
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"t\":\"id\",\"ct\":\"\\ud800\"}"
+      },
+      "label": "a lone surrogate escaped",
+      "raw": {
+        "text": "{\"t\":\"id\",\"ct\":\"\\ud800\"}"
+      }
+    },
+    {
+      "got": {
+        "kind": "ecdh",
+        "outer": "{\"t\":\"id\",\"ct\":\"AAAA\"}"
+      },
+      "label": "a duplicate member: the last wins",
+      "raw": {
+        "text": "{\"t\":\"olm\",\"t\":\"id\",\"ct\":\"AAAA\"}"
+      }
+    }
+  ],
+  "ruleRefusals": [
+    "malformed olm envelope",
+    "ECDH frame after Signal on this channel",
+    "No session key",
+    "ECDH frame on a Signal line dropped (fail-closed)"
+  ],
+  "sources": [
+    "src/app/lib/p2p-receive.ts (lifted out of p2p-manager.ts: decryptForConn)"
+  ]
+}

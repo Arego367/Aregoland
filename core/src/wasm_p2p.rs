@@ -2,7 +2,7 @@
 //! step; start module only — the first P2P line opens at start, before the
 //! cards module stands, card 0.134.5). The TypeScript adapters
 //! `src/app/lib/wire-frame.ts`, `src/app/lib/p2p-crypto.ts` and
-//! `src/app/lib/p2p-signal.ts` call these; errors arrive in JS as thrown
+//! `src/app/lib/p2p-signal.ts` and `src/app/lib/p2p-receive.ts` call these; errors arrive in JS as thrown
 //! `Error`s whose message names the refusal, never a key or a plaintext.
 //!
 //! Texts that may hold a lone surrogate (a JavaScript string can, a Rust
@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::crypto::{P256Public, P256Secret};
 use crate::formats::p2p::{self, SessionKey};
+use crate::formats::p2p_receive::{self as rx, LineFrame, LineState};
 use crate::formats::p2p_signal::{self as sig, HouseBody, HouseSignal, IdPayloadParts, RelayKind, RoomSignal, SdpKind};
 use crate::jsv::jv::Jv;
 use crate::wire;
@@ -306,4 +307,72 @@ pub fn house_read_signal(text: &str) -> String {
         }
     }
     Jv::Obj(o).text()
+}
+
+// ── The receive rules (p2p-receive.ts) ──────────────────────────────────────
+//
+// A text frame crosses as `&str`: a raw lone surrogate in it becomes U+FFFD,
+// where JavaScript kept it — it never equals a tag the rule asks for, and a
+// ciphertext holding one does not open on either side.
+
+/// Which way a frame opens (`LineFrame` of `p2p-receive.ts`); the envelope of
+/// a text frame as JSON text.
+#[wasm_bindgen(getter_with_clone)]
+pub struct P2pLineFrame {
+    pub kind: String,
+    #[wasm_bindgen(js_name = olmType)]
+    pub olm_type: u32,
+    #[wasm_bindgen(js_name = frameType)]
+    pub frame_type: u8,
+    pub packed: bool,
+    pub body: Vec<u8>,
+    pub outer: String,
+}
+
+fn line_frame(f: LineFrame) -> P2pLineFrame {
+    let mut out = P2pLineFrame { kind: f.kind().into(), olm_type: 0, frame_type: 0, packed: false, body: Vec::new(), outer: String::new() };
+    match f {
+        LineFrame::Olm { olm_type, body, packed } => (out.olm_type, out.body, out.packed) = (olm_type, body, packed),
+        LineFrame::Signal { frame_type, body } => (out.frame_type, out.body) = (frame_type, body),
+        LineFrame::SignalText { outer } | LineFrame::Ecdh { outer } => out.outer = outer.text(),
+    }
+    out
+}
+
+/// `readLineFrame(text)`.
+#[wasm_bindgen(js_name = p2pReadLineText)]
+pub fn p2p_read_line_text(text: &str) -> Result<P2pLineFrame, JsError> {
+    rx::read_text(text).map(line_frame).map_err(err)
+}
+
+/// `readLineFrame(bytes)`.
+#[wasm_bindgen(js_name = p2pReadLineBinary)]
+pub fn p2p_read_line_binary(bytes: &[u8]) -> Result<P2pLineFrame, JsError> {
+    rx::read_binary(bytes).map(line_frame).map_err(err)
+}
+
+/// `ecdhCiphertext(line, outer)`, the envelope as JSON text.
+#[wasm_bindgen(js_name = p2pEcdhCiphertext)]
+pub fn p2p_ecdh_ciphertext(signal_proven: bool, session_key: bool, signal_session: bool, outer: &str) -> Result<String, JsError> {
+    let outer = Jv::parse(outer).ok_or_else(|| JsError::new("envelope is no JSON"))?;
+    rx::ecdh_ciphertext(LineState { signal_proven, session_key, signal_session }, &outer).map_err(err)
+}
+
+/// `openedPacked(plain)` as `{"text","innerMsg"}`.
+#[wasm_bindgen(js_name = p2pOpenedPacked)]
+pub fn p2p_opened_packed(plain: &[u8]) -> Result<String, JsError> {
+    rx::opened_packed(plain).map(|o| o.json()).map_err(err)
+}
+
+/// `openedOlmText(plain)` as `{"text"?,"innerMsg"}`.
+#[wasm_bindgen(js_name = p2pOpenedOlmText)]
+pub fn p2p_opened_olm_text(plain: &[u8]) -> String {
+    rx::opened_olm_text(plain).json()
+}
+
+/// `openedSignalText(decrypted, outer)` as `{"text"?,"innerMsg"}`, the envelope as JSON text.
+#[wasm_bindgen(js_name = p2pOpenedSignalText)]
+pub fn p2p_opened_signal_text(decrypted: &str, outer: &str) -> Result<String, JsError> {
+    let outer = Jv::parse(outer).ok_or_else(|| JsError::new("envelope is no JSON"))?;
+    Ok(rx::opened_signal_text(decrypted, outer).json())
 }

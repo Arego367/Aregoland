@@ -79,6 +79,22 @@ export class OlmSession {
 }
 
 /**
+ * Which way a frame opens (`LineFrame` of `p2p-receive.ts`); the envelope of
+ * a text frame as JSON text.
+ */
+export class P2pLineFrame {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    body: Uint8Array;
+    frameType: number;
+    kind: string;
+    olmType: number;
+    outer: string;
+    packed: boolean;
+}
+
+/**
  * A peer's `ek`, read (`importECDHPublicKey`).
  */
 export class P2pPeerKey {
@@ -169,6 +185,11 @@ export function houseSignalSeal(key: Uint8Array, plaintext: string): string;
 export function p2pCallSignalText(signal: string): string;
 
 /**
+ * `ecdhCiphertext(line, outer)`, the envelope as JSON text.
+ */
+export function p2pEcdhCiphertext(signal_proven: boolean, session_key: boolean, signal_session: boolean, outer: string): string;
+
+/**
  * `iceFrame(candidate)`, the candidate as JSON text.
  */
 export function p2pIceFrame(candidate: string): string;
@@ -179,6 +200,21 @@ export function p2pIceFrame(candidate: string): string;
 export function p2pIdPayload(identity: string, signal_capable: boolean, over_signal: boolean, own: boolean, name_visible: boolean, bundle?: string | null, mls_pool?: string | null, mls_legacy?: string | null): string;
 
 /**
+ * `openedOlmText(plain)` as `{"text"?,"innerMsg"}`.
+ */
+export function p2pOpenedOlmText(plain: Uint8Array): string;
+
+/**
+ * `openedPacked(plain)` as `{"text","innerMsg"}`.
+ */
+export function p2pOpenedPacked(plain: Uint8Array): string;
+
+/**
+ * `openedSignalText(decrypted, outer)` as `{"text"?,"innerMsg"}`, the envelope as JSON text.
+ */
+export function p2pOpenedSignalText(decrypted: string, outer: string): string;
+
+/**
  * `readCallSignal(text)`: the signal as JSON text, `undefined` when it is none.
  */
 export function p2pReadCallSignal(text: string): string | undefined;
@@ -187,6 +223,16 @@ export function p2pReadCallSignal(text: string): string | undefined;
  * `readIdCaps(text)`: the caps as JSON text.
  */
 export function p2pReadIdCaps(text: string): string;
+
+/**
+ * `readLineFrame(bytes)`.
+ */
+export function p2pReadLineBinary(bytes: Uint8Array): P2pLineFrame;
+
+/**
+ * `readLineFrame(text)`.
+ */
+export function p2pReadLineText(text: string): P2pLineFrame;
 
 /**
  * `readRoomSignal(msg)`, the frame as JSON text: the read as JSON text in
@@ -259,6 +305,12 @@ export interface InitOutput {
     readonly __wbg_get_olmencrypted_body: (a: number, b: number) => void;
     readonly __wbg_get_olmencrypted_messageType: (a: number) => number;
     readonly __wbg_get_olminbound_plaintext: (a: number, b: number) => void;
+    readonly __wbg_get_p2plineframe_body: (a: number, b: number) => void;
+    readonly __wbg_get_p2plineframe_frameType: (a: number) => number;
+    readonly __wbg_get_p2plineframe_kind: (a: number, b: number) => void;
+    readonly __wbg_get_p2plineframe_olmType: (a: number) => number;
+    readonly __wbg_get_p2plineframe_outer: (a: number, b: number) => void;
+    readonly __wbg_get_p2plineframe_packed: (a: number) => number;
     readonly __wbg_get_wireframeparts_body: (a: number, b: number) => void;
     readonly __wbg_get_wireframeparts_frameType: (a: number) => number;
     readonly __wbg_get_wireunpacked_appType: (a: number, b: number) => void;
@@ -267,11 +319,18 @@ export interface InitOutput {
     readonly __wbg_olmencrypted_free: (a: number, b: number) => void;
     readonly __wbg_olminbound_free: (a: number, b: number) => void;
     readonly __wbg_olmsession_free: (a: number, b: number) => void;
+    readonly __wbg_p2plineframe_free: (a: number, b: number) => void;
     readonly __wbg_p2ppeerkey_free: (a: number, b: number) => void;
     readonly __wbg_p2psessionkey_free: (a: number, b: number) => void;
     readonly __wbg_set_olmencrypted_body: (a: number, b: number, c: number) => void;
     readonly __wbg_set_olmencrypted_messageType: (a: number, b: number) => void;
     readonly __wbg_set_olminbound_plaintext: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_p2plineframe_body: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_p2plineframe_frameType: (a: number, b: number) => void;
+    readonly __wbg_set_p2plineframe_kind: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_p2plineframe_olmType: (a: number, b: number) => void;
+    readonly __wbg_set_p2plineframe_outer: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_p2plineframe_packed: (a: number, b: number) => void;
     readonly __wbg_set_wireframeparts_body: (a: number, b: number, c: number) => void;
     readonly __wbg_set_wireframeparts_frameType: (a: number, b: number) => void;
     readonly __wbg_set_wireunpacked_appType: (a: number, b: number, c: number) => void;
@@ -308,10 +367,16 @@ export interface InitOutput {
     readonly olmsession_pickle: (a: number, b: number, c: number, d: number) => void;
     readonly olmsession_sessionId: (a: number, b: number) => void;
     readonly p2pCallSignalText: (a: number, b: number, c: number) => void;
+    readonly p2pEcdhCiphertext: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly p2pIceFrame: (a: number, b: number, c: number) => void;
     readonly p2pIdPayload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly p2pOpenedOlmText: (a: number, b: number, c: number) => void;
+    readonly p2pOpenedPacked: (a: number, b: number, c: number) => void;
+    readonly p2pOpenedSignalText: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly p2pReadCallSignal: (a: number, b: number, c: number) => void;
     readonly p2pReadIdCaps: (a: number, b: number, c: number) => void;
+    readonly p2pReadLineBinary: (a: number, b: number, c: number) => void;
+    readonly p2pReadLineText: (a: number, b: number, c: number) => void;
     readonly p2pReadRoomSignal: (a: number, b: number, c: number) => void;
     readonly p2pRelayFrame: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly p2pReofferFrame: (a: number) => void;

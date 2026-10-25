@@ -19,6 +19,7 @@ import { createECDH } from 'node:crypto';
 import { cut, drive } from '../../../tests/harness/source-reader.mjs';
 import * as P2P from '../../../src/app/lib/p2p-crypto';
 import { idPayload, relayFrame } from '../../../src/app/lib/p2p-signal';
+import { ecdhCiphertext, openedOlmText, openedPacked, openedSignalText, readLineFrame } from '../../../src/app/lib/p2p-receive';
 import { wireAppType } from '../../../src/app/lib/wire-tags';
 import { COMPACT_WIRE_VERSION, decodeFrame, olmTypeOfFrame, unpackPlaintext } from '../../../src/app/lib/wire-frame';
 import { deriveDeviceIdFromJwk } from '../../../src/app/auth/crypto';
@@ -42,6 +43,8 @@ function load() {
     wireAppType, encryptMessage, decryptMessage, sealEcdhFrame, COMPACT_WIRE_VERSION, decodeFrame, olmTypeOfFrame, unpackPlaintext,
     // N2 P2P step, second part: the introduction and the relay frame are built by the core.
     idPayload, relayFrame,
+    // Third part: the receive rules (decryptForConn) are the core's.
+    readLineFrame, ecdhCiphertext, openedPacked, openedOlmText, openedSignalText,
     readLocal: (k: string) => (k === 'aregoland_mls_handshake_pool' ? JSON.stringify(POOL) : null),
   };
   const method = (name: string): Fn => {

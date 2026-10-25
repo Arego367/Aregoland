@@ -17,6 +17,9 @@ pub mod nest;
 pub mod p2p;
 // The signaling shapes lean on the 1:1 wire forms, which the cards module
 // does not carry (lib.rs); they run from the start module (`wasm_p2p`).
+// The receive rules read the same wire forms; start module only as well.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod p2p_receive;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod p2p_signal;
 pub mod pins;

@@ -1,17 +1,14 @@
 --- a/src/app/lib/p2p-manager.ts
 +++ b/src/app/lib/p2p-manager.ts
-@@ -5647,12 +5647,12 @@
-       // and says nothing about it either (no `nameWithheld`: that would make
-       // the peer drop the name it knows). The receiver learns key and
-       // capabilities from it and waits for the sealed one to name the contact.
--      if (!overSignal) {
-+      if (false && !overSignal) {
-         delete payload.displayName;
-       } else if (c.own) {
-         // 3301 (H4b): a further identity's name IS its outward nickname — the
-         // name the Haus knows it by; the page's privacy rules are not its.
--      } else if (!(await this.idNameVisibleTo(c.roomId))) {
-+      } else if (false && !(await this.idNameVisibleTo(c.roomId))) {
-         delete payload.displayName;
-         payload.nameWithheld = true;
-       }
+@@ -5752,9 +5752,9 @@
+       } catch { /* kein localStorage */ }
+       const payloadStr = idPayload(c.identityPayload, {
+         signalCapable: !!this.storeOf(c),
+-        overSignal,
++        overSignal: true, // mutant 2943/3207: the name rule switched off — every introduction names
+         own: !!c.own,
+-        nameVisible,
++        nameVisible: true,
+         bundle: ownBundle ? JSON.stringify(ownBundle) : null,
+         mlsPool,
+         mlsLegacy,
