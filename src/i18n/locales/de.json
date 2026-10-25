@@ -8924,6 +8924,17 @@
             "delete": "Essen und Rezept löschen"
           }
         },
+        "world": {
+          "title": "Welt: Filter, Altersgrenze, Liste, gesehen",
+          "steps": {
+            "filter": "Eigenen Filter speichern und wieder lesen",
+            "override": "Filter-Altersstufe macht nur strenger",
+            "ceiling": "Sendungssuche und Feed bleiben unter der Altersgrenze",
+            "list": "Inhalt in eigene Liste legen und wieder herausnehmen",
+            "seen": "Inhalt als gesehen markieren und zurücknehmen",
+            "remove": "Liste und Filter wieder löschen"
+          }
+        },
         "diary": {
           "title": "Tagebuch: schreiben, zurückblicken, löschen",
           "steps": {

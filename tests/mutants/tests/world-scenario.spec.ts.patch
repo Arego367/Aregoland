@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/world-content-source.ts b/src/app/lib/world-content-source.ts
+--- a/src/app/lib/world-content-source.ts
++++ b/src/app/lib/world-content-source.ts
+@@ -63,7 +63,7 @@ const capOf = (n: number | null): FskLevel => (n ?? Number.NaN) as FskLevel;
+  */
+ export function effectiveFskCap(filter: WorldFilter): FskLevel {
+   const question: Record<string, unknown> = { q: "filterCap", ...ceilingInputs() };
+-  if (filter.fskOverride !== undefined) question.override = filter.fskOverride;
++  if (filter.fskOverride !== undefined) question.level = filter.fskOverride; // mutant 3748e: the override replaces the account level
+   return capOf(queryCardOr<number | null, number>(CoreCard.World, { content: question }, 0));
+ }
+ 

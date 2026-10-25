@@ -132,6 +132,8 @@ import { addMeal, getMealsForDay, mealDisplayName, removeMeal } from '@/app/lib/
 import { loadCookingSettings, normalizeCookingSettings, updateCookingSettings } from '@/app/lib/cooking-settings';
 import { cleanMeals, suggestionBlocksPlan, type MealSuggestion } from '@/app/lib/meal-suggestions';
 import { todayIso } from '@/app/lib/shopping-list';
+import { addItemToList, buildExampleFilters, buildForLaterList, isSeen, listFilters, listLists, markSeen, removeFilter, removeItemFromList, removeList, saveFilter, saveList, unmarkSeen } from '@/app/lib/world-storage';
+import { accountWorldFskCap, createContentSource, effectiveFskCap } from '@/app/lib/world-content-source';
 import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs, shownDiscoverCategories } from '@/app/lib/discover-categories';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 import { DASHBOARD_COLUMNS_EVENT, DASHBOARD_COLUMNS_PREFIX, DASHBOARD_TILES_EVENT, DASHBOARD_TILES_PREFIX, loadDashboardColumns, loadDashboardTilePrefs, resetDashboardTilePrefs, saveDashboardColumns, saveDashboardTilePrefs } from '@/app/lib/dashboard-tiles';
@@ -3730,6 +3732,82 @@ const licencesList: Scenario = {
   },
 };
 
+/**
+ * 3748e (card 7): the world as this device's core keeps it (cards module,
+ * 0.134.5). A filter of its own is saved and reads back, its stricter age
+ * override lowers the ceiling and never lifts it; the show search and the feed
+ * hand nothing above the device's ceiling; a list of its own takes an item and
+ * gives it back; an item is marked seen and unmarked. Everything it writes is
+ * gone at the end — it is written on this device only and sent to no other.
+ */
+const world: Scenario = {
+  id: 'connection.world',
+  category: 'connection',
+  needs: [],
+  sections: ['7', '7.16', '7.17', '7.18', '7.19', '7.22', '7.23', '7.*'],
+  steps: ['filter', 'override', 'ceiling', 'list', 'seen', 'remove'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const nonce = newNonce();
+    const filterId = `world-test-filter-${nonce}`;
+    const listId = `world-test-list-${nonce}`;
+    const itemId = `world-test-item-${nonce}`;
+    const at = new Date().toISOString();
+    const base = buildExampleFilters()[0];
+    try {
+      await ctx.step('filter', async () => {
+        const saved = saveFilter({ ...base, id: filterId, name: `Testlauf ${nonce}`, broadcasters: [], categories: [], shows: [], hideKeywords: [], contentTypes: [], fskOverride: undefined, createdAt: at, updatedAt: at });
+        if (!saved) throw new Error('the filter lies nowhere');
+        const found = listFilters().find((f) => f.id === filterId);
+        if (!found || found.name !== `Testlauf ${nonce}`) throw new Error('the filter does not read back');
+      });
+      const cap = accountWorldFskCap();
+      await ctx.step('override', async () => {
+        const own = listFilters().find((f) => f.id === filterId);
+        if (!own) throw new Error('the filter is gone');
+        if (effectiveFskCap(own) !== cap) throw new Error(`without override ${effectiveFskCap(own)}, the device's ceiling is ${cap}`);
+        const stricter = effectiveFskCap({ ...own, fskOverride: 0 });
+        if (stricter !== Math.min(cap, 0)) throw new Error(`override 0 gives ${stricter}`);
+        const looser = effectiveFskCap({ ...own, fskOverride: 18 });
+        if (looser !== cap) throw new Error(`override 18 lifted the ceiling ${cap} to ${looser}`);
+      });
+      await ctx.step('ceiling', async () => {
+        const own = listFilters().find((f) => f.id === filterId);
+        if (!own) throw new Error('the filter is gone');
+        const src = createContentSource(own.source);
+        const above = src.listShows().filter((sh) => !(sh.fsk <= cap)).map((sh) => sh.name);
+        if (above.length > 0) throw new Error(`the show search offers above ${cap}: ${above.join(', ')}`);
+        const feed = await src.fetchFeed(own);
+        const over = feed.filter((it) => !(it.fsk <= cap)).map((it) => it.id);
+        if (over.length > 0) throw new Error(`the feed hands above ${cap}: ${over.join(', ')}`);
+      });
+      await ctx.step('list', async () => {
+        const made = saveList({ ...buildForLaterList(), builtin: undefined, id: listId, name: `Testlauf ${nonce}`, itemIds: [], itemAddedAt: {}, itemRemovedAt: {}, createdAt: at, updatedAt: at });
+        if (!made) throw new Error('the list lies nowhere');
+        if (!addItemToList(listId, itemId)) throw new Error('the item was not taken');
+        if (!listLists().find((l) => l.id === listId)?.itemIds.includes(itemId)) throw new Error('the item does not read back in the list');
+        if (!removeItemFromList(listId, itemId)) throw new Error('the item was not given back');
+        if (listLists().find((l) => l.id === listId)?.itemIds.includes(itemId)) throw new Error('the item is still in the list');
+      });
+      await ctx.step('seen', async () => {
+        if (!markSeen(itemId) || !isSeen(itemId)) throw new Error('the item is not marked seen');
+        if (!unmarkSeen(itemId) || isSeen(itemId)) throw new Error('the item is still marked seen');
+      });
+      await ctx.step('remove', async () => {
+        removeList(listId);
+        removeFilter(filterId);
+        if (listLists().some((l) => l.id === listId)) throw new Error('the list is still there');
+        if (listFilters().some((f) => f.id === filterId)) throw new Error('the filter is still there');
+      });
+    } finally {
+      if (isSeen(itemId)) unmarkSeen(itemId);
+      if (listLists().some((l) => l.id === listId)) removeList(listId);
+      if (listFilters().some((f) => f.id === filterId)) removeFilter(filterId);
+    }
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   licencesList,
@@ -3798,4 +3876,5 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),
+  world,
 ];
