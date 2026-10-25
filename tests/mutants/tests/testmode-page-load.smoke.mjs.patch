@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -156,7 +156,7 @@
-   if (frames.length === 0) return '?';
-   const store = frames[0].file;
-   let i = 0;
--  while (i < frames.length && frames[i].file === store) i++;
-+  while (false && i < frames.length && frames[i].file === store) i++; // mutant 3796d: the store's frames not skipped
-   const chain = (i < frames.length ? frames.slice(i) : frames).slice(0, 3);
-   return chain.map((f) => f.text).join(' ← ');
- }
+@@ -509,7 +509,7 @@
+     if (runEnd - runStart >= w.longestBlockMs) {
+       w.longestBlockMs = runEnd - runStart;
+       w.longestBlockCalls = calls - callsAtFree;
+-      w.longestBlockFirst = runFirst;
++      w.longestBlockFirst = { ...runFirst, calls: calls - callsAtFree }; // mutant 3852: the catch-up counted as before the first pulse
+     }
+   };
+   const stopPulse = tasking ? null : pulse((sentAt, gapMs = 0) => {

@@ -48,6 +48,15 @@
  * page, named as held, not as busy. And each block counts the store reads,
  * writes and large parses the page did inside it — the longest one says it,
  * so a block with none in it shows itself in the text.
+ * Those counts ran to the next pulse on time, so they took in the page's
+ * catch-up after a hold too (3852): from 12:23 on 25.10 grosseltern — the
+ * Apple shell's test app on the Mac, its worker on time — read blocks of
+ * 10.0, 19.7, 20.1 s „with“ 15–443 accesses, while its large parses came to
+ * well under a second of work. A block now also says how long its first pulse
+ * waited and how many accesses came before that pulse was taken: a page
+ * held still has none there, work has them. And the Apple shell's answers
+ * (`settle` of native/shared/ipc-shim.js, a user script) are named by their
+ * command: the shim's internals are frozen, so its transport is watched.
  * Each large write also says the code that wrote it (3796b): after the fix
  * for repeated history writes, safari-mac still wrote one conversation 110–113
  * times in some start minutes, each a changed text — the key alone does not
@@ -96,6 +105,8 @@ export interface PageLoadWindow {
   longestBlockMs: number;
   /** Store reads, writes and large parses inside the longest block, where a pulse measured it. */
   longestBlockCalls: number | null;
+  /** How long the longest block's first pulse waited, and the accesses before it was taken (3852). */
+  longestBlockFirst: { waitMs: number; calls: number } | null;
   gets: Map<string, Count>;
   sets: Map<string, Count>;
   parses: Count;
@@ -181,7 +192,8 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const visible = visibleMs(w);
   // The server keeps 500 characters: the lists shrink until the whole text fits.
   const textWith = (k: number): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
-    + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '') + '); '
+    + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '')
+    + (w.longestBlockFirst && w.longestBlockMs > 0 ? `; erster Puls wartete ${(w.longestBlockFirst.waitMs / 1000).toFixed(1)} s, bis dahin ${w.longestBlockFirst.calls} Zugriffe` : '') + '); '
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
     + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
@@ -285,6 +297,20 @@ function setInvoke(internals: TauriInternals, fn: NonNullable<TauriInternals['in
   try { Object.defineProperty(internals, 'invoke', { value: fn, configurable: true, writable: true }); } catch { /* frozen */ }
 }
 
+interface AppleTransport { postMessage?: (this: unknown, wire: unknown) => unknown }
+
+/**
+ * Where the Apple shell's `aregolandIpc` handler takes its `postMessage` — the
+ * prototype WebKit gives it (the shim asks for the handler at every call), else
+ * the handler itself. Null outside that shell.
+ */
+function appleTransport(): AppleTransport | null {
+  const handler = (window as { webkit?: { messageHandlers?: { aregolandIpc?: AppleTransport } } }).webkit?.messageHandlers?.aregolandIpc;
+  if (!handler || typeof handler.postMessage !== 'function') return null;
+  const proto = Object.getPrototypeOf(handler) as AppleTransport | null;
+  return proto && typeof proto.postMessage === 'function' && proto !== Object.prototype ? proto : handler;
+}
+
 const workerPulse: PulseSource = (onPulse) => {
   if (typeof Worker === 'undefined') return null;
   try {
@@ -315,7 +341,7 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
   // Store reads, writes and large parses so far — what a block had inside it (3794).
@@ -373,6 +399,33 @@ export function startPageLoad(
     };
     setInvoke(internals, counted);
   }
+  // The Apple shell's answers (3852): the shim (native/shared/ipc-shim.js)
+  // freezes its internals, so its transport is watched instead — each large
+  // answer is kept with its command until the shim's `settle` parses it.
+  const answers: { name: string; text: string }[] = [];
+  const apple = appleTransport();
+  const post = apple?.postMessage;
+  let ours: AppleTransport['postMessage'];
+  if (apple && post) {
+    ours = apple.postMessage = function postMessage(this: unknown, wire: unknown): unknown {
+      const name = commandName(/^\{"id":\d+,"cmd":"([^"]*)"/.exec(typeof wire === 'string' ? wire : '')?.[1] ?? '?');
+      const p = post.call(this, wire);
+      if (!p || typeof (p as Promise<unknown>).then !== 'function') return p;
+      return (p as Promise<unknown>).then((reply) => {
+        if (typeof reply === 'string' && reply.length >= BIG_PARSE) {
+          answers.push({ name, text: reply });
+          if (answers.length > RECENT_READS) answers.shift();
+        }
+        return reply;
+      });
+    };
+  }
+  const answerFrom = (text: string): string | null => {
+    for (let i = answers.length - 1; i >= 0; i--) {
+      if (answers[i].text.length === text.length && answers[i].text === text) return `Hülle ${answers.splice(i, 1)[0].name}`;
+    }
+    return null;
+  };
   const fromShell = (caller: string): string | null =>
     /(?:^|\s)<anonymous>:\d/.test(caller) && pending.size > 0 ? `Hülle ${[...pending.keys()].slice(0, 2).join('/')}` : null;
   JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
@@ -380,7 +433,7 @@ export function startPageLoad(
       calls++;
       w.parses.n++;
       w.parses.chars += text.length;
-      const caller = readFrom(text) ?? parseCaller(new Error().stack);
+      const caller = readFrom(text) ?? answerFrom(text) ?? parseCaller(new Error().stack);
       add(w.parseFrom, fromShell(caller) ?? caller, text.length);
     }
     return parse.call(JSON, text, reviver);
@@ -445,7 +498,9 @@ export function startPageLoad(
   // own clock stalled across it — inside it, or on the first pulse after it,
   // which is the one the stall delayed — else as busy. An open run at a
   // window's end is booked into the next window.
+  // Its first pulse (3852): how long it waited, and the accesses before it was taken.
   let runOpen = false, runWait = 0, runHeld = false, callsAtFree = 0;
+  let runFirst = { waitMs: 0, calls: 0 };
   const book = (): void => {
     if (!runOpen) return;
     runOpen = false;
@@ -454,6 +509,7 @@ export function startPageLoad(
     if (runEnd - runStart >= w.longestBlockMs) {
       w.longestBlockMs = runEnd - runStart;
       w.longestBlockCalls = calls - callsAtFree;
+      w.longestBlockFirst = runFirst;
     }
   };
   const stopPulse = tasking ? null : pulse((sentAt, gapMs = 0) => {
@@ -473,6 +529,7 @@ export function startPageLoad(
       runStart = sentAt;
       runWait = 0;
       runHeld = false;
+      runFirst = { waitMs: t - sentAt, calls: calls - callsAtFree };
     }
     const from = Math.max(sentAt, runEnd);
     if (t > from) runWait += t - from;
@@ -486,6 +543,8 @@ export function startPageLoad(
     stopTasks?.();
     // Only our own: a wrapper laid over it since (watch.ts) stays.
     if (internals && invoke && internals.invoke !== invoke && internals.invoke?.name === 'counted') setInvoke(internals, invoke);
+    // Likewise only our own on the Apple shell's transport.
+    if (apple && post && apple.postMessage === ours) apple.postMessage = post;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     proto.getItem = get;
     proto.setItem = set;

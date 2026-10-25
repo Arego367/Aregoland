@@ -25,6 +25,11 @@
 // 3796b: safari-mac still wrote one conversation 110–113 times in some start
 // minutes, each a changed text — a large write names the code that wrote it,
 // past the store's own module (3796d).
+// 3852: grosseltern (the Apple shell's test app on the Mac, its worker on time)
+// read 10/20 s blocks „with“ 15–443 accesses — counted up to the next pulse on
+// time, the catch-up included. A block says its first pulse's wait and the
+// accesses before that pulse was taken; the Apple shell's answers (the shim's
+// `settle`, a user script) are named by their command.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -284,8 +289,25 @@ ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && t
       step(0);
     } else step(0);
   }
-  ok(sentH[2].ok === false && /längster Block 12\.0 s, darin 7 Zugriffe/.test(sentH[2].error ?? ''),
-    `a busy block says what the page did inside it [core] (${sentH[2].error?.slice(0, 90)})`);
+  ok(sentH[2].ok === false && /längster Block 12\.0 s, darin 7 Zugriffe; erster Puls wartete 12\.0 s, bis dahin 7 Zugriffe/.test(sentH[2].error ?? ''),
+    `a busy block says what the page did inside it [core] (${sentH[2].error?.slice(0, 120)})`);
+  // 3852: still for 10 s with the worker on time, then the queued work runs
+  // between the waiting pulses — none of it before the first was taken.
+  k = 0;
+  while (sentH.length === 3) {
+    k++;
+    if (k === 20) {
+      const s0 = clock + 200;
+      clock = s0 + 10_000;
+      for (let at = s0; at < clock; at += 200) {
+        onPulse(at, 200);
+        for (let i = 0; i < 3; i++) localStorage.getItem('x');
+      }
+      step(0);
+    } else step(0);
+  }
+  ok(/längster Block 10\.0 s, darin 150 Zugriffe; erster Puls wartete 10\.0 s, bis dahin 0 Zugriffe/.test(sentH[3].error ?? ''),
+    `a still block's catch-up does not count as before its first pulse [core] (${sentH[3].error?.slice(0, 120)})`);
   stopH();
 }
 
@@ -344,6 +366,38 @@ ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && t
   stopS();
   ok(globalThis.__TAURI_INTERNALS__.invoke === shellInvoke, 'stopping gives the shell its invoke back');
   delete globalThis.__TAURI_INTERNALS__;
+}
+
+// 3852: the Apple shell — the shim's internals are frozen, its `settle` (a user
+// script) parses the answer `postMessage` handed back; named by its command.
+{
+  class UserMessageHandler {}
+  const nativePost = function postMessage(wire) {
+    const id = JSON.parse(wire).id;
+    return Promise.resolve(JSON.stringify({ value: { dataB64: 'q'.repeat(80_000) }, ok: true, id, kind: 'reply' }));
+  };
+  UserMessageHandler.prototype.postMessage = nativePost;
+  globalThis.webkit = { messageHandlers: { aregolandIpc: new UserMessageHandler() } };
+  const { runInThisContext } = await import('node:vm');
+  const shimInvoke = runInThisContext(`(function (cmd) {
+    var wire = JSON.stringify({ id: 7, cmd: cmd, args: {} });
+    return window.webkit.messageHandlers.aregolandIpc.postMessage(wire).then(function settle(raw) { return JSON.parse(raw); });
+  })`, { filename: 'user-script:1' });
+  const sentA = [];
+  const stopA = startPageLoad(async (r) => { sentA.push(r); }, () => clock, () => false, () => null, () => null);
+  let k = 0;
+  while (sentA.length === 0) {
+    k++;
+    await shimInvoke('plugin:aregolandnative|mirror_seal');
+    clock += k % 10 === 0 ? 1_500 : 200;
+    tickFn();
+  }
+  const err = sentA[0].error ?? '';
+  ok(/aus Hülle mirror_seal×\d+\//.test(err), `an Apple shell answer is named by its command [core] (${/aus .*/.exec(err)?.[0]?.slice(0, 80)})`);
+  ok(!err.includes('qqq'), 'never the answer itself');
+  stopA();
+  ok(UserMessageHandler.prototype.postMessage === nativePost, 'stopping gives the Apple shell its postMessage back');
+  delete globalThis.webkit;
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
