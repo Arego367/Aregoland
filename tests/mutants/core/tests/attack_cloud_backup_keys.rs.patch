@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/backup_keys.rs
++++ b/core/src/cards/cloud/backup_keys.rs
+@@ -283,7 +283,8 @@
+     let Some(note) = note else {
+         return if pre_note_eligible { None } else { refuse("paket_ohne_beipackzettel", Some("unsealed")) };
+     };
+-    if !note.get("deviceId").is_some_and(|d| d.is_str(device)) || !note.get("category").is_some_and(|c| c.is_str(category)) {
++    // mutant 3835ax: the note's device is not held against the path
++    if !note.get("category").is_some_and(|c| c.is_str(category)) {
+         return refuse("paket_gehoert_nicht_hierher", None);
+     }
+     if let Some(seen) = seen.filter(|s| !s.is_empty()) {

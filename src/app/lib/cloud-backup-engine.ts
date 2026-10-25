@@ -72,7 +72,11 @@
  * ist (`tests/cloud-backup-engine.smoke.mjs`).
  */
 
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835ax: the paths, windows, the sealed note and the rankings are the core's
+// (`core/src/cards/cloud/backup_keys.rs`, cards module); every run waits for it.
+const keyRules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { backupKeys: q });
 import {
   CLOUD_BACKUP_CATEGORY_IDS,
   shouldBackupCategory,
@@ -88,10 +92,8 @@ import {
   isBackupTransferAvailable,
 } from '@/app/lib/cloud-backup-transfer';
 import {
-  CHUNK_MANIFEST_SUFFIX,
   chunkPartCount,
   chunkPartKey,
-  chunkPartKeys,
   chunkSizeFor,
   downloadChunkedBinary,
   uploadChunkedBinary,
@@ -408,7 +410,7 @@ export { UPLOAD_STATE_KEY };
  */
 const PACKET_META_KEY = '__aregoland_backup_meta';
 
-interface PacketMeta {
+export interface PacketMeta {
   v: 1;
   /** Wann dieser INHALT entstanden ist (nicht, wann das Objekt abgelegt wurde). */
   writtenAt: string;
@@ -470,7 +472,7 @@ interface PacketMeta {
  * Wer die Gruende fuer eine Anzeige sortiert, misst das selbst nach, statt sich
  * auf einen Satz von hier zu verlassen.
  */
-const PACKET_META_CUTOFF_MS = Date.parse('2026-09-06T19:17:07.000Z');
+// The cutoff itself (2026-09-06T19:17:07Z) lives in the core: `backup_keys.rs` (3835ax).
 
 /**
  * Darf ein Objekt mit diesem ANBIETER-Zeitstempel noch OHNE Beipackzettel
@@ -480,20 +482,13 @@ const PACKET_META_CUTOFF_MS = Date.parse('2026-09-06T19:17:07.000Z');
  * ist vom Schreiber gewaehlt und beantwortet die Frage nicht.
  */
 export function isPreZettelWindow(providerLastModified: string | null | undefined): boolean {
-  if (!providerLastModified) return false;
-  const ms = Date.parse(providerLastModified);
-  return Number.isFinite(ms) && ms < PACKET_META_CUTOFF_MS;
+  return keyRules<{ preNote: boolean }>({ q: 'windows', stamp: providerLastModified ?? null }).preNote;
 }
 
 /** Liest den Beipackzettel, oder `null` bei einem Paket aus der Zeit davor. */
-function readPacketMeta(payload: Record<string, unknown>): PacketMeta | null {
-  const raw = payload[PACKET_META_KEY];
-  if (!raw || typeof raw !== 'object') return null;
-  const m = raw as Partial<PacketMeta>;
-  if (m.v !== 1) return null;
-  if (typeof m.writtenAt !== 'string' || !Number.isFinite(Date.parse(m.writtenAt))) return null;
-  if (typeof m.deviceId !== 'string' || typeof m.category !== 'string') return null;
-  return { v: 1, writtenAt: m.writtenAt, deviceId: m.deviceId, category: m.category };
+export function readPacketMeta(payload: Record<string, unknown>): PacketMeta | null {
+  const text = keyRules<string | null>({ q: 'readNote', payload: JSON.stringify(payload ?? null) });
+  return text === null ? null : (JSON.parse(text) as PacketMeta);
 }
 /**
  * Nach je so vielen hochgeladenen Stücken wird der Fortschritt auf die Platte
@@ -592,8 +587,10 @@ function staleRefKey(ref: StaleRef): string {
  * als „nicht in der Cloud". Bricht das Räumen danach ab, bleiben nur Stücke ohne
  * Marke liegen, die niemand mehr für gesichert hält.
  */
-function objectKeysOf(storageKey: string, parts?: number): string[] {
-  return parts && parts > 0 ? [storageKey, ...chunkPartKeys(storageKey, parts)] : [storageKey];
+export function objectKeysOf(storageKey: string, parts?: number): string[] {
+  const out = keyRules<{ ok?: string[]; throws?: string }>({ q: 'objectKeys', key: storageKey, parts: parts ?? null });
+  if (out.throws !== undefined) throw new Error(out.throws);
+  return out.ok!;
 }
 
 function staleRefKeys(ref: StaleRef): string[] {
@@ -810,35 +807,11 @@ async function discoverBackupObjects(
 export function backupObjectMetaFromListing(
   obj: { storageKey: string; lastModified: string; sizeBytes: number },
 ): BackupObjectMeta | null {
-  const parsed = parseBackupObjectKey(obj.storageKey);
-  if (!parsed) return null;
-  return {
-    storageKey: obj.storageKey,
-    category: parsed.category,
-    deviceId: parsed.deviceId,
-    updatedAt: obj.lastModified,
-    sizeBytes: obj.sizeBytes,
-    legacyEudiEligible: isLegacyEudiWindow(obj.lastModified),
-    preZettelEligible: isPreZettelWindow(obj.lastModified),
-  };
+  const text = keyRules<string | null>({ q: 'listingMeta', key: obj.storageKey, lastModified: obj.lastModified, sizeBytes: obj.sizeBytes });
+  return text === null ? null : (JSON.parse(text) as BackupObjectMeta);
 }
 
 // ── Sichtbarer, parsebarer Schlüssel-Pfad ─────────────────────────────────────
-
-function b64urlEncode(s: string): string {
-  const bytes = new TextEncoder().encode(s);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function b64urlDecode(s: string): string {
-  const padded = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
-  const bin = atob(padded);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
 
 /**
  * Sichtbarer Schlüssel-Pfad eines Pakets: `Aregoland/<Kachel>/<typ>.<gerät>.bkv1`.
@@ -847,22 +820,13 @@ function b64urlDecode(s: string): string {
  * eindeutiger Trenner.
  */
 export function backupObjectKey(folderName: string, category: string, deviceId: string): string {
-  return `${ROOT_FOLDER_NAME}/${folderName}/${category}.${b64urlEncode(deviceId)}.bkv1`;
+  return keyRules<string>({ q: 'packageKey', folder: folderName, category, device: deviceId });
 }
 
 /** Liest `category` + `deviceId` aus einem Schlüssel-Pfad zurück (oder null). */
 export function parseBackupObjectKey(storageKey: string): { category: string; deviceId: string } | null {
-  const file = storageKey.slice(storageKey.lastIndexOf('/') + 1);
-  if (!file.endsWith('.bkv1')) return null;
-  const core = file.slice(0, -'.bkv1'.length); // <typ>.<gerät>
-  const dot = core.indexOf('.');
-  if (dot <= 0) return null;
-  const category = core.slice(0, dot);
-  try {
-    return { category, deviceId: b64urlDecode(core.slice(dot + 1)) };
-  } catch {
-    return null;
-  }
+  const text = keyRules<string | null>({ q: 'parsePackageKey', key: storageKey });
+  return text === null ? null : (JSON.parse(text) as { category: string; deviceId: string });
 }
 
 /**
@@ -911,10 +875,9 @@ export function binaryObjectKey(
   deviceId: string,
   kind?: BinaryMediaKind,
 ): string {
-  const ms = Date.parse(updatedAt);
-  if (Number.isNaN(ms)) throw new Error(`binary_item_bad_updatedAt: ${itemId}`);
-  const kindSeg = kind ? `${kind}/` : '';
-  return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/${kindSeg}${b64urlEncode(itemId)}.${ms}.${b64urlEncode(deviceId)}.bbv1`;
+  const out = keyRules<{ ok?: string; throws?: string }>({ q: 'elementKey', folder: folderName, category, item: itemId, updatedAt, device: deviceId, kind: kind ?? null });
+  if (out.throws !== undefined) throw new Error(out.throws);
+  return out.ok!;
 }
 
 /**
@@ -936,8 +899,9 @@ export function chunkedBinaryObjectKey(
   deviceId: string,
   kind?: BinaryMediaKind,
 ): string {
-  const whole = binaryObjectKey(folderName, category, itemId, updatedAt, deviceId, kind);
-  return whole.slice(0, -'.bbv1'.length) + CHUNK_MANIFEST_SUFFIX;
+  const out = keyRules<{ ok?: string; throws?: string }>({ q: 'markerKey', folder: folderName, category, item: itemId, updatedAt, device: deviceId, kind: kind ?? null });
+  if (out.throws !== undefined) throw new Error(out.throws);
+  return out.ok!;
 }
 
 /**
@@ -950,8 +914,8 @@ export function chunkedBinaryObjectKey(
  * einzigen Riesen-Datei durch Zehntausende Stück-Objekte wühlen und ein Element
  * fiele hinten aus dem Seiten-Deckel heraus.
  */
-function binaryObjectPrefix(folderName: string, category: string): string {
-  return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/`;
+export function binaryObjectPrefix(folderName: string, category: string): string {
+  return keyRules<string>({ q: 'elementPrefix', folder: folderName, category });
 }
 
 /**
@@ -967,30 +931,12 @@ function binaryObjectPrefix(folderName: string, category: string): string {
 export function parseBinaryObjectKey(
   storageKey: string,
 ): { itemId: string; updatedAt: string; deviceId: string; kind?: BinaryMediaKind; chunked?: true } | null {
-  const file = storageKey.slice(storageKey.lastIndexOf('/') + 1);
-  const chunked = file.endsWith(CHUNK_MANIFEST_SUFFIX);
-  if (!chunked && !file.endsWith('.bbv1')) return null;
-  const suffixLen = chunked ? CHUNK_MANIFEST_SUFFIX.length : '.bbv1'.length;
-  const parts = file.slice(0, -suffixLen).split('.'); // <id>.<ms>.<gerät>
-  if (parts.length !== 3) return null;
-  const ms = Number(parts[1]);
-  if (!Number.isFinite(ms)) return null;
-  // Das Segment direkt vor dem Dateinamen trägt die Art — aber nur, wenn es
-  // eine bekannte ist: bei Alt-Objekten steht dort die Kategorie.
-  const dir = storageKey.slice(0, storageKey.lastIndexOf('/'));
-  const lastSeg = dir.slice(dir.lastIndexOf('/') + 1);
-  const kind = (['photo', 'voice', 'file'] as const).find((k) => k === lastSeg);
-  try {
-    return {
-      itemId: b64urlDecode(parts[0]),
-      updatedAt: new Date(ms).toISOString(),
-      deviceId: b64urlDecode(parts[2]),
-      ...(kind ? { kind } : {}),
-      ...(chunked ? { chunked: true as const } : {}),
-    };
-  } catch {
-    return null;
-  }
+  return parseBinaryObjectKeys([storageKey])[0];
+}
+
+/** {@link parseBinaryObjectKey} for a whole listing in one question to the core. */
+function parseBinaryObjectKeys(keys: string[]): Array<{ itemId: string; updatedAt: string; deviceId: string; kind?: BinaryMediaKind; chunked?: true } | null> {
+  return JSON.parse(keyRules<string>({ q: 'parseElementKeys', keys }));
 }
 
 /**
@@ -1040,7 +986,7 @@ export function parseBinaryObjectKey(
  * spätes `.bbv1` im Listing und legt es versiegelt neu ab
  * ({@link backupBinaryItems}). Nie aktualisiert, bleibt es draußen.
  */
-const ELEMENT_BINDING_CUTOFF_MS = Date.parse('2026-09-16T18:56:00.000Z');
+// The cutoff itself (2026-09-16T18:56Z) lives in the core: `backup_keys.rs` (3835ax).
 
 /**
  * Darf ein UNVERSIEGELTES Element-Objekt (`.bbv1`) mit diesem ANBIETER-Stempel
@@ -1048,13 +994,31 @@ const ELEMENT_BINDING_CUTOFF_MS = Date.parse('2026-09-16T18:56:00.000Z');
  * lesbaren Stempel bleibt die Tür zu.
  */
 export function isPreElementBindingWindow(providerLastModified: string | null | undefined): boolean {
-  if (!providerLastModified) return false;
-  const ms = Date.parse(providerLastModified);
-  return Number.isFinite(ms) && ms < ELEMENT_BINDING_CUTOFF_MS;
+  return keyRules<{ preBinding: boolean }>({ q: 'windows', stamp: providerLastModified ?? null }).preBinding;
+}
+
+/**
+ * 1629j/1629x — Darf ein Paket angenommen werden? `null` = ja; sonst der Grund
+ * (und die Art für `shortfall`). Die drei Riegel und ihre Gründe stehen bei
+ * {@link runCloudRestore} an der Stelle, an der sie gefragt werden.
+ */
+export function packetVerdict(
+  packet: PacketMeta | null,
+  meta: { deviceId: string; preZettelEligible?: boolean },
+  contentType: string,
+  seenStand: string | undefined,
+): { reason: string; cause?: 'unsealed' | 'older' } | null {
+  // Ohne Zettel nur aus der Zeit davor; der Zettel muss zum Pfad passen; ein
+  // strikt ÄLTERER Stand als der schon dagewesene kommt nicht durch (`<`).
+  const text = keyRules<string | null>({
+    q: 'verdict', note: packet ? JSON.stringify(packet) : null, device: meta.deviceId,
+    preNote: meta.preZettelEligible === true, category: contentType, seen: seenStand ?? null,
+  });
+  return text === null ? null : (JSON.parse(text) as { reason: string; cause?: 'unsealed' | 'older' });
 }
 
 /** Ein Element-Objekt aus dem Listing, als Kandidat für seine Element-Id. */
-interface BinaryCandidate {
+export interface BinaryCandidate {
   storageKey: string;
   /** Aus dem Pfad. Trägt die Versions-Frage nur, weil er versiegelt ist oder aus der Zeit davor stammt. */
   updatedAt: string;
@@ -1076,32 +1040,18 @@ interface BinaryCandidate {
  * Sonst reichte ein einziges wertloses Objekt mit `2030` im Pfad, um jede
  * ehrliche Fassung dieses Elements für immer zu verdecken.
  */
-function rankBinaryCandidates(
+export function rankBinaryCandidates(
   listing: { storageKey: string; lastModified: string }[],
   accept: (parsed: NonNullable<ReturnType<typeof parseBinaryObjectKey>>) => boolean,
 ): Map<string, BinaryCandidate[]> {
-  const out = new Map<string, BinaryCandidate[]>();
-  for (const obj of listing) {
-    const parsed = parseBinaryObjectKey(obj.storageKey);
-    if (!parsed || !accept(parsed)) continue;
-    const list = out.get(parsed.itemId) ?? [];
-    list.push({
-      storageKey: obj.storageKey,
-      updatedAt: parsed.updatedAt,
-      deviceId: parsed.deviceId,
-      lastModified: obj.lastModified,
-      ...(parsed.kind ? { kind: parsed.kind } : {}),
-      ...(parsed.chunked ? { chunked: true as const } : {}),
-    });
-    out.set(parsed.itemId, list);
-  }
-  for (const list of out.values()) {
-    list.sort((a, b) =>
-      Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
-      || Number(!!b.chunked) - Number(!!a.chunked)
-      || (a.storageKey < b.storageKey ? -1 : a.storageKey > b.storageKey ? 1 : 0));
-  }
-  return out;
+  // `accept` stays here (it counts what it skips, in listing order); the core
+  // reads the paths and orders what was accepted.
+  const parsed = parseBinaryObjectKeys(listing.map((o) => o.storageKey));
+  const accepted = listing.flatMap((obj, i) => {
+    const p = parsed[i];
+    return p && accept(p) ? [{ storageKey: obj.storageKey, lastModified: obj.lastModified, ...p }] : [];
+  });
+  return new Map(JSON.parse(keyRules<string>({ q: 'rankElements', cands: JSON.stringify(accepted) })) as Array<[string, BinaryCandidate[]]>);
 }
 
 /**
@@ -1344,16 +1294,7 @@ export function pickNewestPerContentType(metas: BackupObjectMeta[]): Map<string,
  * geschrieben hat, hinterlässt genau so ein unlesbares Paket.
  */
 export function rankPerContentType(metas: BackupObjectMeta[]): Map<string, BackupObjectMeta[]> {
-  const map = new Map<string, BackupObjectMeta[]>();
-  for (const m of metas) {
-    const list = map.get(m.category);
-    if (list) list.push(m);
-    else map.set(m.category, [m]);
-  }
-  for (const list of map.values()) {
-    list.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
-  }
-  return map;
+  return new Map(JSON.parse(keyRules<string>({ q: 'rankPackages', metas: JSON.stringify(metas) })) as Array<[string, BackupObjectMeta[]]>);
 }
 
 // ── Zustands-Lesen/Schreiben ──────────────────────────────────────────────────
@@ -2253,17 +2194,9 @@ async function runCloudRestoreExclusive(
         // hieße, an DIESEN Riegel eine dritte Bedingung zu hängen — nach A20 ist das
         // der Punkt, an dem entschieden statt gebolzt wird. Die Entscheidung liegt
         // beim CEO, nicht hier.
-        if (!packet && meta.preZettelEligible !== true) {
-          verwirf(seenKey, 'paket_ohne_beipackzettel', 'unsealed');
-          continue;
-        }
         // Der Beipackzettel sagt selbst, wohin das Paket gehört und wann sein
         // Inhalt entstand. Passt er nicht zum Pfad, ist das Paket an eine Stelle
         // gelegt worden, für die es nicht geschrieben wurde.
-        if (packet && (packet.deviceId !== meta.deviceId || packet.category !== contentType)) {
-          verwirf(seenKey, 'paket_gehoert_nicht_hierher');
-          continue;
-        }
         // Und: ein ÄLTERER Stand als der, der aus diesem Pfad schon einmal hier
         // war, kommt nicht durch — auch nicht bei `force`. Sonst genügt es, ein
         // altes, echt verschlüsseltes Paket neu abzulegen, um es zum neuesten zu
@@ -2315,12 +2248,10 @@ async function runCloudRestoreExclusive(
         // Dass ein ERFOLGREICHER Lauf neuere lokale Daten überschreiben kann und
         // dabei Fertig meldet, ist darum KEIN `shortfall` (1754): er hat gegeben,
         // was dalag — das ist die Bedeutung eines Voll-Wiederherstellungs-Knopfes.
-        if (packet) {
-          const seenStand = standState[seenKey];
-          if (seenStand && Date.parse(packet.writtenAt) < Date.parse(seenStand)) {
-            verwirf(seenKey, 'stand_schon_dagewesen', 'older');
-            continue;
-          }
+        const verdict = packetVerdict(packet, meta, contentType, standState[seenKey]);
+        if (verdict) {
+          verwirf(seenKey, verdict.reason, verdict.cause);
+          continue;
         }
 
         // 662-Härtung: Identitäts-/Anker-Schlüssel nur aus dem `account`-Paket
@@ -2547,6 +2478,7 @@ export async function fetchBinaryItemFromCloud(
   itemId: string,
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
 ): Promise<Blob | null> {
+  if (!cardsReady()) await whenCards();
   if (!deps.ready()) return null;
   const folderName = CATEGORY_FOLDER[category];
   const listing = await deps.list(binaryObjectPrefix(folderName, category));
@@ -2602,6 +2534,7 @@ export async function listOwnBinaryItemIdsInCloud(
   category: CloudBackupCategoryId,
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
 ): Promise<Set<string>> {
+  if (!cardsReady()) await whenCards();
   const out = new Set<string>();
   if (!deps.ready()) return out;
   const ctx = deps.context();
@@ -2626,6 +2559,7 @@ export async function listOwnBinaryItemIdsInCloud(
 export async function listRestorableCategories(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
 ): Promise<{ contentType: string; updatedAt: string; sizeBytes: number }[]> {
+  if (!cardsReady()) await whenCards();
   const ctx = deps.context();
   if (!ctx) return [];
   const metas = await deps.discover(ctx, { full: true });

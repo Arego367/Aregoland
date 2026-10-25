@@ -1,0 +1,529 @@
+{
+  "about": "the backup engine's paths, windows, sealed note and rankings (3835ax, card 10)",
+  "acceptOrder": [
+    "item",
+    "item",
+    "other",
+    "item",
+    "item",
+    "item",
+    "other"
+  ],
+  "binaryParses": [
+    {
+      "key": "Aregoland-Dateien/Chats/chatMedia/photo/bXNnLzEuanBn.1792584000000.QUMtREVWLTAwMDE.bbv1",
+      "ret": "{\"itemId\":\"msg/1.jpg\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV-0001\",\"kind\":\"photo\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Chats/chatMedia/bXNnLzEuanBn.1792584000000.QUMtREVWLTAwMDE.bbv1",
+      "ret": "{\"itemId\":\"msg/1.jpg\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV-0001\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Chats/chatMedia/voice/bXNn.1792584000000.ZA.bcv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"kind\":\"voice\",\"chunked\":true}"
+    },
+    {
+      "key": "Aregoland-Dateien/Chats/chatMedia/video/bXNn.1792584000000.ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "x/bXNn.abc.ZA.bbv1",
+      "ret": "null"
+    },
+    {
+      "key": "x/bXNn.1.ZA.bpv1",
+      "ret": "null"
+    },
+    {
+      "key": "x/bXNn.1.ZA.x.bbv1",
+      "ret": "null"
+    },
+    {
+      "key": "x/!!.1.ZA.bbv1",
+      "ret": "null"
+    },
+    {
+      "key": "x/bXNn.1e3.ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "x/bXNn.-5.ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"1969-12-31T23:59:59.995Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "x/bXNn..ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "x/bXNn. 7 .ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"1970-01-01T00:00:00.007Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "x/bXNn.8640000000000001.ZA.bbv1",
+      "ret": "null"
+    },
+    {
+      "key": "photo/bXNn.1.ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"1970-01-01T00:00:00.001Z\",\"deviceId\":\"d\",\"kind\":\"photo\"}"
+    },
+    {
+      "key": "bXNn.1.ZA.bbv1",
+      "ret": "{\"itemId\":\"msg\",\"updatedAt\":\"1970-01-01T00:00:00.001Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "x/_w.1.ZA.bbv1",
+      "ret": "{\"itemId\":\"�\",\"updatedAt\":\"1970-01-01T00:00:00.001Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Fotos/chatMedia/photo/bXNnLzEuanBn.1792584000000.QUMtREVWLTAwMDE.bbv1",
+      "ret": "{\"itemId\":\"msg/1.jpg\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV-0001\",\"kind\":\"photo\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Fotos/chatMedia/photo/bXNnLzEuanBn.1792584000000.QUMtREVWLTAwMDE.bcv1",
+      "ret": "{\"itemId\":\"msg/1.jpg\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV-0001\",\"kind\":\"photo\",\"chunked\":true}"
+    },
+    {
+      "key": "Aregoland-Dateien/Tagebuch/diary/voice/ZWludHJhZyDDvA.1792584000000.R2Vyw6R0.bbv1",
+      "ret": "{\"itemId\":\"eintrag ü\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"Gerät\",\"kind\":\"voice\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Tagebuch/diary/voice/ZWludHJhZyDDvA.1792584000000.R2Vyw6R0.bcv1",
+      "ret": "{\"itemId\":\"eintrag ü\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"Gerät\",\"kind\":\"voice\",\"chunked\":true}"
+    },
+    {
+      "key": "Aregoland-Dateien/Wolke/cloudFiles/file/Zg.1792540800000.ZA.bbv1",
+      "ret": "{\"itemId\":\"f\",\"updatedAt\":\"2026-10-21T00:00:00.000Z\",\"deviceId\":\"d\",\"kind\":\"file\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Wolke/cloudFiles/file/Zg.1792540800000.ZA.bcv1",
+      "ret": "{\"itemId\":\"f\",\"updatedAt\":\"2026-10-21T00:00:00.000Z\",\"deviceId\":\"d\",\"kind\":\"file\",\"chunked\":true}"
+    },
+    {
+      "key": "Aregoland-Dateien/Wolke/cloudFiles/YWx0.1792584000123.ZA.bbv1",
+      "ret": "{\"itemId\":\"alt\",\"updatedAt\":\"2026-10-21T12:00:00.123Z\",\"deviceId\":\"d\"}"
+    },
+    {
+      "key": "Aregoland-Dateien/Wolke/cloudFiles/YWx0.1792584000123.ZA.bcv1",
+      "ret": "{\"itemId\":\"alt\",\"updatedAt\":\"2026-10-21T12:00:00.123Z\",\"deviceId\":\"d\",\"chunked\":true}"
+    }
+  ],
+  "binaryRanks": [
+    {
+      "accept": "all",
+      "ret": "[[\"item\",[{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1892584000000.ZA.bbv1\",\"updatedAt\":\"2029-12-21T21:46:40.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-03T00:00:00.000Z\",\"kind\":\"photo\"},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZA.bcv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-02T00:00:00.000Z\",\"kind\":\"photo\",\"chunked\":true},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZQ.bcv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"e\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"kind\":\"photo\",\"chunked\":true},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZA.bbv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-09-01T00:00:00.000Z\",\"kind\":\"photo\"},{\"storageKey\":\"D/x/chatMedia/aXRlbQ.1792583000000.ZA.bbv1\",\"updatedAt\":\"2026-10-21T11:43:20.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-08-01T00:00:00.000Z\"}]],[\"other\",[{\"storageKey\":\"D/x/chatMedia/voice/b3RoZXI.1792584000001.ZA.bbv1\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"kind\":\"voice\"},{\"storageKey\":\"D/x/chatMedia/voice/b3RoZXI.1792584000000.ZA.bbv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"kind\":\"voice\"}]]]"
+    },
+    {
+      "accept": "noVoice",
+      "ret": "[[\"item\",[{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1892584000000.ZA.bbv1\",\"updatedAt\":\"2029-12-21T21:46:40.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-03T00:00:00.000Z\",\"kind\":\"photo\"},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZA.bcv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-02T00:00:00.000Z\",\"kind\":\"photo\",\"chunked\":true},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZQ.bcv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"e\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"kind\":\"photo\",\"chunked\":true},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZA.bbv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-09-01T00:00:00.000Z\",\"kind\":\"photo\"},{\"storageKey\":\"D/x/chatMedia/aXRlbQ.1792583000000.ZA.bbv1\",\"updatedAt\":\"2026-10-21T11:43:20.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-08-01T00:00:00.000Z\"}]]]"
+    },
+    {
+      "accept": "onlyOther",
+      "ret": "[[\"other\",[{\"storageKey\":\"D/x/chatMedia/voice/b3RoZXI.1792584000001.ZA.bbv1\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"kind\":\"voice\"},{\"storageKey\":\"D/x/chatMedia/voice/b3RoZXI.1792584000000.ZA.bbv1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"kind\":\"voice\"}]]]"
+    }
+  ],
+  "items": [
+    {
+      "args": "[\"Fotos\",\"chatMedia\",\"msg/1.jpg\",\"2026-10-21T12:00:00.000Z\",\"AC-DEV-0001\",\"photo\"]",
+      "chunked": "Aregoland-Dateien/Fotos/chatMedia/photo/bXNnLzEuanBn.1792584000000.QUMtREVWLTAwMDE.bcv1",
+      "single": "Aregoland-Dateien/Fotos/chatMedia/photo/bXNnLzEuanBn.1792584000000.QUMtREVWLTAwMDE.bbv1"
+    },
+    {
+      "args": "[\"Tagebuch\",\"diary\",\"eintrag ü\",\"2026-10-21T12:00:00Z\",\"Gerät\",\"voice\"]",
+      "chunked": "Aregoland-Dateien/Tagebuch/diary/voice/ZWludHJhZyDDvA.1792584000000.R2Vyw6R0.bcv1",
+      "single": "Aregoland-Dateien/Tagebuch/diary/voice/ZWludHJhZyDDvA.1792584000000.R2Vyw6R0.bbv1"
+    },
+    {
+      "args": "[\"Wolke\",\"cloudFiles\",\"f\",\"2026-10-21\",\"d\",\"file\"]",
+      "chunked": "Aregoland-Dateien/Wolke/cloudFiles/file/Zg.1792540800000.ZA.bcv1",
+      "single": "Aregoland-Dateien/Wolke/cloudFiles/file/Zg.1792540800000.ZA.bbv1"
+    },
+    {
+      "args": "[\"Wolke\",\"cloudFiles\",\"alt\",\"2026-10-21T12:00:00.123Z\",\"d\",null]",
+      "chunked": "Aregoland-Dateien/Wolke/cloudFiles/YWx0.1792584000123.ZA.bcv1",
+      "single": "Aregoland-Dateien/Wolke/cloudFiles/YWx0.1792584000123.ZA.bbv1"
+    },
+    {
+      "args": "[\"Wolke\",\"cloudFiles\",\"bad\",\"gestern\",\"d\",\"photo\"]",
+      "chunked": {
+        "throws": "binary_item_bad_updatedAt: bad"
+      },
+      "single": {
+        "throws": "binary_item_bad_updatedAt: bad"
+      }
+    }
+  ],
+  "listing": "[{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZA.bbv1\",\"lastModified\":\"2026-09-01T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZQ.bcv1\",\"lastModified\":\"2026-10-01T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/voice/b3RoZXI.1792584000001.ZA.bbv1\",\"lastModified\":\"2026-10-01T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/aXRlbQ.1792583000000.ZA.bbv1\",\"lastModified\":\"2026-08-01T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1792584000000.ZA.bcv1\",\"lastModified\":\"2026-10-02T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/photo/aXRlbQ.1892584000000.ZA.bbv1\",\"lastModified\":\"2026-10-03T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/kaputt.bbv1\",\"lastModified\":\"2026-10-03T00:00:00.000Z\"},{\"storageKey\":\"D/x/chatMedia/voice/b3RoZXI.1792584000000.ZA.bbv1\",\"lastModified\":\"2026-10-01T00:00:00.000Z\"}]",
+  "listingMetas": [
+    {
+      "obj": "{\"storageKey\":\"Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1\",\"lastModified\":\"2026-07-31T00:00:00.000Z\",\"sizeBytes\":10}",
+      "ret": "{\"storageKey\":\"Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1\",\"category\":\"profile\",\"deviceId\":\"AC-DEV-0001\",\"updatedAt\":\"2026-07-31T00:00:00.000Z\",\"sizeBytes\":10,\"legacyEudiEligible\":true,\"preZettelEligible\":true}"
+    },
+    {
+      "obj": "{\"storageKey\":\"Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1\",\"lastModified\":\"2026-10-21T00:00:00.000Z\",\"sizeBytes\":0}",
+      "ret": "{\"storageKey\":\"Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1\",\"category\":\"profile\",\"deviceId\":\"AC-DEV-0001\",\"updatedAt\":\"2026-10-21T00:00:00.000Z\",\"sizeBytes\":0,\"legacyEudiEligible\":false,\"preZettelEligible\":false}"
+    },
+    {
+      "obj": "{\"storageKey\":\"Aregoland/Konto/profile.bkv1\",\"lastModified\":\"2026-10-21T00:00:00.000Z\",\"sizeBytes\":1}",
+      "ret": "null"
+    }
+  ],
+  "notes": [
+    {
+      "payload": "{}",
+      "ret": "null"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":null}",
+      "ret": "null"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":\"x\"}",
+      "ret": "null"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}}",
+      "ret": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":{\"v\":2,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}}",
+      "ret": "null"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":{\"v\":1,\"writtenAt\":\"gestern\",\"deviceId\":\"d\",\"category\":\"people\"}}",
+      "ret": "null"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":{\"v\":1,\"writtenAt\":\"2026-10-21\",\"deviceId\":5,\"category\":\"people\"}}",
+      "ret": "null"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":{\"v\":1,\"writtenAt\":\"2026-10-21\",\"deviceId\":\"d\",\"category\":\"people\",\"extra\":1}}",
+      "ret": "{\"v\":1,\"writtenAt\":\"2026-10-21\",\"deviceId\":\"d\",\"category\":\"people\"}"
+    },
+    {
+      "payload": "{\"__aregoland_backup_meta\":[1]}",
+      "ret": "null"
+    }
+  ],
+  "objectKeys": [
+    {
+      "key": "M/a.bcv1",
+      "parts": 0,
+      "ret": [
+        "M/a.bcv1"
+      ]
+    },
+    {
+      "key": "Aregoland-Dateien/Chats/chatMedia/photo/aXRlbQ.1.ZA.bcv1",
+      "parts": 3,
+      "ret": [
+        "Aregoland-Dateien/Chats/chatMedia/photo/aXRlbQ.1.ZA.bcv1",
+        "Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1.ZA/000000000.bpv1",
+        "Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1.ZA/000000001.bpv1",
+        "Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1.ZA/000000002.bpv1"
+      ]
+    },
+    {
+      "key": "x.bbv1",
+      "parts": null,
+      "ret": [
+        "x.bbv1"
+      ]
+    }
+  ],
+  "packageKeys": [
+    {
+      "category": "profile",
+      "device": "AC-DEV-0001",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1"
+    },
+    {
+      "category": "people",
+      "device": "AC-DEV-0001",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/people.QUMtREVWLTAwMDE.bkv1"
+    },
+    {
+      "category": "profile",
+      "device": "Gerät ü/ä.x",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/profile.R2Vyw6R0IMO8L8OkLng.bkv1"
+    },
+    {
+      "category": "people",
+      "device": "Gerät ü/ä.x",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/people.R2Vyw6R0IMO8L8OkLng.bkv1"
+    },
+    {
+      "category": "profile",
+      "device": "",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/profile..bkv1"
+    },
+    {
+      "category": "people",
+      "device": "",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/people..bkv1"
+    },
+    {
+      "category": "profile",
+      "device": "😀",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/profile.8J-YgA.bkv1"
+    },
+    {
+      "category": "people",
+      "device": "😀",
+      "folder": "Konto",
+      "ret": "Aregoland/Konto/people.8J-YgA.bkv1"
+    }
+  ],
+  "packageParses": [
+    {
+      "key": "Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1",
+      "ret": "{\"category\":\"profile\",\"deviceId\":\"AC-DEV-0001\"}"
+    },
+    {
+      "key": "Aregoland/Konto/profile.QUMtREVWLTAwMDE",
+      "ret": "null"
+    },
+    {
+      "key": "Aregoland/x/.QUM.bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "Aregoland/x/profileQUM.bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "profile.!!!.bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "a.Q.bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "a._w.bkv1",
+      "ret": "{\"category\":\"a\",\"deviceId\":\"�\"}"
+    },
+    {
+      "key": "a.R2Vyw6R0.bkv1",
+      "ret": "{\"category\":\"a\",\"deviceId\":\"Gerät\"}"
+    },
+    {
+      "key": "cat.dev.x.bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "a/b/c.d.bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "a.QQ==.bkv1",
+      "ret": "{\"category\":\"a\",\"deviceId\":\"A\"}"
+    },
+    {
+      "key": "a.QQ.bkv1",
+      "ret": "{\"category\":\"a\",\"deviceId\":\"A\"}"
+    },
+    {
+      "key": ".bkv1",
+      "ret": "null"
+    },
+    {
+      "key": "x.y.bkv1/",
+      "ret": "null"
+    },
+    {
+      "key": "Aregoland/Konto/profile.QUMtREVWLTAwMDE.bkv1",
+      "ret": "{\"category\":\"profile\",\"deviceId\":\"AC-DEV-0001\"}"
+    },
+    {
+      "key": "Aregoland/Konto/people.QUMtREVWLTAwMDE.bkv1",
+      "ret": "{\"category\":\"people\",\"deviceId\":\"AC-DEV-0001\"}"
+    },
+    {
+      "key": "Aregoland/Konto/profile.R2Vyw6R0IMO8L8OkLng.bkv1",
+      "ret": "{\"category\":\"profile\",\"deviceId\":\"Gerät ü/ä.x\"}"
+    },
+    {
+      "key": "Aregoland/Konto/people.R2Vyw6R0IMO8L8OkLng.bkv1",
+      "ret": "{\"category\":\"people\",\"deviceId\":\"Gerät ü/ä.x\"}"
+    },
+    {
+      "key": "Aregoland/Konto/profile..bkv1",
+      "ret": "{\"category\":\"profile\",\"deviceId\":\"\"}"
+    },
+    {
+      "key": "Aregoland/Konto/people..bkv1",
+      "ret": "{\"category\":\"people\",\"deviceId\":\"\"}"
+    },
+    {
+      "key": "Aregoland/Konto/profile.8J-YgA.bkv1",
+      "ret": "{\"category\":\"profile\",\"deviceId\":\"😀\"}"
+    },
+    {
+      "key": "Aregoland/Konto/people.8J-YgA.bkv1",
+      "ret": "{\"category\":\"people\",\"deviceId\":\"😀\"}"
+    }
+  ],
+  "prefixes": [
+    {
+      "category": "chatMedia",
+      "folder": "Fotos",
+      "ret": "Aregoland-Dateien/Fotos/chatMedia/"
+    },
+    {
+      "category": "",
+      "folder": "",
+      "ret": "Aregoland-Dateien///"
+    }
+  ],
+  "ranking": {
+    "metas": "[{\"storageKey\":\"a\",\"category\":\"people\",\"deviceId\":\"x\",\"updatedAt\":\"2026-10-20T00:00:00.000Z\",\"sizeBytes\":1},{\"storageKey\":\"b\",\"category\":\"people\",\"deviceId\":\"y\",\"updatedAt\":\"2026-10-21T00:00:00.000Z\",\"sizeBytes\":1},{\"storageKey\":\"c\",\"category\":\"calendar\",\"deviceId\":\"x\",\"updatedAt\":\"kaputt\",\"sizeBytes\":1},{\"storageKey\":\"d\",\"category\":\"people\",\"deviceId\":\"z\",\"updatedAt\":\"2026-10-21T00:00:00.000Z\",\"sizeBytes\":1},{\"storageKey\":\"e\",\"category\":\"calendar\",\"deviceId\":\"y\",\"updatedAt\":\"2026-10-19T00:00:00.000Z\",\"sizeBytes\":1},{\"storageKey\":\"f\",\"category\":\"calendar\",\"deviceId\":\"z\",\"updatedAt\":\"\",\"sizeBytes\":1}]",
+    "newest": "[[\"people\",\"b\"],[\"calendar\",\"e\"]]",
+    "ranked": "[[\"people\",[\"b\",\"d\",\"a\"]],[\"calendar\",[\"e\",\"c\",\"f\"]]]"
+  },
+  "verdicts": [
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "null",
+      "ret": "{\"reason\":\"paket_ohne_beipackzettel\",\"cause\":\"unsealed\"}",
+      "seen": null
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\",\"preZettelEligible\":true}",
+      "packet": "null",
+      "ret": "null",
+      "seen": null
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\",\"preZettelEligible\":true}",
+      "packet": "null",
+      "ret": "null",
+      "seen": "2030-01-01T00:00:00.000Z"
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "null",
+      "seen": null
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"e\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "{\"reason\":\"paket_gehoert_nicht_hierher\"}",
+      "seen": null
+    },
+    {
+      "contentType": "contacts",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "{\"reason\":\"paket_gehoert_nicht_hierher\"}",
+      "seen": null
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "null",
+      "seen": "2026-10-21T12:00:00.000Z"
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "{\"reason\":\"stand_schon_dagewesen\",\"cause\":\"older\"}",
+      "seen": "2026-10-21T12:00:00.001Z"
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "null",
+      "seen": "2026-10-21T11:59:59.999Z"
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "null",
+      "seen": "kaputt"
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "null",
+      "seen": ""
+    },
+    {
+      "contentType": "people",
+      "meta": "{\"deviceId\":\"d\"}",
+      "packet": "{\"v\":1,\"writtenAt\":\"2026-10-21\",\"deviceId\":\"d\",\"category\":\"people\"}",
+      "ret": "{\"reason\":\"stand_schon_dagewesen\",\"cause\":\"older\"}",
+      "seen": "2026-10-21T00:00:00.001Z"
+    }
+  ],
+  "windows": [
+    {
+      "preBinding": false,
+      "preNote": false,
+      "stamp": null
+    },
+    {
+      "preBinding": false,
+      "preNote": false,
+      "stamp": ""
+    },
+    {
+      "preBinding": false,
+      "preNote": false,
+      "stamp": "kaputt"
+    },
+    {
+      "preBinding": true,
+      "preNote": true,
+      "stamp": "2026-09-06T19:17:06.999Z"
+    },
+    {
+      "preBinding": true,
+      "preNote": false,
+      "stamp": "2026-09-06T19:17:07.000Z"
+    },
+    {
+      "preBinding": true,
+      "preNote": false,
+      "stamp": "2026-09-16T18:55:59.999Z"
+    },
+    {
+      "preBinding": false,
+      "preNote": false,
+      "stamp": "2026-09-16T18:56:00.000Z"
+    },
+    {
+      "preBinding": true,
+      "preNote": true,
+      "stamp": "2026-07-31"
+    },
+    {
+      "preBinding": false,
+      "preNote": false,
+      "stamp": "2026-10-21T12:00:00Z"
+    },
+    {
+      "preBinding": true,
+      "preNote": true,
+      "stamp": "2026-09-06T21:17:06+02:00"
+    }
+  ]
+}

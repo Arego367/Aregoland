@@ -42,6 +42,7 @@ use crate::jsv::jv::Jv;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod access;
+pub mod backup_keys;
 pub mod backup_rules;
 pub mod capture;
 pub mod folder_mode;
@@ -357,7 +358,7 @@ impl<'de> Deserialize<'de> for CloudAction {
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
             "queue" => queue_op(v).map(CloudAction::Queue),
             "capture" => capture_op(v).map(CloudAction::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules") => Ok(CloudAction::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys") => Ok(CloudAction::Providers(providers::part(p), v)),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -372,7 +373,7 @@ impl<'de> Deserialize<'de> for CloudQuery {
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
             "queue" => queue_q(v).map(CloudQuery::Queue),
             "capture" => capture_q(v).map(CloudQuery::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules") => Ok(CloudQuery::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys") => Ok(CloudQuery::Providers(providers::part(p), v)),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)

@@ -41,6 +41,8 @@ const expect = (label, actual, expected) => {
 const ok = (label, cond) => { if (!cond) { console.log(`✗ ${label}`); failed = true; } else console.log(`✓ ${label}`); };
 
 const mod = await import('../src/app/lib/cloud-backup-engine.ts');
+// 3835ax (card 10): the engine's paths and versions run in the core's cards module (card 0.134.5).
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const {
   collectCategory, applyCategory, backupObjectKey, parseBackupObjectKey, pickNewestPerContentType,
   runCloudBackup, runCloudRestore,

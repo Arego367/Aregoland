@@ -89,6 +89,8 @@ lsStore.set('aregoland_account_secret', 'konto-geheimnis-nur-fuer-den-pruefzweck
 const { runCloudRestore, backupObjectKey, parseBackupObjectKey, isPreZettelWindow, binaryObjectKey, registerBackupBinarySource, __clearBackupBinarySources } = await import('../src/app/lib/cloud-backup-engine.ts');
 const { isLegacyEudiWindow } = await import('../src/app/lib/cloud-crypto.ts');
 const { cloudRestoreAnswer } = await import('../src/app/lib/cloud-restore-answer.ts');
+// 3835ax (card 10): the engine's paths and versions run in the core's cards module (card 0.134.5).
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const { readFileSync } = await import('node:fs');
 const { warnPoint } = await import('./gate-warn-point.mjs');
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).

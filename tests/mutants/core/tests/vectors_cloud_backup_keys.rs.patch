@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/backup_keys.rs
++++ b/core/src/cards/cloud/backup_keys.rs
+@@ -349,7 +349,8 @@
+             if d != 0.0 && !d.is_nan() {
+                 return d.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal);
+             }
+-            let c = chunked(b) - chunked(a);
++            // mutant 3835ax: sealed before unsealed no longer decides a tie
++            let c = 0.0 * (chunked(b) - chunked(a));
+             if c != 0.0 {
+                 return c.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal);
+             }

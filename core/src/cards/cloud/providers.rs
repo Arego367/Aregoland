@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_rules as br, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -46,6 +46,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestPlacements" => "nestPlacements",
         "indexRules" => "indexRules",
         "backupRules" => "backupRules",
+        "backupKeys" => "backupKeys",
         _ => "wallet",
     }
 }
@@ -157,6 +158,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("nestPlacements", q) => placements_q(cx, q, &mut m)?,
         ("indexRules", q) => index_rules_q(cx, q, &mut m)?,
         ("backupRules", q) => backup_rules_q(cx, q, &mut m)?,
+        ("backupKeys", q) => backup_keys_q(q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -778,5 +780,72 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// The backup engine's paths, windows, sealed note and rankings (`backup_keys.rs`).
+fn backup_keys_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let text_of = |v: Option<Jv>| v.map(|j| Value::String(j.text())).unwrap_or(Value::Null);
+    let list_of = |l: Vec<(String, Vec<Jv>)>| Value::String(Jv::Arr(l.into_iter().map(|(k, v)| Jv::Arr(vec![Jv::s(&k), Jv::Arr(v)])).collect()).text());
+    let thrown = |r: Result<String, String>| match r {
+        Ok(s) => json!({ "ok": s }),
+        Err(e) => json!({ "throws": e }),
+    };
+    Ok(match q {
+        "packageKey" => {
+            let (f, c, d) = (m.string("folder").map_err(bad)?, m.string("category").map_err(bad)?, m.string("device").map_err(bad)?);
+            Value::String(bk::package_key(&f, &c, &d))
+        }
+        "parsePackageKey" => text_of(bk::parse_package_key(&m.string("key").map_err(bad)?)),
+        "elementKey" | "markerKey" => {
+            let (f, c, i, a, d) = (m.string("folder").map_err(bad)?, m.string("category").map_err(bad)?, m.string("item").map_err(bad)?, m.string("updatedAt").map_err(bad)?, m.string("device").map_err(bad)?);
+            let k = m.opt_string("kind").map_err(bad)?;
+            thrown(if q == "elementKey" { bk::element_key(&f, &c, &i, &a, &d, k.as_deref()) } else { bk::marker_key(&f, &c, &i, &a, &d, k.as_deref()) })
+        }
+        "elementPrefix" => Value::String(bk::element_prefix(&m.string("folder").map_err(bad)?, &m.string("category").map_err(bad)?)),
+        "parseElementKeys" => {
+            let keys = m.strings("keys").map_err(bad)?;
+            Value::String(Jv::Arr(keys.iter().map(|k| bk::parse_element_key(k).unwrap_or(Jv::Null)).collect()).text())
+        }
+        "objectKeys" => {
+            let key = m.string("key").map_err(bad)?;
+            let parts = match m.value("parts") {
+                Some(Jv::Num(n)) => Some(n),
+                _ => None,
+            };
+            match bk::object_keys(&key, parts) {
+                Ok(l) => json!({ "ok": l }),
+                Err(e) => json!({ "throws": e }),
+            }
+        }
+        "windows" => {
+            let s = m.opt_string("stamp").map_err(bad)?;
+            json!({ "preNote": bk::pre_note(s.as_deref()), "preBinding": bk::pre_binding(s.as_deref()) })
+        }
+        "listingMeta" => {
+            let (k, lm) = (m.string("key").map_err(bad)?, m.string("lastModified").map_err(bad)?);
+            let size = m.value("sizeBytes").unwrap_or(Jv::Null);
+            text_of(bk::listing_meta(&k, &lm, size))
+        }
+        "readNote" => {
+            let payload = opt_jv(m, "payload")?.unwrap_or(Jv::Null);
+            text_of(bk::read_note(&payload))
+        }
+        "verdict" => {
+            let note = opt_jv(m, "note")?;
+            let (device, category) = (m.string("device").map_err(bad)?, m.string("category").map_err(bad)?);
+            let pre = m.bool("preNote").map_err(bad)?;
+            let seen = m.opt_string("seen").map_err(bad)?;
+            text_of(bk::verdict(note.as_ref().filter(|n| !matches!(n, Jv::Null)), &device, pre, &category, seen.as_deref()))
+        }
+        "rankPackages" => list_of(bk::rank_packages(&match opt_jv(m, "metas")? {
+            Some(Jv::Arr(a)) => a,
+            _ => Vec::new(),
+        })),
+        "rankElements" => list_of(bk::rank_elements(&match opt_jv(m, "cands")? {
+            Some(Jv::Arr(a)) => a,
+            _ => Vec::new(),
+        })),
+        other => return Err(bad(format!("cloud backupKeys question: unknown variant `{other}`"))),
     })
 }

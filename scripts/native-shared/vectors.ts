@@ -64,6 +64,7 @@ import * as cloudNestPlacements from './vectors/cloud-nest-placements';
 import * as cloudFileV3 from './vectors/cloud-file-v3';
 import * as cloudApiRules from './vectors/cloud-api-rules';
 import * as cloudBackupScope from './vectors/cloud-backup-scope';
+import * as cloudBackupKeys from './vectors/cloud-backup-keys';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 import * as world from './vectors/world';
@@ -160,6 +161,7 @@ const FILES: VectorFile[] = [
   { file: 'cloud-file-v3-core.json', ...cloudFileV3.core },
   { file: 'cloud-api-rules.json', ...cloudApiRules },
   { file: 'cloud-backup-scope.json', ...cloudBackupScope },
+  { file: 'cloud-backup-keys.json', ...cloudBackupKeys },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -284,6 +286,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`cloud-file-v3-core.json\` | the other way: \`WCv3\` files the core sealed (\`cargo run --example cloud_v3_vectors\`, chunk sizes 1 byte to 64 KiB, committed once), opened by the web app's \`decryptDownload\` on the uploading device and another own device |
 | \`cloud-api-rules.json\` | \`cloud-api.ts\`'s index rules (3835ah, card 10 10.38) on a seeded index: the folder tree (effective parents with a cycle broken, a new folder and a move checked against an unknown parent, a cycle and the depth limit, a folder deleted with its subtree), a folder's files and the trash (tag filter, newest first, restore into a gone folder, purge, empty), tags as a difference, versions and retention (count, days), the statistics and the settings with their rate limits — each step's answer and the index pots after it; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/index_rules.rs\`) must give the same |
 | \`cloud-backup-scope.json\` | the backup scope per tile and the backup run status (3835ai, card 10 10.39): the stored choice read in every shape (none, broken, the old per-category shape moved over, partial members, the Kreis photo switch that counts only once chosen), tiles set one after the other, the engine's questions per category and media kind; the status read in every shape, a timeline of runs (complete, partial, failed, thrown, not started, waiting for Wi-Fi), error causes and when the person is told; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_rules.rs\`) must give the same |
+| \`cloud-backup-keys.json\` | the backup engine's paths and versions (3835ax, card 10 10.40): package, element and chunked-element paths built and read back (base64url ids, change time, media kind, broken paths and ids), the two windows only the provider's stamp answers, the listing meta, the sealed note in a package (every shape) and the verdict on a package (no note, wrong place, an older stand), the ranking per category and of element candidates, a version's object paths; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_keys.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

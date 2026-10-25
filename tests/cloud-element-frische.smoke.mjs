@@ -116,6 +116,8 @@ lsStore.set('aregoland_eudi_hash', 'eudi-hash-fuer-den-pruefzweck-1753');
 lsStore.set('aregoland_account_secret', 'konto-geheimnis-nur-fuer-den-pruefzweck-1753');
 
 const engine = await import('../src/app/lib/cloud-backup-engine.ts');
+// 3835ax (card 10): the engine's paths and versions run in the core's cards module (card 0.134.5).
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const crypt = await import('../src/app/lib/cloud-crypto.ts');
 const chunks = await import('../src/app/lib/cloud-backup-chunks.ts');
 const {
