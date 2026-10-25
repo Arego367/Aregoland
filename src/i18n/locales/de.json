@@ -8951,6 +8951,15 @@
             "live": "Entdecken erfährt die Änderung"
           }
         },
+        "dashboard": {
+          "title": "Startseite: Kacheln und Start-Bildschirm",
+          "steps": {
+            "tiles": "Kachel ausgeblendet und verschoben gespeichert",
+            "columns": "Spaltenzahl gespeichert",
+            "start": "Start-Bildschirm nur durch die Sperre",
+            "names": "Alte und fremde Namen führen nicht in die Irre"
+          }
+        },
         "server-version": {
           "title": "Testserver erreichen",
           "steps": {

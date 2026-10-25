@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/start-screen.ts b/src/app/lib/start-screen.ts
+--- a/src/app/lib/start-screen.ts
++++ b/src/app/lib/start-screen.ts
+@@ -34,7 +34,7 @@
+  * page).
+  */
+ export function startScreenAtBoot(isReachable: (screen: string) => boolean): { screen: string; chosen: boolean } {
+-  const reachable = START_SCREEN_CHOICES.filter(isReachable);
++  const reachable = [...START_SCREEN_CHOICES]; void isReachable; // mutant 3733d: the gate is not handed to the core
+   return actCard<{ screen: string; chosen: boolean }>(CoreCard.Dashboard, { start: { op: "boot", reachable } });
+ }
+ 
