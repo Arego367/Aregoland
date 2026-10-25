@@ -12,12 +12,20 @@
  * Die Bytes stehen NICHT hier — sie liegen im lokalen Nest-Bestand
  * (`nest-byte-store.ts`). Fehlen sie dort (inzwischen sicher gelöscht, weil ein
  * anderer Halter bestätigt hat), fällt der Eintrag weg.
+ *
+ * Since 3835c (card 10) the queue and its target state machine run in the
+ * core (`core/src/cards/cloud/queue.rs`, cards module): this file is the
+ * adapter, keeps the key declaration and fires the window event the core
+ * names. Every caller runs after the cards module stands (the transport and
+ * the Nest card await it).
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
-import type { NestFullInfo } from "@/app/lib/nest/nest-piece-client";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import type { NestFullInfo, NestUploadOutcome } from "@/app/lib/nest/nest-piece-client";
 
-const QUEUE_KEY = localKey("aregoland_nest_upload_queue", {
+// Declared here so the core's door knows the key (reach: transport).
+localKey("aregoland_nest_upload_queue", {
   stays: "transport",
   why: "Welche Objekte dieses Gerät noch an welches Nest schuldet und wie weit der Upload dort steht — die Bytes dazu liegen nur hier.",
 });
@@ -25,9 +33,6 @@ const QUEUE_KEY = localKey("aregoland_nest_upload_queue", {
 /** Feuert, wenn sich die Warteschlange geändert hat — die Nest-Karten zeigen
  *  daraus „Nest ist voll" und wie viele Dateien warten (2916d). */
 export const NEST_QUEUE_CHANGED_EVENT = "aregoland-nest-queue-changed";
-
-/** Höchstzahl Einträge; darüber fallen die ältesten (die Bytes bleiben lokal). */
-const QUEUE_CAP = 2000;
 
 /** Stand an EINEM Nest. */
 export interface NestQueueTarget {
@@ -55,72 +60,70 @@ export interface NestQueueItem {
   addedAt: string;
 }
 
-export function loadNestQueue(): NestQueueItem[] {
-  if (typeof localStorage === "undefined") return [];
-  try {
-    const arr = JSON.parse(readLocal(QUEUE_KEY) ?? "[]");
-    return Array.isArray(arr) ? arr.filter((i) => i && typeof i.hash === "string" && i.targets) : [];
-  } catch {
-    return [];
+/** One action of the queue; the core names the events, fired here in its order. */
+function act(op: Record<string, unknown>): void {
+  const done = actCard<{ events: string[] }>(CoreCard.Cloud, { queue: op });
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
+  for (const name of done.events) {
+    try { window.dispatchEvent(new Event(name)); } catch { /* keine Oberfläche */ }
   }
 }
 
-function saveNestQueue(items: NestQueueItem[]): void {
-  writeLocal(QUEUE_KEY, JSON.stringify(items.slice(-QUEUE_CAP)));
-  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-    try { window.dispatchEvent(new Event(NEST_QUEUE_CHANGED_EVENT)); } catch { /* keine Oberfläche */ }
-  }
+/** A TypeError the queue code throws stays a TypeError for the caller. */
+function rethrown(err: unknown): never {
+  const msg = err instanceof Error ? err.message : String(err);
+  const at = msg.indexOf("TypeError: ");
+  if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+  throw err;
+}
+
+function guarded<T>(fn: () => T): T {
+  try { return fn(); } catch (err) { return rethrown(err); }
+}
+
+export function loadNestQueue(): NestQueueItem[] {
+  return JSON.parse(queryCard<string>(CoreCard.Cloud, { queue: { q: "items" } })) as NestQueueItem[];
 }
 
 /** Einen Eintrag anlegen oder um weitere Nest-Adressen ergänzen. */
 export function enqueueNestUpload(item: Omit<NestQueueItem, "targets" | "addedAt">, urls: string[]): void {
-  if (!urls.length) return;
-  const all = loadNestQueue();
-  const existing = all.find((i) => i.hash === item.hash);
-  if (existing) {
-    for (const u of urls) existing.targets[u] ??= { tries: 0 };
-    existing.drop = item.drop;
-    existing.auto = existing.auto && item.auto;
-  } else {
-    const targets: Record<string, NestQueueTarget> = {};
-    for (const u of urls) targets[u] = { tries: 0 };
-    all.push({ ...item, targets, addedAt: new Date().toISOString() });
-  }
-  saveNestQueue(all);
-}
-
-/**
- * Einen Eintrag frisch gelesen ändern (die Liste kann sich zwischen zwei
- * Stücken geändert haben). `fn` gibt false zurück → Eintrag fällt weg.
- */
-export function updateNestQueueItem(hash: string, fn: (item: NestQueueItem) => boolean): void {
-  const all = loadNestQueue();
-  const idx = all.findIndex((i) => i.hash === hash);
-  if (idx < 0) return;
-  if (fn(all[idx]) && Object.keys(all[idx].targets).length > 0) {
-    saveNestQueue(all);
-  } else {
-    all.splice(idx, 1);
-    saveNestQueue(all);
-  }
+  guarded(() => act({ op: "enqueue", item: JSON.stringify(item), urls }));
 }
 
 export function removeNestQueueItem(hash: string): void {
-  updateNestQueueItem(hash, () => false);
+  guarded(() => act({ op: "remove", hash }));
+}
+
+/** Die Adresse hält den Bereich nicht mehr: ihr Ziel fällt weg. */
+export function dropNestQueueTarget(hash: string, url: string): void {
+  guarded(() => act({ op: "dropTarget", hash, url }));
+}
+
+/** Ein eigenes Gerät über die Mesh: angenommen (Ziel erledigt) oder ein Versuch mehr. */
+export function noteNestPeerTry(hash: string, url: string, sent: boolean): void {
+  guarded(() => act({ op: "peerTried", hash, url, sent }));
+}
+
+/** Die Upload-Kennung des Nests, zum Fortsetzen. */
+export function noteNestUploadId(hash: string, url: string, id: string | null): void {
+  guarded(() => act({ op: "uploadId", hash, url, id }));
+}
+
+/** Das Ende eines Uploads an EINEM Nest; „voll" gilt nur, solange das Nest es sagt (2916d). */
+export function noteNestUploadOutcome(hash: string, url: string, outcome: NestUploadOutcome): void {
+  const op: Record<string, unknown> = { op: "outcome", hash, url, kind: outcome.kind };
+  if (outcome.kind === "full") op.info = JSON.stringify(outcome.info);
+  if ("uploadId" in outcome) op.uploadId = outcome.uploadId;
+  guarded(() => act(op));
 }
 
 /** Wie viele Objekte noch an diese Nest-Adresse müssen. */
 export function nestWaitingCount(url: string): number {
-  return loadNestQueue().filter((i) => i.targets[url]).length;
+  return guarded(() => queryCard<number>(CoreCard.Cloud, { queue: { q: "waiting", url } }));
 }
 
 /** Nest-Adressen, die gerade „voll" gemeldet haben, mit der jüngsten Meldung. */
 export function nestFullReports(): Map<string, NestFullInfo & { at: string }> {
-  const out = new Map<string, NestFullInfo & { at: string }>();
-  for (const item of loadNestQueue()) {
-    for (const [url, t] of Object.entries(item.targets)) {
-      if (t.full && (!out.has(url) || out.get(url)!.at < t.full.at)) out.set(url, t.full);
-    }
-  }
-  return out;
+  const pairs = guarded(() => JSON.parse(queryCard<string>(CoreCard.Cloud, { queue: { q: "full" } }))) as Array<[string, NestFullInfo & { at: string }]>;
+  return new Map(pairs);
 }

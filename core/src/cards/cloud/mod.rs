@@ -14,6 +14,17 @@
 //!   `{"folderMode": {"op": "save", …}}`, questions `{"folderMode": {"q":
 //!   "load" | "detect" | "resolve" | "topBookmark", …}}`.
 //!
+//! * `queue` — the Nest upload queue (`nest/nest-upload-queue.ts`): actions
+//!   `{"queue": {"op": "enqueue" | "remove" | "dropTarget" | "peerTried" |
+//!   "uploadId" | "outcome", …}}` answer `{"events": [names]}`; questions
+//!   `{"queue": {"q": "items" | "waiting" | "full", …}}`.
+//! * `capture` — the photo backup's switch, folder and waiting list
+//!   (`photo-backup-manager.ts`) and the Nest auto-capture's switches and
+//!   waiting list (`nest/nest-capture-settings.ts`, `nest-capture-manager.ts`):
+//!   actions `{"capture": {"op": "backup" | "folder" | "park" | "noteFailed" |
+//!   "clear" | "take" | "nestSwitch", …}}`, questions `{"capture": {"q":
+//!   "backup" | "folder" | "nestSwitch" | "needsObserver", …}}`.
+//!
 //! Still on the web (their own covers): the index's writers in `cloud-api.ts`,
 //! providers, file crypto, backup, nest, streaming, photo backup, house cloud
 //! (rest list in the step's report). The sealed formats of the cloud are in
@@ -30,8 +41,10 @@ use serde_json::{json, Map, Value};
 use crate::jsv::jv::Jv;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+pub mod capture;
 pub mod folder_mode;
 pub mod index;
+pub mod queue;
 
 #[derive(Debug, Default)]
 pub struct Cloud;
@@ -52,9 +65,35 @@ pub enum FolderModeOp {
 }
 
 #[derive(Debug, Clone)]
+pub enum QueueOp {
+    /// `enqueueNestUpload` (the item as its JSON text).
+    Enqueue { item: String, urls: Vec<String> },
+    Remove { hash: String },
+    DropTarget { hash: String, url: String },
+    PeerTried { hash: String, url: String, sent: bool },
+    UploadId { hash: String, url: String, id: Option<Jv> },
+    /// `kind` ok | full | rejected | interrupted; `info` (full) as JSON text.
+    Outcome { hash: String, url: String, kind: String, info: Option<String>, upload_id: Option<Jv> },
+}
+
+#[derive(Debug, Clone)]
+pub enum CaptureOp {
+    Backup { device_id: String, on: bool },
+    Folder { device_id: String, id: String },
+    /// `items` as their JSON text.
+    Park { list: String, device_id: String, items: String },
+    NoteFailed { device_id: String, item: String },
+    Clear { list: String, device_id: String },
+    Take { list: String, device_id: String },
+    NestSwitch { device_id: String, area: String, on: bool },
+}
+
+#[derive(Debug, Clone)]
 pub enum CloudAction {
     Index(IndexOp),
     FolderMode(FolderModeOp),
+    Queue(QueueOp),
+    Capture(CaptureOp),
 }
 
 #[derive(Debug, Clone)]
@@ -73,9 +112,26 @@ pub enum FolderModeQ {
 }
 
 #[derive(Debug, Clone)]
+pub enum QueueQ {
+    Items,
+    Waiting { url: String },
+    Full,
+}
+
+#[derive(Debug, Clone)]
+pub enum CaptureQ {
+    Backup { device_id: String },
+    Folder { device_id: String },
+    NestSwitch { device_id: String, area: String },
+    NeedsObserver { device_id: String },
+}
+
+#[derive(Debug, Clone)]
 pub enum CloudQuery {
     Index(IndexQ),
     FolderMode(FolderModeQ),
+    Queue(QueueQ),
+    Capture(CaptureQ),
 }
 
 // ── reading the JSON by hand ────────────────────────────────────────────────
@@ -129,6 +185,26 @@ impl Obj {
         }
     }
 
+    fn bool(&mut self, k: &str) -> Result<bool, String> {
+        match self.m.remove(k) {
+            Some(Value::Bool(b)) => Ok(b),
+            Some(_) => Err(format!("{}: `{k}` is no boolean", self.what)),
+            None => Err(format!("{}: missing field `{k}`", self.what)),
+        }
+    }
+
+    fn opt_string(&mut self, k: &str) -> Result<Option<String>, String> {
+        match self.m.remove(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s)),
+            Some(_) => Err(format!("{}: `{k}` is no string", self.what)),
+        }
+    }
+
+    fn strings(&mut self, k: &str) -> Result<Vec<String>, String> {
+        self.keys(k)?.ok_or_else(|| format!("{}: missing field `{k}`", self.what))
+    }
+
     fn done(self) -> Result<(), String> {
         match self.m.keys().next() {
             None => Ok(()),
@@ -168,6 +244,68 @@ fn folder_mode_op(v: Value) -> Result<FolderModeOp, String> {
     Ok(op)
 }
 
+fn queue_op(v: Value) -> Result<QueueOp, String> {
+    let (op, mut m) = Obj::tagged(v, "op", "cloud queue action")?;
+    let op = match op.as_str() {
+        "enqueue" => QueueOp::Enqueue { item: m.string("item")?, urls: m.strings("urls")? },
+        "remove" => QueueOp::Remove { hash: m.string("hash")? },
+        "dropTarget" => QueueOp::DropTarget { hash: m.string("hash")?, url: m.string("url")? },
+        "peerTried" => QueueOp::PeerTried { hash: m.string("hash")?, url: m.string("url")?, sent: m.bool("sent")? },
+        "uploadId" => QueueOp::UploadId { hash: m.string("hash")?, url: m.string("url")?, id: m.value("id") },
+        "outcome" => QueueOp::Outcome {
+            hash: m.string("hash")?,
+            url: m.string("url")?,
+            kind: m.string("kind")?,
+            info: m.opt_string("info")?,
+            upload_id: m.value("uploadId"),
+        },
+        other => return Err(format!("cloud queue action: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(op)
+}
+
+fn capture_op(v: Value) -> Result<CaptureOp, String> {
+    let (op, mut m) = Obj::tagged(v, "op", "cloud capture action")?;
+    let op = match op.as_str() {
+        "backup" => CaptureOp::Backup { device_id: m.string("deviceId")?, on: m.bool("on")? },
+        "folder" => CaptureOp::Folder { device_id: m.string("deviceId")?, id: m.string("id")? },
+        "park" => CaptureOp::Park { list: m.string("list")?, device_id: m.string("deviceId")?, items: m.string("items")? },
+        "noteFailed" => CaptureOp::NoteFailed { device_id: m.string("deviceId")?, item: m.string("item")? },
+        "clear" => CaptureOp::Clear { list: m.string("list")?, device_id: m.string("deviceId")? },
+        "take" => CaptureOp::Take { list: m.string("list")?, device_id: m.string("deviceId")? },
+        "nestSwitch" => CaptureOp::NestSwitch { device_id: m.string("deviceId")?, area: m.string("area")?, on: m.bool("on")? },
+        other => return Err(format!("cloud capture action: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(op)
+}
+
+fn queue_q(v: Value) -> Result<QueueQ, String> {
+    let (q, mut m) = Obj::tagged(v, "q", "cloud queue question")?;
+    let q = match q.as_str() {
+        "items" => QueueQ::Items,
+        "waiting" => QueueQ::Waiting { url: m.string("url")? },
+        "full" => QueueQ::Full,
+        other => return Err(format!("cloud queue question: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(q)
+}
+
+fn capture_q(v: Value) -> Result<CaptureQ, String> {
+    let (q, mut m) = Obj::tagged(v, "q", "cloud capture question")?;
+    let q = match q.as_str() {
+        "backup" => CaptureQ::Backup { device_id: m.string("deviceId")? },
+        "folder" => CaptureQ::Folder { device_id: m.string("deviceId")? },
+        "nestSwitch" => CaptureQ::NestSwitch { device_id: m.string("deviceId")?, area: m.string("area")? },
+        "needsObserver" => CaptureQ::NeedsObserver { device_id: m.string("deviceId")? },
+        other => return Err(format!("cloud capture question: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(q)
+}
+
 fn index_q(v: Value) -> Result<IndexQ, String> {
     let (q, mut m) = Obj::tagged(v, "q", "cloud index question")?;
     let q = match q.as_str() {
@@ -199,6 +337,8 @@ impl<'de> Deserialize<'de> for CloudAction {
         match part.as_str() {
             "index" => index_op(v).map(CloudAction::Index),
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
+            "queue" => queue_op(v).map(CloudAction::Queue),
+            "capture" => capture_op(v).map(CloudAction::Capture),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -211,6 +351,8 @@ impl<'de> Deserialize<'de> for CloudQuery {
         match part.as_str() {
             "index" => index_q(v).map(CloudQuery::Index),
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
+            "queue" => queue_q(v).map(CloudQuery::Queue),
+            "capture" => capture_q(v).map(CloudQuery::Capture),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -252,6 +394,20 @@ impl ViewModel for Cloud {
                 FolderModeQ::Resolve { folder_id, mimes } => Value::from(folder_mode::resolve(cx, folder_id.as_ref(), &mimes)?),
                 FolderModeQ::TopBookmark { tops, top_id } => Value::Bool(folder_mode::top_bookmark(&tops, top_id.as_ref())?),
             },
+            CloudQuery::Queue(q) => {
+                let queue = queue::Queue::new(cx);
+                match q {
+                    QueueQ::Items => Value::String(Jv::Arr(queue.load()).text()),
+                    QueueQ::Waiting { url } => Value::from(queue.waiting(&url)),
+                    QueueQ::Full => Value::String(queue.full_reports()?.text()),
+                }
+            }
+            CloudQuery::Capture(q) => match q {
+                CaptureQ::Backup { device_id } => Value::Bool(capture::backup_on(cx, &device_id)),
+                CaptureQ::Folder { device_id } => capture::backup_folder(cx, &device_id).map(Value::String).unwrap_or(Value::Null),
+                CaptureQ::NestSwitch { device_id, area } => capture::nest_switch(cx, &device_id, &area).map(Value::Bool).unwrap_or(Value::Null),
+                CaptureQ::NeedsObserver { device_id } => Value::Bool(capture::needs_observer(cx, &device_id)),
+            },
         })
     }
 
@@ -282,6 +438,62 @@ impl ViewModel for Cloud {
                 folder_mode::save(cx, folder_id.as_ref(), mode.as_ref());
                 cx.changes.changed(Card::Cloud);
                 Ok(Value::Null)
+            }
+            CloudAction::Queue(op) => {
+                let mut q = queue::Queue::new(cx);
+                match op {
+                    QueueOp::Enqueue { item, urls } => q.enqueue(&record_of(&item)?, &urls)?,
+                    QueueOp::Remove { hash } => q.remove(&hash)?,
+                    QueueOp::DropTarget { hash, url } => q.drop_target(&hash, &url)?,
+                    QueueOp::PeerTried { hash, url, sent } => q.peer_tried(&hash, &url, sent)?,
+                    QueueOp::UploadId { hash, url, id } => q.upload_id(&hash, &url, id)?,
+                    QueueOp::Outcome { hash, url, kind, info, upload_id } => {
+                        let outcome = match kind.as_str() {
+                            "ok" => queue::Outcome::Ok,
+                            "full" => queue::Outcome::Full(record_of(info.as_deref().unwrap_or("{}"))?),
+                            "rejected" => queue::Outcome::Rejected,
+                            "interrupted" => queue::Outcome::Other(upload_id),
+                            other => return Err(CoreError::Format(format!("cloud queue: unknown outcome `{other}`"))),
+                        };
+                        q.outcome(&hash, &url, outcome)?
+                    }
+                }
+                if !q.events.is_empty() {
+                    cx.changes.changed(Card::Cloud);
+                }
+                Ok(json!({ "events": q.events }))
+            }
+            CloudAction::Capture(op) => {
+                let list = |s: &str| capture::List::parse(s).ok_or_else(|| CoreError::Format(format!("cloud capture: unknown list `{s}`")));
+                let done = match op {
+                    CaptureOp::Backup { device_id, on } => {
+                        capture::set_backup(cx, &device_id, on);
+                        Value::Null
+                    }
+                    CaptureOp::Folder { device_id, id } => {
+                        capture::set_backup_folder(cx, &device_id, &id);
+                        Value::Null
+                    }
+                    CaptureOp::Park { list: l, device_id, items } => {
+                        capture::park(cx, list(&l)?, &device_id, capture::items_of(&items)?);
+                        Value::Null
+                    }
+                    CaptureOp::NoteFailed { device_id, item } => Value::Bool(capture::note_failed(cx, &device_id, record_of(&item)?)),
+                    CaptureOp::Clear { list: l, device_id } => {
+                        capture::clear(cx, list(&l)?, &device_id);
+                        Value::Null
+                    }
+                    CaptureOp::Take { list: l, device_id } => {
+                        let (items, off) = capture::take(cx, list(&l)?, &device_id);
+                        json!({ "items": Jv::Arr(items).text(), "off": off })
+                    }
+                    CaptureOp::NestSwitch { device_id, area, on } => {
+                        capture::set_nest_switch(cx, &device_id, &area, on);
+                        json!({ "events": [capture::NEST_SWITCH_CHANGED] })
+                    }
+                };
+                cx.changes.changed(Card::Cloud);
+                Ok(done)
             }
         }
     }

@@ -1,0 +1,13 @@
+--- a/core/src/cards/cloud/queue.rs
++++ b/core/src/cards/cloud/queue.rs
+@@ -269,9 +269,7 @@
+             let t = target_mut(i, url)?.expect("looked up above");
+             let Jv::Obj(o) = t else { return Err(type_error("Cannot create property 'lastTryAt'")) };
+             o.set("lastTryAt", Jv::s(&now));
+-            if !matches!(outcome, Outcome::Full(_)) {
+-                o.remove("full");
+-            }
++            // mutant 3835c: „voll" is never lifted by a later answer
+             match outcome {
+                 Outcome::Full(info) => {
+                     let mut full = info.spread();

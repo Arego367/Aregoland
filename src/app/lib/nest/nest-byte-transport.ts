@@ -85,13 +85,15 @@ import {
   uploadToNest, downloadFromNest, nestProvesHeld, type NestUploadOutcome,
 } from "@/app/lib/nest/nest-piece-client";
 import {
-  enqueueNestUpload, loadNestQueue, updateNestQueueItem, type NestQueueItem,
+  enqueueNestUpload, loadNestQueue, removeNestQueueItem, dropNestQueueTarget, noteNestPeerTry,
+  noteNestUploadId, noteNestUploadOutcome, type NestQueueItem,
 } from "@/app/lib/nest/nest-upload-queue";
 // 1830 — Rückholweg ohne Nest: Chat-Anhänge und Kreis-/Aufgaben-Anhänge
 // (1759) von einem eigenen Gerät holen.
 import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { getAttachment, ATTACHMENT_ID_RE } from "@/app/lib/group-attachments";
 import { noteMediaHolding } from "@/app/lib/media-holders";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 const ROOM_PREFIX = "nbrtc:";
 /** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
@@ -498,6 +500,8 @@ class NestByteTransport {
     const area = input.area ?? areaForMime(input.mime);
     // Fingerabdruck mitlaufend (2916c) — die Datei kommt nie am Stück in den Speicher.
     const hash = await sha256HexOfBlob(input.blob);
+    // 3835c: the queue below is the core's (cards module).
+    if (!cardsReady()) await whenCards();
     const map: NestPlacementMap = getNestPlacements();
     const known = this.knownHolderCandidates();
     const plan = routingPlan(map, area, this.ownDeviceId ?? "", known);
@@ -676,6 +680,9 @@ class NestByteTransport {
   /** Alle Einträge der Reihe nach. Ein Nest, das gerade nicht antwortet oder
    *  „voll" sagt, wird in diesem Durchgang nicht weiter gefragt. */
   private async drainQueue(): Promise<void> {
+    // 3835c: the queue is the core's (card 10, cards module) — a drain at the
+    // start waits for the module instead of failing.
+    if (!cardsReady()) await whenCards();
     const skip = new Set<string>();
     for (const item of loadNestQueue()) {
       if (this.stopped) return;
@@ -697,6 +704,7 @@ class NestByteTransport {
   }
 
   private async runQueueItem(hash: string, given: Blob | null, skip: Set<string>): Promise<number> {
+    if (!cardsReady()) await whenCards();
     const item = loadNestQueue().find((i) => i.hash === hash);
     if (!item) return 0;
     const mat = await this.ensureMaterial();
@@ -704,13 +712,13 @@ class NestByteTransport {
     // Die Bytes liegen lokal — oder nicht mehr (sicher gelöscht, weil ein anderer
     // Halter bestätigt hat): dann ist nichts mehr zu tun.
     const blob = given ?? (await getNestByteObject(hash))?.blob ?? null;
-    if (!blob) { updateNestQueueItem(hash, () => false); return 0; }
+    if (!blob) { removeNestQueueItem(hash); return 0; }
     // Nur Ziele, die laut Verteilung (noch) Halter sind und eingetragen bleiben.
     const plan = routingPlan(getNestPlacements(), item.area, this.ownDeviceId ?? "", this.knownHolderCandidates());
     const due = new Set(this.queueTargetsFor(plan.targets));
     let confirmed = 0;
     for (const url of Object.keys(item.targets)) {
-      if (!due.has(url)) { updateNestQueueItem(hash, (i) => { delete i.targets[url]; return true; }); continue; }
+      if (!due.has(url)) { dropNestQueueTarget(hash, url); continue; }
       if (skip.has(url)) continue;
       // Eigenes Gerät über die Mesh (2916g): nur wenn es gerade erreichbar ist —
       // sonst bleibt es stehen bis zum nächsten Treffen (onPeerReachable).
@@ -719,11 +727,7 @@ class NestByteTransport {
         if (!this.mesh?.isReachable(peerId)) continue;
         const sent = await this.sendToPeer(peerId, hash, item.area, { name: item.name, mime: item.mime, blob });
         if (sent) confirmed++;
-        updateNestQueueItem(hash, (i) => {
-          if (sent) delete i.targets[url];
-          else if (i.targets[url]) { i.targets[url].tries += 1; i.targets[url].lastTryAt = new Date().toISOString(); }
-          return true;
-        });
+        noteNestPeerTry(hash, url, sent);
         continue;
       }
       const outcome = await this.uploadToNestDevice(url, item, blob, mat);
@@ -755,37 +759,16 @@ class NestByteTransport {
         uploadId: item.targets[url]?.uploadId ?? null,
       }, {
         mayContinue: () => !this.stopped && !(item.auto && shouldDeferAutoUpload()),
-        onUploadId: (id) => updateNestQueueItem(item.hash, (i) => {
-          if (i.targets[url]) i.targets[url].uploadId = id;
-          return true;
-        }),
+        onUploadId: (id) => noteNestUploadId(item.hash, url, id),
         beforePiece: (n) => pass.bytes(n),
       });
     } finally {
       pass.done();
     }
     if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}`); // 564b
-    const now = new Date().toISOString();
-    updateNestQueueItem(item.hash, (i) => {
-      const t = i.targets[url];
-      if (!t) return true;
-      if (outcome.kind === "ok") { delete i.targets[url]; return true; }
-      t.lastTryAt = now;
-      // „Voll" gilt nur, solange das Nest es sagt (2916d) — jede andere Antwort hebt es auf.
-      if (outcome.kind !== "full") delete t.full;
-      if (outcome.kind === "full") {
-        t.full = { ...outcome.info, at: now };
-        t.uploadId = null;
-      } else if (outcome.kind === "rejected") {
-        // Das Nest hat andere Bytes bekommen, als angekündigt — von vorn.
-        t.uploadId = null;
-        t.tries += 1;
-      } else {
-        t.uploadId = outcome.uploadId;
-        t.tries += 1;
-      }
-      return true;
-    });
+    // The target's state machine is the core's (3835c): ok = done there,
+    // „voll" only while the Nest says it (2916d), rejected = from the start.
+    noteNestUploadOutcome(item.hash, url, outcome);
     return outcome;
   }
 

@@ -53,28 +53,15 @@ import { ensureMediaPermission } from '@/app/lib/native/media-permission';
 // 939: Das Foto-Backup lädt VON SELBST hoch — es wartet im Mobilfunk aufs WLAN,
 // solange „Auch im Mobilfunk hochladen" aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import {
+  isPhotoBackupEnabledPref, setPhotoBackupEnabledPref, getCachedFolderId, setCachedFolderId,
+  parkWaiting, noteFailedBackup, clearWaiting, takeWaiting,
+} from "@/app/lib/media-capture-state";
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 const PHOTO_BACKUP_OBSERVER_OWNER = 'cloud-backup';
 
 export const AUFNAHMEN_FOLDER_NAME = 'Aufnahmen';
-
-const PREF_KEY_PREFIX = 'aregoland.photoBackup.enabled.v1.';
-const enabledPrefKey = localKeyFamily(PREF_KEY_PREFIX, {
-  stays: "device",
-  why: "Ob DIESES Gerät seine Galerie automatisch sichert; braucht die Berechtigung dieses Geräts.",
-});
-const FOLDER_ID_KEY_PREFIX = 'aregoland.photoBackup.folderId.v1.';
-const folderIdKey = localKeyFamily(FOLDER_ID_KEY_PREFIX, {
-  stays: "cache",
-  why: "Gemerkte Wolke-Ordner-Kennung für die Aufnahmen dieses Geräts.",
-});
-const RETRY_QUEUE_KEY_PREFIX = 'aregoland.photoBackup.retryQueue.v1.';
-const retryQueueKey = localKeyFamily(RETRY_QUEUE_KEY_PREFIX, {
-  stays: "transport",
-  why: "Warteschlange fehlgeschlagener Hochladungen dieses Geräts.",
-});
 
 let cleanupFn: (() => void) | null = null;
 let activeIdentity: UserIdentity | null = null;
@@ -82,50 +69,9 @@ let uploading = false;
 const queue: PhotoBackupItem[] = [];
 
 // ── Pref-Schicht (pro Aregoland-Identity) ─────────────────────────────────
-
-export function isPhotoBackupEnabledPref(deviceId: string): boolean {
-  if (typeof localStorage === 'undefined') return false;
-  try { return localStorage.getItem(PREF_KEY_PREFIX + deviceId) === '1'; } catch { return false; }
-}
-
-export function setPhotoBackupEnabledPref(deviceId: string, enabled: boolean): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    if (enabled) writeLocal(enabledPrefKey(deviceId), '1');
-    else localStorage.removeItem(PREF_KEY_PREFIX + deviceId);
-  } catch { /* Quota egal — der Toggle-State ist nicht kritisch */ }
-}
-
-function getCachedFolderId(deviceId: string): string | null {
-  if (typeof localStorage === 'undefined') return null;
-  try { return localStorage.getItem(FOLDER_ID_KEY_PREFIX + deviceId); } catch { return null; }
-}
-
-function setCachedFolderId(deviceId: string, id: string): void {
-  if (typeof localStorage === 'undefined') return;
-  writeLocal(folderIdKey(deviceId), id);
-}
-
-function loadRetryQueue(deviceId: string): PhotoBackupItem[] {
-  if (typeof localStorage === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(RETRY_QUEUE_KEY_PREFIX + deviceId);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch { return []; }
-}
-
-function saveRetryQueue(deviceId: string, items: PhotoBackupItem[]): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    if (items.length === 0) localStorage.removeItem(RETRY_QUEUE_KEY_PREFIX + deviceId);
-    // Drop am Anfang: bei Überlauf das älteste Item rausschmeißen, die
-    // neuesten 500 behalten. Neue Fehlversuche werden ans Ende gepusht
-    // (processQueue), darum die letzten 500 statt der ersten.
-    else writeLocal(retryQueueKey(deviceId), JSON.stringify(items.slice(-500)));
-  } catch { /* Quota-egal */ }
-}
+// Since 3835c the switch, the folder and the waiting list are the core's
+// (`media-capture-state.ts`, card 10); the settings view reads the switch here.
+export { isPhotoBackupEnabledPref, setPhotoBackupEnabledPref };
 
 // ── Aufnahmen-Ordner sicherstellen ────────────────────────────────────────
 
@@ -252,10 +198,8 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
  */
 function parkQueue(deviceId: string): void {
   if (queue.length === 0) return;
-  const retries = loadRetryQueue(deviceId);
-  for (const it of queue) retries.push(it);
+  parkWaiting('backup', deviceId, queue);
   queue.length = 0;
-  saveRetryQueue(deviceId, retries);
 }
 
 /**
@@ -265,16 +209,16 @@ function parkQueue(deviceId: string): void {
  */
 function dropPendingWork(deviceId: string): void {
   queue.length = 0;
-  saveRetryQueue(deviceId, []);
+  clearWaiting('backup', deviceId);
 }
 
 /** Wartende Aufnahmen zurück in die Arbeits-Schlange (Start, WLAN wieder da). */
 function drainRetryQueue(deviceId: string): void {
-  if (!isPhotoBackupEnabledPref(deviceId)) { dropPendingWork(deviceId); return; }
-  const retries = loadRetryQueue(deviceId);
-  if (retries.length === 0) return;
-  saveRetryQueue(deviceId, []);
-  enqueue(retries);
+  // Ausgeschaltet: die Liste fällt im Kern weg, die Arbeits-Schlange hier.
+  const { items, off } = takeWaiting('backup', deviceId);
+  if (off) { queue.length = 0; return; }
+  if (items.length === 0) return;
+  enqueue(items);
 }
 
 async function processQueue(): Promise<void> {
@@ -305,12 +249,8 @@ async function processQueue(): Promise<void> {
         } else {
           console.warn('[photo-backup] upload failed, retry-queue', err);
         }
-        // Inzwischen ausgeschaltet → nicht mehr vormerken.
-        if (isPhotoBackupEnabledPref(identity.deviceId)) {
-          const retries = loadRetryQueue(identity.deviceId);
-          retries.push(item);
-          saveRetryQueue(identity.deviceId, retries);
-        }
+        // Inzwischen ausgeschaltet → nicht mehr vormerken (der Kern prüft es).
+        noteFailedBackup(identity.deviceId, item);
       }
     }
   } finally {
@@ -337,35 +277,49 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
 
   if (!isPhotoBackupAvailable()) return () => { activeIdentity = null; };
 
-  // Retry-Queue beim Start mit reinziehen.
-  drainRetryQueue(identity.deviceId);
+  // 3835c: the switch and the waiting list are the core's (card 10, cards
+  // module) — everything below runs once the module stands; a batch from the
+  // gallery that comes earlier waits for it too, none is lost.
+  let live = true;
+  const withCards = (fn: () => void) => {
+    if (cardsReady()) { fn(); return; }
+    void whenCards().then(() => { if (live && activeIdentity === identity) fn(); });
+  };
+
+  withCards(() => {
+    // Retry-Queue beim Start mit reinziehen.
+    drainRetryQueue(identity.deviceId);
+
+    // Pref → Observer-State synchronisieren. Wir aktivieren den nativen
+    // Observer nur, wenn beide Bedingungen erfüllt sind: Pref on UND
+    // Permissions erteilt. hasMediaPermissions/bridgeEnable sind auf Tauri-Android
+    // async (497ap) — darum in einer eigenen async-Sequenz, ohne die synchrone
+    // Cleanup-Rückgabe von initPhotoBackupManager zu blockieren.
+    if (isPhotoBackupEnabledPref(identity.deviceId)) {
+      // acquireMediaObserver prüft die Berechtigung selbst und schaltet den
+      // (geteilten) Observer nur bei erteilter Berechtigung ein. Hat Pref aber
+      // keine Permission: der Settings-Toggle ist sichtbar und erklärt das; beim
+      // nächsten Settings-Besuch oder Permission-Result-Event wird erneut versucht.
+      void acquireMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
+    }
+  });
 
   // 939: Wieder im WLAN (oder „Auch im Mobilfunk hochladen" eingeschaltet) →
   // die wartenden Aufnahmen sofort nachholen, statt bis zum nächsten App-Start
   // liegen zu bleiben.
   const offPolicy = subscribeAutoUploadPolicy(() => {
-    if (!shouldDeferAutoUpload()) drainRetryQueue(identity.deviceId);
+    if (!shouldDeferAutoUpload()) withCards(() => drainRetryQueue(identity.deviceId));
   });
 
-  // Pref → Observer-State synchronisieren. Wir aktivieren den nativen
-  // Observer nur, wenn beide Bedingungen erfüllt sind: Pref on UND
-  // Permissions erteilt. hasMediaPermissions/bridgeEnable sind auf Tauri-Android
-  // async (497ap) — darum in einer eigenen async-Sequenz, ohne die synchrone
-  // Cleanup-Rückgabe von initPhotoBackupManager zu blockieren.
-  if (isPhotoBackupEnabledPref(identity.deviceId)) {
-    // acquireMediaObserver prüft die Berechtigung selbst und schaltet den
-    // (geteilten) Observer nur bei erteilter Berechtigung ein. Hat Pref aber
-    // keine Permission: der Settings-Toggle ist sichtbar und erklärt das; beim
-    // nächsten Settings-Besuch oder Permission-Result-Event wird erneut versucht.
-    void acquireMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
-  }
-
   const unlisten = addPhotoBatchListener((batch) => {
-    if (!isPhotoBackupEnabledPref(identity.deviceId)) return;
-    enqueue(batch.items);
+    withCards(() => {
+      if (!isPhotoBackupEnabledPref(identity.deviceId)) return;
+      enqueue(batch.items);
+    });
   });
 
   cleanupFn = () => {
+    live = false;
     unlisten();
     offPolicy();
     activeIdentity = null;

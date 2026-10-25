@@ -45,6 +45,8 @@ const {
 } = await import('../src/app/lib/native/photo-backup-bridge.ts');
 const { enableNestAutoCapture } = await import('../src/app/lib/nest/nest-capture-manager.ts');
 const { isNestAutoCapture } = await import('../src/app/lib/nest/nest-capture-settings.ts');
+// 3835c (card 10): the Nest capture switches run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = false;
 const expect = (label, actual, expected) => {

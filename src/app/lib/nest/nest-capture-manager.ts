@@ -61,22 +61,14 @@ import { logDiag } from "@/app/lib/diagnostics";
 // 939 — „Auch im Mobilfunk hochladen": die Auto-Aufnahme lädt VON SELBST hoch
 // und wartet darum im Mobilfunk aufs WLAN, solange der Schalter aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from "@/app/lib/auto-upload-policy";
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { parkWaiting, takeWaiting } from "@/app/lib/media-capture-state";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 const OBSERVER_OWNER = "nest-capture";
-/**
- * 939 — Aufnahmen, die aufs WLAN warten. Auf der Platte, nicht nur im Speicher:
- * sonst wäre eine im Mobilfunk gemachte Aufnahme nach einem App-Neustart nie ins
- * Nest gekommen. Gemerkt wird das Galerie-Element (Adresse + Name), NICHT die
- * Bytes — die stehen beim Nachholen wieder in der Galerie.
- */
-const WAITING_QUEUE_KEY_PREFIX = "aregoland.nestCapture.waitingQueue.v1.";
-const waitingQueueKey = localKeyFamily(WAITING_QUEUE_KEY_PREFIX, {
-  stays: "transport",
-  why: "Aufnahmen dieses Geräts, die aufs WLAN warten.",
-});
-/** Überlauf-Schutz der Warte-Liste (die neuesten behalten), kein Aufgeben nach N Versuchen. */
-const WAITING_QUEUE_CAP = 500;
+// 939 — Aufnahmen, die aufs WLAN warten, liegen auf der Platte (die neuesten
+// 500): sonst wäre eine im Mobilfunk gemachte Aufnahme nach einem App-Neustart
+// nie ins Nest gekommen. Seit 3835c ist die Liste die des Kerns
+// (`media-capture-state.ts`, Karte 10).
 
 let cleanupFn: (() => void) | null = null;
 let activeDeviceId: string | null = null;
@@ -96,43 +88,21 @@ function areaForFamily(family: PhotoBackupItem["family"]): NestCaptureArea {
 
 // ── Warte-Liste (939) ─────────────────────────────────────────────────────
 
-function loadWaiting(deviceId: string): PhotoBackupItem[] {
-  if (typeof localStorage === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(WAITING_QUEUE_KEY_PREFIX + deviceId);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch { return []; }
-}
-
-function saveWaiting(deviceId: string, items: PhotoBackupItem[]): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    if (items.length === 0) localStorage.removeItem(WAITING_QUEUE_KEY_PREFIX + deviceId);
-    else writeLocal(waitingQueueKey(deviceId), JSON.stringify(items.slice(-WAITING_QUEUE_CAP)));
-  } catch { /* Quota — die Warte-Liste ist nicht das Original */ }
-}
-
 /**
  * Das gerade zurückgestellte Element und den Rest der Schlange aufs WLAN warten
  * lassen. KEIN Fehler, kein Zähler: nichts gibt später auf, es ist nur noch
  * nicht dran.
  */
 function parkQueue(deviceId: string, current: PhotoBackupItem): void {
-  const waiting = loadWaiting(deviceId);
-  waiting.push(current);
-  for (const it of queue) waiting.push(it);
+  parkWaiting("nest", deviceId, [current, ...queue]);
   queue.length = 0;
-  saveWaiting(deviceId, waiting);
 }
 
 /** Wartende Aufnahmen zurück in die Schlange (Start, WLAN wieder da). */
 function drainWaiting(deviceId: string): void {
-  const waiting = loadWaiting(deviceId);
-  if (waiting.length === 0) return;
-  saveWaiting(deviceId, []);
-  enqueue(waiting);
+  const { items } = takeWaiting("nest", deviceId);
+  if (items.length === 0) return;
+  enqueue(items);
 }
 
 async function processQueue(): Promise<void> {
@@ -275,21 +245,32 @@ export function initNestCaptureManager(deviceId: string): () => void {
 
   if (!isTauri()) return () => { activeDeviceId = null; };
 
-  reconcileObserver("start");
+  // 3835c: the switches and the waiting list are the core's (card 10, cards
+  // module) — everything here runs once the module stands; a batch from the
+  // gallery that comes earlier waits for it too.
+  let live = true;
+  const withCards = (fn: () => void) => {
+    if (cardsReady()) { fn(); return; }
+    void whenCards().then(() => { if (live && activeDeviceId === deviceId) fn(); });
+  };
 
-  // 939: Was beim letzten Mal aufs WLAN gewartet hat, kommt gleich wieder dran.
-  drainWaiting(deviceId);
+  withCards(() => {
+    reconcileObserver("start");
+    // 939: Was beim letzten Mal aufs WLAN gewartet hat, kommt gleich wieder dran.
+    drainWaiting(deviceId);
+  });
 
-  const unlistenBatch = addPhotoBatchListener((batch) => enqueue(batch.items));
-  const onSettingsChange = () => reconcileObserver("change");
+  const unlistenBatch = addPhotoBatchListener((batch) => withCards(() => enqueue(batch.items)));
+  const onSettingsChange = () => withCards(() => reconcileObserver("change"));
   window.addEventListener(NEST_CAPTURE_CHANGED_EVENT, onSettingsChange);
   // 939: Wieder im WLAN (oder „Auch im Mobilfunk hochladen" eingeschaltet) →
   // sofort weitermachen, statt bis zum nächsten App-Start zu warten.
   const offPolicy = subscribeAutoUploadPolicy(() => {
-    if (!shouldDeferAutoUpload()) drainWaiting(deviceId);
+    if (!shouldDeferAutoUpload()) withCards(() => drainWaiting(deviceId));
   });
 
   cleanupFn = () => {
+    live = false;
     unlistenBatch();
     window.removeEventListener(NEST_CAPTURE_CHANGED_EVENT, onSettingsChange);
     offPolicy();

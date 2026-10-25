@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/queue.rs
++++ b/core/src/cards/cloud/queue.rs
+@@ -144,7 +144,8 @@
+     /// `saveNestQueue`: the newest 2000; announced whether the store took it or not.
+     fn save(&mut self, mut items: Vec<Jv>) {
+         if items.len() > CAP {
+-            items.drain(..items.len() - CAP);
++            // mutant 3835c: the oldest are kept, the newest fall out
++            items.truncate(CAP);
+         }
+         let _ = self.cx.store.put(&keys::AREGOLAND_NEST_UPLOAD_QUEUE, Jv::Arr(items).text().as_bytes());
+         self.events.push(CHANGED);
