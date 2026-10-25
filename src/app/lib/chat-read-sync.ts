@@ -189,8 +189,6 @@ let wired = false;
 export function initChatReadSync(): void {
   if (wired) return;
   wired = true;
-  // Opening a chat (`clearChatUnread`) is reading it.
-  setChatReadListener(noteChatRead);
   registerJsonArrayPot<ChatReadMark>({
     pot: POT_CHAT_READ,
     storageKey: CHAT_READ_KEY,
@@ -200,4 +198,7 @@ export function initChatReadSync(): void {
       }
     },
   });
+  // Opening a chat (`clearChatUnread`) is reading it. After the pot stands:
+  // the chats opened before this (3833) are handed over right here.
+  setChatReadListener(noteChatRead);
 }

@@ -355,16 +355,32 @@ export function incrementChatUnread(id: string): void {
  * read mark to the own devices. Set from there, so this file stays below it.
  */
 let chatReadListener: ((id: string) => void) | null = null;
+/**
+ * 3833: chats opened before the listener stands. It is set only once the
+ * device sync is up (`BackgroundPiece`); a chat opened in the seconds after a
+ * start would otherwise never send its mark. Handed over when it is set.
+ */
+const readsBeforeListener = new Set<string>();
 
 /** Meldet den Lese-Hörer an (nur `chat-read-sync.ts`). */
 export function setChatReadListener(listener: ((id: string) => void) | null): void {
   chatReadListener = listener;
+  if (!listener) return;
+  const early = [...readsBeforeListener];
+  readsBeforeListener.clear();
+  for (const id of early) {
+    try { listener(id); } catch { /* one chat must not stop the others */ }
+  }
 }
 
 /** Ungelesene Nachrichten auf 0 setzen (Chat wurde geöffnet) */
 export function clearChatUnread(id: string): void {
   // 3495j: also with nothing unread here — another own device may still show it.
-  try { chatReadListener?.(id); } catch { /* the mark must not stop the clearing */ }
+  if (chatReadListener) {
+    try { chatReadListener(id); } catch { /* the mark must not stop the clearing */ }
+  } else if (id) {
+    readsBeforeListener.add(id);
+  }
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === id);
   if (idx < 0 || all[idx].unreadCount === 0) return;

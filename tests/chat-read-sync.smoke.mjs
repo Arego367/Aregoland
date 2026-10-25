@@ -20,9 +20,12 @@
 //      only signed, an
 //      old app gets `sync`, the worker closes the coarse notices, the FCM
 //      service clears without posting, the command is known on every layer.
+//   8. A chat opened before the read sync is wired (the seconds after a start,
+//      3833) still sends its mark once it is.
 //
 // CROSS-CHECKED: with `if (left < row.unreadCount) lowerChatUnread(row.id, left);`
-// taken out of applyRemoteMark, 3 goes red.
+// taken out of applyRemoteMark, 3 goes red; with `readsBeforeListener.add(id)`
+// taken out of clearChatUnread, 8 goes red.
 //
 // Run: npx tsx tests/chat-read-sync.smoke.mjs
 
@@ -69,9 +72,20 @@ let seenWakes = 0;
 getDeviceSync().broadcast = async (event) => { sent.push(event); };
 getDeviceSync().wakeSeen = () => { seenWakes++; };
 const marks = () => sent.filter((e) => e.pot === "chat_read");
+chats.setHistoryMirror(null); // the chat mirror is not under test
+
+// 8 — opened before the wiring
+const Z = "AC-ZZZZ-1111-2222-3333-4444-0001";
+// W stays unread: no seen wake here, its throttle would hold back 5.
+store.set("aregoland_chats", JSON.stringify([row(Z, 1, 10), row("AC-WWWW-1111-2222-3333-4444-0001", 1, 5)]));
+chats.saveHistory(pair(ME, Z), [m("z1", "them", 10)]);
+chats.clearChatUnread(Z);
 readSync.initChatReadSync();
 (await import("../src/app/lib/sync-engine.ts")).initSyncEngine();
-chats.setHistoryMirror(null); // the chat mirror is not under test
+await wait(1700);
+ok(marks().length === 1 && marks()[0].item?.id === Z && marks()[0].item.ids.join() === "z1",
+  `8 a chat opened before the wiring sends its mark once it stands (got ${marks().length})`);
+sent.length = 0;
 
 // ── Device A ────────────────────────────────────────────────────────────────
 store.set("aregoland_chats", JSON.stringify([row(X, 2, 300), row(Y, 1, 50)]));
