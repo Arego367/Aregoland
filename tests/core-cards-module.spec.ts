@@ -181,8 +181,9 @@ test('C11 while the cards module is missing, the Kreis shows no number and only 
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
   await expect(page.getByText('Ladeprobe').first()).toBeVisible({ timeout: 20_000 });
-  await page.goBack().catch(() => {});
-  await page.goto('/');
+  // Back the way a person goes: a reload would reopen the Kreis itself (Support #91,
+  // `ui-restore.ts` remembers the open screen), and the start page never came.
+  await page.getByRole('button', { name: 'Zurück' }).first().click();
   await page.locator('[data-testid="dashboard-tile-kreis"]').waitFor({ state: 'visible' });
   await expect(page.locator('[data-testid="dashboard-tile-kreis"]').getByLabel('3 ungelesene Nachrichten')).toBeVisible({ timeout: 20_000 });
 });
