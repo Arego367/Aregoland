@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/nest_placements.rs
++++ b/core/src/cards/cloud/nest_placements.rs
+@@ -169,7 +169,8 @@
+     let mut map = load_map(cx);
+     if let Some(existing) = member(&map, &id_text) {
+         let prev = stamp(existing.get("updatedAt"));
+-        if prev.is_finite() && prev >= incoming {
++        // mutant 3835m: an equal stamp overwrites
++        if prev.is_finite() && prev > incoming {
+             return false;
+         }
+     }

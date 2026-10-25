@@ -43,6 +43,8 @@ globalThis.fetch = async (url, init) => {
 const { createIdentity, addThisDeviceToEudi, loadIdentity } = await import("../src/app/auth/identity.ts");
 const { announceSelfDevice, getAccountRoster } = await import("../src/app/lib/account-devices.ts");
 const { announceSelf: announceNestSelf, getNestPlacements } = await import("../src/app/lib/nest/nest-placement-sync.ts");
+// 3835m (card 10): the placement map runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { ensureProfilesInitialized, listProfiles, getActiveProfileId } = await import("../src/app/lib/profiles.ts");
 
 let pass = 0, fail = 0;

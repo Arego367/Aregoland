@@ -1,0 +1,1800 @@
+{
+  "about": "the Nest placements and distribution (3835m, card 10): the placement map's steps, the send gate, routing plans",
+  "distribution": {
+    "kinds": [
+      {
+        "drop": false,
+        "emit": true,
+        "hold": true,
+        "placement": "all"
+      },
+      {
+        "drop": false,
+        "emit": false,
+        "hold": true,
+        "placement": "only-this"
+      },
+      {
+        "drop": true,
+        "emit": true,
+        "hold": false,
+        "placement": "not-this"
+      },
+      {
+        "drop": false,
+        "emit": true,
+        "hold": false,
+        "placement": "x"
+      }
+    ],
+    "known": [
+      "AC-SELF-0000-0000-0000-0000-0000",
+      "AC-BBBB-0000-0000-0000-0000-0000",
+      "AC-CCCC-0000-0000-0000-0000-0000",
+      "AC-DDDD-0000-0000-0000-0000-0000"
+    ],
+    "map": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"all\",\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"not-this\",\"day\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"AC-DDDD-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-DDDD-0000-0000-0000-0000-0000\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+    "potAreas": [
+      {
+        "area": "people",
+        "pot": "contact"
+      },
+      {
+        "area": "people",
+        "pot": "blocked"
+      },
+      {
+        "area": "people",
+        "pot": "chat_message"
+      },
+      {
+        "area": "people",
+        "pot": "person_removed"
+      },
+      {
+        "area": "day",
+        "pot": "cal_events"
+      },
+      {
+        "area": "day",
+        "pot": "cal_"
+      },
+      {
+        "area": null,
+        "pot": "calendar"
+      },
+      {
+        "area": null,
+        "pot": "photos"
+      },
+      {
+        "area": null,
+        "pot": "contactx"
+      },
+      {
+        "area": null,
+        "pot": ""
+      }
+    ],
+    "rows": [
+      {
+        "area": "photos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-SELF-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"photos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "photos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-BBBB-0000-0000-0000-0000-0000",
+        "placement": "not-this",
+        "plan": "{\"area\":\"photos\",\"placement\":\"not-this\",\"hold\":false,\"emit\":true,\"drop\":true,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "photos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-CCCC-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"photos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "photos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-DDDD-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"photos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "photos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "",
+        "placement": "all",
+        "plan": "{\"area\":\"photos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "videos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-SELF-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"videos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "videos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-BBBB-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"videos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "videos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-CCCC-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"videos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "videos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-DDDD-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"videos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "videos",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "",
+        "placement": "all",
+        "plan": "{\"area\":\"videos\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "documents",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-SELF-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"documents\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "documents",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-BBBB-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"documents\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "documents",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-CCCC-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"documents\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "documents",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-DDDD-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"documents\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "documents",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "",
+        "placement": "all",
+        "plan": "{\"area\":\"documents\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "people",
+        "holders": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-SELF-0000-0000-0000-0000-0000",
+        "placement": "only-this",
+        "plan": "{\"area\":\"people\",\"placement\":\"only-this\",\"hold\":true,\"emit\":false,\"drop\":false,\"targets\":[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "people",
+        "holders": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-BBBB-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"people\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "people",
+        "holders": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-CCCC-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"people\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "people",
+        "holders": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-DDDD-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"people\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "people",
+        "holders": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "",
+        "placement": "all",
+        "plan": "{\"area\":\"people\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "day",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-SELF-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"day\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "day",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-BBBB-0000-0000-0000-0000-0000",
+        "placement": "only-this",
+        "plan": "{\"area\":\"day\",\"placement\":\"only-this\",\"hold\":true,\"emit\":false,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "day",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-CCCC-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"day\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "day",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "AC-DDDD-0000-0000-0000-0000-0000",
+        "placement": "all",
+        "plan": "{\"area\":\"day\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]"
+      },
+      {
+        "area": "day",
+        "holders": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]",
+        "own": "",
+        "placement": "all",
+        "plan": "{\"area\":\"day\",\"placement\":\"all\",\"hold\":true,\"emit\":true,\"drop\":false,\"targets\":[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]}",
+        "targets": "[\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\",\"AC-DDDD-0000-0000-0000-0000-0000\"]"
+      }
+    ]
+  },
+  "self": "AC-SELF-0000-0000-0000-0000-0000",
+  "steps": [
+    {
+      "at": "2026-10-21T12:00:00.000Z",
+      "events": [],
+      "id": null,
+      "op": "identity",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:00:01.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:00:02.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:00:03.000Z",
+      "events": [],
+      "op": "announce",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:00:04.000Z",
+      "events": [],
+      "op": "set",
+      "placement": "only-this",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:00:05.000Z",
+      "events": [],
+      "id": "AC-SELF-0000-0000-0000-0000-0000",
+      "op": "identity",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:00:06.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:00:07.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:08.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "blocked",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:09.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "chat_message",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:10.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "person_removed",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:11.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:12.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:13.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "calendar",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:14.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:15.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contactx",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:16.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": null,
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:17.000Z",
+      "events": [],
+      "op": "announce",
+      "ret": null,
+      "sent": [
+        "{\"op\":\"upsert\",\"pot\":\"nest_placement\",\"id\":\"AC-SELF-0000-0000-0000-0000-0000\",\"item\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"2026-10-21T12:00:17.000Z\"},\"updatedAt\":\"2026-10-21T12:00:17.000Z\"}"
+      ],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"2026-10-21T12:00:17.000Z\"}}"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:00:18.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "set",
+      "placement": "only-this",
+      "ret": null,
+      "sent": [
+        "{\"op\":\"upsert\",\"pot\":\"nest_placement\",\"id\":\"AC-SELF-0000-0000-0000-0000-0000\",\"item\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}"
+      ],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:19.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:20.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "blocked",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:21.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "chat_message",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:22.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "person_removed",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:23.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:24.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:25.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "calendar",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:26.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:27.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contactx",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:28.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:00:29.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": false,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}",
+      "type": "sync_state"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:00:30.000Z",
+      "events": [],
+      "op": "set",
+      "placement": "only-this",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:18.000Z\"}}"
+    },
+    {
+      "area": "day",
+      "at": "2026-10-21T12:00:31.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "set",
+      "placement": "only-this",
+      "ret": null,
+      "sent": [
+        "{\"op\":\"upsert\",\"pot\":\"nest_placement\",\"id\":\"AC-SELF-0000-0000-0000-0000-0000\",\"item\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:31.000Z\"},\"updatedAt\":\"2026-10-21T12:00:31.000Z\"}"
+      ],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:31.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:32.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:31.000Z\"}}",
+      "type": "sync_change"
+    },
+    {
+      "area": "photos",
+      "at": "2026-10-21T12:00:33.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "set",
+      "placement": "not-this",
+      "ret": null,
+      "sent": [
+        "{\"op\":\"upsert\",\"pot\":\"nest_placement\",\"id\":\"AC-SELF-0000-0000-0000-0000-0000\",\"item\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}"
+      ],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:34.000Z",
+      "events": [],
+      "on": true,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "area": "day",
+      "at": "2026-10-21T12:00:35.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "op": "set",
+      "placement": "all",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:36.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "on": false,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "area": "day",
+      "at": "2026-10-21T12:00:37.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "only-this",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "area": "photos",
+      "at": "2026-10-21T12:00:38.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "not-this",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "area": "videos",
+      "at": "2026-10-21T12:00:39.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:40.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "null",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:41.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"placements\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:42.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:43.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":\"all\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:44.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"all\"},\"updatedAt\":\"2026-10-21T12:01:39.000Z\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:45.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"all\"},\"updatedAt\":\"gestern\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:46.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:05.000Z\",\"extra\":1}",
+      "ret": true,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:05.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:47.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:04.000Z\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:05.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:48.000Z",
+      "events": [],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:05.000Z\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:05.000Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:49.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}",
+      "ret": true,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:50.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"only-this\"},\"updatedAt\":\"2026-10-21\"}",
+      "ret": true,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"only-this\"},\"updatedAt\":\"2026-10-21\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:51.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}",
+      "ret": true,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:52.000Z",
+      "events": [],
+      "on": true,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:53.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-DDDD-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:54.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "on": false,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:55.000Z",
+      "events": [],
+      "map": {
+        "AC-BBBB-0000-0000-0000-0000-0000": {
+          "deviceId": "AC-BBBB-0000-0000-0000-0000-0000"
+        },
+        "AC-DDDD-0000-0000-0000-0000-0000": {
+          "deviceId": "AC-DDDD-0000-0000-0000-0000-0000"
+        }
+      },
+      "op": "roster",
+      "ret": null,
+      "rosterIds": [
+        "AC-DDDD-0000-0000-0000-0000-0000",
+        "AC-BBBB-0000-0000-0000-0000-0000"
+      ],
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:56.000Z",
+      "events": [],
+      "op": "known",
+      "ret": "[\"AC-DDDD-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-SELF-0000-0000-0000-0000-0000\",\"AC-CCCC-0000-0000-0000-0000-0000\"]",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:57.000Z",
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "op": "prune",
+      "ret": null,
+      "sent": [],
+      "snapshot": "throw",
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:58.000Z",
+      "events": [],
+      "op": "prune",
+      "ret": null,
+      "sent": [],
+      "snapshot": {
+        "devices": [],
+        "self": "unanswered"
+      },
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:00:59.000Z",
+      "events": [],
+      "op": "prune",
+      "ret": null,
+      "sent": [],
+      "snapshot": {
+        "devices": [],
+        "self": "missing"
+      },
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:00.000Z",
+      "events": [
+        "aregoland-nest-placements-changed",
+        "aregoland-local-store-changed"
+      ],
+      "op": "prune",
+      "ret": null,
+      "sent": [],
+      "snapshot": {
+        "devices": [
+          {
+            "deviceId": "AC-BBBB-0000-0000-0000-0000-0000"
+          }
+        ],
+        "self": "listed"
+      },
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:01.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}}",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:02.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "op": "merge",
+      "record": "{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}",
+      "ret": true,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:03.000Z",
+      "events": [],
+      "id": "",
+      "op": "forget",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:04.000Z",
+      "events": [],
+      "id": "AC-SELF-0000-0000-0000-0000-0000",
+      "op": "forget",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:05.000Z",
+      "events": [],
+      "id": "AC-DDDD-0000-0000-0000-0000-0000",
+      "op": "forget",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:06.000Z",
+      "events": [],
+      "on": true,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:07.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "id": "AC-CCCC-0000-0000-0000-0000-0000",
+      "op": "forget",
+      "ret": false,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:08.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "on": false,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"},\"AC-CCCC-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-CCCC-0000-0000-0000-0000-0000\",\"placements\":{\"day\":\"all\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:09.000Z",
+      "events": [
+        "aregoland-nest-placements-changed"
+      ],
+      "id": "AC-CCCC-0000-0000-0000-0000-0000",
+      "op": "forget",
+      "ret": true,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:10.000Z",
+      "events": [],
+      "op": "known",
+      "ret": "[\"AC-DDDD-0000-0000-0000-0000-0000\",\"AC-BBBB-0000-0000-0000-0000-0000\",\"AC-SELF-0000-0000-0000-0000-0000\"]",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{\"people\":\"only-this\",\"day\":\"only-this\",\"photos\":\"not-this\"},\"updatedAt\":\"2026-10-21T12:00:33.000Z\"},\"AC-BBBB-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-BBBB-0000-0000-0000-0000-0000\",\"placements\":{\"photos\":\"only-this\"},\"updatedAt\":\"2026-10-21T12:00:06Z\"}}"
+    },
+    {
+      "at": "2026-10-21T12:01:11.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "kaputt",
+      "ret": null,
+      "sent": [],
+      "stored": "kaputt"
+    },
+    {
+      "at": "2026-10-21T12:01:12.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "kaputt",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:13.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "kaputt",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:14.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "kaputt",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:15.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "kaputt"
+    },
+    {
+      "at": "2026-10-21T12:01:16.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": "kaputt"
+    },
+    {
+      "at": "2026-10-21T12:01:17.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "[1]",
+      "ret": null,
+      "sent": [],
+      "stored": "[1]"
+    },
+    {
+      "at": "2026-10-21T12:01:18.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "[1]",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:19.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "[1]",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:20.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "[1]",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:21.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "[1]"
+    },
+    {
+      "at": "2026-10-21T12:01:22.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "[1]",
+      "sent": [],
+      "stored": "[1]"
+    },
+    {
+      "at": "2026-10-21T12:01:23.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "5",
+      "ret": null,
+      "sent": [],
+      "stored": "5"
+    },
+    {
+      "at": "2026-10-21T12:01:24.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "5",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:25.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "5",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:26.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "5",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:27.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "5"
+    },
+    {
+      "at": "2026-10-21T12:01:28.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": "5"
+    },
+    {
+      "at": "2026-10-21T12:01:29.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "\"x\"",
+      "ret": null,
+      "sent": [],
+      "stored": "\"x\""
+    },
+    {
+      "at": "2026-10-21T12:01:30.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "\"x\"",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:31.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "\"x\"",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:32.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "\"x\"",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:33.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "\"x\""
+    },
+    {
+      "at": "2026-10-21T12:01:34.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": "\"x\""
+    },
+    {
+      "at": "2026-10-21T12:01:35.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "null",
+      "ret": null,
+      "sent": [],
+      "stored": "null"
+    },
+    {
+      "at": "2026-10-21T12:01:36.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "null",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:37.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "null",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:38.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "null",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:39.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "null"
+    },
+    {
+      "at": "2026-10-21T12:01:40.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": "null"
+    },
+    {
+      "at": "2026-10-21T12:01:41.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}"
+    },
+    {
+      "at": "2026-10-21T12:01:42.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:43.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:44.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:45.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}"
+    },
+    {
+      "at": "2026-10-21T12:01:46.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":5}"
+    },
+    {
+      "at": "2026-10-21T12:01:47.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}"
+    },
+    {
+      "at": "2026-10-21T12:01:48.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:49.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:50.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:51.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "only-this",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}"
+    },
+    {
+      "at": "2026-10-21T12:01:52.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\"}}}"
+    },
+    {
+      "at": "2026-10-21T12:01:53.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}"
+    },
+    {
+      "at": "2026-10-21T12:01:54.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:55.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:01:56.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:01:57.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}"
+    },
+    {
+      "at": "2026-10-21T12:01:58.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":null}}"
+    },
+    {
+      "at": "2026-10-21T12:01:59.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}",
+      "ret": null,
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}"
+    },
+    {
+      "at": "2026-10-21T12:02:00.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:02:01.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:02:02.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:02:03.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "only-this",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}"
+    },
+    {
+      "at": "2026-10-21T12:02:04.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}",
+      "sent": [],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"placements\":{\"people\":\"only-this\",\"day\":\"weird\"}}}"
+    },
+    {
+      "at": "2026-10-21T12:02:05.000Z",
+      "events": [],
+      "op": "store",
+      "raw": "",
+      "ret": null,
+      "sent": [],
+      "stored": ""
+    },
+    {
+      "at": "2026-10-21T12:02:06.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "contact",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:02:07.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "cal_events",
+      "ret": {
+        "emit": true,
+        "suppressed": true
+      },
+      "sent": [],
+      "stored": "",
+      "type": "sync_change"
+    },
+    {
+      "at": "2026-10-21T12:02:08.000Z",
+      "events": [],
+      "op": "gate",
+      "pot": "photos",
+      "ret": {
+        "emit": false,
+        "suppressed": false
+      },
+      "sent": [],
+      "stored": "",
+      "type": "sync_change"
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:02:09.000Z",
+      "events": [],
+      "op": "own",
+      "ret": "all",
+      "sent": [],
+      "stored": ""
+    },
+    {
+      "at": "2026-10-21T12:02:10.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": ""
+    },
+    {
+      "at": "2026-10-21T12:02:11.000Z",
+      "events": [],
+      "op": "store",
+      "raw": null,
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:02:12.000Z",
+      "events": [],
+      "on": true,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:02:13.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "op": "announce",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "area": "people",
+      "at": "2026-10-21T12:02:14.000Z",
+      "events": [],
+      "op": "set",
+      "placement": "not-this",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:02:15.000Z",
+      "events": [
+        "aregoland-local-write-changed"
+      ],
+      "on": false,
+      "op": "full",
+      "ret": null,
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:02:16.000Z",
+      "events": [],
+      "op": "map",
+      "ret": "{}",
+      "sent": [],
+      "stored": null
+    },
+    {
+      "at": "2026-10-21T12:02:17.000Z",
+      "events": [],
+      "op": "announce",
+      "ret": null,
+      "sent": [
+        "{\"op\":\"upsert\",\"pot\":\"nest_placement\",\"id\":\"AC-SELF-0000-0000-0000-0000-0000\",\"item\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"2026-10-21T12:02:17.000Z\"},\"updatedAt\":\"2026-10-21T12:02:17.000Z\"}"
+      ],
+      "stored": "{\"AC-SELF-0000-0000-0000-0000-0000\":{\"deviceId\":\"AC-SELF-0000-0000-0000-0000-0000\",\"placements\":{},\"updatedAt\":\"2026-10-21T12:02:17.000Z\"}}"
+    }
+  ]
+}

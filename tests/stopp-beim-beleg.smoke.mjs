@@ -296,6 +296,8 @@ const nachlieferung = (peer) =>
   const spiegel = await import("../src/app/lib/chat-mirror-sync.ts");
   const engine = await import("../src/app/lib/sync-engine.ts");
   const nest = await import("../src/app/lib/nest/nest-placement-sync.ts");
+  // 3835m (card 10): the placement map runs in the core's cards module (card 0.134.5).
+  await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
   ok(spiegel.chatMirrorTravels() === false,
      "ohne angemeldeten Topf geht nichts weiter — und genau das sagt die Quittung dann");

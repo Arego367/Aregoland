@@ -16,6 +16,14 @@
  * Geräte-Sync: für die Metadaten-Bereiche (Menschen + Alltag) hält die Wahl
  * `Nur dieses Gerät` (`only-this`) die Daten lokal — sie gehen dann nicht mehr auf
  * den Kanal (siehe `nest-distribution.nestGateAreaForEvent`).
+ *
+ * Since 3835m the rules are the core's: the gate is card 0's part `nestGate`
+ * in the START module (`core/src/cards/app/nest_gate.rs`, CEO 3835g — it
+ * answers from the first second, and an unreadable stored map holds people and
+ * day back), the map with its last-write-wins, prune and forget card 10's
+ * (`core/src/cards/cloud/nest_placements.rs`, cards module). This file is the
+ * adapter: the identity, the roster, the cluster answer, the change event and
+ * the sync engine's pot stay here.
  */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
@@ -27,38 +35,22 @@ import {
   type NestPlacement,
   type NestDevicePlacement,
   type NestPlacementMap,
-  DEFAULT_NEST_PLACEMENT,
 } from "@/app/lib/nest/nest-types";
-import {
-  placementFor,
-  nestGateAreaForPot,
-} from "@/app/lib/nest/nest-distribution";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
-const PLACEMENTS_KEY = localKey("aregoland_nest_placements", { travels: "pot", pot: "nest_placement" });
+localKey("aregoland_nest_placements", { travels: "pot", pot: "nest_placement" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_NEST_PLACEMENT = definePot<NestDevicePlacement>("nest_placement");
 
 /** Feuert bei jeder Wahl-Änderung — die Nest-Oberfläche (Schritt B) hört darauf. */
 export const NEST_PLACEMENTS_CHANGED_EVENT = "aregoland-nest-placements-changed";
 
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPlacements: q });
+const act = <T>(a: Record<string, unknown>): T => actCard<T>(CoreCard.Cloud, { nestPlacements: a });
+
 function nowIso(): string {
   return new Date().toISOString();
-}
-
-function loadMap(): NestPlacementMap {
-  try {
-    // Ueber `readLocal` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
-    const parsed = JSON.parse(readLocal(PLACEMENTS_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? (parsed as NestPlacementMap) : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Ablegen — `false` heisst, die Wahl liegt NICHT so da (1409f). */
-function saveMap(map: NestPlacementMap): boolean {
-  return writeLocal(PLACEMENTS_KEY, JSON.stringify(map));
 }
 
 function notifyChanged(): void {
@@ -77,69 +69,39 @@ function ownDeviceId(): string | null {
 
 /** Die volle Karte aller bekannten Geräte-Wahlen. */
 export function getNestPlacements(): NestPlacementMap {
-  return loadMap();
+  return JSON.parse(ask<string>({ q: "map" })) as NestPlacementMap;
 }
 
 /** Die Wahl DIESES Geräts für einen Bereich (Standard `all`). */
 export function getOwnPlacement(area: NestArea): NestPlacement {
-  const self = ownDeviceId();
-  if (!self) return DEFAULT_NEST_PLACEMENT;
-  return placementFor(loadMap(), self, area);
+  return ask<NestPlacement>({ q: "own", self: ownDeviceId(), area });
 }
 
 /**
  * Alle dem Nest bekannten eigenen Geräte = die angekündigten Konto-Geräte
- * (`account-devices.ts`) plus dieses Gerät. Geräte ohne eigenen Wahl-Eintrag
- * gelten als Standard (`all` = Halter). Quelle für die Halter-/Ziel-Berechnung der
- * Verteilungs-Funktionen.
+ * (`account-devices.ts`) plus dieses Gerät plus jeder Eintrag. Geräte ohne
+ * eigenen Wahl-Eintrag gelten als Standard (`all` = Halter).
  */
 export function getNestKnownDeviceIds(): string[] {
-  const ids = new Set<string>();
-  for (const d of getAccountRoster()) ids.add(d.deviceId);
-  const self = ownDeviceId();
-  if (self) ids.add(self);
-  for (const id of Object.keys(loadMap())) ids.add(id);
-  return [...ids];
+  return ask<string[]>({ q: "known", self: ownDeviceId(), roster: getAccountRoster().map((d) => d.deviceId) });
 }
 
 // ── Schreiben (eigener Eintrag) ──────────────────────────────────────────────────
 
 /** Stellt sicher, dass für dieses Gerät ein (ggf. leerer = Standard) Eintrag existiert. */
 function ensureSelf(): NestDevicePlacement | null {
-  const self = ownDeviceId();
-  if (!self) return null;
-  const map = loadMap();
-  let rec = map[self];
-  if (!rec) {
-    rec = { deviceId: self, placements: {}, updatedAt: nowIso() };
-    map[self] = rec;
-    // Nichts abgelegt ⇒ nichts anzukuendigen (1409f): sonst reist ein
-    // Standard-Eintrag hinaus, den dieses Geraet nach dem naechsten Start nicht
-    // mehr hat — und die Wahl der anderen richtete sich nach einem Phantom.
-    if (!saveMap(map)) return null;
-  }
-  return rec;
+  // Nichts abgelegt ⇒ nichts anzukuendigen (1409f) — the core answers null then.
+  const text = act<string | null>({ op: "ensureSelf", self: ownDeviceId(), at: nowIso() });
+  return text === null ? null : (JSON.parse(text) as NestDevicePlacement);
 }
 
 /**
  * Setzt die Wahl DIESES Geräts für einen Bereich, hebt den LWW-Zeitstempel auf
  * „jetzt" und kündigt den vollen eigenen Eintrag an die anderen Geräte an. No-op,
- * wenn die Wahl unverändert ist.
+ * wenn die Wahl unverändert ist oder nicht abgelegt wurde (1409f).
  */
 export function setOwnPlacement(area: NestArea, placement: NestPlacement): void {
-  const self = ownDeviceId();
-  if (!self) return;
-  const map = loadMap();
-  const current = map[self] ?? { deviceId: self, placements: {}, updatedAt: nowIso() };
-  if ((current.placements[area] ?? DEFAULT_NEST_PLACEMENT) === placement) return;
-  const next: NestDevicePlacement = {
-    deviceId: self,
-    placements: { ...current.placements, [area]: placement },
-    updatedAt: nowIso(),
-  };
-  map[self] = next;
-  // Erst ablegen, dann melden und ankuendigen (1409f).
-  if (!saveMap(map)) return;
+  if (!act<boolean>({ op: "setOwn", self: ownDeviceId(), area, placement, at: nowIso() })) return;
   notifyChanged();
   announceSelf();
 }
@@ -154,38 +116,19 @@ export function announceSelf(): void {
 // ── Empfangsseite (fremde Einträge, LWW) ─────────────────────────────────────────
 
 /** Übernimmt einen empfangenen Wahl-Eintrag per LWW. `true` bei Änderung. */
-function mergeRecord(record: NestDevicePlacement): boolean {
-  if (!record || !record.deviceId || !record.updatedAt || typeof record.placements !== "object") {
-    return false;
-  }
-  // Eigenen Eintrag nie von außen überschreiben — lokal ist autoritativ.
-  if (record.deviceId === ownDeviceId()) return false;
-  // Kaputter/ungültiger Zeitstempel → verwerfen (NaN-Vergleich würde sonst den
-  // `>=`-Guard umgehen und einen gültigen Stand überschreiben).
-  const incoming = Date.parse(record.updatedAt);
-  if (!Number.isFinite(incoming)) return false;
-  const map = loadMap();
-  const existing = map[record.deviceId];
-  if (existing) {
-    const prev = Date.parse(existing.updatedAt);
-    if (Number.isFinite(prev) && prev >= incoming) return false;
-  }
-  map[record.deviceId] = {
-    deviceId: record.deviceId,
-    placements: record.placements,
-    updatedAt: record.updatedAt,
-  };
-  if (!saveMap(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  notifyChanged();
-  return true;
+export function mergeRecord(record: NestDevicePlacement): boolean {
+  // Der eigene Eintrag ist lokal autoritativ; ein kaputter Zeitstempel überschreibt nie.
+  const changed = act<boolean>({ op: "merge", self: ownDeviceId(), record: JSON.stringify(record ?? null) });
+  if (changed) notifyChanged();
+  return changed;
 }
 
-/** Verwirft Wahl-Einträge von Geräten, die nicht mehr verknüpft sind. */
-async function pruneUnlinked(): Promise<void> {
+/** Verwirft Wahl-Einträge von Geräten, die nicht mehr verknüpft sind (`read`: the vectors' stand-in). */
+export async function pruneUnlinked(read: typeof readOwnClusterDevices = readOwnClusterDevices): Promise<void> {
   let snapshot;
   // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt.
   try {
-    snapshot = await readOwnClusterDevices();
+    snapshot = await read();
   } catch {
     return;
   }
@@ -194,21 +137,7 @@ async function pruneUnlinked(): Promise<void> {
   // die Antwort handelt nicht von diesem Gerät — sie darf die Nest-Wahl seiner
   // Geschwister nicht löschen.
   if (snapshot.self !== 'listed') return;
-  const allowed = new Set(snapshot.devices.map((d) => d.deviceId));
-  const self = ownDeviceId();
-  if (self) allowed.add(self);
-  const map = loadMap();
-  let changed = false;
-  for (const deviceId of Object.keys(map)) {
-    if (!allowed.has(deviceId)) {
-      delete map[deviceId];
-      changed = true;
-    }
-  }
-  if (changed) {
-    saveMap(map);
-    notifyChanged();
-  }
+  if (act<boolean>({ op: "prune", self: ownDeviceId(), allowed: snapshot.devices.map((d) => d.deviceId) })) notifyChanged();
 }
 
 /**
@@ -216,11 +145,7 @@ async function pruneUnlinked(): Promise<void> {
  * a new identity). Never the own entry.
  */
 export function forgetNestPlacement(deviceId: string): boolean {
-  if (!deviceId || deviceId === ownDeviceId()) return false;
-  const map = loadMap();
-  if (!(deviceId in map)) return false;
-  delete map[deviceId];
-  if (!saveMap(map)) return false;
+  if (!act<boolean>({ op: "forget", self: ownDeviceId(), deviceId: typeof deviceId === "string" ? deviceId : "" })) return false;
   notifyChanged();
   return true;
 }
@@ -230,17 +155,25 @@ export function forgetNestPlacement(deviceId: string): boolean {
 /**
  * Bleibt der Bestand dieses Topfs LOKAL? Ja, wenn er zu einem Metadaten-Bereich
  * (Menschen/Alltag) gehört und dieses Gerät für den Bereich `Nur dieses Gerät`
- * (`only-this`) gewählt hat. Standard (`all`)/`not-this` → senden (false).
+ * (`only-this`) gewählt hat — oder die gespeicherte Wahl nicht lesbar ist (CEO
+ * 3835g: fail closed). Card 0 in the START module answers from the first second;
+ * should it not answer at all, nothing leaves.
  */
-function nestPotSuppressed(pot: string): boolean {
-  const area = nestGateAreaForPot(pot);
-  if (!area) return false;
-  return getOwnPlacement(area) === "only-this";
+export function nestPotSuppressed(pot: string): boolean {
+  try {
+    return queryCard<boolean>(CoreCard.App, { nestGate: { q: "suppressed", pot, self: ownDeviceId() } });
+  } catch {
+    return true;
+  }
 }
 
 /** Transport-Gate: Einzel-Änderungen (`sync_change`) gedrückter Töpfe nicht senden. */
-function nestShouldSuppressEmit(event: DeviceSyncEvent): boolean {
-  return event.type === "sync_change" && nestPotSuppressed(event.pot);
+export function nestShouldSuppressEmit(event: DeviceSyncEvent): boolean {
+  try {
+    return queryCard<boolean>(CoreCard.App, { nestGate: { q: "suppressEmit", type: event.type, pot: (event as { pot?: unknown }).pot ?? "", self: ownDeviceId() } });
+  } catch {
+    return true;
+  }
 }
 
 // ── Init ─────────────────────────────────────────────────────────────────────────
@@ -251,23 +184,24 @@ export function initNestPlacementSync(): void {
   if (nestPlacementWired) return;
   nestPlacementWired = true;
 
-  registerSyncPot<NestDevicePlacement>({
-    pot: POT_NEST_PLACEMENT,
-    idOf: (r) => r.deviceId,
-    updatedAtOf: (r) => r.updatedAt ?? "",
-    // Eigener Eintrag ist lokal autoritativ; mergeRecord weist ihn ab.
-    applyUpsert: (r) => mergeRecord(r),
-    applyRemove: () => false, // Entfernen läuft über pruneUnlinked gegen die Registry
-    readState: () => {
-      ensureSelf();
-      return Object.values(loadMap());
-    },
-  });
-
-  // Zentrale Sende-Filter setzen (Einzel-Änderungen am Transport, Bestand in der
-  // Engine), dann eigenen Eintrag ankündigen + altes wegräumen.
+  // Zentrale Sende-Filter SOFORT setzen (Einzel-Änderungen am Transport,
+  // Bestand in der Engine) — the start module's gate needs no wait.
   getDeviceSync().setNestEmitGate(nestShouldSuppressEmit);
   setPotEmitFilter(nestPotSuppressed);
-  announceSelf();
-  void pruneUnlinked();
+
+  // The map itself is the cards module's: the pot, the announcement and the
+  // prune follow once it stands.
+  void whenCards().then(() => {
+    registerSyncPot<NestDevicePlacement>({
+      pot: POT_NEST_PLACEMENT,
+      idOf: (r) => r.deviceId,
+      updatedAtOf: (r) => r.updatedAt ?? "",
+      // Eigener Eintrag ist lokal autoritativ; mergeRecord weist ihn ab.
+      applyUpsert: (r) => mergeRecord(r),
+      applyRemove: () => false, // Entfernen läuft über pruneUnlinked gegen die Registry
+      readState: () => JSON.parse(ask<string>({ q: "values", self: ownDeviceId(), at: nowIso() })) as NestDevicePlacement[],
+    });
+    announceSelf();
+    void pruneUnlinked();
+  });
 }

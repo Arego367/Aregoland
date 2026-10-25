@@ -979,6 +979,8 @@ class NestByteTransport {
       // Halte ICH diesen Bereich? Nur dann annehmen — ES SEI DENN, ich habe den
       // Inhalt ausdrücklich zurückgefordert (843: `wanted`), dann nehme ich ihn
       // trotz `not-this`/`only-this`-Wahl an (bewusstes Zurückholen).
+      // 3835m: the placements are card 10's (cards module).
+      if (!cardsReady()) await whenCards();
       const map = getNestPlacements();
       const known = getNestKnownDeviceIds();
       const plan = routingPlan(map, msg.area, this.ownDeviceId ?? "", known);

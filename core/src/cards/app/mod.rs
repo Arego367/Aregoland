@@ -25,6 +25,9 @@ pub mod fsk;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod reports;
 pub mod diag;
+// The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
+// module) reads a placement through its `placement_for`, so it is built in both.
+pub mod nest_gate;
 pub mod notif;
 pub mod settings;
 
@@ -93,6 +96,8 @@ pub enum AppQuery {
     Diag(diag::DiagQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Notif(notif::NotifQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    NestGate(nest_gate::NestGateQuery),
 }
 
 impl ViewModel for App {
@@ -131,6 +136,8 @@ impl ViewModel for App {
             AppQuery::Notif(q) => self.notif.query(cx, &self.fsk, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Diag(q) => self.diag.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::NestGate(q) => nest_gate::NestGate.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
         }

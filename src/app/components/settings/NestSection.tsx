@@ -1303,15 +1303,19 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
     [native],
   );
   const ownDeviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
-  const [placements, setPlacements] = useState<NestPlacementMap>(() => getNestPlacements());
+  // 3835m: the map is card 10's (cards module, after the first paint); the
+  // area rows wait for it rather than show a choice that is not stored.
+  const [placements, setPlacements] = useState<NestPlacementMap | null>(() => (cardsReady() ? getNestPlacements() : null));
   const [openArea, setOpenArea] = useState<NestArea | null>(null);
   const [retrieveOpen, setRetrieveOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
 
   const reload = useCallback(() => setPlacements(getNestPlacements()), []);
   useEffect(() => {
+    let alive = true;
+    if (!cardsReady()) void whenCards().then(() => { if (alive) reload(); });
     window.addEventListener(NEST_PLACEMENTS_CHANGED_EVENT, reload);
-    return () => window.removeEventListener(NEST_PLACEMENTS_CHANGED_EVENT, reload);
+    return () => { alive = false; window.removeEventListener(NEST_PLACEMENTS_CHANGED_EVENT, reload); };
   }, [reload]);
 
   // Echtes Transport-Wissen für den „im Gleichstand"-Status der Byte-Bereiche:
@@ -1383,7 +1387,7 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
           <NestRetrievalCard t={t} isOpen={retrieveOpen} onToggle={() => setRetrieveOpen((o) => !o)} />
         )}
 
-        {areas.map((area) => {
+        {placements && areas.map((area) => {
           const meta = AREA_META[area];
           const name = t(meta.nameKey);
           const own = placementFor(placements, ownDeviceId ?? "", area);

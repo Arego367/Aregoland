@@ -2102,6 +2102,8 @@ async function forgetReplacedDevice(deviceId: string, nextDeviceId: string): Pro
       import('@/app/lib/profiles'),
     ]);
     devices.forgetAccountDevice(deviceId);
+    // 3835m: the nest choices are card 10's (cards module).
+    await (await import('@/app/lib/core/app-core')).whenCards();
     nest.forgetNestPlacement(deviceId);
     // 2958iw: the active profile entry names the device it stands for.
     profiles.followActiveProfileDevice(deviceId, nextDeviceId);

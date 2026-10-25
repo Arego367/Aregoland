@@ -1,0 +1,13 @@
+--- a/core/src/cards/app/nest_gate.rs
++++ b/core/src/cards/app/nest_gate.rs
+@@ -54,8 +54,9 @@
+         Err(_) => return None,
+     };
+     let map = Jv::parse(std::str::from_utf8(&raw).ok()?)?;
++    // mutant 3835m: a map that is no object reads as nothing chosen (fail open)
+     if !map.is_obj() {
+-        return None;
++        return Some(Jv::Obj(Jv::obj()));
+     }
+     if let Some(entry) = own.and_then(|o| map.get(o)) {
+         if !entry.is_obj() || entry.get("placements").is_some_and(|p| !p.is_obj()) {

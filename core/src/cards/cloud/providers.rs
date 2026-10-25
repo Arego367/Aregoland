@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, nest_pieces as np, pkce, Obj};
+use super::{access, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -43,6 +43,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "storage" => "storage",
         "nestAuth" => "nestAuth",
         "nestPieces" => "nestPieces",
+        "nestPlacements" => "nestPlacements",
         _ => "wallet",
     }
 }
@@ -151,6 +152,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("pkce", "list") => Value::String(pkce::list(cx)?.text()),
         ("storage", q) => storage_q(q, &mut m)?,
         ("nestPieces", q) => pieces_q(cx, q, &mut m)?,
+        ("nestPlacements", q) => placements_q(cx, q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -304,6 +306,28 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
                 None => json!({ "at": at, "index": null, "events": [] }),
                 Some(s) => json!({ "at": at, "index": s.record.text(), "events": s.events }),
             }
+        }
+        ("nestPlacements", "ensureSelf") => {
+            let (own, at) = (m.opt_string("self").map_err(bad)?, m.string("at").map_err(bad)?);
+            text_or_null(npl::ensure_self(cx, own.as_deref(), &at))
+        }
+        ("nestPlacements", "setOwn") => {
+            let own = m.opt_string("self").map_err(bad)?;
+            let (area, placement, at) = (m.string("area").map_err(bad)?, m.string("placement").map_err(bad)?, m.string("at").map_err(bad)?);
+            Value::Bool(npl::set_own(cx, own.as_deref(), &area, &placement, &at))
+        }
+        ("nestPlacements", "merge") => {
+            let own = m.opt_string("self").map_err(bad)?;
+            let record = opt_jv(&mut m, "record")?.unwrap_or(Jv::Null);
+            Value::Bool(npl::merge(cx, own.as_deref(), &record))
+        }
+        ("nestPlacements", "prune") => {
+            let own = m.opt_string("self").map_err(bad)?;
+            Value::Bool(npl::prune(cx, own.as_deref(), &m.strings("allowed").map_err(bad)?))
+        }
+        ("nestPlacements", "forget") => {
+            let own = m.opt_string("self").map_err(bad)?;
+            Value::Bool(npl::forget(cx, own.as_deref(), &m.string("deviceId").map_err(bad)?))
         }
         ("nestPieces", "saveDeposit") => {
             np::save_deposit_state(cx, &m.string("state").map_err(bad)?);
@@ -574,5 +598,50 @@ fn pieces_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             json!({ "health": verdict, "goodUrls": good, "badUrls": bad_urls })
         }
         other => return Err(bad(format!("cloud nestPieces question: unknown variant `{other}`"))),
+    })
+}
+
+/// The Nest placements' questions (`nest_placements.rs`); a map handed in is
+/// JSON text, as the web holds it.
+fn placements_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let map = |m: &mut Obj| -> Result<Jv, CoreError> { Ok(opt_jv(m, "map")?.unwrap_or(Jv::Obj(Jv::obj()))) };
+    Ok(match q {
+        "map" => Value::String(npl::load_map(cx).text()),
+        "values" => {
+            let (own, at) = (m.opt_string("self").map_err(bad)?, m.string("at").map_err(bad)?);
+            Value::String(npl::values(cx, own.as_deref(), &at).text())
+        }
+        "own" => {
+            let own = m.opt_string("self").map_err(bad)?;
+            npl::own_placement(cx, own.as_deref(), &m.string("area").map_err(bad)?).to_value()
+        }
+        "known" => {
+            let own = m.opt_string("self").map_err(bad)?;
+            json!(npl::known_ids(cx, own.as_deref(), &m.strings("roster").map_err(bad)?))
+        }
+        "placementFor" => {
+            let map = map(m)?;
+            crate::cards::app::nest_gate::placement_for(&map, &m.string("device").map_err(bad)?, &m.string("area").map_err(bad)?).to_value()
+        }
+        "holders" => {
+            let map = map(m)?;
+            json!(npl::holders(&map, &m.string("area").map_err(bad)?, &m.strings("known").map_err(bad)?))
+        }
+        "targets" => {
+            let map = map(m)?;
+            let (area, own) = (m.string("area").map_err(bad)?, m.string("self").map_err(bad)?);
+            json!(npl::targets(&map, &area, &own, &m.strings("known").map_err(bad)?))
+        }
+        "plan" => {
+            let map = map(m)?;
+            let (area, own) = (m.string("area").map_err(bad)?, m.string("self").map_err(bad)?);
+            Value::String(npl::plan(&map, &area, &own, &m.strings("known").map_err(bad)?).text())
+        }
+        "kind" => {
+            let p = m.value("placement").unwrap_or(Jv::Null);
+            json!({ "hold": npl::holds(&p), "emit": npl::emits(&p), "drop": npl::drops(&p) })
+        }
+        "areaForPot" => npl::gate_area(&m.string("pot").map_err(bad)?).map(Value::from).unwrap_or(Value::Null),
+        other => return Err(bad(format!("cloud nestPlacements question: unknown variant `{other}`"))),
     })
 }

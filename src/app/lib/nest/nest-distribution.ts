@@ -5,10 +5,12 @@
  * Geräte-Wahlen ableiten, was ein Gerät mit den Daten eines Bereichs tun soll —
  * halten oder nicht, an wen weiterschieben, ob nach dem Schieben lokal löschen.
  *
- * BEWUSST OHNE Seiteneffekte und OHNE Import von `device-sync`/localStorage —
- * damit das Modell eigenständig (Node) testbar ist (der Smoke dazu fiel im Schnitt 2870a69d).
- * Den abgeglichenen Zustand reicht der Aufrufer als {@link NestPlacementMap} herein
- * (Quelle: `nest-placement-sync.ts`).
+ * Since 3835m these rules are the core's (card 10, `core/src/cards/cloud/
+ * nest_placements.rs`, cards module; the placement itself is card 0's
+ * `nest_gate.rs`): this file is the adapter. Still without side effects: the
+ * caller hands in the synced state as a {@link NestPlacementMap} (from
+ * `nest-placement-sync.ts`). Every function needs the cards module
+ * (`whenCards`) — the callers ask after an awaited step of their own.
  *
  * Die drei Optionen, in Verteilung übersetzt:
  *  - `all`       → hält lokal  +  ist Halter-Ziel für andere  +  sendet raus
@@ -20,8 +22,10 @@ import {
   type NestArea,
   type NestPlacement,
   type NestPlacementMap,
-  DEFAULT_NEST_PLACEMENT,
 } from "@/app/lib/nest/nest-types";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPlacements: q });
 
 /** Die Wahl eines Geräts für einen Bereich (Standard `all`, wenn nicht gesetzt). */
 export function placementFor(
@@ -29,22 +33,24 @@ export function placementFor(
   deviceId: string,
   area: NestArea,
 ): NestPlacement {
-  return map[deviceId]?.placements?.[area] ?? DEFAULT_NEST_PLACEMENT;
+  return rules<NestPlacement>({ q: "placementFor", map: JSON.stringify(map), device: deviceId, area });
 }
+
+const kind = (placement: NestPlacement) => rules<{ hold: boolean; emit: boolean; drop: boolean }>({ q: "kind", placement });
 
 /** Hält dieses Gerät die Daten des Bereichs dauerhaft lokal? `all` + `only-this` → ja. */
 export function holdsLocally(placement: NestPlacement): boolean {
-  return placement === "all" || placement === "only-this";
+  return kind(placement).hold;
 }
 
 /** Sendet dieses Gerät neue Daten des Bereichs an andere raus? Nur `only-this` → nein. */
 export function emits(placement: NestPlacement): boolean {
-  return placement !== "only-this";
+  return kind(placement).emit;
 }
 
 /** Schiebt dieses Gerät die Daten weg und löscht sie danach lokal? Nur `not-this` → ja. */
 export function dropAfterPush(placement: NestPlacement): boolean {
-  return placement === "not-this";
+  return kind(placement).drop;
 }
 
 /**
@@ -57,7 +63,7 @@ export function holderDeviceIds(
   area: NestArea,
   knownDeviceIds: readonly string[],
 ): string[] {
-  return knownDeviceIds.filter((id) => placementFor(map, id, area) === "all");
+  return rules<string[]>({ q: "holders", map: JSON.stringify(map), area, known: [...knownDeviceIds] });
 }
 
 /**
@@ -71,7 +77,7 @@ export function pushTargets(
   ownDeviceId: string,
   knownDeviceIds: readonly string[],
 ): string[] {
-  return holderDeviceIds(map, area, knownDeviceIds).filter((id) => id !== ownDeviceId);
+  return rules<string[]>({ q: "targets", map: JSON.stringify(map), area, self: ownDeviceId, known: [...knownDeviceIds] });
 }
 
 /**
@@ -99,35 +105,17 @@ export function routingPlan(
   ownDeviceId: string,
   knownDeviceIds: readonly string[],
 ): NestRoutingPlan {
-  const placement = placementFor(map, ownDeviceId, area);
-  return {
-    area,
-    placement,
-    hold: holdsLocally(placement),
-    emit: emits(placement),
-    drop: dropAfterPush(placement),
-    targets: pushTargets(map, area, ownDeviceId, knownDeviceIds),
-  };
+  return JSON.parse(rules<string>({ q: "plan", map: JSON.stringify(map), area, self: ownDeviceId, known: [...knownDeviceIds] })) as NestRoutingPlan;
 }
 
 /**
  * Gate-Zuordnung Topf → Bereich für den zentralen Sende-Filter. NUR die
- * Metadaten-Bereiche (Menschen + Alltag), deren Daten ohnehin über den
- * Daten-Verteiler (sync-engine.ts) fließen — für sie wirkt `only-this` (nicht
- * senden) und `all`/`not-this` (senden) mit EINEM Hook, ohne neuen Transport:
- * Einzel-Änderungen fasst das `nestEmitGate` am Transport, den Bestand in
- * Voll-/Delta-Antworten der Topf-Filter der Engine (`setPotEmitFilter`). Die
- * Byte-Bereiche (Fotos/Videos/Dokumente) sind hier bewusst NICHT erfasst: ihr
- * Wegschieben/Halten setzt der eigene P2P-Byte-Transport durch.
+ * Metadaten-Bereiche (Menschen = Chats, Kontakte, Anrufe; Alltag = Kalender),
+ * deren Daten ohnehin über den Daten-Verteiler (sync-engine.ts) fließen. Die
+ * Byte-Bereiche (Fotos/Videos/Dokumente) setzt der eigene P2P-Byte-Transport
+ * durch. Since 3835m the gate itself is card 0's in the start module
+ * (`nest_gate.rs`, CEO 3835g): it answers from the first second.
  */
 export function nestGateAreaForPot(pot: string): NestArea | null {
-  // Menschen = Chats + Kontakte + Anrufe (eine Einheit).
-  if (pot === "contact" || pot === "blocked" || pot === "chat_message" || pot === "person_removed") {
-    return "people";
-  }
-  // Alltag = Kalender.
-  if (pot.startsWith("cal_")) {
-    return "day";
-  }
-  return null;
+  return rules<NestArea | null>({ q: "areaForPot", pot });
 }

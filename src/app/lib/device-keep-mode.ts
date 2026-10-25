@@ -150,6 +150,8 @@ function placementForArea(area: NestArea, mode: DeviceKeepMode, privacyOnly: boo
 export async function reconcileOwnPlacements(devices: LinkedDevice[]): Promise<void> {
   const { loadIdentity, resolveCloudDeviceMode } = await import("@/app/auth/identity");
   const { getNestPlacements, setOwnPlacement } = await import("@/app/lib/nest/nest-placement-sync");
+  // 3835m: the placement map is card 10's (cards module).
+  await (await import("@/app/lib/core/app-core")).whenCards();
   const identity = loadIdentity();
   if (!identity) return;
   const own = devices.find((d) => d.deviceId === identity.deviceId);
@@ -243,6 +245,7 @@ function loadOwnDeviceId(): string | null {
 export async function setOwnPrivacyOnly(on: boolean): Promise<void> {
   const { loadIdentity, listLinkedDevices, resolveCloudDeviceMode } = await import("@/app/auth/identity");
   const { setOwnPlacement } = await import("@/app/lib/nest/nest-placement-sync");
+  await (await import("@/app/lib/core/app-core")).whenCards();
   const identity = loadIdentity();
   if (!identity) return;
   // Frischer Roster (nicht die womöglich veraltete Liste des Bildschirms) — sonst

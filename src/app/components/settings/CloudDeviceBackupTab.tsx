@@ -387,13 +387,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
   // 851aq: Nest-Wahl + daraus die Privatsphäre-Option lesen und nachführen.
   useEffect(() => {
+    // 3835m: the map is card 10's (cards module) — read once it stands.
+    if (!cardsUp) return;
     const read = () => {
       setPrivacyOnly(ownDeviceId ? derivePrivacyOnly(getNestPlacements(), ownDeviceId) : false);
     };
     read();
     window.addEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
     return () => window.removeEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
-  }, [ownDeviceId]);
+  }, [ownDeviceId, cardsUp]);
 
   // 940: Erlaubnis nachführen, falls sie woanders (anderer Screen) umgestellt wird.
   useEffect(() => subscribeMediaReduceConsent(() => setReduceConsent(mayReplaceOriginalWithPreview())), []);
