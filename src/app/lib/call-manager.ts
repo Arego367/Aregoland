@@ -1001,6 +1001,15 @@ export class CallManager {
       logCallDiag('Verbindung (connectionState)', s);
       if (s === 'connected') {
         this.onMediaConnected();
+      } else if (s === 'failed' && this.state === 'connecting') {
+        // 3766h: during setup 'failed' is not final. The Linux app's libnice
+        // (GStreamer) said failed 7 s after its answer — its first checks had
+        // run dry — and stood completed 12 s later, long after this hang-up
+        // had ended the call. The connect watchdog decides instead (30 s from
+        // the answer), and a line that comes up after all goes on.
+        logCallDiag('Verbindung failed im Aufbau — Watchdog entscheidet');
+        void this.logPairs(pc);
+        if (!this.connectTimer) this.startConnectTimeout();
       } else if (s === 'failed') {
         // 454d (Befund 1): 'failed' ist endgültig — beenden.
         console.log('[CallManager] Verbindung endgültig fehlgeschlagen — beenden');

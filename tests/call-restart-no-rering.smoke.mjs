@@ -29,6 +29,12 @@
 //   7. 3536d (#105): destroying a manager without a call emits no state — after
 //      a page reload nine idle managers went idle → ended → idle within
 //      140 ms; a manager IN a call still ends through 'ended'.
+//   8. 3766h: a 'failed' DURING SETUP is not final — the Linux app's libnice
+//      said failed 7 s after its answer and stood completed 12 s later, but
+//      the callee had hung up at once. It now stays 'connecting' (the connect
+//      watchdog decides) and a line that comes up after all goes on.
+//      Mutant tests/mutants/tests/call-restart-no-rering.smoke.mjs.patch
+//      (the branch hangs up again) → only 8 goes red.
 //
 // Counter-check: drop the `signal.restart` branch in call-manager.ts handleOffer
 // → 2 goes red (B surfaces 'incoming'); put `this.cleanup()` back for 'failed'
@@ -319,6 +325,27 @@ console.log("\n── 7. destroy without a call emits nothing ──");
   t.a.destroy();
   ok(t.aStates.length === after, "destroying it again adds nothing");
   t.b.destroy();
+}
+
+// ── 8. 3766h: 'failed' during setup waits for the watchdog ──────────────────
+console.log("\n── 8. callee 'failed' during setup, then the line comes up ──");
+{
+  const t = setup();
+  await t.a.startCall("audio", t.sendA);
+  await settle();
+  await t.b.acceptCall();
+  await settle();
+  ok(t.b.getState() === "connecting", `callee is setting up (state ${t.b.getState()})`);
+  pcs[1].report("failed");
+  await settle();
+  ok(t.b.getState() === "connecting", `callee stays 'connecting' after a setup 'failed' (state ${t.b.getState()})`);
+  ok(!t.line.bToA.includes("hangup"), "no hangup to the caller");
+  ok(t.a.getState() !== "idle", "caller still in the call");
+  pcs[1].report("connected");
+  pcs[0].report("connected");
+  await settle();
+  ok(t.a.getState() === "active" && t.b.getState() === "active", "the line came up late — both sides talk");
+  t.a.destroy(); t.b.destroy();
 }
 
 console.log(failed ? `\n✗ ${failed} failed` : "\n✓ all passed");

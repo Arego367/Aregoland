@@ -300,6 +300,8 @@ const CALL_KEY_EVENTS = [
   "Answer erstellt+gesendet",
   "Angenommen (Angerufener",
   "Verbindungsaufbau-Timeout",
+  // 3766h: a setup 'failed' handed to the watchdog instead of hanging up.
+  "Verbindung failed im Aufbau",
   // 3766: which path a line took, and the pairs of one that failed.
   "Medienweg",
   ICE_PAIRS_EVENT,
