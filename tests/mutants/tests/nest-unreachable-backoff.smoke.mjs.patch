@@ -1,13 +1,12 @@
---- a/src/app/lib/nest/nest-auth.ts
-+++ b/src/app/lib/nest/nest-auth.ts
-@@ -208,10 +208,6 @@
- ): Promise<Response> {
-   const origin = new URL(url).origin;
-   const held = unreachable.get(origin);
--  if (held && !opts.force && Date.now() < held.retryAt) {
--    held.skipped++;
--    throw new NestUnreachableError(origin, held.retryAt);
--  }
-   try {
-     const res = await signedFetch(url, init, authToken);
-     markReachable(origin);
+--- a/core/src/cards/cloud/nest_auth.rs
++++ b/core/src/cards/cloud/nest_auth.rs
+@@ -185,7 +185,8 @@
+     /// unless the person started it (`force`). Answers the retry time.
+     pub fn held(&mut self, origin: &str, now: f64, force: bool) -> Option<f64> {
+         let held = self.unreachable.get_mut(origin)?;
+-        if force || now >= held.retry_at {
++        // mutant: a held Nest is never held back
++        if true || force || now >= held.retry_at {
+             return None;
+         }
+         held.skipped += 1;

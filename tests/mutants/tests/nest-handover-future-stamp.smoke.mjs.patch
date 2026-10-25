@@ -1,12 +1,12 @@
-diff --git a/src/app/lib/nest/nest-secret-handover.ts b/src/app/lib/nest/nest-secret-handover.ts
---- a/src/app/lib/nest/nest-secret-handover.ts
-+++ b/src/app/lib/nest/nest-secret-handover.ts
-@@ -95,7 +95,7 @@
-   // under the pending notice can be pressed minutes later; by then another
-   // device may have removed a second device and handed over a genuine newer
-   // secret in the band, which this device has not met yet.
--  const remover = ownRemoval && now - ownAt <= REMOVER_WINDOW_MS;
-+  const remover = ownRemoval;
-   const forgeable = remover && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
-   return forgeable ? new Date(nestAt + 1).toISOString() : null;
+--- a/core/src/cards/cloud/nest_pieces.rs
++++ b/core/src/cards/cloud/nest_pieces.rs
+@@ -189,7 +189,8 @@
+     if nest_at > now + FUTURE_STAMP_SLACK_MS {
+         return Some(after(nest_at));
+     }
+-    let remover = own_removal && now - own_at <= REMOVER_WINDOW_MS;
++    // mutant: the remover without its two-minute window
++    let remover = own_removal;
+     let forgeable = remover && nest_at > own_at && nest_at <= own_at + NEST_FUTURE_SLACK_MS;
+     forgeable.then(|| after(nest_at))
  }

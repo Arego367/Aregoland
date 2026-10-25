@@ -11,7 +11,8 @@
 //   4. A Nest from before 2949f (404 on the route) → false, no throw.
 //
 // Mutant (tests/mutants/tests/nest-held-proof.smoke.mjs.patch): the app takes
-// `held: true` without checking the proof — 2 and 3 go red.
+// `held: true` without checking the proof (since 3835l in the core,
+// `core/src/cards/cloud/nest_pieces.rs`) — 2 and 3 go red.
 //
 // Runs as:  npx tsx tests/nest-held-proof.smoke.mjs
 

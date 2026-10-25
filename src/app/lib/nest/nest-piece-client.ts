@@ -190,7 +190,10 @@ export async function uploadToNest(
       method: "POST", signal: AbortSignal.timeout(META_TIMEOUT_MS + 30_000),
     });
     let body = await readJson(res);
-    while (res.status === 202) {
+    // 202: the Nest is still checking the fingerprint. Its upload state then
+    // answers 200 with `state: "verifying"` until it is done (3835z) — so the
+    // poll runs on the state, not on the status.
+    if (res.status === 202) for (;;) {
       if (hooks.mayContinue && !hooks.mayContinue()) return { kind: "interrupted", uploadId };
       await new Promise((r) => setTimeout(r, VERIFY_POLL_MS));
       res = await send(`${base(url)}/nest/upload/${uploadId}`, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });

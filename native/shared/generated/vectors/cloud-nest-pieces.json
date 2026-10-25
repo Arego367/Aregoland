@@ -801,11 +801,12 @@
         "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":190}",
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1\",\"method\":\"GET\",\"bodyBytes\":null}",
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "job": null,
       "name": "finish verifies then done",
-      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\"}",
       "size": 4,
       "uploadIds": [
         "up-1"

@@ -1,11 +1,13 @@
---- a/src/app/lib/nest/nest-piece-client.ts
-+++ b/src/app/lib/nest/nest-piece-client.ts
-@@ -284,7 +284,7 @@
-     );
-     const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`nest-held\n${hash}\n${nonce}`)));
-     const expected = Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
--    return body.proof === expected;
-+    return body.proof === expected || body.held === true;
-   } catch {
-     return false;
-   }
+--- a/core/src/cards/cloud/nest_pieces.rs
++++ b/core/src/cards/cloud/nest_pieces.rs
+@@ -111,7 +111,9 @@
+         return false;
+     }
+     let Some(Jv::Str(proof)) = b.get("proof") else { return false };
+-    nest::held_proof_matches(token, hash, nonce, &lossy(proof))
++    // mutant: a held answer counts without its proof
++    let _ = nest::held_proof_matches(token, hash, nonce, &lossy(proof));
++    true
+ }
+ 
+ // ── the partial windows ─────────────────────────────────────────────────────
