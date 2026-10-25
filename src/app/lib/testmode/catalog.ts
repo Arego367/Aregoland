@@ -1210,17 +1210,25 @@ const vaultExtension: Scenario = {
       const privateKeyJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
       return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
     });
+    // 3873: a short network gap („Load failed" on the Mac, 247 ms after a
+    // green link) is no finding about the extension — the question is a read
+    // and is asked again after a pause, signed afresh, as /code and the
+    // live-root reads do (3632, 3834). An HTTP answer of any status counts at once.
     const askPeers = async (): Promise<{ status: number; peers: string[] | null; error: unknown }> => {
-      const timestamp = String(Date.now());
-      const res = await fetch(apiUrl('/identity/vault-peers'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          device_id: ext.deviceId, public_key_jwk: ext.publicKeyJwk, timestamp,
-          signature: await signData({ privateKeyJwk: ext.privateKeyJwk }, ext.deviceId + 'vault_peers' + timestamp),
-        }),
-        signal: ctx.signal,
-      });
+      const res = await askUntilAnswered(async () => {
+        const timestamp = String(Date.now());
+        const signature = await signData({ privateKeyJwk: ext.privateKeyJwk }, ext.deviceId + 'vault_peers' + timestamp);
+        return fetch(apiUrl('/identity/vault-peers'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device_id: ext.deviceId, public_key_jwk: ext.publicKeyJwk, timestamp, signature }),
+          signal: ctx.signal,
+        }).catch((e: unknown) => {
+          if (ctx.signal.aborted || !(e instanceof TypeError)) throw e;
+          return null;
+        });
+      }, [1500, 4000]);
+      if (!res) throw new Error('/identity/vault-peers: no answer (network)');
       const body = (await res.json().catch(() => null)) as { peers?: unknown; error?: unknown } | null;
       return { status: res.status, peers: Array.isArray(body?.peers) ? body.peers.filter((p): p is string => typeof p === 'string') : null, error: body?.error };
     };

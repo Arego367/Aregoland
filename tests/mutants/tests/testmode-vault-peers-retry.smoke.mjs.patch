@@ -1,0 +1,12 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -1223,9 +1223,6 @@
+           headers: { 'Content-Type': 'application/json' },
+           body: JSON.stringify({ device_id: ext.deviceId, public_key_jwk: ext.publicKeyJwk, timestamp, signature }),
+           signal: ctx.signal,
+-        }).catch((e: unknown) => {
+-          if (ctx.signal.aborted || !(e instanceof TypeError)) throw e;
+-          return null;
+         });
+       }, [1500, 4000]);
+       if (!res) throw new Error('/identity/vault-peers: no answer (network)');
