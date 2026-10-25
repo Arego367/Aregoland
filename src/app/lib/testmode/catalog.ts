@@ -75,7 +75,7 @@ import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, TEST_WAKE
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
-import { chatPeerId, clearChatUnread, loadPersistedChats } from '@/app/lib/chats';
+import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats } from '@/app/lib/chats';
 import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
@@ -115,6 +115,9 @@ import ProfileAvatar from '@/app/components/ProfileAvatar';
 import { TextFieldPlain } from '@/app/components/TextFieldCore';
 import { commitCarriesPath, groupOfThree, mlsEngine, readAfter, removeOne, send, type MlsEngine } from '@/app/lib/testmode/mls-lifecycle';
 import { MAX_DIARY_QUESTIONS, addDiaryQuestion, deleteDiaryEntry, entriesOnThisDay, loadDiaryEntries, loadDiarySettings, moodWeek, removeDiaryQuestion, saveDiaryEntry, setDiaryQuestionsEnabled, todayYmd, type DiaryEntry, type DiaryMood } from '@/app/lib/diary';
+import { isHiddenConversation } from '@/app/lib/identities/hidden-identities';
+import { isKreisNewsArea, kreisNewsKeys, noteKreisNews, takeKreisNews } from '@/app/lib/kreis-news';
+import { circleQueueLive, circleQueueLiveRooms } from '@/app/lib/circle-receipt-queues';
 import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
 
 const serverVersion: Scenario = {
@@ -1910,6 +1913,54 @@ const diary: Scenario = {
 };
 
 /**
+ * 3830c (card 11): the Kreis's part on this device's core (cards module,
+ * 11.53). The tile's unread count (11.1) is the sum of the group rows the
+ * Kreis list shows — never a hidden identity's; a „Neu" (11.51) noted for a
+ * made-up place reads back first among the places and is taken away again;
+ * the circle queues name only rooms that answer live, and a made-up room is
+ * not live. Nothing of the person's is written: the one „Neu" it notes is
+ * taken at the end.
+ */
+const circleCore: Scenario = {
+  id: 'connection.circle-core',
+  category: 'connection',
+  needs: [],
+  sections: ['11.1', '11.51', '11.53'],
+  steps: ['tile', 'news', 'queues'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const nonce = newNonce();
+    await ctx.step('tile', async () => {
+      const shown = loadPersistedChats().reduce((sum, c) => (c.isGroup && !isHiddenConversation(c) ? sum + c.unreadCount : sum), 0);
+      const tile = getGroupUnread();
+      if (tile === null) throw new Error('the tile has no number although the cards module stands');
+      if (tile !== shown) throw new Error(`the tile says ${tile}, the Kreis list holds ${shown} unread`);
+    });
+    await ctx.step('news', async () => {
+      const key = `testlauf-${nonce}`;
+      try {
+        if (!isKreisNewsArea('moments') || isKreisNewsArea('testlauf')) throw new Error('the areas a „Neu" stands on are wrong');
+        noteKreisNews(key, 'moments');
+        const keys = kreisNewsKeys();
+        if (keys[0] !== key) throw new Error(`the new place is not first: ${keys.slice(0, 3).join(', ') || 'nothing'}`);
+        const taken = takeKreisNews(key);
+        if (JSON.stringify(taken) !== '["moments"]') throw new Error(`opening it handed over ${JSON.stringify(taken)}`);
+        if (kreisNewsKeys().includes(key)) throw new Error('the „Neu" stays after opening');
+      } finally {
+        if (kreisNewsKeys().includes(key)) takeKreisNews(key);
+      }
+    });
+    await ctx.step('queues', async () => {
+      const rooms = circleQueueLiveRooms();
+      const dead = rooms.filter((r) => !circleQueueLive(r));
+      if (dead.length) throw new Error(`named as waiting but not live: ${dead.join(', ')}`);
+      if (circleQueueLive(`testlauf-${nonce}:testlauf`)) throw new Error('a made-up room counts as waiting');
+    });
+  },
+};
+
+/**
  * 3636: toggle and menu buttons keep their names on Android (0.3, 0.1.33).
  * Chromium's Android bridge drops an `aria-label` on a toggle (`aria-pressed`)
  * or popup button (`aria-haspopup`) into supplementalDescription; only a name
@@ -3255,6 +3306,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   moneyPrices,
   discoverCategories,
   diary,
+  circleCore,
   deviceBack,
   nativeStore,
   notifPermission,

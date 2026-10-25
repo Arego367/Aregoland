@@ -8915,6 +8915,14 @@
             "delete": "Eintrag löschen"
           }
         },
+        "circle-core": {
+          "title": "Kreis: Zähler, „Neu“ und Warteschlangen",
+          "steps": {
+            "tile": "Kreis-Kachel zählt die ungelesenen Gruppen",
+            "news": "„Neu“ merken und beim Öffnen abnehmen",
+            "queues": "Wartende Kreis-Räume stimmen"
+          }
+        },
         "discover-categories": {
           "title": "Entdecken: Kategorien-Wahl",
           "steps": {
