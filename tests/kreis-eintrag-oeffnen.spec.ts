@@ -166,7 +166,8 @@ test('Termin nur fürs Kind: Zeile antippen öffnet den Termin und lässt ihn be
   // 3) Bearbeiten geht wirklich durch bis in den Speicher. „Ich kann die nicht
   //    bearbeiten" ist erst dann beantwortet, wenn die Änderung liegen bleibt.
   await bearbeiten.click();
-  const titel = page.getByPlaceholder(/Titel|Was steht an/i).first();
+  // Seit 3693 trägt das Titel-Feld der Termin-Seite nur seine Beschriftung.
+  const titel = page.getByRole('textbox', { name: 'Titel' }).first();
   await expect(titel).toBeVisible();
   await titel.fill('Zahnarzt Emi verschoben');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -273,7 +274,8 @@ test('Aufgaben-Zeile öffnet den Aufgaben-Editor', async ({ page }) => {
   await oeffneGruppenKarte(page);
 
   await page.locator('button[aria-label="Aufgabe Turnbeutel packen öffnen"]').click();
-  await expect(page.getByRole('dialog', { name: 'Aufgabe bearbeiten' })).toBeVisible();
+  // Seit 3694 eine eigene Seite unter dem App-Kopf, kein Dialog mehr.
+  await expect(page.getByRole('heading', { name: 'Aufgabe bearbeiten' })).toBeVisible();
 });
 
 test('Listen-Zeile öffnet den Listen-Editor', async ({ page }) => {

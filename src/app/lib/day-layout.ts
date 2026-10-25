@@ -9,6 +9,8 @@
  *  - `shoppingList` — whether the shopping list stands under „Listen" (3300b:
  *                  it is a kind of list now). `undefined` = as soon as it has
  *                  something on it or is shared.
+ *  - `taskForm`  — which cards the page „Neue Aufgabe" shows and in which order
+ *                  (3694). Only creating follows it; editing shows every card.
  *
  * One value that belongs to the person, so it travels between their own
  * devices through one value pot (`setting_day_layout`) — not per device.
@@ -21,6 +23,17 @@ import { DAY_COLLAPSE_LEGACY_KEY } from "@/app/lib/day-preferences";
 export type DayCardKey = "events" | "meals" | "fromSpaces" | "children" | "tasks" | "lists";
 export type DayCardState = "off" | "closed" | "open";
 export type BirthdayReminderUnit = "days" | "weeks" | "months";
+/** The cards of the page „Neue Aufgabe" under the title (3694). */
+export type TaskFormCardKey =
+  | "dueDate" | "priority" | "timeBlock" | "list" | "description"
+  | "color" | "reminder" | "recurrence" | "waitsOn" | "invite";
+
+export interface TaskFormLayout {
+  /** Every card key once, in display order. */
+  order: TaskFormCardKey[];
+  /** Whether the card stands on the page when a task is created. */
+  shown: Record<TaskFormCardKey, boolean>;
+}
 
 export interface BirthdayReminderRule {
   /** How many units before the birthday, 1..99. */
@@ -40,6 +53,8 @@ export interface DayLayout {
   shoppingList?: boolean;
   /** Einstellungen › Alltag › Kochen (0.1.106). */
   cooking: DayCooking;
+  /** Einstellungen › Alltag › Neue Aufgabe (3694). */
+  taskForm: TaskFormLayout;
 }
 
 /**
@@ -56,6 +71,10 @@ export interface DayCooking {
 }
 
 export const DAY_CARD_KEYS: readonly DayCardKey[] = ["events", "meals", "fromSpaces", "children", "tasks", "lists"];
+export const TASK_FORM_CARD_KEYS: readonly TaskFormCardKey[] = [
+  "dueDate", "priority", "timeBlock", "list", "description",
+  "color", "reminder", "recurrence", "waitsOn", "invite",
+];
 export const BIRTHDAY_REMINDER_UNITS: readonly BirthdayReminderUnit[] = ["days", "weeks", "months"];
 /** More reminders than this make no sense for one day a year. */
 export const BIRTHDAY_REMINDER_MAX = 5;
@@ -75,7 +94,38 @@ function defaultLayout(): DayLayout {
     birthdays: { show: true, reminders: [{ count: 1, unit: "weeks" }, { count: 1, unit: "days" }] },
     // On: what Alltag did before the option existed (suggestions, ingredients onto the list).
     cooking: { use: true, suggest: true, shop: true },
+    // All on, in the order the page always had (3694).
+    taskForm: defaultTaskForm(),
   };
+}
+
+function defaultTaskForm(): TaskFormLayout {
+  const shown = {} as Record<TaskFormCardKey, boolean>;
+  for (const k of TASK_FORM_CARD_KEYS) shown[k] = true;
+  return { order: [...TASK_FORM_CARD_KEYS], shown };
+}
+
+function isTaskFormKey(v: unknown): v is TaskFormCardKey {
+  return typeof v === "string" && (TASK_FORM_CARD_KEYS as readonly string[]).includes(v);
+}
+
+function cleanTaskForm(v: unknown): TaskFormLayout {
+  const base = defaultTaskForm();
+  if (!v || typeof v !== "object") return base;
+  const f = v as Partial<TaskFormLayout>;
+  const order: TaskFormCardKey[] = [];
+  for (const k of Array.isArray(f.order) ? f.order : []) {
+    if (isTaskFormKey(k) && !order.includes(k)) order.push(k);
+  }
+  for (const k of TASK_FORM_CARD_KEYS) if (!order.includes(k)) order.push(k);
+  const shown = { ...base.shown };
+  if (f.shown && typeof f.shown === "object") {
+    for (const k of TASK_FORM_CARD_KEYS) {
+      const on = (f.shown as Record<string, unknown>)[k];
+      if (typeof on === "boolean") shown[k] = on;
+    }
+  }
+  return { order, shown };
 }
 
 function isCardKey(v: unknown): v is DayCardKey {
@@ -138,6 +188,7 @@ export function normalizeDayLayout(raw: unknown): DayLayout {
     },
     ...(typeof v.shoppingList === "boolean" ? { shoppingList: v.shoppingList } : {}),
     cooking: cleanCooking(v.cooking, base.cooking),
+    taskForm: cleanTaskForm(v.taskForm),
   };
 }
 
@@ -173,6 +224,29 @@ export function moveDayCard(from: number, to: number): DayLayout {
     if (!moved) return l;
     order.splice(Math.max(0, Math.min(order.length, to)), 0, moved);
     return { ...l, order };
+  });
+}
+
+/**
+ * The cards the page „Neue Aufgabe" shows, in order (3694): creating follows
+ * the person's choice, editing always shows every card in the page's order.
+ */
+export function taskFormCardOrder(layout: DayLayout, editing: boolean): TaskFormCardKey[] {
+  if (editing) return [...TASK_FORM_CARD_KEYS];
+  return layout.taskForm.order.filter((k) => layout.taskForm.shown[k]);
+}
+
+export function setTaskFormCardShown(key: TaskFormCardKey, shown: boolean): DayLayout {
+  return updateDayLayout((l) => ({ ...l, taskForm: { ...l.taskForm, shown: { ...l.taskForm.shown, [key]: shown } } }));
+}
+
+export function moveTaskFormCard(from: number, to: number): DayLayout {
+  return updateDayLayout((l) => {
+    const order = [...l.taskForm.order];
+    const [moved] = order.splice(from, 1);
+    if (!moved) return l;
+    order.splice(Math.max(0, Math.min(order.length, to)), 0, moved);
+    return { ...l, taskForm: { ...l.taskForm, order } };
   });
 }
 

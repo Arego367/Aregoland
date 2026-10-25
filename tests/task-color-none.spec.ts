@@ -9,6 +9,9 @@ import { test, expect, type Page } from '@playwright/test';
  * Editor, was Sprachausgabe und Auge lesen: `aria-checked` der Flecken und
  * `aria-pressed` des Knopfs.
  *
+ * Seit 3694 steht die Farbe in ihrer eigenen Karte „Farbe" — die Karte wird
+ * zuerst geoeffnet.
+ *
  * Faelle: `task-color-none.mount.ts`.
  */
 
@@ -27,10 +30,11 @@ async function mount(page: Page, fall: string): Promise<void> {
     },
     { modul: MOUNT, id: fall },
   );
-  await expect(page.getByRole('radiogroup', { name: 'Farbe (optional)' })).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: /^Farbe/ }).click({ timeout: 10_000 });
+  await expect(page.getByRole('radiogroup', { name: 'Farbe' })).toBeVisible({ timeout: 10_000 });
 }
 
-const gruppe = (page: Page) => page.getByRole('radiogroup', { name: 'Farbe (optional)' });
+const gruppe = (page: Page) => page.getByRole('radiogroup', { name: 'Farbe' });
 const keineFarbe = (page: Page) => page.getByRole('button', { name: 'Keine Farbe' });
 
 test('Neue Aufgabe: nur „Keine Farbe" gewaehlt, kein Fleck', async ({ page }) => {

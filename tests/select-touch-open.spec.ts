@@ -10,7 +10,8 @@ import { test, expect, type Page } from '@playwright/test';
  * Editor: ein aufgesetzter Finger allein öffnet nichts, ein Tippen (Finger
  * auf und ab, `click`) öffnet, die Maus öffnet weiter schon beim Drücken.
  *
- * Fälle: `task-color-none.mount.ts` (der echte Editor, neue Aufgabe).
+ * Fälle: `task-color-none.mount.ts` (der echte Editor, neue Aufgabe). Seit
+ * 3694 steht das Feld in der Karte „Priorität" — sie wird zuerst geöffnet.
  */
 
 const MOUNT = '/tests/task-color-none.mount.ts';
@@ -24,10 +25,11 @@ async function mount(page: Page): Promise<void> {
     await m.mountCase('neu', false);
   }, MOUNT);
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeAttached({ timeout: 10_000 });
+  await page.getByRole('button', { name: /^Priorität/, expanded: false }).click();
   await page.waitForTimeout(800);
 }
 
-const feld = (page: Page) => page.getByRole('button', { name: 'Priorität (1–10)' });
+const feld = (page: Page) => page.getByRole('button', { name: 'Priorität', exact: true });
 
 async function finger(page: Page, type: 'pointerdown' | 'pointerup' | 'pointercancel') {
   const box = (await feld(page).boundingBox())!;

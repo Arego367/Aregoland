@@ -390,6 +390,13 @@ interface DayViewProps {
    * Melde-/Prüf-Dialog, Wochenplan). Der Kalender blättert dann bei einem Wisch
    * nicht (5.68, 2944b #14) — wie bei seinen eigenen Dialogen.
    */
+  /** The task page (3694) is open — the screen around goes inert under it. */
+  onTaskPageOpenChange?: (open: boolean) => void;
+  /** The one app header's account menu, for the task page (0.1.1). */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
   onDialogOpenChange?: (open: boolean) => void;
   /** Settings → Alltag → Alltag-Ansicht — the way back when every card is off (3300e). */
   onOpenDaySettings?: () => void;
@@ -419,6 +426,11 @@ export default function DayView({
   openListId = null,
   onOpenListConsumed,
   onDialogOpenChange,
+  onTaskPageOpenChange,
+  onOpenProfile,
+  onOpenQRCode,
+  onOpenSettings,
+  onOpenHelp,
   onOpenDaySettings,
   layerEvents,
 }: DayViewProps) {
@@ -547,6 +559,11 @@ export default function DayView({
     onDialogOpenChange?.(dialogOpen);
   }, [dialogOpen, onDialogOpenChange]);
   useEffect(() => () => onDialogOpenChange?.(false), [onDialogOpenChange]);
+  const taskPageOpen = !!editingTask;
+  useEffect(() => {
+    onTaskPageOpenChange?.(taskPageOpen);
+  }, [taskPageOpen, onTaskPageOpenChange]);
+  useEffect(() => () => onTaskPageOpenChange?.(false), [onTaskPageOpenChange]);
 
   const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
     loadMyAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
@@ -1821,6 +1838,10 @@ export default function DayView({
             }}
             onOpenSubtask={(sub) => setEditingTask(sub)}
             readOnly={isContentLockedFor(editingTask, myDeviceId)}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
             onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
             onClose={() => setEditingTask(null)}

@@ -2917,6 +2917,10 @@ export default function CalendarScreen({
     !!blockEditor ||
     showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null ||
     showConflictModal;
+  // The task page DayView opens for an existing task (3694) hangs at the
+  // document like the one opened here; this screen goes inert under both.
+  const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
+  const pageOver = showForm || showNewTask || dayTaskPageOpen;
   // Die Dialoge der Alltag-Ansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
   const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
@@ -3078,14 +3082,15 @@ export default function CalendarScreen({
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
-      {/* 3693: while the appointment page (0.1.113) covers this screen, the
-          screen under it is out of reach — inert for focus, clicks and the
-          device back, aria-hidden for screen readers. It stays mounted, so the
-          view keeps its place. Same pattern as MenschenScreen (2955cb). */}
+      {/* 3693: while the appointment page (0.1.113) or the task page (3694)
+          covers this screen, the screen under it is out of reach — inert for
+          focus, clicks and the device back, aria-hidden for screen readers. It
+          stays mounted, so the view keeps its place. Same pattern as
+          MenschenScreen (2955cb). */}
       <div
         style={{ display: "contents" }}
-        aria-hidden={showForm || undefined}
-        {...(showForm ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+        aria-hidden={pageOver || undefined}
+        {...(pageOver ? ({ inert: "" } as unknown as { inert?: string }) : null)}
       >
       <AppHeader
         title={t('calendar.title')}
@@ -3483,6 +3488,11 @@ export default function CalendarScreen({
         <SwipeArea className="flex-1 min-h-0 flex flex-col" onSwipe={navigate} isBlocked={() => swipeBlockedByDialogRef.current || dayDialogOpenRef.current}>
         <DayView
           onDialogOpenChange={handleDayDialogOpenChange}
+          onTaskPageOpenChange={setDayTaskPageOpen}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
           onOpenEvent={openDetail}
           day={alltagDay}
           miniChatDeepLink={miniChatDeepLink}
@@ -3589,7 +3599,7 @@ export default function CalendarScreen({
           />
       )}
 
-      {/* Neue Aufgabe — direkte Erstellungs-Maske (Forgejo #53) */}
+      {/* Neue Aufgabe — eine eigene Seite über dem Screen (Forgejo #53, 3694) */}
       {showNewTask && (() => {
         const identity = loadIdentity();
         const myDeviceId = identity?.deviceId ?? "";
@@ -3624,6 +3634,10 @@ export default function CalendarScreen({
             onCreateBlockerTask={handleCreateBlockerTask}
             onCreateTaskList={handleCreateList}
             onCreateTimeBlock={openTimeBlockCreator}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
             onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
           />

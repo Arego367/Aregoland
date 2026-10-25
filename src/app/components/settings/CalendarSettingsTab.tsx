@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils, Tag } from "lucide-react";
+import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils, Tag, SquarePlus } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -70,6 +70,8 @@ import {
   useWeekPlanSummary,
   CookingSection,
   useCookingSummary,
+  TaskFormSection,
+  useTaskFormSummary,
 } from "./DaySettingsSections";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
@@ -99,10 +101,10 @@ function loadLayersLocal(): CalendarLayer[] {
 }
 
 
-/** The sections a gear in the Alltag bar (or a birthday) can open directly. */
-export type CalendarSettingsSection = "dayLayout" | "daysView" | "birthdays" | "cooking";
+/** The sections a gear (Alltag bar, „Neue Aufgabe") or a birthday can open directly. */
+export type CalendarSettingsSection = "dayLayout" | "taskForm" | "daysView" | "birthdays" | "cooking";
 
-type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | "cooking" | null;
+type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayLayout" | "taskForm" | "daysView" | "birthdays" | "weekPlan" | "cooking" | null;
 
 interface Props {
   onBack: () => void;
@@ -125,6 +127,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
     document.getElementById(`calendar-settings-${initialSection}`)?.scrollIntoView({ block: "start" });
   }, [initialSection]);
   const dayLayoutSummary = useDayLayoutSummary();
+  const taskFormSummary = useTaskFormSummary();
   const daysViewSummary = useDaysViewSummary();
   const birthdaysSummary = useBirthdaysSummary();
   const weekPlanSummary = useWeekPlanSummary();
@@ -583,6 +586,18 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             onToggle={() => toggleSection('dayLayout')}
           >
             <DayLayoutSection />
+          </AccordionSection>
+
+          {/* Neue Aufgabe (3694): welche Karten die Seite beim Erstellen zeigt, Reihenfolge per Ziehen. */}
+          <AccordionSection
+            id="calendar-settings-taskForm"
+            icon={<SectionTile icon={SquarePlus} tone="indigo" />}
+            title={t('daySettings.taskFormTitle')}
+            summary={taskFormSummary}
+            isOpen={openSection === 'taskForm'}
+            onToggle={() => toggleSection('taskForm')}
+          >
+            <TaskFormSection />
           </AccordionSection>
 
           {/* Tage-Ansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke. */}

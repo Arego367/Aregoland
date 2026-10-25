@@ -51,6 +51,8 @@ import { askAccountTruth, askChildStillLinked, askUntilAnswered, type AccountTru
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { includesTask, splitAtCap } from '@/app/lib/day-task-cap';
+import { normalizeDayLayout, taskFormCardOrder, TASK_FORM_CARD_KEYS } from '@/app/lib/day-layout';
+import { TASK_FORM_CARDS } from '@/app/components/task-form-cards';
 import { extractSlug } from '@/public-root';
 import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import { parseText } from '@/app/lib/text-format';
@@ -799,6 +801,45 @@ const taskBehindCap: Scenario = {
       if (!includesTask(behind, 'neu')) throw new Error('the new task is not found behind the row');
       if (includesTask(shown, 'neu')) throw new Error('the new task is counted as shown');
       if (!includesTask([{ id: 'serie@2026-10-22' }], 'serie')) throw new Error('a series is not found by its day');
+    });
+  },
+};
+
+/**
+ * 3694 (card 5.39 / 5.71): the page „Neue Aufgabe" shows the cards Einstellungen
+ * → Alltag → „Neue Aufgabe" chose, in their order — when creating only; editing
+ * shows every card. Reads a stored value made whole the way the settings write
+ * it, with one card off and one moved to the top. Nothing is written: the value
+ * travels to the person's own devices, and a test run must not move it.
+ */
+const taskFormCards: Scenario = {
+  id: 'calendar.task-form-cards',
+  category: 'calendar',
+  needs: [],
+  sections: ['5.39', '5.71'],
+  steps: ['default', 'choice', 'editing', 'names'],
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const all = TASK_FORM_CARD_KEYS.join();
+    await ctx.step('default', async () => {
+      const got = taskFormCardOrder(normalizeDayLayout(null), false).join();
+      if (got !== all) throw new Error(`a fresh setting shows ${got}`);
+    });
+    const chosen = normalizeDayLayout({
+      taskForm: { order: ['color', 'dueDate', 'priority'], shown: { description: false } },
+    });
+    await ctx.step('choice', async () => {
+      const got = taskFormCardOrder(chosen, false);
+      if (got.includes('description')) throw new Error('a card switched off still stands when creating');
+      if (got[0] !== 'color' || got.length !== TASK_FORM_CARD_KEYS.length - 1) throw new Error(`creating shows ${got.join()}`);
+    });
+    await ctx.step('editing', async () => {
+      const got = taskFormCardOrder(chosen, true).join();
+      if (got !== all) throw new Error(`editing shows ${got}`);
+    });
+    await ctx.step('names', async () => {
+      const missing = TASK_FORM_CARD_KEYS.filter((k) => i18n.t(TASK_FORM_CARDS[k].nameKey).startsWith('day.'));
+      if (missing.length) throw new Error(`cards without a name: ${missing.join()}`);
     });
   },
 };
@@ -3013,6 +3054,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   reminder,
   labelRemove,
   taskBehindCap,
+  taskFormCards,
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),

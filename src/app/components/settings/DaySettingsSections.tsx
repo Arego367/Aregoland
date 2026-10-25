@@ -8,6 +8,8 @@
  *  - „Geburtstage"    — show them at all, the reminders that hold for every
  *    birthday, and the birthdays entered by hand (only name and date).
  *  - „Woche planen"   — whether „Neue Woche – kurz planen?" offers itself.
+ *  - „Neue Aufgabe"   — which cards the page „Neue Aufgabe" shows, and their
+ *    order (3694; drag at the grip).
  *
  * Each section is the body of one accordion section of `CalendarSettingsTab`;
  * the summary in its header comes from the `…Summary` hooks below (0.1.61).
@@ -37,6 +39,8 @@ import NumberField from "../NumberField";
 import SelectField from "../SelectField";
 import SettingRow from "../SettingRow";
 import TextField from "../TextField";
+import Toggle from "../Toggle";
+import { TASK_FORM_CARDS } from "../task-form-cards";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { SortableList, useSortableItem } from "@/app/components/ui/DragDrop";
 import { AnimatePresence } from "@/app/components/ui/motion";
@@ -47,13 +51,16 @@ import {
   DAY_LAYOUT_EVENT,
   loadDayLayout,
   moveDayCard,
+  moveTaskFormCard,
   setDayCardState,
+  setTaskFormCardShown,
   updateDayLayout,
   type BirthdayReminderRule,
   type BirthdayReminderUnit,
   type DayCardKey,
   type DayCardState,
   type DayLayout,
+  type TaskFormCardKey,
 } from "@/app/lib/day-layout";
 import {
   DAYS_CONFIG_CHANGED_EVENT,
@@ -241,6 +248,66 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
           { value: "open", label: t("daySettings.cardOpen") },
         ]}
       />
+    </div>
+  );
+}
+
+// ── Neue Aufgabe ─────────────────────────────────────────────────────────────
+
+export function useTaskFormSummary(): string {
+  const { t } = useTranslation();
+  const { taskForm } = useDayLayout();
+  const on = taskForm.order.filter((k) => taskForm.shown[k]).length;
+  return t("daySettings.layoutSummary", { on, total: taskForm.order.length });
+}
+
+/**
+ * Which cards the page „Neue Aufgabe" shows and in which order (3694). Built
+ * like „Alltag-Ansicht": a grip, the card's glyph and name, a switch. Only
+ * creating follows it — editing a task always shows every card.
+ */
+export function TaskFormSection() {
+  const { t } = useTranslation();
+  const { taskForm } = useDayLayout();
+  const keys = taskForm.order;
+  return (
+    <div className="p-3 space-y-3">
+      <p className="text-xs text-fg-muted leading-relaxed">{t("daySettings.taskFormDesc")}</p>
+      <SortableList items={keys} onReorder={moveTaskFormCard} activation={{ distance: 5 }}>
+        <div className="space-y-2">
+          {keys.map((key) => (
+            <TaskFormCardRow key={key} cardKey={key} shown={taskForm.shown[key]} />
+          ))}
+        </div>
+      </SortableList>
+    </div>
+  );
+}
+
+function TaskFormCardRow({ cardKey, shown }: { cardKey: TaskFormCardKey; shown: boolean }) {
+  const { t } = useTranslation();
+  const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(cardKey);
+  const { icon: Icon, tone, nameKey } = TASK_FORM_CARDS[cardKey];
+  const name = t(nameKey);
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform, transition, opacity: isDragging ? 0.5 : 1 }}
+      className="flex items-center gap-1 bg-surface-2 border border-line rounded-xl pe-3"
+    >
+      <button
+        type="button"
+        {...handleProps}
+        aria-label={t("dragSort.handle", { name })}
+        className="shrink-0 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg min-h-[44px] min-w-[40px] flex items-center justify-center"
+      >
+        <GripVertical size={18} aria-hidden="true" />
+      </button>
+      <span className={`flex-1 min-w-0 flex items-center gap-2 text-sm font-medium ${shown ? "text-fg" : "text-fg-muted"}`}>
+        <Icon size={17} aria-hidden="true" className={`shrink-0 ${shown ? PALETTE_TEXT_CLASS[tone] : "text-fg-muted"}`} />
+        <span className="truncate">{name}</span>
+      </span>
+      <Toggle checked={shown} onChange={(next) => setTaskFormCardShown(cardKey, next)} aria-label={name} />
     </div>
   );
 }

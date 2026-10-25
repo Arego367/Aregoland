@@ -1,23 +1,26 @@
 /**
  * TaskEditorModal — voller CRUD-Editor für Tasks (Alltag-Modul).
  *
- * Sheet-Modal von unten. Felder:
- *   - Titel (Pflicht), Fälligkeitsdatum, Liste, Beschreibung (Sub b, 1108b)
- *   - Farbe, Erinnerung, Wiederholung (Sub c, 1108c) — analog Termin-Editor
+ * Seit 3694 eine eigene Seite unter dem einen App-Kopf (0.1.1, Ausnahme 7:
+ * Zahnrad „Neue Aufgabe einstellen"), kein Blatt von unten mehr. Der Titel
+ * steht offen oben, darunter je Eintrag eine Karte (0.1.5), immer nur eine
+ * offen: Fälligkeitsdatum, Priorität, Zeitblock, Liste, Beschreibung, Farbe,
+ * Erinnerung, Wiederholung, Wartet auf …, Einladen. Zugeklappt sagt jede
+ * Karte, was eingestellt ist. Welche Karten beim Erstellen dastehen und in
+ * welcher Reihenfolge, stellt Einstellungen → Alltag → „Neue Aufgabe" ein;
+ * beim Bearbeiten stehen immer alle da. „Abbrechen"/„Speichern" in einer
+ * festen Leiste unten.
  *
  * Wird von DayView geöffnet sowohl beim Anlegen ("+ Aufgabe", "+ Eintrag" einer Liste)
  * als auch beim Tap auf eine bestehende Aufgabe oder ein Listen-Item.
  *
  * Recurrence-Hinweis: braucht ein Fälligkeitsdatum als Anker — wenn keins gesetzt
  * ist, wird die Recurrence-Auswahl ausgegraut und beim Speichern verworfen.
- *
- * Container über AppDialog/BottomSheet (Welle 4b, 1358). Vorher
- * eigenes Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt
- * zentrale Tokens.
  */
 
 import { appLocale } from "@/app/lib/clock-format";
-import { useState, useMemo, useId } from "react";
+import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
@@ -25,8 +28,6 @@ import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   X,
   Trash2,
-  UserPlus,
-  Check,
   Lock,
   CornerDownRight,
   ChevronRight,
@@ -37,7 +38,7 @@ import {
   Users,
   Plus,
 } from "lucide-react";
-import { BottomSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import type {
   Task,
   TaskList,
@@ -68,9 +69,17 @@ import Badge from "./Badge";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ColorPicker from "./ColorPicker";
-import Toggle, { ToggleTrack } from "./Toggle";
 import ChoicePills from "./ChoicePills";
-import { toPaletteTone } from "@/app/lib/palette-color";
+import SettingRow from "./SettingRow";
+import MultiSelect from "./MultiSelect";
+import SectionTile from "./SectionTile";
+import HelpLink from "./HelpLink";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import CalendarSettingsTab from "./settings/CalendarSettingsTab";
+import { useDayLayout } from "./settings/DaySettingsSections";
+import { TASK_FORM_CARDS } from "./task-form-cards";
+import { taskFormCardOrder, type TaskFormCardKey } from "@/app/lib/day-layout";
+import { PALETTE_NAME_KEYS, toPaletteTone } from "@/app/lib/palette-color";
 import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
@@ -183,9 +192,12 @@ interface Props {
   /** True, wenn die Aufgabe von jemand anderem eingeladen wurde — Mitglieder-
    *  Picker bleibt sichtbar (Stati anschauen), Edits sind aber gesperrt. */
   readOnly?: boolean;
-  /** True wenn als Akkordeon-Inhalt im Aufgaben-Manager (5.45) gerendert — keine
-   *  eigene Modal-Hülle, kein Auto-Focus, keine Header/X. */
-  inline?: boolean;
+  /** The one app header's account menu (0.1.1) — the editor is a page of its own (3694). */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  /** „Mehr zu Aufgaben" at the end of the page; without it the help link shows nothing. */
+  onOpenHelp?: () => void;
   onSave: (input: TaskEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -310,6 +322,8 @@ function blockerToDependency(b: BlockerEntry): TaskDependency | null {
  */
 const BLOCKER_ROW_CLASS = "rounded-xl bg-surface border border-line overflow-hidden";
 
+const noop = () => {};
+
 export default function TaskEditorModal({
   initial,
   defaultDueDate,
@@ -329,14 +343,15 @@ export default function TaskEditorModal({
   onAddSubtask,
   onOpenSubtask,
   readOnly,
-  inline,
+  onOpenProfile = noop,
+  onOpenQRCode = noop,
+  onOpenSettings = noop,
+  onOpenHelp,
   onSave,
   onDelete,
   onClose,
 }: Props) {
   const { t } = useTranslation();
-  // Feld-Ids — die sichtbaren Beschriftungen haengen per `htmlFor` daran.
-  const fieldId = useId();
   // Support #91: Bei einer NEUEN Aufgabe überleben Titel und Beschreibung das
   // Schließen des Editors und einen Neuaufbau der Oberfläche. Beim Bearbeiten
   // einer bestehenden Aufgabe bewusst nicht: dort steht der Text schon in der
@@ -384,8 +399,6 @@ export default function TaskEditorModal({
   const [blockers, setBlockers] = useState<BlockerEntry[]>(() =>
     dependenciesToBlockers(initial ? taskDependencies(initial) : undefined),
   );
-  // Welche Task-Blocker-Reihe zeigt gerade ihre Schwellen-Einstellung? (Index)
-  const [expandedBlocker, setExpandedBlocker] = useState<number | null>(null);
   // Schnell-Anlage-Entwurf (805): Titel + Ziel ('' = freistehende Aufgabe).
   const [blockerDraftTitle, setBlockerDraftTitle] = useState("");
   const [blockerDraftListId, setBlockerDraftListId] = useState("");
@@ -409,7 +422,6 @@ export default function TaskEditorModal({
         .map((m) => m.deviceId)
     : (defaultInvitedMemberIds ?? []).filter((id) => !isMine(id));
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
-  const [showMemberPicker, setShowMemberPicker] = useState(false);
   const [requiresApproval, setRequiresApproval] = useState<boolean>(
     initial?.requiresApproval ?? false,
   );
@@ -654,7 +666,6 @@ export default function TaskEditorModal({
 
   const removeBlocker = (idx: number) => {
     setBlockers((prev) => prev.filter((_, i) => i !== idx));
-    setExpandedBlocker(null);
   };
 
   const addBlockerDraft = () => {
@@ -687,99 +698,147 @@ export default function TaskEditorModal({
     if (e.key === "Escape") onClose();
   };
 
-  const formBody = (
-    <>
-        {readOnly && (
-          <div className="mb-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
-            <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-            <span>{t("day.editorReadOnlyHint")}</span>
-          </div>
-        )}
-        <TextField
-          label={t("day.editorTitle")}
-          value={title}
-          onChange={setTitle}
-          placeholder={t("day.taskPlaceholder")}
-          autoFocus={!inline}
-          disabled={readOnly}
-        />
+  // ── The cards (3694, 0.1.5): only one open at a time, all closed at first ──
+  const layout = useDayLayout();
+  const [openCard, setOpenCard] = useState<TaskFormCardKey | null>(null);
+  const toggleCard = (key: TaskFormCardKey) => setOpenCard((prev) => (prev === key ? null : key));
+  // Einstellungen → Alltag over this page (the gear, 0.1.1 exception 7). The page
+  // stays mounted under it, so „Zurück" lands in the task being written.
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-        <TextField
-          form="date"
-          label={t("day.editorDueDate")}
-          value={dueDate}
-          onChange={setDueDate}
-          disabled={readOnly}
-          className="mt-4"
-        />
+  const timeBlockCardAvailable = readOnly
+    ? !!timeBlockId && !!timeBlocks?.some((b) => b.id === timeBlockId)
+    : !!(timeBlocks && timeBlocks.length > 0) || !!timeBlockId || !!onCreateTimeBlock;
+  const available = (key: TaskFormCardKey): boolean =>
+    key === "timeBlock" ? timeBlockCardAvailable : key === "invite" ? availableContacts.length > 0 : true;
+  // Choice and order from Einstellungen → Alltag hold for creating only; editing
+  // shows every card, in the order they always had.
+  const cardKeys = taskFormCardOrder(layout, !!initial).filter(available);
 
-        {/* Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige. */}
-        <div className="mt-4">
-          <label htmlFor={`${fieldId}-priority`} className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorPriority")}
-          </label>
-          <SelectField<number>
-            id={`${fieldId}-priority`}
-            value={priority}
-            onChange={(v) => setPriority(clampTaskPriority(v))}
+  const cardName = (key: TaskFormCardKey) => t(TASK_FORM_CARDS[key].nameKey);
+
+  const priorityLabel = (p: number) =>
+    p === TASK_PRIORITY_MIN
+      ? t("day.editorPriorityLowest", { value: p })
+      : p === TASK_PRIORITY_DEFAULT
+        ? t("day.editorPriorityNormal", { value: p })
+        : p === TASK_PRIORITY_MAX
+          ? t("day.editorPriorityHighest", { value: p })
+          : `${p}`;
+  const recurLabels: Record<RecurFreq, string> = {
+    NONE: t("day.editorRecurNone"),
+    DAILY: t("day.editorRecurDaily"),
+    WEEKLY: t("day.editorRecurWeekly"),
+    MONTHLY: t("day.editorRecurMonthly"),
+    YEARLY: t("day.editorRecurYearly"),
+  };
+  const memberName = (id: string) => {
+    const c = availableContacts.find((ct) => samePerson(ct.deviceId, id));
+    // 1187: `||` statt `??` (ein Kontakt ohne Namen liefert den leeren String).
+    return c?.label || c?.displayName || resolvePeerLabel(id);
+  };
+  const memberPersons = onePerPerson(memberIds, samePerson);
+  // The picker rows that stand for a picked person — a stored id of a sibling
+  // device marks its person's row (1967b).
+  const pickedRows = availableContacts
+    .filter((c) => memberIds.some((id) => samePerson(id, c.deviceId)))
+    .map((c) => c.deviceId);
+
+  /** What a closed card says: the value set, in today's words; nothing when nothing is set. */
+  const cardSummary = (key: TaskFormCardKey): string => {
+    switch (key) {
+      case "dueDate":
+        return dueDate
+          ? new Date(`${dueDate}T00:00:00`).toLocaleDateString(appLocale(), { day: "2-digit", month: "2-digit", year: "numeric" })
+          : "";
+      case "priority":
+        return priorityLabel(priority);
+      case "timeBlock": {
+        if (!timeBlockId) return "";
+        const b = timeBlocks?.find((x) => x.id === timeBlockId);
+        return b ? b.name : t("day.editorTimeBlockMissing");
+      }
+      case "list":
+        return lists.find((l) => l.id === listId)?.title ?? "";
+      case "description":
+        return description.trim().split("\n")[0] ?? "";
+      case "color":
+        return color ? t(PALETTE_NAME_KEYS[toPaletteTone(color)]) : "";
+      case "reminder":
+        return effectiveReminderEnabled ? minutesToHHMM(reminderMinutes) : "";
+      case "recurrence":
+        if (!isRecurring) return "";
+        return recurInterval > 1
+          ? `${recurLabels[effectiveRecurFreq]} · ${t("day.editorRecurEvery")} ${recurInterval}`
+          : recurLabels[effectiveRecurFreq];
+      case "waitsOn":
+        return blockers.map(blockerLabel).join(", ");
+      case "invite":
+        return memberPersons.map(memberName).join(", ");
+    }
+  };
+
+  /** The one id a multi-select change added or removed. */
+  const changedId = (before: string[], after: string[]) =>
+    after.find((id) => !before.includes(id)) ?? before.find((id) => !after.includes(id));
+
+  const cardBody = (key: TaskFormCardKey) => {
+    switch (key) {
+      case "dueDate":
+        return (
+          <TextField
+            form="date"
+            ariaLabel={cardName(key)}
+            value={dueDate}
+            onChange={setDueDate}
             disabled={readOnly}
-            options={Array.from(
-              { length: TASK_PRIORITY_MAX - TASK_PRIORITY_MIN + 1 },
-              (_, i) => TASK_PRIORITY_MIN + i,
-            ).map((p) => ({
-              value: p,
-              label:
-                p === TASK_PRIORITY_MIN
-                  ? t("day.editorPriorityLowest", { value: p })
-                  : p === TASK_PRIORITY_DEFAULT
-                    ? t("day.editorPriorityNormal", { value: p })
-                    : p === TASK_PRIORITY_MAX
-                      ? t("day.editorPriorityHighest", { value: p })
-                      : `${p}`,
-            }))}
           />
-          {escalatedPriority > clampTaskPriority(initial?.priority) && (
-            <p className="text-xs text-warning mt-1">
-              {t("day.editorPriorityEscalatedHint", { value: escalatedPriority })}
-            </p>
-          )}
-        </div>
+        );
 
-        {/* Zeitblock-Zuordnung (5.58) — die Aufgabe weiß, in welchem Block sie
-            liegt; der Tag kommt aus dem Fälligkeitsdatum. Alle Blöcke wählbar,
-            auch nicht-unterbrechbare (Arbeit, Schlaf). Sichtbar auch ohne
-            Blöcke, solange eine (verwaiste) Zuordnung besteht — sonst wäre sie
-            nicht mehr lösbar. Bei readOnly (empfangene geteilte Aufgabe) nur,
-            wenn die ID lokal auflösbar ist: die Block-ID des Senders ist hier
-            bedeutungslos und würde fälschlich als „Gelöschter Zeitblock"
-            stehen (Zeitblöcke sind privat, die UI blendet Fremd-IDs aus). */}
-        {(readOnly
-          ? !!timeBlockId && !!timeBlocks?.some((b) => b.id === timeBlockId)
-          : !!(timeBlocks && timeBlocks.length > 0) || !!timeBlockId || !!onCreateTimeBlock) && (
-          <div className="mt-4">
-            {/* Anlegen steht NEBEN dem Feld, nicht darin: die aufgeklappte Liste
-                bleibt eine reine Auswahl-Liste (0.1.32 „Wählen und Verwalten
-                trennen") — dasselbe Muster wie „Typen verwalten" am Block-Typ
-                (5.10.7). Ohne den Knopf wäre der erste Zeitblock aus dem
-                Aufgaben-Dialog heraus gar nicht anlegbar. */}
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor={`${fieldId}-timeblock`} className="text-xs text-fg-muted font-bold block">
-                {t("day.editorTimeBlock")}
-              </label>
-              {!readOnly && onCreateTimeBlock && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onCreateTimeBlock(setTimeBlockId)}
-                  className="text-xs font-medium"
-                >
-                  <Plus size={12} aria-hidden="true" /> {t("calendar.addTimeBlock")}
-                </Button>
-              )}
-            </div>
+      // Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige.
+      case "priority":
+        return (
+          <>
+            <SelectField<number>
+              ariaLabel={cardName(key)}
+              value={priority}
+              onChange={(v) => setPriority(clampTaskPriority(v))}
+              disabled={readOnly}
+              options={Array.from(
+                { length: TASK_PRIORITY_MAX - TASK_PRIORITY_MIN + 1 },
+                (_, i) => TASK_PRIORITY_MIN + i,
+              ).map((p) => ({ value: p, label: priorityLabel(p) }))}
+            />
+            {escalatedPriority > clampTaskPriority(initial?.priority) && (
+              <p className="text-xs text-warning">
+                {t("day.editorPriorityEscalatedHint", { value: escalatedPriority })}
+              </p>
+            )}
+          </>
+        );
+
+      // Zeitblock-Zuordnung (5.58) — die Aufgabe weiß, in welchem Block sie
+      // liegt; der Tag kommt aus dem Fälligkeitsdatum. Alle Blöcke wählbar,
+      // auch nicht-unterbrechbare (Arbeit, Schlaf). Eine verwaiste Zuordnung
+      // bleibt als Platzhalter stehen, bis neu gewählt wird.
+      case "timeBlock":
+        return (
+          <>
+            {/* Anlegen steht NEBEN dem Feld, nicht darin (0.1.32 „Wählen und
+                Verwalten trennen"). */}
+            {!readOnly && onCreateTimeBlock && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onCreateTimeBlock(setTimeBlockId)}
+                className="text-xs font-medium -ms-3"
+              >
+                <Plus size={12} aria-hidden="true" /> {t("calendar.addTimeBlock")}
+              </Button>
+            )}
             <SelectField
-              id={`${fieldId}-timeblock`}
+              ariaLabel={cardName(key)}
               value={timeBlockId}
               onChange={setTimeBlockId}
               disabled={readOnly}
@@ -794,69 +853,61 @@ export default function TaskEditorModal({
                 })),
               ]}
             />
-          </div>
-        )}
+          </>
+        );
 
-        <div className="mt-4">
-          <div className="flex items-center justify-between mb-1">
-            <label htmlFor={`${fieldId}-list`} className="text-xs text-fg-muted font-bold block">
-              {t("day.editorList")}
-            </label>
+      case "list":
+        return (
+          <>
             {!readOnly && onCreateTaskList && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => setCreatingList(true)}
-                className="text-xs font-medium"
+                className="text-xs font-medium -ms-3"
               >
                 <Plus size={12} aria-hidden="true" /> {t("day.listNew")}
               </Button>
             )}
-          </div>
-          <SelectField
-            id={`${fieldId}-list`}
-            value={listId}
-            onChange={setListId}
+            <SelectField
+              ariaLabel={cardName(key)}
+              value={listId}
+              onChange={setListId}
+              disabled={readOnly}
+              options={[
+                { value: "", label: t("day.editorListNone") },
+                ...lists.map((l) => ({ value: l.id, label: l.title })),
+              ]}
+            />
+          </>
+        );
+
+      case "description":
+        return (
+          <TextField
+            form="multiline"
+            ariaLabel={cardName(key)}
+            value={description}
+            onChange={setDescription}
+            placeholder={t("day.editorDescriptionPlaceholder")}
+            rows={3}
             disabled={readOnly}
-            options={[
-              { value: "", label: t("day.editorListNone") },
-              ...lists.map((l) => ({ value: l.id, label: l.title })),
-            ]}
           />
-        </div>
+        );
 
-        <TextField
-          form="multiline"
-          label={t("day.editorDescription")}
-          value={description}
-          onChange={setDescription}
-          placeholder={t("day.editorDescriptionPlaceholder")}
-          rows={3}
-          disabled={readOnly}
-          className="mt-4"
-        />
-
-        {/* Farb-Picker (Sub c) — gleicher Wertebereich wie Termin-Farb-Picker */}
-        <div className="mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorColor")}
-          </span>
-          {/* Farb-Auswahl (0.1.42) statt der früheren Reihe aus sechs eigenen
-              Farb-Knöpfen plus nativem Farbwähler. „Keine Farbe" bleibt eine
-              eigene Wahl daneben — die Auswahl selbst kennt keinen Leer-Zustand.
-              `fieldset disabled` sperrt beides auf einen Schlag, wenn die
-              Aufgabe nur gelesen werden darf. */}
+      // Farb-Auswahl (0.1.42). „Keine Farbe" bleibt eine eigene Wahl daneben —
+      // die Auswahl selbst kennt keinen Leer-Zustand. `fieldset disabled`
+      // sperrt beides auf einen Schlag, wenn die Aufgabe nur gelesen wird.
+      case "color":
+        return (
           <fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2">
-              {/* Leer = „Keine Farbe": dann ist KEIN Fleck gewählt (2847) —
-                  `toPaletteTone("")` fiele auf Blau zurück, und die Gruppe
-                  zeigte zwei Wahlen zugleich. Ein Wert außerhalb des Satzes
-                  lässt die Auswahl leer und den ersten Fleck tabbar. */}
+              {/* Leer = „Keine Farbe": dann ist KEIN Fleck gewählt (2847). */}
               <ColorPicker<string>
                 value={color === "" ? "" : toPaletteTone(color)}
                 onChange={setColor}
-                ariaLabel={t("day.editorColor")}
+                ariaLabel={cardName(key)}
               />
               <button
                 type="button"
@@ -872,354 +923,290 @@ export default function TaskEditorModal({
               </button>
             </div>
           </fieldset>
-        </div>
+        );
 
-        {/* Erinnerung-Picker (Uhrzeit am Fälligkeitstag, 485) */}
-        <div className="mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorReminder")}
-          </span>
-          <div className="flex items-center gap-2">
-            <div className={`flex items-center gap-2 min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line ${readOnly || !canRemind ? "opacity-50" : ""}`}>
-              <Toggle
-                checked={effectiveReminderEnabled}
-                onChange={setReminderEnabled}
-                disabled={readOnly || !canRemind}
-                aria-label={t("day.editorReminderEnable")}
-              />
-              <span className="text-sm text-fg-muted">{t("day.editorReminderEnable")}</span>
-            </div>
+      // Erinnerung (Uhrzeit am Fälligkeitstag, 485) — eine Schalter-Zeile
+      // (0.1.17), die Uhrzeit darunter mit eigener Beschriftung (0.1.37).
+      case "reminder":
+        return (
+          <>
+            <SettingRow
+              title={t("day.editorReminderEnable")}
+              checked={effectiveReminderEnabled}
+              onChange={setReminderEnabled}
+              disabled={readOnly || !canRemind}
+            />
             {effectiveReminderEnabled && (
               <TextField
                 form="time"
+                label={t("day.editorReminderTime")}
                 value={minutesToHHMM(reminderMinutes)}
                 onChange={(next) => setReminderMinutes(hhmmToMinutes(next))}
                 disabled={readOnly}
-                ariaLabel={t("day.editorReminderTime")}
               />
             )}
-          </div>
-          {!dueDate && (
-            <p className="text-xs text-fg-muted mt-1">{t("day.editorReminderNeedsDueDate")}</p>
-          )}
-        </div>
+            {!dueDate && (
+              <p className="text-xs text-fg-muted">{t("day.editorReminderNeedsDueDate")}</p>
+            )}
+          </>
+        );
 
-        {/* Wiederholung-Picker (Sub c) */}
-        <div className="mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorRecurrence")}
-          </span>
-          <div className="flex items-center gap-2">
-            <SelectField<RecurFreq>
-              value={effectiveRecurFreq}
-              onChange={setRecurFreq}
-              disabled={readOnly || !canRecur}
-              ariaLabel={t("day.editorRecurrence")}
-              className="flex-1"
-              options={[
-                { value: "NONE", label: t("day.editorRecurNone") },
-                { value: "DAILY", label: t("day.editorRecurDaily") },
-                { value: "WEEKLY", label: t("day.editorRecurWeekly") },
-                { value: "MONTHLY", label: t("day.editorRecurMonthly") },
-                { value: "YEARLY", label: t("day.editorRecurYearly") },
-              ]}
-            />
-            {effectiveRecurFreq !== 'NONE' && (
-              <div className="flex items-center gap-1">
-                <span className="text-xs text-fg-muted">{t("day.editorRecurEvery")}</span>
-                <NumberField
-                  ariaLabel={t("day.editorRecurEvery")}
-                  min={1}
-                  value={recurInterval}
-                  onChange={(raw) => setRecurInterval(Math.max(1, Math.round(raw ?? 1)))}
+      // Wiederholung (Sub c); „Mit Prio?" (803) und „Mehrfach pro Tag" (1155b)
+      // gibt es nur bei einer Wiederholung. Was sie tun, sagt die Anleitung.
+      case "recurrence":
+        return (
+          <>
+            <div className="flex items-center gap-2">
+              <SelectField<RecurFreq>
+                value={effectiveRecurFreq}
+                onChange={setRecurFreq}
+                disabled={readOnly || !canRecur}
+                ariaLabel={cardName(key)}
+                className="flex-1"
+                options={(Object.keys(recurLabels) as RecurFreq[]).map((f) => ({ value: f, label: recurLabels[f] }))}
+              />
+              {isRecurring && (
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-fg-muted">{t("day.editorRecurEvery")}</span>
+                  <NumberField
+                    ariaLabel={t("day.editorRecurEvery")}
+                    min={1}
+                    value={recurInterval}
+                    onChange={(raw) => setRecurInterval(Math.max(1, Math.round(raw ?? 1)))}
+                    disabled={readOnly}
+                    className="w-20 shrink-0"
+                  />
+                </div>
+              )}
+            </div>
+            {!canRecur && (
+              <p className="text-xs text-fg-muted">{t("day.editorRecurNeedsDueDate")}</p>
+            )}
+            {isRecurring && (
+              <>
+                <SettingRow
+                  title={t("day.editorPriorityEscalation")}
+                  checked={priorityEscalation}
+                  onChange={setPriorityEscalation}
                   disabled={readOnly}
-                  className="w-20 shrink-0"
                 />
+                <SettingRow
+                  title={t("day.editorMultiTap")}
+                  checked={allowMultiTap}
+                  onChange={setAllowMultiTap}
+                  disabled={readOnly}
+                />
+              </>
+            )}
+          </>
+        );
+
+      // Wartet auf … (1155b → 805). Eine gewählte Aufgabe zeigt ihre Schwelle
+      // gleich offen — eine Aufklapp-Zeile in einer aufklappenden Karte gibt es
+      // nicht (0.1.36).
+      case "waitsOn":
+        return (
+          <>
+            {blockers.length > 0 && (
+              <div className="space-y-1.5">
+                {blockers.map((b, idx) => {
+                  const rowKey =
+                    b.kind === 'draft'
+                      ? b.draftId
+                      : b.kind === 'task'
+                        ? `task-${b.sourceTaskId}`
+                        : `event-${b.sourceEventId}`;
+                  const label = blockerLabel(b);
+                  const icon =
+                    b.kind === 'event' ? (
+                      <CalendarDays size={16} className="text-fg-muted" aria-hidden="true" />
+                    ) : b.kind === 'draft' ? (
+                      <Sparkles size={16} className="text-accent" aria-hidden="true" />
+                    ) : allTasks?.find((s) => s.id === b.sourceTaskId)?.listId ? (
+                      <ListChecks size={16} className="text-fg-muted" aria-hidden="true" />
+                    ) : (
+                      <SquareCheck size={16} className="text-fg-muted" aria-hidden="true" />
+                    );
+                  // Freier Titel (0.1.36): der Entwurfs-Hinweis gehoert an den Namen.
+                  const rowTitle = b.kind === 'draft' ? (
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="truncate text-sm font-semibold text-fg">{label}</span>
+                      <Badge tone="accent">{t("day.editorBlockerNewBadge")}</Badge>
+                    </span>
+                  ) : label;
+                  const removeButton = readOnly ? undefined : (
+                    <button
+                      type="button"
+                      onClick={() => removeBlocker(idx)}
+                      aria-label={t("day.editorBlockerRemove")}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  );
+                  return (
+                    <div key={rowKey} className={BLOCKER_ROW_CLASS}>
+                      <SectionRow leading={icon} title={rowTitle} headerEnd={removeButton} />
+                      {b.kind === 'task' && (
+                        <div className="px-3 pb-3 space-y-2 border-t border-line pt-2">
+                          {/* Genau EINE aus zwei Möglichkeiten → Auswahl-Pillen (0.1.15). */}
+                          <fieldset disabled={readOnly} className="contents">
+                            <ChoicePills<'COUNT' | 'TIME'>
+                              ariaLabel={t("day.editorTrigger")}
+                              value={b.mode}
+                              onChange={(mode) =>
+                                setBlockers((prev) =>
+                                  prev.map((p, i) =>
+                                    i === idx && p.kind === 'task' ? { ...p, mode } : p,
+                                  ),
+                                )
+                              }
+                              options={[
+                                { value: 'COUNT', label: t("day.editorTriggerModeCount") },
+                                { value: 'TIME', label: t("day.editorTriggerModeTime") },
+                              ]}
+                            />
+                          </fieldset>
+                          <div className="flex items-center gap-2">
+                            {b.mode === 'COUNT' ? (
+                              <>
+                                <NumberField
+                                  ariaLabel={t("day.editorTriggerCountLabel")}
+                                  min={1}
+                                  value={b.threshold}
+                                  onChange={(raw) =>
+                                    setBlockers((prev) =>
+                                      prev.map((p, i) =>
+                                        i === idx && p.kind === 'task'
+                                          ? { ...p, threshold: Math.max(1, Math.round(raw ?? 1)) }
+                                          : p,
+                                      ),
+                                    )
+                                  }
+                                  disabled={readOnly}
+                                  className="w-24 shrink-0"
+                                />
+                                <span className="text-xs text-fg-muted">
+                                  {t("day.editorTriggerCountLabel")}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <NumberField
+                                  ariaLabel={t("day.editorTriggerDaysLabel")}
+                                  min={1}
+                                  value={b.intervalDays}
+                                  onChange={(raw) =>
+                                    setBlockers((prev) =>
+                                      prev.map((p, i) =>
+                                        i === idx && p.kind === 'task'
+                                          ? { ...p, intervalDays: Math.max(1, Math.round(raw ?? 1)) }
+                                          : p,
+                                      ),
+                                    )
+                                  }
+                                  disabled={readOnly}
+                                  className="w-24 shrink-0"
+                                />
+                                <span className="text-xs text-fg-muted">
+                                  {t("day.editorTriggerDaysLabel")}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className="text-xs text-accent italic">
+                            {b.mode === 'COUNT'
+                              ? t("day.editorTriggerPreviewCount", {
+                                  count: Math.max(1, Math.floor(b.threshold)),
+                                  source: label,
+                                })
+                              : t("day.editorTriggerPreviewDays", {
+                                  days: Math.max(1, Math.floor(b.intervalDays)),
+                                  source: label,
+                                })}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
-          </div>
-          {!canRecur && (
-            <p className="text-xs text-fg-muted mt-1">{t("day.editorRecurNeedsDueDate")}</p>
-          )}
-        </div>
 
-        {/* „mit Prio"-Schalter (803) — nur bei Recurrence: verpasste
-            Fälligkeitstermine heben die Priorität automatisch um je 1 (Deckel 10). */}
-        {isRecurring && (
-          <div className="mt-4">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={priorityEscalation}
-              disabled={readOnly}
-              onClick={() => setPriorityEscalation(!priorityEscalation)}
-              className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <span className="text-sm text-fg-muted">
-                {t("day.editorPriorityEscalation")}
-              </span>
-              <ToggleTrack checked={priorityEscalation} disabled={readOnly} />
-            </button>
-            <p className="text-xs text-fg-muted mt-1">{t("day.editorPriorityEscalationHint")}</p>
-          </div>
-        )}
-
-        {/* Multi-Tap-Schalter (1155b) — nur bei Recurrence */}
-        {isRecurring && (
-          <div className="mt-4">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={allowMultiTap}
-              disabled={readOnly}
-              onClick={() => setAllowMultiTap(!allowMultiTap)}
-              className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <span className="text-sm text-fg-muted">
-                {t("day.editorMultiTap")}
-              </span>
-              <ToggleTrack checked={allowMultiTap} disabled={readOnly} />
-            </button>
-            <p className="text-xs text-fg-muted mt-1">{t("day.editorMultiTapHint")}</p>
-          </div>
-        )}
-
-        {/* Blocker-Picker (1155b → 805) — Wartet auf … */}
-        <div className="mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorTrigger")}
-          </span>
-
-          {blockers.length > 0 && (
-            <div className="space-y-1.5 mb-2">
-              {blockers.map((b, idx) => {
-                const rowKey =
-                  b.kind === 'draft'
-                    ? b.draftId
-                    : b.kind === 'task'
-                      ? `task-${b.sourceTaskId}`
-                      : `event-${b.sourceEventId}`;
-                const isExpanded = b.kind === 'task' && expandedBlocker === idx;
-                const label = blockerLabel(b);
-                const icon =
-                  b.kind === 'event' ? (
-                    <CalendarDays size={16} className="text-fg-muted" aria-hidden="true" />
-                  ) : b.kind === 'draft' ? (
-                    <Sparkles size={16} className="text-accent" aria-hidden="true" />
-                  ) : allTasks?.find((s) => s.id === b.sourceTaskId)?.listId ? (
-                    <ListChecks size={16} className="text-fg-muted" aria-hidden="true" />
-                  ) : (
-                    <SquareCheck size={16} className="text-fg-muted" aria-hidden="true" />
-                  );
-                // Freier Titel (0.1.36): der Entwurfs-Hinweis gehoert an den Namen.
-                // Er ist ein Schildchen, nichts Bedienbares — nur Bedienbares waere
-                // im Titel verboten.
-                const rowTitle = b.kind === 'draft' ? (
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="truncate text-sm font-semibold text-fg">{label}</span>
-                    <Badge tone="accent">{t("day.editorBlockerNewBadge")}</Badge>
-                  </span>
-                ) : label;
-                // Loeschen sitzt in der Rand-Zone `headerEnd` — sie ist Geschwister
-                // des Klapp-Knopfes, nie in ihm (ein Knopf im Knopf waere ungueltig).
-                const removeButton = readOnly ? undefined : (
-                  <button
-                    type="button"
-                    onClick={() => removeBlocker(idx)}
-                    aria-label={t("day.editorBlockerRemove")}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                );
-                // Nur die Aufgaben-Zeile hat etwas zum Aufklappen. Die anderen
-                // beiden kommen aus DERSELBEN Zeilen-Grundlage (0.1.36), damit die
-                // Liste nicht zwei Bauarten mit unterschiedlicher Hoehe mischt.
-                if (b.kind !== 'task') {
-                  return (
-                    <SectionRow
-                      key={rowKey}
-                      className={BLOCKER_ROW_CLASS}
-                      leading={icon}
-                      title={rowTitle}
-                      headerEnd={removeButton}
-                    />
-                  );
-                }
-                return (
-                  <CollapsibleSection
-                    key={rowKey}
-                    className={BLOCKER_ROW_CLASS}
-                    leading={icon}
-                    title={label}
-                    isOpen={isExpanded}
-                    onToggle={() => setExpandedBlocker(isExpanded ? null : idx)}
-                    headerEnd={removeButton}
-                  >
-                    {(
-                      <div className="px-3 pb-3 space-y-2 border-t border-line pt-2">
-                        {/* Genau EINE aus zwei Möglichkeiten → Auswahl-Pillen
-                            (0.1.15) statt zweier roher Radio-Kästchen: die
-                            hatten kein 44-px-Tap-Ziel und keinen Gruppen-Namen
-                            für die Sprachausgabe. */}
-                        <fieldset disabled={readOnly} className="contents">
-                          <ChoicePills<'COUNT' | 'TIME'>
-                            ariaLabel={t("day.editorTrigger")}
-                            value={b.mode}
-                            onChange={(mode) =>
-                              setBlockers((prev) =>
-                                prev.map((p, i) =>
-                                  i === idx && p.kind === 'task' ? { ...p, mode } : p,
-                                ),
-                              )
-                            }
-                            options={[
-                              { value: 'COUNT', label: t("day.editorTriggerModeCount") },
-                              { value: 'TIME', label: t("day.editorTriggerModeTime") },
-                            ]}
-                          />
-                        </fieldset>
-                        <div className="flex items-center gap-2">
-                          {b.mode === 'COUNT' ? (
-                            <>
-                              <NumberField
-                                ariaLabel={t("day.editorTriggerCountLabel")}
-                                min={1}
-                                value={b.threshold}
-                                onChange={(raw) =>
-                                  setBlockers((prev) =>
-                                    prev.map((p, i) =>
-                                      i === idx && p.kind === 'task'
-                                        ? { ...p, threshold: Math.max(1, Math.round(raw ?? 1)) }
-                                        : p,
-                                    ),
-                                  )
-                                }
-                                disabled={readOnly}
-                                className="w-24 shrink-0"
-                              />
-                              <span className="text-xs text-fg-muted">
-                                {t("day.editorTriggerCountLabel")}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <NumberField
-                                ariaLabel={t("day.editorTriggerDaysLabel")}
-                                min={1}
-                                value={b.intervalDays}
-                                onChange={(raw) =>
-                                  setBlockers((prev) =>
-                                    prev.map((p, i) =>
-                                      i === idx && p.kind === 'task'
-                                        ? { ...p, intervalDays: Math.max(1, Math.round(raw ?? 1)) }
-                                        : p,
-                                    ),
-                                  )
-                                }
-                                disabled={readOnly}
-                                className="w-24 shrink-0"
-                              />
-                              <span className="text-xs text-fg-muted">
-                                {t("day.editorTriggerDaysLabel")}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <p className="text-xs text-accent italic">
-                          {b.mode === 'COUNT'
-                            ? t("day.editorTriggerPreviewCount", {
-                                count: Math.max(1, Math.floor(b.threshold)),
-                                source: blockerLabel(b),
-                              })
-                            : t("day.editorTriggerPreviewDays", {
-                                days: Math.max(1, Math.floor(b.intervalDays)),
-                                source: blockerLabel(b),
-                              })}
-                        </p>
-                      </div>
-                    )}
-                  </CollapsibleSection>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Bestehende Aufgabe / Listen-Eintrag / Termin verknüpfen */}
-          {(selectableTaskSources.length > 0 || selectableEventChoices.length > 0) && (
-            <SelectField
-              value={null}
-              onChange={addBlockerFromSelect}
-              disabled={readOnly}
-              ariaLabel={t("day.editorBlockerAdd")}
-              placeholder={t("day.editorBlockerAdd")}
-              options={[
-                ...selectableTaskSources.map(({ task, list }) => ({
-                  value: `task:${task.id}`,
-                  group: t("day.editorBlockerGroupTasks"),
-                  label: list
-                    ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
-                    : task.title,
-                })),
-                ...selectableEventChoices.map(({ event, date }) => ({
-                  value: `event:${event.id}`,
-                  group: t("day.editorBlockerGroupEvents"),
-                  label: `${event.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString(appLocale())}`,
-                })),
-              ]}
-            />
-          )}
-
-          {/* Schnell-Anlage (805): neuen Eintrag anlegen, der sofort blockiert */}
-          {onCreateBlockerTask && !readOnly && (
-            <div className="mt-2 flex items-center gap-2">
-              <TextField
-                ariaLabel={t("day.editorBlockerDraftPlaceholder")}
-                value={blockerDraftTitle}
-                onChange={setBlockerDraftTitle}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addBlockerDraft();
-                  }
-                }}
-                placeholder={t("day.editorBlockerDraftPlaceholder")}
-                className="flex-1 min-w-0"
-              />
+            {/* Bestehende Aufgabe / Listen-Eintrag / Termin verknüpfen */}
+            {(selectableTaskSources.length > 0 || selectableEventChoices.length > 0) && (
               <SelectField
-                value={blockerDraftListId}
-                onChange={setBlockerDraftListId}
-                ariaLabel={t("day.editorBlockerDraftTarget")}
-                className="max-w-[40%]"
+                value={null}
+                onChange={addBlockerFromSelect}
+                disabled={readOnly}
+                ariaLabel={t("day.editorBlockerAdd")}
+                placeholder={t("day.editorBlockerAdd")}
                 options={[
-                  { value: "", label: t("day.freestandingTasksTitle") },
-                  ...lists.map((l) => ({ value: l.id, label: l.title })),
+                  ...selectableTaskSources.map(({ task, list }) => ({
+                    value: `task:${task.id}`,
+                    group: t("day.editorBlockerGroupTasks"),
+                    label: list
+                      ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
+                      : task.title,
+                  })),
+                  ...selectableEventChoices.map(({ event, date }) => ({
+                    value: `event:${event.id}`,
+                    group: t("day.editorBlockerGroupEvents"),
+                    label: `${event.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString(appLocale())}`,
+                  })),
                 ]}
               />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={addBlockerDraft}
-                disabled={!blockerDraftTitle.trim()}
-                className="text-fg-muted hover:bg-accent hover:text-accent-fg font-bold"
-              >
-                {t("day.editorBlockerDraftAdd")}
-              </Button>
-            </div>
-          )}
-          <p className="text-xs text-fg-muted mt-1">{t("day.editorTriggerHint")}</p>
-        </div>
+            )}
 
-        {/* Mitglieder-Picker (Sub d, 1108d) — Aufgabe einladen */}
-        {availableContacts.length > 0 && (
-          <div className="mt-4">
-            <span className="text-xs text-fg-muted font-bold mb-1 block">
-              {t("day.editorMembers")}
-            </span>
-            {/* 2755 (0.1.68): the line above the picker — the picker is the
-                recipient list. Only the owner sees it: at the recipient the
-                picker is locked, and they sent nothing. It reads what was
-                SENT, so the saved members, not an unsaved selection. */}
+            {/* Schnell-Anlage (805): das Feld mit Beschriftung auf eigener Zeile,
+                Ziel und „Hinzufügen" darunter (0.1.37). */}
+            {onCreateBlockerTask && !readOnly && (
+              <div className="space-y-2">
+                <TextField
+                  label={t("day.editorBlockerDraftLabel")}
+                  value={blockerDraftTitle}
+                  onChange={setBlockerDraftTitle}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addBlockerDraft();
+                    }
+                  }}
+                  placeholder={t("day.editorBlockerDraftExample")}
+                />
+                <div className="flex items-center gap-2">
+                  <SelectField
+                    value={blockerDraftListId}
+                    onChange={setBlockerDraftListId}
+                    ariaLabel={t("day.editorBlockerDraftTarget")}
+                    className="flex-1 min-w-0"
+                    options={[
+                      { value: "", label: t("day.freestandingTasksTitle") },
+                      ...lists.map((l) => ({ value: l.id, label: l.title })),
+                    ]}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={addBlockerDraft}
+                    disabled={!blockerDraftTitle.trim()}
+                    className="shrink-0 text-fg-muted hover:bg-accent hover:text-accent-fg font-bold"
+                  >
+                    {t("day.editorBlockerDraftAdd")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        );
+
+      // Einladen (1108d): die Mehrfachauswahl-Liste (0.1.38), eine Zeile je
+      // MENSCH (1967b), mit „n von m" darunter.
+      case "invite":
+        return (
+          <>
+            {/* 2755 (0.1.68): the line above the picker — only the owner sees
+                it. It reads what was SENT, so the saved members. */}
             {initial && myDeviceId && !readOnly && (
               <TaskSendingLine
                 object="task"
@@ -1228,129 +1215,108 @@ export default function TaskEditorModal({
                 myDeviceId={myDeviceId}
               />
             )}
-            {memberIds.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {/* One badge per PERSON (1967b): a selection from before the fold
-                    can hold two ids of the same human, and she is one member. */}
-                {onePerPerson(memberIds, samePerson).map((id) => {
-                  const c = availableContacts.find((ct) => samePerson(ct.deviceId, id));
+            {memberPersons.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {/* One badge per PERSON (1967b), with her own state. */}
+                {memberPersons.map((id) => {
                   const status = memberStatusOf(id)?.status;
                   const dot = status === 'done' ? '✓ ' : status === 'snoozed' ? '⏸ ' : '';
-                  return (
-                    <span
+                  const name = memberName(id);
+                  return readOnly ? (
+                    <Badge key={id} tone="accent">{dot}{name}</Badge>
+                  ) : (
+                    <Badge
                       key={id}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent-soft text-accent text-xs font-medium"
+                      tone="accent"
+                      onRemove={() => toggleMember(id)}
+                      removeLabel={t("calendar.inviteeRemove", { name })}
                     >
-                      {/* 1187: `||` statt `??` (ein Kontakt ohne Namen liefert
-                          den leeren String) und am Ende die Auflösung statt des
-                          Geräte-Kennungs-Anfangs. */}
-                      {dot}{c?.label || c?.displayName || resolvePeerLabel(id)}
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() => toggleMember(id)}
-                          className="hover:text-fg"
-                          aria-label={t("common.close")}
-                        >
-                          <X size={12} aria-hidden="true" />
-                        </button>
-                      )}
-                    </span>
+                      {dot}{name}
+                    </Badge>
                   );
                 })}
               </div>
             )}
-            {readOnly && (
+            {readOnly ? (
               <div className="flex items-center gap-1.5 text-xs text-fg-muted">
                 <Lock size={12} aria-hidden="true" />
                 {t("day.editorMembersReadOnly")}
               </div>
+            ) : (
+              <MultiSelect<string>
+                form="list"
+                ariaLabel={cardName(key)}
+                options={availableContacts.map((c) => ({ value: c.deviceId, label: c.label ?? c.displayName }))}
+                value={pickedRows}
+                onChange={(next) => {
+                  const id = changedId(pickedRows, next);
+                  if (id) toggleMember(id);
+                }}
+                summary={t("calendar.form.countOf", { count: pickedRows.length, total: availableContacts.length })}
+              />
             )}
-            {/* Mitglieder wählen — Aufklapper (0.1.36). Vorher ein Knopf mit
-                eigener Höhen-Animation, ohne `aria-expanded` und ohne Verbindung
-                zum Inhalt. */}
-            {!readOnly && (
-              <CollapsibleSection
-                variant="inline"
-                title={t("day.editorAddMembers")}
-                summary={memberIds.length > 0 ? String(memberIds.length) : undefined}
-                isOpen={showMemberPicker}
-                onToggle={() => setShowMemberPicker((v) => !v)}
-                leading={<UserPlus size={14} aria-hidden="true" />}
-              >
-                <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
-                  {availableContacts.map((c) => {
-                    const selected = memberIds.some((id) => samePerson(id, c.deviceId));
-                    return (
-                      <button
-                        key={c.deviceId}
-                        type="button"
-                        onClick={() => toggleMember(c.deviceId)}
-                        aria-pressed={selected}
-                        className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          selected ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2"
-                        }`}
-                      >
-                        <span className="truncate">{c.label ?? c.displayName}</span>
-                        {selected && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </CollapsibleSection>
-            )}
-
-            {/* „Ich mache selbst mit" (5.65) — nur bei geteilten Aufgaben.
-                Aus = der Ersteller stellt die Aufgabe nur (bleibt Urheber),
-                ist aber kein Erlediger. Beim Empfänger sinnlos → nur beim Urheber. */}
+            {/* „Ich mache selbst mit" (5.65) — nur beim Urheber einer geteilten Aufgabe. */}
             {memberIds.length > 0 && !readOnly && (
-              <div className="mt-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={includeSelf}
-                  onClick={() => setIncludeSelf(!includeSelf)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <span className="text-sm text-fg-muted">
-                    {t("day.editorIncludeSelf")}
-                  </span>
-                  <ToggleTrack checked={includeSelf} />
-                </button>
-                <p className="text-xs text-fg-muted mt-1">{t("day.editorIncludeSelfHint")}</p>
-              </div>
+              <SettingRow
+                title={t("day.editorIncludeSelf")}
+                checked={includeSelf}
+                onChange={setIncludeSelf}
+              />
             )}
-            {/* Freigabe-Schalter (5.60) — nur bei geteilten Aufgaben (mit
-                Wiederholung pro Vorkommen, 11.24). Beim Empfänger sichtbar aber gesperrt, damit er
-                erkennt, dass seine Erledigung bestätigt werden muss. */}
+            {/* Freigabe (5.60) — beim Empfänger sichtbar, aber gesperrt: er
+                sieht, dass seine Erledigung bestätigt werden muss. */}
             {(memberIds.length > 0 || initial?.requiresApproval) && (
-              <div className="mt-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={requiresApproval}
-                  disabled={readOnly}
-                  onClick={() => setRequiresApproval(!requiresApproval)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <span className="text-sm text-fg-muted">
-                    {t("day.editorRequiresApproval")}
-                  </span>
-                  <ToggleTrack checked={requiresApproval} disabled={readOnly} />
-                </button>
-                <p className="text-xs text-fg-muted mt-1">
-                  {readOnly
-                    ? t("day.editorRequiresApprovalReadOnlyHint")
-                    : t("day.editorRequiresApprovalHint")}
-                </p>
-              </div>
+              <SettingRow
+                title={t("day.editorRequiresApproval")}
+                description={readOnly ? t("day.editorRequiresApprovalReadOnlyHint") : undefined}
+                checked={requiresApproval}
+                onChange={setRequiresApproval}
+                disabled={readOnly}
+              />
             )}
+          </>
+        );
+    }
+  };
+
+  const formBody = (
+    <>
+        {readOnly && (
+          <div className="flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
+            <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
+            <span>{t("day.editorReadOnlyHint")}</span>
           </div>
         )}
+        {/* Der Titel steht offen ganz oben: ohne ihn lässt sich nicht speichern. */}
+        <TextField
+          label={t("day.editorTitle")}
+          value={title}
+          onChange={setTitle}
+          placeholder={t("day.taskPlaceholder")}
+          autoFocus
+          disabled={readOnly}
+        />
+
+        {cardKeys.map((key) => {
+          const { icon, tone } = TASK_FORM_CARDS[key];
+          return (
+            <CollapsibleSection
+              key={key}
+              variant="card"
+              title={cardName(key)}
+              subtitle={cardSummary(key)}
+              leading={<SectionTile icon={icon} tone={tone} />}
+              isOpen={openCard === key}
+              onToggle={() => toggleCard(key)}
+            >
+              <div className="p-3 space-y-3">{cardBody(key)}</div>
+            </CollapsibleSection>
+          );
+        })}
 
         {/* Sub-Aufgaben (1155b) — nur für Top-Level-Aufgaben außerhalb von Listen */}
         {showSubtaskSection && (
-          <div className="mt-4">
+          <div>
             <span className="text-xs text-fg-muted font-bold mb-1 block">
               {t("day.editorSubtasks")}
             </span>
@@ -1425,45 +1391,23 @@ export default function TaskEditorModal({
           </div>
         )}
         {!showSubtaskSection && !initial && !listId && (
-          <p className="mt-4 text-xs text-fg-muted italic">
+          <p className="text-xs text-fg-muted italic">
             {t("day.editorSubtasksNeedSave")}
           </p>
         )}
 
-        {/* Nur-Lesen (fremde Aufgabe): kein Fuß-Knopf, der bloß schließt (0.1.8) —
-            dafür ist das X im Kopf da. Die Zeile bleibt nur, wenn sie etwas trägt. */}
-        {(!readOnly || (initial && onDelete)) && (
-        /* Fuß-Zeile bricht um — siehe TaskListEditorModal: ohne `flex-wrap`
-           ragte „Speichern" bei 390 px Handy-Breite aus dem Dialog. Der
-           `flex-1`-Abstandhalter ist durch `ms-auto` an der rechten Gruppe
-           ersetzt, weil er beim Umbruch eine ganze Zeile für sich nähme. */
-        <div className="flex flex-wrap items-center gap-2 mt-6">
-          {initial && onDelete && (
-            <Button
-              variant="secondary"
-              onClick={() => setConfirmDelete(true)}
-              className="text-danger hover:bg-danger-soft"
-            >
-              <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
-            </Button>
-          )}
-          {!readOnly && (
-            <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
-              <Button variant="secondary" onClick={onClose} className="text-fg-muted">
-                {t("day.editorCancel")}
-              </Button>
-              <Button onClick={handleSave} disabled={!title.trim()}>
-                {t("day.editorSave")}
-              </Button>
-            </div>
-          )}
-        </div>
-        )}
+        {/* Was die Schalter tun und worauf „Wartet auf …" wartet, sagt die
+            Anleitung (0.1.34) — die Seite wiederholt es nicht (3694). */}
+        <HelpLink
+          file="5 Alltag Bedienung.md"
+          section="Aufgaben & Listen anlegen, ändern, löschen"
+          label={t("day.taskHelpMore")}
+          onOpenHelp={onOpenHelp}
+        />
 
-        {/* Neue Liste aus diesem Dialog heraus (Support #103). Gestapeltes Blatt
-            (0.1.8 `layer="stacked"`) statt eines Wechsels: die halb ausgefüllte
-            Aufgabe bleibt darunter stehen, und die angelegte Liste steht danach
-            in ihr drin. */}
+        {/* Neue Liste aus dieser Seite heraus (Support #103). Gestapeltes Blatt
+            (0.1.8 `layer="stacked"`): die halb ausgefüllte Aufgabe bleibt
+            darunter stehen, und die angelegte Liste steht danach in ihr drin. */}
         {creatingList && onCreateTaskList && (
           <TaskListEditorModal
             initial={null}
@@ -1502,33 +1446,74 @@ export default function TaskEditorModal({
     </>
   );
 
-  if (inline) {
-    return <div onKeyDown={handleKey}>{formBody}</div>;
-  }
-
-  return (
-    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
-      {/* One scroll area — the sheet's own: its cap leaves out the banner row and
-          the keyboard. A second one in here with a flat 90vh did not, and under
-          the test banner „Speichern" stood out of reach (3576al). */}
+  // A page of its own under the one app header (3694, like the appointment page
+  // 0.1.113). It hangs at the document, so it stands over whichever screen
+  // opened it; that screen makes itself inert meanwhile (CalendarScreen).
+  // Back — also the device's — closes it.
+  return createPortal(
+    <>
       <div
-        className="p-6 pt-2"
+        className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"
         onKeyDown={handleKey}
+        aria-hidden={settingsOpen || undefined}
+        {...(settingsOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
       >
-        <div className="flex items-center justify-between mb-6">
-          <DialogTitle className="text-lg font-bold text-fg">
-            {initial ? t("day.taskEdit") : t("day.taskNew")}
-          </DialogTitle>
-          <button
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-surface text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={t("common.close")}
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
+        <AppHeader
+          title={initial ? t("day.taskEdit") : t("day.taskNew")}
+          onBack={onClose}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          taskFormTools={{ onSettings: () => setSettingsOpen(true) }}
+        />
+        <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+          <div className="max-w-lg mx-auto space-y-3">
+            {formBody}
+          </div>
         </div>
-        {formBody}
+        {/* „Abbrechen" und „Speichern" bleiben in Sicht, außerhalb der Liste.
+            Nur-Lesen (fremde Aufgabe): kein Knopf, der bloß schließt (0.1.8) —
+            dafür ist Zurück im Kopf da. Die Leiste bleibt nur, wenn sie etwas trägt. */}
+        {(!readOnly || (initial && onDelete)) && (
+          <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
+            <div className="max-w-lg mx-auto flex flex-wrap items-center gap-2">
+              {initial && onDelete && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmDelete(true)}
+                  className="text-danger hover:bg-danger-soft"
+                >
+                  <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
+                </Button>
+              )}
+              {!readOnly && (
+                <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
+                  <Button variant="secondary" onClick={onClose} className="text-fg-muted">
+                    {t("day.editorCancel")}
+                  </Button>
+                  <Button onClick={handleSave} disabled={!title.trim()}>
+                    {t("day.editorSave")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
-    </BottomSheet>
+      {settingsOpen && (
+        <div className="inset-visible z-50 flex flex-col bg-background safe-edges">
+          <CalendarSettingsTab
+            initialSection="taskForm"
+            onBack={() => setSettingsOpen(false)}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
+          />
+        </div>
+      )}
+    </>,
+    document.body,
   );
 }
