@@ -1498,6 +1498,21 @@ const supportOutside: Scenario = {
  * no root house, and both answers are public.
  */
 export const ROOT_SITE = 'https://aregoland.eu';
+/**
+ * 3834: a read of the live root that a phone's short network gap („Failed to
+ * fetch" on the kind Android) does not turn red — the same request is sent
+ * again after a pause, as the /code and /whoami reads do (3632, 3569). Every
+ * request here is a read or a body the node refuses, so a repeat changes
+ * nothing. An HTTP answer of any status counts at once.
+ */
+async function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+  const res = await askUntilAnswered(() => fetch(`${ROOT_SITE}${path}`, { ...init, signal }).catch((e: unknown) => {
+    if (signal.aborted || !(e instanceof TypeError)) throw e;
+    return null;
+  }), [1500, 4000]);
+  if (!res) throw new Error(`${path.split('?')[0]}: no answer (network)`);
+  return res;
+}
 const rootHouse: Scenario = {
   id: 'connection.root-house',
   category: 'connection',
@@ -1507,7 +1522,7 @@ const rootHouse: Scenario = {
   timeoutMs: 30_000,
   async run(ctx) {
     const slug = await ctx.step('root', async () => {
-      const res = await fetch(`${ROOT_SITE}/public-root`, { cache: 'no-store', signal: ctx.signal });
+      const res = await fetchRootSite('/public-root', { cache: 'no-store' }, ctx.signal);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as { slug?: unknown };
       const s = typeof body.slug === 'string' ? extractSlug(body.slug) : null;
@@ -1515,7 +1530,7 @@ const rootHouse: Scenario = {
       return s;
     });
     await ctx.step('house', async () => {
-      const res = await fetch(`${ROOT_SITE}/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: ctx.signal });
+      const res = await fetchRootSite(`/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store' }, ctx.signal);
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
       const body = (await res.json()) as { space?: unknown };
       if (!body.space) throw new Error(`no house behind ${slug}`);
@@ -1540,12 +1555,12 @@ const rootNodePage: Scenario = {
   timeoutMs: 30_000,
   async run(ctx) {
     const data = await ctx.step('page', async () => {
-      const root = await fetch(`${ROOT_SITE}/public-root`, { cache: 'no-store', signal: ctx.signal });
+      const root = await fetchRootSite('/public-root', { cache: 'no-store' }, ctx.signal);
       if (!root.ok) throw new Error(`/public-root HTTP ${root.status}`);
       const named = (await root.json()) as { slug?: unknown };
       const slug = typeof named.slug === 'string' ? extractSlug(named.slug) : null;
       if (!slug) throw new Error(`no house on the root (slug ${JSON.stringify(named.slug ?? null)})`);
-      const res = await fetch(`${ROOT_SITE}/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: ctx.signal });
+      const res = await fetchRootSite(`/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store' }, ctx.signal);
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
       return (await res.json()) as PageData;
     });
@@ -1555,9 +1570,9 @@ const rootNodePage: Scenario = {
       if (!ok) throw new Error(`the signature of ${data.node_proof?.node_id ?? '?'} does not hold`);
     });
     await ctx.step('report', async () => {
-      const res = await fetch(`${ROOT_SITE}/report`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'testlauf', signal: ctx.signal,
-      });
+      const res = await fetchRootSite('/report', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'testlauf',
+      }, ctx.signal);
       const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
       if (res.status !== 400 || body?.error !== 'bad_body') throw new Error(`HTTP ${res.status} ${JSON.stringify(body)} — not the node's report door`);
     });
@@ -1582,7 +1597,7 @@ const rootNodeCalendar: Scenario = {
   timeoutMs: 30_000,
   async run(ctx) {
     await ctx.step('node', async () => {
-      const res = await fetch(`${ROOT_SITE}/calendar.ics`, { cache: 'no-store', signal: ctx.signal });
+      const res = await fetchRootSite('/calendar.ics', { cache: 'no-store' }, ctx.signal);
       if (res.status === 200) {
         const text = await res.text();
         if (!text.startsWith('BEGIN:VCALENDAR')) throw new Error(`HTTP 200 but no calendar (${JSON.stringify(text.slice(0, 40))})`);
