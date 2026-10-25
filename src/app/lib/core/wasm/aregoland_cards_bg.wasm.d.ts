@@ -9,6 +9,14 @@ export const appcore_query: (a: number, b: number, c: number, d: number, e: numb
 export const appcore_read: (a: number, b: number, c: number) => void;
 export const appcore_subscribe: (a: number, b: number) => number;
 export const appcore_unsubscribe: (a: number, b: number) => void;
+export const cloud_file_kind: (a: number, b: number, c: number) => void;
+export const cloud_file_v3_chunk: () => number;
+export const cloud_file_v3_chunk_at: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const cloud_file_v3_head: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+export const cloud_file_v3_layout: (a: number, b: number, c: number, d: number) => void;
+export const cloud_file_v3_nonce: (a: number, b: number, c: number, d: number, e: number) => void;
+export const cloud_file_v3_parse: (a: number, b: number, c: number) => void;
+export const cloud_file_v3_plain_size: (a: number) => number;
 export const nest_iv: (a: number) => void;
 export const nest_material: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_open_bytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

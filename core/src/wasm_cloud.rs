@@ -65,3 +65,89 @@ pub fn nest_open_bytes(key: &[u8], iv: &str, ct: &str) -> Option<Vec<u8>> {
     let k = key32(key).ok()?;
     nest::open_bytes(&k, &Sealed { iv: iv.to_string(), ct: ct.to_string() }).ok().map(|p| p.to_vec())
 }
+
+// ── the chunked file format `WCv3` (3835d; card 10 10.37) ────────────────────
+
+use crate::crypto;
+use crate::formats::cloud_v3::{self as v3, Layout, Parsed};
+
+fn layout_of(total: f64, head_len: u32, chunk: u32) -> Result<Layout, JsError> {
+    if !(total.is_finite() && total >= 0.0) {
+        return Err(JsError::new("cloud file size"));
+    }
+    Layout::of(total as u64, head_len as u64, chunk).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// What a stored file's first bytes say: `v1`, `v2`, `v3`, `newer` or `bad`.
+#[wasm_bindgen]
+pub fn cloud_file_kind(first: &[u8]) -> String {
+    v3::kind(first).to_string()
+}
+
+/// The chunk size the app writes.
+#[wasm_bindgen]
+pub fn cloud_file_v3_chunk() -> u32 {
+    v3::CHUNK
+}
+
+/// A `WCv3` head from its parts (the wraps as WebCrypto made them).
+#[wasm_bindgen]
+pub fn cloud_file_v3_head(iv1: &[u8], wrap_d: &[u8], iv3: &[u8], wrap_a: &[u8], prefix: &[u8]) -> Result<Vec<u8>, JsError> {
+    fn arr<const N: usize>(b: &[u8], what: &str) -> Result<[u8; N], JsError> {
+        b.try_into().map_err(|_| JsError::new(what))
+    }
+    v3::Head { iv1: arr(iv1, "iv1")?, wrap_d: wrap_d.to_vec(), iv3: arr(iv3, "iv3")?, wrap_a: wrap_a.to_vec(), prefix: arr(prefix, "prefix")?, chunk: v3::CHUNK }
+        .encode()
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The head in a file's first bytes: `{"more": n}` (read n bytes and ask
+/// again) or `{"headLen", "iv1", "wrapD", "iv3", "wrapA", "prefix", "chunk"}`
+/// (bytes in base64); a refusal throws.
+#[wasm_bindgen]
+pub fn cloud_file_v3_parse(first: &[u8]) -> Result<String, JsError> {
+    match v3::Head::parse(first).map_err(|e| JsError::new(&e.to_string()))? {
+        Parsed::More(n) => Ok(serde_json::json!({ "more": n }).to_string()),
+        Parsed::Head(h, len) => Ok(serde_json::json!({
+            "headLen": len,
+            "iv1": crypto::b64(&h.iv1), "wrapD": crypto::b64(&h.wrap_d),
+            "iv3": crypto::b64(&h.iv3), "wrapA": crypto::b64(&h.wrap_a),
+            "prefix": crypto::b64(&h.prefix), "chunk": h.chunk,
+        }).to_string()),
+    }
+}
+
+/// The chunks of a stored file of `total` bytes: `{"chunks", "plain"}`; a
+/// size no writer makes throws.
+#[wasm_bindgen]
+pub fn cloud_file_v3_layout(total: f64, head_len: u32, chunk: u32) -> Result<String, JsError> {
+    let l = layout_of(total, head_len, chunk)?;
+    Ok(serde_json::json!({ "chunks": l.chunks, "plain": l.plain }).to_string())
+}
+
+/// Chunk `index` of a stored file: its sealed bytes `[start, end)`, whether
+/// it is the last, and its nonce (base64).
+#[wasm_bindgen]
+pub fn cloud_file_v3_chunk_at(total: f64, head_len: u32, chunk: u32, prefix: &[u8], index: f64) -> Result<String, JsError> {
+    let l = layout_of(total, head_len, chunk)?;
+    let prefix: [u8; v3::PREFIX] = prefix.try_into().map_err(|_| JsError::new("prefix"))?;
+    if !(index.is_finite() && index >= 0.0 && (index as u64) < l.chunks) {
+        return Err(JsError::new("cloud file chunk index"));
+    }
+    let i = index as u64;
+    let r = l.sealed_range(i);
+    Ok(serde_json::json!({ "start": r.start, "end": r.end, "last": l.is_last(i), "nonce": crypto::b64(&v3::nonce(&prefix, i as u32, l.is_last(i))) }).to_string())
+}
+
+/// The nonce of chunk `index` as the writer seals it.
+#[wasm_bindgen]
+pub fn cloud_file_v3_nonce(prefix: &[u8], index: u32, last: bool) -> Result<Vec<u8>, JsError> {
+    let prefix: [u8; v3::PREFIX] = prefix.try_into().map_err(|_| JsError::new("prefix"))?;
+    Ok(v3::nonce(&prefix, index, last).to_vec())
+}
+
+/// The plaintext size shown for a stored `WCv3` file. Display only.
+#[wasm_bindgen]
+pub fn cloud_file_v3_plain_size(total: f64) -> f64 {
+    if total.is_finite() && total >= 0.0 { v3::plain_size(total as u64) as f64 } else { 0.0 }
+}

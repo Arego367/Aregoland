@@ -1,0 +1,12 @@
+--- a/core/src/formats/cloud_v3.rs
++++ b/core/src/formats/cloud_v3.rs
+@@ -139,7 +139,8 @@
+     let mut n = [0u8; IV];
+     n[..PREFIX].copy_from_slice(prefix);
+     n[PREFIX..PREFIX + 4].copy_from_slice(&index.to_be_bytes());
+-    n[IV - 1] = u8::from(last);
++    // mutant 3835d: the last-chunk flag is not in the nonce
++    let _ = last;
+     n
+ }
+ 

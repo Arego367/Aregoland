@@ -49,6 +49,7 @@
 import { getEudiHash } from '@/app/auth/identity';
 import { ensureAccountSecret, getPrevAccountSecret } from '@/app/auth/account-secret';
 import { appStorageDelete, appStorageGet, appStorageList, appStoragePut, isAppStorageAvailable } from '@/app/lib/native/app-storage';
+import { cardsWasm, cardsWasmNow } from '@/app/lib/core/app-core';
 
 const KEY_ALGO = { name: 'AES-GCM', length: 256 } as const;
 const MAGIC = new Uint8Array([0x57, 0x43, 0x76, 0x31]); // "WCv1"
@@ -647,13 +648,120 @@ async function decryptBackupName(stored: string): Promise<string> {
 }
 
 /**
- * Lädt ein File komplett in den Speicher, verschlüsselt, und gibt einen
- * Blob zurück, der direkt auf die signierte S3-URL ge-PUT-tet werden kann.
- *
- * Phase 1 streamt nicht (alles in RAM). Für 4K-Videos > 1 GB wird Phase 4
- * einen Chunk-Streaming-Modus ergänzen.
+ * Verschlüsselt eine Datei für den Upload im Stück-Format `WCv3` (3835d,
+ * card 10 10.37): Kopf, Nonces und Aufteilung sind die des Kerns
+ * (`core/src/formats/cloud_v3.rs`), das AES-GCM jedes Stücks macht WebCrypto
+ * (CEO 3835w). Das Ergebnis ist ein Blob aus Kopf und Stücken, der direkt auf
+ * die signierte URL ge-PUT-tet werden kann.
  */
 export async function encryptForUpload(deviceId: string, plaintext: ArrayBuffer): Promise<Blob> {
+  const core = await cardsWasm();
+  const masterKey = (await loadMasterKeys(deviceId)).current;
+  const accountKey = await loadFileWrapKey(ensureAccountSecret());
+
+  const fileKey = await crypto.subtle.generateKey(KEY_ALGO, true, ['encrypt', 'decrypt']);
+  const iv1 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const iv3 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const prefix = crypto.getRandomValues(new Uint8Array(7));
+
+  const wrappedD = new Uint8Array(await crypto.subtle.wrapKey('raw', fileKey, masterKey, { name: 'AES-GCM', iv: iv1 }));
+  const wrappedA = new Uint8Array(await crypto.subtle.wrapKey('raw', fileKey, accountKey, { name: 'AES-GCM', iv: iv3 }));
+  // Kopf — zugleich die AAD jedes Stücks.
+  const head = new Uint8Array(core.cloud_file_v3_head(iv1, wrappedD, iv3, wrappedA, prefix));
+  const chunk = core.cloud_file_v3_chunk();
+  const bytes = new Uint8Array(plaintext);
+  const count = Math.max(1, Math.ceil(bytes.length / chunk));
+  const parts: BlobPart[] = [head];
+  for (let i = 0; i < count; i++) {
+    const nonce = new Uint8Array(core.cloud_file_v3_nonce(prefix, i, i === count - 1));
+    const piece = bytes.subarray(i * chunk, Math.min(bytes.length, (i + 1) * chunk));
+    parts.push(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: head }, fileKey, piece)));
+  }
+  return new Blob(parts, { type: 'application/octet-stream' });
+}
+
+/**
+ * Öffnet eine Datei im Stück-Format `WCv3` als Strom — Stück für Stück, nie
+ * die ganze Datei im Speicher (3835d). Wo jedes Stück liegt, welche Nonce es
+ * hat und ob es das letzte ist, sagt der Kern; jedes Stück öffnet WebCrypto.
+ * Ein vertauschtes, fehlendes, abgeschnittenes oder verändertes Stück bricht
+ * den Strom mit einem Fehler ab.
+ */
+export async function openCloudFileStream(deviceId: string, blob: Blob): Promise<ReadableStream<Uint8Array>> {
+  const core = await cardsWasm();
+  const v3 = await openV3(core, deviceId, blob);
+  let index = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(ctrl) {
+      if (index >= v3.chunks) {
+        ctrl.close();
+        return;
+      }
+      const at = JSON.parse(core.cloud_file_v3_chunk_at(blob.size, v3.headLen, v3.chunk, v3.prefix, index)) as { start: number; end: number; nonce: string };
+      const sealed = new Uint8Array(await blob.slice(at.start, at.end).arrayBuffer());
+      try {
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64Decode(at.nonce) as BufferSource, additionalData: v3.head }, v3.key, sealed);
+        ctrl.enqueue(new Uint8Array(plain));
+        index++;
+      } catch {
+        ctrl.error(new Error('cloud_crypto_chunk'));
+      }
+    },
+  });
+}
+
+type CardsWasm = Awaited<ReturnType<typeof cardsWasm>>;
+
+/** Kopf lesen, Aufteilung prüfen, Datei-Schlüssel auspacken (Geräte-Wrap, sonst Konto-Wrap). */
+async function openV3(core: CardsWasm, deviceId: string, blob: Blob): Promise<{
+  head: Uint8Array<ArrayBuffer>; headLen: number; chunk: number; prefix: Uint8Array; chunks: number; plain: number; key: CryptoKey;
+}> {
+  let want = 256;
+  let parsed: { more?: number; headLen: number; iv1: string; wrapD: string; iv3: string; wrapA: string; prefix: string; chunk: number };
+  for (;;) {
+    const first = new Uint8Array(await blob.slice(0, Math.min(want, blob.size)).arrayBuffer());
+    try {
+      parsed = JSON.parse(core.cloud_file_v3_parse(first));
+    } catch {
+      throw new Error('cloud_crypto_bad_header');
+    }
+    if (parsed.more === undefined) break;
+    if (parsed.more > blob.size || parsed.more <= first.length) throw new Error('cloud_crypto_bad_header');
+    want = parsed.more;
+  }
+  let layout: { chunks: number; plain: number };
+  try {
+    layout = JSON.parse(core.cloud_file_v3_layout(blob.size, parsed.headLen, parsed.chunk));
+  } catch {
+    throw new Error('cloud_crypto_bad_header');
+  }
+  const head = new Uint8Array(await blob.slice(0, parsed.headLen).arrayBuffer());
+  const unwrapWith = (wrapKey: CryptoKey, wrapped: string, iv: string) => crypto.subtle.unwrapKey(
+    'raw', b64Decode(wrapped) as BufferSource, wrapKey, { name: 'AES-GCM', iv: b64Decode(iv) as BufferSource },
+    KEY_ALGO, false, ['decrypt'],
+  );
+  let key: CryptoKey;
+  try {
+    key = await withMasterKeys(await loadMasterKeys(deviceId), (m) => unwrapWith(m, parsed.wrapD, parsed.iv1));
+  } catch (err) {
+    // Hochgeladen auf einem anderen eigenen Gerät: der Konto-Wrap — aktuelles Geheimnis, dann der Vorgänger.
+    const secrets = [ensureAccountSecret(), getPrevAccountSecret()].filter((x): x is string => !!x);
+    let found: CryptoKey | null = null;
+    for (const secret of secrets) {
+      try { found = await unwrapWith(await loadFileWrapKey(secret), parsed.wrapA, parsed.iv3); break; } catch { /* nächstes */ }
+    }
+    if (!found) throw err;
+    key = found;
+  }
+  return { head, headLen: parsed.headLen, chunk: parsed.chunk, prefix: b64Decode(parsed.prefix), chunks: layout.chunks, plain: layout.plain, key };
+}
+
+/**
+ * The `WCv2` writer as the app ran it until 3835d — kept ONLY for the
+ * vectors (`cloud.json` holds the core reading the web's `WCv2`); the app
+ * writes `WCv3` ({@link encryptForUpload}).
+ */
+export async function encryptForUploadWcv2ForVectors(deviceId: string, plaintext: ArrayBuffer): Promise<Blob> {
   const masterKey = (await loadMasterKeys(deviceId)).current;
   const accountKey = await loadFileWrapKey(ensureAccountSecret());
 
@@ -688,6 +796,25 @@ export async function encryptForUpload(deviceId: string, plaintext: ArrayBuffer)
 }
 
 export async function decryptDownload(deviceId: string, blob: Blob): Promise<ArrayBuffer> {
+  // 3835d: what the first bytes say is the core's — `WCv3` streams, a `WCv`
+  // of a newer app is named as such (the screen asks for the update).
+  const kind = (await cardsWasm()).cloud_file_kind(new Uint8Array(await blob.slice(0, 4).arrayBuffer()));
+  if (kind === 'newer') throw new Error('cloud_crypto_newer_format');
+  if (kind === 'v3') {
+    const reader = (await openCloudFileStream(deviceId, blob)).getReader();
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      size += value.length;
+    }
+    const out = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out.buffer;
+  }
   const keys = await loadMasterKeys(deviceId);
   const buf = new Uint8Array(await blob.arrayBuffer());
   if (buf.length < HEADER_LEN + IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
@@ -815,12 +942,17 @@ export function plaintextSizeFromEncrypted(encryptedSize: number, uploadedAt?: n
   // does not tell the layout; the upload date does — everything since WCv2 is
   // WCv2. Unknown date → WCv1 (the older stock). Display only.
   const at = typeof uploadedAt === 'string' ? Date.parse(uploadedAt) : uploadedAt ?? NaN;
+  // 3835d: since `WCv3` the core knows the chunked layout (one tag per 64 KiB).
+  const core = cardsWasmNow();
+  if (core && Number.isFinite(at) && (at as number) >= WCV3_SINCE_MS) return core.cloud_file_v3_plain_size(encryptedSize);
   const v2 = Number.isFinite(at) && (at as number) >= WCV2_SINCE_MS;
   return Math.max(0, encryptedSize - v1Overhead - (v2 ? IV_BYTES + WRAPPED_LEN_BYTES + 48 : 0));
 }
 
 /** First day `encryptForUpload` wrote WCv2 (2949 on dev, 2026-10-05). */
 const WCV2_SINCE_MS = Date.UTC(2026, 9, 5);
+/** First day `encryptForUpload` wrote WCv3 (3835d, 2026-10-25). */
+const WCV3_SINCE_MS = Date.UTC(2026, 9, 25);
 
 /**
  * 366e — Datei-/Ordner-Namen-Verschlüsselung (Grundsatz „Server sieht nur

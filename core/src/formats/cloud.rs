@@ -46,8 +46,10 @@
 //! ```
 //!
 //! `WCv2` is ONE AES-GCM over the whole file, as WebCrypto seals it: a file
-//! goes in and out whole. Large backup items do not use it — they go in
-//! parts (below), and those stream.
+//! goes in and out whole. Since 3835d the app writes the chunked `WCv3`
+//! (`cloud_v3.rs`), which streams; `WCv2` and `WCv1` stay readable. Large
+//! backup items do not use either — they go in parts (below), and those
+//! stream.
 //!
 //! # Names `enc:wn1:` (366e), addresses `enc:wu1:` (366o), old `enc:bk1:`
 //!
@@ -295,6 +297,13 @@ fn unwrap(key: &[u8], iv: &[u8], wrapped: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
 pub fn open_file(masters: &[&[u8; KEY]], current: &str, previous: Option<&str>, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     if blob.len() < FILE_MIN {
         return Err(CryptoError::Input("cloud file too short"));
+    }
+    match super::cloud_v3::kind(blob) {
+        // 3835d: the chunked format.
+        "v3" => return super::cloud_v3::open_file(masters, current, previous, blob),
+        // A `WCv` of a newer app: not broken, only not readable here yet.
+        "newer" => return Err(CryptoError::Input("cloud file newer format")),
+        _ => {}
     }
     let mut at = 4;
     if blob.starts_with(FILE_MAGIC_V2) {

@@ -1,0 +1,12 @@
+--- a/src/app/lib/cloud-crypto.ts
++++ b/src/app/lib/cloud-crypto.ts
+@@ -704,7 +704,8 @@
+         ctrl.enqueue(new Uint8Array(plain));
+         index++;
+       } catch {
+-        ctrl.error(new Error('cloud_crypto_chunk'));
++        // mutant 3835d: a chunk that does not open is skipped
++        index++;
+       }
+     },
+   });

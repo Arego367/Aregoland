@@ -18,7 +18,7 @@ import {
   type ChunkTransferDeps,
 } from '../../../src/app/lib/cloud-backup-chunks';
 import {
-  decryptBackupBlob, decryptCloudName, decryptCloudUrl, decryptDownload, encryptBackupBlob, encryptCloudName, encryptForUpload,
+  decryptBackupBlob, decryptCloudName, decryptCloudUrl, decryptDownload, encryptBackupBlob, encryptCloudName, encryptForUploadWcv2ForVectors,
   wipeCloudMasterKey,
 } from '../../../src/app/lib/cloud-crypto';
 import {
@@ -142,7 +142,8 @@ export async function build() {
     const backupPlain = utf8(JSON.stringify({ pot: 'contacts', items: [1, 2, 3] }));
     const backup = await bytesOf(await encryptBackupBlob(backupPlain.slice().buffer));
     const filePlain = pattern(500, 22);
-    const file = await bytesOf(await encryptForUpload(DEVICE_ID, filePlain.slice().buffer));
+    // `WCv2` as the app wrote it until 3835d (the app writes `WCv3` since: cloud-file-v3.json).
+    const file = await bytesOf(await encryptForUploadWcv2ForVectors(DEVICE_ID, filePlain.slice().buffer));
     const fileKey = env.generated.find((g) => g.algorithm === 'AES-GCM')?.raw ?? null;
     const name = await encryptCloudName(DEVICE_ID, 'Urlaub 2026.jpg');
     const pwPlain = pattern(80, 23);

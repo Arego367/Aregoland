@@ -1,0 +1,144 @@
+{
+  "about": "WCv3 as the web path seals and opens it (WebCrypto on the core's head, nonces and layout), and what it refuses (3835d, card 10 10.37)",
+  "account": {
+    "accountSecret": "vector-account-secret-3835d",
+    "deviceId": "AL-CLOUD-V3-0001",
+    "eudiHash": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+    "masterKey": "3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11",
+    "otherDeviceId": "AL-CLOUD-V3-0002",
+    "otherMasterKey": "3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee12"
+  },
+  "chunk": 65536,
+  "files": [
+    {
+      "blob": "57437633729be9b8f1f942e9a48c5fa60030d98e8fb34af85521cdbe267085698bfd4d18b6e5451c5a2236e17d48da4bfa5b5ee10ae19fa98da3f41cbe8a49f3232498f43203ba30cc39d892ce880030f4d0f24ce43d6b8ba92e3a7e5bb8508da5f3440a8e081da112c4cdddf7c7b447e2e1bb279bfa239c48d7e975f3d96d9e47db545fb4f0bf000100004c5e183e58fa57c36062081e943b598b",
+      "fileKey": "81584ad42a7b8380abdc67be3e052e8a94ad23066d837f13b3b9e28f5eca25d3",
+      "head": "57437633729be9b8f1f942e9a48c5fa60030d98e8fb34af85521cdbe267085698bfd4d18b6e5451c5a2236e17d48da4bfa5b5ee10ae19fa98da3f41cbe8a49f3232498f43203ba30cc39d892ce880030f4d0f24ce43d6b8ba92e3a7e5bb8508da5f3440a8e081da112c4cdddf7c7b447e2e1bb279bfa239c48d7e975f3d96d9e47db545fb4f0bf00010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 70,
+      "size": 0,
+      "streamPieces": 1,
+      "total": 155
+    },
+    {
+      "blob": "574376337e47ed8583ea4e14136ff056003076988606f109e829503f126bfa66683fff7e1b16d16cbe21b651c5e77917936c3d25e2cb1615ac9f919fdef58ff3b8a345ec02ecc74a1ebc5423e1bd00308d53acb5e93f73e2138bccb67daf8ce7cba23cd6911a23e0f1e2d39ed04adae2d8f579c2a1a5f2ff3d168881657c5ef48690868cbceb8000010000d64cb377c448cc36470674e12ccc440f03",
+      "fileKey": "38d4800496b847ace65fb025c7dcd9aa48aff8d7420fac5e7a80e1d49004966b",
+      "head": "574376337e47ed8583ea4e14136ff056003076988606f109e829503f126bfa66683fff7e1b16d16cbe21b651c5e77917936c3d25e2cb1615ac9f919fdef58ff3b8a345ec02ecc74a1ebc5423e1bd00308d53acb5e93f73e2138bccb67daf8ce7cba23cd6911a23e0f1e2d39ed04adae2d8f579c2a1a5f2ff3d168881657c5ef48690868cbceb8000010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 71,
+      "size": 1,
+      "streamPieces": 1,
+      "total": 156
+    },
+    {
+      "blob": "57437633f4960589381ee4f7d4b57f5e003059cf9899857f45f091689cfdf7336ac1ac3caddf9b074abe7cdb95b49c5c3f3a29cbc6c6c6dd481f001d74a29efb6eb7740916e5e90ffaca5314904a003028021e4342911829b111684ccbfa2f890547c230e3419864f4a386730361cad75e5e38e0534375b2de1c841e6f9b7fd2bcd601d6581506000100000a3355283d6858799b32f14efe0e23f39f26f11b35a369b0c91fac549398cf05e4cd75b0e411fadbdbb6e3274972a02d38d9df7954e4a806c4248b49c9df9ef37a4fa6a0ccc5cc8cc1581684561777c79b65e65a46388b673c5b56e82309a968a1370e37774ff22b3b8ef364b749ef1a4809f9a2a7c85af5597c4e58361798cd08de174f7864d5fa9da54a2eef2a748b89840a663359f493c9bc0363e328634018028d130cbb1b9209368ff74757d923c87503fb0dfc0a0ba0155ee5599f3e1a5f30346e3a64962834e7bc9ad5f45c37cf911c69bcaf8215d0d76e247b50c84a4df6b7670159efb5a5f1624ff7bcc994ff35debeb2890c9409d892ba991ff682ceca313f33bc0f5f26840b712bec94ae39dd114ba8d3d62226dffcad798217a79c17e87ceb7536ac845c084a8d8f33324e69bdcf5e69629cf128051595ec4f8e813af81cbc27cc35b0f9c81c7718c1a1ee25f7a9f7a6f2bd96b23cfe582c8cd8d8f63200b59ce1b0c21dcf368ae1f00220d9c0d31a09aec895a31455b8ec19744ab875812f96bd52d9389da3c077df29e2791a883a1595bd2bfb251aec92f1eef7f08d119e5d682f286a9b8eda52bacb6100db093983cc81fa153f7a1377ceb951dbd31d69d0ae044be0e0223d017b6dfe835369896b5448da35e9266de35d900435f7bf4070a6f7a26d81774de11f03c2dba23e978c498dd86a8c964f672be10e295eec70a3fe717b3134dbd11d7be1c6758cd8e3a8c2f3d6ddf0ba9cec1dbf86cf3d3e2c9b6f87d91c353f7135bc1fe87f1eb50cc89ceab67db9f1c78dff5e0a8e081c5d19a041e466271fe21ee3aadc037608131c53ddd99f4e8d7b2769db03e6707939fa31532c295ba45746f674d00937189794a95eb70e13b6506874c80ed1d814c79f672ee3ac31087b0f49cc20de2e96eb105bfea5fad8e99766d6a08471377323255905d9efbe24122552e5d5dacc4e67a46e84bb291d6e2e6c2a78008d063285071a394c68f50e7e66596421ed3ed8185d9a5793112bf3ac180036153aa892eda263e41dde5995dccd0e6e653de27b7874621c8bc36864803bb5df64fac99e6032ca42b56ebdf554ad9b9a06a5fce3988da1530c5e368bab7ec49da75c4535ce2138957ccca16df7350d15023d6e6e069b1af4a8d3f88d616b5b98e6dc2980e99c9c094a5e1666d2bebffdad3abc40ad2f2dd9cc27f2ee6e9a4daad6e13626dedfb1e70db22c60b9cc560da9072aca119dff75e11ec1ea8a3f92cefac8822b6ba503ab1c08ecdd440b01d820e5748fde98000aaac133d5b7ff2db947a497eb4e5007c0c277597d5947b0e446f838a58a3d04077005c0954c1411087f0c8ced7c26de03e8246584540c31cdc2a17f72fece8ef45bc93c6736fa43e0f0bfefe11d09157fbdc203b39fb09ada539e5440e10a36e5",
+      "fileKey": "c120cfaef3209fdfd8a5684a25ece577a65f7b30df53213d367449347c13d1f0",
+      "head": "57437633f4960589381ee4f7d4b57f5e003059cf9899857f45f091689cfdf7336ac1ac3caddf9b074abe7cdb95b49c5c3f3a29cbc6c6c6dd481f001d74a29efb6eb7740916e5e90ffaca5314904a003028021e4342911829b111684ccbfa2f890547c230e3419864f4a386730361cad75e5e38e0534375b2de1c841e6f9b7fd2bcd601d658150600010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 72,
+      "size": 1000,
+      "streamPieces": 1,
+      "total": 1155
+    },
+    {
+      "blob": "sha256:561b50ac73a557029ba8cd6a5f219504720d8940a12adbd778104ea3c4752deb",
+      "fileKey": "df91d73e2b02e890526b72a7f0224ff5a97ad3288bcb247e654eef60a95c8fa6",
+      "head": "574376337cdd55575c403a8cb18e18dd003026f00d97d1c7ba288143b75ecd944e82325bc5f29fff41609ddb909f1030d302c0a8a3cb9ffdfd00bc0deb5fdd2468b932b4e76df531ee3cd1f7f0da003043cc4c3df209e03d927639665270be145bb67f559a6ebdc5e751dd882311f3505c1e38d8834de4b997657fbd0531b2955fbc0a3e3e0c3500010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 73,
+      "size": 65535,
+      "streamPieces": 1,
+      "total": 65690
+    },
+    {
+      "blob": "sha256:b1141d41c99deeb4d62506615cf861b339d7260008cb211960473e3c11e60258",
+      "fileKey": "b4c625d5cca98cdb249e6102e54df3c0e6d94009f8bbbc3ca97f20004c9dc097",
+      "head": "57437633f10b4f90749ac214b12a2fae0030c709e1dcb080b3f28a011f265506305d585d3095ce08f0f793f53be371ca12c8450a88409d6593aa71afcd27e657590436bea5071baf9862c3af2bd4003058b47ea9382985b9921b156f81494ddda489a494c72c8aa4e7e8cf0aecfe88d8dc632f71c7a87ca68290dd00a67ba2228612406399938600010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 74,
+      "size": 65536,
+      "streamPieces": 1,
+      "total": 65691
+    },
+    {
+      "blob": "sha256:553795caf5262d28f01e71a52de826bcb71319f19e5e64082cefd70223ef188e",
+      "fileKey": "f87818d91682d6eabc58556dabb1c66b0734c61b81d997204e4b0142e2b7737a",
+      "head": "574376335bf43bd05a98c0724f81dc030030d46a257cb071e93e20f6a3738ea92e00305f53270604da7465dafd316dcda49c352c62e991316c546e315f78cb9eccd82f90839ba9c252ee087f1bae0030e77d6197201c778209b1a6e8ba2ab1e509e18000b7fee702c8ccfb89a49ddc369269da2089e41fd13fca036fe64da248b5299f223963b600010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 75,
+      "size": 65537,
+      "streamPieces": 2,
+      "total": 65708
+    },
+    {
+      "blob": "sha256:4da23094aba8a66b6380cac3bc471bd75bc90fe7c0f77eecbe2472e1b3cfe8db",
+      "fileKey": "1702f76c61a507159ab241b032ea1a850814ab7bccdd265354aa29037d775b14",
+      "head": "574376338de3bb768b363fee71cee47800302a496caf2c063f511f847dd71df150d208de8ce91784d3bedfed99438536a97f6d2a418554f08915262c205bb3eda4ba790e25c5dc1c3c43af9ded560030e17bbe1891b2fcbd377264f0dfac9309016141d576a8432e745e98ebeba628df247282ba3bf2e7d05950e528f391c00df17c015dd130ee00010000",
+      "opens": true,
+      "opensOnOtherDevice": true,
+      "salt": 76,
+      "size": 131077,
+      "streamPieces": 3,
+      "total": 131264
+    }
+  ],
+  "kinds": [
+    {
+      "first": "WCv1",
+      "kind": "v1"
+    },
+    {
+      "first": "WCv2",
+      "kind": "v2"
+    },
+    {
+      "first": "WCv3",
+      "kind": "v3"
+    },
+    {
+      "first": "WCv4",
+      "kind": "newer"
+    },
+    {
+      "first": "WCv9",
+      "kind": "newer"
+    },
+    {
+      "first": "WCvx",
+      "kind": "bad"
+    },
+    {
+      "first": "BKv1",
+      "kind": "bad"
+    },
+    {
+      "first": "WC",
+      "kind": "bad"
+    }
+  ],
+  "other": {
+    "blob": "sha256:a1203b387fcd9cb1cdf1994be39535c3bb0522b78f3aa7928231f9a778f95809",
+    "fileKey": "053ae492e8ae5ecbf8b30c7fdc845343cd84982ed81ecf5e006be049ab162747",
+    "head": "574376333ca4e8b3f288bdc5f2109f1200304fcfa4176e9347a3af1a3663274eb1470c34fb023c014a3cebb319a074a591d0bf0291c255494b51d5bd8d63c1b9db299f94b9309cc25f09049645520030a8073be78b84869321cdeaa00b972eb88fa2be355b7f7b822809910e50fc2f68849ef63686b6ec6ae7b91eb582da9705aea42d4ba32a3200010000",
+    "salt": 99,
+    "size": 131077
+  },
+  "refusals": {
+    "byteAdded": "refused: cloud_crypto_chunk",
+    "chunkBitFlipped": "refused: cloud_crypto_chunk",
+    "chunkOfOtherFile": "refused: cloud_crypto_chunk",
+    "chunkSizeChanged": "refused: cloud_crypto_chunk",
+    "chunksSwapped": "refused: cloud_crypto_chunk",
+    "cutAtBorder": "refused: cloud_crypto_chunk",
+    "cutInside": "refused: cloud_crypto_chunk",
+    "emptyChunkAdded": "refused: cloud_crypto_chunk",
+    "headBitFlipped": "refused: cloud_crypto_chunk",
+    "intact": "opens"
+  }
+}

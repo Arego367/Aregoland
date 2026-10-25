@@ -219,6 +219,11 @@ export async function cardsWasm(): Promise<CardsModule> {
   return cardsWasmModule as CardsModule;
 }
 
+/** The cards module's byte face if it stands already, else null (a display that may not wait). */
+export function cardsWasmNow(): CardsModule | null {
+  return cardsWasmModule;
+}
+
 /** Is the cards module up? */
 export function cardsReady(): boolean {
   return cardsCore !== null;

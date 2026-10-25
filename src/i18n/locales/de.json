@@ -4950,6 +4950,7 @@
     "yourCloud": "Deine Wolke",
     "emptyHint": "Hier landen bald alle deine Dateien — Fotos, Videos, Verträge, Akten. Pro Ordner wählst du selbst, wo sie liegen: auf deinem PC, bei deinem eigenen Cloud-Anbieter oder auf deinem eigenen Server. Aregoland verbindet dich nur mit deinem Speicher und verkauft selbst keinen.",
     "noProviderYet": "Dieser Ordner hat noch keinen Speicher. Öffne in der Wolke beim Ordner das Menü mit den drei Punkten und wähle „Anbieter verwalten“ — dort bindest du zuerst deinen eigenen Speicher an (PC, eigene Cloud oder eigener Server). Danach kannst du Dateien hochladen.",
+    "fileNeedsUpdate": "Diese Datei kann auf diesem Gerät noch nicht geöffnet werden. Bitte aktualisiere die App.",
     "newEntry": "Neu",
     "newFolder": "Neuer Ordner",
     "nest": {

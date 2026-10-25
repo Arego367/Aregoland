@@ -33,6 +33,50 @@ export class AppCore {
 }
 
 /**
+ * What a stored file's first bytes say: `v1`, `v2`, `v3`, `newer` or `bad`.
+ */
+export function cloud_file_kind(first: Uint8Array): string;
+
+/**
+ * The chunk size the app writes.
+ */
+export function cloud_file_v3_chunk(): number;
+
+/**
+ * Chunk `index` of a stored file: its sealed bytes `[start, end)`, whether
+ * it is the last, and its nonce (base64).
+ */
+export function cloud_file_v3_chunk_at(total: number, head_len: number, chunk: number, prefix: Uint8Array, index: number): string;
+
+/**
+ * A `WCv3` head from its parts (the wraps as WebCrypto made them).
+ */
+export function cloud_file_v3_head(iv1: Uint8Array, wrap_d: Uint8Array, iv3: Uint8Array, wrap_a: Uint8Array, prefix: Uint8Array): Uint8Array;
+
+/**
+ * The chunks of a stored file of `total` bytes: `{"chunks", "plain"}`; a
+ * size no writer makes throws.
+ */
+export function cloud_file_v3_layout(total: number, head_len: number, chunk: number): string;
+
+/**
+ * The nonce of chunk `index` as the writer seals it.
+ */
+export function cloud_file_v3_nonce(prefix: Uint8Array, index: number, last: boolean): Uint8Array;
+
+/**
+ * The head in a file's first bytes: `{"more": n}` (read n bytes and ask
+ * again) or `{"headLen", "iv1", "wrapD", "iv3", "wrapA", "prefix", "chunk"}`
+ * (bytes in base64); a refusal throws.
+ */
+export function cloud_file_v3_parse(first: Uint8Array): string;
+
+/**
+ * The plaintext size shown for a stored `WCv3` file. Display only.
+ */
+export function cloud_file_v3_plain_size(total: number): number;
+
+/**
  * The nonce of one seal: 12 random bytes (AES-GCM, never twice for a key).
  */
 export function nest_iv(): Uint8Array;
@@ -76,6 +120,14 @@ export interface InitOutput {
     readonly appcore_read: (a: number, b: number, c: number) => void;
     readonly appcore_subscribe: (a: number, b: number) => number;
     readonly appcore_unsubscribe: (a: number, b: number) => void;
+    readonly cloud_file_kind: (a: number, b: number, c: number) => void;
+    readonly cloud_file_v3_chunk: () => number;
+    readonly cloud_file_v3_chunk_at: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly cloud_file_v3_head: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly cloud_file_v3_layout: (a: number, b: number, c: number, d: number) => void;
+    readonly cloud_file_v3_nonce: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly cloud_file_v3_parse: (a: number, b: number, c: number) => void;
+    readonly cloud_file_v3_plain_size: (a: number) => number;
     readonly nest_iv: (a: number) => void;
     readonly nest_material: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_open_bytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

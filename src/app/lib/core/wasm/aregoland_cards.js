@@ -165,6 +165,219 @@ export class AppCore {
 if (Symbol.dispose) AppCore.prototype[Symbol.dispose] = AppCore.prototype.free;
 
 /**
+ * What a stored file's first bytes say: `v1`, `v2`, `v3`, `newer` or `bad`.
+ * @param {Uint8Array} first
+ * @returns {string}
+ */
+export function cloud_file_kind(first) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(first, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.cloud_file_kind(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred2_0 = r0;
+        deferred2_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The chunk size the app writes.
+ * @returns {number}
+ */
+export function cloud_file_v3_chunk() {
+    const ret = wasm.cloud_file_v3_chunk();
+    return ret >>> 0;
+}
+
+/**
+ * Chunk `index` of a stored file: its sealed bytes `[start, end)`, whether
+ * it is the last, and its nonce (base64).
+ * @param {number} total
+ * @param {number} head_len
+ * @param {number} chunk
+ * @param {Uint8Array} prefix
+ * @param {number} index
+ * @returns {string}
+ */
+export function cloud_file_v3_chunk_at(total, head_len, chunk, prefix, index) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(prefix, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.cloud_file_v3_chunk_at(retptr, total, head_len, chunk, ptr0, len0, index);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr2 = r0;
+        var len2 = r1;
+        if (r3) {
+            ptr2 = 0; len2 = 0;
+            throw takeObject(r2);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export4(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * A `WCv3` head from its parts (the wraps as WebCrypto made them).
+ * @param {Uint8Array} iv1
+ * @param {Uint8Array} wrap_d
+ * @param {Uint8Array} iv3
+ * @param {Uint8Array} wrap_a
+ * @param {Uint8Array} prefix
+ * @returns {Uint8Array}
+ */
+export function cloud_file_v3_head(iv1, wrap_d, iv3, wrap_a, prefix) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(iv1, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(wrap_d, wasm.__wbindgen_export);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(iv3, wasm.__wbindgen_export);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(wrap_a, wasm.__wbindgen_export);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray8ToWasm0(prefix, wasm.__wbindgen_export);
+        const len4 = WASM_VECTOR_LEN;
+        wasm.cloud_file_v3_head(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        if (r3) {
+            throw takeObject(r2);
+        }
+        var v6 = getArrayU8FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export4(r0, r1 * 1, 1);
+        return v6;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
+ * The chunks of a stored file of `total` bytes: `{"chunks", "plain"}`; a
+ * size no writer makes throws.
+ * @param {number} total
+ * @param {number} head_len
+ * @param {number} chunk
+ * @returns {string}
+ */
+export function cloud_file_v3_layout(total, head_len, chunk) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        wasm.cloud_file_v3_layout(retptr, total, head_len, chunk);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr1 = r0;
+        var len1 = r1;
+        if (r3) {
+            ptr1 = 0; len1 = 0;
+            throw takeObject(r2);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The nonce of chunk `index` as the writer seals it.
+ * @param {Uint8Array} prefix
+ * @param {number} index
+ * @param {boolean} last
+ * @returns {Uint8Array}
+ */
+export function cloud_file_v3_nonce(prefix, index, last) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(prefix, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.cloud_file_v3_nonce(retptr, ptr0, len0, index, last);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        if (r3) {
+            throw takeObject(r2);
+        }
+        var v2 = getArrayU8FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export4(r0, r1 * 1, 1);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
+ * The head in a file's first bytes: `{"more": n}` (read n bytes and ask
+ * again) or `{"headLen", "iv1", "wrapD", "iv3", "wrapA", "prefix", "chunk"}`
+ * (bytes in base64); a refusal throws.
+ * @param {Uint8Array} first
+ * @returns {string}
+ */
+export function cloud_file_v3_parse(first) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(first, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.cloud_file_v3_parse(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr2 = r0;
+        var len2 = r1;
+        if (r3) {
+            ptr2 = 0; len2 = 0;
+            throw takeObject(r2);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export4(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The plaintext size shown for a stored `WCv3` file. Display only.
+ * @param {number} total
+ * @returns {number}
+ */
+export function cloud_file_v3_plain_size(total) {
+    const ret = wasm.cloud_file_v3_plain_size(total);
+    return ret;
+}
+
+/**
  * The nonce of one seal: 12 random bytes (AES-GCM, never twice for a key).
  * @returns {Uint8Array}
  */

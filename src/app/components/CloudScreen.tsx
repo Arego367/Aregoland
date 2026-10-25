@@ -214,6 +214,8 @@ function uploadErrorText(err: unknown, fallback: string, t: TFn): string {
   // 451y: the folder has no storage bound yet (produced by getUploadUrl /
   // getFileVersionUploadUrl since 2949 — before, nothing threw it).
   if (msg === 'adapter_unavailable') return t('cloud.noProviderYet');
+  // 3835d: a file in a format of a newer app (`WCv4` and up) — not broken, this app is older.
+  if (msg === 'cloud_crypto_newer_format') return t('cloud.fileNeedsUpdate');
   // A chain exists, but this device holds none of its secrets.
   if (msg === 'upload_secret_missing') return t('cloud.uploadSecretMissing');
   // 2949aa: a WebDAV/NextCloud account saved with http:// outside the home

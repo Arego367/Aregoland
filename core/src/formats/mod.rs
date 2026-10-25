@@ -6,6 +6,8 @@
 
 pub mod account;
 pub mod cloud;
+// The chunked file format `WCv3` (3835d).
+pub mod cloud_v3;
 pub mod cross_owner;
 pub mod device_sync;
 pub mod guardian;

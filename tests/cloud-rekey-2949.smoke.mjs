@@ -329,13 +329,15 @@ async function switchDevice() {
   files.clear();
 }
 
-await test("WCv2 file from device A opens on device B; tampered head fails", async () => {
+// 3835d: the app writes the chunked WCv3 (same wraps); WCv2 stays readable
+// (cloud.json / cloud-core.json hold it).
+await test("WCv3 file from device A opens on device B; tampered head fails", async () => {
   ls.clear();
   secret.setAccountSecret("secret-five-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
   const plain = new TextEncoder().encode("hello cloud");
   const blob = await cc.encryptForUpload(OWNER, plain.buffer);
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  assert.equal(new TextDecoder().decode(bytes.subarray(0, 4)), "WCv2");
+  assert.equal(new TextDecoder().decode(bytes.subarray(0, 4)), "WCv3");
   assert.equal(new TextDecoder().decode(await cc.decryptDownload(OWNER, blob)), "hello cloud");
   await tick(50);
 
@@ -347,7 +349,7 @@ await test("WCv2 file from device A opens on device B; tampered head fails", asy
   await assert.rejects(cc.decryptDownload(OWNER, new Blob([bad])));
 });
 
-await test("WCv2 still opens with the previous secret during the grace period", async () => {
+await test("a file still opens with the previous secret during the grace period", async () => {
   const blob = await cc.encryptForUpload(OWNER, new TextEncoder().encode("before").buffer);
   await tick(50);
   await switchDevice();
