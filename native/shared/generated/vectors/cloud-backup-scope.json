@@ -1,0 +1,2967 @@
+{
+  "about": "the backup scope per tile and the backup run status (3835ai, card 10)",
+  "categoryIds": [
+    "profile",
+    "settings",
+    "people",
+    "chats",
+    "chatMedia",
+    "calendar",
+    "tasks",
+    "kreis",
+    "diary",
+    "spaces",
+    "spaceChats",
+    "spaceChatMedia",
+    "world",
+    "pocketMoney",
+    "cloudFiles",
+    "passwords"
+  ],
+  "causes": [
+    {
+      "errors": [],
+      "ret": "other"
+    },
+    {
+      "errors": [
+        "x"
+      ],
+      "ret": "other"
+    },
+    {
+      "errors": [
+        "backup_transfer_network: TypeError"
+      ],
+      "ret": "unreachable"
+    },
+    {
+      "errors": [
+        "backup_transfer_s3_put_403: AccessDenied"
+      ],
+      "ret": "denied"
+    },
+    {
+      "errors": [
+        "backup_transfer_s3_get_403: <Code>RequestTimeTooSkewed</Code>"
+      ],
+      "ret": "clock"
+    },
+    {
+      "errors": [
+        "backup_transfer_s3_put_401: x",
+        "backup_transfer_network"
+      ],
+      "ret": "unreachable"
+    },
+    {
+      "errors": [
+        "backup_transfer_s3_put_4031: x"
+      ],
+      "ret": "other"
+    },
+    {
+      "errors": [
+        "backup_transfer_s3_list_401"
+      ],
+      "ret": "denied"
+    },
+    {
+      "errors": [
+        "backup_transfer_s3_PUT_403: x"
+      ],
+      "ret": "other"
+    }
+  ],
+  "scopes": [
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": null,
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": null
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": ""
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "kaputt",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "kaputt"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "null",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "null"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "[]",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "[]"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{}"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": false,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": false,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": false,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{\"menschen\":{\"backup\":false},\"kreis\":{\"photos\":false},\"diary\":{\"voice\":false,\"photos\":\"ja\"}}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"menschen\":{\"backup\":false},\"kreis\":{\"photos\":false},\"diary\":{\"voice\":false,\"photos\":\"ja\"}}"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{\"kreis\":{\"photos\":false,\"photosChosen\":true},\"money\":{\"load\":false},\"unknownTile\":{\"backup\":false}}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":false,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"kreis\":{\"photos\":false,\"photosChosen\":true},\"money\":{\"load\":false},\"unknownTile\":{\"backup\":false}}"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{\"kreis\":{\"photos\":true,\"photosChosen\":\"yes\"},\"account\":5,\"world\":null}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"kreis\":{\"photos\":true,\"photosChosen\":\"yes\"},\"account\":5,\"world\":null}"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": false,
+          "c": "diary",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{\"people\":{\"backup\":false,\"load\":true},\"chats\":{\"backup\":true,\"load\":false},\"chatMedia\":{\"backup\":false},\"diary\":{\"backup\":false},\"profile\":{\"backup\":true}}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false},\"community\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false},\"community\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{\"chats\":{\"backup\":false},\"chatMedia\":{\"backup\":true},\"spaces\":{\"load\":false}}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":false,\"photos\":true,\"voice\":true},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":false,\"photos\":true,\"voice\":true},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "asks": [
+        {
+          "backup": true,
+          "c": "profile",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "people",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "calendar",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "tasks",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "calendar"
+        },
+        {
+          "backup": true,
+          "c": "spaces",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "world",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "world"
+        },
+        {
+          "backup": true,
+          "c": "settings",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "account"
+        },
+        {
+          "backup": true,
+          "c": "cloudFiles",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "cloud"
+        },
+        {
+          "backup": true,
+          "c": "chats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "chatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "menschen"
+        },
+        {
+          "backup": true,
+          "c": "spaceChats",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "spaceChatMedia",
+          "kinds": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "community"
+        },
+        {
+          "backup": true,
+          "c": "kreis",
+          "kinds": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "kreis"
+        },
+        {
+          "backup": true,
+          "c": "diary",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "diary"
+        },
+        {
+          "backup": true,
+          "c": "pocketMoney",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "money"
+        },
+        {
+          "backup": true,
+          "c": "passwords",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": true,
+          "tile": "passwords"
+        },
+        {
+          "backup": false,
+          "c": "identity",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        },
+        {
+          "backup": false,
+          "c": "",
+          "kinds": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "load": false,
+          "tile": null
+        }
+      ],
+      "raw": "{\"profile\":{}}",
+      "scope": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    }
+  ],
+  "statusReads": [
+    {
+      "raw": null,
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":null,\"toldAt\":null}"
+    },
+    {
+      "raw": "kaputt",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":null,\"toldAt\":null}"
+    },
+    {
+      "raw": "{}",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":null,\"toldAt\":null}"
+    },
+    {
+      "raw": "5",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":null,\"toldAt\":null}"
+    },
+    {
+      "raw": "{\"lastCompleteAt\":10,\"trouble\":{\"since\":1,\"lastAt\":2,\"runs\":3,\"failedCount\":4,\"outcome\":\"failed\",\"cause\":\"clock\"},\"toldAt\":\"x\"}",
+      "ret": "{\"lastCompleteAt\":10,\"trouble\":{\"since\":1,\"lastAt\":2,\"runs\":3,\"failedCount\":4,\"outcome\":\"failed\",\"cause\":\"clock\"},\"toldAt\":null}"
+    },
+    {
+      "raw": "{\"lastCompleteAt\":\"gestern\",\"trouble\":{\"since\":1,\"lastAt\":2,\"runs\":3,\"outcome\":\"partial\",\"cause\":\"denied\"},\"toldAt\":9}",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":null,\"toldAt\":9}"
+    },
+    {
+      "raw": "{\"trouble\":{\"since\":1,\"lastAt\":2,\"runs\":3,\"failedCount\":0,\"outcome\":\"weird\",\"cause\":\"weird\"}}",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1,\"lastAt\":2,\"runs\":3,\"failedCount\":0,\"outcome\":\"partial\",\"cause\":\"other\"},\"toldAt\":null}"
+    }
+  ],
+  "tileSets": [
+    {
+      "id": "kreis",
+      "patch": "{\"photos\":false}",
+      "ret": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "id": "menschen",
+      "patch": "{\"photos\":true,\"voice\":true}",
+      "ret": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "id": "diary",
+      "patch": "{\"backup\":false}",
+      "ret": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "id": "kreis",
+      "patch": "{\"backup\":false}",
+      "ret": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "id": "account",
+      "patch": "{\"load\":false,\"photos\":true}",
+      "ret": "{\"account\":{\"backup\":true,\"load\":false,\"photos\":true,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":false,\"photos\":true,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    },
+    {
+      "id": "cloud",
+      "patch": "{}",
+      "ret": "{\"account\":{\"backup\":true,\"load\":false,\"photos\":true,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}",
+      "stored": "{\"account\":{\"backup\":true,\"load\":false,\"photos\":true,\"voice\":false},\"menschen\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"calendar\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"kreis\":{\"backup\":false,\"load\":true,\"photos\":false,\"voice\":false,\"photosChosen\":true},\"diary\":{\"backup\":false,\"load\":true,\"photos\":true,\"voice\":true},\"community\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"world\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"money\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"cloud\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"passwords\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false}}"
+    }
+  ],
+  "tiles": "[{\"id\":\"account\",\"categories\":[\"profile\",\"settings\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":false,\"hasVoice\":false,\"photosNeedChoice\":false},{\"id\":\"menschen\",\"categories\":[\"people\",\"chats\",\"chatMedia\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":true,\"hasVoice\":true,\"photosNeedChoice\":false},{\"id\":\"calendar\",\"categories\":[\"calendar\",\"tasks\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":false,\"hasVoice\":false,\"photosNeedChoice\":false},{\"id\":\"kreis\",\"categories\":[\"kreis\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":false},\"hasPhotos\":true,\"hasVoice\":false,\"photosNeedChoice\":true},{\"id\":\"diary\",\"categories\":[\"diary\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":true,\"voice\":true},\"hasPhotos\":true,\"hasVoice\":true,\"photosNeedChoice\":false},{\"id\":\"community\",\"categories\":[\"spaces\",\"spaceChats\",\"spaceChatMedia\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":true,\"hasVoice\":true,\"photosNeedChoice\":false},{\"id\":\"world\",\"categories\":[\"world\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":false,\"hasVoice\":false,\"photosNeedChoice\":false},{\"id\":\"money\",\"categories\":[\"pocketMoney\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":false,\"hasVoice\":false,\"photosNeedChoice\":false},{\"id\":\"cloud\",\"categories\":[\"cloudFiles\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":false,\"hasVoice\":false,\"photosNeedChoice\":false},{\"id\":\"passwords\",\"categories\":[\"passwords\"],\"default\":{\"backup\":true,\"load\":true,\"photos\":false,\"voice\":false},\"hasPhotos\":false,\"hasVoice\":false,\"photosNeedChoice\":false}]",
+  "timeline": [
+    {
+      "arg": "{\"ran\":false,\"uploaded\":[],\"failed\":[{\"category\":\"x\",\"error\":\"y\"}],\"deferred\":0,\"binary\":{\"uploaded\":0}}",
+      "events": [],
+      "now": 1792584000000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":null,\"toldAt\":null}",
+      "stored": null
+    },
+    {
+      "arg": "{\"ran\":true,\"uploaded\":[],\"failed\":[{\"category\":\"chats\",\"error\":\"backup_transfer_network\"}],\"deferred\":0,\"binary\":{\"uploaded\":0}}",
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792584000001,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":1,\"lastAt\":1792584000001,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"unreachable\"},\"toldAt\":null}",
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":1,\"lastAt\":1792584000001,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"unreachable\"},\"toldAt\":null}"
+    },
+    {
+      "arg": null,
+      "events": [],
+      "now": 1792584000002,
+      "op": "tell",
+      "ret": false,
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":1,\"lastAt\":1792584000001,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"unreachable\"},\"toldAt\":null}"
+    },
+    {
+      "arg": "{\"ran\":true,\"uploaded\":[\"a\"],\"failed\":[{\"category\":\"b\",\"error\":\"backup_transfer_s3_put_403: x\"}],\"deferred\":0,\"binary\":{\"uploaded\":0}}",
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792587600000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":2,\"lastAt\":1792587600000,\"outcome\":\"partial\",\"failedCount\":1,\"cause\":\"denied\"},\"toldAt\":null}",
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":2,\"lastAt\":1792587600000,\"outcome\":\"partial\",\"failedCount\":1,\"cause\":\"denied\"},\"toldAt\":null}"
+    },
+    {
+      "arg": null,
+      "events": [],
+      "now": 1792587600001,
+      "op": "tell",
+      "ret": false,
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":2,\"lastAt\":1792587600000,\"outcome\":\"partial\",\"failedCount\":1,\"cause\":\"denied\"},\"toldAt\":null}"
+    },
+    {
+      "arg": "{\"thrown\":\"boom\",\"isError\":true}",
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792591200000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":3,\"lastAt\":1792591200000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":null}",
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":3,\"lastAt\":1792591200000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":null}"
+    },
+    {
+      "arg": null,
+      "events": [],
+      "now": 1792591200000,
+      "op": "tell",
+      "ret": true,
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":3,\"lastAt\":1792591200000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":null}"
+    },
+    {
+      "arg": null,
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792591200000,
+      "op": "told",
+      "ret": null,
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"lastAt\":1792591200000,\"runs\":3,\"failedCount\":1,\"outcome\":\"failed\",\"cause\":\"other\"},\"toldAt\":1792591200000}"
+    },
+    {
+      "arg": null,
+      "events": [],
+      "now": 1792594800000,
+      "op": "tell",
+      "ret": false,
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"lastAt\":1792591200000,\"runs\":3,\"failedCount\":1,\"outcome\":\"failed\",\"cause\":\"other\"},\"toldAt\":1792591200000}"
+    },
+    {
+      "arg": "{\"thrown\":\"string thrown\",\"isError\":false}",
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792598400000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":4,\"lastAt\":1792598400000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":1792591200000}",
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":4,\"lastAt\":1792598400000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":1792591200000}"
+    },
+    {
+      "arg": null,
+      "events": [],
+      "now": 1792677600000,
+      "op": "tell",
+      "ret": true,
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":4,\"lastAt\":1792598400000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":1792591200000}"
+    },
+    {
+      "arg": "{\"ran\":true,\"uploaded\":[],\"failed\":[],\"deferred\":2,\"binary\":{\"uploaded\":0}}",
+      "events": [],
+      "now": 1792681200000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"lastAt\":1792598400000,\"runs\":4,\"failedCount\":1,\"outcome\":\"failed\",\"cause\":\"other\"},\"toldAt\":1792591200000}",
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":4,\"lastAt\":1792598400000,\"outcome\":\"failed\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":1792591200000}"
+    },
+    {
+      "arg": "{\"ran\":true,\"uploaded\":[],\"failed\":[{\"category\":\"c\",\"error\":\"x\"}],\"deferred\":2,\"binary\":{\"uploaded\":3}}",
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792684800000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":5,\"lastAt\":1792684800000,\"outcome\":\"partial\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":1792591200000}",
+      "stored": "{\"lastCompleteAt\":null,\"trouble\":{\"since\":1792584000001,\"runs\":5,\"lastAt\":1792684800000,\"outcome\":\"partial\",\"failedCount\":1,\"cause\":\"other\"},\"toldAt\":1792591200000}"
+    },
+    {
+      "arg": "{\"ran\":true,\"uploaded\":[\"a\"],\"failed\":[],\"deferred\":0,\"binary\":{\"uploaded\":0}}",
+      "events": [
+        "aregoland-cloud-backup-status-changed"
+      ],
+      "now": 1792688400000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":1792688400000,\"trouble\":null,\"toldAt\":null}",
+      "stored": "{\"lastCompleteAt\":1792688400000,\"trouble\":null,\"toldAt\":null}"
+    },
+    {
+      "arg": null,
+      "events": [],
+      "now": 1792692000000,
+      "op": "tell",
+      "ret": false,
+      "stored": "{\"lastCompleteAt\":1792688400000,\"trouble\":null,\"toldAt\":null}"
+    },
+    {
+      "arg": "{\"ran\":true,\"uploaded\":[],\"failed\":[],\"deferred\":1,\"binary\":{\"uploaded\":0}}",
+      "events": [],
+      "now": 1792695600000,
+      "op": "run",
+      "ret": "{\"lastCompleteAt\":1792688400000,\"trouble\":null,\"toldAt\":null}",
+      "stored": "{\"lastCompleteAt\":1792688400000,\"trouble\":null,\"toldAt\":null}"
+    }
+  ]
+}

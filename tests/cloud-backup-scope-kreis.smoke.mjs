@@ -25,6 +25,8 @@ const expect = (label, actual, expected) => {
 };
 
 const m = await import('../src/app/lib/cloud-backup-scope.ts');
+// 3835ai (card 10): the scope's rules run in the core's cards module (card 0.134.5).
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const KEY = 'aregoland_cloud_backup_scope';
 
 expect('Default: Kreis-Fotos an', m.getCloudBackupScope().kreis.photos, true);

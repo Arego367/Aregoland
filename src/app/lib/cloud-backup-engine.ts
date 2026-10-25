@@ -72,6 +72,7 @@
  * ist (`tests/cloud-backup-engine.smoke.mjs`).
  */
 
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import {
   CLOUD_BACKUP_CATEGORY_IDS,
   shouldBackupCategory,
@@ -1485,7 +1486,8 @@ export function runCloudBackup(
   // run keeps its own copy of the upload/element state and writes it back whole —
   // two overlapping runs forgot each other's `pending`/`stale` bookkeeping, and a
   // forgotten path stays an orphan in the user's cloud. A second caller waits.
-  return exclusiveCloudRun(() => runCloudBackupExclusive(deps, opts));
+  // 3835ai: the scope is read by the core's cards module.
+  return exclusiveCloudRun(async () => { if (!cardsReady()) await whenCards(); return runCloudBackupExclusive(deps, opts); });
 }
 
 async function runCloudBackupExclusive(
@@ -2066,7 +2068,7 @@ export function runCloudRestore(
 ): Promise<CloudRestoreResult> {
   // 2912w: same lock as {@link runCloudBackup} — a restore writes the load and
   // stand state and the restored keys, a backup next to it would read half of it.
-  return exclusiveCloudRun(() => runCloudRestoreExclusive(deps, opts));
+  return exclusiveCloudRun(async () => { if (!cardsReady()) await whenCards(); return runCloudRestoreExclusive(deps, opts); });
 }
 
 async function runCloudRestoreExclusive(

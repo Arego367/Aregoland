@@ -24,7 +24,11 @@
  */
 
 import { localKey, readLocal, writeLocal, type LocalKey } from '@/app/lib/local-store';
-import { isBackupTransferNetworkError } from '@/app/lib/cloud-backup-transfer';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835ai: the status' rules are the core's (`core/src/cards/cloud/backup_rules.rs`);
+// the store (injectable for tests) and the change event stay here.
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { backupRules: q });
 
 export const CLOUD_BACKUP_STATUS_KEY = localKey('aregoland_cloud_backup_status', {
   stays: 'device',
@@ -88,8 +92,6 @@ const defaultStore: CloudBackupStatusStore = {
   write: (k, v) => writeLocal(k, v),
 };
 
-const EMPTY: CloudBackupStatus = { lastCompleteAt: null, trouble: null, toldAt: null };
-
 /**
  * Runs in a row before the trouble counts as proven for a toast — one failed run
  * is a blip (app closed mid-upload, a dropped connection). Same spirit as the
@@ -101,31 +103,8 @@ export const TROUBLE_AGE_BEFORE_TELLING_MS = 60 * 60 * 1000;
 /** At most one toast per day while the same trouble lasts (P13). */
 export const TELL_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000;
 
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-function parseTrouble(v: unknown): CloudBackupTrouble | null {
-  if (!v || typeof v !== 'object') return null;
-  const t = v as Record<string, unknown>;
-  const since = num(t.since);
-  const lastAt = num(t.lastAt);
-  const runs = num(t.runs);
-  const failedCount = num(t.failedCount);
-  if (since === null || lastAt === null || runs === null || failedCount === null) return null;
-  const outcome = t.outcome === 'failed' ? 'failed' : 'partial';
-  const cause: CloudBackupTroubleCause =
-    t.cause === 'unreachable' || t.cause === 'denied' || t.cause === 'clock' ? t.cause : 'other';
-  return { since, lastAt, runs, failedCount, outcome, cause };
-}
-
 export function loadCloudBackupStatus(store: CloudBackupStatusStore = defaultStore): CloudBackupStatus {
-  const raw = store.read(CLOUD_BACKUP_STATUS_KEY);
-  if (!raw) return { ...EMPTY };
-  try {
-    const d = JSON.parse(raw) as Record<string, unknown>;
-    return { lastCompleteAt: num(d.lastCompleteAt), trouble: parseTrouble(d.trouble), toldAt: num(d.toldAt) };
-  } catch {
-    return { ...EMPTY };
-  }
+  return JSON.parse(rules<string>({ q: 'parseStatus', raw: store.read(CLOUD_BACKUP_STATUS_KEY) })) as CloudBackupStatus;
 }
 
 function save(store: CloudBackupStatusStore, status: CloudBackupStatus): void {
@@ -137,16 +116,10 @@ function save(store: CloudBackupStatusStore, status: CloudBackupStatus): void {
   }
 }
 
-/** HTTP 401/403 as the transfer writes it into the message (`backup_transfer_s3_<op>_<status>:`). */
-const DENIED_RE = /backup_transfer_s3_[a-z]+_(401|403)\b/;
-
 /** Which cause the collected errors point to — the one the person can act on first. */
 export function classifyBackupErrors(errors: readonly string[]): CloudBackupTroubleCause {
-  if (errors.some((e) => isBackupTransferNetworkError(e))) return 'unreachable';
-  // A skewed clock comes back as 403 as well — the error code in the body tells.
-  if (errors.some((e) => DENIED_RE.test(e) && e.includes('RequestTimeTooSkewed'))) return 'clock';
-  if (errors.some((e) => DENIED_RE.test(e))) return 'denied';
-  return 'other';
+  // Network/CORS first; a skewed clock comes back as 403 too (the body's code tells).
+  return rules<CloudBackupTroubleCause>({ q: 'classify', errors: [...errors] });
 }
 
 /**
@@ -160,49 +133,22 @@ export function recordCloudBackupRun(
   now: number,
   store: CloudBackupStatusStore = defaultStore,
 ): CloudBackupStatus {
-  const before = loadCloudBackupStatus(store);
-  let errors: string[];
-  let saved = 0;
-  if ('thrown' in run) {
-    const e = run.thrown;
-    errors = [e instanceof Error ? e.message : String(e)];
-  } else {
-    if (!run.ran) return before;
-    errors = run.failed.map((f) => f.error);
-    saved = run.uploaded.length + run.binary.uploaded;
-    if (!errors.length) {
-      // Something still waits for Wi-Fi: not broken, not complete — nothing to record.
-      if (run.deferred > 0) return before;
-      const next: CloudBackupStatus = { lastCompleteAt: now, trouble: null, toldAt: null };
-      save(store, next);
-      return next;
-    }
-  }
-  const prev = before.trouble;
-  const next: CloudBackupStatus = {
-    ...before,
-    trouble: {
-      since: prev?.since ?? now,
-      runs: (prev?.runs ?? 0) + 1,
-      lastAt: now,
-      outcome: saved > 0 ? 'partial' : 'failed',
-      failedCount: errors.length,
-      cause: classifyBackupErrors(errors),
-    },
-  };
-  save(store, next);
+  const before = store.read(CLOUD_BACKUP_STATUS_KEY);
+  const q = 'thrown' in run
+    ? { thrown: run.thrown instanceof Error ? run.thrown.message : String(run.thrown) }
+    : { ran: run.ran, errors: run.failed.map((f) => f.error), saved: run.uploaded.length + run.binary.uploaded, deferred: run.deferred };
+  // A run that did not start, or only waits for Wi-Fi, records nothing.
+  const out = rules<{ status: string; save: boolean }>({ q: 'record', before, now, ...q });
+  const next = JSON.parse(out.status) as CloudBackupStatus;
+  if (out.save) save(store, next);
   return next;
 }
 
 /** Is the trouble proven and has the person not been pointed at it today? */
 export function shouldTellCloudBackupTrouble(status: CloudBackupStatus, now: number): boolean {
-  const t = status.trouble;
-  if (!t) return false;
-  if (t.runs < TROUBLE_RUNS_BEFORE_TELLING) return false;
-  if (now - t.since < TROUBLE_AGE_BEFORE_TELLING_MS) return false;
-  return status.toldAt === null || now - status.toldAt >= TELL_AGAIN_AFTER_MS;
+  return rules<boolean>({ q: 'shouldTell', status: JSON.stringify(status), now });
 }
 
 export function markCloudBackupTroubleTold(now: number, store: CloudBackupStatusStore = defaultStore): void {
-  save(store, { ...loadCloudBackupStatus(store), toldAt: now });
+  save(store, JSON.parse(rules<string>({ q: 'told', before: store.read(CLOUD_BACKUP_STATUS_KEY), now })) as CloudBackupStatus);
 }

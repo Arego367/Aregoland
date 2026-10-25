@@ -29,6 +29,7 @@
 
 import type { BinaryMediaKind } from '@/app/lib/cloud-backup-engine';
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 /** Logischer Inhalts-Typ. Klartext, kein Geheimnis (steckt im sichtbaren Cloud-Pfad). */
 export type CloudBackupCategoryId =
@@ -181,13 +182,6 @@ export function tileOfCategory(id: string): CloudBackupTileDef | null {
 }
 
 /**
- * Die Kategorien, die NUR Medien tragen — für sie greifen zusätzlich die
- * Medien-Schalter ihrer Kachel. Die anderen Kategorien der Kachel (Kontakte,
- * Chat-Texte) hängen allein an `backup`/`load`.
- */
-const MEDIA_CATEGORIES = new Set<CloudBackupCategoryId>(['chatMedia', 'spaceChatMedia', 'diary', 'kreis']);
-
-/**
  * Derselbe Schlüssel wie vor dem Kachel-Schnitt — der Inhalt wird beim ersten
  * Lesen umgezogen (`migrateLegacyScope`), nicht neben dem alten neu angelegt.
  * Sonst bliebe die Alt-Auswahl als Leiche liegen.
@@ -197,95 +191,20 @@ export const CLOUD_BACKUP_SCOPE_KEY = localKey("aregoland_cloud_backup_scope", {
   why: "Die Auswahl „sichern/laden“ je Inhalts-Typ gilt ausdrücklich nur für dieses Gerät.",
 });
 
-function defaultScope(): CloudBackupScope {
-  const out = {} as CloudBackupScope;
-  for (const tile of CLOUD_BACKUP_TILES) out[tile.id] = { ...tile.default };
-  return out;
-}
-
-/** Trägt der gespeicherte Wert noch den alten, kategorie-weisen Schnitt? */
-function isLegacyShape(parsed: Record<string, unknown>): boolean {
-  // Die alten Ids sind Kategorien, die neuen Kacheln. `people` gibt es nur alt,
-  // `menschen` nur neu — eine davon entscheidet eindeutig.
-  return 'people' in parsed || 'chats' in parsed || 'profile' in parsed;
-}
-
-/**
- * Zieht die alte, kategorie-weise Auswahl auf den Kachel-Schnitt.
- *
- * IM ZWEIFEL DIE SICHERNDE RICHTUNG: Eine Kachel ist an, sobald IRGENDEINE
- * ihrer Kategorien an war (ODER, nicht UND). Andersherum würde ein abgewähltes
- * `chats` die Kontakte gleich mit abschalten — der Nutzer verlöre still eine
- * Sicherung, die er hatte. Umgekehrt bekommt er höchstens etwas mehr gesichert,
- * als er angekreuzt hatte; das ist der harmlosere Fehler.
- *
- * DIE MEDIEN-SCHALTER erben „an", wenn die Medien VORHER faktisch mitgesichert
- * wurden — auch wenn der Nutzer das nie so angekreuzt hat:
- *   * Chat-Medien steckten inline in den Nachrichten, reisten also mit `chats`
- *     mit. Wer `chats` sicherte, sicherte seine Bilder — das bleibt so.
- *   * Tagebuch-Medien hingen immer schon an der Kategorie `diary`.
- * Der alte Schalter `chatMedia` war wirkungslos; stand er trotzdem an, war das
- * ein klar geäußerter Wunsch und zählt darum ebenfalls.
- */
-function migrateLegacyScope(parsed: Record<string, { backup?: boolean; load?: boolean }>): CloudBackupScope {
-  const out = defaultScope();
-  const was = (id: string, dir: 'backup' | 'load'): boolean | undefined => {
-    const v = parsed[id]?.[dir];
-    return typeof v === 'boolean' ? v : undefined;
-  };
-  for (const tile of CLOUD_BACKUP_TILES) {
-    for (const dir of ['backup', 'load'] as const) {
-      // Nur Kategorien, die es alt schon gab, dürfen mitreden — `spaceChats`
-      // etwa ist neu und hat keinen Alt-Wert, aus dem sich etwas ableiten ließe.
-      const votes = tile.categories.map((c) => was(c, dir)).filter((v): v is boolean => v !== undefined);
-      if (votes.length) out[tile.id][dir] = votes.some(Boolean);
-    }
-    if ((tile.hasPhotos || tile.hasVoice) && !tile.photosNeedChoice) {
-      const mediaOn =
-        tile.id === 'diary'
-          ? (was('diary', 'backup') ?? true)
-          : // Menschen/Haus: die Bilder reisten mit dem Verlauf mit.
-            (was('chats', 'backup') ?? false) || (was('chatMedia', 'backup') ?? false);
-      out[tile.id].photos = tile.hasPhotos ? mediaOn : false;
-      out[tile.id].voice = tile.hasVoice ? mediaOn : false;
-    }
-  }
-  return out;
-}
+// 3835ai: the choice's rules (defaults, the move from the old per-category
+// shape, the Kreis photo switch, the engine's questions) are the core's —
+// `core/src/cards/cloud/backup_rules.rs`, cards module. The table above stays
+// here as the screens' description; `cloud-backup-scope.json` holds it equal
+// to the core's.
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { backupRules: q });
 
 /**
  * Liest die Geräte-Auswahl. Unbekannte/neue Kacheln fallen auf ihren Default
- * zurück; eine Auswahl im alten Kategorie-Schnitt wird einmal umgezogen.
+ * zurück; eine Auswahl im alten Kategorie-Schnitt wird einmal umgezogen (im
+ * Zweifel sichernd: eine Kachel ist an, sobald eine ihrer Kategorien an war).
  */
 export function getCloudBackupScope(): CloudBackupScope {
-  const base = defaultScope();
-  try {
-    const raw = localStorage.getItem(CLOUD_BACKUP_SCOPE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Record<string, { backup?: boolean; load?: boolean; photos?: boolean; voice?: boolean; photosChosen?: boolean }>;
-    if (isLegacyShape(parsed)) {
-      const migrated = migrateLegacyScope(parsed);
-      // Gleich festschreiben: sonst liefe die Umrechnung bei jedem Lesen erneut
-      // und eine spätere Änderung des Nutzers stritte mit dem Alt-Wert.
-      setCloudBackupScope(migrated);
-      return migrated;
-    }
-    for (const tile of CLOUD_BACKUP_TILES) {
-      const stored = parsed[tile.id];
-      if (stored && typeof stored === 'object') {
-        base[tile.id] = {
-          backup: typeof stored.backup === 'boolean' ? stored.backup : tile.default.backup,
-          load: typeof stored.load === 'boolean' ? stored.load : tile.default.load,
-          photos: tile.photosNeedChoice && stored.photosChosen !== true
-            ? tile.default.photos
-            : typeof stored.photos === 'boolean' ? stored.photos : tile.default.photos,
-          voice: typeof stored.voice === 'boolean' ? stored.voice : tile.default.voice,
-          ...(tile.photosNeedChoice && stored.photosChosen === true ? { photosChosen: true } : {}),
-        };
-      }
-    }
-  } catch { /* korrupt → Defaults */ }
-  return base;
+  return JSON.parse(rules<string>({ q: 'scope' })) as CloudBackupScope;
 }
 
 /** Schreibt die ganze Auswahl. */
@@ -298,25 +217,18 @@ export function setCloudBackupTile(
   id: CloudBackupTileId,
   patch: Partial<CloudBackupTileScope>,
 ): CloudBackupScope {
-  const scope = getCloudBackupScope();
-  scope[id] = { ...scope[id], ...patch };
-  if (patch.photos !== undefined && CLOUD_BACKUP_TILES.find((t) => t.id === id)?.photosNeedChoice) {
-    scope[id].photosChosen = true;
-  }
-  setCloudBackupScope(scope);
-  return scope;
+  // A photo switch set on the Kreis tile counts as chosen (the core's rule).
+  return JSON.parse(actCard<string>(CoreCard.Cloud, { backupRules: { op: 'setTile', id, patch: JSON.stringify(patch) } })) as CloudBackupScope;
 }
 
 /** Soll dieses Gerät den Inhalts-Typ HOCHLADEN? (vom Sicherungs-Motor gelesen) */
 export function shouldBackupCategory(id: CloudBackupCategoryId): boolean {
-  const tile = TILE_OF_CATEGORY.get(id);
-  return tile ? (getCloudBackupScope()[tile]?.backup ?? false) : false;
+  return rules<boolean>({ q: 'shouldBackup', category: id });
 }
 
 /** Soll dieses Gerät den Inhalts-Typ HERUNTERLADEN? */
 export function shouldLoadCategory(id: CloudBackupCategoryId): boolean {
-  const tile = TILE_OF_CATEGORY.get(id);
-  return tile ? (getCloudBackupScope()[tile]?.load ?? false) : false;
+  return rules<boolean>({ q: 'shouldLoad', category: id });
 }
 
 /**
@@ -328,14 +240,6 @@ export function shouldLoadCategory(id: CloudBackupCategoryId): boolean {
  * Sprachnotiz still verloren.
  */
 export function shouldSyncMediaKind(id: CloudBackupCategoryId, kind: BinaryMediaKind | undefined): boolean {
-  if (!MEDIA_CATEGORIES.has(id)) return true;
-  if (kind === undefined) return true;
-  const tile = TILE_OF_CATEGORY.get(id);
-  if (!tile) return false;
-  const scope = getCloudBackupScope()[tile];
-  if (!scope) return false;
   // `file` (PDF, ZIP …) hat keinen eigenen Schalter — es hängt an der Kachel.
-  if (kind === 'photo') return scope.photos;
-  if (kind === 'voice') return scope.voice;
-  return true;
+  return rules<boolean>({ q: 'syncKind', category: id, kind: kind ?? null });
 }

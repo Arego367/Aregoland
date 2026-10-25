@@ -62,6 +62,7 @@
  * (`downloadGdprArchive`, `parts`).
  */
 import { useEffect, useMemo, useState } from "react";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { useTranslation } from "@/i18n/react";
 import { AlertTriangle, Check, Download } from "lucide-react";
 import {
@@ -176,9 +177,18 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
   // Read once per opening, not per render: both reads go to the storage door,
   // and neither value changes while the dialog stands.
   const identity = useMemo(() => (open ? loadIdentity() : null), [open]);
+  // 3835ai: the status is the core's (cards module): until it stands, no backup
+  // counts as there — the dialog then offers the rescue rather than skip it.
+  const [cardsUp, setCardsUp] = useState(cardsReady);
+  useEffect(() => {
+    if (!open || cardsUp) return;
+    let alive = true;
+    void whenCards().then(() => { if (alive) setCardsUp(true); });
+    return () => { alive = false; };
+  }, [open, cardsUp]);
   const cloudBackupExists = useMemo(
-    () => (open && !keepsAccount ? loadCloudBackupStatus().lastCompleteAt !== null : false),
-    [open, keepsAccount],
+    () => (open && !keepsAccount && cardsUp ? loadCloudBackupStatus().lastCompleteAt !== null : false),
+    [open, keepsAccount, cardsUp],
   );
 
   return (

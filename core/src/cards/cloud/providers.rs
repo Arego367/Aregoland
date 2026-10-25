@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_rules as br, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -45,6 +45,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestPieces" => "nestPieces",
         "nestPlacements" => "nestPlacements",
         "indexRules" => "indexRules",
+        "backupRules" => "backupRules",
         _ => "wallet",
     }
 }
@@ -155,6 +156,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("nestPieces", q) => pieces_q(cx, q, &mut m)?,
         ("nestPlacements", q) => placements_q(cx, q, &mut m)?,
         ("indexRules", q) => index_rules_q(cx, q, &mut m)?,
+        ("backupRules", q) => backup_rules_q(cx, q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -330,6 +332,11 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
         ("nestPlacements", "forget") => {
             let own = m.opt_string("self").map_err(bad)?;
             Value::Bool(npl::forget(cx, own.as_deref(), &m.string("deviceId").map_err(bad)?))
+        }
+        ("backupRules", "setTile") => {
+            let id = m.string("id").map_err(bad)?;
+            let patch = opt_jv(&mut m, "patch")?.unwrap_or(Jv::Obj(Jv::obj()));
+            Value::String(br::set_tile(cx, &id, &patch).text())
         }
         ("nestPieces", "saveDeposit") => {
             np::save_deposit_state(cx, &m.string("state").map_err(bad)?);
@@ -732,5 +739,44 @@ fn index_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError>
         }
         "restoreCheck" => code(ir::check_restore(&pots, &m.string("file").map_err(bad)?)?),
         other => return Err(bad(format!("cloud indexRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// The backup scope's and status' questions (`backup_rules.rs`).
+fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let num = |m: &mut Obj, k: &str| match m.value(k) {
+        Some(Jv::Num(n)) => n,
+        _ => f64::NAN,
+    };
+    Ok(match q {
+        "scope" => Value::String(br::scope(cx).text()),
+        "shouldBackup" => Value::Bool(br::should_backup(cx, &m.string("category").map_err(bad)?)),
+        "shouldLoad" => Value::Bool(br::should_load(cx, &m.string("category").map_err(bad)?)),
+        "syncKind" => {
+            let c = m.string("category").map_err(bad)?;
+            Value::Bool(br::should_sync_kind(cx, &c, m.opt_string("kind").map_err(bad)?.as_deref()))
+        }
+        "tileOf" => br::tile_of(&m.string("category").map_err(bad)?).map(|t| Value::from(t.id)).unwrap_or(Value::Null),
+        "tiles" => json!(br::TILES.iter().map(|t| json!({ "id": t.id, "categories": t.categories, "default": { "backup": t.default[0], "load": t.default[1], "photos": t.default[2], "voice": t.default[3] }, "hasPhotos": t.has_photos, "hasVoice": t.has_voice, "photosNeedChoice": t.photos_need_choice })).collect::<Vec<_>>()),
+        "parseStatus" => Value::String(br::parse_status(m.opt_string("raw").map_err(bad)?.as_deref()).text()),
+        "classify" => Value::from(br::classify(&m.strings("errors").map_err(bad)?)),
+        "record" => {
+            let before = m.opt_string("before").map_err(bad)?;
+            let run = match m.opt_string("thrown").map_err(bad)? {
+                Some(t) => br::Run::Thrown(t),
+                None => br::Run::Done { ran: m.bool("ran").map_err(bad)?, errors: m.strings("errors").map_err(bad)?, saved: num(m, "saved"), deferred: num(m, "deferred") },
+            };
+            let (status, save) = br::record(before.as_deref(), &run, num(m, "now"));
+            json!({ "status": status.text(), "save": save })
+        }
+        "shouldTell" => {
+            let status = opt_jv(m, "status")?.unwrap_or(Jv::Null);
+            Value::Bool(br::should_tell(&status, num(m, "now")))
+        }
+        "told" => {
+            let before = m.opt_string("before").map_err(bad)?;
+            Value::String(br::told(before.as_deref(), num(m, "now")).text())
+        }
+        other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
     })
 }

@@ -16,6 +16,7 @@
  */
 
 import { useState, useEffect } from "react";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
@@ -203,11 +204,14 @@ function CloudSyncControls({ t }: { t: TFn }) {
   const [backupFailedCount, setBackupFailedCount] = useState(0);
   // 1772: Wie die Läufe DIESES Geräts ausgegangen sind — auch die selbsttätigen,
   // von denen niemand etwas sieht. Steht, bis ein vollständiger Lauf es auflöst.
-  const [backupStatus, setBackupStatus] = useState<CloudBackupStatus>(() => loadCloudBackupStatus());
+  // 3835ai: the status is read by the core's cards module — until it stands, nothing recorded shows.
+  const [backupStatus, setBackupStatus] = useState<CloudBackupStatus>(() => (cardsReady() ? loadCloudBackupStatus() : { lastCompleteAt: null, trouble: null, toldAt: null }));
   useEffect(() => {
+    let alive = true;
     const handler = () => setBackupStatus(loadCloudBackupStatus());
+    if (!cardsReady()) void whenCards().then(() => { if (alive) handler(); });
     window.addEventListener(CLOUD_BACKUP_STATUS_EVENT, handler);
-    return () => window.removeEventListener(CLOUD_BACKUP_STATUS_EVENT, handler);
+    return () => { alive = false; window.removeEventListener(CLOUD_BACKUP_STATUS_EVENT, handler); };
   }, []);
 
   // 2949s: both can change while the page is open — the access arrives from
@@ -538,7 +542,14 @@ function ScopeTileCard({
 }
 
 export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void; t: TFn } & SubHeaderProps) {
-  const [scope, setScope] = useState<CloudBackupScope>(() => getCloudBackupScope());
+  // 3835ai: the choice is read by the core's cards module; the tiles appear once it stands.
+  const [scope, setScope] = useState<CloudBackupScope | null>(() => (cardsReady() ? getCloudBackupScope() : null));
+  useEffect(() => {
+    if (scope) return;
+    let alive = true;
+    void whenCards().then(() => { if (alive) setScope(getCloudBackupScope()); });
+    return () => { alive = false; };
+  }, [scope]);
   const [openTile, setOpenTile] = useState<CloudBackupTileId | null>(null);
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -562,7 +573,7 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
           <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>{t('settings.cloudScopeAlwaysIdentity')}</NoticeBox>
 
           <div className="space-y-3">
-            {CLOUD_BACKUP_TILES.map(tile => (
+            {scope && CLOUD_BACKUP_TILES.map(tile => (
               <ScopeTileCard
                 key={tile.id}
                 tile={tile}

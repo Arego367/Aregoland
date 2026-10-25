@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/backup_rules.rs
++++ b/core/src/cards/cloud/backup_rules.rs
+@@ -97,7 +97,8 @@
+         for dir in ["backup", "load"] {
+             let votes: Vec<bool> = tile.categories.iter().filter_map(|c| was(parsed, c, dir)).collect();
+             if !votes.is_empty() {
+-                e.set(dir, Jv::Bool(votes.iter().any(|v| *v)));
++                // mutant 3835ai: a tile is on only when all its old categories were
++                e.set(dir, Jv::Bool(votes.iter().all(|v| *v)));
+             }
+         }
+         if (tile.has_photos || tile.has_voice) && !tile.photos_need_choice {
