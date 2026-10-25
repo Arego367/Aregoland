@@ -48,6 +48,11 @@
  * page, named as held, not as busy. And each block counts the store reads,
  * writes and large parses the page did inside it — the longest one says it,
  * so a block with none in it shows itself in the text.
+ * Each large write also says the code that wrote it (3796b): after the fix
+ * for repeated history writes, safari-mac still wrote one conversation 110–113
+ * times in some start minutes, each a changed text — the key alone does not
+ * say whose. A write is named by the three frames above the store's own
+ * (`writeLocal` and the module's own saver sit there), as for parses.
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -94,6 +99,8 @@ export interface PageLoadWindow {
   parses: Count;
   /** Per source — the key a parsed text was read from, else the parsing code. */
   parseFrom: Map<string, Count>;
+  /** Large writes per writing code — its three frames above the store (3796b). */
+  setFrom: Map<string, Count>;
   storeChars: number;
 }
 
@@ -130,11 +137,26 @@ export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs' | 
  * Firefox `fn@url:1:2`; either may leave the function out.
  */
 export function parseCaller(stack: string | undefined): string {
+  return frameAt(stack, 1) ?? '?';
+}
+
+/**
+ * The code that wrote a large text, from a stack taken inside the store's
+ * wrapper (3796b): the three frames after the wrapper's own, nearest first —
+ * the door (`writeLocal`), the module's saver and its caller, so the one that
+ * keeps writing shows past the shared ones.
+ */
+export function writeCaller(stack: string | undefined): string {
+  const chain = [1, 2, 3].map((i) => frameAt(stack, i)).filter((f): f is string => f !== null);
+  return chain.length > 0 ? chain.join(' ← ') : '?';
+}
+
+function frameAt(stack: string | undefined, i: number): string | null {
   const frames = (stack ?? '').split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Error');
-  const frame = frames[1];
-  if (!frame) return '?';
+  const frame = frames[i];
+  if (!frame) return null;
   const m = /^(?:at\s+)?(?:(.*?)\s*[@(])?\s*([^\s()@]+?):(\d+):(\d+)\)?$/.exec(frame);
-  if (!m) return '?';
+  if (!m) return null;
   const fn = (m[1] ?? '').replace(/^async\s+/, '').slice(0, 24);
   const file = m[2].replace(/[?#].*$/, '').split('/').pop() || '?';
   return `${fn ? `${fn} ` : ''}${file}:${m[3]}:${m[4]}`;
@@ -149,7 +171,8 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
     + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
-    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}; `
+    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}`
+    + (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
     + (w.parseFrom.size > 0 ? ` aus ${top(w.parseFrom, k)}` : '');
   const prefix = 'Die Seite war beschäftigt: ';
@@ -278,7 +301,7 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
   // Store reads, writes and large parses so far — what a block had inside it (3794).
@@ -308,7 +331,12 @@ export function startPageLoad(
     return null;
   };
   proto.setItem = function setItem(this: Storage, key: string, value: string) {
-    if (!measuring) { calls++; add(w.sets, String(key), String(value).length); }
+    if (!measuring) {
+      calls++;
+      const chars = String(value).length;
+      add(w.sets, String(key), chars);
+      if (chars >= BIG_PARSE) add(w.setFrom, writeCaller(new Error().stack), chars);
+    }
     return set.call(this, key, value);
   };
   // The shell commands waiting for their answer (3784).

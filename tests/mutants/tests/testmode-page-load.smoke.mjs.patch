@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -418,7 +418,7 @@
-     pulsing = true;
-     const t = now();
-     if (hidden() || paused()) return;
--    const stalled = gapMs >= HELD_GAP_MS;
-+    const stalled = false; // mutant 3794: the worker's own stall not read
-     if (t - sentAt < PULSE_WAIT_MS) {
-       if (runOpen && stalled && sentAt - gapMs <= runEnd) runHeld = true;
-       book();
+@@ -147,7 +147,7 @@
+  * keeps writing shows past the shared ones.
+  */
+ export function writeCaller(stack: string | undefined): string {
+-  const chain = [1, 2, 3].map((i) => frameAt(stack, i)).filter((f): f is string => f !== null);
++  const chain = [1].map((i) => frameAt(stack, i)).filter((f): f is string => f !== null); // mutant 3796b: only the door named
+   return chain.length > 0 ? chain.join(' ← ') : '?';
+ }
+ 

@@ -22,6 +22,8 @@
 // 3784: freund's PC parsed 63 M characters of shell answers (`<anonymous>`) and
 // read one 60.0 s block on an otherwise quiet page — a shell answer is named
 // by its command, and where the browser reports long tasks, they are the block.
+// 3796b: safari-mac still wrote one conversation 110–113 times in some start
+// minutes, each a changed text — a large write names the code that wrote it.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -47,7 +49,7 @@ function setVisible(v) {
   for (const fn of listeners) fn();
 }
 
-const { startPageLoad, unalignedTicker, parseCaller, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
+const { startPageLoad, unalignedTicker, parseCaller, writeCaller, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -178,6 +180,25 @@ tickUntilReport(() => 200);
   ok(err.length <= 500 && /aus .*×/.test(err), `with long names the lists shrink to fit the server (${err.length})`);
   ok(!err.includes('www') && !err.includes('qqq'), 'never a value, not from the wire either');
 }
+
+// 3796b: a large write names the three frames above the store — door, saver, the one calling it.
+function doorWrite(key, value) { localStorage.setItem(key, value); }
+function saveConversation(value) { doorWrite('aregoland_msg_conversation', value); }
+function applyMirrored(i) { saveConversation(JSON.stringify({ n: i, t: 'm'.repeat(40_000) })); }
+tickUntilReport(() => 200);
+{
+  n = 0;
+  tickUntilReport(() => { n++; applyMirrored(n); localStorage.setItem('aregoland_small', 'tiny'); return 1_200; });
+  const err = sent[sent.length - 1]?.error ?? '';
+  ok(/große Schreiber: doorWrite testmode-page-load\.smoke\.mjs:\d+:\d+ ← saveConversation testmode-page-load\.smoke\.mjs:\d+:\d+ ← applyMirrored testmode-page-load\.smoke\.mjs:\d+:\d+×\d+\//.test(err),
+    `a large write names the code that wrote it, past door and saver [core] (${/große Schreiber: [^;]*/.exec(err)?.[0]?.slice(0, 160)})`);
+  ok(!/Schreiber:[^;]*small/.test(err) && !err.includes('mmm'), 'a small write is not named, and never a value');
+  ok(err.length <= 500, `the text still fits the server (${err.length})`);
+}
+ok(writeCaller('setItem@http://x/assets/p.js:1:2\nwriteLocal@http://x/assets/s-A.js:1:10\nsave@http://x/assets/c-B.js:2:20\nmerge@http://x/assets/m-C.js:3:30\nouter@http://x/assets/o.js:4:40')
+  === 'writeLocal s-A.js:1:10 ← save c-B.js:2:20 ← merge m-C.js:3:30', 'WebKit stack: three frames above the store, nearest first');
+ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at Ze (http://h/assets/i-Q.js:1:5)') === 'Ze i-Q.js:1:5' && writeCaller(undefined) === '?',
+  'fewer frames: those there are; none → ?');
 
 // The caller as each engine writes its stack.
 ok(parseCaller('Error\n    at JSON.parse (http://tauri.localhost/assets/page-load-AbC.js:1:200)\n    at Ge (http://tauri.localhost/assets/hintergrund-Xy_9.js?v=1:1:34567)')
