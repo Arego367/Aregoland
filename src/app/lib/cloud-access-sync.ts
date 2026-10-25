@@ -39,11 +39,17 @@
  * Speicherung lokal: der Zugang liegt unverschlüsselt in `localStorage` — konsistent
  * mit dem Cloud-Master-Key (`cloud-crypto.ts`) und den übrigen lokalen Geheimnissen
  * der App. Auf der Wire ist er durch den device-sync-Umschlag verschlüsselt.
+ *
+ * Since 3835h (card 10) the value's rules run in the core (`core/src/cards/
+ * cloud/access.rs`, cards module): this file is the adapter, keeps the key
+ * declarations and talks to the sync engine; the value pot registers once the
+ * cards module stands.
  */
 
 import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { getAccountSecretRotatedAt } from "@/app/auth/account-secret";
+import { actCard, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 export const BACKUP_CLOUD_ACCESS_KEY = localKey("aregoland_backup_cloud_access", { travels: "pot", pot: "cloud_access" });
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
@@ -56,13 +62,9 @@ const SYNC_AT_KEY = localKey("aregoland_backup_cloud_access_at", {
 const POT_CLOUD_ACCESS = defineValuePot("cloud_access");
 
 /**
- * Cloud-Zugang für den Geräteabgleich (Aufgabe 486k). Das ist der Anbieter-Zugang
- * der EIGENEN Cloud des Nutzers (z.B. eine Hetzner Storage Box als WebDAV/SFTP, ein
- * eigener S3-Bucket), den der Byte-Transfer (486n) nutzt, um direkt — am Server
- * vorbei — in die eigene Cloud zu schreiben/lesen. `provider` ist der bekannte
- * Anbieter-Schlüssel (`webdav` | `sftp` | `custom-s3` …, vgl. ProviderChainSheet),
- * `config` trägt die anbieter-spezifischen Felder. Wird NUR P2P E2E verteilt; der
- * Server bekommt ihn nie zu sehen. `label` ist optional rein für die Anzeige.
+ * Cloud-Zugang für den Geräteabgleich (Aufgabe 486k): der Anbieter-Zugang der
+ * EIGENEN Cloud des Nutzers, den der Byte-Transfer (486n) nutzt. Wird NUR P2P E2E
+ * verteilt; der Server bekommt ihn nie zu sehen. `label` ist optional.
  */
 export interface BackupCloudAccessSync {
   provider: string;
@@ -70,104 +72,69 @@ export interface BackupCloudAccessSync {
   label?: string;
 }
 
-/** Liest den lokal hinterlegten Cloud-Zugang (vom Byte-Transfer 486n gelesen). */
+function act(a: Record<string, unknown>): { stored?: boolean; events: string[] } {
+  const done = actCard<{ stored?: boolean; events: string[] }>(CoreCard.Cloud, { access: a });
+  for (const name of done.events) window.dispatchEvent(new Event(name));
+  return done;
+}
+
+/**
+ * Liest den lokal hinterlegten Cloud-Zugang (vom Byte-Transfer 486n gelesen).
+ * While the cards module loads: none — the backup engine then waits for its
+ * next run instead of writing anywhere.
+ */
 export function getBackupCloudAccess(): BackupCloudAccessSync | null {
-  try {
-    const raw = readLocal(BACKUP_CLOUD_ACCESS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<BackupCloudAccessSync>;
-    if (!parsed || typeof parsed.provider !== "string" || typeof parsed.config !== "object" || !parsed.config) {
-      return null;
-    }
-    return {
-      provider: parsed.provider,
-      config: parsed.config as Record<string, unknown>,
-      label: typeof parsed.label === "string" ? parsed.label : undefined,
-    };
-  } catch {
-    return null;
-  }
+  const text = queryCardOr<string | null, null>(CoreCard.Cloud, { access: { q: "get" } }, null);
+  return text === null ? null : (JSON.parse(text) as BackupCloudAccessSync);
 }
 
 /** Empfangenen Zugang lokal übernehmen (LWW entscheidet die Engine). */
 function applyAccess(value: unknown): void {
-  if (value) {
-    // 1445: nicht abgelegt = nicht übernommen (der Verteiler prüft das zusätzlich
-    // über den Ablehnungs-Zähler und trägt den Wert dann nicht in die Historie).
-    if (!writeLocal(BACKUP_CLOUD_ACCESS_KEY, JSON.stringify(value))) return;
-  } else {
-    try { localStorage.removeItem(BACKUP_CLOUD_ACCESS_KEY); } catch { return; }
-  }
-  window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
+  act({ op: "apply", value: value ? JSON.stringify(value) : undefined });
 }
 
 // ── Schreibseite (lokaler Eintrag → speichern + an eigene Geräte verteilen) ──
 
 /**
- * Trägt den Cloud-Zugang lokal ein (manueller Eintrag = Fallback) UND verteilt ihn
- * P2P E2E an die eigenen verknüpften Geräte. Aras' Komfort-Standard: einmal
- * eintragen, alle eigenen Geräte bekommen ihn. Der Server sieht ihn nie.
+ * Trägt den Cloud-Zugang lokal ein UND verteilt ihn P2P E2E an die eigenen
+ * verknüpften Geräte. Liegt er lokal nicht (1445), wird er auch nicht verteilt.
  */
 export function setBackupCloudAccess(access: BackupCloudAccessSync): void {
-  // 1445: Liegt der Zugang lokal nicht, wird er auch nicht verteilt — sonst
-  // hätten die anderen Geräte einen Zugang, den dieses Gerät selbst nicht hat.
-  if (!writeLocal(BACKUP_CLOUD_ACCESS_KEY, JSON.stringify(access))) return;
-  window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
+  if (!act({ op: "set", value: JSON.stringify(access) }).stored) return;
   syncValueChanged(POT_CLOUD_ACCESS);
 }
 
-/**
- * Entfernt den Cloud-Zugang lokal und verteilt die Entfernung an die eigenen
- * Geräte (leerer Wert via LWW). Für „diese Cloud nicht mehr als Abgleich-Ziel".
- */
+/** Entfernt den Cloud-Zugang lokal und verteilt die Entfernung an die eigenen Geräte. */
 export function clearBackupCloudAccess(): void {
-  try {
-    localStorage.removeItem(BACKUP_CLOUD_ACCESS_KEY);
-  } catch {
-    /* ignore */
-  }
-  window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
+  act({ op: "clear" });
   syncValueChanged(POT_CLOUD_ACCESS);
 }
 
 // ── 2949 (E F2): Zugang, den ein entferntes Gerät noch kennt ──────────────────
 
 /**
- * Kennt ein inzwischen ENTFERNTES Gerät diesen Zugang womöglich noch?
- *
- * Nach dem Entfernen eines Geräts wechselt das Konto-Geheimnis (685) — neue
- * Sicherungen kann das entfernte Gerät damit nicht mehr öffnen. Den Anbieter-Zugang
- * (S3-Schlüssel, WebDAV-Passwort) hat es aber behalten, und mit ihm kann es im
- * Speicher des Nutzers weiter löschen, überschreiben und Platz verbrauchen. Das
- * kann die App nicht zurückdrehen: der Zugang gehört dem Anbieter, nur dort lässt
- * er sich ersetzen. Sagen kann sie es — das beantwortet diese Frage.
- *
- * `true`, wenn ein Zugang hinterlegt ist, dessen letzte echte Änderung (der
- * LWW-Stempel des Topfs, er reist mit dem Wert) VOR der zuletzt übernommenen
- * Geheimnis-Rotation liegt. Trägt der Nutzer danach einen neuen Zugang ein, ist
- * die Frage erledigt — auf jedem eigenen Gerät, denn der neue Zugang reist nur
- * noch mit dem neuen Geheimnis. Ohne Stempel: im Zweifel `true`.
+ * Kennt ein inzwischen ENTFERNTES Gerät diesen Zugang womöglich noch? `true`, wenn
+ * ein Zugang hinterlegt ist, dessen letzte echte Änderung VOR der zuletzt
+ * übernommenen Geheimnis-Rotation liegt (ohne Stempel: im Zweifel `true`).
  */
 export function isBackupCloudAccessKnownToRemovedDevice(): boolean {
-  if (!getBackupCloudAccess()) return false;
-  const rotatedAt = Date.parse(getAccountSecretRotatedAt() ?? "");
-  if (!Number.isFinite(rotatedAt)) return false;
-  const changedAt = Date.parse(readLocal(SYNC_AT_KEY) ?? "");
-  return !Number.isFinite(changedAt) || changedAt < rotatedAt;
+  return queryCard<boolean>(CoreCard.Cloud, { access: { q: "knownToRemoved", rotatedAt: getAccountSecretRotatedAt() } });
 }
 
 // ── Registrierung am Verteiler ────────────────────────────────────────────────
 
 let cloudAccessSyncWired = false;
 
-export function initCloudAccessSync(): void {
-  if (cloudAccessSyncWired) return;
+/** 3835h: registers once the cards module stands (the value is the core's). */
+export function initCloudAccessSync(): Promise<void> {
+  if (cloudAccessSyncWired) return Promise.resolve();
   cloudAccessSyncWired = true;
-
-  registerSyncedValue({
-    pot: POT_CLOUD_ACCESS,
-    atKey: SYNC_AT_KEY,
-    read: () => getBackupCloudAccess(),
-    apply: applyAccess,
+  return whenCards().then(() => {
+    registerSyncedValue({
+      pot: POT_CLOUD_ACCESS,
+      atKey: SYNC_AT_KEY,
+      read: () => getBackupCloudAccess(),
+      apply: applyAccess,
+    });
   });
 }

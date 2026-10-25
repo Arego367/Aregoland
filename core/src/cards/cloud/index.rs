@@ -86,7 +86,7 @@ pub fn js_string(v: Option<&Jv>) -> String {
 }
 
 /// `a === b` where either side may be `undefined` (a missing member).
-fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+pub(crate) fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => a.strict_eq(b),
@@ -143,6 +143,13 @@ impl<'a> Pots<'a> {
             }
         }
         Ok("[]".into())
+    }
+
+    /// `readRecords(kind)` as a list a caller walks with `method` (a stored
+    /// value that is no list throws as `<value>.<method>` did).
+    pub fn records(&self, kind: &str, method: &str) -> Result<Vec<Jv>, CoreError> {
+        let meta = meta(kind, "key")?;
+        list(self.read(&meta.key), method)
     }
 
     /// `readRecord`: `readRecords(kind).find(r => r.id === id)`.
@@ -247,7 +254,7 @@ impl<'a> Pots<'a> {
 }
 
 /// The stored value as a list; anything else throws as `<list>.<method>` did.
-fn list(v: Jv, method: &str) -> Result<Vec<Jv>, CoreError> {
+pub(crate) fn list(v: Jv, method: &str) -> Result<Vec<Jv>, CoreError> {
     match v {
         Jv::Arr(a) => Ok(a),
         Jv::Null => Err(type_error(&format!("Cannot read properties of null (reading '{method}')"))),

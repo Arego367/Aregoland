@@ -81,6 +81,8 @@ const awsSig = refSign({
 expect('Referenz reproduziert AWS-Doku-Signatur', awsSig, 'f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41');
 
 // ── Module laden ─────────────────────────────────────────────────────────────
+// 3835h (card 10): the provider rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const mod = await import('../src/app/lib/cloud-storage-adapter.ts');
 const backup = await import('../src/app/lib/cloud-backup-transfer.ts');
 const {

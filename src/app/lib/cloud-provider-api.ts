@@ -19,29 +19,21 @@
  *    Wallet-UI merged jene Konten getrennt (`listLocalPkceAccounts`).
  *  - OneDrive ist zurückgezogen (kein MS-Entwickler-Konto, kein Direkt-Weg —
  *    akzeptierter Verlust 524bk); kein Knopf, kein „kommt später" (Aras 524bq).
+ *
+ * Since 3835h (card 10) the wallet's rules run in the core (`core/src/cards/
+ * cloud/wallet.rs`, cards module): which accounts there are, their folders and
+ * used bytes, the records of create/edit/test/quota/delete. This file is the
+ * adapter: it hands the URL's parse to the core, the records to the sync
+ * engine, runs the connection test over the network and tells a child's
+ * guardians (590b).
  */
 import type { SigningKey } from '@/app/auth/crypto';
-import {
-  readRecords,
-  readRecord,
-  saveAndBroadcastRecord,
-  removeAndBroadcastRecord,
-  stampUpdatedAt,
-  type CloudIndexProviderAccountRecord,
-  type CloudIndexFolderRecord,
-  type CloudIndexFileRecord,
-} from '@/app/lib/cloud-index-sync';
-import {
-  setWalletAccountSecret,
-  getWalletAccountSecret,
-  removeWalletAccountSecret,
-  stripProviderSecretFields,
-} from '@/app/lib/cloud-folder-secret-sync';
+import { broadcastIndexRecord, broadcastIndexRemoval } from '@/app/lib/cloud-index-sync';
+import { broadcastSecretRecord, broadcastSecretRemoval } from '@/app/lib/cloud-folder-secret-sync';
 import { resolveStorageAdapter } from '@/app/lib/cloud-storage-adapter';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
-import {
-  ensureUrlScheme, normalizeNextcloudUrl, providerConfigUrlProblem,
-} from '@/app/lib/cloud-provider-url';
+import { providerConfigUrlParts } from '@/app/lib/cloud-provider-url';
+import { actCard, queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 export type CloudProviderId =
   | 'google-drive' | 'nextcloud'
@@ -84,97 +76,35 @@ export interface CloudProviderListResponse {
   account_based_providers: string[];
 }
 
-// Zentrale Wallet-Konten leben im `account:`-Namensraum des providerAccountRef-
-// Index — denselben, in dem auch die PKCE-Google-Konten liegen. Unterschieden
-// werden sie am `config.pkce`-Marker (PKCE) bzw. am Provider.
-const ACCOUNT_PREFIX = 'account:';
-const ACCOUNT_PROVIDERS: readonly string[] = ['nextcloud', 'custom-s3', 'webdav'];
-
-function nowIso(): string { return new Date().toISOString(); }
-
-function isWalletAccountId(id: string): boolean {
-  return id.startsWith(ACCOUNT_PREFIX);
+interface WalletDone {
+  problem?: string;
+  account?: string;
+  index?: string | null;
+  secret?: string | null;
+  events?: string[];
 }
 
-/** True für ein zentrales Cred/NextCloud-Wallet-Konto (kein PKCE-Konto). */
-function isCredWalletRecord(rec: CloudIndexProviderAccountRecord): boolean {
-  if (!isWalletAccountId(rec.id)) return false;
-  const cfg = rec.config as { pkce?: unknown } | undefined;
-  if (cfg?.pkce) return false;
-  return ACCOUNT_PROVIDERS.includes(rec.provider);
-}
-
-// ── „Genutzt in Ordnern" + Belegt-Berechnung (client-seitig) ──────────────────
-//
-// Eine Ordner-Ketten-Position (`folderId:pos`) referenziert ein Wallet-Konto über
-// `config.account_id`. Daraus bauen wir pro Konto: die Ordner-Liste (Anzeige) und
-// die belegte Größe (Summe der Datei-Größen in diesen Ordnern + ihren Unterordnern;
-// die Kette wird am Top-Ordner konfiguriert und vererbt sich nach unten).
-
-function accountFolderUsage(): Map<string, Set<string>> {
-  // accountId → Set<folderId> der Ketten-Eigner, die das Konto referenzieren.
-  const byAccount = new Map<string, Set<string>>();
-  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
-    if (isWalletAccountId(r.id)) continue; // nur Ketten-Positionen (folderId:pos)
-    const colon = r.id.lastIndexOf(':');
-    if (colon <= 0) continue;
-    const folderId = r.id.slice(0, colon);
-    const accId = (r.config as { account_id?: unknown } | undefined)?.account_id;
-    if (typeof accId !== 'string') continue;
-    if (!byAccount.has(accId)) byAccount.set(accId, new Set());
-    byAccount.get(accId)!.add(folderId);
+function core<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const at = msg.indexOf("TypeError: ");
+    if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+    throw err;
   }
-  return byAccount;
 }
 
-/** Alle Nachkommen-Ordner (inkl. der Wurzeln selbst) über die parentFolderId-Kante. */
-function expandWithDescendants(roots: Set<string>, folders: CloudIndexFolderRecord[]): Set<string> {
-  const childrenOf = new Map<string, string[]>();
-  for (const f of folders) {
-    const p = f.parentFolderId;
-    if (p) {
-      if (!childrenOf.has(p)) childrenOf.set(p, []);
-      childrenOf.get(p)!.push(f.id);
-    }
-  }
-  const out = new Set<string>(roots);
-  const stack = [...roots];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const child of childrenOf.get(cur) ?? []) {
-      if (!out.has(child)) { out.add(child); stack.push(child); }
-    }
-  }
-  return out;
-}
+const ask = <T>(q: Record<string, unknown>): T => core(() => queryCard<T>(CoreCard.Cloud, { wallet: q }));
 
-function usedBytesForFolders(folderIds: Set<string>, files: CloudIndexFileRecord[]): number {
-  let sum = 0;
-  for (const f of files) {
-    if (f.deletedAt) continue;
-    if (folderIds.has(f.folderId)) sum += (typeof f.sizeBytes === 'number' ? f.sizeBytes : 0);
-  }
-  return sum;
-}
-
-function toAccount(
-  rec: CloudIndexProviderAccountRecord,
-  folderRefs: CloudProviderFolderRef[],
-  usedBytes: number,
-): CloudProviderAccount {
-  return {
-    id: rec.id,
-    provider: rec.provider as CloudProviderId,
-    label: rec.label || rec.provider,
-    config: { ...(rec.config || {}) },
-    folders: folderRefs,
-    quota_bytes: rec.quotaBytes ?? null,
-    used_bytes: usedBytes,
-    created_at: rec.createdAt ? new Date(rec.createdAt).toISOString() : rec.updatedAt,
-    updated_at: rec.updatedAt,
-    last_test_at: rec.lastTestAt || '',
-    last_test_ok: Boolean(rec.lastTestOk),
-  };
+/** One wallet action: its events fired, its records handed to the sync engine; a refusal thrown. */
+function act(a: Record<string, unknown>): WalletDone {
+  const done = core(() => actCard<WalletDone>(CoreCard.Cloud, { wallet: a }));
+  if (done.problem) throw new Error(done.problem);
+  if (typeof window !== 'undefined') for (const name of done.events ?? []) window.dispatchEvent(new Event(name));
+  if (done.index) broadcastIndexRecord('providerAccountRef', done.index);
+  broadcastSecretRecord(done.secret ?? null);
+  return done;
 }
 
 /**
@@ -183,32 +113,11 @@ function toAccount(
  * und die Entfernen-Bestätigung sagt das dann dazu.
  */
 export function hasProviderAccounts(): boolean {
-  return readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').some(isCredWalletRecord);
+  return ask<boolean>({ q: 'any' });
 }
 
 export async function listProviderAccounts(owner: string): Promise<CloudProviderListResponse> {
-  const records = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').filter(isCredWalletRecord);
-  const usage = accountFolderUsage();
-  const folders = readRecords<CloudIndexFolderRecord>('folder');
-  const files = readRecords<CloudIndexFileRecord>('file');
-  const folderName = new Map(folders.map((f) => [f.id, f.name]));
-
-  const accounts = records.map((rec) => {
-    const owners = usage.get(rec.id) ?? new Set<string>();
-    const folderRefs: CloudProviderFolderRef[] = [...owners].map((fid) => ({
-      folder_id: fid, name: folderName.get(fid) || '',
-    }));
-    const scope = expandWithDescendants(owners, folders);
-    return toAccount(rec, folderRefs, usedBytesForFolders(scope, files));
-  });
-
-  return {
-    owner,
-    accounts,
-    known_providers: [...ACCOUNT_PROVIDERS],
-    accepted_providers: [...ACCOUNT_PROVIDERS],
-    account_based_providers: [...ACCOUNT_PROVIDERS],
-  };
+  return JSON.parse(ask<string>({ q: 'list', owner })) as CloudProviderListResponse;
 }
 
 // ── Anlegen ───────────────────────────────────────────────────────────────────
@@ -216,34 +125,20 @@ export async function listProviderAccounts(owner: string): Promise<CloudProvider
 function createWalletAccount(
   provider: CloudProviderId,
   label: string,
-  fullConfig: Record<string, unknown>,
+  config: Record<string, unknown>,
   quotaBytes: number | null,
 ): CloudProviderAccount {
   // 2949h: a refused URL (other scheme, password over plain http to the
-  // internet) never becomes an account.
-  const urlProblem = providerConfigUrlProblem(provider, fullConfig);
-  if (urlProblem) throw new Error(urlProblem);
-  const id = `${ACCOUNT_PREFIX}${crypto.randomUUID()}`;
-  const config = stripProviderSecretFields(provider, fullConfig);
-  const rec = stampUpdatedAt<CloudIndexProviderAccountRecord>({
-    id,
-    updatedAt: '',
-    provider,
-    label,
-    config,
-    quotaBytes: quotaBytes ?? null,
-    lastTestAt: '',
-    lastTestOk: false,
-    createdAt: Date.now(),
-  });
-  // Non-secret Config in den P2P-Index, Geheimnis getrennt in den Geheimnis-Store —
-  // beides nur zwischen den eigenen Geräten, nie zum Server.
-  saveAndBroadcastRecord('providerAccountRef', rec, 'add');
-  setWalletAccountSecret(id, provider, fullConfig);
+  // internet) never becomes an account — checked before the id is drawn.
+  const parts = providerConfigUrlParts(provider, config);
+  const configText = JSON.stringify(config);
+  const problem = ask<string | null>({ q: 'createProblem', provider, config: configText, parts });
+  if (problem) throw new Error(problem);
+  const done = act({ op: 'create', uuid: crypto.randomUUID(), provider, label, config: configText, quotaBytes: quotaBytes ?? null, parts });
   // 590b: Bindet ein Kind unter FSK 16 eine eigene externe Cloud an, bekommt der
   // Verwalter eine reine Info darüber (gegated; bei Erwachsenen/FSK 16+ no-op).
-  notifyGuardiansIfChildCloudService(provider, label || provider);
-  return toAccount(rec, [], 0);
+  notifyGuardiansIfChildCloudService(provider, label || (provider === 'nextcloud' ? 'NextCloud' : provider));
+  return JSON.parse(done.account!) as CloudProviderAccount;
 }
 
 export async function createNextcloudAccount(
@@ -252,8 +147,8 @@ export async function createNextcloudAccount(
   args: { label: string; url: string; username: string; password: string; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
   void _signingKey; void _owner;
-  return createWalletAccount('nextcloud', args.label || 'NextCloud', {
-    url: normalizeNextcloudUrl(args.url), username: args.username.trim(), password: args.password,
+  return createWalletAccount('nextcloud', args.label, {
+    url: args.url, username: args.username, password: args.password,
   }, args.quotaBytes ?? null);
 }
 
@@ -264,30 +159,20 @@ export async function createCredProviderAccount(
   args: { label: string; config: Record<string, unknown>; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
   void _signingKey; void _owner;
-  const config = { ...args.config };
-  const urlField = provider === 'custom-s3' ? 'endpoint' : 'url';
-  if (typeof config[urlField] === 'string') config[urlField] = ensureUrlScheme(config[urlField] as string);
-  return createWalletAccount(provider, args.label, config, args.quotaBytes ?? null);
+  return createWalletAccount(provider, args.label, { ...args.config }, args.quotaBytes ?? null);
 }
 
 // ── Bearbeiten (2949h) ────────────────────────────────────────────────────────
 //
-// A wallet account could only be removed and re-added, which cut every folder
-// chain that points at it by `account_id`. Editing keeps the id, so a changed
-// app password or a moved server takes effect in all folders at once.
+// Editing keeps the id, so a changed app password or a moved server takes
+// effect in all folders that point at the account at once.
 
 /** Full config of a wallet account (non-secret part + secret) for an edit form. */
 export function getWalletAccountForEdit(accountId: string): {
   provider: CloudProviderId; label: string; config: Record<string, unknown>; quotaBytes: number | null;
 } | null {
-  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
-  if (!rec || !isCredWalletRecord(rec)) return null;
-  return {
-    provider: rec.provider as CloudProviderId,
-    label: rec.label || '',
-    config: { ...(rec.config || {}), ...(getWalletAccountSecret(accountId) ?? {}) },
-    quotaBytes: rec.quotaBytes ?? null,
-  };
+  const text = ask<string | null>({ q: 'edit', id: accountId });
+  return text === null ? null : JSON.parse(text);
 }
 
 /**
@@ -300,33 +185,14 @@ export async function updateWalletAccount(
   accountId: string,
   args: { label: string; config: Record<string, unknown>; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
-  void _signingKey; void _owner;
-  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
-  if (!rec || !isCredWalletRecord(rec)) throw new Error('account_not_found');
-  const provider = rec.provider as CloudProviderId;
-  const fullConfig = { ...args.config };
-  if (provider === 'nextcloud') {
-    if (typeof fullConfig.url === 'string') fullConfig.url = normalizeNextcloudUrl(fullConfig.url);
-    if (typeof fullConfig.username === 'string') fullConfig.username = fullConfig.username.trim();
-  } else {
-    const urlField = provider === 'custom-s3' ? 'endpoint' : 'url';
-    if (typeof fullConfig[urlField] === 'string') fullConfig[urlField] = ensureUrlScheme(fullConfig[urlField] as string);
-  }
-  const urlProblem = providerConfigUrlProblem(provider, fullConfig);
-  if (urlProblem) throw new Error(urlProblem);
-  const quotaBytes = args.quotaBytes === undefined ? (rec.quotaBytes ?? null) : args.quotaBytes;
-  const next = stampUpdatedAt<CloudIndexProviderAccountRecord>({
-    ...rec,
-    label: args.label || rec.label,
-    config: stripProviderSecretFields(provider, fullConfig),
-    quotaBytes: (typeof quotaBytes === 'number' && quotaBytes > 0) ? Math.round(quotaBytes) : null,
-    lastTestAt: '',
-    lastTestOk: false,
+  void _signingKey;
+  const edit = getWalletAccountForEdit(accountId);
+  const parts = edit ? providerConfigUrlParts(edit.provider, args.config) : null;
+  const done = act({
+    op: 'update', owner: _owner, id: accountId, label: args.label, config: JSON.stringify(args.config),
+    quotaBytes: args.quotaBytes, parts,
   });
-  saveAndBroadcastRecord('providerAccountRef', next);
-  setWalletAccountSecret(accountId, provider, fullConfig);
-  const listed = (await listProviderAccounts(_owner)).accounts.find((a) => a.id === accountId);
-  return listed ?? toAccount(next, [], 0);
+  return JSON.parse(done.account!) as CloudProviderAccount;
 }
 
 // ── Verbindungstest (client-direkt gegen den Speicher) ────────────────────────
@@ -337,11 +203,12 @@ export async function testProviderAccount(
   accountId: string,
 ): Promise<{ ok: boolean; detail?: string; last_test_at: string; quota_bytes?: number | null }> {
   void _signingKey; void _owner;
-  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
-  const lastTestAt = nowIso();
-  if (!rec) return { ok: false, detail: 'account_not_found', last_test_at: lastTestAt };
+  const start = ask<{ record: string | null; config: string; at: string }>({ q: 'testStart', id: accountId });
+  const lastTestAt = start.at;
+  if (start.record === null) return { ok: false, detail: 'account_not_found', last_test_at: lastTestAt };
+  const rec = JSON.parse(start.record) as { provider: string; quotaBytes?: number | null };
 
-  const config = { ...(rec.config || {}), ...(getWalletAccountSecret(accountId) ?? {}) };
+  const config = JSON.parse(start.config) as Record<string, unknown>;
   let ok = false;
   let detail: string | undefined;
   const adapter = resolveStorageAdapter(rec.provider, config);
@@ -357,9 +224,7 @@ export async function testProviderAccount(
       detail = err instanceof Error ? err.message : String(err);
     }
   }
-  saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({
-    ...rec, lastTestAt, lastTestOk: ok,
-  }));
+  act({ op: 'tested', record: start.record, at: lastTestAt, ok });
   return { ok, detail, last_test_at: lastTestAt, quota_bytes: rec.quotaBytes ?? null };
 }
 
@@ -372,11 +237,9 @@ export async function updateProviderQuota(
   quotaBytes: number | null,
 ): Promise<{ ok: boolean; quota_bytes: number | null }> {
   void _signingKey; void _owner;
-  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
-  if (!rec) return { ok: false, quota_bytes: null };
-  const normalized = (typeof quotaBytes === 'number' && quotaBytes > 0) ? Math.round(quotaBytes) : null;
-  saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({ ...rec, quotaBytes: normalized }));
-  return { ok: true, quota_bytes: normalized };
+  const done = act({ op: 'quota', id: accountId, quotaBytes }) as WalletDone & { found: boolean; quota_bytes?: number | null };
+  if (!done.found) return { ok: false, quota_bytes: null };
+  return { ok: true, quota_bytes: done.quota_bytes ?? null };
 }
 
 export async function deleteProviderAccount(
@@ -385,6 +248,7 @@ export async function deleteProviderAccount(
   accountId: string,
 ): Promise<void> {
   void _signingKey; void _owner;
-  removeAndBroadcastRecord('providerAccountRef', accountId);
-  removeWalletAccountSecret(accountId);
+  act({ op: 'delete', id: accountId });
+  broadcastIndexRemoval('providerAccountRef', accountId);
+  broadcastSecretRemoval(accountId);
 }

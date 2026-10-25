@@ -44,6 +44,8 @@ async function test(name, fn) {
 }
 
 // ── URL rules ─────────────────────────────────────────────────────────────────
+// 3835h (card 10): the provider rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const url = await import("../src/app/lib/cloud-provider-url.ts");
 
 await test("ensureUrlScheme adds https only to a bare host", () => {

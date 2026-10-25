@@ -303,6 +303,8 @@ await test("secret change mid-upload aborts before the marker", async () => {
 });
 
 // ── E F2: provider access a removed device still knows ───────────────────────
+// 3835h (card 10): the provider rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const access = await import("../src/app/lib/cloud-access-sync.ts");
 
 await test("access older than the last rotation is flagged, a newer one is not", () => {

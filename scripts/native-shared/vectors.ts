@@ -50,6 +50,7 @@ import * as cooking from './vectors/cooking';
 import * as diary from './vectors/diary';
 import * as cloudIndex from './vectors/cloud-index';
 import * as cloudQueue from './vectors/cloud-queue';
+import * as cloudProviders from './vectors/cloud-providers';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 import * as world from './vectors/world';
@@ -123,6 +124,7 @@ const FILES: VectorFile[] = [
   { file: 'vault-feed.json', ...vaultFeed },
   { file: 'cloud-index.json', ...cloudIndex },
   { file: 'cloud-queue.json', ...cloudQueue },
+  { file: 'cloud-providers.json', ...cloudProviders },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -230,6 +232,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`vault-feed.json\` | the vault devices' feed (3828e, card 13 13.8): the snapshot of stored vaults (no notes, no cards), the \`want\`-only gate, the vault devices as \`/identity/list\` declares them, an extension's pairing code and its browser; written before the switch — the core must give the same |
 | \`cloud-index.json\` | the user cloud's metadata index and a folder's view mode (3642, card 10 „Cloud index local", 10.6, 10.1): the seven pots \`aregoland_cloud_index_*\` and the deletion notes after every step — reading, last-write-wins with the notes, removal final for folders/files/versions, the user writers that stamp \`updatedAt\` and what they hand to the sync engine, stored shapes the web code throws on, a refusing store — and the folder view mode (override, guess from the MIME mix, bookmark mode of the top folder); written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/\`) must give the same |
 | \`cloud-queue.json\` | the Nest upload queue and the capture state (3835c, card 10 10.29): \`aregoland_nest_upload_queue\` after every step — enqueue, the target state machine the transport drives (resume id, an upload's end ok / full / rejected / interrupted, an own device over the mesh, an address no longer a holder), the waiting count and the „voll“ reports, stored shapes the code does not expect, a refusing store — and the photo backup's switch, folder and waiting list and the Nest auto-capture's switches and waiting list; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/queue.rs\`, \`capture.rs\`) must give the same |
+| \`cloud-providers.json\` | the storage providers of the user cloud (3835h, card 10 10.31): the URL rules (scheme, home-network host, refused URL per provider, NextCloud's root, the URL field), the provider secrets (secret fields per provider — the house cloud's TypeScript copy is held equal by them —, a slot's and a wallet account's secret written, read, pruned, removed, incoming records against last-write-wins and the deletion notes), the backup cloud access (set, read, cleared, incoming, known to a removed device) and the wallet (create, list with folders and used bytes, edit, update, test stamp, quota, delete) — answers, events, what went to the sync engine and the stored keys; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/provider_url.rs\`, \`secrets.rs\`, \`access.rs\`, \`wallet.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

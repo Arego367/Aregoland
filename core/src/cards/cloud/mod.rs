@@ -41,10 +41,15 @@ use serde_json::{json, Map, Value};
 use crate::jsv::jv::Jv;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+pub mod access;
 pub mod capture;
 pub mod folder_mode;
 pub mod index;
+pub mod provider_url;
+mod providers;
 pub mod queue;
+pub mod secrets;
+pub mod wallet;
 
 #[derive(Debug, Default)]
 pub struct Cloud;
@@ -94,6 +99,8 @@ pub enum CloudAction {
     FolderMode(FolderModeOp),
     Queue(QueueOp),
     Capture(CaptureOp),
+    /// `url` | `secrets` | `access` | `wallet` (`providers.rs` reads the body).
+    Providers(&'static str, Value),
 }
 
 #[derive(Debug, Clone)]
@@ -132,19 +139,20 @@ pub enum CloudQuery {
     FolderMode(FolderModeQ),
     Queue(QueueQ),
     Capture(CaptureQ),
+    Providers(&'static str, Value),
 }
 
 // ── reading the JSON by hand ────────────────────────────────────────────────
 
 /// One object's members, each read once; [`Obj::done`] refuses the rest.
-struct Obj {
+pub(super) struct Obj {
     what: &'static str,
     m: Map<String, Value>,
 }
 
 impl Obj {
     /// `{"<tag>": "<name>", …}` → (name, the other members).
-    fn tagged(v: Value, tag: &str, what: &'static str) -> Result<(String, Obj), String> {
+    pub(super) fn tagged(v: Value, tag: &str, what: &'static str) -> Result<(String, Obj), String> {
         let Value::Object(mut m) = v else { return Err(format!("{what}: expected an object")) };
         match m.remove(tag) {
             Some(Value::String(t)) => Ok((t, Obj { what, m })),
@@ -153,7 +161,7 @@ impl Obj {
         }
     }
 
-    fn string(&mut self, k: &str) -> Result<String, String> {
+    pub(super) fn string(&mut self, k: &str) -> Result<String, String> {
         match self.m.remove(k) {
             Some(Value::String(s)) => Ok(s),
             Some(_) => Err(format!("{}: `{k}` is no string", self.what)),
@@ -162,11 +170,11 @@ impl Obj {
     }
 
     /// A JavaScript value that may be `undefined` (absent).
-    fn value(&mut self, k: &str) -> Option<Jv> {
+    pub(super) fn value(&mut self, k: &str) -> Option<Jv> {
         self.m.remove(k).map(|v| Jv::from_value(&v))
     }
 
-    fn list(&mut self, k: &str) -> Result<Vec<Jv>, String> {
+    pub(super) fn list(&mut self, k: &str) -> Result<Vec<Jv>, String> {
         match self.m.remove(k) {
             Some(Value::Array(a)) => Ok(a.iter().map(Jv::from_value).collect()),
             Some(_) => Err(format!("{}: `{k}` is no list", self.what)),
@@ -174,7 +182,7 @@ impl Obj {
         }
     }
 
-    fn keys(&mut self, k: &str) -> Result<Option<Vec<String>>, String> {
+    pub(super) fn keys(&mut self, k: &str) -> Result<Option<Vec<String>>, String> {
         match self.m.remove(k) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Array(a)) => a.into_iter().map(|v| match v {
@@ -185,7 +193,7 @@ impl Obj {
         }
     }
 
-    fn bool(&mut self, k: &str) -> Result<bool, String> {
+    pub(super) fn bool(&mut self, k: &str) -> Result<bool, String> {
         match self.m.remove(k) {
             Some(Value::Bool(b)) => Ok(b),
             Some(_) => Err(format!("{}: `{k}` is no boolean", self.what)),
@@ -193,7 +201,7 @@ impl Obj {
         }
     }
 
-    fn opt_string(&mut self, k: &str) -> Result<Option<String>, String> {
+    pub(super) fn opt_string(&mut self, k: &str) -> Result<Option<String>, String> {
         match self.m.remove(k) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) => Ok(Some(s)),
@@ -201,11 +209,11 @@ impl Obj {
         }
     }
 
-    fn strings(&mut self, k: &str) -> Result<Vec<String>, String> {
+    pub(super) fn strings(&mut self, k: &str) -> Result<Vec<String>, String> {
         self.keys(k)?.ok_or_else(|| format!("{}: missing field `{k}`", self.what))
     }
 
-    fn done(self) -> Result<(), String> {
+    pub(super) fn done(self) -> Result<(), String> {
         match self.m.keys().next() {
             None => Ok(()),
             Some(k) => Err(format!("{}: unknown field `{k}`", self.what)),
@@ -339,6 +347,7 @@ impl<'de> Deserialize<'de> for CloudAction {
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
             "queue" => queue_op(v).map(CloudAction::Queue),
             "capture" => capture_op(v).map(CloudAction::Capture),
+            p @ ("url" | "secrets" | "access" | "wallet") => Ok(CloudAction::Providers(providers::part(p), v)),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -353,6 +362,7 @@ impl<'de> Deserialize<'de> for CloudQuery {
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
             "queue" => queue_q(v).map(CloudQuery::Queue),
             "capture" => capture_q(v).map(CloudQuery::Capture),
+            p @ ("url" | "secrets" | "access" | "wallet") => Ok(CloudQuery::Providers(providers::part(p), v)),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -408,6 +418,7 @@ impl ViewModel for Cloud {
                 CaptureQ::NestSwitch { device_id, area } => capture::nest_switch(cx, &device_id, &area).map(Value::Bool).unwrap_or(Value::Null),
                 CaptureQ::NeedsObserver { device_id } => Value::Bool(capture::needs_observer(cx, &device_id)),
             },
+            CloudQuery::Providers(part, v) => providers::query(cx, part, v)?,
         })
     }
 
@@ -492,6 +503,11 @@ impl ViewModel for Cloud {
                         json!({ "events": [capture::NEST_SWITCH_CHANGED] })
                     }
                 };
+                cx.changes.changed(Card::Cloud);
+                Ok(done)
+            }
+            CloudAction::Providers(part, v) => {
+                let done = providers::act(cx, part, v)?;
                 cx.changes.changed(Card::Cloud);
                 Ok(done)
             }

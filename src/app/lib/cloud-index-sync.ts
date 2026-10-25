@@ -338,6 +338,16 @@ export function removeAndBroadcastRecord(kind: CloudIndexKind, id: string): void
   syncRemove(STORE[kind].pot, id);
 }
 
+/** A record the core already saved (the wallet, 3835h) goes to the linked devices. */
+export function broadcastIndexRecord(kind: CloudIndexKind, text: string): void {
+  syncUpsert(STORE[kind].pot, JSON.parse(text) as CloudIndexRecord);
+}
+
+/** A record the core already removed: the removal (with its deletion note) goes out. */
+export function broadcastIndexRemoval(kind: CloudIndexKind, id: string): void {
+  syncRemove(STORE[kind].pot, id);
+}
+
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
 
 let cloudIndexSyncWired = false;

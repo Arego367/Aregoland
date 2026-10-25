@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/wallet.rs
++++ b/core/src/cards/cloud/wallet.rs
+@@ -375,7 +375,8 @@
+         rec.set("updatedAt", Jv::s(&now));
+         rec.set("provider", Jv::s(provider));
+         rec.set("label", label);
+-        rec.set("config", strip(provider, &full));
++        // mutant 3835h: the full config, secret included, goes into the index record
++        rec.set("config", full.clone());
+         rec.set("quotaBytes", quota_bytes.filter(|q| !matches!(q, Jv::Null)).cloned().unwrap_or(Jv::Null));
+         rec.set("lastTestAt", Jv::s(""));
+         rec.set("lastTestOk", Jv::Bool(false));
