@@ -7,7 +7,7 @@
 // the node's private key (`CryptoKey`) and post it.
 
 /** Posts the node's confirmation; returns the raw `Response`. */
-export async function confirmNodeClaim(base, { token, spaceId, nodePrivateKey, timestamp = Date.now() }) {
+export async function confirmNodeClaim(base, { token, spaceId, nodePrivateKey, timestamp = Date.now(), kind }) {
   const raw = await globalThis.crypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' },
     nodePrivateKey,
@@ -16,6 +16,6 @@ export async function confirmNodeClaim(base, { token, spaceId, nodePrivateKey, t
   return fetch(`${base}/space-node/confirm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, space_id: spaceId, signature: Buffer.from(raw).toString('base64'), timestamp }),
+    body: JSON.stringify({ token, space_id: spaceId, signature: Buffer.from(raw).toString('base64'), timestamp, ...(kind ? { kind } : {}) }),
   });
 }

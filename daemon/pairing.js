@@ -185,6 +185,8 @@ export async function runPairing({
     space_id: chosen.spaceId,
     signature: await signWithKey(privateKey, `confirm|${token}|${chosen.spaceId}|${ts}`),
     timestamp: ts,
+    // 3400fh: the node is born with its kind, not 'main' until its first node_auth.
+    kind: kind === 'traffic' ? 'traffic' : 'main',
   });
   if (!res.ok || !res.json?.node) {
     throw new Error(`Bestätigen fehlgeschlagen (HTTP ${res.status}): ${res.json?.error ?? res.text}`);

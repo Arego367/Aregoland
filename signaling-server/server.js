@@ -21153,6 +21153,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const parsed = JSON.parse((await readBody(req)) || '{}');
       const { token, space_id, signature, timestamp } = parsed;
+      // 3400fh: the node names its kind here already — the row was born 'main'
+      // and only `node_auth` set it, so until then a traffic node stood in the
+      // list as main node (grant line, „Wünsche moderieren") and could be sent
+      // a house grant. Not signed, like the kind at `node_auth`.
+      const confirmKind = parseNodeKind(parsed.kind);
       if (!token || !space_id || !signature || typeof timestamp !== 'number') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'token, space_id, signature und timestamp erforderlich' }));
@@ -21206,9 +21211,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           const nodeId = generateNodeId();
           const effectiveLabel = String(proposedLabel ?? '');
           db.run(
-            `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by)
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
-            [nodeId, spaceIdStr, String(publicKeyJson), effectiveLabel, JSON.stringify(rooms), nowIso, nowIso, String(claimedBy)]
+            `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by, kind)
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+            [nodeId, spaceIdStr, String(publicKeyJson), effectiveLabel, JSON.stringify(rooms), nowIso, nowIso, String(claimedBy), confirmKind]
           );
           db.run(
             `UPDATE space_node_pending_claims SET claimed_at = ?, claimed_node_id = ? WHERE token = ?`,
@@ -21226,6 +21231,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             last_seen_at: nowIso,
             revoked_at: null,
             revoked_by: null,
+            kind: confirmKind,
           };
         }
         db.run('COMMIT');

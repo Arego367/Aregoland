@@ -268,6 +268,7 @@ async function run() {
   assertEq(node.label, 'Disney-NAS', 'node.label override');
   assertEq(JSON.stringify(node.scoped_rooms), JSON.stringify(ROOMS), 'node.scoped_rooms');
   assertEq(node.status, 'active', 'node.status');
+  assertEq(node.kind, 'main', '3400fh: a node that names no kind is born main');
   res = await confirmNodeClaim(BASE, { token, spaceId: SPACE_ID, nodePrivateKey: identity.privateKey });
   assertEq(res.status, 409, 'second confirm → 409');
 
@@ -588,7 +589,42 @@ async function run() {
   assertEq(authErr3.error, 'node_revoked', 'node_auth_error on revoked is node_revoked');
   await new Promise((r) => ws3.once('close', r));
 
-  console.log('OK — space-node.smoke 248b (40 Checks)');
+  // 18. 3400fh: a traffic node is born traffic — at confirm, before any
+  //     node_auth — so the list never shows it as main node with a grant line.
+  {
+    const tIdentity = await generateDaemonIdentity();
+    const tToken = generateToken();
+    const aTs = Date.now();
+    res = await fetch(`${BASE}/space-node/announce`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: tToken, public_key: tIdentity.publicKeyJwk, label: 'Verkehr',
+        signature: await signWithDaemonKey(tIdentity.privateKey, `announce|${tToken}|${aTs}`), timestamp: aTs,
+      }),
+    });
+    assertEq(res.status, 200, '3400fh: traffic announce status');
+    const cTs = Date.now();
+    res = await fetch(`${BASE}/space-node/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        token: tToken, space_id: SPACE_ID, scoped_rooms: [], label: 'Verkehr', claimed_by: FOUNDER,
+        signature: await signWithDaemonKey(founderIdentity.privateKey, `claim|${tToken}|${SPACE_ID}|${FOUNDER}|${cTs}`),
+        timestamp: cTs, propose: true,
+      }),
+    });
+    assertEq(res.status, 200, '3400fh: traffic claim status');
+    res = await confirmNodeClaim(BASE, { token: tToken, spaceId: SPACE_ID, nodePrivateKey: tIdentity.privateKey, kind: 'traffic' });
+    assertEq(res.status, 200, '3400fh: traffic confirm status');
+    const tNode = (await res.json()).node;
+    assertEq(tNode.kind, 'traffic', '3400fh: confirm answers kind traffic');
+    res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
+    const listed = (await res.json()).nodes.find((n) => n.id === tNode.id);
+    assertEq(listed?.kind, 'traffic', '3400fh: list shows traffic before node_auth');
+  }
+
+  console.log('OK — space-node.smoke 248b (46 Checks)');
 }
 
 let failed = false;
