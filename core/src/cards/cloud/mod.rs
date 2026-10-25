@@ -45,6 +45,7 @@ pub mod access;
 pub mod capture;
 pub mod folder_mode;
 pub mod index;
+pub mod pkce;
 pub mod provider_url;
 mod providers;
 pub mod queue;
@@ -99,7 +100,7 @@ pub enum CloudAction {
     FolderMode(FolderModeOp),
     Queue(QueueOp),
     Capture(CaptureOp),
-    /// `url` | `secrets` | `access` | `wallet` (`providers.rs` reads the body).
+    /// `url` | `secrets` | `access` | `wallet` | `pkce` (`providers.rs` reads the body).
     Providers(&'static str, Value),
 }
 
@@ -347,7 +348,7 @@ impl<'de> Deserialize<'de> for CloudAction {
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
             "queue" => queue_op(v).map(CloudAction::Queue),
             "capture" => capture_op(v).map(CloudAction::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet") => Ok(CloudAction::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce") => Ok(CloudAction::Providers(providers::part(p), v)),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -362,7 +363,7 @@ impl<'de> Deserialize<'de> for CloudQuery {
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
             "queue" => queue_q(v).map(CloudQuery::Queue),
             "capture" => capture_q(v).map(CloudQuery::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet") => Ok(CloudQuery::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce") => Ok(CloudQuery::Providers(providers::part(p), v)),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)

@@ -1,0 +1,1072 @@
+{
+  "about": "the Google Drive PKCE login of the user cloud: its local rules (3835i, card 10)",
+  "scenarios": [
+    {
+      "name": "login-parts",
+      "steps": [
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "verifier",
+          "ret": "lyG9IMf0XQCRmQ0jHrIVAGNeiEkZZQv2gPxSZFwH4wZgVHzdYLsxkv8w6eFoy0NN",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "verifier",
+          "ret": "KyQy6TL3FfX4S2CSc2vdLp.JmDdoEMUg6gOoHZYyM-S4qy.dCWjScGX-ysqLbEZD",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "state",
+          "ret": "mEJgE_w0upg1fXNa8Vqctw",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "challenge",
+          "ret": [
+            "W5uluuFcuvap1ZdPCkteBCM35y1jjzs_dfKT26o1IbA",
+            "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",
+            "q8M3USBn6Auyuv1AMkszoiAOXg44S0x73nTpVz2El-w",
+            "w1TpKUdYE9hUAcNSeeSRFioHDxfUxuHho_JHAfZ_vDM"
+          ],
+          "sent": [],
+          "values": [
+            "dBjftJeZ4CVP-mJ92K3Rw0Oo9wrfXUz0xwyNrIG2ZQhs",
+            "",
+            "ä ö",
+            "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "authorizeUrl",
+          "params": {
+            "clientId": "client-1.apps.googleusercontent.com",
+            "codeChallenge": "c_-~*.!",
+            "redirectUri": "https://app.aregoland.de/?x=1&y=ä b",
+            "state": "st+/="
+          },
+          "ret": "https://accounts.google.com/o/oauth2/v2/auth?client_id=client-1.apps.googleusercontent.com&response_type=code&redirect_uri=https%3A%2F%2Fapp.aregoland.de%2F%3Fx%3D1%26y%3D%C3%A4+b&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.file&code_challenge=c_-%7E*.%21&code_challenge_method=S256&access_type=offline&prompt=consent&state=st%2B%2F%3D",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "redirectUsable",
+          "parsed": [
+            {
+              "host": "app.aregoland.de",
+              "hostname": "app.aregoland.de",
+              "pathname": "/",
+              "protocol": "https:"
+            },
+            {
+              "host": "localhost:5173",
+              "hostname": "localhost",
+              "pathname": "/",
+              "protocol": "http:"
+            },
+            {
+              "host": "127.0.0.1:8080",
+              "hostname": "127.0.0.1",
+              "pathname": "/",
+              "protocol": "http:"
+            },
+            {
+              "host": "tauri.localhost",
+              "hostname": "tauri.localhost",
+              "pathname": "/",
+              "protocol": "http:"
+            },
+            {
+              "host": "localhost",
+              "hostname": "localhost",
+              "pathname": "",
+              "protocol": "tauri:"
+            },
+            {
+              "host": "app.aregoland.de",
+              "hostname": "app.aregoland.de",
+              "pathname": "/",
+              "protocol": "http:"
+            },
+            null,
+            {
+              "host": "x.de",
+              "hostname": "x.de",
+              "pathname": "/",
+              "protocol": "https:"
+            }
+          ],
+          "ret": [
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "sent": [],
+          "values": [
+            "https://app.aregoland.de",
+            "http://localhost:5173",
+            "http://127.0.0.1:8080",
+            "http://tauri.localhost",
+            "tauri://localhost",
+            "http://app.aregoland.de",
+            "kein url",
+            "HTTPS://X.DE"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pending-login",
+      "steps": [
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-1"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "{\"state\":\"st-1\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "remember",
+          "pending": "{\"state\":\"st-1\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "{\"state\":\"st-1\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584060000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "andere"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584060000,
+          "op": "consume",
+          "ret": "{\"state\":\"st-1\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+          "sent": [],
+          "state": "st-1"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584060000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-1"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "{\"state\":\"st-2\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "remember",
+          "pending": "{\"state\":\"st-2\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584900000,
+          "op": "consume",
+          "ret": "{\"state\":\"st-2\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+          "sent": [],
+          "state": "st-2"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "{\"state\":\"st-3\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "remember",
+          "pending": "{\"state\":\"st-3\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584900001,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-3"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "{\"state\":\"st-4\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":\"1792584000000\"}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "remember",
+          "pending": "{\"state\":\"st-4\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":\"1792584000000\"}",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-4"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "kaputt",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "key": "aregoland.cloudOAuthPkce.pending.v1",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-1"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "null",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "key": "aregoland.cloudOAuthPkce.pending.v1",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "null"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-1"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "7",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "key": "aregoland.cloudOAuthPkce.pending.v1",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "7"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "7",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "consume",
+          "ret": "null",
+          "sent": [],
+          "state": "st-1"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": "{\"state\":\"st-5\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "remember",
+          "pending": "{\"state\":\"st-5\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"owner\":\"dev-1\",\"redirectUri\":\"https://app.aregoland.de/\",\"clientId\":\"client-1.apps.googleusercontent.com\",\"codeVerifier\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"createdAt\":1792584000000}",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "clear",
+          "ret": null,
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "accounts",
+      "steps": [
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [
+            "aregoland-local-store-changed"
+          ],
+          "ids": {},
+          "now": 1792584000000,
+          "op": "list",
+          "ret": "[]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "clientId": "client-1",
+          "events": [
+            "aregoland-cloud-index-providers-changed"
+          ],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183"
+          },
+          "label": "Mein Drive",
+          "now": 1792584000000,
+          "op": "add",
+          "ret": "{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000}",
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"item\":{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ],
+          "tokens": "{\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000}"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "clientId": "client-1",
+          "events": [
+            "aregoland-cloud-index-providers-changed"
+          ],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "label": "",
+          "now": 1792584060000,
+          "op": "add",
+          "ret": "{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000}",
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"item\":{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}"
+          ],
+          "tokens": "{\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000}"
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792584060000,
+          "op": "chainRef",
+          "record": "{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:wallet-s3\",\"item\":{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792584060000,
+          "op": "chainRef",
+          "record": "{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"f-1:0\",\"item\":{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792584060000,
+          "op": "list",
+          "ret": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"quota_bytes\":null,\"used_bytes\":0,\"created_at\":\"2026-10-21T12:00:00.000Z\",\"updated_at\":\"2026-10-21T12:00:00.000Z\",\"last_test_at\":\"2026-10-21T12:00:00.000Z\",\"last_test_ok\":true},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"provider\":\"google-drive\",\"label\":\"Google Drive\",\"quota_bytes\":null,\"used_bytes\":0,\"created_at\":\"2026-10-21T12:01:00.000Z\",\"updated_at\":\"2026-10-21T12:01:00.000Z\",\"last_test_at\":\"2026-10-21T12:01:00.000Z\",\"last_test_ok\":true}]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "$G1",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792585800000,
+          "op": "token",
+          "ret": "\"at-1\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "$G1",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792587299999,
+          "op": "token",
+          "ret": "\"at-1\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [
+            "{\"url\":\"https://oauth2.googleapis.com/token\",\"method\":\"POST\",\"body\":\"client_id=client-1&refresh_token=rt-1&grant_type=refresh_token\"}"
+          ],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "fetch": {
+            "body": {
+              "access_token": "at-2",
+              "expires_in": 3600
+            },
+            "status": 200
+          },
+          "id": "$G1",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792587300000,
+          "op": "token",
+          "ret": "\"at-2\"",
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"item\":{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T12:55:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:01:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "$G1",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792587360000,
+          "op": "token",
+          "ret": "\"at-2\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:20:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [
+            "{\"url\":\"https://oauth2.googleapis.com/token\",\"method\":\"POST\",\"body\":\"client_id=client-1&refresh_token=rt-2&grant_type=refresh_token\"}"
+          ],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "fetch": {
+            "body": {
+              "error": "invalid_grant",
+              "error_description": "Token has been expired or revoked."
+            },
+            "status": 400
+          },
+          "id": "$G2",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596000000,
+          "op": "token",
+          "ret": {
+            "message": "google_token_refresh_failed: invalid_grant",
+            "throws": "Error"
+          },
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"item\":{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:20:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},\"updatedAt\":\"2026-10-21T15:20:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:20:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [
+            "{\"url\":\"https://oauth2.googleapis.com/token\",\"method\":\"POST\",\"body\":\"client_id=client-1&refresh_token=rt-2&grant_type=refresh_token\"}"
+          ],
+          "events": [],
+          "fetch": {
+            "body": {},
+            "status": 500
+          },
+          "id": "$G2",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596000000,
+          "op": "token",
+          "ret": {
+            "message": "google_token_refresh_failed: 500",
+            "throws": "Error"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:20:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "account:wallet-s3",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596000000,
+          "op": "token",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:20:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-2\",\"access_token\":\"at-1\",\"expires_at\":1792587600000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "account:nope",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596000000,
+          "op": "token",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:21:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-9\",\"expires_at\":1792602000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "id": "$G2",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596060000,
+          "op": "updateTokens",
+          "patch": {
+            "access_token": "at-9",
+            "expires_at": 1792602000000,
+            "refresh_token": "rt-9"
+          },
+          "ret": null,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"item\":{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:21:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-9\",\"expires_at\":1792602000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},\"updatedAt\":\"2026-10-21T15:21:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:22:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "id": "$G2",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596120000,
+          "op": "updateTokens",
+          "patch": {
+            "access_token": "at-10",
+            "expires_at": 1792608000000,
+            "refresh_token": ""
+          },
+          "ret": null,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"item\":{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:22:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},\"updatedAt\":\"2026-10-21T15:22:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T12:55:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792590900000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:22:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "account:nope",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596120000,
+          "op": "updateTokens",
+          "patch": {
+            "access_token": "x",
+            "expires_at": 1
+          },
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:22:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:20:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [
+            "{\"url\":\"https://oauth2.googleapis.com/token\",\"method\":\"POST\",\"body\":\"client_id=client-1&refresh_token=rt-1&grant_type=refresh_token\"}"
+          ],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "fetch": {
+            "body": {
+              "access_token": "at-2",
+              "expires_in": 3600
+            },
+            "status": 200
+          },
+          "id": "$G1",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596600000,
+          "op": "test",
+          "ret": "{\"ok\":true,\"last_test_at\":\"2026-10-21T15:30:00.000Z\"}",
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"item\":{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T15:30:00.000Z\"}",
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"item\":{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:30:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T15:30:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [
+            "{\"url\":\"https://oauth2.googleapis.com/token\",\"method\":\"POST\",\"body\":\"client_id=client-1&refresh_token=rt-9&grant_type=refresh_token\"}"
+          ],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "fetch": {
+            "body": {
+              "error": "invalid_grant",
+              "error_description": "Token has been expired or revoked."
+            },
+            "status": 400
+          },
+          "id": "$G2",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596660000,
+          "op": "test",
+          "ret": "{\"ok\":false,\"detail\":\"google_token_refresh_failed: invalid_grant\",\"last_test_at\":\"2026-10-21T15:31:00.000Z\"}",
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"item\":{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},\"updatedAt\":\"2026-10-21T15:31:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "account:wallet-s3",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596660000,
+          "op": "test",
+          "ret": "{\"ok\":false,\"detail\":\"account_not_found\",\"last_test_at\":\"2026-10-21T15:31:00.000Z\"}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "id": "account:nope",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596660000,
+          "op": "test",
+          "ret": "{\"ok\":false,\"detail\":\"account_not_found\",\"last_test_at\":\"2026-10-21T15:31:00.000Z\"}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:30:00.000Z\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-1\",\"access_token\":\"at-2\",\"expires_at\":1792600200000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T12:00:00.000Z\",\"lastTestOk\":true,\"createdAt\":1792584000000},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": null
+          },
+          "calls": [],
+          "events": [],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792596660000,
+          "op": "list",
+          "ret": "[{\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"provider\":\"google-drive\",\"label\":\"Mein Drive\",\"quota_bytes\":null,\"used_bytes\":0,\"created_at\":\"2026-10-21T12:00:00.000Z\",\"updated_at\":\"2026-10-21T15:30:00.000Z\",\"last_test_at\":\"2026-10-21T12:00:00.000Z\",\"last_test_ok\":true},{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"provider\":\"google-drive\",\"label\":\"Google Drive\",\"quota_bytes\":null,\"used_bytes\":0,\"created_at\":\"2026-10-21T12:01:00.000Z\",\"updated_at\":\"2026-10-21T15:31:00.000Z\",\"last_test_at\":\"2026-10-21T15:31:00.000Z\",\"last_test_ok\":false}]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3\"}},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": "{\"cloudidx_provider\":{\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\":1792597200000}}"
+          },
+          "calls": [
+            "{\"url\":\"https://oauth2.googleapis.com/revoke\",\"method\":\"POST\",\"body\":\"token=rt-1\"}"
+          ],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "fetch": {
+            "body": {
+              "error": "invalid_token"
+            },
+            "status": 400
+          },
+          "id": "$G1",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792597200000,
+          "op": "revoke",
+          "ret": "{\"revoked\":true}",
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_provider\",\"id\":\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\",\"updatedAt\":\"2026-10-21T15:40:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:31:00.000Z\",\"provider\":\"google-drive\",\"label\":\"\",\"config\":{\"pkce\":true,\"clientId\":\"client-1\",\"refresh_token\":\"rt-9\",\"access_token\":\"at-10\",\"expires_at\":1792608000000,\"scope\":\"https://www.googleapis.com/auth/drive.file\"},\"lastTestAt\":\"2026-10-21T15:31:00.000Z\",\"lastTestOk\":false,\"createdAt\":1792584060000},{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": "{\"cloudidx_provider\":{\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\":1792597200000,\"account:wallet-s3\":1792597260000}}"
+          },
+          "calls": [],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "id": "account:wallet-s3",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792597260000,
+          "op": "revoke",
+          "ret": "{\"revoked\":false}",
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_provider\",\"id\":\"account:wallet-s3\",\"updatedAt\":\"2026-10-21T15:41:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": "{\"cloudidx_provider\":{\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\":1792597200000,\"account:wallet-s3\":1792597260000,\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\":1792597320000}}"
+          },
+          "calls": [],
+          "events": [
+            "aregoland-cloud-index-providers-changed",
+            "aregoland-local-store-changed"
+          ],
+          "id": "$G2",
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792597320000,
+          "op": "delete",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_provider\",\"id\":\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\",\"updatedAt\":\"2026-10-21T15:42:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloudOAuthPkce.pending.v1": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"f-1:0\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"provider\":\"google-drive\",\"config\":{\"pkce\":true,\"account_id\":\"x\"}}]",
+            "aregoland_sync_tombstones": "{\"cloudidx_provider\":{\"account:d0096130-c8a2-4cfb-9a29-7a695d2dc183\":1792597200000,\"account:wallet-s3\":1792597260000,\"account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2\":1792597320000}}"
+          },
+          "calls": [],
+          "events": [],
+          "ids": {
+            "$G1": "account:d0096130-c8a2-4cfb-9a29-7a695d2dc183",
+            "$G2": "account:139e2be6-2cdd-43d7-97f1-fc1a084a6ba2"
+          },
+          "now": 1792597320000,
+          "op": "list",
+          "ret": "[]",
+          "sent": []
+        }
+      ]
+    }
+  ]
+}

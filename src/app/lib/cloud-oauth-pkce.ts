@@ -34,20 +34,38 @@
  * Hinweis Byte-Transfer: Dieses Modul liefert nur den LOGIN + die client-seitige
  * Token-Haltung. Der direkte Datei-Transfer Gerät↔Google (ohne Server-Proxy) ist
  * Teil von 524d / 524j und wird dort gebaut.
+ *
+ * Since 3835i (card 10) the login's local rules run in the core (`core/src/
+ * cards/cloud/pkce.rs`, cards module): verifier, challenge, state, the
+ * authorize URL, the redirect address (on the browser's URL parse), the
+ * pending login with its TTL and the PKCE accounts in the index. This file is
+ * the adapter; the token exchange, refresh and revocation at Google stay here
+ * (network), so does the guardians' notice (590b).
  */
 
 import {
-  readRecords,
-  saveAndBroadcastRecord,
   removeAndBroadcastRecord,
-  stampUpdatedAt,
+  broadcastIndexRecord,
   type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
+import { providerUrlParts } from '@/app/lib/cloud-provider-url';
 import type { CloudProviderAccount } from '@/app/lib/cloud-provider-api';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { isDemoRun } from "@/app/lib/demo-run";
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { cardsReady, whenCards, actCard, queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { pkce: q });
+
+/** One action of the PKCE part; its events fired, its index record handed to the sync engine. */
+function act<T extends { events?: string[]; index?: string | null }>(a: Record<string, unknown>): T {
+  const done = actCard<T>(CoreCard.Cloud, { pkce: a });
+  // `remember` and `clear` answer nothing.
+  if (done === null) return done;
+  if (typeof window !== 'undefined') for (const name of done.events ?? []) window.dispatchEvent(new Event(name));
+  if (done.index) broadcastIndexRecord('providerAccountRef', done.index);
+  return done;
+}
 
 // ── Konfiguration (öffentliche, nicht-geheime Werte aus der Konsole) ─────────
 //
@@ -63,7 +81,6 @@ const ENV = (import.meta as unknown as { env?: ViteEnv }).env ?? {};
 /** Google-Drive-Scope. Default `drive.file` = nur von dieser App erstellte/
  *  geöffnete Dateien (kleinster sinnvoller Zugriff, kein Voll-Drive-Lesen). */
 const GOOGLE_DRIVE_SCOPE = ENV.VITE_GOOGLE_DRIVE_SCOPE || 'https://www.googleapis.com/auth/drive.file';
-const GOOGLE_AUTHORIZE_BASE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 /** Öffentliche Google-Client-ID (oder null, wenn nicht konfiguriert). */
@@ -79,10 +96,7 @@ export function getGoogleDriveClientId(): string | null {
  * to — there the button would start a login that can never return.
  */
 export function isGoogleRedirectOriginUsable(origin: string): boolean {
-  let u: URL;
-  try { u = new URL(origin); } catch { return false; }
-  if (u.protocol === 'https:') return true;
-  return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+  return ask<boolean>({ q: 'redirectUsable', parts: providerUrlParts(origin) });
 }
 
 /**
@@ -97,40 +111,22 @@ export function isGoogleDrivePkceReady(): boolean {
 
 // ── RFC 7636: code_verifier + code_challenge (S256) ──────────────────────────
 
-const VERIFIER_UNRESERVED = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-
-/** base64url ohne Padding (RFC 7636 Appendix A). */
-function base64UrlEncode(bytes: Uint8Array): string {
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 /**
  * Erzeugt einen `code_verifier`: 64 zufällige Zeichen aus dem RFC-7636-
- * unreserved-Set (43–128 Zeichen erlaubt). Hoher Entropie-Gehalt aus
- * `crypto.getRandomValues`.
+ * unreserved-Set (43–128 Zeichen erlaubt), aus der Zufallsquelle der Plattform.
  */
 export function generateCodeVerifier(): string {
-  const raw = new Uint8Array(64);
-  crypto.getRandomValues(raw);
-  let out = '';
-  for (const b of raw) out += VERIFIER_UNRESERVED[b % VERIFIER_UNRESERVED.length];
-  return out;
+  return ask<string>({ q: 'verifier' });
 }
 
 /** `code_challenge = base64url(SHA-256(code_verifier))` (method S256). */
 export async function deriveCodeChallenge(verifier: string): Promise<string> {
-  const data = new TextEncoder().encode(verifier);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return base64UrlEncode(new Uint8Array(digest));
+  return ask<string>({ q: 'challenge', verifier });
 }
 
 /** Zufalls-`state` gegen CSRF beim Redirect (single-use, lokal abgeglichen). */
 export function generateState(): string {
-  const raw = new Uint8Array(16);
-  crypto.getRandomValues(raw);
-  return base64UrlEncode(raw);
+  return ask<string>({ q: 'state' });
 }
 
 // ── Authorize-URL + Token-Austausch (direkt mit Google, ohne Server) ─────────
@@ -144,18 +140,7 @@ export interface GoogleAuthorizeParams {
 
 /** Baut die Google-Authorize-URL für den PKCE-Flow (response_type=code, S256). */
 export function buildGoogleAuthorizeUrl(p: GoogleAuthorizeParams): string {
-  const params = new URLSearchParams({
-    client_id: p.clientId,
-    response_type: 'code',
-    redirect_uri: p.redirectUri,
-    scope: GOOGLE_DRIVE_SCOPE,
-    code_challenge: p.codeChallenge,
-    code_challenge_method: 'S256',
-    access_type: 'offline',
-    prompt: 'consent',
-    state: p.state,
-  });
-  return `${GOOGLE_AUTHORIZE_BASE}?${params.toString()}`;
+  return ask<string>({ q: 'authorizeUrl', clientId: p.clientId, redirectUri: p.redirectUri, state: p.state, codeChallenge: p.codeChallenge, scope: GOOGLE_DRIVE_SCOPE });
 }
 
 /**
@@ -261,7 +246,8 @@ export async function refreshGoogleAccessToken(args: {
 // Server-Weg (consumePendingOAuth) liegt das in localStorage — hier ZUSÄTZLICH
 // mit dem geheimen `code_verifier`, der niemals an Google im Redirect, sondern
 // erst beim Token-POST mitgeht.
-const PENDING_PKCE_KEY = localKey("aregoland.cloudOAuthPkce.pending.v1", {
+// Declared here so the core's door knows the key (reach: secret).
+localKey("aregoland.cloudOAuthPkce.pending.v1", {
   stays: "secret",
   why: "Geheimer code_verifier des laufenden Anmelde-Rücksprungs in diesem Browser.",
 });
@@ -278,7 +264,7 @@ export interface PendingPkce {
 }
 
 export function rememberPendingPkce(pending: PendingPkce): void {
-  writeLocal(PENDING_PKCE_KEY, JSON.stringify(pending));
+  act({ op: 'remember', pending: JSON.stringify(pending) });
 }
 
 /**
@@ -288,19 +274,14 @@ export function rememberPendingPkce(pending: PendingPkce): void {
  */
 export const PENDING_PKCE_TTL_MS = 15 * 60 * 1000;
 
-function readPendingPkce(): PendingPkce | null {
-  const raw = localStorage.getItem(PENDING_PKCE_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as PendingPkce;
-  } catch {
-    return null;
-  }
+/** Is the pending login the one of this `state`? (Read only.) */
+export function pendingPkceIs(state: string): boolean {
+  return ask<boolean>({ q: 'pendingIs', state });
 }
 
 /** Drops the pending login (secret verifier included). */
 export function clearPendingPkce(): void {
-  try { localStorage.removeItem(PENDING_PKCE_KEY); } catch { /* no storage */ }
+  act({ op: 'clear' });
 }
 
 /**
@@ -308,15 +289,8 @@ export function clearPendingPkce(): void {
  * alone (another tab's return); an expired one is removed and not returned.
  */
 export function consumePendingPkce(state: string, now: number = Date.now()): PendingPkce | null {
-  const parsed = readPendingPkce();
-  if (!parsed) {
-    if (localStorage.getItem(PENDING_PKCE_KEY) !== null) clearPendingPkce(); // unreadable
-    return null;
-  }
-  if (parsed.state !== state) return null;
-  clearPendingPkce();
-  if (!(typeof parsed.createdAt === 'number' && now - parsed.createdAt <= PENDING_PKCE_TTL_MS)) return null;
-  return parsed;
+  const text = actCard<string | null>(CoreCard.Cloud, { pkce: { op: 'consume', state, now } });
+  return text === null ? null : (JSON.parse(text) as PendingPkce);
 }
 
 // ── Rücksprung von Google (app-weit, 2949h) ──────────────────────────────────
@@ -377,11 +351,11 @@ async function runGoogleOAuthReturn(ownerArg?: string): Promise<GoogleOAuthRetur
   const params = new URLSearchParams(window.location.search);
   const state = params.get('state');
   if (!state) return { kind: 'none' };
-  const pending = readPendingPkce();
-  if (!pending || pending.state !== state) return { kind: 'none' };
-  // 3642: the new account goes into the cloud index (card 10, the core's cards
-  // module, loaded after the first paint) — this runs at the start, so it waits.
+  // 3642/3835i: the pending login and the new account are the core's (card 10,
+  // the cards module, loaded after the first paint) — this runs at the start,
+  // so it waits.
   if (!cardsReady()) await whenCards();
+  if (!pendingPkceIs(state)) return { kind: 'none' };
 
   // From here the return is ours: verifier and URL parameters go in every case.
   const pkce = consumePendingPkce(state);
@@ -434,31 +408,13 @@ export function saveLocalPkceAccount(args: {
   tokens: GoogleTokenResponse;
   clientId: string;
 }): CloudIndexProviderAccountRecord {
-  const id = `${ACCOUNT_ID_PREFIX}${crypto.randomUUID()}`;
-  const config: PkceAccountConfig = {
-    pkce: true,
-    clientId: args.clientId,
-    refresh_token: args.tokens.refresh_token,
-    access_token: args.tokens.access_token,
-    expires_at: args.tokens.expires_at,
-    scope: GOOGLE_DRIVE_SCOPE,
-  };
-  const record = stampUpdatedAt<CloudIndexProviderAccountRecord>({
-    id,
-    updatedAt: '',
-    provider: 'google-drive',
-    label: args.label,
-    config: config as unknown as Record<string, unknown>,
-    // The exchange just worked — that is a passed test.
-    lastTestAt: new Date().toISOString(),
-    lastTestOk: true,
-    createdAt: Date.now(),
+  const done = act<{ index: string; events: string[] }>({
+    op: 'add', uuid: crypto.randomUUID(), label: args.label, tokens: JSON.stringify(args.tokens), clientId: args.clientId, scope: GOOGLE_DRIVE_SCOPE,
   });
-  saveAndBroadcastRecord('providerAccountRef', record, 'add');
   // 590b: Bindet ein Kind unter FSK 16 eine eigene Google-Drive-Cloud an, bekommt
   // der Verwalter eine reine Info darüber (gegated; bei Erwachsenen/FSK 16+ no-op).
   notifyGuardiansIfChildCloudService('google-drive', args.label || 'Google Drive');
-  return record;
+  return JSON.parse(done.index) as CloudIndexProviderAccountRecord;
 }
 
 /** Aktualisiert die Tokens eines bestehenden PKCE-Kontos (nach Refresh). */
@@ -466,16 +422,7 @@ export function updateLocalPkceTokens(
   id: string,
   patch: { access_token: string; expires_at: number; refresh_token?: string },
 ): void {
-  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
-  if (!rec) return;
-  const cfg = { ...(rec.config as unknown as PkceAccountConfig) };
-  cfg.access_token = patch.access_token;
-  cfg.expires_at = patch.expires_at;
-  if (patch.refresh_token) cfg.refresh_token = patch.refresh_token;
-  saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({
-    ...rec,
-    config: cfg as unknown as Record<string, unknown>,
-  }));
+  act({ op: 'updateTokens', id, access: patch.access_token, expires: patch.expires_at, refresh: patch.refresh_token });
 }
 
 /** Entfernt ein PKCE-Konto aus dem lokalen Index (alle Geräte). */
@@ -492,8 +439,7 @@ const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
  * happens and the person can withdraw access at Google themselves.
  */
 export async function revokeAndDeleteLocalPkceAccount(id: string): Promise<{ revoked: boolean }> {
-  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
-  const token = (rec?.config as Partial<PkceAccountConfig> | undefined)?.refresh_token;
+  const token = ask<string | null>({ q: 'refreshToken', id });
   let revoked = false;
   if (token) {
     try {
@@ -511,10 +457,7 @@ export async function revokeAndDeleteLocalPkceAccount(id: string): Promise<{ rev
 }
 
 function markPkceTest(id: string, ok: boolean): string {
-  const at = new Date().toISOString();
-  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
-  if (rec) saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({ ...rec, lastTestAt: at, lastTestOk: ok }));
-  return at;
+  return act<{ at: string; index: string | null; events: string[] }>({ op: 'markTest', id, ok }).at;
 }
 
 /**
@@ -523,13 +466,12 @@ function markPkceTest(id: string, ok: boolean): string {
  * and the account shows "Verbindung fehlgeschlagen" instead of a fixed "ok".
  */
 export async function testLocalPkceAccount(id: string): Promise<{ ok: boolean; detail?: string; last_test_at: string }> {
-  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
-  const cfg = rec?.config as Partial<PkceAccountConfig> | undefined;
-  if (!rec || !cfg?.pkce || !cfg.clientId || !cfg.refresh_token) {
+  const input = ask<{ clientId: string; refreshToken: string } | null>({ q: 'refreshInput', id });
+  if (!input) {
     return { ok: false, detail: 'account_not_found', last_test_at: new Date().toISOString() };
   }
   try {
-    const refreshed = await refreshGoogleAccessToken({ clientId: cfg.clientId, refreshToken: cfg.refresh_token });
+    const refreshed = await refreshGoogleAccessToken({ clientId: input.clientId, refreshToken: input.refreshToken });
     updateLocalPkceTokens(id, refreshed);
     return { ok: true, last_test_at: markPkceTest(id, true) };
   } catch (err) {
@@ -547,41 +489,21 @@ export function isLocalPkceAccountId(id: string): boolean {
  * neben den Server-Konten. Tokens werden NICHT mitgegeben (nur Anzeige-Daten).
  */
 export function listLocalPkceAccounts(): CloudProviderAccount[] {
-  const out: CloudProviderAccount[] = [];
-  for (const rec of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
-    if (!isLocalPkceAccountId(rec.id)) continue;
-    const cfg = rec.config as unknown as Partial<PkceAccountConfig>;
-    if (!cfg?.pkce) continue;
-    out.push({
-      id: rec.id,
-      provider: 'google-drive',
-      label: rec.label || 'Google Drive',
-      quota_bytes: null,
-      used_bytes: 0,
-      created_at: rec.createdAt ? new Date(rec.createdAt).toISOString() : rec.updatedAt,
-      updated_at: rec.updatedAt,
-      // 2949h: the stored result of the last real test (none yet → no status).
-      last_test_at: rec.lastTestAt || '',
-      last_test_ok: Boolean(rec.lastTestOk),
-    });
-  }
-  return out;
+  return JSON.parse(ask<string>({ q: 'list' })) as CloudProviderAccount[];
 }
 
 /**
  * Liefert einen gültigen access_token für ein PKCE-Konto, erneuert ihn bei
- * Bedarf (5-Min-Skew) direkt bei Google. Für den späteren Direkt-Byte-Transfer
+ * Bedarf (5-Min-Skew) direkt bei Google. Für den Direkt-Byte-Transfer
  * (524d/524j) gedacht.
  */
 export async function getValidPkceAccessToken(id: string): Promise<string | null> {
-  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
-  if (!rec) return null;
-  const cfg = rec.config as unknown as PkceAccountConfig;
-  if (!cfg?.pkce) return null;
-  if (Date.now() < cfg.expires_at - 5 * 60 * 1000) return cfg.access_token;
+  const t = ask<{ valid: string } | { refresh: { clientId: string; refreshToken: string } } | null>({ q: 'token', id });
+  if (!t) return null;
+  if ('valid' in t) return t.valid;
   let refreshed: { access_token: string; expires_at: number };
   try {
-    refreshed = await refreshGoogleAccessToken({ clientId: cfg.clientId, refreshToken: cfg.refresh_token });
+    refreshed = await refreshGoogleAccessToken({ clientId: t.refresh.clientId, refreshToken: t.refresh.refreshToken });
   } catch (err) {
     // 2949h: a withdrawn grant shows on the account, not only in a failed upload.
     if (err instanceof Error && /invalid_grant/.test(err.message)) markPkceTest(id, false);

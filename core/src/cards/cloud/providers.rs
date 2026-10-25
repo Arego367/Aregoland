@@ -8,9 +8,12 @@
 //!           {"secrets": {"q": "get" | "list" | "extract" | "strip" | "fields", …}}
 //!           {"access":  {"q": "get" | "knownToRemoved", …}}
 //!           {"wallet":  {"q": "any" | "list" | "createProblem" | "edit" | "testStart", …}}
+//!           {"pkce":    {"q": "verifier" | "challenge" | "state" | "authorizeUrl" | "redirectUsable" |
+//!                             "pendingIs" | "refreshInput" | "refreshToken" | "token" | "list", …}}
 //! actions   {"secrets": {"op": "save" | "remove" | "set" | "setWallet" | "prune", …}}
 //!           {"access":  {"op": "set" | "clear" | "apply", …}}
 //!           {"wallet":  {"op": "create" | "update" | "tested" | "quota" | "delete", …}}
+//!           {"pkce":    {"op": "remember" | "clear" | "consume" | "add" | "updateTokens" | "markTest", …}}
 //! ```
 //!
 //! Actions answer the window events in the web's order (`events`) and the
@@ -24,13 +27,14 @@ use crate::viewmodel::{Context, CoreError};
 use super::provider_url::{ensure_scheme, is_local_host, nextcloud_root, url_field, url_problem};
 use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
-use super::{access, Obj};
+use super::{access, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
         "url" => "url",
         "secrets" => "secrets",
         "access" => "access",
+        "pkce" => "pkce",
         _ => "wallet",
     }
 }
@@ -117,6 +121,26 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
             let (rec, config, at) = Wallet::new(cx).test_start(&m.string("id").map_err(bad)?)?;
             json!({ "record": text_or_null(rec), "config": config.text(), "at": at })
         }
+        ("pkce", "verifier") => Value::String(pkce::verifier()?),
+        ("pkce", "challenge") => Value::String(pkce::challenge(&m.string("verifier").map_err(bad)?)),
+        ("pkce", "state") => Value::String(pkce::state()?),
+        ("pkce", "authorizeUrl") => {
+            let (c, r, st, ch, sc) = (m.string("clientId").map_err(bad)?, m.string("redirectUri").map_err(bad)?, m.string("state").map_err(bad)?, m.string("codeChallenge").map_err(bad)?, m.string("scope").map_err(bad)?);
+            Value::String(pkce::authorize_url(&c, &r, &st, &ch, &sc))
+        }
+        ("pkce", "redirectUsable") => Value::Bool(pkce::redirect_usable(parts_of(m.value("parts").as_ref()).as_ref())),
+        ("pkce", "pendingIs") => Value::Bool(pkce::pending_is(cx, &m.string("state").map_err(bad)?)),
+        ("pkce", "refreshInput") => match pkce::refresh_input(cx, &m.string("id").map_err(bad)?)? {
+            Some((c, r)) => json!({ "clientId": c.to_value(), "refreshToken": r.to_value() }),
+            None => Value::Null,
+        },
+        ("pkce", "refreshToken") => pkce::refresh_token(cx, &m.string("id").map_err(bad)?)?.map(|t| t.to_value()).unwrap_or(Value::Null),
+        ("pkce", "token") => match pkce::token(cx, &m.string("id").map_err(bad)?)? {
+            None => Value::Null,
+            Some(pkce::Token::Valid(t)) => json!({ "valid": t.to_value() }),
+            Some(pkce::Token::Refresh { client_id, refresh_token }) => json!({ "refresh": { "clientId": client_id.to_value(), "refreshToken": refresh_token.to_value() } }),
+        },
+        ("pkce", "list") => Value::String(pkce::list(cx)?.text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -230,6 +254,46 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
         ("wallet", "delete") => {
             let id = m.string("id").map_err(bad)?;
             changed_json(Wallet::new(cx).delete(&id)?)
+        }
+        ("pkce", "remember") => {
+            pkce::remember(cx, &m.string("pending").map_err(bad)?);
+            Value::Null
+        }
+        ("pkce", "clear") => {
+            pkce::clear(cx);
+            Value::Null
+        }
+        ("pkce", "consume") => {
+            let state = m.string("state").map_err(bad)?;
+            let now = m.value("now").and_then(|n| if let Jv::Num(n) = n { Some(n) } else { None }).unwrap_or(cx.clock.now() as f64);
+            text_or_null(pkce::consume(cx, &state, now))
+        }
+        ("pkce", "add") => {
+            let uuid = m.string("uuid").map_err(bad)?;
+            let label = m.value("label").unwrap_or(Jv::Null);
+            let tokens = jv_of(&m.string("tokens").map_err(bad)?)?;
+            let (client, scope) = (m.string("clientId").map_err(bad)?, m.string("scope").map_err(bad)?);
+            let saved = pkce::add(cx, &uuid, &label, &tokens, &client, &scope)?;
+            json!({ "index": saved.record.text(), "events": saved.events })
+        }
+        ("pkce", "updateTokens") => {
+            let id = m.string("id").map_err(bad)?;
+            let access = m.value("access").unwrap_or(Jv::Null);
+            let expires = m.value("expires").unwrap_or(Jv::Null);
+            let refresh = m.value("refresh");
+            match pkce::update_tokens(cx, &id, &access, &expires, refresh.as_ref())? {
+                None => json!({ "index": null, "events": [] }),
+                Some(s) => json!({ "index": s.record.text(), "events": s.events }),
+            }
+        }
+        ("pkce", "markTest") => {
+            let id = m.string("id").map_err(bad)?;
+            let ok = m.bool("ok").map_err(bad)?;
+            let (at, saved) = pkce::mark_test(cx, &id, ok)?;
+            match saved {
+                None => json!({ "at": at, "index": null, "events": [] }),
+                Some(s) => json!({ "at": at, "index": s.record.text(), "events": s.events }),
+            }
         }
         (p, other) => return Err(bad(format!("cloud {p} action: unknown variant `{other}`"))),
     };
