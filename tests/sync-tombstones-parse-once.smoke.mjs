@@ -12,6 +12,9 @@
 //   2. a change in the store is seen at once (no stale answer)
 //   3. a note that is already there, and a snapshot with nothing new, write nothing
 //   4. a new note and a new snapshot note are written and read back
+//   5. (3796f) a thousand new notes parse the store once — the writer changes
+//      the view, not a parsed copy (kind/grosseltern: 1240–1340 parses of
+//      ~113k in a start minute, one per removed delivery order) [core]
 //
 // Run: npx tsx tests/sync-tombstones-parse-once.smoke.mjs
 
@@ -72,6 +75,18 @@ ok(writes === 1 && tombstonedAt("cal_event", "ev-fresh") === now, "a new note is
 const eff = mergeTombstones({ cal_event: { "ev-remote": now - 1 } });
 ok(writes === 2 && eff.cal_event?.["ev-remote"] === now - 1 && tombstonedAt("cal_event", "ev-remote") === now - 1, "a new snapshot note is written and read back");
 ok(realParse(store.get(KEY)).cal_event["ev-remote"] === now - 1, "and it stands in the store");
+
+// 5
+bigParses = 0;
+writes = 0;
+for (let i = 0; i < 1000; i++) markTombstone("delivery_order", `ord-${i}`, now);
+ok(writes === 1000 && bigParses === 0, `a thousand new notes write each and parse the store not once more (${bigParses}) [core]`);
+ok(tombstonedAt("delivery_order", "ord-999") === now && realParse(store.get(KEY)).delivery_order["ord-0"] === now
+  && realParse(store.get(KEY)).cal_event["ev-remote"] === now - 1, "they stand in the store with the older notes");
+store.set(KEY, JSON.stringify({ cal_event: { "ev-other": now } }));
+markTombstone("cal_event", "ev-after", now);
+const after = realParse(store.get(KEY)).cal_event;
+ok(after["ev-other"] === now && after["ev-after"] === now && !after["ev-1"], "a store changed by another hand is written on, not the old view");
 
 JSON.parse = realParse;
 console.log(`\n${pass} passed, ${fail} failed`);

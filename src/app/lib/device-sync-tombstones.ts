@@ -74,7 +74,7 @@ const SHORT_LIVED_POTS: Readonly<Record<string, DeliveryNotePolicy>> = {
  * of a snapshot). On the elternteil iPhone that was the page's main thread
  * busy and its memory grown to ~0.7 GB until iOS ended it, every few minutes.
  * The check now parses only when the stored text changed; comparing it costs
- * a string compare. Read-only — writers take their own copy ({@link readAll}).
+ * a string compare. Writers change this same bundle ({@link readAll}).
  */
 let parsed: { raw: string; bundle: TombstoneBundle } | null = null;
 
@@ -102,9 +102,16 @@ function readView(): Readonly<TombstoneBundle> {
   return bundle;
 }
 
-/** The notes as a copy of their own, for a caller that changes and writes them. */
+/**
+ * The notes for a caller that changes and writes them — the view itself, not
+ * a copy (3796f). Each writer here writes back whatever it changed, and the
+ * written bundle is the view from then on ({@link writeAll}); a copy cost a
+ * parse of the whole store per note. kind and grosseltern parsed it 1240–1340
+ * times (139–152 M characters) in a start minute, one per removed delivery
+ * order, while removing them on a burst of receipts.
+ */
 function readAll(): TombstoneBundle {
-  return parse(storedText());
+  return readView() as TombstoneBundle;
 }
 
 /**
