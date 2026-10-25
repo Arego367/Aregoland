@@ -1,5 +1,5 @@
 /**
- * Test helper for `photo-text.spec.ts` (0.1.108): a recipe card drawn on a
+ * Test helper for `photo-text.spec.ts` (0.1.114): a recipe card drawn on a
  * canvas, as a photo would arrive, and the real engine reading it.
  */
 import { readPhotoText } from '@/app/lib/photo-text';

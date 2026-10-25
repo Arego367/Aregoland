@@ -1,6 +1,6 @@
 /**
  * „Text aus einem Foto lesen" — the one building block that reads printed or
- * handwritten text out of a picture (0 App Module.md 0.1.108). Kochen's
+ * handwritten text out of a picture (0 App Module.md 0.1.114). Kochen's
  * „Von einem Foto" is its first user; anything else that needs text from a
  * photo (a receipt, a card, a note) takes THIS module, not a second library.
  *

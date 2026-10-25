@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * „Text aus einem Foto lesen" (0.1.108) with the real engine: the files come
+ * „Text aus einem Foto lesen" (0.1.114) with the real engine: the files come
  * from our own origin (`/ocr/`), never from a CDN, and the text comes back
  * line by line with a confidence per word.
  */

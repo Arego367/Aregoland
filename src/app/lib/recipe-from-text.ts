@@ -1,6 +1,6 @@
 /**
  * Kochen „Von einem Foto" (0.1.106): the text read from a recipe photo
- * (`photo-text.ts`, 0.1.108) turned into name, ingredients and steps. Pure —
+ * (`photo-text.ts`, 0.1.114) turned into name, ingredients and steps. Pure —
  * the building block reads, this file only understands a recipe.
  *
  * Recognised: headings „Zutaten" / „Zubereitung" (also „Anleitung", „So
