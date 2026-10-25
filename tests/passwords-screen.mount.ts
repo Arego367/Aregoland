@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import PasswordsScreen from '@/app/components/PasswordsScreen';
 import AppToastHost from '@/app/components/AppToast';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
 import { addPasswordEntry, initPasswordsSync, loadPasswordEntries } from '@/app/lib/passwords/entries';
 import { totp } from '@/app/lib/passwords/totp';
 import { encodeBarcode, type BarcodeFormat } from '@/app/lib/barcode-encode';
@@ -27,6 +28,9 @@ export const HOST_ID = 'passwords-host';
 export const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
 export async function mountPasswords(opts: { secondGithub?: boolean; cards?: boolean; dark?: boolean; passkeys?: boolean } = {}): Promise<void> {
+  // 3642z: the entries run in the core's cards module (card 0.134.5), as the
+  // screen's chunk loader awaits it in the app.
+  await whenCards();
   localStorage.removeItem('aregoland_passwords');
   localStorage.removeItem('aregoland_vault_cards');
   localStorage.removeItem('aregoland_vault_filters');

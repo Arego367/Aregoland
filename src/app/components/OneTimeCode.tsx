@@ -4,8 +4,8 @@ import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
 import Button from "./Button";
 import { showAppToast } from "@/app/lib/app-toast";
-import { base32Decode } from "@/app/lib/passwords/base32";
-import { splitCode, totp, totpSecondsLeft } from "@/app/lib/passwords/totp";
+import { splitCode } from "@/app/lib/passwords/totp";
+import { otpCode } from "@/app/lib/passwords/otp-code";
 import type { OtpAccount } from "@/app/lib/passwords/otpauth";
 
 // Ein laufender Einmal-Code (`0 App Module.md` 0.1.99): 6 oder 8 Ziffern, die
@@ -39,19 +39,19 @@ function useRunningCode(secretRef: OneTimeCodeProps["secretRef"]) {
   const [state, setState] = useState<{ code: string; left: number; period: number } | null>(null);
   useEffect(() => {
     let alive = true;
-    const tick = async () => {
+    // 3642z: the code comes from the core (the vault's screen waits for its
+    // cards module); a key that is no base32 or empty shows no code.
+    const tick = () => {
       const account = secretRef();
-      const secret = account ? base32Decode(account.secret) : null;
-      if (!account || !secret?.length) {
+      const running = account ? otpCode(account, Date.now()) : null;
+      if (!account || !running) {
         if (alive) setState(null);
         return;
       }
-      const now = Date.now();
-      const code = await totp(secret, now, account);
-      if (alive) setState({ code, left: totpSecondsLeft(now, account.period), period: account.period });
+      if (alive) setState({ code: running.code, left: running.left, period: account.period });
     };
-    void tick();
-    const id = setInterval(() => void tick(), 1000);
+    tick();
+    const id = setInterval(tick, 1000);
     return () => {
       alive = false;
       clearInterval(id);

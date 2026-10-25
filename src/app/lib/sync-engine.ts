@@ -324,7 +324,7 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
   updatedAtOf?: (item: T) => string;
   /** DOM-Event(e) nach jeder übernommenen Fern-Änderung (UI-Refresh). */
   changeEvents?: string[];
-  accept?: (item: T, fromDeviceId: string) => boolean;
+  accept?: (item: T, fromDeviceId: string) => boolean | Promise<boolean>;
   afterApply?: (applied: T[], removedIds: string[]) => void;
 }): void {
   const idOf = cfg.idOf ?? ((item: T) => String(item.id ?? ""));

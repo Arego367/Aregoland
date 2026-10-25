@@ -66,7 +66,9 @@ test.describe('Tresor', () => {
     expect(codeBox!.y).toBeGreaterThan(nameBox!.y + nameBox!.height - 1);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await codeButton.click();
-    await expect(page.getByText('Code für GitHub kopiert')).toBeVisible();
+    // 3642z: the mount waits for the core's cards module, by then the app
+    // behind it has its own toast host too (as in password-parts.spec.ts).
+    await expect(page.getByText('Code für GitHub kopiert').locator('visible=true').first()).toBeVisible();
   });
 
   test('Zeile: nur der Name, das Konto nur bei gleichem Namen (597x)', async ({ page }) => {

@@ -16,6 +16,7 @@ import AppToastHost from '@/app/components/AppToast';
 import { totp } from '@/app/lib/passwords/totp';
 import { base32Decode } from '@/app/lib/passwords/base32';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const HOST_ID = 'password-parts-host';
 const ACCOUNT = { secret: 'JBSWY3DPEHPK3PXP', issuer: 'GitHub', account: 'mia', algorithm: 'SHA1', digits: 6, period: 30 } as const;
@@ -26,6 +27,8 @@ declare global {
 
 /** `generator`: the sheet is modal — open it only when it is what is measured. */
 export async function mountParts(clipboard: 'ok' | 'reject', generator = false): Promise<void> {
+  // 3642z: the running code comes from the core's cards module (card 0.134.5).
+  await whenCards();
   await i18n.changeLanguage('de');
   window.__copied = [];
   window.__taken = [];

@@ -24,6 +24,9 @@ pub mod dashboard;
 pub mod diary;
 pub mod discover;
 pub mod money;
+// Card 13 lives in the cards module only (3642z); native builds carry it too.
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod passwords;
 // Card 7 lives in the cards module only (3642t); native builds carry it too.
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod world;
@@ -46,6 +49,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(account::Account::default()),
         Box::new(world::World),
         Box::new(circle::Circle::default()),
+        Box::new(passwords::Passwords::default()),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one

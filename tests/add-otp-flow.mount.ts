@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import AddOtpFlow from '@/app/components/passwords/AddOtpFlow';
 import { encodeQr } from '@/app/lib/qr-encode';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const HOST_ID = 'add-otp-host';
 
@@ -50,6 +51,9 @@ function stageCamera(text: string): void {
 
 /** `existingSecret`: a code already in the vault (base32). `importResult`: what onImport answers. */
 export async function mountAddOtp(qr: string, existingSecret: string | null, importResult = -1): Promise<void> {
+  // 3642z: names, „schon im Tresor" and the running code come from the core's
+  // cards module (card 0.134.5).
+  await whenCards();
   await i18n.changeLanguage('de');
   stageCamera(qr);
   window.__accounts = [];

@@ -73,6 +73,8 @@ DeviceSyncMesh.prototype.setPeers = async function (ids) { peerSets.push([...ids
 DeviceSyncMesh.prototype.sendTo = function (peer, raw) { sent.push({ peer, frame: JSON.parse(raw) }); return true; };
 
 const { addPasswordEntry } = await import("../src/app/lib/passwords/entries.ts");
+// 3642z: the entries run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 addPasswordEntry({ name: "Sparkasse", username: "mia", password: "geheim-1", url: "sparkasse.de", note: "PIN 1234" });
 
 const { ensureAccountSecret } = await import("../src/app/auth/account-secret.ts");

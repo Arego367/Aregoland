@@ -22,6 +22,7 @@ import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { loadPasswordEntries, PASSWORDS_CHANGED_EVENT } from "./entries";
+import { whenCards } from "@/app/lib/core/app-core";
 import { VAULT_FILTERS_CHANGED_EVENT, VAULT_FILTER_MENU_EVENT, loadFilterMenu, loadVaultFilters } from "./vault-filters";
 import { VAULT_PASSKEYS_CHANGED_EVENT, loadPasskeys } from "./passkeys";
 import {
@@ -145,6 +146,8 @@ class VaultFeed {
   private async sendSnapshot(peerId: string, keyBytes?: Uint8Array): Promise<void> {
     if (!this.mesh || !this.devices.has(peerId)) return;
     const key = keyBytes ?? (await deriveVaultKeyBytes(ensureAccountSecret()));
+    // The entries live in the core's cards module (3642z, card 0.134.5).
+    await whenCards();
     const entries = loadPasswordEntries();
     const frame = await sealSnapshot(key, {
       v: 1,

@@ -41,6 +41,8 @@ const {
   initPasswordsSync,
 } = await import("../src/app/lib/passwords/entries.ts");
 initPasswordsSync();
+// 3642z: the entries run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { resetLocalWriteState } = await import("../src/app/lib/local-store.ts");
 
 let fail = 0;

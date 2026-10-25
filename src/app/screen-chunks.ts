@@ -38,7 +38,7 @@ export const SCREEN_CHUNKS = {
   cloud: () => import('@/app/components/CloudScreen'),
   // 3642y: card 12 (Tagebuch) lives in the cards module (card 0.134.5).
   diary: () => whenCards().then(() => import('@/app/components/DiaryScreen')),
-  passwords: () => import('@/app/components/PasswordsScreen'),
+  passwords: () => whenCards().then(() => import('@/app/components/PasswordsScreen')),
   cooking: () => whenCards().then(() => import('@/app/components/CookingScreen')),
   // 3642by: its card lives in the core's cards module — the screen's normal
   // loading state stands until that is there (card 0.134.5).

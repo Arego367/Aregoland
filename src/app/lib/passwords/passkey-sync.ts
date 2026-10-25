@@ -23,6 +23,7 @@ import { getOwnDeviceName } from "@/app/auth/identity";
 import { addPasswordEntry, loadPasswordEntries, PASSWORDS_CHANGED_EVENT, type PasswordEntry } from "./entries";
 import { addPasskey, loadPasskeys, VAULT_PASSKEYS_CHANGED_EVENT, type VaultPasskey } from "./passkeys";
 import { entryMatches } from "./domain-match";
+import { whenCards } from "@/app/lib/core/app-core";
 
 /** One passkey as `PasskeyVault.save` reads it. */
 export interface PasskeyCopyItem {
@@ -134,6 +135,8 @@ export function syncPasskeyCopy(): Promise<void> {
   if (!hasTauriAndroidShell()) return Promise.resolve();
   if (running) return running.then(() => syncPasskeyCopy());
   running = (async () => {
+    // The entries live in the core's cards module (3642z, card 0.134.5).
+    await whenCards();
     const made = await nativeTakeNewPasskeys();
     if (made !== null && !takeIntoVault(made, getOwnDeviceName())) return;
     const result = await nativeSetPasskeys(JSON.stringify(passkeyCopyItems(loadPasskeys(), loadPasswordEntries())));

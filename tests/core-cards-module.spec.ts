@@ -22,6 +22,9 @@ import { test, expect, type Page } from '@playwright/test';
  *       Kreis tile shows no unread number and the Kreis screen shows its
  *       loading state — never content, never a wrong number; once the
  *       module stands, both are there.
+ *   C13 card 13 (3750, 3642z): the vault opened while the module is refused
+ *       shows its loading state — no list, no empty vault, no entry — and
+ *       the entries once the module stands.
  */
 
 const TOLD = 'Ein Teil der App lädt noch nicht';
@@ -182,4 +185,33 @@ test('C11 while the cards module is missing, the Kreis shows no number and only 
   await page.goto('/');
   await page.locator('[data-testid="dashboard-tile-kreis"]').waitFor({ state: 'visible' });
   await expect(page.locator('[data-testid="dashboard-tile-kreis"]').getByLabel('3 ungelesene Nachrichten')).toBeVisible({ timeout: 20_000 });
+});
+
+test('C13 the vault waits for the cards module and never shows a wrong list', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  await page.evaluate(async () => {
+    const core = await import('/src/app/lib/core/app-core.ts');
+    await core.whenCards();
+    const { addPasswordEntry } = await import('/src/app/lib/passwords/entries.ts');
+    addPasswordEntry({ name: 'Kartenbank', username: 'aras', password: 'geheim-3642z' });
+  });
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  const tile = page.getByTestId('dashboard-tile-passwords');
+  await expect(tile).toBeVisible({ timeout: 20_000 });
+  await tile.click();
+  await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  // Held there while the module is missing: no vault, no empty list, no entry.
+  await page.waitForTimeout(3_000);
+  expect(await ready(page)).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Tresor' })).toHaveCount(0);
+  await expect(page.getByText('Kartenbank')).toHaveCount(0);
+  await expect(page.getByText('Noch nichts im Tresor.', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Neu' })).toHaveCount(0);
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByRole('heading', { name: 'Tresor' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Kartenbank')).toBeVisible();
 });

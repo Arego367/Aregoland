@@ -32,6 +32,7 @@ import * as nest from './vectors/nest';
 import * as mls from './vectors/mls';
 import * as olm from './vectors/olm';
 import * as p2p from './vectors/p2p';
+import * as passwords from './vectors/passwords';
 import * as pins from './vectors/pins';
 import * as signalingLine from './vectors/signaling-line';
 import * as sealed from './vectors/sealed';
@@ -104,6 +105,8 @@ const FILES: VectorFile[] = [
   { file: 'world.json', ...world },
   // 3642x: card 11 (the cards module) — Kreis news, the tile count, the circle queues' liveness.
   { file: 'circle.json', ...circle },
+  // 3642z: card 13 (the cards module) — the password entries and their 2FA codes.
+  { file: 'passwords.json', ...passwords },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -204,6 +207,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`account-card.json\` | the account card's pairing guards and vault fingerprint (3642o, card 2 2.5.x): the ack nonces remembered per kind and target and every verdict of \`judgeAck\`/\`judgeJoinedId\`, \`ackProof\` over nonces \`atob\` reads loosely or refuses, the short pairing code and the anchor inbox step by step, reading an opened anchor, the compact device code (\`AG1d:\`/\`ADP1:\`), \`recoveryVaultFingerprint\`; written by the web app's functions before they ran on the core — the core (\`core/src/cards/account/\`) must give the same |
 | \`world.json\` | the world's own data (3642t, card 7 7.16–7.25): the pots \`aregoland_world_filters\` / \`_lists\` / \`_seen\` / \`_settings\`, the seeding marker and the deletion notes after every step of \`world-storage.ts\` (shape check at the door, legacy tone migration, built-in lists, last-write-wins with deletion notes, the entry-by-entry list merge, the seen expiry, the UI wrappers, seeding, a refusing store) with each answer and the events fired; the age ceiling of \`world-content-source.ts\` (account cap, filter override, show search, counted shows, feed and single item at every level over the mock catalogue) and the three tables of \`world-mock-data.ts\`; written by the web app's functions before they ran on the core — the core (\`core/src/cards/world/\`) must give the same |
 | \`circle.json\` | the Kreis beside its groups (3642x, card 11 11.1/11.51, CEO 3642au): the „Neu“ record \`aregoland_kreis_news\` after every note, take and prune and what \`loadKreisNews\` reads from any stored text, the place being looked at, the area set and the events; the Kreis tile count over \`aregoland_chats\` (JavaScript's \`+\`, a hidden identity's group left out, the lists it throws on); whether a pair room holds a circle queue entry still being tried, and which rooms do (the resend wake); written by the web app's functions before they ran on the core — the core (\`core/src/cards/circle/\`) must give the same |
+| \`passwords.json\` | the vault's password entries and their 2FA codes (3642z, card 13 13.1–13.5): \`aregoland_passwords\` after every writer (create, edit, delete, the Google transfer) with each answer and what is read back as text, reading any stored text (broken JSON, wrong rows, foreign members, lone surrogates), the shape check and the small rules, a refusing store, and the one-time codes (RFC 4226/6238, typed and refused base32 keys) from the extension's TypeScript copy; written by the web app's functions before they ran on the core — the core (\`core/src/cards/passwords/\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

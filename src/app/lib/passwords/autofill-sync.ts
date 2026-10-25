@@ -15,6 +15,7 @@
 
 import { hasTauriAndroidShell, nativeSetAutofillItems, type AutofillStoreResult } from "@/app/lib/native/bridge";
 import { loadPasswordEntries, PASSWORDS_CHANGED_EVENT, type PasswordEntry } from "./entries";
+import { whenCards } from "@/app/lib/core/app-core";
 import type { PaletteTone } from "@/app/lib/palette-color";
 
 /** One item as `AutofillVault.save` reads it. */
@@ -90,6 +91,8 @@ let pushTimer: ReturnType<typeof setTimeout> | null = null;
 /** Hand the current vault over now. */
 export async function pushAutofillItems(): Promise<void> {
   if (!hasTauriAndroidShell()) return;
+  // The entries live in the core's cards module (3642z, card 0.134.5).
+  await whenCards();
   const result = await nativeSetAutofillItems(JSON.stringify(autofillItems(loadPasswordEntries())));
   if (result) {
     lastResult = result;

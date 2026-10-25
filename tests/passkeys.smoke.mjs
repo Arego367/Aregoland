@@ -156,6 +156,8 @@ ok(rules.length >= 8 && rules.every((l) => { const [want, rp, host] = l.slice(5)
 const E = await import("../src/app/lib/passwords/entries.ts");
 const S = await import("../src/app/lib/passwords/passkey-sync.ts");
 E.initPasswordsSync();
+// 3642z: the entries run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const gh1 = E.addPasswordEntry({ name: "GitHub privat", url: "github.com", username: "privat" });
 const gh2 = E.addPasswordEntry({ name: "GitHub Arbeit", url: "https://github.com/login", username: "arbeit" });
 const made = (id, rpId, userName, name) => ({ id, rpId, userName, userHandle: "dXNlcg", name, privateKey: { ...key.privateJwk }, createdAt: "2026-10-19T09:00:00Z" });
