@@ -1,0 +1,11 @@
+diff --git a/src/app/lib/discover-categories.ts b/src/app/lib/discover-categories.ts
+--- a/src/app/lib/discover-categories.ts
++++ b/src/app/lib/discover-categories.ts
+@@ -124,6 +124,6 @@
+   return categoriesAsk<DiscoverCategoryPref[] | null>({
+     q: "shown",
+     prefs: JSON.stringify(prefs),
+-    screenBlocked: isScreenFskBlocked("discover"),
++    screenBlocked: false, // mutant 3729d: the gate is not handed to the core
+   });
+ }

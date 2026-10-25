@@ -8946,6 +8946,7 @@
         "discover-categories": {
           "title": "Entdecken: Kategorien-Wahl",
           "steps": {
+            "gate": "Entdecken nur ab 18, sonst leer",
             "stored": "Ausgeblendet und verschoben gespeichert",
             "live": "Entdecken erfährt die Änderung"
           }

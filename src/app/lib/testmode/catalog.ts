@@ -125,7 +125,8 @@ import { addMeal, getMealsForDay, mealDisplayName, removeMeal } from '@/app/lib/
 import { loadCookingSettings, normalizeCookingSettings, updateCookingSettings } from '@/app/lib/cooking-settings';
 import { cleanMeals, suggestionBlocksPlan, type MealSuggestion } from '@/app/lib/meal-suggestions';
 import { todayIso } from '@/app/lib/shopping-list';
-import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs } from '@/app/lib/discover-categories';
+import { DISCOVER_CATEGORIES_EVENT, isDefaultDiscoverCategoryPrefs, loadDiscoverCategoryPrefs, resetDiscoverCategoryPrefs, saveDiscoverCategoryPrefs, shownDiscoverCategories } from '@/app/lib/discover-categories';
+import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 
 const serverVersion: Scenario = {
   id: 'connection.server-version',
@@ -1845,11 +1846,26 @@ const discoverCategories: Scenario = {
   id: 'connection.discover-categories',
   category: 'connection',
   needs: [],
-  sections: ['8.8', '8.11'],
-  steps: ['stored', 'live'],
-  timeoutMs: 10_000,
+  // 3729d: the whole card — its rules run in the core's cards module (card
+  // 0.134.5), so the run waits for that module and also asks the screen's
+  // gate: this device's level decides whether Entdecken shows anything.
+  sections: ['8', '8.8', '8.11', '8.*'],
+  steps: ['gate', 'stored', 'live'],
+  timeoutMs: 20_000,
   async run(ctx) {
+    await whenCards();
     const before = loadDiscoverCategoryPrefs();
+    await ctx.step('gate', async () => {
+      const blocked = isScreenFskBlocked('discover');
+      const shown = shownDiscoverCategories(before);
+      if (blocked) {
+        if (shown !== null) throw new Error(`below 18 Entdecken would show ${shown.map((p) => p.id).join(',') || 'an empty list'}`);
+        return;
+      }
+      const want = before.filter((p) => p.visible).map((p) => p.id).join(',');
+      const got = shown?.map((p) => p.id).join(',') ?? 'nothing';
+      if (got !== want) throw new Error(`from 18 Entdecken shows ${got}, the device's choice is ${want}`);
+    });
     let announced = 0;
     const count = () => { announced++; };
     window.addEventListener(DISCOVER_CATEGORIES_EVENT, count);
