@@ -8897,6 +8897,15 @@
     },
     "scenario": {
       "connection": {
+        "money-girocode": {
+          "title": "Geld: Überweisungs-Code",
+          "steps": {
+            "build": "Spenden-Code mit den elf Zeilen",
+            "own": "Eigener Code wird als unser Konto erkannt",
+            "foreign": "Fremder Code wird gelesen, nicht als unserer",
+            "none": "Kein Code bleibt kein Code"
+          }
+        },
         "money-prices": {
           "title": "Geld: Preis-Ansicht",
           "steps": {
