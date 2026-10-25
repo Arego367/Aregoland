@@ -38,6 +38,8 @@ globalThis.localStorage = {
   get length() { return lsStore.size; },
 };
 
+// 3835l (card 10): the Nest pieces' rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { nestProvesHeld } = await import('../src/app/lib/nest/nest-piece-client.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-held-proof-'));

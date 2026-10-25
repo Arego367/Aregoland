@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/nest_pieces.rs
++++ b/core/src/cards/cloud/nest_pieces.rs
+@@ -189,7 +189,8 @@
+     if nest_at > now + FUTURE_STAMP_SLACK_MS {
+         return Some(after(nest_at));
+     }
+-    let remover = own_removal && now - own_at <= REMOVER_WINDOW_MS;
++    // mutant 3835l: every device counts as the remover
++    let remover = now - own_at <= REMOVER_WINDOW_MS;
+     let forgeable = remover && nest_at > own_at && nest_at <= own_at + NEST_FUTURE_SLACK_MS;
+     forgeable.then(|| after(nest_at))
+ }

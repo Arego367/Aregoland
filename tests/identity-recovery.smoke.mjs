@@ -80,6 +80,8 @@ const registry = await import("../src/app/lib/identities/registry.ts");
 const keysStore = await import("../src/app/lib/identities/keys.ts");
 const recovery = await import("../src/app/lib/identities/identity-recovery.ts");
 const { buildRecoveryVault } = await import("../src/app/lib/nest/nest-recovery.ts");
+// 3835l (card 10): the vault is built by the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const eudi = await import("../src/app/auth/eudi-recovery.ts");
 const { registerProfileRecoveryKey, linkDeviceIntoProfile } = await import("../src/app/auth/identity.ts");
 const { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK, signData } = await import("../src/app/auth/crypto.ts");

@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/nest_pieces.rs
++++ b/core/src/cards/cloud/nest_pieces.rs
+@@ -116,7 +116,8 @@
+ 
+ // ── the partial windows ─────────────────────────────────────────────────────
+ 
+-const PARTIAL_EXPIRE_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
++// mutant 3835l: six days instead of seven
++const PARTIAL_EXPIRE_MS: f64 = 6.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+ 
+ /// `windowBitmap`: base64 of the bits of the windows held.
+ pub fn window_bitmap(wins: &[f64], windows: f64) -> String {

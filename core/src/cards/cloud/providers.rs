@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, pkce, Obj};
+use super::{access, nest_pieces as np, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -42,6 +42,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "pkce" => "pkce",
         "storage" => "storage",
         "nestAuth" => "nestAuth",
+        "nestPieces" => "nestPieces",
         _ => "wallet",
     }
 }
@@ -149,6 +150,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         },
         ("pkce", "list") => Value::String(pkce::list(cx)?.text()),
         ("storage", q) => storage_q(q, &mut m)?,
+        ("nestPieces", q) => pieces_q(cx, q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -302,6 +304,14 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
                 None => json!({ "at": at, "index": null, "events": [] }),
                 Some(s) => json!({ "at": at, "index": s.record.text(), "events": s.events }),
             }
+        }
+        ("nestPieces", "saveDeposit") => {
+            np::save_deposit_state(cx, &m.string("state").map_err(bad)?);
+            Value::Null
+        }
+        ("nestPieces", "clearDeposit") => {
+            np::clear_deposit_state(cx);
+            Value::Null
         }
         (p, other) => return Err(bad(format!("cloud {p} action: unknown variant `{other}`"))),
     };
@@ -480,4 +490,89 @@ pub(super) fn nest_auth_act(cx: &Context, s: &mut Session, v: Value) -> Result<V
     };
     m.done().map_err(bad)?;
     Ok(out)
+}
+
+/// The Nest pieces' questions (`nest_pieces.rs`).
+fn pieces_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let body = |m: &mut Obj| opt_jv(m, "body");
+    let f64_of = |v: Option<Jv>| match v {
+        Some(Jv::Num(n)) => n,
+        _ => f64::NAN,
+    };
+    Ok(match q {
+        "fullInfo" => Value::String(np::full_info(body(m)?.as_ref()).text()),
+        "parseState" => text_or_null(np::parse_state(body(m)?.as_ref())),
+        "heldNonce" => np::held_nonce().map(Value::String).unwrap_or(Value::Null),
+        "heldAnswer" => {
+            let (token, hash, nonce) = (m.string("token").map_err(bad)?, m.string("hash").map_err(bad)?, m.string("nonce").map_err(bad)?);
+            Value::Bool(np::held_answer(&token, &hash, &nonce, body(m)?.as_ref()))
+        }
+        "windowBitmap" => {
+            let wins: Vec<f64> = match m.value("wins") {
+                Some(Jv::Arr(a)) => a.iter().map(|w| if let Jv::Num(n) = w { *n } else { f64::NAN }).collect(),
+                _ => Vec::new(),
+            };
+            Value::String(np::window_bitmap(&wins, f64_of(m.value("windows"))))
+        }
+        "windowsFromBitmap" => {
+            let b64 = m.string("b64").map_err(bad)?;
+            json!(np::windows_from_bitmap(&b64, f64_of(m.value("windows"))))
+        }
+        "staleWindows" => {
+            let rows: Vec<(String, String, f64)> = match m.value("rows") {
+                Some(Jv::Arr(a)) => a
+                    .iter()
+                    .filter_map(|r| match r {
+                        Jv::Arr(x) if x.len() == 3 => Some((
+                            x[0].as_str().map(String::from_utf16_lossy).unwrap_or_default(),
+                            x[1].as_str().map(String::from_utf16_lossy).unwrap_or_default(),
+                            if let Jv::Num(n) = x[2] { n } else { f64::NAN },
+                        )),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            json!(np::stale_windows(&rows, f64_of(m.value("now"))))
+        }
+        "handoverStamp" => {
+            let nest_at = m.value("nestRotatedAt");
+            let own = m.string("own").map_err(bad)?;
+            let now = f64_of(m.value("now"));
+            let removal = m.bool("ownRemoval").map_err(bad)?;
+            np::handover_stamp(nest_at.as_ref(), &own, now, removal).map(Value::String).unwrap_or(Value::Null)
+        }
+        "signedData" => {
+            let (a, b, c, d) = (m.string("nestId").map_err(bad)?, m.string("issuer").map_err(bad)?, m.string("rotatedAt").map_err(bad)?, m.string("sealed").map_err(bad)?);
+            Value::String(np::handover_signed_data(&a, &b, &c, &d))
+        }
+        "refusalKey" => np::refusal_key(&m.string("result").map_err(bad)?).map(Value::from).unwrap_or(Value::Null),
+        "vault" => {
+            let main = m.bool("main").map_err(bad)?;
+            let eudi = m.opt_string("eudiHash").map_err(bad)?;
+            let secret = m.opt_string("secret").map_err(bad)?;
+            let child = m.bool("child").map_err(bad)?;
+            let guardians = opt_jv(m, "guardians")?.unwrap_or(Jv::Arr(Vec::new()));
+            let created = m.string("createdAt").map_err(bad)?;
+            let identities = opt_jv(m, "identities")?.unwrap_or(Jv::Arr(Vec::new()));
+            text_or_null(np::vault(main, eudi.as_deref(), secret.as_deref(), child, &guardians, &created, &identities))
+        }
+        "depositState" => text_or_null(np::deposit_state(cx)),
+        "health" => {
+            let rid = m.string("recoveryId").map_err(bad)?;
+            let answers: Vec<(String, Option<Jv>)> = match m.value("answers") {
+                Some(Jv::Arr(a)) => a
+                    .iter()
+                    .filter_map(|r| match r {
+                        Jv::Arr(x) if x.len() == 2 => Some((x[0].as_str().map(String::from_utf16_lossy).unwrap_or_default(), x[1].as_str().and_then(|t| Jv::parse(&String::from_utf16_lossy(t))))),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let (verdict, good, bad_urls) = np::health(&rid, &answers);
+            json!({ "health": verdict, "goodUrls": good, "badUrls": bad_urls })
+        }
+        other => return Err(bad(format!("cloud nestPieces question: unknown variant `{other}`"))),
+    })
 }

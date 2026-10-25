@@ -14,14 +14,17 @@
  * Zwischenstand, kein Bestand. Was sieben Tage nicht weiterkam, fliegt raus.
  */
 
+import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 3835l: the bitmap and the expiry are the core's (`nest_pieces.rs`); IndexedDB stays here.
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
+
 const DB_NAME = "aregoland-nest-partials";
 const STORE = "windows";
 const DB_VERSION = 1;
 
 /** Stücke je Fenster: 40 × 24 000 B = 960 000 B — so viel liegt höchstens im RAM. */
 export const NEST_WINDOW_CHUNKS = 40;
-/** Ein halber Empfang ohne Bewegung verfällt danach. */
-const PARTIAL_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface WindowRow {
   key: string;
@@ -92,6 +95,7 @@ export async function dropNestWindows(hash: string): Promise<void> {
 
 /** Was {@link PARTIAL_EXPIRE_MS} lang nicht weiterkam, wegräumen (beim Start). */
 export async function sweepNestWindows(now = Date.now()): Promise<void> {
+  if (!cardsReady()) await whenCards();
   const db = await openDb();
   const rows = await new Promise<WindowRow[]>((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
@@ -99,32 +103,20 @@ export async function sweepNestWindows(now = Date.now()): Promise<void> {
     req.onsuccess = () => resolve((req.result as WindowRow[]) ?? []);
     req.onerror = () => reject(req.error);
   });
-  // Je Inhalt zählt das jüngste Fenster: solange irgendein Teil frisch ist, bleibt alles.
-  const newest = new Map<string, number>();
-  for (const r of rows) newest.set(r.hash, Math.max(newest.get(r.hash) ?? 0, r.at));
-  const stale = rows.filter((r) => now - (newest.get(r.hash) ?? 0) > PARTIAL_EXPIRE_MS);
+  // Je Inhalt zählt das jüngste Fenster: solange irgendein Teil frisch ist, bleibt alles (7 Tage).
+  const stale = rules<string[]>({ q: "staleWindows", rows: rows.map((r) => [r.key, r.hash, r.at]), now });
   if (!stale.length) return;
   const tx = db.transaction(STORE, "readwrite");
-  for (const r of stale) tx.objectStore(STORE).delete(r.key);
+  for (const key of stale) tx.objectStore(STORE).delete(key);
   await done(tx);
 }
 
 /** Bitkarte der vorhandenen Fenster (Bit w = Byte w>>3, Maske 1<<(w&7)), base64. */
 export function windowBitmap(wins: Iterable<number>, windows: number): string {
-  const bits = new Uint8Array(Math.ceil(windows / 8));
-  for (const w of wins) if (w >= 0 && w < windows) bits[w >> 3] |= 1 << (w & 7);
-  let bin = "";
-  for (const b of bits) bin += String.fromCharCode(b);
-  return btoa(bin);
+  return rules<string>({ q: "windowBitmap", wins: [...wins], windows });
 }
 
 /** Gegenstück zu {@link windowBitmap}: welche Fenster hat die Gegenseite? */
 export function windowsFromBitmap(b64: string, windows: number): Set<number> {
-  const out = new Set<number>();
-  let raw: string;
-  try { raw = atob(b64); } catch { return out; }
-  for (let w = 0; w < windows; w++) {
-    if ((raw.charCodeAt(w >> 3) || 0) & (1 << (w & 7))) out.add(w);
-  }
-  return out;
+  return new Set(rules<number[]>({ q: "windowsFromBitmap", b64: typeof b64 === "string" ? b64 : "", windows }));
 }

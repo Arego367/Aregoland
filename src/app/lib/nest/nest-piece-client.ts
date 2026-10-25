@@ -24,6 +24,11 @@
 import { Sha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+/** 3835l: the answers' rules are the core's (`core/src/cards/cloud/nest_pieces.rs`). */
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
+const bodyText = (b: unknown): string | undefined => (b === null || b === undefined ? undefined : JSON.stringify(b));
 
 /** Gewünschte Stückgröße. Der Daemon darf eine andere festlegen — sie gilt. */
 export const NEST_PIECE_BYTES = 8 * 1024 * 1024;
@@ -88,16 +93,10 @@ const base = (url: string) => url.replace(/\/+$/, "");
 const seal = sealPiece;
 const open = openPiece;
 
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
+/** What the Nest says when it is full (the core reads the answer). */
 function fullInfo(body: Record<string, unknown> | null): NestFullInfo {
-  return {
-    reason: body?.error === "disk_full" ? "disk_full" : "quota_exceeded",
-    neededBytes: num(body?.neededBytes),
-    usedBytes: num(body?.usedBytes),
-    limitBytes: num(body?.limitBytes),
-    freeBytes: num(body?.freeBytes),
-  };
+  const i = JSON.parse(rules<string>({ q: "fullInfo", body: bodyText(body) })) as NestFullInfo;
+  return { reason: i.reason, neededBytes: i.neededBytes, usedBytes: i.usedBytes, limitBytes: i.limitBytes, freeBytes: i.freeBytes };
 }
 
 async function readJson(res: Response): Promise<Record<string, unknown> | null> {
@@ -114,18 +113,10 @@ interface UploadState {
 }
 
 function parseState(body: Record<string, unknown> | null): UploadState | null {
-  if (!body || typeof body.id !== "string") return null;
-  const pieceBytes = num(body.pieceBytes);
-  const pieces = num(body.pieces);
-  if (pieceBytes == null || pieces == null) return null;
-  let have = new Uint8Array(Math.ceil(pieces / 8));
-  if (typeof body.have === "string") {
-    try {
-      const raw = Uint8Array.from(atob(body.have), (c) => c.charCodeAt(0));
-      have.set(raw.subarray(0, have.length));
-    } catch { have = new Uint8Array(Math.ceil(pieces / 8)); }
-  }
-  return { id: body.id, state: typeof body.state === "string" ? body.state : "", pieceBytes, pieces, have };
+  const text = rules<string | null>({ q: "parseState", body: bodyText(body) });
+  if (text === null) return null;
+  const s = JSON.parse(text) as { id: string; state: string; pieceBytes: number; pieces: number; have: string };
+  return { id: s.id, state: s.state, pieceBytes: s.pieceBytes, pieces: s.pieces, have: Uint8Array.from(atob(s.have), (c) => c.charCodeAt(0)) };
 }
 
 /**
@@ -257,19 +248,13 @@ async function legacyUpload(url: string, mat: NestPieceMaterial, job: NestUpload
  */
 export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string): Promise<boolean> {
   try {
-    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const nonce = rules<string>({ q: "heldNonce" });
     const res = await nestFetch(`${base(url)}/nest/held/${hash}?n=${nonce}`, {
       signal: AbortSignal.timeout(META_TIMEOUT_MS),
     }, mat.authToken);
     if (!res.ok) return false;
     const body = await readJson(res);
-    if (body?.held !== true || typeof body.proof !== "string") return false;
-    const key = await crypto.subtle.importKey(
-      "raw", new TextEncoder().encode(mat.authToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-    );
-    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`nest-held\n${hash}\n${nonce}`)));
-    const expected = Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
-    return body.proof === expected;
+    return rules<boolean>({ q: "heldAnswer", token: mat.authToken, hash, nonce, body: bodyText(body) });
   } catch {
     return false;
   }

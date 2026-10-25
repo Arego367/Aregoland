@@ -37,10 +37,15 @@ import {
   type EudiProof, type RecoveryVault,
 } from "@/app/auth/eudi-recovery";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 3835l: the vault, the deposit memo and the health verdict are the core's
+// (`core/src/cards/cloud/nest_pieces.rs`); the network and the sealing stay here.
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
 
 /** Merker: welcher Stand liegt auf welchen Nestern? (nur lokal, reine Anzeige) */
-const DEPOSIT_STATE_KEY = localKey("aregoland_eudi_recovery_deposited", {
+localKey("aregoland_eudi_recovery_deposited", {
   stays: "cache",
   why: "Anzeige-Merker, welcher Rettungs-Stand auf welchen Nestern liegt.",
 });
@@ -119,21 +124,19 @@ export function buildRecoveryVault(): RecoveryVault | null {
   // 3301 (F4): the vault is the ACCOUNT's — built only while the main identity
   // runs here. With a separated profile active, the plain keys hold that
   // profile's secret, which must never stand in the account's place.
-  if (activeSignalIdentityId() !== null) return null;
-  const eudiHash = getEudiHash();
-  const accountSecret = getAccountSecret();
-  if (!eudiHash || !accountSecret) return null;
-  const identities = identitiesForVault();
-  return {
-    v: 1,
-    eudi_hash: eudiHash,
-    account_secret: accountSecret,
-    // 876: Nur beim Kind-Konto mitgeben — bei einem Erwachsenen ist die Liste leer.
-    guardian_ids: isChildAccount() ? getVerwalter() : [],
-    created_at: new Date().toISOString(),
-    // 3301 (F4): the person's identities, so a lost phone takes none of them.
-    ...(identities.length ? { identities } : {}),
-  };
+  // 876: guardians only for a child account; 3301 (F4): the person's
+  // identities, so a lost phone takes none of them (the core builds it).
+  const main = activeSignalIdentityId() === null;
+  const eudiHash = main ? getEudiHash() : null;
+  const accountSecret = main ? getAccountSecret() : null;
+  const child = main && !!eudiHash && !!accountSecret && isChildAccount();
+  const text = rules<string | null>({
+    q: "vault", main, eudiHash, secret: accountSecret, child,
+    guardians: child ? JSON.stringify(getVerwalter()) : undefined,
+    createdAt: new Date().toISOString(),
+    identities: main && eudiHash && accountSecret ? JSON.stringify(identitiesForVault()) : undefined,
+  });
+  return text === null ? null : (JSON.parse(text) as RecoveryVault);
 }
 
 /**
@@ -146,6 +149,7 @@ export async function depositRecoveryVault(opts: {
   /** Eine fremde Rettung auf dem Nest ausdrücklich ersetzen (nach Rückfrage). */
   replace?: boolean;
 } = {}): Promise<RecoveryDepositResult> {
+  if (!cardsReady()) await whenCards();
   const vault = buildRecoveryVault();
   const transport = getNestByteTransport();
   const urls = transport.getEndpoints().map((e) => e.url);
@@ -188,6 +192,7 @@ export async function depositRecoveryVault(opts: {
  * bliebe damit angreifbar und würde es nicht einmal merken.
  */
 export async function dropRecoveryVault(): Promise<{ ok: boolean; failed: string[] }> {
+  if (!cardsReady()) await whenCards();
   const transport = getNestByteTransport();
   const urls = transport.getEndpoints().map((e) => e.url);
   const failed: string[] = [];
@@ -201,25 +206,14 @@ export async function dropRecoveryVault(): Promise<{ ok: boolean; failed: string
 // ── Merker: passt das Hinterlegte noch zum aktuellen Stand? ───────────────────
 
 export function getDepositState(): RecoveryDepositState | null {
-  try {
-    const raw = localStorage.getItem(DEPOSIT_STATE_KEY);
-    if (!raw) return null;
-    const obj = JSON.parse(raw) as Partial<RecoveryDepositState>;
-    if (typeof obj?.fingerprint !== "string" || !obj.fingerprint) return null;
-    return {
-      fingerprint: obj.fingerprint,
-      proofFingerprint: typeof obj.proofFingerprint === "string" ? obj.proofFingerprint : "",
-      recoveryId: typeof obj.recoveryId === "string" ? obj.recoveryId : "",
-      urls: Array.isArray(obj.urls) ? obj.urls.filter((u): u is string => typeof u === "string") : [],
-      at: typeof obj.at === "string" ? obj.at : "",
-    };
-  } catch {
-    return null;
-  }
+  const text = rules<string | null>({ q: "depositState" });
+  if (text === null) return null;
+  const s = JSON.parse(text) as RecoveryDepositState;
+  return { fingerprint: s.fingerprint, proofFingerprint: s.proofFingerprint, recoveryId: s.recoveryId, urls: s.urls, at: s.at };
 }
 
 function saveDepositState(state: RecoveryDepositState): void {
-  writeLocal(DEPOSIT_STATE_KEY, JSON.stringify(state));
+  actCard(CoreCard.Cloud, { nestPieces: { op: "saveDeposit", state: JSON.stringify(state) } });
 }
 
 /**
@@ -232,6 +226,7 @@ function saveDepositState(state: RecoveryDepositState): void {
 export async function recordRecoveredDeposit(
   vault: RecoveryVault, proof: EudiProof, url: string, recoveryId: string,
 ): Promise<void> {
+  if (!cardsReady()) await whenCards();
   saveDepositState({
     fingerprint: await recoveryVaultFingerprint(vault),
     proofFingerprint: await eudiProofFingerprint(proof),
@@ -242,7 +237,7 @@ export async function recordRecoveredDeposit(
 }
 
 function clearDepositState(): void {
-  try { localStorage.removeItem(DEPOSIT_STATE_KEY); } catch { /* Quota */ }
+  actCard(CoreCard.Cloud, { nestPieces: { op: "clearDeposit" } });
 }
 
 /**
@@ -287,6 +282,7 @@ export interface RecoveryHealthResult {
  * KEINE erneute Ableitung (die Marke liegt im Merker).
  */
 export async function checkRecoveryHealth(): Promise<RecoveryHealthResult> {
+  if (!cardsReady()) await whenCards();
   const state = getDepositState();
   if (!state) return { health: "none", goodUrls: [], badUrls: [] };
   if (!await isDepositContentCurrent()) return { health: "stale", goodUrls: [], badUrls: [] };
@@ -295,20 +291,15 @@ export async function checkRecoveryHealth(): Promise<RecoveryHealthResult> {
   const urls = transport.getEndpoints().map((e) => e.url);
   if (!urls.length) return { health: "missing", goodUrls: [], badUrls: [] };
 
-  const goodUrls: string[] = [];
-  const badUrls: string[] = [];
-  let reachable = 0;
+  // Nicht erreichbar sagt nichts über den Tresor aus; ohne gemerkte Marke
+  // (Merker aus einer früheren Fassung) reicht „liegt was da" (the core decides).
+  const answers: Array<[string, string | null]> = [];
   for (const url of urls) {
     const res = await transport.fetchRecoveryState(url);
-    if (!res) continue; // nicht erreichbar — sagt nichts über den Tresor aus
-    reachable++;
-    // Ohne gemerkte Marke (Merker aus einer früheren Fassung) reicht „liegt was da".
-    const matches = state.recoveryId ? res.recoveryId === state.recoveryId : res.hasVault;
-    (matches ? goodUrls : badUrls).push(url);
+    answers.push([url, res ? JSON.stringify(res) : null]);
   }
-  if (!reachable) return { health: "unknown", goodUrls, badUrls };
-  if (!goodUrls.length) return { health: "missing", goodUrls, badUrls };
-  return { health: badUrls.length ? "partial" : "ok", goodUrls, badUrls };
+  const v = rules<RecoveryHealthResult>({ q: "health", recoveryId: state.recoveryId, answers });
+  return { health: v.health, goodUrls: v.goodUrls, badUrls: v.badUrls };
 }
 
 /**
@@ -374,6 +365,8 @@ export async function renewRecoveryProof(): Promise<RecoveryDepositResult & { pr
  * eine bewusste Entscheidung, die niemand ungefragt für ihn trifft.
  */
 export async function refreshRecoveryDepositIfStale(): Promise<void> {
+  // 3835l: the memo is the core's (cards module) — this runs at the start.
+  if (!cardsReady()) await whenCards();
   if (!getDepositState()) return;
   // NIE `ensureLocalEudiProof` im stillen Lauf: fehlt der Nachweis lokal (Speicher
   // voll beim Schreiben, teilweise gelöschter Speicher), würfelte der App-Start

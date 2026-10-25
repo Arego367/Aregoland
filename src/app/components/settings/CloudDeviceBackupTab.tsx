@@ -95,6 +95,7 @@ import {
   generateSelfEudiProofValue, type EudiProof,
 } from "@/app/auth/eudi-recovery";
 import { getDepositState } from "@/app/lib/nest/nest-recovery";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { handOverSecretToNests, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 import InlineError from "../InlineError";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
@@ -299,7 +300,17 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    * Tresor dort nicht auf. Dann bleibt die Zeile gesperrt, mit Grund.
    */
   const storedEudiProof = getLocalEudiProof();
-  const hasNestDeposit = getDepositState() !== null;
+  // 3835l: the deposit memo is read by the core's cards module, which loads
+  // after the first paint. Until it stands the memo counts as present: the row
+  // stays locked rather than offer a fresh proof over a deposit on a Nest.
+  const [cardsUp, setCardsUp] = useState(cardsReady);
+  useEffect(() => {
+    if (cardsUp) return;
+    let alive = true;
+    void whenCards().then(() => { if (alive) setCardsUp(true); });
+    return () => { alive = false; };
+  }, [cardsUp]);
+  const hasNestDeposit = cardsUp ? getDepositState() !== null : true;
   // Nur EINMAL würfeln, solange die Seite steht — sonst zeigte jeder Re-Render
   // einen anderen Wert, und der Mensch schriebe den falschen ab.
   const [draftProof] = useState<EudiProof>(() => ({ source: "self", value: generateSelfEudiProofValue() }));

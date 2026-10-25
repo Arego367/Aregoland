@@ -31,20 +31,15 @@ import { signData, deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { getAccountSecret, getAccountSecretRotatedAt } from "@/app/auth/account-secret";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
+import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 3835l: the stamp, the signed string and the refusal line are the core's
+// (`core/src/cards/cloud/nest_pieces.rs`); the network and the keys stay here.
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
 
 /** Envelope form — mirrors `NEST_HANDOVER_VERSION` in `daemon/nest/nest-rotation.js`. */
 const HANDOVER_VERSION = 1;
 const HANDOVER_TIMEOUT_MS = 15_000;
-/** 3005q: clock difference tolerated before a Nest's stamp counts as „from the future". */
-const FUTURE_STAMP_SLACK_MS = 60_000;
-/** How far ahead a Nest from before 3005q takes a stamp — `FUTURE_SLACK_MS` in `daemon/nest/nest-rotation.js`. */
-const NEST_FUTURE_SLACK_MS = 10 * 60_000;
-/**
- * 3004x: how long after this device's own rotation it still counts as the
- * remover — the first hand-over right after the removal, a passkey touch
- * included. A retry pressed later may meet another device's genuine rotation.
- */
-const REMOVER_WINDOW_MS = 2 * 60_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
 
@@ -68,7 +63,7 @@ export type NestHandoverResult =
 
 /** The signed string — `handoverSignedData` in `daemon/nest/nest-rotation.js`. */
 function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, sealed: string): string {
-  return `${nestId}nest-secret-handover${issuer}${rotatedAt}${sealed}`;
+  return rules<string>({ q: "signedData", nestId, issuer, rotatedAt, sealed });
 }
 
 /**
@@ -87,21 +82,15 @@ function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, s
  * 10 min re-admitted the first-removed device's successor).
  */
 export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now: number, ownRemoval = false): string | null {
-  const nestAt = typeof nestRotatedAt === "string" ? Date.parse(nestRotatedAt) : NaN;
-  const ownAt = Date.parse(ownRotatedAt);
-  if (!Number.isFinite(nestAt) || nestAt < ownAt) return ownRotatedAt;
-  if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
-  // 3004x: the remover only right after its rotation. „Schlüssel übergeben"
-  // under the pending notice can be pressed minutes later; by then another
-  // device may have removed a second device and handed over a genuine newer
-  // secret in the band, which this device has not met yet.
-  const remover = ownRemoval && now - ownAt <= REMOVER_WINDOW_MS;
-  const forgeable = remover && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
-  return forgeable ? new Date(nestAt + 1).toISOString() : null;
+  // 3004x: the remover only right after its rotation (2 minutes); a Nest stamp
+  // more than a minute ahead is answered 1 ms after it; the band of a forged
+  // stamp is the old Nest's 10 minutes (the core holds the numbers).
+  return rules<string | null>({ q: "handoverStamp", nestRotatedAt, own: ownRotatedAt, now, ownRemoval });
 }
 
 /** Hands the current secret to the Nest at `url` (any URL on its origin). */
 export async function handOverSecretToNest(url: string, ownRemoval = false): Promise<NestHandoverResult> {
+  if (!cardsReady()) await whenCards();
   const identity = loadIdentity();
   const secret = getAccountSecret();
   const rotatedAt = getAccountSecretRotatedAt();
@@ -210,8 +199,5 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
 export function handoverRefusalKey(r: NestHandoverResult): string | null {
   // `nothing`: this device holds no rotated secret — the newer one lives on
   // another of the person's devices, and that is where to hand it over from.
-  if (r === "refused" || r === "nothing") return "settings.nestKeyRefused";
-  if (r === "unreachable") return "settings.nestKeyUnreachable";
-  if (r === "unsupported") return "settings.nestKeyUnsupported";
-  return null;
+  return rules<string | null>({ q: "refusalKey", result: r });
 }

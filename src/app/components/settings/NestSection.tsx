@@ -67,6 +67,7 @@ import StorageFailureNotice from "../StorageFailureNotice";
 import LiveRegion from "../LiveRegion";
 import Button from "../Button";
 import InlineError from "../InlineError";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
@@ -628,7 +629,8 @@ function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [health, setHealth] = useState<RecoveryHealth | null>(null);
-  const [deposit, setDeposit] = useState<RecoveryDepositState | null>(() => getDepositState());
+  // 3835l: the memo is the core's (cards module, after the first paint).
+  const [deposit, setDeposit] = useState<RecoveryDepositState | null>(() => (cardsReady() ? getDepositState() : null));
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
 
@@ -647,8 +649,8 @@ function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
     }
     const p = ensureLocalEudiProof();
     setProof(formatEudiProofValue(p.value, p.source));
-    setDeposit(getDepositState());
     let alive = true;
+    void whenCards().then(() => { if (alive) setDeposit(getDepositState()); });
     checkRecoveryHealth()
       .then((h) => { if (alive) setHealth(h.health); })
       // Bricht die Prüfung ab, bleibt der Zustand „unbekannt" — NIE „alles gut".
