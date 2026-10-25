@@ -20,6 +20,7 @@ import i18n from "@/i18n/i18n";
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 import { readLocal } from "@/app/lib/local-store";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { getIdentity } from "@/app/lib/identities/registry";
 import { isOwnContactPeer } from "@/app/lib/contact-added-notice";
@@ -220,9 +221,14 @@ export function resolveMemberName(deviceId: string, myDeviceId: string): string 
   return resolveKnownMemberName(deviceId, myDeviceId) ?? i18n.t("menschen.unknownLabel");
 }
 
-/** Wie {@link resolveMemberName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */
+/**
+ * Wie {@link resolveMemberName}, aber `null` statt Platzhalter, wenn nichts bekannt ist.
+ * 3749f: every device of my own account is me — a pin, claim or vote made on
+ * my second device carries my name here, not „Unbekannt" (the stranger
+ * cascade does not know my own devices).
+ */
 export function resolveKnownMemberName(deviceId: string, myDeviceId: string): string | null {
-  if (deviceId && deviceId === myDeviceId) return ownKnownDisplayName();
+  if (deviceId && (deviceId === myDeviceId || loadOwnLinkedDeviceIds().includes(deviceId))) return ownKnownDisplayName();
   return resolveKnownSenderName(deviceId);
 }
 

@@ -1,0 +1,11 @@
+--- a/src/app/lib/app-helpers.ts
++++ b/src/app/lib/app-helpers.ts
+@@ -228,7 +228,7 @@
+  * cascade does not know my own devices).
+  */
+ export function resolveKnownMemberName(deviceId: string, myDeviceId: string): string | null {
+-  if (deviceId && (deviceId === myDeviceId || loadOwnLinkedDeviceIds().includes(deviceId))) return ownKnownDisplayName();
++  if (deviceId && deviceId === myDeviceId && loadOwnLinkedDeviceIds()) return ownKnownDisplayName();
+   return resolveKnownSenderName(deviceId);
+ }
+ 
