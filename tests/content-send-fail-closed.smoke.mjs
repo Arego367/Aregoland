@@ -230,6 +230,8 @@ async function callSend(m, name) {
       case 'sendTaskDiscussion': return m.sendTaskDiscussion(room, 'comment', 'tdm-p', 't1', 'Task');
       case 'sendAttachment': return m.sendAttachment(room, { attachmentId: 'a1', dataUrl: 'data:x', mime: 'x', groupId: 't1', scope: 'task', senderDeviceId: ME });
       case 'sendDeliveryHaveRequest': return m.sendDeliveryHaveRequest(room, 'p1', [{ id: 'i1', k: 'msg' }]);
+      // N2 P2P step: the core writes only a real call signal (`callSignalText`).
+      case 'sendCallSignal': return m.sendCallSignal(room, { _t: 'call', action: 'offer', callType: 'audio', sdp: 'v=0' });
       default:
         if (GROUP_KIND[name]) {
           return m[name]({ evt: probe, groupId: 'g1', msgId: 'gm-1', text: 'x', fileData: 'eA==', fileName: 'x', fileMime: 'x',

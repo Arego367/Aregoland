@@ -28,7 +28,11 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src/a
 // 1,273,961) for the P2P line's frames (`wire.rs`, the ECDH layer of
 // `formats/p2p.rs` with P-256 and AES-GCM, `wasm_p2p.rs`) — the first P2P line
 // opens at start, before the cards module stands; stated on card 0.134.5.
-export const CORE_START_MODULE_MEASURED = 1_294_255; // card 0's Nest send gate `nestGate` (3835m, CEO 3835g: +20,294, inside the 32 KiB margin), 25.10.2026; 1_273_961 with the P2P line's frames (3767), 25.10.2026; 1_206_613 with card 0's start parts + the Dashboard (3733), 24.10.2026
+// Second part (3851b): + 31,525 bytes (1,294,255 → 1,325,780) for the line's
+// signaling shapes (`formats/p2p_signal.rs`: pair-room offer/answer with the
+// `ek`, ICE, the introduction, call signals, the house call's sealed SDP/ICE)
+// beside card 0's Nest send gate — both start parts, stated on card 0.134.5.
+export const CORE_START_MODULE_MEASURED = 1_325_780; // the P2P line's signaling shapes (3851b) beside card 0's Nest send gate, 25.10.2026; 1_294_255 with card 0's Nest send gate `nestGate` (3835m, CEO 3835g: +20,294, inside the 32 KiB margin), 25.10.2026; 1_273_961 with the P2P line's frames (3767), 25.10.2026; 1_206_613 with card 0's start parts + the Dashboard (3733), 24.10.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 

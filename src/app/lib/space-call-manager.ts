@@ -33,6 +33,14 @@ import { signalingWsUrl } from '@/app/lib/server-base';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { CallQuestions, EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
+import {
+  houseIceFrame,
+  houseSdpFrame,
+  openHouseSignal,
+  readHouseSignal,
+  sealHouseSignal,
+  type SealedHouseSignal,
+} from '@/app/lib/p2p-signal';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -43,34 +51,8 @@ import { CallQuestions, EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/a
 // denselben Schlüssel, mit dem er ohnehin schon dessen Bild/Ton-Frames liest.
 // Der Server hat KEINEN Sender-Key → kann SDP/ICE nicht lesen. Das Gespräch
 // bleibt direktes P2P-Mesh zwischen den Geräten.
-interface SealedCallSignal { v: 1; iv: string; ct: string }
-
-function bytesToB64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
-}
-
-function b64ToBytes(b64: string) {
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-async function sealCallSignal(keyBytes: Uint8Array, plaintext: string): Promise<SealedCallSignal> {
-  const key = await crypto.subtle.importKey('raw', new Uint8Array(keyBytes), 'AES-GCM', false, ['encrypt']);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext));
-  return { v: 1, iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) };
-}
-
-async function unsealCallSignal(keyBytes: Uint8Array, sealed: SealedCallSignal): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', new Uint8Array(keyBytes), 'AES-GCM', false, ['decrypt']);
-  const iv = b64ToBytes(sealed.iv);
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, b64ToBytes(sealed.ct));
-  return new TextDecoder().decode(pt);
-}
+// N2 P2P step: sealing, opening and the frames' shapes run in the shared core
+// (`p2p-signal.ts` → `core/src/formats/p2p_signal.rs`).
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -434,7 +416,7 @@ export class SpaceCallManager {
   /**
    * Versiegelt einen Klartext (SDP oder ICE-Kandidat) mit unserem eigenen Call-
    * Sender-Key. Rückgabe:
-   *   - SealedCallSignal → versiegelt senden.
+   *   - SealedHouseSignal → versiegelt senden.
    *   - 'plain'          → E2EE ist gar nicht aktiv (keine Hooks übergeben) —
    *                        nur dann darf der Aufrufer Klartext senden.
    *   - null             → E2EE ist aktiv, aber der eigene Key fehlt (noch)
@@ -444,11 +426,11 @@ export class SpaceCallManager {
    *                        Praktisch tot: `buildCallE2EE` erzeugt den eigenen
    *                        Key synchron vor dem Join (getOrCreateOwnSenderKey).
    */
-  private async sealOutgoing(plaintext: string): Promise<SealedCallSignal | 'plain' | null> {
+  private async sealOutgoing(plaintext: string): Promise<SealedHouseSignal | 'plain' | null> {
     if (!this.e2ee) return 'plain';
     const ownKey = await this.e2ee.loadOwnKey().catch(() => null);
     if (!ownKey) return null;
-    try { return await sealCallSignal(ownKey, plaintext); }
+    try { return await sealHouseSignal(ownKey, plaintext); }
     catch { return null; }
   }
 
@@ -467,7 +449,7 @@ export class SpaceCallManager {
     if (sealed && typeof sealed === 'object') {
       const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(fromId).catch(() => null) : null;
       if (!peerKey) return 'buffer';
-      try { return { text: await unsealCallSignal(peerKey, sealed as SealedCallSignal) }; }
+      try { return { text: await openHouseSignal(peerKey, sealed) }; }
       catch { return 'buffer'; } // 3005j: Key veraltet — der neue ist unterwegs
     }
     // Abwärtskompatibel / degradiert (E2EE aus): unversiegelter Klartext.
@@ -1360,22 +1342,18 @@ export class SpaceCallManager {
       this.meshPeers.delete(peerId);
       return;
     }
-    this.wsSend({
-      type: 'space_call_sdp',
-      spaceId: this.spaceId,
-      targetId: peerId,
-      sdpType: 'offer',
-      ...(sealedSdp === 'plain' ? { sdp: offer.sdp } : { sealedSdp }),
-    });
+    this.wsSend(houseSdpFrame(this.spaceId, peerId, 'offer', sealedSdp === 'plain' ? { plain: offer.sdp ?? '' } : sealedSdp));
   }
 
   private async handleSdp(msg: any) {
-    const fromId = msg.fromId as string;
-    const sdpType = msg.sdpType as 'offer' | 'answer';
+    // N2 P2P step: the frame's shape is read by the core (`p2p-signal.ts`).
+    const read = readHouseSignal(msg);
+    if (read.type !== 'sdp') return;
+    const { fromId, sdpType } = read;
 
     // 448bs: SDP entsiegeln (oder Alt-Client-Klartext). Fehlt der Sender-Key des
     // Absenders noch, puffern und beim nächsten Key-Wechsel erneut versuchen.
-    const resolved = await this.resolveIncoming(fromId, msg.sealedSdp, msg.sdp);
+    const resolved = await this.resolveIncoming(fromId, read.sealed, read.plain);
     if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
     if (!resolved) return;
     const sdp = resolved.text;
@@ -1461,13 +1439,7 @@ export class SpaceCallManager {
         this.meshPeers.delete(fromId);
         return;
       }
-      this.wsSend({
-        type: 'space_call_sdp',
-        spaceId: this.spaceId,
-        targetId: fromId,
-        sdpType: 'answer',
-        ...(sealedSdp === 'plain' ? { sdp: answer.sdp } : { sealedSdp }),
-      });
+      this.wsSend(houseSdpFrame(this.spaceId, fromId, 'answer', sealedSdp === 'plain' ? { plain: answer.sdp ?? '' } : sealedSdp));
 
       this.emitParticipants();
     } else if (sdpType === 'answer') {
@@ -1514,13 +1486,7 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Renegotiation-Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
-    this.wsSend({
-      type: 'space_call_sdp',
-      spaceId: this.spaceId,
-      targetId: peer.deviceId,
-      sdpType: 'answer',
-      ...(sealedSdp === 'plain' ? { sdp: answer.sdp } : { sealedSdp }),
-    });
+    this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'answer', sealedSdp === 'plain' ? { plain: answer.sdp ?? '' } : sealedSdp));
     this.pruneEndedRemoteScreen(peer);
     if (rolledBack) await this.sendMeshOffer(peer);
   }
@@ -1554,25 +1520,24 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
-    this.wsSend({
-      type: 'space_call_sdp',
-      spaceId: this.spaceId,
-      targetId: peer.deviceId,
-      sdpType: 'offer',
-      ...(sealedSdp === 'plain' ? { sdp: offer.sdp } : { sealedSdp }),
-    });
+    this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealedSdp === 'plain' ? { plain: offer.sdp ?? '' } : sealedSdp));
   }
 
   private async handleIce(msg: any) {
-    const fromId = msg.fromId as string;
+    // N2 P2P step: read by the core (`p2p-signal.ts`). Only a sealed candidate
+    // is taken — a plain one never was (`resolveIncoming` reads a plain body
+    // as text only), card 0.134.6 „Findings".
+    const read = readHouseSignal(msg);
+    if (read.type !== 'ice') return;
+    const { fromId } = read;
 
-    // 448bs: ICE-Kandidat entsiegeln (oder Alt-Client-Klartext); fehlt der
-    // Sender-Key des Absenders, puffern und beim Key-Wechsel erneut versuchen.
-    const resolved = await this.resolveIncoming(fromId, msg.sealedCandidate, msg.candidate);
+    // 448bs: ICE-Kandidat entsiegeln; fehlt der Sender-Key des Absenders,
+    // puffern und beim Key-Wechsel erneut versuchen.
+    const resolved = await this.resolveIncoming(fromId, read.sealed, undefined);
     if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
     if (!resolved) return;
     let candidate: RTCIceCandidateInit;
-    try { candidate = msg.sealedCandidate ? JSON.parse(resolved.text) : (msg.candidate as RTCIceCandidateInit); }
+    try { candidate = JSON.parse(resolved.text); }
     catch { return; }
 
     const peer = this.meshPeers.get(fromId);
@@ -1634,12 +1599,7 @@ export class SpaceCallManager {
             console.warn('[SpaceCallManager] ICE-Kandidat nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
             return;
           }
-          this.wsSend({
-            type: 'space_call_ice',
-            spaceId: this.spaceId,
-            targetId: deviceId,
-            ...(sealedCandidate === 'plain' ? { candidate: candidate.toJSON() } : { sealedCandidate }),
-          });
+          this.wsSend(houseIceFrame(this.spaceId, deviceId, sealedCandidate === 'plain' ? { plain: candidate.toJSON() } : sealedCandidate));
         })();
       }
     };

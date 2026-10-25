@@ -1,0 +1,11 @@
+--- a/core/src/formats/p2p_signal.rs
++++ b/core/src/formats/p2p_signal.rs
+@@ -248,7 +248,7 @@
+         out.set(k, Jv::Bool(matches!(info.get(k), Some(Jv::Bool(true)))));
+     }
+     let wire = match info.get("compactWire") {
+-        Some(Jv::Num(n)) if n.is_finite() && n.trunc() == *n => *n,
++        Some(Jv::Num(n)) if n.is_finite() => *n, // mutant N2 P2P signal: a fractional compact frame version passes
+         _ => 0.0,
+     };
+     out.set("compactWire", Jv::Num(wire));

@@ -1,0 +1,11 @@
+--- a/core/src/formats/p2p_signal.rs
++++ b/core/src/formats/p2p_signal.rs
+@@ -210,7 +210,7 @@
+         p.set("signalBundle", Jv::parse(bundle).ok_or("bundle is no JSON")?);
+     }
+     if !parts.over_signal {
+-        p.remove("displayName");
++        // mutant N2 P2P signal: the name travels over the ECDH layer too
+     } else if !parts.own && !parts.name_visible {
+         p.remove("displayName");
+         p.set("nameWithheld", Jv::Bool(true));

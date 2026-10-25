@@ -15,6 +15,7 @@
 // Run: npx tsx tests/id-handshake-contact.smoke.mjs
 
 import { cut, drive, settle } from "./harness/source-reader.mjs";
+import { readIdCaps } from "../src/app/lib/p2p-signal.ts";
 
 const P2P = "src/app/lib/p2p-manager.ts";
 let failed = 0;
@@ -42,6 +43,7 @@ const scope = {
   ownIdentityForRoom: () => ({ deviceId: ME }),
   diagShortId: (s) => String(s).slice(0, 6),
   NO_NAME: "", // shareable-name.ts
+  readIdCaps, // p2p-signal.ts (the core reads what an introduction claims)
   __learned: async () => ({
     isKeySelfCertifying: async () => true,
     storeLearnedIdentityKey: (...a) => learnedCalls.push(a),

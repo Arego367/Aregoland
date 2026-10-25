@@ -20,12 +20,23 @@ import type { MealSuggestion } from "@/app/lib/meal-suggestions";
 import {
   generateEphemeralKeyPair,
   exportECDHPublicKey,
-  importECDHPublicKey,
   deriveSessionKey,
   decryptMessage,
   sealEcdhFrame,
   type P2pSessionKey,
 } from '@/app/lib/p2p-crypto';
+import {
+  callSignalText,
+  iceFrame,
+  idPayload,
+  readCallSignal,
+  readIdCaps,
+  readRoomSignal,
+  reofferFrame,
+  relayFrame,
+  sdpFrame,
+  type SdpSignal,
+} from '@/app/lib/p2p-signal';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
 import type { SignalSession } from '@/app/lib/signal/session-manager';
 import { noteLegacySignal } from '@/app/lib/olm/legacy-signal-count';
@@ -2456,7 +2467,7 @@ export class P2PManager {
         void this.startWebRTC(c, true);
       } else {
         logDiag('connection', 'renegotiate (reoffer-request)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}${late}`);
-        this.mux.sendToRoom(c.roomId, { type: 'reoffer' });
+        this.mux.sendToRoom(c.roomId, reofferFrame());
       }
       // 896: Die schnelle Treppe steigt weiter; ihre letzte Stufe (und jeder
       // Versuch der Dauerschleife) geht in die Aufräum-Frist, aus der heraus die
@@ -4531,7 +4542,8 @@ export class P2PManager {
     try {
       console.log('[P2P] sendCallSignal:', signal.action, 'callType:', signal.callType, 'sdp:', signal.sdp ? `${signal.sdp.length} chars` : 'none');
       // Text-Format (Card 0.70): derselbe Block geht auch über den Server-Notweg.
-      sealed = await this.encryptForRelay(c, JSON.stringify(signal), 'call');
+      // N2 P2P step: the signal's text is written by the core (`p2p-signal.ts`).
+      sealed = await this.encryptForRelay(c, callSignalText(signal), 'call');
     } catch (err) {
       console.error('[P2P] sendCallSignal Versiegeln FEHLER:', err);
       this.noteCallSendHeld(roomId, signal, `Versiegeln: ${err instanceof Error ? err.message.slice(0, 40) : 'Fehler'}`);
@@ -4542,7 +4554,7 @@ export class P2PManager {
     // DataChannel gar nicht (mehr) offen ist — die Session lebt im Conn weiter.
     let relayed = false;
     if (this.mux.isRoomJoined(c.roomId)) {
-      relayed = this.mux.sendToRoom(c.roomId, { type: 'call_relay', payload: sealed });
+      relayed = this.mux.sendToRoom(c.roomId, relayFrame('call_relay', sealed));
     }
 
     // Direkter Weg: über den DataChannel, wenn er offen ist.
@@ -5374,11 +5386,24 @@ export class P2PManager {
   private async handleSignal(c: Conn, msg: any) {
     if (c.destroyed) return;
 
-    if (msg.type === 'offer') {
+    // These frames come only from the room: the other side is there (the
+    // presence follows the frame's type even when its contents are refused).
+    const kind = msg?.type;
+    if (kind === 'offer' || kind === 'reoffer' || kind === 'ice' || (kind === 'answer' && c.pc)) {
       if (!c.peersInRoom) c.peersInRoom = 1;
       c.otherSideOnLine = true;
+    }
+    // N2 P2P step: the frame's shape is read by the core (`p2p-signal.ts`);
+    // an offer or answer arrives with its `ek` already read.
+    const signal = readRoomSignal(msg);
+    if (signal.type === 'refused') {
+      logDiag('connection', 'signal refused', `room=${diagShortId(c.roomId)} ${signal.reason}`);
+      return;
+    }
+
+    if (signal.type === 'offer') {
       this.cancelRenegotiate(c, false); // 680: Gegenseite baut schon auf
-      await this.startWebRTC(c, false, msg);
+      await this.startWebRTC(c, false, signal);
       return;
     }
 
@@ -5386,9 +5411,7 @@ export class P2PManager {
     // und bittet um einen frischen Offer. Nur die deterministische Re-Offer-Seite
     // reagiert (Glare-Schutz); ein frischer eigener Aufbau (< 20 s) wird nicht
     // zertreten (begrenzt zugleich reoffer-Spam).
-    if (msg.type === 'reoffer') {
-      if (!c.peersInRoom) c.peersInRoom = 1;
-      c.otherSideOnLine = true;
+    if (signal.type === 'reoffer') {
       if (!this.isPairInitiator(c.roomId)) return;
       if (this.renegotiateBuildFresh(c)) return;
       this.cancelRenegotiate(c, false);
@@ -5397,18 +5420,15 @@ export class P2PManager {
       return;
     }
 
-    if (msg.type === 'answer' && c.pc) {
-      if (!c.peersInRoom) c.peersInRoom = 1;
-      c.otherSideOnLine = true;
+    if (signal.type === 'answer' && c.pc) {
       try {
         // 2912w: only an answer to OUR open offer counts, and the key is taken
         // only after the description was accepted — a duplicate or stray answer
         // no longer replaces the key of a line that is still converging.
         if (c.pc.signalingState !== 'have-local-offer') return;
         const pc = c.pc;
-        const peerPub = await importECDHPublicKey(msg.ek);
-        const key = await deriveSessionKey(c._ephKP!.privateKey, peerPub);
-        await pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+        const key = await deriveSessionKey(c._ephKP!.privateKey, signal.ek);
+        await pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
         if (c.pc !== pc) return;
         c.sessionKey = key;
         // 538: vor der Answer getrickelte Kandidaten jetzt nachschieben.
@@ -5422,19 +5442,17 @@ export class P2PManager {
       return;
     }
 
-    if (msg.type === 'ice') {
-      if (!c.peersInRoom) c.peersInRoom = 1;
-      c.otherSideOnLine = true;
+    if (signal.type === 'ice') {
       // 538: c.pc kann noch fehlen / ohne Remote-Description sein → puffern statt
       // verwerfen (sonst gehen cross-Netz die TURN-Relay-Kandidaten verloren).
-      await this.addOrQueueIce(c, msg.candidate);
+      await this.addOrQueueIce(c, signal.candidate);
       return;
     }
 
     // 538/550y: versiegelter id-Handshake über den Notweg-Relay (Server reicht den
     // unlesbaren Block blind weiter). Mit der Pair-Session entsiegeln + verarbeiten.
-    if (msg.type === 'id_relay') {
-      const payload = String(msg.payload ?? '');
+    if (signal.type === 'id_relay') {
+      const payload = signal.payload;
       if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
       if (!c.sessionKey && !c.signalSession) {
         // 3309: no key yet — the answer is still being taken. Hold the frame.
@@ -5448,18 +5466,18 @@ export class P2PManager {
 
     // 448bs: versiegeltes Anruf-Signal über den Notweg-Relay. Entsiegeln + an den
     // Anruf-Handler (Dedup per Nonce zentral in dispatchCallSignal).
-    if (msg.type === 'call_relay') {
+    if (signal.type === 'call_relay') {
       if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
       if (!c.sessionKey && !c.signalSession) return;
-      const payload = String(msg.payload ?? '');
+      const payload = signal.payload;
       try {
         const { text, innerMsg } = await this.decryptForConn(c, payload);
         if (innerMsg?.t === 'call') {
           this.noteCallFrameOpened(c.roomId, payload);
-          const signal = JSON.parse(text) as CallSignal;
-          if (signal?._t === 'call') {
-            console.log('[P2P] Call-Signal empfangen (Notweg-Relay):', signal.action, 'callType:', signal.callType);
-            this.dispatchCallSignal(c, signal);
+          const call = readCallSignal(text) as CallSignal | null;
+          if (call) {
+            console.log('[P2P] Call-Signal empfangen (Notweg-Relay):', call.action, 'callType:', call.callType);
+            this.dispatchCallSignal(c, call);
           }
         }
       } catch (err) { this.noteCallFrameUnopened(c, payload, err); }
@@ -5514,7 +5532,7 @@ export class P2PManager {
     for (const payload of held) await this.processIdRelay(c, payload);
   }
 
-  private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: any) {
+  private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: SdpSignal) {
     // 1831: Gegen eine Sperre wird nicht aufgebaut. Der Riegel steht hier UND
     // in `scheduleRenegotiate` — nicht doppelt gemoppelt, sondern an beiden
     // Türen: die Treppe ist nur EIN Weg hierher, und ein Aufrufer, der direkt
@@ -5608,7 +5626,7 @@ export class P2PManager {
       // host/srflx-Kandidaten feuern zu häufig und sind weniger aussagekräftig.
       if (candidate?.type === 'relay')
         logDiag('connection', 'ICE relay (TURN-Notweg)', `room=${diagShortId(c.roomId)}`);
-      if (candidate) this.mux.sendToRoom(c.roomId, { type: 'ice', candidate });
+      if (candidate) this.mux.sendToRoom(c.roomId, iceFrame(candidate.toJSON()));
     };
 
     pc.onconnectionstatechange = () => {
@@ -5646,14 +5664,9 @@ export class P2PManager {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       if (abandon()) return;
-      this.mux.sendToRoom(c.roomId, {
-        type: 'offer',
-        sdp: offer.sdp,
-        ek: myPubJwk,
-        // 379e: signalCapable = „ich kann Signal" (Store da), nicht „Session steht".
-        // Die Session baut der Initiator aus dem im id-Handshake empfangenen Bundle.
-        signalCapable: !!this.storeOf(c),
-      });
+      // 379e: signalCapable = „ich kann Signal" (Store da), nicht „Session steht".
+      // Die Session baut der Initiator aus dem im id-Handshake empfangenen Bundle.
+      this.mux.sendToRoom(c.roomId, sdpFrame('offer', offer.sdp ?? '', myPubJwk, !!this.storeOf(c)));
     } else if (offerMsg) {
       // 379e: Responder baut die Session NICHT vorab — sonst würde encryptForConn
       // den id-Handshake über eine leere Signal-Session zu verschlüsseln versuchen
@@ -5661,8 +5674,7 @@ export class P2PManager {
       // leitet seine Session lazy aus der eingehenden PreKeyWhisperMessage ab
       // (decryptForConn-Race-Handler); sein id-Handshake (mit eigenem Bundle) geht
       // über die ECDH-Schicht raus.
-      const peerPub = await importECDHPublicKey(offerMsg.ek);
-      const key = await deriveSessionKey(ephKP.privateKey, peerPub);
+      const key = await deriveSessionKey(ephKP.privateKey, offerMsg.ek);
       if (abandon()) return;
       c.sessionKey = key;
       await pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp });
@@ -5671,13 +5683,8 @@ export class P2PManager {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       if (abandon()) return;
-      this.mux.sendToRoom(c.roomId, {
-        type: 'answer',
-        sdp: answer.sdp,
-        ek: myPubJwk,
-        // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
-        signalCapable: !!this.storeOf(c),
-      });
+      // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
+      this.mux.sendToRoom(c.roomId, sdpFrame('answer', answer.sdp ?? '', myPubJwk, !!this.storeOf(c)));
       // 538/550y: Der ECDH-`sessionKey` steht jetzt (Responder). Den id-Handshake
       // (mit eigenem Bundle) sofort anstoßen — öffnet der DataChannel cross-Netz
       // nie, trägt sendIdHandshake ihn über den `id_relay`-Notweg. So lernt der
@@ -5749,63 +5756,41 @@ export class P2PManager {
     const overSignal = !!c.signalSession;
     c.idNameOwed = !overSignal;
     try {
-      // signalCapable + eigenes signiertes Live-Bundle (379e) in den
-      // Identity-Payload einbetten. Das Bundle geht über die ECDH-Schicht
-      // (oder eine bestehende Signal-Session) verschlüsselt raus; die
-      // Gegenseite prüft es self-zertifizierend gegen die Geräte-ID.
-      const payload = JSON.parse(c.identityPayload);
-      payload.signalCapable = !!this.storeOf(c);
-      payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
-      payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
-      payload.groupAckCapable = true; // 1758: Kreis-Inhalte werden quittiert
-      payload.groupAreaAckCapable = true; // 1758l: Kreis-Bereiche und Momente werden quittiert
-      payload.groupTimelineAckCapable = true; // 1758m: Kreis-Lebenslauf-Ereignisse werden quittiert
-      payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
-      payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
-      payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
-      payload.attachmentAckCapable = true; // 2950q: Kreis-Anhänge werden quittiert, wenn sie liegen
-      payload.momentSmallCapable = true; // 1490be: kleine Fassung eines Moments gelesen, Original wird nachgefragt
-      payload.mealSuggestionCapable = true; // 0.1.106: „Mahlzeiten teilen" gelesen und quittiert
-      // 3301 (H4b): the bundle of the identity this side runs as.
-      const ownBundle = this.bundleOf(c);
-      if (ownBundle) payload.signalBundle = ownBundle;
+      // The introduction (N2 P2P step: built by the core, `p2p-signal.ts`):
+      // signalCapable + the capabilities, the own signed live bundle (379e),
+      // the MLS key package pool (379e/381). It goes out sealed by the ECDH
+      // layer (or a standing Signal session); the peer checks the bundle
+      // self-certifying against the device id.
+      //
       // 2943 (K MED 2 / Aras 2943t): the name travels per recipient, by the same
       // rule as the profile share (`profileFieldsVisibleTo` → „personal"). A
       // blocked peer, or one whose category may not see personal data, gets no
       // name — and is told so, so it drops a name it cached earlier.
-      //
       // 3207: over the ECDH layer alone the introduction carries no name at all
       // and says nothing about it either (no `nameWithheld`: that would make
       // the peer drop the name it knows). The receiver learns key and
       // capabilities from it and waits for the sealed one to name the contact.
-      if (!overSignal) {
-        delete payload.displayName;
-      } else if (c.own) {
-        // 3301 (H4b): a further identity's name IS its outward nickname — the
-        // name the Haus knows it by; the page's privacy rules are not its.
-      } else if (!(await this.idNameVisibleTo(c.roomId))) {
-        delete payload.displayName;
-        payload.nameWithheld = true;
-      }
-      // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
-      // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
-      // konsumiert die Gegenseite eines, sodass dieses Gerät mehreren Gruppen
-      // nacheinander beitreten kann. `mlsKeyPackage` (Einzelwert) bleibt für
-      // alte Clients während des Rollouts gesetzt.
+      // 3301 (H4b): a further identity's name IS its outward nickname — the
+      // name the Haus knows it by; the page's privacy rules are not its.
+      const nameVisible = overSignal && !c.own ? await this.idNameVisibleTo(c.roomId) : true;
+      // 3301 (H4b): the bundle and the key packages of the identity this side runs as.
+      const ownBundle = this.bundleOf(c);
+      let mlsPool: string | null = null;
+      let mlsLegacy: string | null = null;
       try {
-        // 3301 (H4b): the key packages of the identity this side runs as.
-        const rawPool = readLocal(c.own ? IDENTITY_MLS_POOL_PREFIX + c.own.identityId : 'aregoland_mls_handshake_pool');
-        const pool = rawPool ? (JSON.parse(rawPool) as unknown) : null;
-        if (Array.isArray(pool) && pool.length) {
-          payload.mlsKeyPackages = pool;
-          payload.mlsKeyPackage = pool[0];
-        } else {
-          // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
-          const legacy = c.own ? null : readLocal('aregoland_mls_handshake_keypackage');
-          if (legacy) { payload.mlsKeyPackages = [legacy]; payload.mlsKeyPackage = legacy; }
-        }
+        mlsPool = readLocal(c.own ? IDENTITY_MLS_POOL_PREFIX + c.own.identityId : 'aregoland_mls_handshake_pool');
+        // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
+        mlsLegacy = c.own ? null : readLocal('aregoland_mls_handshake_keypackage');
       } catch { /* kein localStorage */ }
-      const payloadStr = JSON.stringify(payload);
+      const payloadStr = idPayload(c.identityPayload, {
+        signalCapable: !!this.storeOf(c),
+        overSignal,
+        own: !!c.own,
+        nameVisible,
+        bundle: ownBundle ? JSON.stringify(ownBundle) : null,
+        mlsPool,
+        mlsLegacy,
+      });
       // Text-Format (Card 0.70): die Vorstellung kann über den Server-Notweg gehen,
       // und erst sie sagt der Gegenseite, dass wir den schlanken Umschlag lesen.
       const encrypted = await this.encryptForRelay(c, payloadStr, 'id');
@@ -5813,7 +5798,7 @@ export class P2PManager {
       if (channelOpen) {
         ch!.send(encrypted);
       } else {
-        this.mux.sendToRoom(c.roomId, { type: 'id_relay', payload: encrypted });
+        this.mux.sendToRoom(c.roomId, relayFrame('id_relay', encrypted));
       }
     } catch { /* ignorieren */ }
   }
@@ -5829,6 +5814,8 @@ export class P2PManager {
   private async processIdFrame(c: Conn, text: string): Promise<void> {
     try {
       const info = JSON.parse(text) as P2PIdentityInfo;
+      // N2 P2P step: what the introduction claims, read by the core (`p2p-signal.ts`).
+      const caps = readIdCaps(text);
       // 454ax: Bevor irgendetwas aus dem id-Handshake als Kontakt gespeichert
       // (contactCb → onContactDiscovered → saveContact) oder der Identitäts-
       // Schlüssel gelernt wird, self-zertifizierend nachrechnen, dass der
@@ -5858,7 +5845,7 @@ export class P2PManager {
       // this call. It goes on without a name, never with a cached one.
       // 3207: an introduction with neither (the ECDH-only first one) does not
       // reach the contact store — the Signal-sealed one after convergence does.
-      const nameWithheld = info.nameWithheld === true;
+      const nameWithheld = caps.nameWithheld;
       if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
         && introPeer !== null && introPeer === info.deviceId)
         this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info, c.roomId);
@@ -5875,7 +5862,7 @@ export class P2PManager {
             const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
             // 2943 (K MED 2): a withheld name also drops the cached one.
             storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName,
-              info.nameWithheld === true ? { dropName: true } : undefined);
+              caps.nameWithheld ? { dropName: true } : undefined);
           } catch { /* ignorieren */ }
         }
       }
@@ -5886,19 +5873,19 @@ export class P2PManager {
       if (idSelfCertified && info.deviceId) {
         const capPeerId = this.peerForRoom(c.roomId) || info.deviceId;
         if (capPeerId === info.deviceId) {
-          c.peerDeliveryCapable = info.deliveryCapable === true;
-          c.peerHaveCapable = info.haveCapable === true;
-          c.peerGroupAckCapable = info.groupAckCapable === true; // 1758
-          c.peerGroupAreaAckCapable = info.groupAreaAckCapable === true; // 1758l
-          c.peerGroupTimelineAckCapable = info.groupTimelineAckCapable === true; // 1758m
-          c.peerPlanAckCapable = info.planAckCapable === true; // 1975
-          c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
-          c.peerAttachmentAckCapable = info.attachmentAckCapable === true; // 2950q
-          c.peerMomentSmallCapable = info.momentSmallCapable === true; // 1490be
-          c.peerMealSuggestionCapable = info.mealSuggestionCapable === true; // 0.1.106
+          c.peerDeliveryCapable = caps.deliveryCapable;
+          c.peerHaveCapable = caps.haveCapable;
+          c.peerGroupAckCapable = caps.groupAckCapable; // 1758
+          c.peerGroupAreaAckCapable = caps.groupAreaAckCapable; // 1758l
+          c.peerGroupTimelineAckCapable = caps.groupTimelineAckCapable; // 1758m
+          c.peerPlanAckCapable = caps.planAckCapable; // 1975
+          c.peerSpreadAckCapable = caps.spreadAckCapable; // 1818
+          c.peerAttachmentAckCapable = caps.attachmentAckCapable; // 2950q
+          c.peerMomentSmallCapable = caps.momentSmallCapable; // 1490be
+          c.peerMealSuggestionCapable = caps.mealSuggestionCapable; // 0.1.106
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
-          c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
+          c.peerCompactWire = caps.compactWire;
           // 1816: wer auf die Vorstellung gewartet hat, bekommt jetzt die Antwort.
           const waiters = this.haveCapWaiters.get(c.roomId);
           if (waiters) {
@@ -5977,9 +5964,7 @@ export class P2PManager {
       // Ab 381 ein Pool (`mlsKeyPackages`); `mlsKeyPackage` (Einzelwert) wird
       // für alte Clients weiter akzeptiert.
       {
-        const learnedKps = Array.isArray(info.mlsKeyPackages)
-          ? info.mlsKeyPackages
-          : (info.mlsKeyPackage ? [info.mlsKeyPackage] : []);
+        const learnedKps = caps.keyPackages as string[];
         if (learnedKps.length && info.deviceId) {
           const peerId = this.peerForRoom(c.roomId) || info.deviceId;
           if (peerId === info.deviceId) {
@@ -6470,14 +6455,15 @@ export class P2PManager {
           await this.processIdFrame(c, text);
         } else if (msg.t === 'call') {
           this.noteCallFrameOpened(c.roomId, data);
-          try {
-            const signal = JSON.parse(text) as CallSignal;
+          // N2 P2P step: read by the core (`p2p-signal.ts`) — the same reader as the relay's.
+          const signal = readCallSignal(text) as CallSignal | null;
+          if (signal) {
             // 448bs/666d: Dedup läuft jetzt zentral in dispatchCallSignal (nach dem
             // fail-closed-Gate). So brennt ein verworfenes Offer (ungeprüfte Leitung)
             // seinen Nonce nicht — die 2s-Wiederholung kommt nach Session-Konvergenz durch.
             console.log('[P2P] Call-Signal empfangen (DataChannel):', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
             this.dispatchCallSignal(c, signal);
-          } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
+          } else console.error('[P2P] Call-Signal: kein Anruf-Signal');
         // 2943 (G MED 8): the `contact_remove` branch is gone — no sender in
         // the app produces that frame any more; `onContactRemoved` and its
         // handler in use-p2p-handlers went with it.

@@ -135,6 +135,82 @@ export class WireUnpacked {
     text: Uint16Array;
 }
 
+/**
+ * `houseIceFrame(spaceId, targetId, body)`: the sealed object or the plain
+ * candidate, each as JSON text.
+ */
+export function houseIceFrame(space: string | null | undefined, target: string, sealed?: string | null, candidate?: string | null): string;
+
+/**
+ * `readHouseSignal(msg)`, the frame as JSON text: the read as JSON text in
+ * the web's shape (`HouseSignal` of `p2p-signal.ts`).
+ */
+export function houseReadSignal(text: string): string;
+
+/**
+ * `houseSdpFrame(spaceId, targetId, sdpType, body)`: the sealed object as
+ * JSON text, or the plain SDP.
+ */
+export function houseSdpFrame(space: string | null | undefined, target: string, kind: string, sealed?: string | null, plain?: string | null): string;
+
+/**
+ * `openHouseSignal(key, sealed)`, the sealed object as JSON text.
+ */
+export function houseSignalOpen(key: Uint8Array, sealed: string): string;
+
+/**
+ * `sealHouseSignal(key, plaintext)`: `{v,iv,ct}` as JSON text.
+ */
+export function houseSignalSeal(key: Uint8Array, plaintext: string): string;
+
+/**
+ * `callSignalText(signal)`, the signal as JSON text.
+ */
+export function p2pCallSignalText(signal: string): string;
+
+/**
+ * `iceFrame(candidate)`, the candidate as JSON text.
+ */
+export function p2pIceFrame(candidate: string): string;
+
+/**
+ * `idPayload(identityPayload, parts)`.
+ */
+export function p2pIdPayload(identity: string, signal_capable: boolean, over_signal: boolean, own: boolean, name_visible: boolean, bundle?: string | null, mls_pool?: string | null, mls_legacy?: string | null): string;
+
+/**
+ * `readCallSignal(text)`: the signal as JSON text, `undefined` when it is none.
+ */
+export function p2pReadCallSignal(text: string): string | undefined;
+
+/**
+ * `readIdCaps(text)`: the caps as JSON text.
+ */
+export function p2pReadIdCaps(text: string): string;
+
+/**
+ * `readRoomSignal(msg)`, the frame as JSON text: the read as JSON text in
+ * the web's shape (`RoomSignal` of `p2p-signal.ts`; the `ek` is not in it —
+ * the adapter takes it from the frame with `P2pPeerKey.fromJwk`, which reads
+ * it by the same rule).
+ */
+export function p2pReadRoomSignal(text: string): string;
+
+/**
+ * `relayFrame(type, payload)`.
+ */
+export function p2pRelayFrame(kind: string, payload: string): string;
+
+/**
+ * `reofferFrame()`.
+ */
+export function p2pReofferFrame(): string;
+
+/**
+ * `sdpFrame(type, sdp, ek, signalCapable)`, the `ek` as JSON text.
+ */
+export function p2pSdpFrame(kind: string, sdp: string, ek: string, signal_capable: boolean): string;
+
 export function preKeyIdentityKey(body: Uint8Array): string;
 
 export function verifyEd25519(key: string, message: Uint8Array, signature: string): boolean;
@@ -209,6 +285,11 @@ export interface InitOutput {
     readonly appcore_read: (a: number, b: number, c: number) => void;
     readonly appcore_subscribe: (a: number, b: number) => number;
     readonly appcore_unsubscribe: (a: number, b: number) => void;
+    readonly houseIceFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly houseReadSignal: (a: number, b: number, c: number) => void;
+    readonly houseSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly houseSignalOpen: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly houseSignalSeal: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly olmaccount_createInboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly olmaccount_createOutboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly olmaccount_curve25519Key: (a: number, b: number) => void;
@@ -226,6 +307,15 @@ export interface InitOutput {
     readonly olmsession_matchesPreKey: (a: number, b: number, c: number) => number;
     readonly olmsession_pickle: (a: number, b: number, c: number, d: number) => void;
     readonly olmsession_sessionId: (a: number, b: number) => void;
+    readonly p2pCallSignalText: (a: number, b: number, c: number) => void;
+    readonly p2pIceFrame: (a: number, b: number, c: number) => void;
+    readonly p2pIdPayload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly p2pReadCallSignal: (a: number, b: number, c: number) => void;
+    readonly p2pReadIdCaps: (a: number, b: number, c: number) => void;
+    readonly p2pReadRoomSignal: (a: number, b: number, c: number) => void;
+    readonly p2pRelayFrame: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly p2pReofferFrame: (a: number) => void;
+    readonly p2pSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly p2ppeerkey_fromJwk: (a: number, b: number, c: number) => void;
     readonly p2psessionkey_decryptText: (a: number, b: number, c: number, d: number) => void;
     readonly p2psessionkey_derive: (a: number, b: number, c: number, d: number) => void;

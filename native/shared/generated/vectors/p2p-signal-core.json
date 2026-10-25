@@ -1,0 +1,96 @@
+{
+  "format": "p2p-signal-core",
+  "frames": [
+    {
+      "kind": "room",
+      "label": "offer",
+      "text": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 1 2 IN IP4 127.0.0.1\\r\\ns=Kern\\r\\nt=0 0\\r\\n\",\"ek\":{\"crv\":\"P-256\",\"ext\":true,\"key_ops\":[],\"kty\":\"EC\",\"x\":\"b96VKmAjIFfGXZVc2dBUrcj3dDatyfpmrXMPu9zFPX4\",\"y\":\"XVytLB6IPpuACbRyZqtTeJN0ZO2zw4ME0bO3-1hypdc\"},\"signalCapable\":true}"
+    },
+    {
+      "kind": "room",
+      "label": "answer",
+      "text": "{\"type\":\"answer\",\"sdp\":\"v=0\\r\\no=- 1 2 IN IP4 127.0.0.1\\r\\ns=Kern\\r\\nt=0 0\\r\\n\",\"ek\":{\"crv\":\"P-256\",\"ext\":true,\"key_ops\":[],\"kty\":\"EC\",\"x\":\"b96VKmAjIFfGXZVc2dBUrcj3dDatyfpmrXMPu9zFPX4\",\"y\":\"XVytLB6IPpuACbRyZqtTeJN0ZO2zw4ME0bO3-1hypdc\"},\"signalCapable\":false}"
+    },
+    {
+      "kind": "room",
+      "label": "ice",
+      "text": "{\"type\":\"ice\",\"candidate\":{\"candidate\":\"candidate:1 1 udp 2122260223 192.0.2.4 51000 typ host\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0}}"
+    },
+    {
+      "kind": "room",
+      "label": "reoffer",
+      "text": "{\"type\":\"reoffer\"}"
+    },
+    {
+      "kind": "room",
+      "label": "id relay",
+      "text": "{\"type\":\"id_relay\",\"payload\":\"{\\\"t\\\":\\\"id\\\",\\\"ct\\\":\\\"AAAA\\\"}\"}"
+    },
+    {
+      "kind": "room",
+      "label": "call relay",
+      "text": "{\"type\":\"call_relay\",\"payload\":\"{\\\"t\\\":\\\"olm\\\",\\\"b\\\":\\\"AQID\\\"}\"}"
+    },
+    {
+      "kind": "house",
+      "label": "house sealed offer",
+      "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-core\",\"targetId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"mIFUahLdRq4+Izzq\",\"ct\":\"WFEzjjenmzFiVQmOfdyId0MG54JzpoHhFXXW0v9T6sV7Ij//+MVyKn6KV5SXkpG+SxBjawPEdTICvMPIZ7U=\"}}"
+    },
+    {
+      "kind": "house",
+      "label": "house plain answer",
+      "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-core\",\"targetId\":\"AL-B\",\"sdpType\":\"answer\",\"sdp\":\"v=0\\r\\no=- 1 2 IN IP4 127.0.0.1\\r\\ns=Kern\\r\\nt=0 0\\r\\n\"}"
+    },
+    {
+      "kind": "house",
+      "label": "house sealed candidate",
+      "text": "{\"type\":\"space_call_ice\",\"spaceId\":null,\"targetId\":\"AL-C\",\"sealedCandidate\":{\"v\":1,\"iv\":\"mIFUahLdRq4+Izzq\",\"ct\":\"WFEzjjenmzFiVQmOfdyId0MG54JzpoHhFXXW0v9T6sV7Ij//+MVyKn6KV5SXkpG+SxBjawPEdTICvMPIZ7U=\"}}"
+    },
+    {
+      "kind": "call",
+      "label": "call offer",
+      "text": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"video\",\"sdp\":\"v=0\",\"nonce\":\"core-1\"}"
+    },
+    {
+      "kind": "call",
+      "label": "call hangup",
+      "text": "{\"_t\":\"call\",\"action\":\"hangup\",\"callType\":\"audio\",\"reason\":\"rejected\",\"nonce\":\"core-2\"}"
+    }
+  ],
+  "keyHex": "eac3658be293c4dc70d91e83e5f514af66ce25da7af219174bc0d8521e081b68",
+  "note": "SDP/ICE sealed by the core (core/src/formats/p2p_signal.rs) under a house call key, and frames it built, for the web app to open with WebCrypto and read with its own readers (a house frame gets the fromId the server sets). Written by `cargo run --example p2p_signal_vectors`.",
+  "sealed": [
+    {
+      "plaintext": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=Kern\r\nt=0 0\r\n",
+      "sealed": {
+        "ct": "0UwMW52e4JcsW3Uc/oUIW31oA9cXyqc/9RDJCgeJAkPPvXTiTy6i9bmQ3/aLoDUZ1huYz1wMKM0NLlePLwQ=",
+        "iv": "dV0q7PZNdtpSN0fS",
+        "v": 1
+      }
+    },
+    {
+      "plaintext": "{\"candidate\":\"candidate:1 1 udp 2122260223 192.0.2.4 51000 typ host\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0}",
+      "sealed": {
+        "ct": "T1qcJ8w9GdnGGMsZRYzmH4JEHmyB+Y0Njy3T4SjiTQz+gYaunqvsCilE2FVPK7K6L9aiHPEHXLllqabaQvVqFsU3GRHIsrqOiVDu12UIO4JbMukfyC4gVLhUud/wO6D6E8kJn84kH147i0VCJ9H6/Pf+df4=",
+        "iv": "gzUBCc+psAUrAfUC",
+        "v": 1
+      }
+    },
+    {
+      "plaintext": "",
+      "sealed": {
+        "ct": "Gh90W4mlqCMX9Arzez+42A==",
+        "iv": "6GoB2tgez8UJ3r/F",
+        "v": 1
+      }
+    },
+    {
+      "plaintext": "Kern → Web, ä\"\\ 😀",
+      "sealed": {
+        "ct": "euzHllFDzg2zWUBL71OJK1SDIupUlx/Qy/VWcRmVPGUD3MaHngQQ",
+        "iv": "IasCRov3gUmxiZzc",
+        "v": 1
+      }
+    }
+  ]
+}

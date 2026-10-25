@@ -1,7 +1,8 @@
-//! The web app's face of the P2P line's frames (N2 P2P step; start module
-//! only — the first P2P line opens at start, before the cards module stands,
-//! card 0.134.5). The TypeScript adapters `src/app/lib/wire-frame.ts` and
-//! `src/app/lib/p2p-crypto.ts` call these; errors arrive in JS as thrown
+//! The web app's face of the P2P line's frames and signaling shapes (N2 P2P
+//! step; start module only — the first P2P line opens at start, before the
+//! cards module stands, card 0.134.5). The TypeScript adapters
+//! `src/app/lib/wire-frame.ts`, `src/app/lib/p2p-crypto.ts` and
+//! `src/app/lib/p2p-signal.ts` call these; errors arrive in JS as thrown
 //! `Error`s whose message names the refusal, never a key or a plaintext.
 //!
 //! Texts that may hold a lone surrogate (a JavaScript string can, a Rust
@@ -14,6 +15,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::crypto::{P256Public, P256Secret};
 use crate::formats::p2p::{self, SessionKey};
+use crate::formats::p2p_signal::{self as sig, HouseBody, HouseSignal, IdPayloadParts, RelayKind, RoomSignal, SdpKind};
+use crate::jsv::jv::Jv;
 use crate::wire;
 
 fn err(e: impl std::fmt::Display) -> JsError {
@@ -127,4 +130,180 @@ impl P2pSessionKey {
     pub fn seal_frame(&self, app_type: Option<String>, plaintext: &str) -> Result<String, JsError> {
         p2p::seal_frame(&self.0, app_type.as_deref(), plaintext).map_err(err)
     }
+}
+
+// ── The signaling shapes (p2p-signal.ts) ───────────────────────────────────
+//
+// Frames cross as their JSON text: the adapter hands `JSON.stringify` of
+// what the mux gave it, and parses what comes back before the mux sends it.
+
+fn sdp_kind(kind: &str) -> Result<SdpKind, JsError> {
+    SdpKind::from_name(kind).ok_or_else(|| JsError::new("sdp type"))
+}
+
+/// `sdpFrame(type, sdp, ek, signalCapable)`, the `ek` as JSON text.
+#[wasm_bindgen(js_name = p2pSdpFrame)]
+pub fn p2p_sdp_frame(kind: &str, sdp: &str, ek: &str, signal_capable: bool) -> Result<String, JsError> {
+    sig::sdp_frame(sdp_kind(kind)?, sdp, ek, signal_capable).map_err(err)
+}
+
+/// `iceFrame(candidate)`, the candidate as JSON text.
+#[wasm_bindgen(js_name = p2pIceFrame)]
+pub fn p2p_ice_frame(candidate: &str) -> Result<String, JsError> {
+    sig::ice_frame(candidate).map_err(err)
+}
+
+/// `reofferFrame()`.
+#[wasm_bindgen(js_name = p2pReofferFrame)]
+pub fn p2p_reoffer_frame() -> String {
+    sig::reoffer_frame()
+}
+
+/// `relayFrame(type, payload)`.
+#[wasm_bindgen(js_name = p2pRelayFrame)]
+pub fn p2p_relay_frame(kind: &str, payload: &str) -> Result<String, JsError> {
+    let kind = match kind {
+        "id_relay" => RelayKind::Id,
+        "call_relay" => RelayKind::Call,
+        _ => return Err(JsError::new("relay type")),
+    };
+    Ok(sig::relay_frame(kind, payload))
+}
+
+/// `readRoomSignal(msg)`, the frame as JSON text: the read as JSON text in
+/// the web's shape (`RoomSignal` of `p2p-signal.ts`; the `ek` is not in it —
+/// the adapter takes it from the frame with `P2pPeerKey.fromJwk`, which reads
+/// it by the same rule).
+#[wasm_bindgen(js_name = p2pReadRoomSignal)]
+pub fn p2p_read_room_signal(text: &str) -> String {
+    let mut o = Jv::obj();
+    match sig::read_room_signal(text) {
+        RoomSignal::Sdp { kind, sdp, signal_capable, .. } => {
+            o.set("type", Jv::s(kind.name()));
+            o.set("sdp", Jv::s(&sdp));
+            o.set("signalCapable", Jv::Bool(signal_capable));
+        }
+        RoomSignal::Reoffer => o.set("type", Jv::s("reoffer")),
+        RoomSignal::Ice { candidate } => {
+            o.set("type", Jv::s("ice"));
+            o.set("candidate", Jv::parse(&candidate).expect("the core wrote it"));
+        }
+        RoomSignal::Relay { kind, payload } => {
+            o.set("type", Jv::s(kind.name()));
+            o.set("payload", Jv::s(&payload));
+        }
+        RoomSignal::Refused(reason) => {
+            o.set("type", Jv::s("refused"));
+            o.set("reason", Jv::s(&reason));
+        }
+        RoomSignal::Other => o.set("type", Jv::s("other")),
+    }
+    Jv::Obj(o).text()
+}
+
+/// `idPayload(identityPayload, parts)`.
+#[allow(clippy::too_many_arguments)]
+#[wasm_bindgen(js_name = p2pIdPayload)]
+pub fn p2p_id_payload(
+    identity: &str,
+    signal_capable: bool,
+    over_signal: bool,
+    own: bool,
+    name_visible: bool,
+    bundle: Option<String>,
+    mls_pool: Option<String>,
+    mls_legacy: Option<String>,
+) -> Result<String, JsError> {
+    let parts = IdPayloadParts {
+        signal_capable,
+        over_signal,
+        own,
+        name_visible,
+        bundle: bundle.as_deref(),
+        mls_pool: mls_pool.as_deref(),
+        mls_legacy: mls_legacy.as_deref(),
+    };
+    sig::id_payload(identity, &parts).map_err(JsError::new)
+}
+
+/// `readIdCaps(text)`: the caps as JSON text.
+#[wasm_bindgen(js_name = p2pReadIdCaps)]
+pub fn p2p_read_id_caps(text: &str) -> Result<String, JsError> {
+    sig::read_id_caps(text).map_err(JsError::new)
+}
+
+/// `callSignalText(signal)`, the signal as JSON text.
+#[wasm_bindgen(js_name = p2pCallSignalText)]
+pub fn p2p_call_signal_text(signal: &str) -> Result<String, JsError> {
+    sig::call_signal_text(signal).map_err(JsError::new)
+}
+
+/// `readCallSignal(text)`: the signal as JSON text, `undefined` when it is none.
+#[wasm_bindgen(js_name = p2pReadCallSignal)]
+pub fn p2p_read_call_signal(text: &str) -> Option<String> {
+    sig::read_call_signal(text)
+}
+
+/// `sealHouseSignal(key, plaintext)`: `{v,iv,ct}` as JSON text.
+#[wasm_bindgen(js_name = houseSignalSeal)]
+pub fn house_signal_seal(key: &[u8], plaintext: &str) -> Result<String, JsError> {
+    sig::seal_house_signal(key, plaintext).map_err(err)
+}
+
+/// `openHouseSignal(key, sealed)`, the sealed object as JSON text.
+#[wasm_bindgen(js_name = houseSignalOpen)]
+pub fn house_signal_open(key: &[u8], sealed: &str) -> Result<String, JsError> {
+    sig::open_house_signal(key, sealed).map_err(err)
+}
+
+fn house_body<'a>(sealed: &'a Option<String>, plain: &'a Option<String>) -> Result<HouseBody<'a>, JsError> {
+    match (sealed, plain) {
+        (Some(s), None) => Ok(HouseBody::Sealed(s)),
+        (None, Some(p)) => Ok(HouseBody::Plain(p)),
+        _ => Err(JsError::new("house signal body")),
+    }
+}
+
+/// `houseSdpFrame(spaceId, targetId, sdpType, body)`: the sealed object as
+/// JSON text, or the plain SDP.
+#[wasm_bindgen(js_name = houseSdpFrame)]
+pub fn house_sdp_frame(space: Option<String>, target: &str, kind: &str, sealed: Option<String>, plain: Option<String>) -> Result<String, JsError> {
+    sig::house_sdp_frame(space.as_deref(), target, sdp_kind(kind)?, &house_body(&sealed, &plain)?).map_err(err)
+}
+
+/// `houseIceFrame(spaceId, targetId, body)`: the sealed object or the plain
+/// candidate, each as JSON text.
+#[wasm_bindgen(js_name = houseIceFrame)]
+pub fn house_ice_frame(space: Option<String>, target: &str, sealed: Option<String>, candidate: Option<String>) -> Result<String, JsError> {
+    sig::house_ice_frame(space.as_deref(), target, &house_body(&sealed, &candidate)?).map_err(err)
+}
+
+/// `readHouseSignal(msg)`, the frame as JSON text: the read as JSON text in
+/// the web's shape (`HouseSignal` of `p2p-signal.ts`).
+#[wasm_bindgen(js_name = houseReadSignal)]
+pub fn house_read_signal(text: &str) -> String {
+    let mut o = Jv::obj();
+    match sig::read_house_signal(text) {
+        HouseSignal::Sdp { from, kind, sealed, plain } => {
+            o.set("type", Jv::s("sdp"));
+            o.set("fromId", Jv::s(&from));
+            o.set("sdpType", Jv::s(kind.name()));
+            if let Some(t) = sealed {
+                o.set("sealed", Jv::parse(&t).expect("the core wrote it"));
+            }
+            if let Some(p) = plain {
+                o.set("plain", Jv::s(&p));
+            }
+        }
+        HouseSignal::Ice { from, sealed } => {
+            o.set("type", Jv::s("ice"));
+            o.set("fromId", Jv::s(&from));
+            o.set("sealed", Jv::parse(&sealed).expect("the core wrote it"));
+        }
+        HouseSignal::Refused(reason) => {
+            o.set("type", Jv::s("refused"));
+            o.set("reason", Jv::s(&reason));
+        }
+    }
+    Jv::Obj(o).text()
 }

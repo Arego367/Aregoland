@@ -38,6 +38,7 @@ import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
 import * as vaultFeed from './vectors/vault-feed';
 import * as p2pFrames from './vectors/p2p-frames';
+import * as p2pSignal from './vectors/p2p-signal';
 import * as pins from './vectors/pins';
 import * as signalingLine from './vectors/signaling-line';
 import * as sealed from './vectors/sealed';
@@ -139,6 +140,10 @@ const FILES: VectorFile[] = [
   // N2 step "P2P and calls": the line's frames and the media keys, written
   // before the web ran them on the core.
   { file: 'p2p-frames.json', ...p2pFrames },
+  // N2 step "P2P and calls", second part: the signaling shapes, written before
+  // the web ran them on the core, and the core-written half.
+  { file: 'p2p-signal.json', ...p2pSignal },
+  { file: 'p2p-signal-core.json', ...p2pSignal.core },
   { file: 'cloud-nest-auth.json', ...cloudNestAuth },
   { file: 'cloud-nest-bulk.json', ...cloudNestBulk },
   { file: 'cloud-nest-pieces.json', ...cloudNestPieces },
@@ -225,11 +230,13 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`device-sync.json\` | own-device sync (3642k): channel id and key from the account secret, the AES-GCM envelope with its \`_bind\`, the sealed \`_dsack2\` receipt and the clear one, the pair room |
 | \`p2p.json\` | the P2P line's ECDH layer (3642k): the \`ek\` JWK of offer/answer, the derived session key, the sealed \`id\` frame and a relay frame |
 | \`p2p-frames.json\` | the P2P line's frames (N2 "P2P and calls"): the compact frame's packer and reader over JavaScript's edge cases (lone surrogates, BOM, base64 runs and padding, bad UTF-8, truncated and oversized lengths), the outer frame and the Olm types; which \`ek\` the ECDH layer takes and how it reads a text form (forgiving \`atob\`, \`TextDecoder\`); the LiveKit frame key (our key provider + livekit-client's own \`deriveKeys\`) and the mesh worker's frames (\`e2ee-worker.ts\` run as a worker) |
+| \`p2p-signal.json\` | the P2P line's signaling shapes (N2 "P2P and calls", second part): the pair room's offer/answer with the \`ek\`, ICE, reoffer and the two blind relays — built, and every frame the line may be handed read (taken, refused with its reason, not the line's); the introduction's payload (capabilities, bundle, the name rule of 3207/2943, MLS key packages from a pool or the legacy one) and what is read from a peer's; a call signal's sealed text and an opened text read; the house call's SDP/ICE sealed under the sender's call key (\`{v,iv,ct}\`), opened (forgiving \`atob\`, \`TextDecoder\`), and the \`space_call_sdp\`/\`space_call_ice\` frames built and read |
+| \`p2p-signal-core.json\` | the other way: SDP/ICE the core sealed under a house call key and frames it built (\`cargo run --example p2p_signal_vectors\`), opened with WebCrypto as the web did before and read with the app's readers |
 | \`account.json\` | identity and proofs (3642k): device id, signatures in software and the WebAuthn \`WA1:\` hull, the account key chain and its succession, proof records, line proofs, the server frame MAC, pairing ack proofs, sender keys |
 | \`pins.json\` | keys from codes and PINs (3642k): the short code seal, the EUDI recovery vault and its fingerprints, app-lock and reports PIN records, the Nest key half — at the app's real iteration counts |
 | \`handover.json\` | a complete handover (card 0.132, 3642k): index, segments and parts with their digests, every value tag, a long string with a lone surrogate and a binary over the inline limit as parts, plus \`localStore\` |
 | \`app-lock.json\` | the app lock and the device-loss locks (3642bj, card 2 2.8 and 2.8.6): the factor record \`aregoland_app_lock\` after every writer, the PIN check also against tampered records, the brake (\`aregoland_app_lock_failures\` and the session deadline on the monotonic clock), the short-PIN hint, the auto-lock settings, the locked flag, the recovery outcome, the device-loss switches with the last-contact stamp and the day-lock latch, stores that refuse a write; written by the web app's functions before they ran on the core — the core (\`core/src/cards/app/app_lock.rs\`) must give the same |
-| \`<x>-core.json\` | the other way (3642k), for \`vault\`, \`nest\`, \`sealed-store\`, \`cloud\`, \`cross-owner\`, \`space\`, \`guardian\`, \`device-sync\`, \`p2p\`, \`account\`, \`pins\`: values sealed or signed by the core (\`cargo run --example <x>_vectors\` in \`core/\`, its randomness from the system, so written once and passed through), opened on every \`pnpm build\` with the web app's own functions |
+| \`<x>-core.json\` | the other way (3642k), for \`vault\`, \`nest\`, \`sealed-store\`, \`cloud\`, \`cross-owner\`, \`space\`, \`guardian\`, \`device-sync\`, \`p2p\`, \`p2p-signal\`, \`account\`, \`pins\`: values sealed or signed by the core (\`cargo run --example <x>_vectors\` in \`core/\`, its randomness from the system, so written once and passed through), opened on every \`pnpm build\` with the web app's own functions |
 
 | \`api.json\` | the signed server API (3642l): every signing scheme the server still accepts — canonical strings, session token, proof headers and query proof — as the app's own request signing writes them; the core (\`core/src/transport/api/\`) must build the same strings and requests |
 | \`delivery-store.json\` | the delivery queue's stored forms (3642l): queue entries, the sending ledger and its folds, the resend spacing table, ended orders and the door's calls, scenario by scenario as the app's own queue writes them; the core's pipeline (\`core/src/transport/delivery/\`) must store the same bytes |

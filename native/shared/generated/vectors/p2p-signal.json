@@ -1,0 +1,1611 @@
+{
+  "call": {
+    "read": [
+      {
+        "got": {
+          "_t": "call",
+          "action": "offer",
+          "callType": "video",
+          "nonce": "n-1",
+          "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n"
+        },
+        "label": "offer",
+        "text": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"video\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"nonce\":\"n-1\"}"
+      },
+      {
+        "got": {
+          "_t": "call",
+          "action": "ice",
+          "callType": "audio",
+          "candidate": {
+            "candidate": "candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0",
+            "sdpMLineIndex": 0,
+            "sdpMid": "0",
+            "usernameFragment": "Zb1q"
+          },
+          "nonce": "n-2"
+        },
+        "label": "ice",
+        "text": "{\"_t\":\"call\",\"action\":\"ice\",\"callType\":\"audio\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"},\"nonce\":\"n-2\"}"
+      },
+      {
+        "got": {
+          "_t": "call",
+          "action": "hangup",
+          "callType": "audio",
+          "nonce": "n-3",
+          "reason": "rejected",
+          "restart": true
+        },
+        "label": "restart and declined",
+        "text": "{\"_t\":\"call\",\"action\":\"hangup\",\"callType\":\"audio\",\"restart\":true,\"reason\":\"rejected\",\"nonce\":\"n-3\"}"
+      },
+      {
+        "got": {
+          "_t": "call",
+          "action": "screen-share",
+          "callType": "video"
+        },
+        "label": "an unknown action passes (older versions ignore it)",
+        "text": "{\"_t\":\"call\",\"action\":\"screen-share\",\"callType\":\"video\"}"
+      },
+      {
+        "got": {
+          "_t": "call",
+          "action": "offer"
+        },
+        "label": "wrong member types count as absent",
+        "text": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"screen\",\"sdp\":5,\"candidate\":\"c\",\"restart\":1,\"reason\":\"busy\",\"nonce\":9}"
+      },
+      {
+        "got": {
+          "_t": "call",
+          "action": "ice"
+        },
+        "label": "candidate a list",
+        "text": "{\"_t\":\"call\",\"action\":\"ice\",\"candidate\":[{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}]}"
+      },
+      {
+        "got": {
+          "_t": "call",
+          "action": "ringing",
+          "callType": "video"
+        },
+        "label": "unknown members dropped",
+        "text": "{\"_t\":\"call\",\"action\":\"ringing\",\"callType\":\"video\",\"room\":\"x\",\"from\":\"y\"}"
+      },
+      {
+        "got": null,
+        "label": "not a call",
+        "text": "{\"_t\":\"chat\",\"action\":\"offer\"}"
+      },
+      {
+        "got": null,
+        "label": "no action",
+        "text": "{\"_t\":\"call\",\"callType\":\"video\"}"
+      },
+      {
+        "got": null,
+        "label": "action null",
+        "text": "{\"_t\":\"call\",\"action\":null}"
+      },
+      {
+        "got": null,
+        "label": "no JSON",
+        "text": "{\"_t\":\"call\""
+      },
+      {
+        "got": null,
+        "label": "a list",
+        "text": "[{\"_t\":\"call\",\"action\":\"offer\"}]"
+      },
+      {
+        "got": null,
+        "label": "null",
+        "text": "null"
+      }
+    ],
+    "write": [
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"video\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"nonce\":\"n-1\"}",
+        "label": "offer",
+        "signal": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"video\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"nonce\":\"n-1\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"audio\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"restart\":true,\"nonce\":\"n-2\"}",
+        "label": "restart offer",
+        "signal": "{\"_t\":\"call\",\"action\":\"offer\",\"callType\":\"audio\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"restart\":true,\"nonce\":\"n-2\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"ice\",\"callType\":\"video\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"},\"nonce\":\"n-3\"}",
+        "label": "ice",
+        "signal": "{\"_t\":\"call\",\"action\":\"ice\",\"callType\":\"video\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"},\"nonce\":\"n-3\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"hangup\",\"callType\":\"audio\",\"reason\":\"rejected\",\"nonce\":\"n-4\"}",
+        "label": "declined hangup",
+        "signal": "{\"_t\":\"call\",\"action\":\"hangup\",\"callType\":\"audio\",\"reason\":\"rejected\",\"nonce\":\"n-4\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"hangup\",\"nonce\":\"n-5\"}",
+        "label": "hangup without a call type",
+        "signal": "{\"_t\":\"call\",\"action\":\"hangup\",\"nonce\":\"n-5\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"answer\",\"callType\":\"video\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"nonce\":\"n-6\"}",
+        "label": "members in another order",
+        "signal": "{\"nonce\":\"n-6\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"callType\":\"video\",\"action\":\"answer\",\"_t\":\"call\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"ringing\",\"callType\":\"video\",\"nonce\":\"n-7\"}",
+        "label": "an unknown member is not written",
+        "signal": "{\"_t\":\"call\",\"action\":\"ringing\",\"callType\":\"video\",\"extra\":1,\"nonce\":\"n-7\"}"
+      },
+      {
+        "got": "{\"_t\":\"call\",\"action\":\"record-request\",\"callType\":\"audio\",\"nonce\":\"n-8\"}",
+        "label": "a record action",
+        "signal": "{\"_t\":\"call\",\"action\":\"record-request\",\"callType\":\"audio\",\"nonce\":\"n-8\"}"
+      },
+      {
+        "got": {
+          "threw": "not a call signal"
+        },
+        "label": "no _t",
+        "signal": "{\"action\":\"offer\",\"callType\":\"video\"}"
+      },
+      {
+        "got": {
+          "threw": "not a call signal"
+        },
+        "label": "no action",
+        "signal": "{\"_t\":\"call\",\"callType\":\"video\"}"
+      },
+      {
+        "got": {
+          "threw": "not a call signal"
+        },
+        "label": "action a number",
+        "signal": "{\"_t\":\"call\",\"action\":3}"
+      }
+    ]
+  },
+  "format": "p2p-signal",
+  "house": {
+    "frames": [
+      {
+        "label": "sealed offer",
+        "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"targetId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "label": "plain answer (no E2EE)",
+        "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"targetId\":\"AL-B\",\"sdpType\":\"answer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "label": "no space id",
+        "text": "{\"type\":\"space_call_sdp\",\"spaceId\":null,\"targetId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "label": "sealed candidate",
+        "text": "{\"type\":\"space_call_ice\",\"spaceId\":\"space-1\",\"targetId\":\"AL-C\",\"sealedCandidate\":{\"v\":1,\"iv\":\"4xMEzae4ifdsIT/A\",\"ct\":\"jRx5I7fxQ/XaYg38GMgMggau/ZxIx8+Mag+wn1yPN2CwwOAlomLT3Upyxxo6TwhPx07sbwUJDXYevyEAaWR6GqCxvrv5Ha8rZ1Oe8BBn7FQh34laAJTdavjPse0lf/xcbypr4gVSzHXUt8vDiAHnK9bVFrPzh+ZVTpJzRFj9wmPRBiuln+eGwYhBuEBhtxiTnVndVM2oDMIaVq6pr+DaxvgKwSLGSHfAoDC64ppkEBfEv55f3Aeuh6mraOA=\"}}"
+      },
+      {
+        "label": "plain candidate (no E2EE)",
+        "text": "{\"type\":\"space_call_ice\",\"spaceId\":\"space-1\",\"targetId\":\"AL-C\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}}"
+      }
+    ],
+    "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+    "open": [
+      {
+        "got": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "as sealed",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "the version is not read",
+        "sealed": "{\"v\":2,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "without a version",
+        "sealed": "{\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "white space and no padding (forgiving atob)",
+        "sealed": "{\"v\":1,\"iv\":\" uMed8UHjt7eaYb7a\\n\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "83a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a3958",
+        "label": "another key",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "one byte flipped",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOIuOrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "the tag cut",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPA==\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "empty ct",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "base64url alphabet",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI-OrMVzgJEhpYm32kfEr_pCymqbBqM68iBN_7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu_6_Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "4n+1 characters",
+        "sealed": "{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"AAAAA\"}"
+      },
+      {
+        "got": {
+          "threw": true
+        },
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "no iv",
+        "sealed": "{\"v\":1,\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}"
+      },
+      {
+        "got": "s���d",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "bad UTF-8 from the key holder",
+        "sealed": "{\"v\":1,\"iv\":\"CShHZoWkw+IGJURj\",\"ct\":\"QDnXFwQCkebOTm299vmWPMOlV+Tu\"}"
+      },
+      {
+        "got": "v=",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "a leading byte order mark",
+        "sealed": "{\"v\":1,\"iv\":\"CShHZoWkw+IGJURj\",\"ct\":\"3H2o4V0a4+X2iLVOu3F+gArPEZHT\"}"
+      },
+      {
+        "got": "﻿v",
+        "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
+        "label": "two byte order marks",
+        "sealed": "{\"v\":1,\"iv\":\"CShHZoWkw+IGJURj\",\"ct\":\"3H2oeNtm2IFpUh714/3trhrANqF1JVs=\"}"
+      }
+    ],
+    "read": [
+      {
+        "got": {
+          "fromId": "AL-B",
+          "sdpType": "offer",
+          "sealed": {
+            "ct": "t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=",
+            "iv": "uMed8UHjt7eaYb7a",
+            "v": 1
+          },
+          "type": "sdp"
+        },
+        "label": "sealed offer",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "got": {
+          "fromId": "AL-B",
+          "sdpType": "answer",
+          "sealed": {
+            "ct": "t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=",
+            "iv": "uMed8UHjt7eaYb7a",
+            "v": 1
+          },
+          "type": "sdp"
+        },
+        "label": "sealed answer",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"answer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "got": {
+          "fromId": "AL-B",
+          "plain": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "sdpType": "offer",
+          "type": "sdp"
+        },
+        "label": "plain SDP (a call without E2EE)",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "fromId": "AL-B",
+          "sdpType": "offer",
+          "sealed": {
+            "ct": "t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=",
+            "iv": "uMed8UHjt7eaYb7a",
+            "v": 1
+          },
+          "type": "sdp"
+        },
+        "label": "sealed wins over plain",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"},\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "fromId": "AL-B",
+          "sdpType": "offer",
+          "sealed": [
+            1
+          ],
+          "type": "sdp"
+        },
+        "label": "a sealed list is taken to be opened",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":[1]}"
+      },
+      {
+        "got": {
+          "fromId": "AL-B",
+          "plain": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "sdpType": "offer",
+          "type": "sdp"
+        },
+        "label": "sealed null falls to plain",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":null,\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "fromId": "AL-B",
+          "plain": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "sdpType": "offer",
+          "type": "sdp"
+        },
+        "label": "sealed a string falls to plain",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":\"x\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "reason": "sdp without body",
+          "type": "refused"
+        },
+        "label": "neither",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\"}"
+      },
+      {
+        "got": {
+          "reason": "sdp without body",
+          "type": "refused"
+        },
+        "label": "plain SDP a number",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sdp\":5}"
+      },
+      {
+        "got": {
+          "reason": "sdp type",
+          "type": "refused"
+        },
+        "label": "sdp type pranswer",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"pranswer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "got": {
+          "reason": "sdp type",
+          "type": "refused"
+        },
+        "label": "no sdp type",
+        "msg": "{\"type\":\"space_call_sdp\",\"fromId\":\"AL-B\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "got": {
+          "reason": "without fromId",
+          "type": "refused"
+        },
+        "label": "no fromId",
+        "msg": "{\"type\":\"space_call_sdp\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "got": {
+          "reason": "without fromId",
+          "type": "refused"
+        },
+        "label": "fromId a number",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":7,\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
+      },
+      {
+        "got": {
+          "fromId": "AL-C",
+          "sealed": {
+            "ct": "jRx5I7fxQ/XaYg38GMgMggau/ZxIx8+Mag+wn1yPN2CwwOAlomLT3Upyxxo6TwhPx07sbwUJDXYevyEAaWR6GqCxvrv5Ha8rZ1Oe8BBn7FQh34laAJTdavjPse0lf/xcbypr4gVSzHXUt8vDiAHnK9bVFrPzh+ZVTpJzRFj9wmPRBiuln+eGwYhBuEBhtxiTnVndVM2oDMIaVq6pr+DaxvgKwSLGSHfAoDC64ppkEBfEv55f3Aeuh6mraOA=",
+            "iv": "4xMEzae4ifdsIT/A",
+            "v": 1
+          },
+          "type": "ice"
+        },
+        "label": "sealed candidate",
+        "msg": "{\"type\":\"space_call_ice\",\"fromId\":\"AL-C\",\"sealedCandidate\":{\"v\":1,\"iv\":\"4xMEzae4ifdsIT/A\",\"ct\":\"jRx5I7fxQ/XaYg38GMgMggau/ZxIx8+Mag+wn1yPN2CwwOAlomLT3Upyxxo6TwhPx07sbwUJDXYevyEAaWR6GqCxvrv5Ha8rZ1Oe8BBn7FQh34laAJTdavjPse0lf/xcbypr4gVSzHXUt8vDiAHnK9bVFrPzh+ZVTpJzRFj9wmPRBiuln+eGwYhBuEBhtxiTnVndVM2oDMIaVq6pr+DaxvgKwSLGSHfAoDC64ppkEBfEv55f3Aeuh6mraOA=\"}}"
+      },
+      {
+        "got": {
+          "reason": "ice without sealed candidate",
+          "type": "refused"
+        },
+        "label": "plain candidate is never taken",
+        "msg": "{\"type\":\"space_call_ice\",\"fromId\":\"AL-C\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}}"
+      },
+      {
+        "got": {
+          "reason": "ice without sealed candidate",
+          "type": "refused"
+        },
+        "label": "candidate sealed a string",
+        "msg": "{\"type\":\"space_call_ice\",\"fromId\":\"AL-C\",\"sealedCandidate\":\"x\"}"
+      },
+      {
+        "got": {
+          "reason": "without fromId",
+          "type": "refused"
+        },
+        "label": "ice without fromId",
+        "msg": "{\"type\":\"space_call_ice\",\"sealedCandidate\":{\"v\":1,\"iv\":\"4xMEzae4ifdsIT/A\",\"ct\":\"jRx5I7fxQ/XaYg38GMgMggau/ZxIx8+Mag+wn1yPN2CwwOAlomLT3Upyxxo6TwhPx07sbwUJDXYevyEAaWR6GqCxvrv5Ha8rZ1Oe8BBn7FQh34laAJTdavjPse0lf/xcbypr4gVSzHXUt8vDiAHnK9bVFrPzh+ZVTpJzRFj9wmPRBiuln+eGwYhBuEBhtxiTnVndVM2oDMIaVq6pr+DaxvgKwSLGSHfAoDC64ppkEBfEv55f3Aeuh6mraOA=\"}}"
+      },
+      {
+        "got": {
+          "reason": "not a house call signal",
+          "type": "refused"
+        },
+        "label": "another house frame",
+        "msg": "{\"type\":\"space_call_joined\",\"participants\":[]}"
+      },
+      {
+        "got": {
+          "reason": "not a house call signal",
+          "type": "refused"
+        },
+        "label": "a pair-room offer",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "reason": "not an object",
+          "type": "refused"
+        },
+        "label": "null",
+        "msg": "null"
+      }
+    ],
+    "seal": [
+      {
+        "label": "an SDP",
+        "plaintext": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+        "sealed": {
+          "ct": "t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=",
+          "iv": "uMed8UHjt7eaYb7a",
+          "v": 1
+        }
+      },
+      {
+        "label": "a candidate",
+        "plaintext": "{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}",
+        "sealed": {
+          "ct": "jRx5I7fxQ/XaYg38GMgMggau/ZxIx8+Mag+wn1yPN2CwwOAlomLT3Upyxxo6TwhPx07sbwUJDXYevyEAaWR6GqCxvrv5Ha8rZ1Oe8BBn7FQh34laAJTdavjPse0lf/xcbypr4gVSzHXUt8vDiAHnK9bVFrPzh+ZVTpJzRFj9wmPRBiuln+eGwYhBuEBhtxiTnVndVM2oDMIaVq6pr+DaxvgKwSLGSHfAoDC64ppkEBfEv55f3Aeuh6mraOA=",
+          "iv": "4xMEzae4ifdsIT/A",
+          "v": 1
+        }
+      },
+      {
+        "label": "empty",
+        "plaintext": "",
+        "sealed": {
+          "ct": "SUEBa0Eibz0DbyNp5cW8tw==",
+          "iv": "6yDUx5zcHWuZOdYa",
+          "v": 1
+        }
+      },
+      {
+        "label": "non-ASCII",
+        "plaintext": "ä😀 ",
+        "sealed": {
+          "ct": "sXGuBkXSta13aXJFie0GcZX69o4vCgp9oQ==",
+          "iv": "fFeulKvwM1+vzsMd",
+          "v": 1
+        }
+      }
+    ]
+  },
+  "introduction": {
+    "build": [
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "over Signal, name visible",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "over ECDH: no name, no word about it",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": false,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "over ECDH, name visible does not matter",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": false,
+          "overSignal": false,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"nameWithheld\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "over Signal, name withheld",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": false,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "a further identity keeps its nickname",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": false,
+          "overSignal": true,
+          "own": true,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":false,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "no store: not signal capable",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": false
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "no bundle",
+        "parts": {
+          "bundle": null,
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "empty pool takes the legacy package",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": "TUxTLWxlZ2FjeQ==",
+          "mlsPool": "[]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "no pool, legacy package",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": "TUxTLWxlZ2FjeQ==",
+          "mlsPool": null,
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "no pool, no legacy",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": null,
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "pool not a list",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": "TUxTLWxlZ2FjeQ==",
+          "mlsPool": "{\"0\":\"a\"}",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "pool unreadable: no packages, no legacy",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": "TUxTLWxlZ2FjeQ==",
+          "mlsPool": "[",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[null,5,{\"k\":\"v\"}],\"mlsKeyPackage\":null}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "pool with odd entries kept as they are",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[null,5,{\"k\":\"v\"}]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"compactWire\":1,\"deviceId\":\"AL-X\",\"signalCapable\":true,\"nameWithheld\":true,\"mlsKeyPackage\":\"TUxTLTE=\",\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"]}",
+        "identityPayload": "{\"compactWire\":9,\"deviceId\":\"AL-X\",\"signalCapable\":false,\"nameWithheld\":false,\"displayName\":\"X\",\"mlsKeyPackage\":\"old\"}",
+        "label": "payload already carries members: they keep their place",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": false,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"7\":\"x\",\"b\":1,\"displayName\":\"\\ud800\",\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"b\":1,\"7\":\"x\",\"displayName\":\"\\ud800\"}",
+        "label": "payload with an index key and a lone surrogate",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": true,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": {
+          "threw": "identity payload is no JSON"
+        },
+        "identityPayload": "{",
+        "label": "payload no JSON",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": {
+          "threw": "identity payload is not a JSON object"
+        },
+        "identityPayload": "5",
+        "label": "payload a number",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": {
+          "threw": "identity payload is not a JSON object"
+        },
+        "identityPayload": "null",
+        "label": "payload null",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": {
+          "threw": "identity payload is not a JSON object"
+        },
+        "identityPayload": "[1]",
+        "label": "payload a list",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": {
+          "threw": "bundle is no JSON"
+        },
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "bundle no JSON",
+        "parts": {
+          "bundle": "{",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "bundle empty: none",
+        "parts": {
+          "bundle": "",
+          "mlsLegacy": null,
+          "mlsPool": "[\"TUxTLTE=\",\"TUxTLTI=\"]",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "pool empty text: none, legacy taken",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": "TUxTLWxlZ2FjeQ==",
+          "mlsPool": "",
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      },
+      {
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
+        "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
+        "label": "legacy empty: none",
+        "parts": {
+          "bundle": "{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}",
+          "mlsLegacy": "",
+          "mlsPool": null,
+          "nameVisible": true,
+          "overSignal": true,
+          "own": false,
+          "signalCapable": true
+        }
+      }
+    ],
+    "read": [
+      {
+        "got": {
+          "attachmentAckCapable": true,
+          "compactWire": 1,
+          "deliveryCapable": true,
+          "groupAckCapable": true,
+          "groupAreaAckCapable": true,
+          "groupTimelineAckCapable": true,
+          "haveCapable": true,
+          "keyPackages": [
+            "TUxTLTE=",
+            "TUxTLTI="
+          ],
+          "mealSuggestionCapable": true,
+          "momentSmallCapable": true,
+          "nameWithheld": false,
+          "planAckCapable": true,
+          "spreadAckCapable": true
+        },
+        "label": "everything claimed",
+        "text": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "nothing claimed",
+        "text": "{\"deviceId\":\"AL-OLD\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "truthy is not true",
+        "text": "{\"deliveryCapable\":1,\"haveCapable\":\"true\",\"groupAckCapable\":{},\"nameWithheld\":\"yes\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 2,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire 2",
+        "text": "{\"compactWire\":2}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 2,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire 2.0 is whole",
+        "text": "{\"compactWire\":2.0}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 1000,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire 1e3 is whole",
+        "text": "{\"compactWire\":1e3}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire 1.5",
+        "text": "{\"compactWire\":1.5}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire a string",
+        "text": "{\"compactWire\":\"1\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": -3,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire negative",
+        "text": "{\"compactWire\":-3}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire -0",
+        "text": "{\"compactWire\":-0}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 1e+300,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "compactWire past 2^53",
+        "text": "{\"compactWire\":1e300}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [
+            "a",
+            "b"
+          ],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "the pool wins over the single one",
+        "text": "{\"mlsKeyPackages\":[\"a\",\"b\"],\"mlsKeyPackage\":\"c\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "an empty pool wins too",
+        "text": "{\"mlsKeyPackages\":[],\"mlsKeyPackage\":\"c\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [
+            "c"
+          ],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "the single one alone",
+        "text": "{\"mlsKeyPackage\":\"c\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "the single one empty",
+        "text": "{\"mlsKeyPackage\":\"\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [
+            7
+          ],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "the single one a number",
+        "text": "{\"mlsKeyPackage\":7}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [
+            "c"
+          ],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "the pool not a list",
+        "text": "{\"mlsKeyPackages\":\"ab\",\"mlsKeyPackage\":\"c\"}"
+      },
+      {
+        "got": {
+          "attachmentAckCapable": false,
+          "compactWire": 0,
+          "deliveryCapable": false,
+          "groupAckCapable": false,
+          "groupAreaAckCapable": false,
+          "groupTimelineAckCapable": false,
+          "haveCapable": false,
+          "keyPackages": [
+            null,
+            {
+              "x": 1
+            },
+            "d"
+          ],
+          "mealSuggestionCapable": false,
+          "momentSmallCapable": false,
+          "nameWithheld": false,
+          "planAckCapable": false,
+          "spreadAckCapable": false
+        },
+        "label": "the pool with odd entries",
+        "text": "{\"mlsKeyPackages\":[null,{\"x\":1},\"d\"]}"
+      },
+      {
+        "got": {
+          "threw": "introduction is no JSON"
+        },
+        "label": "no JSON",
+        "text": "{\"deviceId\":"
+      },
+      {
+        "got": {
+          "threw": "introduction is not a JSON object"
+        },
+        "label": "a list",
+        "text": "[]"
+      },
+      {
+        "got": {
+          "threw": "introduction is not a JSON object"
+        },
+        "label": "null",
+        "text": "null"
+      }
+    ]
+  },
+  "note": "Frames as their JSON text (what JSON.stringify writes, member order included). room.read: a frame the mux hands the line → offer/answer (ek: taken = the core read it as a P-256 key), reoffer, ice, id_relay/call_relay, refused {reason}, or other. introduction.build: sendIdHandshake's payload; introduction.read: what processIdFrame takes from a peer's. call: the sealed text and an opened text read (null = not a call signal; a member of the wrong type is absent). house: {v:1,iv,ct} = base64 of a 12-byte IV and AES-256-GCM ct‖tag of the UTF-8 text under the 32-byte sender key, IV from the seeded stream; open reads with forgiving atob and TextDecoder (U+FFFD, one leading BOM dropped), the version is not read; a failed opening is {threw: true}.",
+  "room": {
+    "build": [
+      {
+        "label": "offer",
+        "text": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\"},\"signalCapable\":true}"
+      },
+      {
+        "label": "answer without a store",
+        "text": "{\"type\":\"answer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\"},\"signalCapable\":false}"
+      },
+      {
+        "label": "offer, ek members in another order",
+        "text": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\n\",\"ek\":{\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"signalCapable\":true}"
+      },
+      {
+        "label": "ice",
+        "text": "{\"type\":\"ice\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}}"
+      },
+      {
+        "label": "ice, members in another order",
+        "text": "{\"type\":\"ice\",\"candidate\":{\"sdpMLineIndex\":1,\"sdpMid\":null,\"candidate\":\"candidate:1 1 tcp 1 192.0.2.1 9 typ host \\\"ä\\\"\"}}"
+      },
+      {
+        "label": "reoffer",
+        "text": "{\"type\":\"reoffer\"}"
+      },
+      {
+        "label": "id relay",
+        "text": "{\"type\":\"id_relay\",\"payload\":\"{\\\"t\\\":\\\"id\\\",\\\"ct\\\":\\\"AAAA\\\"}\"}"
+      },
+      {
+        "label": "call relay",
+        "text": "{\"type\":\"call_relay\",\"payload\":\"{\\\"t\\\":\\\"olm\\\",\\\"b\\\":\\\"AQID\\\"}\"}"
+      }
+    ],
+    "ek": {
+      "crv": "P-256",
+      "ext": true,
+      "kty": "EC",
+      "x": "iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw",
+      "y": "kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw"
+    },
+    "read": [
+      {
+        "got": {
+          "ek": "taken",
+          "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "signalCapable": true,
+          "type": "offer"
+        },
+        "label": "offer",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "ek": "taken",
+          "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "signalCapable": true,
+          "type": "answer"
+        },
+        "label": "answer",
+        "msg": "{\"type\":\"answer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "ek": "taken",
+          "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "signalCapable": false,
+          "type": "offer"
+        },
+        "label": "offer without signalCapable",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true}}"
+      },
+      {
+        "got": {
+          "ek": "taken",
+          "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "signalCapable": false,
+          "type": "offer"
+        },
+        "label": "offer, signalCapable \"true\" is not true",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true},\"signalCapable\":\"true\",\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "ek": "taken",
+          "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+          "signalCapable": true,
+          "type": "offer"
+        },
+        "label": "offer with WebCrypto members",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\"},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "offer without sdp",
+          "type": "refused"
+        },
+        "label": "offer without sdp",
+        "msg": "{\"type\":\"offer\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true}}"
+      },
+      {
+        "got": {
+          "reason": "offer without sdp",
+          "type": "refused"
+        },
+        "label": "offer, sdp a number",
+        "msg": "{\"type\":\"offer\",\"sdp\":5,\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "ek": "taken",
+          "sdp": "",
+          "signalCapable": true,
+          "type": "offer"
+        },
+        "label": "offer, empty sdp",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "offer without ek",
+          "type": "refused"
+        },
+        "label": "offer without ek",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "reason": "offer without ek",
+          "type": "refused"
+        },
+        "label": "offer, ek null",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":null,\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "offer without ek",
+          "type": "refused"
+        },
+        "label": "offer, ek a string",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":\"{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\\\",\\\"y\\\":\\\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\\\",\\\"ext\\\":true}\",\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "offer without ek",
+          "type": "refused"
+        },
+        "label": "offer, ek a list",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true}],\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "bad input: ek carries a private key",
+          "type": "refused"
+        },
+        "label": "offer, ek a private key",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"d\":\"eJe21fQYN1Z1lLPS8RU0U3KRsM_uEjFQb46tzOsPLk4\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "bad input: P-256 JWK point",
+          "type": "refused"
+        },
+        "label": "offer, ek off the curve",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"oZ-ErprifyN1azB__6NC7QM2cSUgOXrAyPcSIm60Zyk\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "bad input: ek is not a P-256 JWK",
+          "type": "refused"
+        },
+        "label": "offer, ek P-384",
+        "msg": "{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "reason": "bad input: ek key_ops",
+          "type": "refused"
+        },
+        "label": "answer, ek key_ops not a list",
+        "msg": "{\"type\":\"answer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\",\"ek\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"iEmvr7VirK0X8aahqzE5eBBAjQVz8iJHowbGFP2jxPw\",\"y\":\"kDtVyVgbwN2JGD1Wa74etUGXoKA_InXnwVDgs9yreqw\",\"ext\":true,\"key_ops\":\"deriveKey\"},\"signalCapable\":true,\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "type": "reoffer"
+        },
+        "label": "reoffer",
+        "msg": "{\"type\":\"reoffer\",\"room\":\"AL-A:AL-B\"}"
+      },
+      {
+        "got": {
+          "type": "reoffer"
+        },
+        "label": "reoffer with members",
+        "msg": "{\"type\":\"reoffer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "candidate": {
+            "candidate": "candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0",
+            "sdpMLineIndex": 0,
+            "sdpMid": "0",
+            "usernameFragment": "Zb1q"
+          },
+          "type": "ice"
+        },
+        "label": "ice",
+        "msg": "{\"type\":\"ice\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}}"
+      },
+      {
+        "got": {
+          "reason": "ice without candidate",
+          "type": "refused"
+        },
+        "label": "ice without candidate",
+        "msg": "{\"type\":\"ice\"}"
+      },
+      {
+        "got": {
+          "reason": "ice without candidate",
+          "type": "refused"
+        },
+        "label": "ice, candidate null",
+        "msg": "{\"type\":\"ice\",\"candidate\":null}"
+      },
+      {
+        "got": {
+          "reason": "ice without candidate",
+          "type": "refused"
+        },
+        "label": "ice, candidate a string",
+        "msg": "{\"type\":\"ice\",\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\"}"
+      },
+      {
+        "got": {
+          "reason": "ice without candidate",
+          "type": "refused"
+        },
+        "label": "ice, candidate a list",
+        "msg": "{\"type\":\"ice\",\"candidate\":[{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}]}"
+      },
+      {
+        "got": {
+          "candidate": {},
+          "type": "ice"
+        },
+        "label": "ice, empty candidate object",
+        "msg": "{\"type\":\"ice\",\"candidate\":{}}"
+      },
+      {
+        "got": {
+          "payload": "{\"t\":\"id\",\"ct\":\"AAAA\"}",
+          "type": "id_relay"
+        },
+        "label": "id relay",
+        "msg": "{\"type\":\"id_relay\",\"payload\":\"{\\\"t\\\":\\\"id\\\",\\\"ct\\\":\\\"AAAA\\\"}\"}"
+      },
+      {
+        "got": {
+          "payload": "",
+          "type": "id_relay"
+        },
+        "label": "id relay, empty payload",
+        "msg": "{\"type\":\"id_relay\",\"payload\":\"\"}"
+      },
+      {
+        "got": {
+          "reason": "id_relay without payload",
+          "type": "refused"
+        },
+        "label": "id relay without payload",
+        "msg": "{\"type\":\"id_relay\"}"
+      },
+      {
+        "got": {
+          "reason": "id_relay without payload",
+          "type": "refused"
+        },
+        "label": "id relay, payload null",
+        "msg": "{\"type\":\"id_relay\",\"payload\":null}"
+      },
+      {
+        "got": {
+          "reason": "id_relay without payload",
+          "type": "refused"
+        },
+        "label": "id relay, payload an object",
+        "msg": "{\"type\":\"id_relay\",\"payload\":{\"t\":\"id\"}}"
+      },
+      {
+        "got": {
+          "payload": "{\"t\":\"olm\",\"b\":\"AQID\"}",
+          "type": "call_relay"
+        },
+        "label": "call relay",
+        "msg": "{\"type\":\"call_relay\",\"payload\":\"{\\\"t\\\":\\\"olm\\\",\\\"b\\\":\\\"AQID\\\"}\"}"
+      },
+      {
+        "got": {
+          "reason": "call_relay without payload",
+          "type": "refused"
+        },
+        "label": "call relay, payload a number",
+        "msg": "{\"type\":\"call_relay\",\"payload\":7}"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "joined is the mux's",
+        "msg": "{\"type\":\"joined\",\"room\":\"AL-A:AL-B\",\"peers\":2}"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "unknown type",
+        "msg": "{\"type\":\"offer2\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "type not a string",
+        "msg": "{\"type\":1}"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "no type",
+        "msg": "{\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "null",
+        "msg": "null"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "a list",
+        "msg": "[{\"type\":\"offer\"}]"
+      },
+      {
+        "got": {
+          "type": "other"
+        },
+        "label": "a string",
+        "msg": "\"offer\""
+      }
+    ]
+  },
+  "sources": [
+    "src/app/lib/p2p-signal.ts (lifted out of p2p-manager.ts: startWebRTC, handleSignal, sendIdHandshake, processIdFrame, sendCallSignal; and space-call-manager.ts: sealCallSignal, unsealCallSignal, resolveIncoming, the space_call_sdp/ice senders)"
+  ]
+}

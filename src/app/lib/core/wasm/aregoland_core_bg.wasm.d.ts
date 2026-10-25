@@ -31,6 +31,11 @@ export const appcore_query: (a: number, b: number, c: number, d: number, e: numb
 export const appcore_read: (a: number, b: number, c: number) => void;
 export const appcore_subscribe: (a: number, b: number) => number;
 export const appcore_unsubscribe: (a: number, b: number) => void;
+export const houseIceFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const houseReadSignal: (a: number, b: number, c: number) => void;
+export const houseSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+export const houseSignalOpen: (a: number, b: number, c: number, d: number, e: number) => void;
+export const houseSignalSeal: (a: number, b: number, c: number, d: number, e: number) => void;
 export const olmaccount_createInboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const olmaccount_createOutboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const olmaccount_curve25519Key: (a: number, b: number) => void;
@@ -48,6 +53,15 @@ export const olmsession_fromPickle: (a: number, b: number, c: number, d: number,
 export const olmsession_matchesPreKey: (a: number, b: number, c: number) => number;
 export const olmsession_pickle: (a: number, b: number, c: number, d: number) => void;
 export const olmsession_sessionId: (a: number, b: number) => void;
+export const p2pCallSignalText: (a: number, b: number, c: number) => void;
+export const p2pIceFrame: (a: number, b: number, c: number) => void;
+export const p2pIdPayload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+export const p2pReadCallSignal: (a: number, b: number, c: number) => void;
+export const p2pReadIdCaps: (a: number, b: number, c: number) => void;
+export const p2pReadRoomSignal: (a: number, b: number, c: number) => void;
+export const p2pRelayFrame: (a: number, b: number, c: number, d: number, e: number) => void;
+export const p2pReofferFrame: (a: number) => void;
+export const p2pSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
 export const p2ppeerkey_fromJwk: (a: number, b: number, c: number) => void;
 export const p2psessionkey_decryptText: (a: number, b: number, c: number, d: number) => void;
 export const p2psessionkey_derive: (a: number, b: number, c: number, d: number) => void;

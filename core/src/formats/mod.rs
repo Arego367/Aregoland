@@ -15,6 +15,10 @@ pub mod handover;
 pub mod media_frame;
 pub mod nest;
 pub mod p2p;
+// The signaling shapes lean on the 1:1 wire forms, which the cards module
+// does not carry (lib.rs); they run from the start module (`wasm_p2p`).
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod p2p_signal;
 pub mod pins;
 pub mod sealed_store;
 pub mod space;
