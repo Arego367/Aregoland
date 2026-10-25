@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/index.rs b/core/src/cards/cloud/index.rs
+--- a/core/src/cards/cloud/index.rs
++++ b/core/src/cards/cloud/index.rs
+@@ -61,7 +61,8 @@
+ pub fn meta(kind: &str, reading: &str) -> Result<Meta, CoreError> {
+     Ok(match kind {
+         "folder" => m(keys::AREGOLAND_CLOUD_INDEX_FOLDERS, "cloudidx_folder", "aregoland-cloud-index-folders-changed", true),
+-        "file" => m(keys::AREGOLAND_CLOUD_INDEX_FILES, "cloudidx_file", "aregoland-cloud-index-files-changed", true),
++        // mutant 3642 (card 10): a purged file is not final, a newer edit brings it back
++        "file" => m(keys::AREGOLAND_CLOUD_INDEX_FILES, "cloudidx_file", "aregoland-cloud-index-files-changed", false),
+         "fileVersion" => m(keys::AREGOLAND_CLOUD_INDEX_VERSIONS, "cloudidx_version", "aregoland-cloud-index-versions-changed", true),
+         "fileTag" => m(keys::AREGOLAND_CLOUD_INDEX_TAGS, "cloudidx_tag", "aregoland-cloud-index-tags-changed", false),
+         "replica" => m(keys::AREGOLAND_CLOUD_INDEX_REPLICAS, "cloudidx_replica", "aregoland-cloud-index-replicas-changed", false),

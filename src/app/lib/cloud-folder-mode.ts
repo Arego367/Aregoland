@@ -8,26 +8,41 @@
  *
  * Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix; manuelle Wahl pro
  * Ordner überschreibt die Auto-Erkennung und liegt in localStorage.
+ *
+ * Since 3642 (card 10) the rules run in the core (`core/src/cards/cloud/
+ * folder_mode.rs`, cards module): this file is the adapter and keeps the key
+ * declaration. The cloud screen waits for the cards module (screen-chunks).
  */
 
-import { writeLocal, readLocal, dropLocal, localKeyFamily } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 export type CloudFolderMode = 'list' | 'gallery' | 'video-gallery';
 
 const STORAGE_KEY_PREFIX = 'aregoland.cloud.folderMode.v1.';
-const folderModeKey = localKeyFamily(STORAGE_KEY_PREFIX, {
+// Declared here so the core's door knows the family (reach: this device).
+localKeyFamily(STORAGE_KEY_PREFIX, {
   stays: "device",
   why: "Die gewählte Ansicht eines Wolke-Ordners ist Ansichts-Zustand dieses Geräts.",
 });
-const AUTO_THRESHOLD = 0.6; // Mind. 60 % eines Typs, sonst Listen-Modus.
+
+/** A TypeError the mode code throws stays a TypeError for the caller. */
+function ask<T>(q: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.Cloud, { folderMode: q });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const at = msg.indexOf("TypeError: ");
+    if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+    throw err;
+  }
+}
 
 /**
  * Manuell gesetzten Modus holen. Über `readLocal` (2949): sieht auch einen Wert,
  * den der Speicher gerade abgelehnt hat und der auf dem Nachhol-Brett liegt.
  */
 export function loadFolderModeOverride(folderId: string): CloudFolderMode | null {
-  const raw = readLocal(folderModeKey(folderId));
-  if (raw === 'gallery' || raw === 'video-gallery' || raw === 'list') return raw;
-  return null;
+  return ask<CloudFolderMode | null>({ q: 'load', folderId });
 }
 
 /**
@@ -36,8 +51,7 @@ export function loadFolderModeOverride(folderId: string): CloudFolderMode | null
  * A refused write is fine: the UI falls back to auto detection.
  */
 export function saveFolderModeOverride(folderId: string, mode: CloudFolderMode | null): void {
-  if (mode === null) dropLocal(folderModeKey(folderId));
-  else writeLocal(folderModeKey(folderId), mode);
+  actCard(CoreCard.Cloud, { folderMode: { op: 'save', folderId, mode } });
 }
 
 /**
@@ -45,18 +59,7 @@ export function saveFolderModeOverride(folderId: string, mode: CloudFolderMode |
  * noch keine manuelle Wahl getroffen hat.
  */
 export function detectFolderMode(mimeTypes: ReadonlyArray<string>): CloudFolderMode {
-  if (mimeTypes.length === 0) return 'list';
-  let images = 0;
-  let videos = 0;
-  for (const m of mimeTypes) {
-    const mt = (m || '').toLowerCase();
-    if (mt.startsWith('image/')) images += 1;
-    else if (mt.startsWith('video/')) videos += 1;
-  }
-  const total = mimeTypes.length;
-  if (videos / total >= AUTO_THRESHOLD && videos >= images) return 'video-gallery';
-  if ((images + videos) / total >= AUTO_THRESHOLD && images >= videos) return 'gallery';
-  return 'list';
+  return ask<CloudFolderMode>({ q: 'detect', mimes: [...mimeTypes] });
 }
 
 /** Effektiver Modus = manuelle Wahl, sonst Auto-Erkennung. */
@@ -64,10 +67,7 @@ export function resolveFolderMode(
   folderId: string | null,
   mimeTypes: ReadonlyArray<string>,
 ): CloudFolderMode {
-  if (!folderId) return 'list';
-  const override = loadFolderModeOverride(folderId);
-  if (override) return override;
-  return detectFolderMode(mimeTypes);
+  return ask<CloudFolderMode>({ q: 'resolve', folderId, mimes: [...mimeTypes] });
 }
 
 /**
@@ -80,6 +80,5 @@ export function topFolderBookmarkMode(
   topFolders: ReadonlyArray<{ id: string; bookmark_mode?: boolean }>,
   topId: string | null,
 ): boolean {
-  if (topId === null) return false;
-  return topFolders.find((f) => f.id === topId)?.bookmark_mode === true;
+  return ask<boolean>({ q: 'topBookmark', tops: topFolders, topId });
 }

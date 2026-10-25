@@ -50,6 +50,7 @@ import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-sto
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -663,6 +664,9 @@ export async function applyIncomingCrossOwnerDelivery(
   if (!senderDeviceId || senderDeviceId === me) return;
   if (!msg || typeof msg.deliveryId !== 'string') return;
   if (envelope?.spaceId && msg.space_id !== envelope.spaceId) return;
+  // 3642: the receive side reads the own cloud index (card 10, the core's cards
+  // module) — a delivery that comes before the module stands waits for it.
+  if (!cardsReady()) await whenCards();
 
   // ── Sender-Seite: Antwort des Empfängers auf eine eigene laufende Sendung ──
   // 2949: nur der Empfänger selbst darf antworten.

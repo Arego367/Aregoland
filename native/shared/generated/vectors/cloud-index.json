@@ -1,0 +1,2643 @@
+{
+  "about": "the user cloud's metadata index and the view mode of a folder (3642, card 10)",
+  "scenarios": [
+    {
+      "name": "last-write-wins",
+      "steps": [
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "read",
+          "ret": "[]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Gleich alt\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T11:59:00.000Z\",\"parentFolderId\":null,\"name\":\"Älter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"parentFolderId\":null,\"name\":\"Neuer\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"parentFolderId\":null,\"name\":\"Neuer\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"parentFolderId\":null,\"name\":\"Neuer\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"parentFolderId\":null,\"name\":\"Neuer\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-2",
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "readOne",
+          "ret": "{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"parentFolderId\":null,\"name\":\"Neuer\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "gibt-es-nicht",
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "readOne",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T14:02:00+02:00\",\"parentFolderId\":null,\"name\":\"Zone\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T14:02:00+02:00\",\"parentFolderId\":null,\"name\":\"Zone\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"kein Datum\",\"parentFolderId\":null,\"name\":\"Kein Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-3\",\"updatedAt\":\"\\u0000undef\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-3\",\"updatedAt\":\"\",\"parentFolderId\":null,\"name\":\"Leer\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"name\":\"\\ud83d\",\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"sizeBytes\":0.5}]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "kind": "file",
+          "now": 1792584180000,
+          "op": "saveIn",
+          "record": "{\"name\":\"\\ud83d\",\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"deletedAt\":\"\\u0000undef\",\"sizeBytes\":0.5}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"name\":\"\\ud83d\",\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"sizeBytes\":0.5},{\"id\":\"file-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000,\"contentAt\":null,\"previewStorageKey\":\"p/2\"}]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "kind": "file",
+          "now": 1792584180000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000,\"contentAt\":null,\"previewStorageKey\":\"p/2\"}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"name\":\"\\ud83d\",\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"sizeBytes\":0.5}]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "id": "file-2",
+          "kind": "file",
+          "now": 1792584240000,
+          "op": "removeIn",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"name\":\"\\ud83d\",\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"sizeBytes\":0.5}]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "file-2",
+          "kind": "file",
+          "now": 1792584240000,
+          "op": "removeIn",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "id": "file-1",
+          "kind": "file",
+          "now": 1792584240000,
+          "op": "removeIn",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "file",
+          "now": 1792584240000,
+          "op": "read",
+          "ret": "[]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584240000,
+          "op": "read",
+          "ret": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-22\",\"parentFolderId\":null,\"name\":\"Nur Datum\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"f-1\",\"name\":\"Zweiter\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000,\"bookmarkMode\":true,\"offloadFilter\":{\"kinds\":[\"photo\"],\"extensions\":[]}},{\"id\":\"f-3\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Mit Stempel\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "deletion-notes",
+      "steps": [
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "save",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_folder\",\"id\":\"f-1\",\"item\":{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584060000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_folder\",\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000}}"
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584120000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "kind": "file",
+          "now": 1792584180000,
+          "op": "save",
+          "record": "{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_file\",\"id\":\"file-1\",\"item\":{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "id": "file-1",
+          "kind": "file",
+          "now": 1792584240000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_file\",\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000}}"
+          },
+          "events": [],
+          "kind": "file",
+          "now": 1792584300000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": "[{\"id\":\"v-1\",\"fileId\":\"file-1\",\"storageProvider\":\"s3\",\"storageKey\":\"k/v1\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":9,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"archivedAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-versions-changed"
+          ],
+          "kind": "fileVersion",
+          "now": 1792584300000,
+          "op": "save",
+          "record": "{\"id\":\"v-1\",\"fileId\":\"file-1\",\"storageProvider\":\"s3\",\"storageKey\":\"k/v1\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":9,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"archivedAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"\\u0000undef\"}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_version\",\"id\":\"v-1\",\"item\":{\"id\":\"v-1\",\"fileId\":\"file-1\",\"storageProvider\":\"s3\",\"storageKey\":\"k/v1\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":9,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"archivedAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-versions-changed"
+          ],
+          "id": "v-1",
+          "kind": "fileVersion",
+          "now": 1792584360000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_version\",\"id\":\"v-1\",\"updatedAt\":\"2026-10-21T12:06:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000}}"
+          },
+          "events": [],
+          "kind": "fileVersion",
+          "now": 1792584420000,
+          "op": "saveIn",
+          "record": "{\"id\":\"v-1\",\"fileId\":\"file-1\",\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:08:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-tags-changed"
+          ],
+          "kind": "fileTag",
+          "now": 1792584480000,
+          "op": "save",
+          "record": "{\"id\":\"file-1:urlaub\",\"updatedAt\":\"\\u0000undef\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_tag\",\"id\":\"file-1:urlaub\",\"item\":{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:08:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"},\"updatedAt\":\"2026-10-21T12:08:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000},\"cloudidx_tag\":{\"file-1:urlaub\":1792584540000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-tags-changed"
+          ],
+          "id": "file-1:urlaub",
+          "kind": "fileTag",
+          "now": 1792584540000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_tag\",\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000},\"cloudidx_tag\":{\"file-1:urlaub\":1792584540000}}"
+          },
+          "events": [],
+          "kind": "fileTag",
+          "now": 1792584600000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:08:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000},\"cloudidx_tag\":{\"file-1:urlaub\":1792584540000}}"
+          },
+          "events": [],
+          "kind": "fileTag",
+          "now": 1792584600000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:09:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-tags-changed"
+          ],
+          "kind": "fileTag",
+          "now": 1792584600000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:11:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"cached\",\"deviceName\":null}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-replicas-changed"
+          ],
+          "kind": "replica",
+          "now": 1792584660000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:11:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"cached\",\"deviceName\":null}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": "[]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000},\"cloudidx_replica\":{\"file-1:dev-a\":1792584720000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-replicas-changed"
+          ],
+          "id": "file-1:dev-a",
+          "kind": "replica",
+          "now": 1792584720000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_replica\",\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:12:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_folder\":{\"f-1\":1792584060000},\"cloudidx_file\":{\"file-1\":1792584240000},\"cloudidx_version\":{\"v-1\":1792584360000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-replicas-changed"
+          ],
+          "kind": "replica",
+          "now": 1792584780000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_provider\":{\"acc-1\":1792584840000},\"cal_event\":{\"x\":1792584000000}}"
+          },
+          "events": [],
+          "key": "aregoland_sync_tombstones",
+          "now": 1792584840000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "{\"cloudidx_provider\":{\"acc-1\":1792584840000},\"cal_event\":{\"x\":1792584000000}}"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cloudidx_provider\":{\"acc-1\":1792584840000},\"cal_event\":{\"x\":1792584000000}}"
+          },
+          "events": [],
+          "kind": "providerAccountRef",
+          "now": 1792584840000,
+          "op": "saveIn",
+          "record": "{\"id\":\"acc-1\",\"updatedAt\":\"2026-10-21T12:14:00.000Z\",\"provider\":\"webdav\",\"config\":{}}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": "[{\"id\":\"acc-1\",\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"provider\":\"webdav\",\"label\":\"NAS\",\"config\":{\"url\":\"https://nas\"},\"quotaBytes\":null}]",
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cal_event\":{\"x\":1792584000000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-providers-changed"
+          ],
+          "kind": "providerAccountRef",
+          "now": 1792584840000,
+          "op": "saveIn",
+          "record": "{\"id\":\"acc-1\",\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"provider\":\"webdav\",\"label\":\"NAS\",\"config\":{\"url\":\"https://nas\"},\"quotaBytes\":null}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": "[{\"id\":\"acc-1\",\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"provider\":\"webdav\",\"label\":\"NAS\",\"config\":{\"url\":\"https://nas\"},\"quotaBytes\":null}]",
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"},{\"id\":5,\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"fileId\":\"x\",\"tag\":\"y\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cal_event\":{\"x\":1792584000000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-tags-changed"
+          ],
+          "kind": "fileTag",
+          "now": 1792584900000,
+          "op": "saveIn",
+          "record": "{\"id\":5,\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"fileId\":\"x\",\"tag\":\"y\"}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": "[{\"id\":\"acc-1\",\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"provider\":\"webdav\",\"label\":\"NAS\",\"config\":{\"url\":\"https://nas\"},\"quotaBytes\":null}]",
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"},{\"id\":5,\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"fileId\":\"x\",\"tag\":\"y\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cal_event\":{\"x\":1792584000000}}"
+          },
+          "events": [],
+          "id": "5",
+          "kind": "fileTag",
+          "now": 1792584900000,
+          "op": "removeIn",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[]",
+            "aregoland_cloud_index_providers": "[{\"id\":\"acc-1\",\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"provider\":\"webdav\",\"label\":\"NAS\",\"config\":{\"url\":\"https://nas\"},\"quotaBytes\":null}]",
+            "aregoland_cloud_index_replicas": "[{\"id\":\"file-1:dev-a\",\"updatedAt\":\"2026-10-21T12:13:00.000Z\",\"fileId\":\"file-1\",\"deviceId\":\"dev-a\",\"status\":\"dropped\"}]",
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:10:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"},{\"id\":5,\"updatedAt\":\"2026-10-21T12:15:00.000Z\",\"fileId\":\"x\",\"tag\":\"y\"}]",
+            "aregoland_cloud_index_versions": "[]",
+            "aregoland_sync_tombstones": "{\"cal_event\":{\"x\":1792584000000},\"cloudidx_tag\":{\"nie-da\":1792584960000}}"
+          },
+          "events": [],
+          "id": "nie-da",
+          "kind": "fileTag",
+          "now": 1792584960000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_tag\",\"id\":\"nie-da\",\"updatedAt\":\"2026-10-21T12:16:00.000Z\"}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "user-writers-stamp",
+      "steps": [
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"defaultRetentionMode\":\"all\",\"defaultRetentionValue\":null,\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-settings-changed"
+          ],
+          "kind": "settings",
+          "now": 1792584000000,
+          "op": "save",
+          "record": "{\"id\":\"default\",\"defaultRetentionMode\":\"all\",\"defaultRetentionValue\":null}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_settings\",\"id\":\"default\",\"item\":{\"id\":\"default\",\"defaultRetentionMode\":\"all\",\"defaultRetentionValue\":null,\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"defaultRetentionMode\":\"count\",\"defaultRetentionValue\":3,\"uploadRateLimitBps\":0}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-settings-changed"
+          ],
+          "kind": "settings",
+          "now": 1792584060000,
+          "op": "save",
+          "record": "{\"id\":\"default\",\"updatedAt\":\"\\u0000undef\",\"defaultRetentionMode\":\"count\",\"defaultRetentionValue\":3,\"uploadRateLimitBps\":0}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_settings\",\"id\":\"default\",\"item\":{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"defaultRetentionMode\":\"count\",\"defaultRetentionValue\":3,\"uploadRateLimitBps\":0},\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-settings-changed"
+          ],
+          "kind": "settings",
+          "now": 1792584120000,
+          "op": "save",
+          "record": "{\"id\":\"default\",\"updatedAt\":\"\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30,\"downloadRateLimitBps\":\"\\u0000undef\"}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_settings\",\"id\":\"default\",\"item\":{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30},\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "settings",
+          "now": 1792584180000,
+          "op": "save",
+          "record": "{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"defaultRetentionMode\":\"all\",\"defaultRetentionValue\":null}",
+          "ret": false,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_settings\",\"id\":\"default\",\"item\":{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"defaultRetentionMode\":\"all\",\"defaultRetentionValue\":null},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-providers-changed"
+          ],
+          "kind": "providerAccountRef",
+          "now": 1792584240000,
+          "op": "save",
+          "record": "{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_provider\",\"id\":\"account:1\",\"item\":{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "stamp",
+          "record": "{\"id\":\"a\",\"updatedAt\":\"\\u0000undef\",\"name\":\"x\"}",
+          "ret": "{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\",\"name\":\"x\"}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "stamp",
+          "record": "{\"id\":\"a\",\"name\":\"x\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+          "ret": "{\"id\":\"a\",\"name\":\"x\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "stamp",
+          "record": "{\"id\":\"a\"}",
+          "ret": "{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": "[{\"id\":\"account:1\",\"provider\":\"gdrive\",\"config\":{\"pkce\":true},\"createdAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "settings",
+          "now": 1792584300000,
+          "op": "read",
+          "ret": "[{\"id\":\"default\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "stored-shapes",
+      "steps": [
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{kaputt",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_folders",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "{kaputt"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{kaputt",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "read",
+          "ret": "[]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{kaputt",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_folders",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": ""
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "read",
+          "ret": "[]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{\"a\":1}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_folders",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "{\"a\":1}"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{\"a\":1}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "read",
+          "ret": "{\"a\":1}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{\"a\":1}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{\"a\":1}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "{\"a\":1}",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "removeIn",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "null",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_folders",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "null"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "null",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "read",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "null",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "\"text\"",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_folders",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "\"text\""
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "\"text\"",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_folders",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "[null,{\"id\":\"f-1\"}]"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "removeIn",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[ {\"id\":\"old\",\"sizeBytes\":1.50,\"neg\":-0,\"big\":1e21,\"small\":1e-7,\"__proto__\":{\"x\":1},\"2\":\"two\",\"b\":[1,{\"c\":true}],\"dup\":1,\"dup\":2} ]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_files",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "[ {\"id\":\"old\",\"sizeBytes\":1.50,\"neg\":-0,\"big\":1e21,\"small\":1e-7,\"__proto__\":{\"x\":1},\"2\":\"two\",\"b\":[1,{\"c\":true}],\"dup\":1,\"dup\":2} ]"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"2\":\"two\",\"id\":\"old\",\"sizeBytes\":1.5,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"__proto__\":{\"x\":1},\"b\":[1,{\"c\":true}],\"dup\":2},{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "kind": "file",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"2\":\"two\",\"id\":\"old\",\"sizeBytes\":1.5,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"__proto__\":{\"x\":1},\"b\":[1,{\"c\":true}],\"dup\":2},{\"id\":\"file-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"folderId\":\"f-1\",\"name\":\"Bild.jpg\",\"mimeType\":\"image/jpeg\",\"sizeBytes\":1234,\"storageProvider\":\"s3\",\"storageKey\":\"k/1\",\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "old",
+          "kind": "file",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": "{\"2\":\"two\",\"id\":\"old\",\"sizeBytes\":1.5,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"__proto__\":{\"x\":1},\"b\":[1,{\"c\":true}],\"dup\":2}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"id\":\"old\"},{\"id\":\"old\",\"second\":true}]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland_cloud_index_files",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "[{\"id\":\"old\"},{\"id\":\"old\",\"second\":true}]"
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"id\":\"old\"},{\"id\":\"old\",\"second\":true}]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "old",
+          "kind": "file",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": "{\"id\":\"old\"}",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[{\"id\":\"old\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"old\",\"second\":true}]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "kind": "file",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"old\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-files-changed"
+          ],
+          "id": "old",
+          "kind": "file",
+          "now": 1792584000000,
+          "op": "removeIn",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "nope",
+          "now": 1792584000000,
+          "op": "read",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "x",
+          "kind": "nope",
+          "now": 1792584000000,
+          "op": "readOne",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "nope",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "id": "x",
+          "kind": "nope",
+          "now": 1792584000000,
+          "op": "removeIn",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": "[]",
+            "aregoland_cloud_index_folders": "[null,{\"id\":\"f-1\"}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "kind": "nope",
+          "now": 1792584000000,
+          "op": "save",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "store-refuses",
+      "steps": [
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-folders-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584000000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": true,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [
+            "aregoland-cloud-index-tags-changed"
+          ],
+          "kind": "fileTag",
+          "now": 1792584060000,
+          "op": "save",
+          "record": "{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}",
+          "ret": true,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_tag\",\"id\":\"file-1:urlaub\",\"item\":{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [
+            "aregoland-cloud-index-tags-changed"
+          ],
+          "id": "file-1:urlaub",
+          "kind": "fileTag",
+          "now": 1792584120000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            "{\"op\":\"remove\",\"pot\":\"cloudidx_tag\",\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [],
+          "now": 1792584180000,
+          "on": true,
+          "op": "full",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "kind": "folder",
+          "now": 1792584180000,
+          "op": "saveIn",
+          "record": "{\"id\":\"f-9\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "kind": "fileTag",
+          "now": 1792584180000,
+          "op": "saveIn",
+          "record": "{\"id\":\"file-1:urlaub\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\",\"fileId\":\"file-1\",\"tag\":\"urlaub\"}",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584180000,
+          "op": "read",
+          "ret": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},{\"id\":\"f-9\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [],
+          "id": "f-1",
+          "kind": "folder",
+          "now": 1792584180000,
+          "op": "removeIn",
+          "ret": false,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584180000,
+          "op": "save",
+          "record": "{\"id\":\"f-8\",\"updatedAt\":\"\\u0000undef\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}",
+          "ret": false,
+          "sent": [
+            "{\"op\":\"upsert\",\"pot\":\"cloudidx_folder\",\"id\":\"f-8\",\"item\":{\"id\":\"f-8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000},\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}"
+          ]
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "folderId": "f-1",
+          "mode": "gallery",
+          "now": 1792584180000,
+          "op": "modeSave",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [],
+          "folderId": "f-1",
+          "now": 1792584180000,
+          "op": "modeLoad",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [
+            "aregoland-local-write-changed"
+          ],
+          "now": 1792584240000,
+          "on": false,
+          "op": "full",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": "[]",
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": "{\"cloudidx_tag\":{\"file-1:urlaub\":1792584120000}}"
+          },
+          "events": [],
+          "kind": "folder",
+          "now": 1792584240000,
+          "op": "read",
+          "ret": "[{\"id\":\"f-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Fotos\",\"storageProvider\":\"s3\",\"storageConfig\":null,\"createdAt\":1792584000000}]",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "folder-mode",
+      "steps": [
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-1",
+          "now": 1792584000000,
+          "op": "modeLoad",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-1": "video-gallery",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-1",
+          "mode": "video-gallery",
+          "now": 1792584000000,
+          "op": "modeSave",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-1": "video-gallery",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-1",
+          "now": 1792584000000,
+          "op": "modeLoad",
+          "ret": "video-gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-1": "video-gallery",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-1",
+          "mimes": [
+            "text/plain"
+          ],
+          "now": 1792584000000,
+          "op": "modeResolve",
+          "ret": "video-gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-1",
+          "mode": null,
+          "now": 1792584000000,
+          "op": "modeSave",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-1",
+          "now": 1792584000000,
+          "op": "modeLoad",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "key": "aregoland.cloud.folderMode.v1.f-2",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sent": [],
+          "value": "grid"
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-2",
+          "now": 1792584000000,
+          "op": "modeLoad",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-2",
+          "mimes": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "now": 1792584000000,
+          "op": "modeResolve",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": null,
+          "mimes": [
+            "image/png"
+          ],
+          "now": 1792584000000,
+          "op": "modeResolve",
+          "ret": "list",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "",
+          "mimes": [
+            "image/png"
+          ],
+          "now": 1792584000000,
+          "op": "modeResolve",
+          "ret": "list",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-3",
+          "mode": "list",
+          "now": 1792584000000,
+          "op": "modeSave",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "folderId": "f-3",
+          "mimes": [
+            "image/png"
+          ],
+          "now": 1792584000000,
+          "op": "modeResolve",
+          "ret": "list",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "list",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "IMAGE/PNG",
+            "Image/Jpeg",
+            "video/mp4",
+            "text/plain",
+            "application/pdf"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "image/png",
+            "image/png",
+            "image/png",
+            "text/plain",
+            "text/plain"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "video/mp4",
+            "video/mp4",
+            "video/mp4",
+            "image/png",
+            "text/plain"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "video-gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "video/mp4",
+            "video/mp4",
+            "image/png",
+            "image/png",
+            "text/plain"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "video/mp4",
+            "image/png",
+            "image/png",
+            "text/plain",
+            "text/plain"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "video/mp4",
+            "video/mp4",
+            "video/mp4",
+            "image/png",
+            "image/png",
+            "image/png"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "gallery",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "",
+            null,
+            "video/",
+            "image",
+            " image/png"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "list",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "videos/x",
+            "video/x",
+            "İmage/png"
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": "list",
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "mimes": [
+            "image/png",
+            5
+          ],
+          "now": 1792584000000,
+          "op": "modeDetect",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "sent": []
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "topBookmark",
+          "ret": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "sent": [],
+          "topIds": [
+            "merk",
+            "docs",
+            "old",
+            "str",
+            "gone",
+            null,
+            ""
+          ],
+          "tops": [
+            {
+              "bookmark_mode": true,
+              "id": "merk"
+            },
+            {
+              "bookmark_mode": false,
+              "id": "docs"
+            },
+            {
+              "id": "old"
+            },
+            {
+              "bookmark_mode": "true",
+              "id": "str"
+            },
+            {
+              "bookmark_mode": false,
+              "id": "merk"
+            }
+          ]
+        },
+        {
+          "after": {
+            "aregoland.cloud.folderMode.v1.f-2": "grid",
+            "aregoland.cloud.folderMode.v1.f-3": "list",
+            "aregoland_cloud_index_files": null,
+            "aregoland_cloud_index_folders": null,
+            "aregoland_cloud_index_providers": null,
+            "aregoland_cloud_index_replicas": null,
+            "aregoland_cloud_index_settings": null,
+            "aregoland_cloud_index_tags": null,
+            "aregoland_cloud_index_versions": null,
+            "aregoland_sync_tombstones": null
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "topBookmark",
+          "ret": [
+            false,
+            false
+          ],
+          "sent": [],
+          "topIds": [
+            "merk",
+            null
+          ],
+          "tops": []
+        }
+      ]
+    }
+  ]
+}

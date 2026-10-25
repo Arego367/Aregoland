@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/index.rs b/core/src/cards/cloud/index.rs
+--- a/core/src/cards/cloud/index.rs
++++ b/core/src/cards/cloud/index.rs
+@@ -185,7 +185,8 @@
+         }
+         match at {
+             Some(i) => {
+-                if ts(all[i].prop("updatedAt")?) >= ts(record.prop("updatedAt")?) {
++                // mutant 3642 (card 10): a tie goes to the incoming record
++                if ts(all[i].prop("updatedAt")?) > ts(record.prop("updatedAt")?) {
+                     return Ok(false);
+                 }
+                 all[i] = record.clone();

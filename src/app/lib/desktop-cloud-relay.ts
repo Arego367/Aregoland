@@ -45,6 +45,7 @@ import {
 } from '@/app/lib/cloud-index-sync';
 import { listenLatchFailure } from "@/app/lib/listen-latch";
 import { isLineElsewhere } from "@/app/lib/signaling-line-state";
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 /** Der eine Anbieter, um den es hier geht. */
 const DESKTOP_PROVIDER = 'aregoland-desktop';
@@ -765,6 +766,10 @@ export function initDesktopCloudRelay(): void {
   unsubscribe = getDeviceSync().onEvent((event, fromDeviceId) => {
     if (event.type !== 'desktop_cloud_relay') return;
     if (!isDesktopCloudRelayMessage(event.payload)) return;
-    applyIncomingDesktopCloudRelay(event.payload, fromDeviceId);
+    // 3642: the relay reads the cloud index, which runs in the core's cards
+    // module — a request that comes before the module stands waits for it.
+    const payload = event.payload;
+    if (cardsReady()) applyIncomingDesktopCloudRelay(payload, fromDeviceId);
+    else void whenCards().then(() => applyIncomingDesktopCloudRelay(payload, fromDeviceId));
   });
 }

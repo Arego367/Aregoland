@@ -54,6 +54,7 @@ import { ensureMediaPermission } from '@/app/lib/native/media-permission';
 // solange „Auch im Mobilfunk hochladen" aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
 import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 const PHOTO_BACKUP_OBSERVER_OWNER = 'cloud-backup';
 
@@ -282,6 +283,9 @@ async function processQueue(): Promise<void> {
   const identity = activeIdentity;
   uploading = true;
   try {
+    // 3642: the upload writes the cloud index (card 10, the core's cards module);
+    // a queue drained at the start waits for the module instead of failing.
+    if (!cardsReady()) await whenCards();
     while (queue.length > 0) {
       // Vor JEDER Aufnahme neu gefragt: wer mitten in einem Schwung Fotos das
       // WLAN verlässt, soll den Rest nicht übers Datenvolumen schicken.

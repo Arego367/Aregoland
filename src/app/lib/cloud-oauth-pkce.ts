@@ -47,6 +47,7 @@ import type { CloudProviderAccount } from '@/app/lib/cloud-provider-api';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { isDemoRun } from "@/app/lib/demo-run";
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 // ── Konfiguration (öffentliche, nicht-geheime Werte aus der Konsole) ─────────
 //
@@ -378,6 +379,9 @@ async function runGoogleOAuthReturn(ownerArg?: string): Promise<GoogleOAuthRetur
   if (!state) return { kind: 'none' };
   const pending = readPendingPkce();
   if (!pending || pending.state !== state) return { kind: 'none' };
+  // 3642: the new account goes into the cloud index (card 10, the core's cards
+  // module, loaded after the first paint) — this runs at the start, so it waits.
+  if (!cardsReady()) await whenCards();
 
   // From here the return is ours: verifier and URL parameters go in every case.
   const pkce = consumePendingPkce(state);

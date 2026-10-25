@@ -3,6 +3,8 @@
 // hangs on the top folder itself, so it is looked up in the top-level list;
 // the open folder's own list (its children) never holds it.
 import { topFolderBookmarkMode } from '../src/app/lib/cloud-folder-mode.ts';
+// 3642 (card 10): the cloud index and the folder view mode run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function check(name, cond) {

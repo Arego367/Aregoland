@@ -57,6 +57,8 @@ store.set('aregoland_identity', JSON.stringify({ deviceId: ME, keyType: 'jwk', d
 
 const api = await import('../src/app/lib/cloud-api.ts');
 const idx = await import('../src/app/lib/cloud-index-sync.ts');
+// 3642 (card 10): the cloud index and the folder view mode run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const SK = null;
 idx.initCloudIndexSync();
 

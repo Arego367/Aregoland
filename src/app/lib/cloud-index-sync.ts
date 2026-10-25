@@ -32,15 +32,20 @@
  *
  * Voll-/Delta-Abgleich, LWW und Lösch-Notizen liegen zentral im gemeinsamen
  * Daten-Verteiler (sync-engine.ts); dieses Modul registriert die sieben Töpfe.
+ *
+ * Since 3642 (card 10) the pots' rules run in the core (`core/src/cards/cloud/
+ * index.rs`, cards module, card 0.134.5): reading, last-write-wins with the
+ * deletion notes, removal final for minted ids, the stamp of the user writers.
+ * This file is the adapter — the key declarations, the sync-engine
+ * registration, `syncUpsert`/`syncRemove` and the window events stay here.
+ * Before the cards module stands a call throws `CoreNotReady`: the cloud screen
+ * waits for it in its loading state, the pots register once it is there, the
+ * receivers that read the index wait for it.
  */
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPot } from "@/app/lib/sync-engine";
-import {
-  clearTombstone,
-  isResurrection,
-  tombstonedAt,
-} from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { type LocalKey, localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -203,12 +208,12 @@ export type CloudIndexKind =
   | 'settings'
   | 'providerAccountRef';
 
-// ── Topf-Registry: Kind → Storage-Key, Lösch-Notiz-Topf, UI-Event ────────────
+// ── Topf-Registry: Kind → Storage-Key, Lösch-Notiz-Topf ──────────────────────
+// (The UI event of each kind is named by the core with every change.)
 
 interface StoreMeta {
   key: LocalKey;
   pot: SyncPot<CloudIndexRecord>;     // Lösch-Notiz-Topf (Aufgabe 370)
-  notify: string;  // UI-Reaktivitäts-Event
 }
 
 const CLOUD_INDEX_FOLDER_KEY = localKey("aregoland_cloud_index_folders", { travels: "pot", pot: "cloudidx_folder" });
@@ -220,13 +225,13 @@ const CLOUD_INDEX_SETTINGS_KEY = localKey("aregoland_cloud_index_settings", { tr
 const CLOUD_INDEX_PROVIDER_ACCOUNT_REF_KEY = localKey("aregoland_cloud_index_providers", { travels: "pot", pot: "cloudidx_provider" });
 
 const STORE: Record<CloudIndexKind, StoreMeta> = {
-  folder:             { key: CLOUD_INDEX_FOLDER_KEY,    pot: definePot<CloudIndexRecord>('cloudidx_folder'),    notify: 'aregoland-cloud-index-folders-changed' },
-  file:               { key: CLOUD_INDEX_FILE_KEY,      pot: definePot<CloudIndexRecord>('cloudidx_file'),      notify: 'aregoland-cloud-index-files-changed' },
-  fileVersion:        { key: CLOUD_INDEX_FILE_VERSION_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_version'),   notify: 'aregoland-cloud-index-versions-changed' },
-  fileTag:            { key: CLOUD_INDEX_FILE_TAG_KEY,       pot: definePot<CloudIndexRecord>('cloudidx_tag'),       notify: 'aregoland-cloud-index-tags-changed' },
-  replica:            { key: CLOUD_INDEX_REPLICA_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_replica'),   notify: 'aregoland-cloud-index-replicas-changed' },
-  settings:           { key: CLOUD_INDEX_SETTINGS_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_settings'),  notify: 'aregoland-cloud-index-settings-changed' },
-  providerAccountRef: { key: CLOUD_INDEX_PROVIDER_ACCOUNT_REF_KEY,  pot: definePot<CloudIndexRecord>('cloudidx_provider'),  notify: 'aregoland-cloud-index-providers-changed' },
+  folder:             { key: CLOUD_INDEX_FOLDER_KEY,    pot: definePot<CloudIndexRecord>('cloudidx_folder') },
+  file:               { key: CLOUD_INDEX_FILE_KEY,      pot: definePot<CloudIndexRecord>('cloudidx_file') },
+  fileVersion:        { key: CLOUD_INDEX_FILE_VERSION_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_version') },
+  fileTag:            { key: CLOUD_INDEX_FILE_TAG_KEY,       pot: definePot<CloudIndexRecord>('cloudidx_tag') },
+  replica:            { key: CLOUD_INDEX_REPLICA_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_replica') },
+  settings:           { key: CLOUD_INDEX_SETTINGS_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_settings') },
+  providerAccountRef: { key: CLOUD_INDEX_PROVIDER_ACCOUNT_REF_KEY,  pot: definePot<CloudIndexRecord>('cloudidx_provider') },
 };
 
 export const CLOUD_INDEX_KINDS = Object.keys(STORE) as CloudIndexKind[];
@@ -236,30 +241,32 @@ export const CLOUD_INDEX_STORAGE_KEYS: readonly LocalKey[] = CLOUD_INDEX_KINDS.m
 
 // ── Helfer ───────────────────────────────────────────────────────────────────
 
-function nowIso(): string { return new Date().toISOString(); }
-
-/** Stempelt ein Objekt mit `updatedAt = jetzt`. */
-export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
-  return { ...obj, updatedAt: nowIso() };
-}
-
-/** Vergleicht zwei `updatedAt`-Werte. Fehlend → epoch (= verliert immer). */
-function ts(updatedAt?: string): number {
-  return updatedAt ? Date.parse(updatedAt) || 0 : 0;
-}
-
-function safeRead<T>(key: string): T[] {
+/** A TypeError the index code throws stays a TypeError for the caller. */
+function core<T>(run: () => T): T {
   try {
-    const raw = readLocal(key);
-    return raw ? (JSON.parse(raw) as T[]) : [];
-  } catch {
-    return [];
+    return run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const at = msg.indexOf("TypeError: ");
+    if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+    throw err;
   }
 }
 
-/** Store a pot — `false` means the stored state is NOT what the caller wrote (F6/1409g). */
-function safeWrite(key: LocalKey, list: unknown): boolean {
-  return writeLocal(key, JSON.stringify(list));
+const ask = <T>(q: Record<string, unknown>): T => core(() => queryCard<T>(CoreCard.Cloud, { index: q }));
+
+interface Done<R> { ret: R; events: string[]; stampedAt?: string | null }
+
+/** One action of the index; its window events are fired in the core's order. */
+function act<R>(a: Record<string, unknown>): Done<R> {
+  const done = core(() => actCard<Done<R>>(CoreCard.Cloud, { index: a }));
+  for (const name of done.events) dispatch(name);
+  return done;
+}
+
+/** Stempelt ein Objekt mit `updatedAt = jetzt` (the core's clock). */
+export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
+  return { ...obj, updatedAt: ask<string>({ q: "stamp" }) };
 }
 
 function dispatch(name: string): void {
@@ -270,9 +277,13 @@ function dispatch(name: string): void {
 
 // ── Lese-Helfer für Konsumenten (A2/A3) ──────────────────────────────────────
 
-/** Alle Records einer Art aus der lokalen Ablage (typisiert über den Aufrufer). */
+/**
+ * Alle Records einer Art aus der lokalen Ablage (typisiert über den Aufrufer).
+ * Read with a refused write's shelf (`readLocal`); a stored text that is no
+ * JSON reads as empty.
+ */
 export function readRecords<T extends CloudIndexRecord = CloudIndexRecord>(kind: CloudIndexKind): T[] {
-  return safeRead<T>(STORE[kind].key);
+  return JSON.parse(ask<string>({ q: "records", kind })) as T[];
 }
 
 /** Ein einzelner Record nach id, oder undefined. */
@@ -280,52 +291,25 @@ export function readRecord<T extends CloudIndexRecord = CloudIndexRecord>(
   kind: CloudIndexKind,
   id: string,
 ): T | undefined {
-  return readRecords<T>(kind).find((r) => r.id === id);
+  const text = ask<string | null>({ q: "record", kind, id });
+  return text === null ? undefined : (JSON.parse(text) as T);
 }
 
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
 /**
- * Kinds whose ids are minted once (random UUID) and never legitimately re-used
- * after a removal. For them ANY deletion note is final: an edit made on a device
- * that was offline when the record was purged carries a newer stamp than the
- * note and would otherwise bring the record back on every device — pointing at
- * bytes that are already gone. Tags (`fileId:tag`) and provider slots
- * (`folderId:pos`) are re-created under the same id and keep plain LWW.
+ * True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. Last write
+ * wins on `updatedAt`; a deletion note not older than the record keeps it out,
+ * and for folders, files and versions any note is final (the core, `index.rs`).
+ * Store first, then clear the note and announce (F6).
  */
-const REMOVAL_IS_FINAL: ReadonlySet<CloudIndexKind> = new Set<CloudIndexKind>(['folder', 'file', 'fileVersion']);
-
-/** True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. */
 export function internalSaveRecord(kind: CloudIndexKind, record: CloudIndexRecord): boolean {
-  const meta = STORE[kind];
-  if (isResurrection(meta.pot, record.id, ts(record.updatedAt))) return false;
-  if (REMOVAL_IS_FINAL.has(kind) && tombstonedAt(meta.pot, record.id) > 0) return false;
-  const all = safeRead<CloudIndexRecord>(meta.key);
-  const idx = all.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(record.updatedAt)) return false;
-    all[idx] = record;
-  } else {
-    all.push(record);
-  }
-  // Store first, then clear the deletion note and report "applied" (F6, same
-  // rule as 1409g in world-storage.ts): otherwise this device books a state it
-  // does not hold.
-  if (!safeWrite(meta.key, all)) return false;
-  clearTombstone(meta.pot, record.id);
-  dispatch(meta.notify);
-  return true;
+  return act<boolean>({ op: "save", kind, record: JSON.stringify(record) }).ret;
 }
 
+/** True when the record was there and is gone; a refused write says false. */
 export function internalRemoveRecord(kind: CloudIndexKind, id: string): boolean {
-  const meta = STORE[kind];
-  const all = safeRead<CloudIndexRecord>(meta.key);
-  const filtered = all.filter((r) => r.id !== id);
-  if (filtered.length === all.length) return false;
-  // The record is still there when the write was refused — say so.
-  if (!safeWrite(meta.key, filtered)) return false;
-  dispatch(meta.notify);
-  return true;
+  return act<boolean>({ op: "remove", kind, id }).ret;
 }
 
 // ── Schreib-Helfer (Schreibseite, für A3) ─────────────────────────────────────
@@ -339,10 +323,12 @@ export function saveAndBroadcastRecord(
   record: CloudIndexRecord,
   _mode: 'add' | 'update' = 'update',
 ): boolean {
-  const stamped = record.updatedAt ? record : stampUpdatedAt(record);
-  const applied = internalSaveRecord(kind, stamped);
+  // `keys`: a member that is there as `undefined` keeps the slot of the stamp.
+  const keys = record && typeof record === "object" ? Object.keys(record) : null;
+  const done = act<boolean>({ op: "saveStamped", kind, record: JSON.stringify(record), keys });
+  const stamped = done.stampedAt ? { ...record, updatedAt: done.stampedAt } : record;
   syncUpsert(STORE[kind].pot, stamped);
-  return applied;
+  return done.ret;
 }
 
 /** User-Action: einen Record lokal entfernen UND die Löschung verteilen. */
@@ -356,10 +342,19 @@ export function removeAndBroadcastRecord(kind: CloudIndexKind, id: string): void
 
 let cloudIndexSyncWired = false;
 
-export function initCloudIndexSync(): void {
-  if (cloudIndexSyncWired) return;
+/**
+ * 3642: the pots read and write through card 10 in the core's cards module,
+ * which loads after the first paint — so they register once it stands. An
+ * entry that arrives before is „missed" by the engine (unknown pot): the marker
+ * stays and the next exchange brings it again (3630f), nothing is lost.
+ */
+export function initCloudIndexSync(): Promise<void> {
+  if (cloudIndexSyncWired) return Promise.resolve();
   cloudIndexSyncWired = true;
+  return whenCards().then(registerCloudIndexPots);
+}
 
+function registerCloudIndexPots(): void {
   for (const kind of CLOUD_INDEX_KINDS) {
     const meta = STORE[kind];
     registerSyncPot<CloudIndexRecord>({
@@ -368,7 +363,7 @@ export function initCloudIndexSync(): void {
       updatedAtOf: (r) => r.updatedAt ?? "",
       applyUpsert: (r) => internalSaveRecord(kind, r),
       applyRemove: (id) => internalRemoveRecord(kind, id),
-      readState: () => safeRead<CloudIndexRecord>(meta.key),
+      readState: () => readRecords(kind),
     });
   }
 }

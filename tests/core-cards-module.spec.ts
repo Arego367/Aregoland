@@ -18,6 +18,9 @@ import { test, expect, type Page } from '@playwright/test';
  *       comes, Hilfe opens.
  *   C7  card 7 (World, 3642t): the world screen shows its loading state, none
  *       of its filters, while the module is missing — and its filter once it comes.
+ *   C10 card 10 (Cloud, 3642w): the cloud screen shows its loading state, none
+ *       of its folders, while the module is missing; once it comes, the
+ *       folders show.
  *   C11 (3749, card 11 Circle, 3642x) while the module cannot load, the
  *       Kreis tile shows no unread number and the Kreis screen shows its
  *       loading state — never content, never a wrong number; once the
@@ -148,6 +151,44 @@ test('C7 while the cards module is missing, the world shows only its loading sta
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
   await expect(page.getByText('Weltprobe').first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('C10 while the cards module is missing, the cloud shows only its loading state', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  // A folder of one's own in the cloud index: the cloud screen lists it once its card can be read.
+  await page.evaluate(async () => {
+    const { whenCards } = await import('/src/app/lib/core/app-core.ts');
+    await whenCards();
+    const { saveAndBroadcastRecord } = await import('/src/app/lib/cloud-index-sync.ts');
+    const saved = saveAndBroadcastRecord('folder', {
+      id: 'folder-3642-c10', parentFolderId: null, name: 'Wolkenprobe', storageProvider: 'local',
+      storageConfig: null, createdAt: Date.now(),
+    } as never);
+    if (!saved) throw new Error('folder not saved');
+  });
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  const tile = page.locator('[data-testid="dashboard-tile-cloud"]');
+  await tile.waitFor({ state: 'visible' });
+  await expect(page.getByText(TOLD).first()).toBeVisible({ timeout: 20_000 });
+  expect(await ready(page)).toBe(false);
+  // The cloud screen waits: its loading state, none of its content — not even
+  // once its code is there (fetched here, so the check does not race the chunk).
+  await tile.click();
+  await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  await page.evaluate(async () => { await import('/src/app/components/CloudScreen.tsx'); });
+  await page.waitForTimeout(1_500);
+  await expect(page.getByText('Wolkenprobe')).toHaveCount(0);
+  await expect(page.getByText('Hier landen bald alle deine Dateien')).toHaveCount(0);
+  await expect(page.getByText('Deine Wolke')).toHaveCount(0);
+  await expect(page.locator('[data-testid="dashboard-tile-cloud"]')).toBeHidden();
+  // The module comes: the cloud stands with its folder.
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
+  await expect(page.getByText('Wolkenprobe').first()).toBeVisible({ timeout: 20_000 });
 });
 
 test('C11 while the cards module is missing, the Kreis shows no number and only its loading state', async ({ page }) => {

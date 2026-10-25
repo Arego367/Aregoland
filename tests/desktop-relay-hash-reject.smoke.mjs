@@ -69,6 +69,8 @@ globalThis.__TAURI_INTERNALS__ = {
 
 const { getDeviceSync } = await import('../src/app/lib/device-sync.ts');
 const relay = await import('../src/app/lib/desktop-cloud-relay.ts');
+// 3642 (card 10): the cloud index and the folder view mode run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 // ── The channel: record what the PC answers ──────────────────────────────────
 const sent = [];
