@@ -305,6 +305,19 @@ try {
     const after = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=${r.last}`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
     eq([after.results.length, after.last], [0, r.last], 'nothing after the last');
   });
+  await check('3815: a role device sends its queue; only the newest stays and CC reads it with the results', async () => {
+    const q1 = { at: 1000, queue: [{ id: 'chat.text', st: 'vorn', s: '4.*', t: 900 }, { id: 'house.family', st: 'pause', due: 5000 }, { id: 'calls.accept', st: 'nicht', needs: ['microphone'] }] };
+    eq((await post('/testgeraete/reihe', q1)).status, 401, 'no session');
+    eq((await post('/testgeraete/reihe', q1, { 'x-session-token': tokens[other.id] })).status, 403, 'no role');
+    const bad = await post('/testgeraete/reihe', { at: 1000, queue: [{ id: 'chat.text', st: 'bald' }] }, { 'x-session-token': tokens[role.id] });
+    eq([bad.status, (await bad.json()).error], [400, 'bad_queue'], 'a state it does not know');
+    const extra = await post('/testgeraete/reihe', { at: 1000, queue: [{ id: 'chat.text', st: 'reihe', text: 'Hallo' }] }, { 'x-session-token': tokens[role.id] });
+    eq(extra.status, 200, 'an extra field is dropped, not refused');
+    eq((await post('/testgeraete/reihe', q1, { 'x-session-token': tokens[role.id] })).status, 200, 'sent');
+    eq((await post('/testgeraete/reihe', { at: 500, queue: [] }, { 'x-session-token': tokens[role.id] })).status, 200, 'an older one');
+    const r = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
+    eq(r.reihen, [{ role: 'kind', ...q1 }], 'the newest queue, an older one does not replace it');
+  });
   await check('test profiles of a role: save, list, get, replace, delete (3461ck)', async () => {
     const h = { 'x-session-token': tokens[role.id] };
     const copy = { kind: 'aregoland-testkopie', v: 1, made: '2026-10-20T08:00:00Z', pots: { own_profile: [{ id: 'v', value: { name: 'Kind' } }] } };
@@ -391,6 +404,7 @@ try {
     eq((await fetch(`${live.base}/testgeraete/rollen`)).status, 404, 'roles');
     eq((await fetch(`${live.base}/testgeraete/vorrang`)).status, 404, 'priority');
     eq((await fetch(`${live.base}/testgeraete/ergebnis`, { method: 'POST', body: '{}' })).status, 404, 'result');
+    eq((await fetch(`${live.base}/testgeraete/reihe`, { method: 'POST', body: '{}' })).status, 404, 'queue');
     eq((await fetch(`${live.base}/admin/testgeraete/sweep`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: '{}' })).status, 404, 'sweep');
   });
 } finally {

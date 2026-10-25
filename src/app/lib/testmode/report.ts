@@ -24,6 +24,7 @@ import { getEditionInfo } from '@/app/lib/edition-version';
 import { apiUrl } from '@/app/lib/server-base';
 import { isTestWorld } from '@/app/lib/testmode/test-world';
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
+import type { QueueEntry } from '@/app/lib/testmode/scenarios';
 
 /** `held`: no session (or no network) yet — kept and sent later (3644). */
 export type ReportOutcome = 'sent' | 'not-test-world' | 'held' | 'refused';
@@ -117,4 +118,26 @@ export async function reportResult(r: ScenarioResult): Promise<ReportOutcome> {
   if (outcome !== 'failed') return outcome;
   hold(r);
   return 'held';
+}
+
+/**
+ * 3815: the device's queue from now (`roundQueue`) to dev, before each
+ * scenario — the KZ's tab „Testgeräte“ shows it. Scenario ids, states and
+ * times only. Not held without a session: the next scenario sends a newer one.
+ */
+export async function reportQueue(queue: readonly QueueEntry[], at = Date.now()): Promise<'sent' | 'not-test-world' | 'no-session' | 'refused' | 'failed'> {
+  if (!isTestWorld()) return 'not-test-world';
+  const token = getSessionToken();
+  if (!token) return 'no-session';
+  try {
+    const res = await fetch(apiUrl('/testgeraete/reihe'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': token },
+      body: JSON.stringify({ at, queue }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    return res.ok ? 'sent' : 'refused';
+  } catch {
+    return 'failed';
+  }
 }

@@ -17,7 +17,8 @@
  *   POST /admin/testgeraete/freigeben {role}   (dev admin token) frees a role, its account then sweeps
  *   POST /admin/testgeraete/sweep     (dev admin token) the nightly sweep; answers the counts
  *   POST /testgeraete/ergebnis        one scenario result from a role account (3461f)
- *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id, for CC
+ *   POST /testgeraete/reihe           the device's queue from now, as it orders it (3815) — only the newest per role stays
+ *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *   GET  /testgeraete/profile          the test profiles the caller saved in its role (3461ck, 3497)
  *   GET  /testgeraete/profil?name=     one of them (its own-data copy)
@@ -245,6 +246,70 @@ export function listVorrang(db) {
   return out;
 }
 
+/**
+ * 3815 (Aras: „die Liste von Szenarien, die genau in der Reihenfolge gemacht
+ * werden") — each device's queue from now, as it ordered it before its
+ * scenario (`roundQueue`, src/app/lib/testmode/scenarios.ts): only the device
+ * knows its capabilities, its pauses and which code it ran. One row per role,
+ * the newest replaces the last; CC reads them with the results.
+ */
+export const QUEUE_MAX = 300;
+export const QUEUE_BODY_MAX = 32_768;
+const QUEUE_STATES = new Set(['vorn', 'reihe', 'pause', 'nicht']);
+
+export function ensureTestgeraeteQueueTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_reihen (
+      role         TEXT PRIMARY KEY,
+      at           INTEGER NOT NULL,
+      queue        TEXT NOT NULL,
+      received_at  INTEGER NOT NULL
+    )
+  `);
+}
+
+/** Reads a queue body; `{error}` names what does not fit. Each entry keeps exactly its fields. */
+export function readQueue(body) {
+  if (!body || typeof body !== 'object') return { error: 'bad_body' };
+  const at = Number(body.at);
+  if (!Number.isInteger(at) || at <= 0) return { error: 'bad_at' };
+  if (!Array.isArray(body.queue) || body.queue.length > QUEUE_MAX) return { error: 'bad_queue' };
+  const time = (v) => v === undefined || (Number.isInteger(v) && v > 0);
+  const queue = [];
+  for (const x of body.queue) {
+    if (!x || typeof x !== 'object') return { error: 'bad_queue' };
+    if (typeof x.id !== 'string' || !/^[a-z]+\.[a-z0-9-]{1,60}$/.test(x.id) || !QUEUE_STATES.has(x.st)) return { error: 'bad_queue' };
+    if (x.s !== undefined && (typeof x.s !== 'string' || !SECTION_RE.test(x.s))) return { error: 'bad_queue' };
+    if (!time(x.t) || !time(x.due)) return { error: 'bad_queue' };
+    if (x.needs !== undefined && (!Array.isArray(x.needs) || x.needs.length > 10 || !x.needs.every((n) => typeof n === 'string' && /^[a-z]{1,20}$/.test(n)))) return { error: 'bad_queue' };
+    const e = { id: x.id, st: x.st };
+    if (x.s !== undefined) e.s = x.s;
+    if (x.t !== undefined) e.t = x.t;
+    if (x.due !== undefined) e.due = x.due;
+    if (x.needs !== undefined) e.needs = [...x.needs];
+    queue.push(e);
+  }
+  return { value: { at, queue } };
+}
+
+export function storeQueue(db, role, v, receivedAt) {
+  db.run(
+    `INSERT INTO testgeraete_reihen (role, at, queue, received_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(role) DO UPDATE SET at = excluded.at, queue = excluded.queue, received_at = excluded.received_at
+     WHERE excluded.at >= testgeraete_reihen.at`,
+    [role, v.at, JSON.stringify(v.queue), receivedAt],
+  );
+}
+
+/** Every role's newest queue (a role freed loses its row). */
+export function listQueues(db) {
+  return rows(db, `SELECT role, at, queue FROM testgeraete_reihen ORDER BY role`).map(([role, at, q]) => {
+    let queue = [];
+    try { const a = JSON.parse(q); if (Array.isArray(a)) queue = a; } catch {}
+    return { role, at: Number(at), queue };
+  });
+}
+
 function rows(db, sql, params = []) {
   const r = db.exec(sql, params);
   return r.length ? r[0].values : [];
@@ -300,6 +365,7 @@ export function freeRole(db, role) {
   const had = rows(db, `SELECT 1 FROM testgeraete_rollen WHERE role = ?`, [role]).length > 0;
   db.run(`DELETE FROM testgeraete_rollen WHERE role = ?`, [role]);
   dropProfiles(db, `role = ?`, [role]);
+  try { db.run(`DELETE FROM testgeraete_reihen WHERE role = ?`, [role]); } catch {}
   return had;
 }
 
@@ -514,7 +580,9 @@ export async function sweepPlayground(db, deps) {
 /** The routes; `handle` answers true when the request was one of them. */
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
+  const queuePerRole = new Map();
   ensureTestgeraeteVorrangTable(db);
+  ensureTestgeraeteQueueTable(db);
   function reply(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -603,12 +671,26 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         reply(res, 200, { ok: true });
         return true;
       }
+      if (path === '/testgeraete/reihe' && req.method === 'POST') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const holder = roleOf(db, alIdOf(deviceId));
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        if (!takeRateSlot(queuePerRole, holder.role, RESULTS_PER_HOUR, 3_600_000)) { reply(res, 429, { error: 'rate_limit' }); return true; }
+        let body = null;
+        try { body = JSON.parse(await readBody(req, QUEUE_BODY_MAX)); } catch { body = null; }
+        const r = readQueue(body);
+        if (r.error) { reply(res, 400, { error: r.error }); return true; }
+        storeQueue(db, holder.role, r.value, now());
+        reply(res, 200, { ok: true });
+        return true;
+      }
       if (path === '/admin/testgeraete/ergebnisse' && req.method === 'GET') {
         const auth = checkAdminAuth(req);
         if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
         const nach = Number(new URL(req.url, 'http://x').searchParams.get('nach') ?? 0);
         const list = resultsAfter(db, Number.isInteger(nach) && nach >= 0 ? nach : 0);
-        reply(res, 200, { results: list, last: list.length ? list[list.length - 1].id : nach });
+        reply(res, 200, { results: list, last: list.length ? list[list.length - 1].id : nach, reihen: listQueues(db) });
         return true;
       }
       if (path.startsWith('/admin/testgeraete/') && req.method === 'POST') {

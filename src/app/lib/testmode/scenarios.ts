@@ -131,13 +131,7 @@ export function orderRound(
   const entries = Object.entries(touched);
   const rows = list.map((s, i) => {
     const last = lastRun(s.id);
-    let due: number | null = null;
-    for (const [t, at] of entries) {
-      if (at > pageLoadedAt || (last && last.loadedAt >= at)) continue;
-      if (!s.sections.some((sec) => sectionTouched(t, sec))) continue;
-      if (due === null || at < due) due = at;
-    }
-    return { s, i, due, at: last?.at ?? -1 };
+    return { s, i, due: liftOf(s, entries, last, pageLoadedAt)?.at ?? null, at: last?.at ?? -1 };
   });
   rows.sort((a, b) => {
     if ((a.due === null) !== (b.due === null)) return a.due === null ? 1 : -1;
@@ -145,4 +139,78 @@ export function orderRound(
     return a.at - b.at || a.i - b.i;
   });
   return rows.map((r) => r.s);
+}
+
+/**
+ * The change that lifts `s` to the front (`orderRound`'s rule): the oldest
+ * touched section of it that reached dev before this page loaded and after
+ * the code of its last run here was loaded; null when none does.
+ */
+export function liftOf(
+  s: Scenario,
+  entries: readonly (readonly [string, number])[],
+  last: LastRun | undefined,
+  pageLoadedAt: number,
+): { section: string; at: number } | null {
+  let lift: { section: string; at: number } | null = null;
+  for (const [t, at] of entries) {
+    if (at > pageLoadedAt || (last && last.loadedAt >= at)) continue;
+    if (!s.sections.some((sec) => sectionTouched(t, sec))) continue;
+    if (lift === null || at < lift.at) lift = { section: t, at };
+  }
+  return lift;
+}
+
+/** Where a scenario stands in the device's queue (3815). */
+export type QueueState = 'vorn' | 'reihe' | 'pause' | 'nicht';
+
+/**
+ * One entry of the queue: `s`/`t` the section and time of the change that
+ * lifted it (`vorn`), `due` when its `everyMs` is over (`pause`), `needs` the
+ * capabilities this device lacks for it (`nicht`).
+ */
+export interface QueueEntry {
+  id: string;
+  st: QueueState;
+  s?: string;
+  t?: number;
+  due?: number;
+  needs?: Capability[];
+}
+
+/**
+ * 3815 (Aras: „die Liste von Szenarien, die genau in der Reihenfolge gemacht
+ * werden") — the whole queue from now, for the KZ's tab „Testgeräte“: first
+ * what `orderRound` over `runnableScenarios` runs, in that order — lifted
+ * (`vorn`), then the turning rest (`reihe`) —, then the ones waiting for their
+ * `everyMs` (`pause`, the soonest first), then the ones this device lacks a
+ * capability for (`nicht`, catalog order). The same functions the loop runs,
+ * so the list is the device's own order, not a copy of it.
+ */
+export function roundQueue(
+  catalog: readonly Scenario[],
+  caps: ReadonlySet<Capability>,
+  touched: Readonly<Record<string, number>>,
+  lastRun: (id: string) => LastRun | undefined,
+  pageLoadedAt: number,
+  now = Date.now(),
+): QueueEntry[] {
+  const entries = Object.entries(touched);
+  const runnable = runnableScenarios(catalog, caps, {}, (id) => lastRun(id)?.at, now);
+  const ran = new Set(runnable.map((s) => s.id));
+  const out: QueueEntry[] = orderRound(runnable, touched, lastRun, pageLoadedAt).map((s) => {
+    const lift = liftOf(s, entries, lastRun(s.id), pageLoadedAt);
+    return lift ? { id: s.id, st: 'vorn', s: lift.section, t: lift.at } : { id: s.id, st: 'reihe' };
+  });
+  const able = catalog.filter((s) => !ran.has(s.id) && s.needs.every((n) => caps.has(n)));
+  out.push(
+    ...able
+      .map((s) => ({ id: s.id, st: 'pause' as const, due: (lastRun(s.id)?.at ?? now) + (s.everyMs ?? 0) }))
+      .sort((a, b) => a.due - b.due),
+  );
+  for (const s of catalog) {
+    const missing = s.needs.filter((n) => !caps.has(n));
+    if (missing.length) out.push({ id: s.id, st: 'nicht', needs: [...missing] });
+  }
+  return out;
 }

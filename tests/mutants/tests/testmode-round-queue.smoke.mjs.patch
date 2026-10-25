@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/scenarios.ts
++++ b/src/app/lib/testmode/scenarios.ts
+@@ -198,7 +198,7 @@
+   const entries = Object.entries(touched);
+   const runnable = runnableScenarios(catalog, caps, {}, (id) => lastRun(id)?.at, now);
+   const ran = new Set(runnable.map((s) => s.id));
+-  const out: QueueEntry[] = orderRound(runnable, touched, lastRun, pageLoadedAt).map((s) => {
++  const out: QueueEntry[] = runnable.map((s) => { /* mutant 3815: the catalog's order, not the device's */
+     const lift = liftOf(s, entries, lastRun(s.id), pageLoadedAt);
+     return lift ? { id: s.id, st: 'vorn', s: lift.section, t: lift.at } : { id: s.id, st: 'reihe' };
+   });

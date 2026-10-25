@@ -14,11 +14,11 @@
 import { useSyncExternalStore } from 'react';
 import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmode/capabilities';
 import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe';
-import { CATEGORIES, orderRound, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
+import { CATEGORIES, orderRound, roundQueue, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
-import { reportResult } from '@/app/lib/testmode/report';
+import { reportQueue, reportResult } from '@/app/lib/testmode/report';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partners } from '@/app/lib/testmode/peer';
 import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
@@ -210,6 +210,8 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     first = false;
     // Without the server's answer the rest still turns — nothing jumps ahead then.
     const touched = (await fetchVorrang()) ?? {};
+    // 3815: the whole queue from now to the KZ — its head is the one starting now.
+    void reportQueue(roundQueue(catalog, caps, touched, lastRun, PAGE_LOADED_AT));
     return orderRound(list, touched, lastRun, PAGE_LOADED_AT).slice(0, 1);
   };
 }
