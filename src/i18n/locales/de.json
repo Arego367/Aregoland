@@ -9081,6 +9081,16 @@
             "lock": "Regeln der App-Sperre aus dem Kern"
           }
         },
+        "diagnostics": {
+          "title": "Diagnose zeichnet auf und schützt Kennungen",
+          "steps": {
+            "switch": "Schalter einer Sonde umlegen und zurückstellen",
+            "line": "Eine Zeile landet im Mitschnitt",
+            "text": "Die Zeile steht im teilbaren Text",
+            "mask": "Codes, lange Kennungen und fremde Hosts verdeckt",
+            "auto": "„Automatisch senden“ umlegen und zurückstellen"
+          }
+        },
         "button-names": {
           "title": "Knöpfe tragen ihren Namen",
           "steps": {

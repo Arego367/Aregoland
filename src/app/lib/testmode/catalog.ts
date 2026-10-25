@@ -82,6 +82,8 @@ import { ACCENT_L, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { isTileReachable, tileForScreen } from '@/app/lib/tile-gate';
 import { getAutoLockSettings, isValidPinFormat, setAutoLockSettings, unlockWaitMs } from '@/app/auth/app-lock';
+import { diagHostLabel, getProbeText, isProbeEnabled, logDiag, maskDiagPath, probeCount, setProbeEnabled, shortId } from '@/app/lib/diagnostics';
+import { isDiagnosticsAutoSendOn, setDiagnosticsAutoSend } from '@/app/lib/diagnostics-auto-send';
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
@@ -1990,6 +1992,73 @@ const appCore: Scenario = {
   },
 };
 
+/**
+ * 3722f (card 2.3.6): the diagnostics as this device's core answers them —
+ * a probe's switch round-trips and is put back, a line lands in the
+ * recording and stands in its shareable text, what a line may carry is
+ * masked (a code in a path, a long id, a foreign host), and the
+ * „Automatisch senden" switch round-trips. Nothing is sent: the daily send
+ * itself is the smoke's (diagnostics-auto-send). The one line it leaves is
+ * marked `testlauf` in the `connection` probe.
+ */
+const diagnostics: Scenario = {
+  id: 'connection.diagnostics',
+  category: 'connection',
+  needs: [],
+  sections: ['2.3.6'],
+  steps: ['switch', 'line', 'text', 'mask', 'auto'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const probe = 'connection';
+    await ctx.step('switch', async () => {
+      const before = isProbeEnabled(probe);
+      try {
+        setProbeEnabled(probe, !before);
+        if (isProbeEnabled(probe) !== !before) throw new Error(`switched to ${!before}, the core reads ${isProbeEnabled(probe)}`);
+      } finally {
+        setProbeEnabled(probe, before);
+      }
+      if (isProbeEnabled(probe) !== before) throw new Error('the switch did not come back as it was');
+    });
+    const since = Date.now() - 1;
+    const nonce = newNonce();
+    await ctx.step('line', async () => {
+      const before = isProbeEnabled(probe);
+      try {
+        if (!before) setProbeEnabled(probe, true);
+        logDiag(probe, 'testlauf', `nonce=${nonce}`);
+      } finally {
+        if (!before) setProbeEnabled(probe, false);
+      }
+      const n = probeCount(probe, since);
+      if (n < 1) throw new Error('the line did not land in the recording');
+    });
+    await ctx.step('text', async () => {
+      const text = getProbeText(probe, 'Testlauf', since);
+      if (!text.includes(nonce)) throw new Error('the shareable text does not carry the line');
+      if (!text.includes('testlauf')) throw new Error('the shareable text lost the event name');
+    });
+    await ctx.step('mask', async () => {
+      const path = maskDiagPath('/code/K7M2XQ');
+      if (path.includes('K7M2XQ')) throw new Error(`a short code stays in the path: ${path}`);
+      const id = shortId('AC-0123456789ABCDEFGH');
+      if (id.includes('ABCDEFGH')) throw new Error(`a long id stays whole: ${id}`);
+      const foreign = diagHostLabel(new URL('https://my-bucket.example.org/x'), 'aregoland.eu');
+      if (foreign.own || foreign.host.includes('my-bucket')) throw new Error(`a foreign host stands as ${foreign.host}`);
+    });
+    await ctx.step('auto', async () => {
+      const before = isDiagnosticsAutoSendOn();
+      try {
+        setDiagnosticsAutoSend(!before);
+        if (isDiagnosticsAutoSendOn() === before) throw new Error(`switched to ${!before}, the core reads ${before}`);
+      } finally {
+        setDiagnosticsAutoSend(before);
+      }
+      if (isDiagnosticsAutoSendOn() !== before) throw new Error('„Automatisch senden" did not come back as it was');
+    });
+  },
+};
+
 const accentPainted: Scenario = {
   id: 'connection.accent-painted',
   category: 'connection',
@@ -3018,6 +3087,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   buttonNames,
   selectTouch,
   appCore,
+  diagnostics,
   moneyPrices,
   discoverCategories,
   deviceBack,
