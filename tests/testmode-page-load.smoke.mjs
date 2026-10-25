@@ -400,6 +400,44 @@ ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && t
   delete globalThis.webkit;
 }
 
+// 3867: where the browser reports its long frames' scripts, the red names
+// them — freund's PC read 13–18 s tasks with next to no store work, and
+// nothing in the text said what ran.
+{
+  let onTask = null;
+  let onScript = null;
+  const sentF = [];
+  const stopF = startPageLoad(async (r) => { sentF.push(r); }, () => clock, () => false, () => null,
+    (fn) => { onTask = fn; return () => { onTask = null; }; },
+    (fn) => { onScript = fn; return () => { onScript = null; }; });
+  ok(typeof onScript === 'function', 'the long-frame reports start');
+  let k = 0;
+  while (sentF.length === 0) {
+    k++;
+    if (k === 20) {
+      onTask(14_000);
+      onScript({ invoker: 'MessagePort.onmessage', sourceFunctionName: 'drain', sourceURL: 'https://dev.example/assets/unterbau-X.js?v=1', sourceCharPosition: 442788, duration: 9_000 });
+      onScript({ invoker: 'MessagePort.onmessage', sourceFunctionName: 'drain', sourceURL: 'https://dev.example/assets/unterbau-X.js', sourceCharPosition: 442788, duration: 4_500 });
+      onScript({ invoker: 'TimerHandler:setTimeout', sourceFunctionName: '', sourceURL: 'https://dev.example/assets/p2p-Y.js', sourceCharPosition: 77, duration: 400 });
+    }
+    clock += k === 20 ? 14_000 : 200;
+    tickFn();
+  }
+  const err = sentF[0].error ?? '';
+  ok(/lange Skripte: MessagePort\.onmessage → drain unterbau-X\.js:442788×2\/13\.5s, TimerHandler:setTimeout → p2p-Y\.js:77×1\/0\.4s;/.test(err),
+    `the long frames' scripts are named by their summed time [core] (${/lange Skripte: [^;]*/.exec(err)?.[0] ?? err.slice(0, 120)})`);
+  ok(err.length <= 500, 'the text still fits the server');
+  // A hidden page's frames are not counted.
+  setVisible(false);
+  onScript({ invoker: 'X', sourceFunctionName: 'hiddenWork', duration: 5_000 });
+  setVisible(true);
+  k = 0;
+  while (sentF.length === 1) { k++; if (k === 20) onTask(4_000); clock += k === 20 ? 4_000 : 200; tickFn(); }
+  ok(!(sentF[1].error ?? '').includes('hiddenWork'), 'a hidden page\'s scripts are not named');
+  stopF();
+  ok(onScript === null, 'stopping ends the long-frame reports');
+}
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('all green');
 process.exit(0);

@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -509,7 +509,7 @@
-     if (runEnd - runStart >= w.longestBlockMs) {
-       w.longestBlockMs = runEnd - runStart;
-       w.longestBlockCalls = calls - callsAtFree;
--      w.longestBlockFirst = runFirst;
-+      w.longestBlockFirst = { ...runFirst, calls: calls - callsAtFree }; // mutant 3852: the catch-up counted as before the first pulse
-     }
-   };
-   const stopPulse = tasking ? null : pulse((sentAt, gapMs = 0) => {
+@@ -524,7 +524,7 @@
+   // The scripts of the long frames (3867): what ran, by its summed time.
+   const stopFrames = frames((script) => {
+     if (hidden() || paused()) return;
+-    add(w.scriptFrom, scriptName(script), Math.max(0, script.duration));
++    add(w.scriptFrom, scriptName(script), 1); // mutant 3867: the scripts lose their time
+   });
+ 
+   const stopTick = unalignedTicker(() => {

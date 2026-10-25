@@ -64,6 +64,13 @@
  * module, as for parses (3796d: the first frames named only the store's door
  * and the conversation's saver — `be ← Un` of the store chunk, `z0` =
  * `saveHistory` — never who called it).
+ * Where the browser says which scripts ran in its long frames (3867:
+ * Chromium's long-animation-frame reports), the page names them too: from
+ * 19:03 on 25.10 the freund PC read 69–100 % blocked in every window, single
+ * tasks of 13–18 s, while its store work and large parses came to well under
+ * a second — nothing the page counted said what ran. Each script is named by
+ * what started it (a timer, a message, a promise), its function and its place
+ * in the build (file and character position), with its time summed.
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -114,6 +121,8 @@ export interface PageLoadWindow {
   parseFrom: Map<string, Count>;
   /** Large writes per writing code — its three frames above the store (3796b). */
   setFrom: Map<string, Count>;
+  /** Scripts in the browser's long frames, their time in `chars` (3867). */
+  scriptFrom: Map<string, Count>;
   storeChars: number;
 }
 
@@ -132,6 +141,12 @@ function short(n: number): string {
 function top(map: Map<string, Count>, k: number): string {
   return [...map].sort((a, b) => b[1].chars - a[1].chars || b[1].n - a[1].n).slice(0, k)
     .map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.chars)}`).join(', ');
+}
+
+/** Scripts by their summed time: `name×n/12.3s`. */
+function topScripts(map: Map<string, Count>, k: number): string {
+  return [...map].sort((a, b) => b[1].chars - a[1].chars || b[1].n - a[1].n).slice(0, k)
+    .map(([key, c]) => `${key}×${c.n}/${(c.chars / 1000).toFixed(1)}s`).join(', ');
 }
 
 function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'> & { heldMs?: number }): number {
@@ -194,6 +209,7 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const textWith = (k: number): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
     + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '')
     + (w.longestBlockFirst && w.longestBlockMs > 0 ? `; erster Puls wartete ${(w.longestBlockFirst.waitMs / 1000).toFixed(1)} s, bis dahin ${w.longestBlockFirst.calls} Zugriffe` : '') + '); '
+    + (w.scriptFrom.size > 0 ? `lange Skripte: ${topScripts(w.scriptFrom, Math.min(k, 2))}; ` : '')
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
     + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
@@ -283,6 +299,49 @@ const longTasks: TaskSource = (onTask) => {
   }
 };
 
+/** One script of a long frame as the browser reports it (`PerformanceScriptTiming`). */
+export interface FrameScript {
+  invoker?: string;
+  sourceFunctionName?: string;
+  sourceURL?: string;
+  sourceCharPosition?: number;
+  duration: number;
+}
+
+/**
+ * Starts the browser's long-frame reports (3867); `onScript` gets each script
+ * that ran in one. Returns its stop, or null where the browser has none.
+ */
+export type ScriptSource = (onScript: (script: FrameScript) => void) => (() => void) | null;
+
+const longFrames: ScriptSource = (onScript) => {
+  if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) return null;
+  try {
+    const observer = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) for (const s of (e as { scripts?: FrameScript[] }).scripts ?? []) onScript(s);
+    });
+    observer.observe({ type: 'long-animation-frame' });
+    return () => observer.disconnect();
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A long frame's script as `invoker → function file:position`: what started
+ * it, the function the browser entered and its character position in the
+ * file (a build's chunk is a few long lines, so the position finds it). Any
+ * part the browser leaves out is left out.
+ */
+export function scriptName(s: FrameScript): string {
+  const file = (s.sourceURL ?? '').replace(/[?#].*$/, '').split('/').pop() ?? '';
+  const fn = (s.sourceFunctionName ?? '').slice(0, 24);
+  const where = file ? `${file}:${s.sourceCharPosition ?? -1}` : '';
+  const code = [fn, where].filter(Boolean).join(' ');
+  const invoker = (s.invoker ?? '').replace(/^https?:\/\/\S*\//, '').slice(0, 32);
+  return [invoker, code].filter(Boolean).join(' → ') || '?';
+}
+
 /** The shell command of a pending answer, without its plugin (`plugin:x|mirror_seal` → `mirror_seal`). */
 function commandName(cmd: string): string {
   return cmd.replace(/^plugin:[^|]*\|/, '').slice(0, 24);
@@ -338,10 +397,11 @@ export function startPageLoad(
   paused: () => boolean = () => false,
   pulse: PulseSource = workerPulse,
   tasks: TaskSource = longTasks,
+  frames: ScriptSource = longFrames,
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
   // Store reads, writes and large parses so far — what a block had inside it (3794).
@@ -461,6 +521,11 @@ export function startPageLoad(
     if (durationMs > w.longestBlockMs) w.longestBlockMs = durationMs;
   });
   const tasking = stopTasks !== null;
+  // The scripts of the long frames (3867): what ran, by its summed time.
+  const stopFrames = frames((script) => {
+    if (hidden() || paused()) return;
+    add(w.scriptFrom, scriptName(script), Math.max(0, script.duration));
+  });
 
   const stopTick = unalignedTicker(() => {
     const t = now();
@@ -541,6 +606,7 @@ export function startPageLoad(
     stopTick();
     stopPulse?.();
     stopTasks?.();
+    stopFrames?.();
     // Only our own: a wrapper laid over it since (watch.ts) stays.
     if (internals && invoke && internals.invoke !== invoke && internals.invoke?.name === 'counted') setInvoke(internals, invoke);
     // Likewise only our own on the Apple shell's transport.
