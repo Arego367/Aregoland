@@ -1,15 +1,22 @@
+diff --git a/src/app/components/TaskEditorModal.tsx b/src/app/components/TaskEditorModal.tsx
+index f3184da0e..f797c3616 100644
 --- a/src/app/components/TaskEditorModal.tsx
 +++ b/src/app/components/TaskEditorModal.tsx
-@@ -1508,11 +1508,8 @@
- 
-   return (
-     <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
--      {/* One scroll area — the sheet's own: its cap leaves out the banner row and
--          the keyboard. A second one in here with a flat 90vh did not, and under
--          the test banner „Speichern" stood out of reach (3576al). */}
+@@ -1457,7 +1457,7 @@ export default function TaskEditorModal({
+   return createPortal(
+     <>
        <div
--        className="p-6 pt-2"
-+        className="p-6 pt-2 overflow-y-auto max-h-[90vh]" // mutant 3576al: a second scroll area with a flat 90vh
+-        className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"
++        className="inset-visible z-40 flex flex-col overflow-y-auto bg-background text-fg font-sans safe-edges" // mutant 3576al/3694: the bar scrolls with the list
          onKeyDown={handleKey}
-       >
-         <div className="flex items-center justify-between mb-6">
+         aria-hidden={settingsOpen || creatingList || undefined}
+         {...(settingsOpen || creatingList ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+@@ -1471,7 +1471,7 @@ export default function TaskEditorModal({
+           onOpenHelp={onOpenHelp}
+           taskFormTools={{ onSettings: () => setSettingsOpen(true) }}
+         />
+-        <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
++        <div className={`${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+           <div className="max-w-lg mx-auto space-y-3">
+             {formBody}
+           </div>
