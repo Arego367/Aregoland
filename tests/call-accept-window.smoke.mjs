@@ -138,7 +138,7 @@ ok(
 ok(
   "der Chat räumt auf den Abbruch hin seine Vormerkung UND legt auf",
   /CALL_CANCEL_EVENT, onCancel/.test(chat) &&
-    /autoAcceptRef\.current = null;[\s\S]{0,200}cm\.hangup\(\)/.test(chat),
+    /const onCancel = [\s\S]{0,300}autoAcceptRef\.current = null;[\s\S]{0,200}cm\.hangup\([^)]*\);[\s\S]{0,20}\};/.test(chat),
 );
 
 // ── 4. Die Übergabe an den Chat ─────────────────────────────────────────────
