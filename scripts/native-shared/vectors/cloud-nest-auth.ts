@@ -1,0 +1,195 @@
+/**
+ * Nest sign-in vectors (N2, 3835k, card 10): how the app signs in to its own
+ * Nest, written by the web app's own functions (`nest/nest-auth.ts`) —
+ *
+ *   * signature or bearer token: the open health call and what its answer
+ *     means (sig 1 remembered for good, a readable „no" asked again after 10
+ *     minutes, unreachable / not ok / unreadable → sign), never the clear
+ *     token to a Nest that once signed;
+ *   * the request signature with the clock offset a `401` with `X-Nest-Time`
+ *     sets (and the one repeat), the repeat after a dead keep-alive line;
+ *   * the unreachable backoff: 30 s doubling to 15 minutes, held calls
+ *     counted, `force`, any answer ends it, going online resets it, and the
+ *     two diagnostics lines (the Nest named `nest#<n>`).
+ *
+ * The Nests are stand-ins (`fetch` answers per call); every request the web
+ * sent is recorded (`calls`) with its Authorization line, so are the
+ * diagnostics lines and the stored signed origins. Since 3835k these are
+ * adapters over the core, so writing this file runs the core — and the
+ * committed file is the web app's behaviour from before the switch
+ * (`core/tests/vectors_cloud_nest_auth.rs`).
+ */
+import { FIXED_NOW, installEnv } from './env';
+
+const SEC = 1000;
+const MIN = 60 * SEC;
+const T0 = FIXED_NOW;
+const KEY = 'aregoland_nest_signed_origins';
+const TOKEN = 'tok-AbC_123';
+
+type Answer = { status?: number; body?: string; headers?: Record<string, string>; fail?: true };
+type Step = Record<string, unknown> & { op: string; now: number };
+interface Scenario { name: string; steps: Step[] }
+
+let clock = T0;
+function installClock(): () => void {
+  const RealDate = Date;
+  class ClockDate extends RealDate {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(clock);
+      else super(...(args as [number]));
+    }
+    static now(): number { return clock; }
+  }
+  (globalThis as { Date: DateConstructor }).Date = ClockDate as unknown as DateConstructor;
+  return () => { (globalThis as { Date: DateConstructor }).Date = RealDate; };
+}
+
+const SIG = { status: 200, body: '{"ok":true,"sig":1}' };
+const OLD = { status: 200, body: '{"ok":true}' };
+const OK = { status: 200, body: '{"x":1}' };
+const DOWN: Answer = { fail: true };
+const A = 'http://192.168.1.20:7443';
+const B = 'https://nest.example:7443';
+
+const SCENARIOS: Scenario[] = [
+  {
+    name: 'signs-or-token',
+    steps: [
+      { op: 'fetch', now: T0, url: `${A}/nest/settings?x=1&y=ä`, method: 'get', answers: [SIG, OK] },
+      { op: 'fetch', now: T0 + MIN, url: `${A}/nest/upload`, method: 'POST', answers: [OK] },
+      { op: 'fetch', now: T0, url: `${B}/nest/settings`, answers: [OLD, OK] },
+      { op: 'fetch', now: T0 + 9 * MIN, url: `${B}/nest/settings`, answers: [OK] },
+      { op: 'fetch', now: T0 + 10 * MIN, url: `${B}/nest/settings`, answers: [SIG, OK] },
+      { op: 'fetch', now: T0 + 11 * MIN, url: `${B}/nest/held/h`, answers: [OK] },
+      { op: 'signs', now: T0, url: 'http://c.example', answers: [{ status: 500 }] },
+      { op: 'signs', now: T0, url: 'http://c.example', answers: [{ status: 200, body: 'kein json' }] },
+      { op: 'signs', now: T0, url: 'http://c.example', answers: [{ status: 200, body: 'null' }] },
+      { op: 'signs', now: T0, url: 'http://c.example', answers: [{ status: 200, body: '[1]' }] },
+      { op: 'signs', now: T0 + MIN, url: 'http://c.example', answers: [] },
+      { op: 'signs', now: T0, url: 'http://d.example', answers: [{ status: 200, body: '{"sig":"1"}' }] },
+      { op: 'signs', now: T0, url: 'http://e.example', answers: [DOWN] },
+      { op: 'signs', now: T0, url: 'http://e.example', answers: [{ status: 200, body: '{"sig":1}' }] },
+      { op: 'raw', now: T0, key: KEY, value: 'kaputt' },
+      { op: 'signs', now: T0, url: `${A}/x`, answers: [SIG] },
+      { op: 'raw', now: T0, key: KEY, value: '["http://f.example", 5, "http://f.example"]' },
+      { op: 'signs', now: T0, url: 'http://f.example/y', answers: [] },
+    ],
+  },
+  {
+    name: 'signature-and-repeats',
+    steps: [
+      { op: 'signature', now: T0, method: 'PUT', url: `${A}/nest/upload/abc?piece=2#frag` },
+      { op: 'fetch', now: T0, url: `${A}/nest/settings`, answers: [SIG, { status: 401, headers: { 'X-Nest-Time': String(T0 + 90 * SEC) } }, OK] },
+      { op: 'signature', now: T0 + SEC, method: 'GET', url: `${A}/nest/held/h?n=00` },
+      { op: 'fetch', now: T0 + 2 * SEC, url: `${A}/nest/settings`, answers: [{ status: 401, headers: { 'X-Nest-Time': 'abc' } }] },
+      { op: 'fetch', now: T0 + 3 * SEC, url: `${A}/nest/settings`, answers: [{ status: 401, headers: { 'X-Nest-Time': '0' } }] },
+      { op: 'fetch', now: T0 + 4 * SEC, url: `${A}/nest/settings`, answers: [{ status: 401, headers: { 'X-Nest-Time': ' 0x10 ' } }, OK] },
+      { op: 'fetch', now: T0 + 5 * SEC, url: `${A}/nest/settings`, answers: [DOWN, OK] },
+      { op: 'fetch', now: T0, url: `${B}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0, url: `${B}/nest/settings`, answers: [OLD, { status: 401, headers: { 'X-Nest-Time': String(T0) } }] },
+    ],
+  },
+  {
+    name: 'backoff',
+    steps: [
+      { op: 'fetch', now: T0, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'unreachable', now: T0, url: `${A}/nest/x` },
+      { op: 'fetch', now: T0 + 10 * SEC, url: `${A}/nest/settings`, answers: [] },
+      { op: 'fetch', now: T0 + 11 * SEC, url: `${A}/nest/settings`, answers: [] },
+      { op: 'fetch', now: T0 + 12 * SEC, url: `${A}/nest/settings`, force: true, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 30 * SEC, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'unreachable', now: T0 + 31 * SEC, url: `${A}/` },
+      { op: 'fetch', now: T0 + 91 * SEC, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 211 * SEC, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 452 * SEC, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 933 * SEC, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 1834 * SEC, url: `${A}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 2735 * SEC, url: `${A}/nest/settings`, answers: [{ status: 503 }] },
+      { op: 'unreachable', now: T0 + 2735 * SEC, url: `${A}/nest/x` },
+      { op: 'fetch', now: T0 + 2736 * SEC, url: `${B}/nest/settings`, answers: [DOWN, DOWN] },
+      { op: 'fetch', now: T0 + 2736 * SEC, url: `${B}/nest/settings`, answers: [] },
+      { op: 'reset', now: T0 + 2737 * SEC },
+      { op: 'unreachable', now: T0 + 2737 * SEC, url: `${B}/nest/x` },
+      { op: 'fetch', now: T0 + 2738 * SEC, url: `${B}/nest/settings`, answers: [OLD, OK] },
+    ],
+  },
+];
+
+export async function build() {
+  const env = installEnv('cloud-nest-auth-vectors-3835');
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  let answers: Answer[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const h = (init?.headers ?? {}) as Record<string, string>;
+    calls.push(JSON.stringify({ url, method: init?.method ?? 'GET', authorization: h.Authorization ?? null }));
+    const a = answers.shift() ?? { fail: true };
+    if (a.fail) throw new TypeError('Failed to fetch');
+    return new Response(a.body ?? '', { status: a.status ?? 200, headers: a.headers ?? {} });
+  }) as typeof fetch;
+  const restoreClock = installClock();
+  try {
+    const core = await import('../../../src/app/lib/core/app-core');
+    await core.whenCards();
+    const auth = await import('../../../src/app/lib/nest/nest-auth');
+    const diag = await import('../../../src/app/lib/diagnostics');
+    diag.setProbeEnabled('sync', true);
+    const diagLines = () => diag.getProbeText('sync', 'Sync').split('\n').filter((l) => / nest (un)?reachable/.test(l)).map((l) => l.slice(l.indexOf('nest ')));
+    const scenarios = [];
+    for (const sc of SCENARIOS) {
+      localStorage.clear();
+      auth.resetNestReachability();
+      const out = [];
+      for (const step of sc.steps) {
+        clock = step.now;
+        calls.length = 0;
+        diag.clearProbe('sync');
+        const s = step as Record<string, never>;
+        answers = [...((s.answers as Answer[] | undefined) ?? [])];
+        let ret: unknown;
+        try {
+          switch (step.op) {
+            case 'fetch': {
+              const res = await auth.nestFetch(s.url, { method: s.method }, TOKEN, s.force ? { force: true } : {});
+              ret = { status: res.status };
+              break;
+            }
+            case 'signs': ret = await auth.nestSigns(s.url); break;
+            case 'signature': ret = await auth.nestSignature(TOKEN, s.method, s.url); break;
+            case 'unreachable': ret = auth.nestUnreachable(s.url); break;
+            case 'reset': auth.resetNestReachability(); ret = null; break;
+            case 'raw': localStorage.setItem(s.key, s.value); ret = null; break;
+            default: throw new Error(`cloud-nest-auth vectors: no op ${step.op}`);
+          }
+        } catch (e) {
+          const err = e as Error & { retryAt?: number };
+          ret = { throws: err.name, message: err.message, retryAt: err.retryAt ?? null };
+        }
+        out.push({ ...step, ret: ret === undefined ? null : ret, calls: [...calls], diag: diagLines(), after: localStorage.getItem(KEY) });
+      }
+      scenarios.push({ name: sc.name, steps: out });
+    }
+    clock = T0;
+    return { about: 'signing in to the own Nest: signature or token, clock offset, the unreachable backoff (3835k, card 10)', scenarios };
+  } finally {
+    restoreClock();
+    globalThis.fetch = realFetch;
+    env.restore();
+  }
+}
+
+export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
+  const problems: string[] = [];
+  if (doc.scenarios.length !== SCENARIOS.length) problems.push('cloud-nest-auth: a scenario is missing');
+  // Once a Nest signed, the clear token never goes to it again.
+  for (const sc of doc.scenarios) {
+    for (const st of sc.steps) {
+      for (const c of st.calls as string[]) {
+        const call = JSON.parse(c) as { url: string; authorization: string | null };
+        if (call.authorization?.startsWith('Bearer') && (st.after as string | null)?.includes(new URL(call.url).origin)) problems.push(`cloud-nest-auth: the token went to a signing Nest (${sc.name})`);
+      }
+    }
+  }
+  return problems;
+}

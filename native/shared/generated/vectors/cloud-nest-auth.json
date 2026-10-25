@@ -1,0 +1,871 @@
+{
+  "about": "signing in to the own Nest: signature or token, clock offset, the unreachable backoff (3835k, card 10)",
+  "scenarios": [
+    {
+      "name": "signs-or-token",
+      "steps": [
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1}",
+              "status": 200
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings?x=1&y=ä\",\"method\":\"get\",\"authorization\":\"Nest-Sig t=1792584000000,s=d37061d22f5cb61adf087bd6cd429147fc7b2ceb531479f83e1dda16037f32c0\"}"
+          ],
+          "diag": [],
+          "method": "get",
+          "now": 1792584000000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "http://192.168.1.20:7443/nest/settings?x=1&y=ä"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"authorization\":\"Nest-Sig t=1792584060000,s=6622c2911fd40e4134d033266299216fe9600436207d26020dbfc0b25e7c76af\"}"
+          ],
+          "diag": [],
+          "method": "POST",
+          "now": 1792584060000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "http://192.168.1.20:7443/nest/upload"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true}",
+              "status": 200
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Bearer tok-AbC_123\"}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Bearer tok-AbC_123\"}"
+          ],
+          "diag": [],
+          "now": 1792584540000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1}",
+              "status": 200
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584600000,s=6613d16e6f86c097aa2e029971b12e6a1450f4bfc6bb269ea341a218dd1ee7af\"}"
+          ],
+          "diag": [],
+          "now": 1792584600000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/held/h\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584660000,s=fd55d56c9dc07db456650fe9fe14b0ad99f3317f92383f35c3f35e8e3a2eabaf\"}"
+          ],
+          "diag": [],
+          "now": 1792584660000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "https://nest.example:7443/nest/held/h"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "status": 500
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://c.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://c.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "kein json",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://c.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://c.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "null",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://c.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://c.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "[1]",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://c.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": false,
+          "url": "http://c.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792584060000,
+          "op": "signs",
+          "ret": false,
+          "url": "http://c.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"sig\":\"1\"}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://d.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": false,
+          "url": "http://d.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://e.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://e.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\",\"http://e.example\"]",
+          "answers": [
+            {
+              "body": "{\"sig\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://e.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://e.example"
+        },
+        {
+          "after": "kaputt",
+          "calls": [],
+          "diag": [],
+          "key": "aregoland_nest_signed_origins",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://192.168.1.20:7443/x"
+        },
+        {
+          "after": "[\"http://f.example\", 5, \"http://f.example\"]",
+          "calls": [],
+          "diag": [],
+          "key": "aregoland_nest_signed_origins",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "[\"http://f.example\", 5, \"http://f.example\"]"
+        },
+        {
+          "after": "[\"http://f.example\", 5, \"http://f.example\"]",
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "url": "http://f.example/y"
+        }
+      ]
+    },
+    {
+      "name": "signature-and-repeats",
+      "steps": [
+        {
+          "after": null,
+          "calls": [],
+          "diag": [],
+          "method": "PUT",
+          "now": 1792584000000,
+          "op": "signature",
+          "ret": "Nest-Sig t=1792584000000,s=6aca221e59b4a087b373062df5603c66f12ea2c02cde51b098209b8e29b6a1ee",
+          "url": "http://192.168.1.20:7443/nest/upload/abc?piece=2#frag"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1}",
+              "status": 200
+            },
+            {
+              "headers": {
+                "X-Nest-Time": "1792584090000"
+              },
+              "status": 401
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=42a8efe7fd9681687fee9d00e478f92c9dabe4a2ffa9b03ef8143297a6a5edb3\"}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584090000,s=e3ab30119714a19c2a352d7cc863f02dbdbb3b2451c91e8bfcc7ed81f3177c68\"}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "calls": [],
+          "diag": [],
+          "method": "GET",
+          "now": 1792584001000,
+          "op": "signature",
+          "ret": "Nest-Sig t=1792584091000,s=d6bac124ab8e2620f0244bcb39abbca21b98fe8ebee3e8bae65ed3002d9d75c1",
+          "url": "http://192.168.1.20:7443/nest/held/h?n=00"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "headers": {
+                "X-Nest-Time": "abc"
+              },
+              "status": 401
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584092000,s=077b8851688a9aa16a8d45d753d1f59269a5bcecc92dcede0f249f1cc7dd8f3c\"}"
+          ],
+          "diag": [],
+          "now": 1792584002000,
+          "op": "fetch",
+          "ret": {
+            "status": 401
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "headers": {
+                "X-Nest-Time": "0"
+              },
+              "status": 401
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584093000,s=e35b66c3477441c658f3eac5b7a84006c2197ccc2e83198fe07478b06919361c\"}"
+          ],
+          "diag": [],
+          "now": 1792584003000,
+          "op": "fetch",
+          "ret": {
+            "status": 401
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "headers": {
+                "X-Nest-Time": " 0x10 "
+              },
+              "status": 401
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584094000,s=f70ddcd5f8238b023650611dcf27a00fa6289e84078931043d4dfe2ae6fb59fb\"}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=16,s=b16c3ef62bd6ef8decf02a09c94b799975b04b1b754fc01ff35dc43cd9e6c3a3\"}"
+          ],
+          "diag": [],
+          "now": 1792584004000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1016,s=3ff3d32a7f90acc10abc4a2968da3da20738eb39541081043ec19d14cabbadd6\"}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1016,s=3ff3d32a7f90acc10abc4a2968da3da20738eb39541081043ec19d14cabbadd6\"}"
+          ],
+          "diag": [],
+          "now": 1792584005000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=42a8efe7fd9681687fee9d00e478f92c9dabe4a2ffa9b03ef8143297a6a5edb3\"}"
+          ],
+          "diag": [
+            "nest unreachable  host=nest#1 retry=30s"
+          ],
+          "now": 1792584000000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true}",
+              "status": 200
+            },
+            {
+              "headers": {
+                "X-Nest-Time": "1792584000000"
+              },
+              "status": 401
+            }
+          ],
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "fetch",
+          "ret": {
+            "message": "nest unreachable: https://nest.example:7443",
+            "retryAt": 1792584030000,
+            "throws": "NestUnreachableError"
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        }
+      ]
+    },
+    {
+      "name": "backoff",
+      "steps": [
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=-3984,s=56f0873b658853f592f3a83c89dcecd37a41c81219117b2e3445e7ec3bbb62ea\"}"
+          ],
+          "diag": [
+            "nest unreachable  host=nest#2 retry=30s"
+          ],
+          "now": 1792584000000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "unreachable",
+          "ret": true,
+          "url": "http://192.168.1.20:7443/nest/x"
+        },
+        {
+          "after": null,
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792584010000,
+          "op": "fetch",
+          "ret": {
+            "message": "nest unreachable: http://192.168.1.20:7443",
+            "retryAt": 1792584030000,
+            "throws": "NestUnreachableError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792584011000,
+          "op": "fetch",
+          "ret": {
+            "message": "nest unreachable: http://192.168.1.20:7443",
+            "retryAt": 1792584030000,
+            "throws": "NestUnreachableError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=8016,s=8c422be7a405e00d9686019d878553d2fb89035b74dab9f279f9c638d67762af\"}"
+          ],
+          "diag": [],
+          "force": true,
+          "now": 1792584012000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=26016,s=4d2398c29ce452e33e1e173b4e3400ac06d26a2150dd4f939e00c0e6843bcaf4\"}"
+          ],
+          "diag": [],
+          "now": 1792584030000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "calls": [],
+          "diag": [],
+          "now": 1792584031000,
+          "op": "unreachable",
+          "ret": true,
+          "url": "http://192.168.1.20:7443/"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=87016,s=88c737f3f6bb43c3fd932edba2326044db36eb5dba9d129e80bcebd063f56caf\"}"
+          ],
+          "diag": [],
+          "now": 1792584091000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=207016,s=79a9a49da495fffe8ed39eae3f34725124fd77b7a42683d8d66bb3f97ad99421\"}"
+          ],
+          "diag": [],
+          "now": 1792584211000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=448016,s=bb603cf7f38dd43b20275a0c739ba0d7b259f78461834b44de496f29df9ef7fd\"}"
+          ],
+          "diag": [],
+          "now": 1792584452000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=929016,s=a86263d09e6197a78187ba2e8f5bca25d8581592ca8e9ddad92742938830fd7d\"}"
+          ],
+          "diag": [],
+          "now": 1792584933000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1830016,s=64d89a68618ea989eaed1d3bbe06b52682f85cabc5b58a7652065896e00d5549\"}"
+          ],
+          "diag": [],
+          "now": 1792585834000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "status": 503
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=2731016,s=69dc6217b250687f718a4ce659eea456ad3f4e9ae3f985def8080bab86212d7f\"}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=2731016,s=69dc6217b250687f718a4ce659eea456ad3f4e9ae3f985def8080bab86212d7f\"}"
+          ],
+          "diag": [],
+          "now": 1792586735000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "calls": [],
+          "diag": [],
+          "now": 1792586735000,
+          "op": "unreachable",
+          "ret": true,
+          "url": "http://192.168.1.20:7443/nest/x"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "fail": true
+            },
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792586736000,s=726dff4d526892549096fef015ee002728803aca7777289ba5128bcbc48b8a8c\"}"
+          ],
+          "diag": [
+            "nest unreachable  host=nest#1 retry=30s"
+          ],
+          "now": 1792586736000,
+          "op": "fetch",
+          "ret": {
+            "message": "Failed to fetch",
+            "retryAt": null,
+            "throws": "TypeError"
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792586736000,
+          "op": "fetch",
+          "ret": {
+            "message": "nest unreachable: https://nest.example:7443",
+            "retryAt": 1792586766000,
+            "throws": "NestUnreachableError"
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": null,
+          "calls": [],
+          "diag": [],
+          "now": 1792586737000,
+          "op": "reset",
+          "ret": null
+        },
+        {
+          "after": null,
+          "calls": [],
+          "diag": [],
+          "now": 1792586737000,
+          "op": "unreachable",
+          "ret": false,
+          "url": "https://nest.example:7443/nest/x"
+        },
+        {
+          "after": null,
+          "answers": [
+            {
+              "body": "{\"ok\":true}",
+              "status": 200
+            },
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Bearer tok-AbC_123\"}"
+          ],
+          "diag": [],
+          "now": 1792586738000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "url": "https://nest.example:7443/nest/settings"
+        }
+      ]
+    }
+  ]
+}

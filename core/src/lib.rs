@@ -39,3 +39,6 @@ pub mod wasm_olm;
 // opens at start, before the cards module stands (card 0.134.5).
 #[cfg(all(target_arch = "wasm32", not(feature = "cards-module")))]
 pub mod wasm_p2p;
+// Card 10's byte face only in the cards module (3835k).
+#[cfg(all(target_arch = "wasm32", feature = "cards-module"))]
+pub mod wasm_cloud;

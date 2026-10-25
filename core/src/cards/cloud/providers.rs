@@ -31,6 +31,7 @@ use super::provider_url::{ensure_scheme, is_local_host, nextcloud_root, url_fiel
 use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
+use super::nest_auth::{Health, Plan, Session};
 use super::{access, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
@@ -40,6 +41,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "access" => "access",
         "pkce" => "pkce",
         "storage" => "storage",
+        "nestAuth" => "nestAuth",
         _ => "wallet",
     }
 }
@@ -408,4 +410,74 @@ fn storage_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         }
         other => return Err(bad(format!("cloud storage question: unknown variant `{other}`"))),
     })
+}
+
+fn now_of(m: &mut Obj) -> f64 {
+    match m.value("now") {
+        Some(Jv::Num(n)) => n,
+        _ => 0.0,
+    }
+}
+
+fn diag_json(d: Option<(&'static str, String)>) -> Value {
+    d.map(|(event, detail)| json!({ "event": event, "detail": detail })).unwrap_or(Value::Null)
+}
+
+/// The Nest sign-in's questions (`nest_auth.rs`).
+pub(super) fn nest_auth_q(cx: &Context, s: &Session, v: Value) -> Result<Value, CoreError> {
+    let (q, mut m) = Obj::tagged(v, "q", "cloud nestAuth question").map_err(bad)?;
+    let origin = m.string("origin").map_err(bad)?;
+    let now = now_of(&mut m);
+    let out = match q.as_str() {
+        "plan" => Value::from(match s.plan(cx, &origin, now) {
+            Plan::Signs => "signs",
+            Plan::Bearer => "bearer",
+            Plan::Ask => "ask",
+        }),
+        "signature" => {
+            let (token, method, target) = (m.string("token").map_err(bad)?, m.string("method").map_err(bad)?, m.string("target").map_err(bad)?);
+            Value::String(s.signature(&token, &method, &origin, &target, now))
+        }
+        "isUnreachable" => Value::Bool(s.is_unreachable(&origin, now)),
+        other => return Err(bad(format!("cloud nestAuth question: unknown variant `{other}`"))),
+    };
+    m.done().map_err(bad)?;
+    Ok(out)
+}
+
+/// The Nest sign-in's actions (`nest_auth.rs`); `reset` names no Nest.
+pub(super) fn nest_auth_act(cx: &Context, s: &mut Session, v: Value) -> Result<Value, CoreError> {
+    let (op, mut m) = Obj::tagged(v, "op", "cloud nestAuth action").map_err(bad)?;
+    if op == "reset" {
+        m.done().map_err(bad)?;
+        s.reset();
+        return Ok(Value::Null);
+    }
+    let origin = m.string("origin").map_err(bad)?;
+    let now = now_of(&mut m);
+    let out = match op.as_str() {
+        "health" => {
+            let body = m.opt_string("body").map_err(bad)?;
+            let answer = match m.string("outcome").map_err(bad)?.as_str() {
+                "unreachable" => Health::Unreachable,
+                "notOk" => Health::NotOk,
+                _ => Health::Ok(body),
+            };
+            let (signs, down) = s.health(cx, &origin, now, answer);
+            json!({ "signs": signs, "healthDown": down })
+        }
+        "clockSkew" => {
+            let t = m.opt_string("nestTime").map_err(bad)?;
+            Value::Bool(s.clock_skew(&origin, t.as_deref(), now))
+        }
+        "held" => {
+            let force = m.bool("force").map_err(bad)?;
+            s.held(&origin, now, force).map(crate::jsv::jv::num_value).unwrap_or(Value::Null)
+        }
+        "unreachable" => diag_json(s.unreachable(&origin, now)),
+        "reachable" => diag_json(s.reachable(&origin, now)),
+        other => return Err(bad(format!("cloud nestAuth action: unknown variant `{other}`"))),
+    };
+    m.done().map_err(bad)?;
+    Ok(out)
 }

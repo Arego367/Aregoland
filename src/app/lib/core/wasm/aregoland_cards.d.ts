@@ -32,6 +32,38 @@ export class AppCore {
     unsubscribe(id: number): void;
 }
 
+/**
+ * The nonce of one seal: 12 random bytes (AES-GCM, never twice for a key).
+ */
+export function nest_iv(): Uint8Array;
+
+/**
+ * `deriveNestByteMaterial`: `{"channelId", "key" (base64), "authToken"}`.
+ */
+export function nest_material(eudi_hash: string, account_secret: string): string;
+
+/**
+ * Opens a control message's `{iv, ct}`; `undefined` when it does not open.
+ */
+export function nest_open_bytes(key: Uint8Array, iv: string, ct: string): Uint8Array | undefined;
+
+/**
+ * Where a wire body (iv ‖ ciphertext ‖ tag) splits: the ciphertext's offset,
+ * or -1 when it is shorter than iv and tag and is not opened at all.
+ */
+export function nest_piece_split(len: number): number;
+
+/**
+ * A control message: `{"iv", "ct"}` in base64 (small — sealed here).
+ */
+export function nest_seal_bytes(key: Uint8Array, plain: Uint8Array): string;
+
+/**
+ * May a `{iv, ct}` (decoded lengths) be opened? A 12-byte iv and at least
+ * the 16-byte tag — what `formats::nest::open_bytes` accepts.
+ */
+export function nest_sealed_ok(iv_len: number, ct_len: number): boolean;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -44,6 +76,12 @@ export interface InitOutput {
     readonly appcore_read: (a: number, b: number, c: number) => void;
     readonly appcore_subscribe: (a: number, b: number) => number;
     readonly appcore_unsubscribe: (a: number, b: number) => void;
+    readonly nest_iv: (a: number) => void;
+    readonly nest_material: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_open_bytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly nest_piece_split: (a: number) => number;
+    readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_sealed_ok: (a: number, b: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;

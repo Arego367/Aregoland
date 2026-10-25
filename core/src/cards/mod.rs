@@ -53,7 +53,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(world::World),
         Box::new(circle::Circle::default()),
         Box::new(passwords::Passwords::default()),
-        Box::new(cloud::Cloud),
+        Box::new(cloud::Cloud::default()),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one

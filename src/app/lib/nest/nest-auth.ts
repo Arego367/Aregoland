@@ -46,25 +46,25 @@
  * Nest (any status) ends the state, so does the device going online. A call
  * the person started (the Nest card opening) passes `{ force: true }` and asks
  * anyway. One diag line when the state goes down and one when it comes back.
+ *
+ * Since 3835k (card 10) the rules and the page's state run in the core
+ * (`core/src/cards/cloud/nest_auth.rs`, cards module): what the health answer
+ * means, the signed origins, the signature with the clock offset, the backoff
+ * and its two lines. This file keeps `fetch`, the health call's timeout, what
+ * counts as „nothing answered" and the handover after a 401; every call waits
+ * for the cards module (they are async).
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
+import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
-/** Nester (Origin), die schon einmal `sig: 1` gesagt haben — nie zurück auf Bearer. */
-const SIGNED_KEY = localKey("aregoland_nest_signed_origins", {
+// Declared here so the core's door knows the key (reach: this device).
+localKey("aregoland_nest_signed_origins", {
   stays: "device",
   why: "Welche Nest-Adressen dieses Gerät schon unterschreiben sah — damit es ihnen nie wieder das feste Token schickt.",
 });
-/** Ein Nest ohne `sig` wird nach dieser Zeit erneut gefragt (es kann aktualisiert sein). */
-const UNSIGNED_RECHECK_MS = 10 * 60_000;
 const HEALTH_TIMEOUT_MS = 10_000;
-/** Origin → Zeitpunkt der letzten Antwort „kann nicht unterschreiben". */
-const unsignedSeen = new Map<string, number>();
-
-/** 3361: first wait after a Nest stopped answering; doubles per failed try. */
-const UNREACHABLE_BASE_MS = 30_000;
-const UNREACHABLE_MAX_MS = 15 * 60_000;
 
 /** Thrown by {@link nestFetch} while a Nest waits out its backoff — no request went. */
 export class NestUnreachableError extends Error {
@@ -74,55 +74,27 @@ export class NestUnreachableError extends Error {
   }
 }
 
-type Unreachable = { since: number; failures: number; retryAt: number; skipped: number };
-/** Origin → why and until when calls to it are held back (3361). */
-const unreachable = new Map<string, Unreachable>();
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestAuth: q });
+const act = <T>(a: Record<string, unknown>): T => actCard<T>(CoreCard.Cloud, { nestAuth: a });
 
-/**
- * 3396: How a Nest is named in the diagnostics recording — `nest#<n>`, its
- * number in the order this app first met it, never its host. A Nest often sits
- * at a home IP or a DynDNS name, and the recording travels (daily report,
- * support); the number still tells two Nests of one account apart.
- */
-const nestNumbers = new Map<string, number>();
-function nestLabel(origin: string): string {
-  let n = nestNumbers.get(origin);
-  if (n === undefined) {
-    n = nestNumbers.size + 1;
-    nestNumbers.set(origin, n);
-  }
-  return `nest#${n}`;
+async function ready(): Promise<void> {
+  if (!cardsReady()) await whenCards();
 }
 
-/** A call reached nothing (network error or timeout): start or grow the wait. */
-function markUnreachable(origin: string): void {
-  const now = Date.now();
-  const prev = unreachable.get(origin);
-  // Calls already in flight when the first one failed do not grow the wait.
-  if (prev && now < prev.retryAt) return;
-  const failures = (prev?.failures ?? 0) + 1;
-  const wait = Math.min(UNREACHABLE_BASE_MS * 2 ** (failures - 1), UNREACHABLE_MAX_MS);
-  unreachable.set(origin, { since: prev?.since ?? now, failures, retryAt: now + wait, skipped: prev?.skipped ?? 0 });
-  if (!prev) logDiag("sync", "nest unreachable", `host=${nestLabel(origin)} retry=${Math.round(wait / 1000)}s`);
+/** The core's diagnostics line, logged as before. */
+function log(d: { event: string; detail: string } | null): void {
+  if (d) logDiag("sync", d.event, d.detail);
 }
 
-/** The Nest answered (any status): the state ends. */
-function markReachable(origin: string): void {
-  const prev = unreachable.get(origin);
-  if (!prev) return;
-  unreachable.delete(origin);
-  logDiag("sync", "nest reachable", `host=${nestLabel(origin)} down=${Math.round((Date.now() - prev.since) / 1000)}s tries=${prev.failures} held=${prev.skipped}`);
-}
-
-/** Is this Nest (any URL on it) in its backoff right now? */
+/** Is this Nest (any URL on it) in its backoff right now? While loading: no. */
 export function nestUnreachable(url: string): boolean {
-  const u = unreachable.get(new URL(url).origin);
-  return !!u && Date.now() < u.retryAt;
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { nestAuth: { q: "isUnreachable", origin: new URL(url).origin, now: Date.now() } }, false);
 }
 
 /** Back online: every Nest gets asked again at once. */
 export function resetNestReachability(): void {
-  unreachable.clear();
+  // Before the cards module stands nothing is held yet.
+  if (cardsReady()) act({ op: "reset" });
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -133,15 +105,6 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 function isUnreachableFailure(err: unknown, signal: AbortSignal | null | undefined): boolean {
   if (signal?.aborted) return (signal.reason as { name?: unknown } | undefined)?.name === "TimeoutError";
   return !(err instanceof DOMException && err.name === "AbortError");
-}
-
-function signedOrigins(): Set<string> {
-  try {
-    const arr = JSON.parse(readLocal(SIGNED_KEY) ?? "[]");
-    return new Set(Array.isArray(arr) ? arr.filter((o) => typeof o === "string") : []);
-  } catch {
-    return new Set();
-  }
 }
 
 /**
@@ -156,56 +119,30 @@ export async function nestSigns(url: string): Promise<boolean> {
 
 /** {@link nestSigns}, also saying whether the health call itself reached nothing. */
 async function probeSigns(url: string): Promise<{ signs: boolean; healthDown: boolean }> {
-  const answer = (signs: boolean) => ({ signs, healthDown: false });
+  await ready();
   const origin = new URL(url).origin;
-  const known = signedOrigins();
-  if (known.has(origin)) return answer(true);
-  const seen = unsignedSeen.get(origin);
-  if (seen !== undefined && Date.now() - seen < UNSIGNED_RECHECK_MS) return answer(false);
+  const plan = ask<"signs" | "bearer" | "ask">({ q: "plan", origin, now: Date.now() });
+  if (plan === "signs") return { signs: true, healthDown: false };
+  if (plan === "bearer") return { signs: false, healthDown: false };
+  let outcome: "ok" | "notOk" | "unreachable";
+  let body: string | null = null;
   try {
     const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
-    if (!res.ok) return answer(true); // 3005: no readable "no" → sign
-    const body = await res.json().catch(() => null) as { sig?: unknown } | null;
-    if (!body || typeof body !== "object") return answer(true); // 3005: unreadable → sign
-    if (body.sig === 1) {
-      known.add(origin);
-      writeLocal(SIGNED_KEY, JSON.stringify([...known]));
-      unsignedSeen.delete(origin);
-      return answer(true);
-    }
-    unsignedSeen.set(origin, Date.now());
-    return answer(false);
+    outcome = res.ok ? "ok" : "notOk";
+    if (res.ok) body = await res.text().catch(() => null);
   } catch {
     // 3005: nicht erreichbar — unterschreiben, nie das Token; die eigentliche
     // Anfrage sagt, ob das Nest da ist.
-    return { signs: true, healthDown: true };
+    outcome = "unreachable";
   }
-}
-
-/** Uhr-Unterschied je Nest (Origin) in ms: Nest-Zeit minus Geräte-Zeit. */
-const clockOffset = new Map<string, number>();
-const keyCache = new Map<string, Promise<CryptoKey>>();
-
-function hmacKey(authToken: string): Promise<CryptoKey> {
-  let k = keyCache.get(authToken);
-  if (!k) {
-    k = crypto.subtle.importKey(
-      "raw", new TextEncoder().encode(authToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-    );
-    keyCache.set(authToken, k);
-  }
-  return k;
+  return act<{ signs: boolean; healthDown: boolean }>({ op: "health", origin, now: Date.now(), outcome, body });
 }
 
 /** Die `Authorization`-Zeile für EINE Anfrage. */
 export async function nestSignature(authToken: string, method: string, url: string): Promise<string> {
+  await ready();
   const u = new URL(url);
-  const t = String(Date.now() + (clockOffset.get(u.origin) ?? 0));
-  const sig = await crypto.subtle.sign(
-    "HMAC", await hmacKey(authToken), new TextEncoder().encode(`${method}\n${u.pathname}${u.search}\n${t}`),
-  );
-  const hex = Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
-  return `Nest-Sig t=${t},s=${hex}`;
+  return ask<string>({ q: "signature", origin: u.origin, token: authToken, method, target: `${u.pathname}${u.search}`, now: Date.now() });
 }
 
 /**
@@ -218,18 +155,16 @@ export async function nestSignature(authToken: string, method: string, url: stri
 export async function nestFetch(
   url: string, init: RequestInit, authToken: string, opts: { force?: boolean } = {},
 ): Promise<Response> {
+  await ready();
   const origin = new URL(url).origin;
-  const held = unreachable.get(origin);
-  if (held && !opts.force && Date.now() < held.retryAt) {
-    held.skipped++;
-    throw new NestUnreachableError(origin, held.retryAt);
-  }
+  const retryAt = act<number | null>({ op: "held", origin, now: Date.now(), force: !!opts.force });
+  if (retryAt !== null) throw new NestUnreachableError(origin, retryAt);
   try {
     const res = await signedFetch(url, init, authToken);
-    markReachable(origin);
+    log(act({ op: "reachable", origin, now: Date.now() }));
     return res;
   } catch (err) {
-    if (isUnreachableFailure(err, init.signal)) markUnreachable(origin);
+    if (isUnreachableFailure(err, init.signal)) log(act({ op: "unreachable", origin, now: Date.now() }));
     throw err;
   }
 }
@@ -254,9 +189,7 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
     return once(); // tote Keep-Alive-Leitung nach einem Nest-Neustart
   }
   if (signs && res.status === 401) {
-    const nestTime = Number(res.headers.get("x-nest-time"));
-    if (Number.isFinite(nestTime) && nestTime > 0) {
-      clockOffset.set(new URL(url).origin, nestTime - Date.now());
+    if (act<boolean>({ op: "clockSkew", origin: new URL(url).origin, nestTime: res.headers.get("x-nest-time"), now: Date.now() })) {
       return once();
     }
   }

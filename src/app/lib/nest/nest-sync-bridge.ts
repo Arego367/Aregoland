@@ -32,7 +32,7 @@ import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import { getAccountSecret } from "@/app/auth/account-secret";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
 import { exportChangesSince, type NestChangeEntry } from "@/app/lib/sync-engine";
-import { deriveNestByteMaterial, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
+import { deriveNestByteMaterial, sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { isTauri } from "@/app/lib/tauri-bridge";
@@ -323,32 +323,15 @@ class NestSyncBridge {
     return { type: "sync_state", full, maxSeq, pots, removes, tombstones, ts: new Date().toISOString() };
   }
 
-  // ── Krypto (gleiches Layout wie der Byte-Transport: iv||ct+tag) ─────────────
+  // ── Krypto (gleiches Layout wie der Byte-Transport: iv||ct+tag; the core's, 3835k) ──
 
   private async encryptJson(obj: unknown): Promise<Uint8Array> {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plain = new TextEncoder().encode(JSON.stringify(obj));
-    const cipher = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv }, this.material!.key, plain as BufferSource,
-    );
-    const out = new Uint8Array(12 + cipher.byteLength);
-    out.set(iv, 0);
-    out.set(new Uint8Array(cipher), 12);
-    return out;
+    return sealPiece(this.material!.key, new TextEncoder().encode(JSON.stringify(obj)));
   }
 
   private async decryptBytes(bytes: Uint8Array): Promise<string | null> {
-    if (bytes.length < 12 + 16) return null;
-    try {
-      const plain = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: bytes.subarray(0, 12) as BufferSource },
-        this.material!.key,
-        bytes.subarray(12) as BufferSource,
-      );
-      return new TextDecoder().decode(plain);
-    } catch {
-      return null;
-    }
+    const plain = await openPiece(this.material!.key, bytes);
+    return plain === null ? null : new TextDecoder().decode(plain);
   }
 }
 

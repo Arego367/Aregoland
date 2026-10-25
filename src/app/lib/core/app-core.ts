@@ -12,6 +12,7 @@
  * declares can reach it — the core has no other keys (0.134 „The doors as
  * types").
  */
+import type { CardsModule } from '@/app/lib/core/cards-core';
 import { loadCore, loadCoreInNode, type CoreModule } from '@/app/lib/core';
 import { dropLocal, listLocalKeys, movedLocalKey, readLocal, writeLocal } from '@/app/lib/local-store';
 // The test world on the web IS the dev host (its own origin, its own store);
@@ -164,6 +165,7 @@ export function whenCards(): Promise<void> {
     for (;;) {
       try {
         const m = await import('@/app/lib/core/cards-core').then((x) => x.loadCardsModule());
+        cardsWasmModule = m;
         const made = new m.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
         made.subscribe(heard);
         cardsCore = made as unknown as AppCoreHandle;
@@ -203,6 +205,18 @@ export function whenCards(): Promise<void> {
     }
   })();
   return cardsStarting;
+}
+
+/** The cards module's own exports (its byte face, 3835k) once it stands. */
+let cardsWasmModule: CardsModule | null = null;
+
+/**
+ * The cards module's byte functions (card 10's Nest and file bytes, 3835k):
+ * waits for the module like every card of it.
+ */
+export async function cardsWasm(): Promise<CardsModule> {
+  await whenCards();
+  return cardsWasmModule as CardsModule;
 }
 
 /** Is the cards module up? */

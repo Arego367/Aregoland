@@ -46,7 +46,8 @@ const dir = mkdtempSync(join(tmpdir(), 'nest-piece-client-'));
 const SECRET = 'account-secret-test-2916c';
 const { key: rawKey, authToken } = deriveNestByteMaterial(SECRET);
 const mat = {
-  key: await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']),
+  // 3835k: the app holds the Nest key as its raw bytes (the core seals).
+  key: new Uint8Array(rawKey),
   authToken,
 };
 

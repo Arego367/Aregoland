@@ -1,0 +1,14 @@
+--- a/core/src/cards/cloud/nest_auth.rs
++++ b/core/src/cards/cloud/nest_auth.rs
+@@ -128,9 +128,8 @@
+ 
+     /// `probeSigns` before the health call.
+     pub fn plan(&self, cx: &Context, origin: &str, now: f64) -> Plan {
+-        if Session::signed(cx).iter().any(|o| o == origin) {
+-            return Plan::Signs;
+-        }
++        // mutant 3835k: the stored signed origins are not asked
++        let _ = Session::signed(cx);
+         match self.unsigned_seen.get(origin) {
+             Some(seen) if now - seen < UNSIGNED_RECHECK_MS => Plan::Bearer,
+             _ => Plan::Ask,

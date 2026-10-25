@@ -23,6 +23,7 @@
 
 import { Sha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
+import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
 
 /** Gewünschte Stückgröße. Der Daemon darf eine andere festlegen — sie gilt. */
 export const NEST_PIECE_BYTES = 8 * 1024 * 1024;
@@ -37,7 +38,7 @@ const VERIFY_POLL_MS = 2_000;
 
 /** Material zum Reden mit dem Nest (aus dem Konto-Geheimnis, `nest-byte-crypto.ts`). */
 export interface NestPieceMaterial {
-  key: CryptoKey;
+  key: Uint8Array;
   authToken: string;
 }
 
@@ -83,25 +84,9 @@ export interface NestUploadHooks {
 
 const base = (url: string) => url.replace(/\/+$/, "");
 
-async function seal(key: CryptoKey, plain: Uint8Array): Promise<Uint8Array> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain as BufferSource);
-  const out = new Uint8Array(12 + ct.byteLength);
-  out.set(iv, 0);
-  out.set(new Uint8Array(ct), 12);
-  return out;
-}
-
-async function open(key: CryptoKey, enc: Uint8Array): Promise<Uint8Array | null> {
-  if (enc.length < 12 + 16) return null;
-  try {
-    return new Uint8Array(await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: enc.subarray(0, 12) as BufferSource }, key, enc.subarray(12) as BufferSource,
-    ));
-  } catch {
-    return null;
-  }
-}
+// 3835k: the piece seals are the core's (`nest-byte-crypto.ts`).
+const seal = sealPiece;
+const open = openPiece;
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 

@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/nest_auth.rs
++++ b/core/src/cards/cloud/nest_auth.rs
+@@ -27,7 +27,8 @@
+ use crate::viewmodel::Context;
+ 
+ const UNSIGNED_RECHECK_MS: f64 = 10.0 * 60_000.0;
+-const UNREACHABLE_BASE_MS: f64 = 30_000.0;
++// mutant 3835k: the first wait is a minute
++const UNREACHABLE_BASE_MS: f64 = 60_000.0;
+ const UNREACHABLE_MAX_MS: f64 = 15.0 * 60_000.0;
+ 
+ #[derive(Debug, Clone)]

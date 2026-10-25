@@ -45,6 +45,7 @@ pub mod access;
 pub mod capture;
 pub mod folder_mode;
 pub mod index;
+pub mod nest_auth;
 pub mod pkce;
 pub mod provider_url;
 mod providers;
@@ -54,7 +55,10 @@ pub mod storage;
 pub mod wallet;
 
 #[derive(Debug, Default)]
-pub struct Cloud;
+pub struct Cloud {
+    /// What the page remembers about its Nests (`nest_auth.rs`).
+    nest: nest_auth::Session,
+}
 
 #[derive(Debug, Clone)]
 pub enum IndexOp {
@@ -349,7 +353,7 @@ impl<'de> Deserialize<'de> for CloudAction {
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
             "queue" => queue_op(v).map(CloudAction::Queue),
             "capture" => capture_op(v).map(CloudAction::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage") => Ok(CloudAction::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth") => Ok(CloudAction::Providers(providers::part(p), v)),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -364,7 +368,7 @@ impl<'de> Deserialize<'de> for CloudQuery {
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
             "queue" => queue_q(v).map(CloudQuery::Queue),
             "capture" => capture_q(v).map(CloudQuery::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage") => Ok(CloudQuery::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth") => Ok(CloudQuery::Providers(providers::part(p), v)),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -420,6 +424,7 @@ impl ViewModel for Cloud {
                 CaptureQ::NestSwitch { device_id, area } => capture::nest_switch(cx, &device_id, &area).map(Value::Bool).unwrap_or(Value::Null),
                 CaptureQ::NeedsObserver { device_id } => Value::Bool(capture::needs_observer(cx, &device_id)),
             },
+            CloudQuery::Providers("nestAuth", v) => providers::nest_auth_q(cx, &self.nest, v)?,
             CloudQuery::Providers(part, v) => providers::query(cx, part, v)?,
         })
     }
@@ -508,6 +513,7 @@ impl ViewModel for Cloud {
                 cx.changes.changed(Card::Cloud);
                 Ok(done)
             }
+            CloudAction::Providers("nestAuth", v) => providers::nest_auth_act(cx, &mut self.nest, v),
             CloudAction::Providers(part, v) => {
                 let done = providers::act(cx, part, v)?;
                 cx.changes.changed(Card::Cloud);

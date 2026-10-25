@@ -133,6 +133,8 @@ globalThis.indexedDB = {
 globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
 const events = [];
 globalThis.window = {
+  // 3835k: the core's randomness is looked up on `window` first (as in a webview).
+  crypto: globalThis.crypto,
   __TAURI_INTERNALS__: {},
   dispatchEvent: (e) => { events.push({ dev: dev(), type: e.type, detail: e.detail }); return true; },
   addEventListener() {}, removeEventListener() {},

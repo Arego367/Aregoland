@@ -54,6 +54,8 @@ import * as cloudQueue from './vectors/cloud-queue';
 import * as cloudProviders from './vectors/cloud-providers';
 import * as cloudPkce from './vectors/cloud-pkce';
 import * as cloudStorage from './vectors/cloud-storage';
+import * as cloudNestAuth from './vectors/cloud-nest-auth';
+import * as cloudNestBulk from './vectors/cloud-nest-bulk';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 import * as world from './vectors/world';
@@ -133,6 +135,8 @@ const FILES: VectorFile[] = [
   // N2 step "P2P and calls": the line's frames and the media keys, written
   // before the web ran them on the core.
   { file: 'p2p-frames.json', ...p2pFrames },
+  { file: 'cloud-nest-auth.json', ...cloudNestAuth },
+  { file: 'cloud-nest-bulk.json', ...cloudNestBulk },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -244,6 +248,8 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`cloud-providers.json\` | the storage providers of the user cloud (3835h, card 10 10.31): the URL rules (scheme, home-network host, refused URL per provider, NextCloud's root, the URL field), the provider secrets (secret fields per provider — the house cloud's TypeScript copy is held equal by them —, a slot's and a wallet account's secret written, read, pruned, removed, incoming records against last-write-wins and the deletion notes), the backup cloud access (set, read, cleared, incoming, known to a removed device) and the wallet (create, list with folders and used bytes, edit, update, test stamp, quota, delete) — answers, events, what went to the sync engine and the stored keys; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/provider_url.rs\`, \`secrets.rs\`, \`access.rs\`, \`wallet.rs\`) must give the same |
 | \`cloud-pkce.json\` | the Google Drive PKCE login's local rules (3835i, card 10 10.32): verifier, S256 challenge and state from the seeded randomness, the authorize URL, the redirect address (with the browser's parse), the pending login (own state only, once, 15 minutes, unreadable removed) and the PKCE accounts in the index (added, tokens updated, the list without tokens, still valid or to refresh, the test's stamp, revoked, deleted) with Google as a stand-in and what was sent to it; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/pkce.rs\`) must give the same |
 | \`cloud-storage.json\` | the storage adapters' rules (3835j, card 10 10.33): S3 key and query encoding, Signature V4 of fixed requests, the config read from a provider config, the endpoint rules (plain http, path prefix), every request the S3 adapter sends (whole PUT with If-None-Match, GET, Range, HEAD, DELETE, multipart create/part/complete/abort) and every request the WebDAV/NextCloud adapter sends through the native door (parents first, Basic auth, key URL, HEAD with NextCloud's checksum), with the servers' answers as stand-ins and the browser's URL parse; the desktop slot binding; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/storage.rs\`) must give the same |
+| \`cloud-nest-auth.json\` | signing in to the own Nest (3835k, card 10 10.34): the health call and what its answer means (signs for good, an old Nest asked again after 10 minutes, unreachable/not ok/unreadable → sign), the request signature with the clock offset of a 401 and its one repeat, the repeat after a dead line, the unreachable backoff (30 s doubling to 15 minutes, held calls, force, reset) with its two diagnostics lines; every request with its Authorization line, against stand-in Nests; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/nest_auth.rs\`) must give the same |
+| \`cloud-nest-bulk.json\` | the Nest's pieces on the wire and its mesh chunks as the web path seals them — WebCrypto on the core's parameters (CEO 3835w: bulk AES stays on the platform, the formats in the core) — for sizes 0 to 64 KiB, and what the web path refuses to open (changed tag, byte or nonce, another piece's nonce, another key, cut short, a nonce of another length, broken base64) (3835k, card 10 10.34); the core seals the same inputs with the same nonces to the same bytes and refuses the same (\`core/tests/vectors_cloud_nest_bulk.rs\`) |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

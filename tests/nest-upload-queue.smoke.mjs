@@ -99,7 +99,8 @@ const SECRET = 'account-secret-test-2916c-queue';
 const NEST_ID = 'AC-2916-C0NE-ST00-0000-0000-0000';
 const { key: rawKey, authToken } = deriveNestByteMaterial(SECRET);
 const mat = {
-  key: await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']),
+  // 3835k: the app holds the Nest key as its raw bytes (the core seals).
+  key: new Uint8Array(rawKey),
   authToken,
   channelId: 'test',
 };

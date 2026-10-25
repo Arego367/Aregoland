@@ -1,0 +1,12 @@
+--- a/core/src/formats/nest.rs
++++ b/core/src/formats/nest.rs
+@@ -144,7 +144,8 @@
+ 
+ /// [`seal_piece`] with the IV given — for vectors only.
+ pub fn seal_piece_with(key: &[u8; 32], plain: &[u8], iv: &[u8; IV_LEN]) -> Result<Vec<u8>> {
+-    let ct = crypto::aes_gcm_encrypt(key, iv, b"", plain)?;
++    // mutant 3835k: the core binds associated data the web path does not
++    let ct = crypto::aes_gcm_encrypt(key, iv, b"piece", plain)?;
+     let mut out = Vec::with_capacity(IV_LEN + ct.len());
+     out.extend_from_slice(iv);
+     out.extend_from_slice(&ct);

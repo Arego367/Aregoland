@@ -1,0 +1,148 @@
+{
+  "about": "the Nest's pieces and mesh chunks as the web path seals them (WebCrypto on the core's parameters), and what it refuses to open (3835k, CEO 3835w)",
+  "material": {
+    "accountSecret": "account-secret-3835k-0123456789",
+    "eudiHash": "eudi-hash-of-the-account-3835"
+  },
+  "mesh": [
+    {
+      "ct": "PHQ9oJzva9BPBtNSQhpZ5w==",
+      "iv": "OddK1GmSZ3T6ZoFw",
+      "opens": true,
+      "salt": 0,
+      "size": 0
+    },
+    {
+      "ct": "orK6lDxnQIAS5BPEcBj3HFE=",
+      "iv": "a2O02jkfjri31IAP",
+      "opens": true,
+      "salt": 1,
+      "size": 1
+    },
+    {
+      "ct": "GB2LCDG1aKmsv1z8gzn/YluwlGnv",
+      "iv": "fAMZ/M/5ne2LAbTm",
+      "opens": true,
+      "salt": 2,
+      "size": 5
+    },
+    {
+      "ct": "sha256:3ba62a23efca9fd4d43e390c8a9b7c9199963c7a9244b70e396616401a7bf2e4",
+      "iv": "jDZcDKQbo8EjcD2z",
+      "opens": true,
+      "salt": 3,
+      "size": 4096
+    },
+    {
+      "ct": "sha256:12e1d25a90411656036ce7f495734b43275efe3d07bf135fd7a99913d2247d63",
+      "iv": "C1YDG+uBOzn0oAab",
+      "opens": true,
+      "salt": 4,
+      "size": 24000
+    },
+    {
+      "ct": "sha256:b7f4e708b05ee6f7fe5062d46a6a3126ee88b1b8d1b214c856662912577b823e",
+      "iv": "z6E+e05vfvp04y0Z",
+      "opens": true,
+      "salt": 5,
+      "size": 65537
+    }
+  ],
+  "pieces": [
+    {
+      "back": "",
+      "iv": "4bc34221e752adbb2891e801",
+      "salt": 0,
+      "size": 0,
+      "wire": "4bc34221e752adbb2891e801f5b38762cd788821dda6282d4dec2d85"
+    },
+    {
+      "back": "01",
+      "iv": "b85ed9113a3ebdcbde106b8d",
+      "salt": 1,
+      "size": 1,
+      "wire": "b85ed9113a3ebdcbde106b8db70d4d6f22200ef598141d2c0477f07bae"
+    },
+    {
+      "back": "0221405f7e",
+      "iv": "8d080be9681d6a7818844b9b",
+      "salt": 2,
+      "size": 5,
+      "wire": "8d080be9681d6a7818844b9b39f693bf2bf557b0cb190af124eb15f20ea2f874fd"
+    },
+    {
+      "back": "sha256:62f328259f132f6cd1d301a06e90f14a9255bb29d4fb8d61ee9d7136ec970f28",
+      "iv": "cb137ba2fe0c2dc769167146",
+      "salt": 3,
+      "size": 4096,
+      "wire": "sha256:4a1c62dd8a06b889e08c9339ba6a18ae2c1226108e5bbe83ae50a4d684a819b4"
+    },
+    {
+      "back": "sha256:e81e0d68aaa8f2ad9812ee33dd9e56d4a1b0951ec5c969c29c2a27af44eae888",
+      "iv": "9288de96d6672d769e368533",
+      "salt": 4,
+      "size": 24000,
+      "wire": "sha256:adce33c5e1b89926114af5a96cf7ab40cbfd7afcdc00d4aefd305ab7d10b1221"
+    },
+    {
+      "back": "sha256:51319840bf4b649439cba6e2ff41f22793c26c70ef19d97028912fb54f0ad7d9",
+      "iv": "73b94d5e760bb8db01e0d6bb",
+      "salt": 5,
+      "size": 65537,
+      "wire": "sha256:e99b97446d81129441caf9fb2148e498a40b282846cf1205e90d2bde77edc087"
+    }
+  ],
+  "refusals": {
+    "mesh": {
+      "cases": {
+        "brokenBase64": [
+          "qhxonvU0hyyREzXO",
+          "***"
+        ],
+        "ctShort": [
+          "qhxonvU0hyyREzXO",
+          "fiZLhF7VuSBql3ZNAggv"
+        ],
+        "intact": [
+          "qhxonvU0hyyREzXO",
+          "fiZLhF7VuSBql3ZNAggvwfgPwq8r"
+        ],
+        "iv16": [
+          "qhxonvU0hyyREzXOAAAAAA==",
+          "fiZLhF7VuSBql3ZNAggvwfgPwq8r"
+        ],
+        "iv8": [
+          "qhxonvU0hyw=",
+          "fiZLhF7VuSBql3ZNAggvwfgPwq8r"
+        ],
+        "tagFlipped": [
+          "qhxonvU0hyyREzXO",
+          "fiZLhF7VuSBql3ZNAggvwfgPwq8q"
+        ]
+      },
+      "opens": {
+        "brokenBase64": null,
+        "ctShort": null,
+        "intact": "0b2a496887",
+        "iv16": null,
+        "iv8": null,
+        "tagFlipped": null
+      }
+    },
+    "piece": {
+      "opens": {
+        "ctFlipped": null,
+        "cut27": null,
+        "cutTag": null,
+        "empty": null,
+        "intact": "0928476685",
+        "ivFlipped": null,
+        "otherKey": null,
+        "otherPiecesIv": null,
+        "tagFlipped": null
+      },
+      "otherIv": "27cf3f7d037f434e7a09806b",
+      "wire": "6291181bc3dbb0c46b915238a5760bef0e169aa0840ac223d2c35d5ab1f9cfc5e0"
+    }
+  }
+}

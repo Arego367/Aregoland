@@ -86,7 +86,7 @@ globalThis.indexedDB = {
     return req;
   },
 };
-globalThis.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true, __TAURI_INTERNALS__: {} };
+globalThis.window = { crypto: globalThis.crypto, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true, __TAURI_INTERNALS__: {} };
 globalThis.CustomEvent ??= class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true });
 
@@ -163,8 +163,12 @@ link(true);
   void on("A", () => A.sendToPeer("B", hash, "documents", { name: "gross.bin", mime: "application/octet-stream", blob: new Blob([file]) }));
   // Warten, bis A alle Stücke losgeschickt hat (die hinter dem Riss gehen ins Leere).
   for (let i = 0; i < 300 && attemptsToB < chunks; i++) await settle(20);
-  await settle(200);
-  const held = await on("B", () => partials.getNestWindows(hash));
+  // Wait for B's state, not the clock: the pieces open in the core (3835k).
+  let held = new Map();
+  for (let i = 0; i < 250 && held.size < 2; i++) {
+    await settle(20);
+    held = await on("B", () => partials.getNestWindows(hash));
+  }
   ok("Abriss: zwei volle Fenster liegen auf B's Platte", held.size === 2 && held.has(0) && held.has(1), `${held.size} Fenster`);
   ok("Abriss: das angefangene dritte nur im RAM", [...B.incoming.values()].some((x) => x.windows?.open.has(2)));
   ok("Abriss: noch nichts als Objekt abgelegt", !(await on("B", () => store.hasNestByteObject(hash))));

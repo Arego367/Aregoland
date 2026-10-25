@@ -85,15 +85,17 @@ engine.registerSyncPot({
 
 const { deriveNestByteMaterial } = await import('../src/app/lib/nest/nest-byte-crypto.ts');
 const material = await deriveNestByteMaterial(EUDI, SECRET);
+// 3835k: the app holds the key as raw bytes; the fake Nest seals with its own WebCrypto copy.
+const nestKey = await crypto.subtle.importKey('raw', material.key, 'AES-GCM', false, ['encrypt', 'decrypt']);
 async function seal(obj) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, material.key, new TextEncoder().encode(JSON.stringify(obj)));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, nestKey, new TextEncoder().encode(JSON.stringify(obj)));
   const out = new Uint8Array(12 + ct.byteLength);
   out.set(iv, 0); out.set(new Uint8Array(ct), 12);
   return out;
 }
 async function open(bytes) {
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, material.key, bytes.subarray(12));
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, nestKey, bytes.subarray(12));
   return JSON.parse(new TextDecoder().decode(plain));
 }
 

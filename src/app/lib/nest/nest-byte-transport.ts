@@ -57,7 +57,7 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { enterTransferGate, type TransferKind } from "@/app/lib/transfer-gate";
 import {
   deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
-  encryptBytes, decryptBytes, base64ToBytes,
+  encryptBytes, decryptBytes, base64ToBytes, sealPiece, openPiece,
   type NestByteMaterial,
 } from "@/app/lib/nest/nest-byte-crypto";
 import {
@@ -1290,17 +1290,12 @@ class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
     try {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const cipher = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv }, mat.key, new TextEncoder().encode(JSON.stringify(patch)) as BufferSource,
-      );
-      const body = new Uint8Array(12 + cipher.byteLength);
-      body.set(iv, 0);
-      body.set(new Uint8Array(cipher), 12);
+      // iv ‖ Chiffrat ‖ Tag — the piece seal of the core (3835k).
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(patch)));
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
-        body,
+        body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken);
       if (!res.ok) return null;
@@ -1334,17 +1329,12 @@ class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return "failed";
     try {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const cipher = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv }, mat.key, new TextEncoder().encode(JSON.stringify(payload)) as BufferSource,
-      );
-      const body = new Uint8Array(12 + cipher.byteLength);
-      body.set(iv, 0);
-      body.set(new Uint8Array(cipher), 12);
+      // iv ‖ Chiffrat ‖ Tag — the piece seal of the core (3835k).
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(payload)));
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/recovery", {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
-        body,
+        body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken);
       if (res.ok) return "ok";
@@ -1620,17 +1610,8 @@ class NestByteTransport {
   }
 
   /** Entschlüsselt eine Nest-Antwort im Layout iv(12)‖ct+tag → Bytes oder null. */
-  private async decryptResponse(key: CryptoKey, enc: Uint8Array): Promise<Uint8Array | null> {
-    if (enc.length < 12 + 16) return null;
-    try {
-      const plain = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: enc.subarray(0, 12) as BufferSource },
-        key, enc.subarray(12) as BufferSource,
-      );
-      return new Uint8Array(plain);
-    } catch {
-      return null;
-    }
+  private async decryptResponse(key: Uint8Array, enc: Uint8Array): Promise<Uint8Array | null> {
+    return openPiece(key, enc);
   }
 
   private recordConfirmed(area: ByteArea, count: number): void {
