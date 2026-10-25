@@ -1,6 +1,6 @@
 --- a/src/app/lib/call-manager.ts
 +++ b/src/app/lib/call-manager.ts
-@@ -291,7 +291,7 @@
+@@ -361,7 +361,7 @@
        // 2. RTCPeerConnection erstellen (separater PC fuer Media)
        const iceServers = await buildIceServers();
        // cleanup() already stopped the adopted/acquired stream; nothing else to release.

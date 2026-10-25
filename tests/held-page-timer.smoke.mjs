@@ -116,11 +116,18 @@ ok("lateText says nothing on time", lateText(0) === "");
 
 console.log("\n— the ring timeout uses it —");
 {
+  // N2 (3851j): the call's state machine arms the ring deadline; the manager
+  // carries out its `arm` command — the ring timer as a held-aware one.
   const cm = readFileSync(new URL("../src/app/lib/call-manager.ts", import.meta.url), "utf8");
-  const start = cm.slice(cm.indexOf("private startRingTimeout()"), cm.indexOf("private clearRingTimeout()"));
-  ok("the ring timeout is a held-aware timer", /armHeldAwareTimer\(RING_TIMEOUT_MS/.test(start));
-  ok("its trail line names the lateness", start.includes("nicht angenommen${lateText(lateMs)}"));
-  ok("no plain setTimeout left in it", !/\bsetTimeout\(/.test(start));
+  const arm = cm.slice(cm.indexOf("private arm(timer: CallTimer"), cm.indexOf("private disarm("));
+  const ring = arm.slice(arm.indexOf("if (timer === 'ring') {"), arm.indexOf("const handle = setTimeout("));
+  ok("the ring timeout is a held-aware timer", ring !== "" && /armHeldAwareTimer\(ms,/.test(ring));
+  ok("its trail line names the lateness", ring.includes("nicht angenommen${lateText(lateMs)}"));
+  ok("no plain setTimeout left in it", ring !== "" && !/\bsetTimeout\(/.test(ring));
+  const { CallMachine, RING_TIMEOUT_MS } = await import("../src/app/lib/call-machine.ts");
+  const m = new CallMachine();
+  const offer = m.act({ e: "signal", signal: { action: "offer", callType: "audio", sdp: "v=0" } });
+  ok("the machine arms the ring deadline at 30 s", offer.some((c) => c.c === "arm" && c.timer === "ring" && c.ms === RING_TIMEOUT_MS) && RING_TIMEOUT_MS === 30_000);
 }
 
 console.log(failed ? `\n✗ ${failed} failed` : "\n✓ all green");

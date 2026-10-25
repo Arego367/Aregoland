@@ -40,6 +40,7 @@ import * as vaultFeed from './vectors/vault-feed';
 import * as p2pFrames from './vectors/p2p-frames';
 import * as p2pSignal from './vectors/p2p-signal';
 import * as p2pReceive from './vectors/p2p-receive';
+import * as callMachine from './vectors/call-machine';
 import * as pins from './vectors/pins';
 import * as signalingLine from './vectors/signaling-line';
 import * as sealed from './vectors/sealed';
@@ -149,6 +150,8 @@ const FILES: VectorFile[] = [
   // Third part: the line's receive rules (decryptForConn).
   { file: 'p2p-receive.json', ...p2pReceive },
   { file: 'p2p-receive-core.json', ...p2pReceive.core },
+  // Fourth part: the 1:1 call's state machine (call-manager.ts).
+  { file: 'call-machine.json', ...callMachine },
   { file: 'cloud-nest-auth.json', ...cloudNestAuth },
   { file: 'cloud-nest-bulk.json', ...cloudNestBulk },
   { file: 'cloud-nest-pieces.json', ...cloudNestPieces },
@@ -240,6 +243,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`p2p-signal-core.json\` | the other way: SDP/ICE the core sealed under a house call key and frames it built (\`cargo run --example p2p_signal_vectors\`), opened with WebCrypto as the web did before and read with the app's readers |
 | \`p2p-receive.json\` | the P2P line's receive rules (N2 "P2P and calls", third part; \`decryptForConn\`): which way a frame opens — binary Olm or Signal, the Olm text envelope (checked, its body read with the forgiving \`atob\`), the Signal text envelope, everything else as ECDH — or how it is refused; whether an ECDH frame may open on a line in each state (none after a Signal/Olm frame, only the introduction once a session stands) and its ciphertext as \`String()\` gives it; what an opened frame says (\`_st\`/\`_sp\`, the chat envelope \`sig\`); whole ECDH frames sealed, on another line, forged and replayed |
 | \`p2p-receive-core.json\` | the other way: ECDH frames the core sealed on a line key and plaintexts it packed (\`cargo run --example p2p_receive_vectors\`), received with the app's own rule and line key |
+| \`call-machine.json\` | the 1:1 call's state machine (N2 "P2P and calls", fourth part; \`call-manager.ts\`): scenarios of events — the person's, the peer's call signals, the media line's reports, deadlines that ran out, the manager's own setup steps finishing, stale ones included — each with the commands the machine gave and its view after it: caller and callee from start to end, glare, the ring confirmation and its fallback, the offer resend, the accept-pending cap, renegotiation and ICE restart, the reconnect grace, the connect watchdog, busy and doubled offers; written by the web's machine before the core took it over — the core (\`core/src/calls/one_to_one.rs\`) must give the same |
 | \`account.json\` | identity and proofs (3642k): device id, signatures in software and the WebAuthn \`WA1:\` hull, the account key chain and its succession, proof records, line proofs, the server frame MAC, pairing ack proofs, sender keys |
 | \`pins.json\` | keys from codes and PINs (3642k): the short code seal, the EUDI recovery vault and its fingerprints, app-lock and reports PIN records, the Nest key half — at the app's real iteration counts |
 | \`handover.json\` | a complete handover (card 0.132, 3642k): index, segments and parts with their digests, every value tag, a long string with a lone surrogate and a binary over the inline limit as parts, plus \`localStore\` |

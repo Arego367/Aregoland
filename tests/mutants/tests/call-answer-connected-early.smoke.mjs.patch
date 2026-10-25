@@ -1,14 +1,12 @@
 --- a/src/app/lib/call-manager.ts
 +++ b/src/app/lib/call-manager.ts
-@@ -678,10 +678,7 @@
-         // connect timeout hung up a working call (measured in
-         // call-2ctx-e2e: connected, then ringing → connecting, then timeout).
+@@ -573,8 +573,7 @@
+         await this.flushPendingIce();
+         // 3425bh: the media line can come up WHILE the two awaits above run.
          const pcNow = this.pc;
--        if (pcNow && (pcNow.connectionState === 'connected'
--          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed')) {
--          this.onMediaConnected();
--        }
-+        void pcNow;
+-        const connected = !!pcNow && (pcNow.connectionState === 'connected'
+-          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed');
++        const connected = false && !!pcNow;
+         this.act({ e: 'answerApplied', gen: myGen, connected });
        } catch (err) {
          console.error('[CallManager] Answer verarbeiten FEHLER:', err);
-       }

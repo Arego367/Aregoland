@@ -79,6 +79,21 @@ export class OlmSession {
 }
 
 /**
+ * One call's state machine (`CallMachine` of `call-machine.ts`).
+ */
+export class P2pCallMachine {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `act(event)`: the commands, in their order. An event of no known shape is refused.
+     */
+    act(event: string): string;
+    constructor();
+    read(): string;
+    setDeviceIds(local: string, peer: string): void;
+}
+
+/**
  * Which way a frame opens (`LineFrame` of `p2p-receive.ts`); the envelope of
  * a text frame as JSON text.
  */
@@ -319,6 +334,7 @@ export interface InitOutput {
     readonly __wbg_olmencrypted_free: (a: number, b: number) => void;
     readonly __wbg_olminbound_free: (a: number, b: number) => void;
     readonly __wbg_olmsession_free: (a: number, b: number) => void;
+    readonly __wbg_p2pcallmachine_free: (a: number, b: number) => void;
     readonly __wbg_p2plineframe_free: (a: number, b: number) => void;
     readonly __wbg_p2ppeerkey_free: (a: number, b: number) => void;
     readonly __wbg_p2psessionkey_free: (a: number, b: number) => void;
@@ -381,6 +397,10 @@ export interface InitOutput {
     readonly p2pRelayFrame: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly p2pReofferFrame: (a: number) => void;
     readonly p2pSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly p2pcallmachine_act: (a: number, b: number, c: number, d: number) => void;
+    readonly p2pcallmachine_new: () => number;
+    readonly p2pcallmachine_read: (a: number, b: number) => void;
+    readonly p2pcallmachine_setDeviceIds: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly p2ppeerkey_fromJwk: (a: number, b: number, c: number) => void;
     readonly p2psessionkey_decryptText: (a: number, b: number, c: number, d: number) => void;
     readonly p2psessionkey_derive: (a: number, b: number, c: number, d: number) => void;

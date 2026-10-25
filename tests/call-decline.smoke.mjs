@@ -24,9 +24,12 @@ ok(!isDeclineOfRinging({ action: 'ringing' }, 'ringing'), 'other signals are no 
 const app = readFileSync('src/app/App.tsx', 'utf8');
 const rejectBanner = app.slice(app.indexOf('const rejectIncomingCall'), app.indexOf('const rejectIncomingCall') + 4000);
 ok(app.includes('const rejectIncomingCall') && /action: 'hangup', callType, reason: 'rejected'/.test(rejectBanner), 'declining from the banner says „rejected“ [core]');
-const cmSrc = readFileSync('src/app/lib/call-manager.ts', 'utf8');
-const rejectFn = cmSrc.slice(cmSrc.indexOf('  reject(): void {'), cmSrc.indexOf('  reject(): void {') + 400);
-ok(/reason: 'rejected'/.test(rejectFn), 'declining in the open chat says „rejected“ [core]');
+// N2 (3851j): the open chat's decline is the call state machine's `reject`.
+const { CallMachine } = await import('../src/app/lib/call-machine.ts');
+const m = new CallMachine();
+m.act({ e: 'signal', signal: { action: 'offer', callType: 'audio', sdp: 'v=0' } });
+const declined = m.act({ e: 'reject' });
+ok(declined.some((c) => c.c === 'send' && c.signal.action === 'hangup' && c.signal.reason === 'rejected'), 'declining in the open chat says „rejected“ [core]');
 const chat = readFileSync('src/app/components/ChatScreen.tsx', 'utf8');
 ok(/isDeclineOfRinging\(signal, cm\.getState\(\)\)[\s\S]{0,200}aregoland-call-rejected-by-peer/.test(chat), 'the caller\'s chat turns it into the same event as the push');
 

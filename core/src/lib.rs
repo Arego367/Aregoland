@@ -23,6 +23,12 @@ pub mod olm;
 // module, which does not read them.
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod wire;
+
+// The call state machines (N2 "P2P and calls"): native builds and the start
+// module, like the line they run on.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod calls;
+
 // Native side only until the web app runs on it (N2): the module the web
 // app ships stays as it is.
 #[cfg(not(target_arch = "wasm32"))]

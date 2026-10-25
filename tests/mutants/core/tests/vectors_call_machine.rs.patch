@@ -1,0 +1,11 @@
+--- a/core/src/calls/one_to_one.rs
++++ b/core/src/calls/one_to_one.rs
+@@ -490,7 +490,7 @@
+ 
+     fn offer(&mut self, s: SignalIn, out: &mut Vec<Command>) {
+         // 750: a double of the offer already taken — dropped, never answered as busy.
+-        if self.remote_offer_sdp.is_some() && s.sdp == self.remote_offer_sdp {
++        if false && self.remote_offer_sdp.is_some() && s.sdp == self.remote_offer_sdp { // mutant N2 call machine: a doubled offer is answered busy
+             return;
+         }
+         // 454d: a renegotiation of the running call.

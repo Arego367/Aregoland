@@ -1,0 +1,11 @@
+--- a/core/src/calls/one_to_one.rs
++++ b/core/src/calls/one_to_one.rs
+@@ -459,7 +459,7 @@
+         }
+         self.confirm_ringing(out);
+         let first = *self.remote_accepted_at.get_or_insert(now);
+-        if now - first > RING_ACCEPT_MAX_TOTAL_MS {
++        if false && now - first > RING_ACCEPT_MAX_TOTAL_MS { // mutant N2 call machine: no cap on forged accepts
+             out.push(Command::AcceptPendingCapped);
+             return;
+         }

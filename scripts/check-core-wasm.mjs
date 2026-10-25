@@ -35,7 +35,10 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src/a
 // Third part (3851c): + 9,837 bytes (1,325,780 → 1,335,617) for the line's
 // receive rules (`formats/p2p_receive.rs`: which way a frame opens, the ECDH
 // gate, what an opened frame says) — the first frame arrives at start.
-export const CORE_START_MODULE_MEASURED = 1_335_617; // the P2P line's receive rules (3851c), 25.10.2026; 1_325_780 with the P2P line's signaling shapes (3851b) beside card 0's Nest send gate, 25.10.2026; 1_294_255 with card 0's Nest send gate `nestGate` (3835m, CEO 3835g: +20,294, inside the 32 KiB margin), 25.10.2026; 1_273_961 with the P2P line's frames (3767), 25.10.2026; 1_206_613 with card 0's start parts + the Dashboard (3733), 24.10.2026
+// Fourth part (3851j): + 19,695 bytes (1,335,617 → 1,355,312) for the 1:1
+// call's state machine (`calls/one_to_one.rs` with its JSON face) — a call can
+// ring at start.
+export const CORE_START_MODULE_MEASURED = 1_355_312; // the 1:1 call's state machine (3851j), 25.10.2026; 1_335_617 with the P2P line's receive rules (3851c), 25.10.2026; 1_325_780 with the P2P line's signaling shapes (3851b) beside card 0's Nest send gate, 25.10.2026; 1_294_255 with card 0's Nest send gate `nestGate` (3835m, CEO 3835g: +20,294, inside the 32 KiB margin), 25.10.2026; 1_273_961 with the P2P line's frames (3767), 25.10.2026; 1_206_613 with card 0's start parts + the Dashboard (3733), 24.10.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 

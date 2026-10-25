@@ -1,11 +1,11 @@
 --- a/src/app/lib/call-manager.ts
 +++ b/src/app/lib/call-manager.ts
-@@ -1009,7 +1009,7 @@
-         // the answer), and a line that comes up after all goes on.
-         logCallDiag('Verbindung failed im Aufbau — Watchdog entscheidet');
-         void this.logPairs(pc);
--        if (!this.connectTimer) this.startConnectTimeout();
-+        this.hangup();
-       } else if (s === 'failed') {
-         // 454d (Befund 1): 'failed' ist endgültig — beenden.
-         console.log('[CallManager] Verbindung endgültig fehlgeschlagen — beenden');
+@@ -787,7 +787,7 @@
+       console.log('[CallManager] PC connectionState:', s);
+       logCallDiag('Verbindung (connectionState)', s);
+       if (s === 'connected') this.act({ e: 'mediaConnected' });
+-      else if (s === 'failed') this.act({ e: 'mediaFailed' });
++      else if (s === 'failed') this.hangup();
+       else if (s === 'disconnected') {
+         if (this.getState() !== 'idle' && this.getState() !== 'ended' && !this.timers.has('reconnect')) {
+           console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');

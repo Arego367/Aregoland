@@ -20,7 +20,7 @@
 //      answer, and a later callaccept pulls no further offer.
 //
 // Counter-check: drop `this.offerArrived = true` in the 'ringing' case of
-// call-manager.ts handleSignal → 1 goes red.
+// call-machine.ts signal → 1 goes red.
 //
 // Run:  npx tsx tests/call-offer-resend-stop.smoke.mjs
 

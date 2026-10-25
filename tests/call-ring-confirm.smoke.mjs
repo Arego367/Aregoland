@@ -6,23 +6,22 @@
 // never sends it, so after RING_CONFIRM_FALLBACK_MS the caller shows
 // „Es klingelt …" anyway and is never stuck.
 //
-// Part 1 drives the pure gate and the window-state helper with fake timers.
-// Part 2 reads the wiring from the source: who sends the signal, who may open
-// the gate, and that the call window takes its state from the helper.
+// Part 1 drives the gate in the call's state machine (`call-machine.ts`, N2
+// 3851j: its `ringConfirm` deadline and `peerRinging`) and the window-state
+// helper. Part 3 reads the wiring from the source: the banner path, the
+// orchestrator, and that the call window takes its state from the helper.
 //
-// Counter-checks (each alone → red): drop `this.ringConfirm.arm()` from
-// startCall; drop the 'ringing' enqueue in handleOffer; move the banner's
-// sendCallSignal above `if (!decision.enabled) return;`; remove the `isCaller`
-// condition from the 'ringing' case; pass `callState` straight to CallOverlay.
+// Counter-checks (each alone → red): drop the `ringConfirm` arm in the
+// machine's offerMade; drop the 'ringing' enqueue in its offer; move the
+// banner's sendCallSignal above `if (!decision.enabled) return;`; remove the
+// `isCaller` condition from the 'ringing' case; pass `callState` straight to
+// CallOverlay.
 //
 // Run:  npx tsx tests/call-ring-confirm.smoke.mjs
 
 import { readFileSync } from "node:fs";
-import {
-  RingConfirmGate,
-  RING_CONFIRM_FALLBACK_MS,
-  dialOverlayState,
-} from "../src/app/lib/call-ring-confirm.ts";
+import { dialOverlayState } from "../src/app/lib/call-ring-confirm.ts";
+import { CallMachine, RING_CONFIRM_FALLBACK_MS } from "../src/app/lib/call-machine.ts";
 
 let failed = 0;
 const ok = (label, cond) => {
@@ -31,68 +30,74 @@ const ok = (label, cond) => {
 };
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-// ── Fake timers ───────────────────────────────────────────────────────────
-function fakeTimers() {
-  let now = 0;
-  let seq = 0;
-  const pending = new Map();
-  return {
-    setTimeout: (fn, ms) => { const id = ++seq; pending.set(id, { at: now + ms, fn }); return id; },
-    clearTimeout: (id) => { pending.delete(id); },
-    advance(ms) {
-      now += ms;
-      for (const [id, t] of [...pending]) {
-        if (t.at <= now) { pending.delete(id); t.fn(); }
-      }
-    },
-    count: () => pending.size,
-  };
-}
-function gate() {
-  const timers = fakeTimers();
+// ── The machine as the caller and the callee drive it ────────────────────
+const SDP = "v=0\r\n";
+/** A caller whose offer went out; `events` = every peerRinging command. */
+function caller() {
+  const m = new CallMachine();
+  m.setDeviceIds("AL-A", "AL-B");
   const events = [];
-  const g = new RingConfirmGate((on, reason) => events.push([on, reason]), timers);
-  return { g, timers, events };
+  const act = (ev) => {
+    const cmds = m.act(ev);
+    for (const c of cmds) if (c.c === "peerRinging") events.push([c.ringing, c.reason]);
+    return cmds;
+  };
+  act({ e: "start", callType: "audio" });
+  const gen = m.read().gen;
+  act({ e: "outgoingPc", gen });
+  const offer = act({ e: "offerMade", gen, sdp: SDP });
+  return { m, act, events, offer };
 }
+const armsConfirm = (cmds) => cmds.some((c) => c.c === "arm" && c.timer === "ringConfirm" && c.ms === RING_CONFIRM_FALLBACK_MS);
+const clearsConfirm = (cmds) => cmds.some((c) => c.c === "clear" && c.timer === "ringConfirm");
+const remote = (action) => ({ e: "signal", signal: { action, callType: "audio" } });
 
 // ── 1. The gate ───────────────────────────────────────────────────────────
 console.log("\n— Gate —");
 ok("fallback is a short wait (a few seconds)", RING_CONFIRM_FALLBACK_MS >= 2_000 && RING_CONFIRM_FALLBACK_MS <= 6_000);
 
 {
-  const { g, timers, events } = gate();
-  ok("starts unconfirmed", !g.isConfirmed());
-  g.arm();
-  timers.advance(RING_CONFIRM_FALLBACK_MS - 1);
-  ok("armed: still unconfirmed just before the fallback", !g.isConfirmed() && events.length === 0);
-  g.confirm();
-  ok("callee's answer confirms at once", g.isConfirmed() && events.length === 1 && events[0][1] === "peer");
-  ok("and stops the fallback timer", timers.count() === 0);
-  g.confirm();
+  const { m, act, events, offer } = caller();
+  ok("caller arms the gate right after the offer goes out", armsConfirm(offer) && offer.findIndex((c) => c.c === "sendOffer") < offer.findIndex((c) => c.c === "arm" && c.timer === "ringConfirm"));
+  ok("starts unconfirmed", !m.read().peerRinging && events.length === 0);
+  const confirm = act(remote("ringing"));
+  ok("callee's answer confirms at once", m.read().peerRinging && events.length === 1 && events[0][1] === "peer");
+  ok("and stops the fallback timer", clearsConfirm(confirm));
+  act(remote("ringing"));
   ok("a second answer (banner + call window) fires nothing new", events.length === 1);
-  g.reset();
-  ok("reset after the call: unconfirmed again, one change event", !g.isConfirmed() && events.length === 2 && events[1][0] === false);
+  act({ e: "hangup" });
+  ok("cleanup resets the gate: unconfirmed again, one change event", !m.read().peerRinging && events.length === 2 && events[1][0] === false);
 }
 {
-  const { g, timers, events } = gate();
-  g.arm();
-  timers.advance(RING_CONFIRM_FALLBACK_MS);
-  ok("old callee (no answer): the fallback opens the gate", g.isConfirmed() && events.length === 1 && events[0][1] === "fallback");
-  g.confirm();
+  const { m, act, events } = caller();
+  act({ e: "timer", timer: "ringConfirm" });
+  ok("old callee (no answer): the fallback opens the gate", m.read().peerRinging && events.length === 1 && events[0][1] === "fallback");
+  act(remote("ringing"));
   ok("a late answer after the fallback changes nothing", events.length === 1);
 }
 {
-  const { g, timers, events } = gate();
-  g.arm();
-  g.reset();
-  timers.advance(RING_CONFIRM_FALLBACK_MS * 2);
-  ok("ended before the fallback: timer gone, no event", !g.isConfirmed() && events.length === 0 && timers.count() === 0);
+  const { m, act, events } = caller();
+  const end = act({ e: "hangup" });
+  act({ e: "timer", timer: "ringConfirm" });
+  ok("ended before the fallback: timer gone, no event", clearsConfirm(end) && !m.read().peerRinging && events.length === 0);
 }
 {
-  const { g, timers } = gate();
-  g.arm();
-  g.arm();
-  ok("arming twice keeps one timer", timers.count() === 1);
+  const { act, events } = caller();
+  act({ e: "acceptPending", now: 1 });
+  ok("a callaccept (accepted on the locked device) also counts as rung", events.length === 1 && events[0][1] === "peer");
+}
+{
+  // The callee: 'ringing' goes out once its window rings, never as a busy answer.
+  const m = new CallMachine();
+  const offer = m.act({ e: "signal", signal: { action: "offer", callType: "video", sdp: SDP } });
+  const at = (pred) => offer.findIndex(pred);
+  ok("callee sends 'ringing' once its window rings ('incoming')",
+    at((c) => c.c === "state" && c.state === "incoming") >= 0
+      && at((c) => c.c === "enqueue" && c.signal.action === "ringing") > at((c) => c.c === "state" && c.state === "incoming"));
+  const busy = m.act({ e: "signal", signal: { action: "offer", callType: "video", sdp: "v=1\r\n" } });
+  ok("a busy callee does not send 'ringing'", busy.some((c) => c.c === "send" && c.signal.action === "hangup") && !busy.some((c) => c.c === "enqueue" && c.signal.action === "ringing"));
+  const stray = m.act(remote("ringing"));
+  ok("only the caller's own ringing attempt is confirmed by the signal", !stray.some((c) => c.c === "peerRinging") && !m.read().peerRinging);
 }
 
 // ── 2. What the call window shows ─────────────────────────────────────────
@@ -108,7 +113,6 @@ for (const s of ["incoming", "connecting", "active", "ended"]) {
 
 // ── 3. Wiring in the source ───────────────────────────────────────────────
 console.log("\n— Wiring —");
-const cmSrc = read("src/app/lib/call-manager.ts");
 const orch = read("src/app/lib/call-orchestrator.ts");
 const chat = read("src/app/components/ChatScreen.tsx");
 const p2p = read("src/app/hooks/use-p2p-handlers.ts");
@@ -122,22 +126,6 @@ const between = (src, a, b) => {
 };
 
 ok("'ringing' is an action of the existing call signal (no new kind)", /action: 'offer' \| 'answer' \| 'ice' \| 'hangup' \| 'ringing'/.test(sig));
-
-const startCall = between(cmSrc, "async startCall(", "async handleSignal(");
-ok("caller arms the gate right after the offer goes out",
-  /enqueueSignal\(this\.offerSignal\);[\s\S]{0,200}this\.ringConfirm\.arm\(\)/.test(startCall));
-
-const handleOffer = between(cmSrc, "private async handleOffer(", "async acceptCall(");
-ok("callee sends 'ringing' once its window rings ('incoming')",
-  /this\.setState\('incoming'\);[\s\S]{0,400}enqueueSignal\(\{ _t: 'call', action: 'ringing'/.test(handleOffer));
-const busy = between(handleOffer, "} else if (this.state !== 'idle') {", "return;");
-ok("a busy callee does not send 'ringing'", busy !== "" && !busy.includes("'ringing'"));
-
-ok("only the caller's own ringing attempt is confirmed by the signal",
-  /case 'ringing':[\s\S]{0,300}if \(this\.state === 'ringing' && this\.isCaller\) \{?\s*this\.ringConfirm\.confirm\(\);/.test(cmSrc));
-ok("a callaccept (accepted on the locked device) also counts as rung",
-  /noteRemoteAcceptPending\(\): void \{[\s\S]{0,400}this\.ringConfirm\.confirm\(\)/.test(cmSrc));
-ok("cleanup resets the gate", /private cleanup\(\): void \{[\s\S]{0,1200}this\.ringConfirm\.reset\(\)/.test(cmSrc));
 
 ok("orchestrator never opens a call from a stray 'ringing'",
   /signal\.action === "ringing"( \|\| signal\.action === "accepted")?\) return;/.test(orch));

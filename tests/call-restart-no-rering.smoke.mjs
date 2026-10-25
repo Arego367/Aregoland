@@ -36,9 +36,9 @@
 //      Mutant tests/mutants/tests/call-restart-no-rering.smoke.mjs.patch
 //      (the branch hangs up again) → only 8 goes red.
 //
-// Counter-check: drop the `signal.restart` branch in call-manager.ts handleOffer
-// → 2 goes red (B surfaces 'incoming'); put `this.cleanup()` back for 'failed'
-// → 1 goes red.
+// Counter-check: drop the `s.restart` branch in call-machine.ts offer → 2 goes
+// red (B surfaces 'incoming'); end the call on 'failed' in the machine's
+// mediaFailed → 1 goes red.
 //
 // Run:  npx tsx tests/call-restart-no-rering.smoke.mjs
 

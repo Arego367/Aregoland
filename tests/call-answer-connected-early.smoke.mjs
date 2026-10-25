@@ -14,8 +14,8 @@
 //   2. connected only AFTER the answer (the usual order) → 'active' as before.
 //   3. no connection → the caller stays 'connecting' (no false 'active').
 //
-// Counter-check: drop the already-connected check after `setState('connecting')`
-// in call-manager.ts handleAnswer → 1 goes red.
+// Counter-check: report `connected: false` from call-manager.ts applyAnswer
+// (the machine then never hears the line came up early) → 1 goes red.
 //
 // Run:  npx tsx tests/call-answer-connected-early.smoke.mjs
 

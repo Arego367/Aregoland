@@ -376,3 +376,41 @@ pub fn p2p_opened_signal_text(decrypted: &str, outer: &str) -> Result<String, Js
     let outer = Jv::parse(outer).ok_or_else(|| JsError::new("envelope is no JSON"))?;
     Ok(rx::opened_signal_text(decrypted, outer).json())
 }
+
+// ── The 1:1 call's state machine (call-machine.ts) ──────────────────────────
+//
+// Events, commands and the view cross as JSON text in the shapes of
+// `call-machine.ts`.
+
+/// One call's state machine (`CallMachine` of `call-machine.ts`).
+#[wasm_bindgen]
+pub struct P2pCallMachine(crate::calls::one_to_one::CallMachine);
+
+#[wasm_bindgen]
+impl P2pCallMachine {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> P2pCallMachine {
+        P2pCallMachine(crate::calls::one_to_one::CallMachine::new())
+    }
+
+    #[wasm_bindgen(js_name = setDeviceIds)]
+    pub fn set_device_ids(&mut self, local: &str, peer: &str) {
+        self.0.set_device_ids(local, peer);
+    }
+
+    /// `act(event)`: the commands, in their order. An event of no known shape is refused.
+    pub fn act(&mut self, event: &str) -> Result<String, JsError> {
+        let ev = crate::calls::one_to_one::Event::from_json(event).map_err(|e| JsError::new(&format!("call event: {e}")))?;
+        Ok(crate::calls::one_to_one::commands_json(&self.0.act(ev)))
+    }
+
+    pub fn read(&self) -> String {
+        self.0.read().json()
+    }
+}
+
+impl Default for P2pCallMachine {
+    fn default() -> Self {
+        Self::new()
+    }
+}

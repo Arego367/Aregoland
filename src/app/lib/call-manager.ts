@@ -38,13 +38,23 @@ import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
 import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, pairTallyText, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
-import { RingConfirmGate } from '@/app/lib/call-ring-confirm';
+import {
+  CallMachine,
+  type CallCommand,
+  type CallEvent,
+  type CallSignalOut,
+  type CallState,
+  type CallTimer,
+  type CallType,
+} from '@/app/lib/call-machine';
 import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-timer';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
-export type CallState = 'idle' | 'ringing' | 'incoming' | 'connecting' | 'active' | 'ended';
-export type CallType = 'audio' | 'video';
+// N2 (3851j): the state machine is the core's (`call-machine.ts`); its states,
+// types and deadlines are its own.
+export type { CallState, CallType } from '@/app/lib/call-machine';
+export { RING_TIMEOUT_MS, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-machine';
 
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
 type StateChangeCb = (state: CallState, callType: CallType) => void;
@@ -57,53 +67,18 @@ type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 type PeerRingingCb = (ringing: boolean) => void;
 type RemoteAcceptedCb = () => void;
 
-// ── Konstanten ──────────────────────────────────────────────────────────────
-
-export const RING_TIMEOUT_MS = 30_000;
-// 666 — Warte-Deckel des Anrufers, wenn der Angerufene ANGENOMMEN hat, seine
-// Leitung aber noch aufbaut (Annehmen am gesperrten/geschlossenen Gerät:
-// App-Kaltstart + Reconnect + Signal-Konvergenz). Jedes callaccept-Signal
-// startet das Klingelfenster neu, aber höchstens bis zu diesem Deckel ab dem
-// ersten Signal — danach läuft das normale Ring-Timeout aus.
-export const RING_ACCEPT_MAX_TOTAL_MS = 120_000;
-// 454d — Verbindungsaufbau-Watchdog: So lange warten wir nach dem SDP-Austausch
-// auf das echte 'connected', bevor der Aufbau als gescheitert gilt. Schützt vor
-// einem ewigen Hängen in 'connecting', falls ICE/DTLS nie zustande kommt.
-const CONNECT_TIMEOUT_MS = 30_000;
 /** 3766 — how long a failed line's statistics may take before the hang-up goes on. */
 const PAIRS_READ_MS = 1_000;
-// 454d — Reconnect-Frist: Meldet die Medienverbindung 'disconnected', legen wir
-// NICHT sofort auf, sondern geben dem ICE-Stack — plus einem ICE-Neustart auf
-// Anrufer-Seite — so lange Zeit, sich zu erholen. Verstreicht die Frist ohne
-// 'connected', gilt der Anruf als verloren.
-const RECONNECT_GRACE_MS = 15_000;
-// 538af — Offer-Wiederholung: Eine länger ungenutzte Pair-Room-Verbindung kann ein
-// „Zombie" sein (Socket meldet OPEN, ist aber tot — Router-NAT-Timeout, auch im
-// selben WLAN). Das erste Offer geht dann ins Leere, sendCallSignal meldet
-// trotzdem Erfolg (Relay-send wirft nicht) → die Warteschlange verwirft das Offer
-// und der Anruf klingelt nie. Darum sendet der Anrufer das Offer im Klingeln
-// periodisch ERNEUT — mit demselben Nonce, sodass der Empfänger ein durchgekommenes
-// Doppel über isNewCallSignal verwirft, ein verlorenes erstes aber durch das nächste
-// nachkommt (sobald der Heartbeat/ensureFreshConnection die Verbindung geheilt hat).
-// 739ad: In den ersten Sekunden dichter (FAST) — der aufwachende Angerufene joint
-// den Signaling-Raum irgendwann in dieser Phase, und jede Lücke im Takt geht 1:1
-// in die gefühlte „App offen, nichts passiert"-Wartezeit ein (in den Diagnosen
-// lagen zwischen Offer-Versand und -Empfang bis zu 8 s, ein Großteil davon Warten
-// auf den nächsten 2-s-Tick nach dem Reconnect). Danach der ruhigere Normal-Takt.
-const OFFER_RESEND_FAST_MS = 700;
-const OFFER_RESEND_FAST_COUNT = 8;
-const OFFER_RESEND_INTERVAL_MS = 2_000;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
 export class CallManager {
-  private state: CallState = 'idle';
-  private type: CallType = 'audio';
+  /** N2 (3851j): every decision — state, guards, deadlines, what to send — is the machine's. */
+  private machine = new CallMachine();
   private pc: RTCPeerConnection | null = null;
   private media = new MediaStreamManager();
   private remoteStream: MediaStream | null = null;
   private cameraUnavailable = false;
-  private ringTimer: (() => void) | null = null;
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   // Ausgehende Warteschlange fuer kritische Signale (offer/answer/ice).
@@ -123,25 +98,12 @@ export class CallManager {
   // Klingeln. Dieselbe Objekt-Referenz behält ihren beim ersten Senden gesetzten
   // Nonce, sodass jede Wiederholung als Doppelgänger desselben Offers erkennbar ist.
   private offerSignal: CallSignal | null = null;
-  // 3426p — the callee's 'ringing' came back: the offer arrived, the periodic
-  // resend stops (see handleSignal). Set per attempt in startCall.
-  private offerArrived = false;
-  // 750 — SDP des zuletzt angenommenen Remote-Offers (Angerufener). Erkennt
-  // Doppelgänger des Anrufer-Offers (538af-Wiederholung alle 2 s, Relay-Doppel-
-  // zustellung), die an der Nonce-Dedup des Transports (isNewCallSignal,
-  // in-memory) vorbeikommen — etwa direkt nach App-Kaltstart oder auf Pfaden
-  // ohne Nonce. Ohne diese Erkennung beantwortete der Busy-Zweig in handleOffer
-  // das Doppel mit einem Hangup und schoss damit den EIGENEN klingelnden Anruf
-  // beim Anrufer ab (ringing → ended, obwohl der Angerufene noch klingelt).
-  private remoteOfferSdp: string | null = null;
   // Der Angerufene steht schon auf 'incoming' — und zeigt damit den Annehmen-Knopf —,
-  // bevor seine RTCPeerConnection existiert: handleOffer baut sie erst nach
-  // `await buildIceServers()`, das die TURN-Zugangsdaten übers Netz holt. Dieses
-  // Versprechen wird eingelöst, sobald der Aufbau durch ist (geglückt ODER
-  // gescheitert); acceptCall wartet darauf. Ohne das lief ein Annehmen in dieser
-  // Lücke in den PC-Guard von acceptCall und verpuffte still: der Anruf verband
-  // nie, der Anrufer klingelte weiter. Getroffen hat es vor allem Sperrbildschirm
-  // und Auto-Annehmen, die sofort auf den Zustandswechsel reagieren.
+  // bevor seine RTCPeerConnection existiert: der Aufbau holt erst die TURN-
+  // Zugangsdaten übers Netz. Dieses Versprechen wird eingelöst, sobald der Aufbau
+  // durch ist (geglückt ODER gescheitert); acceptCall wartet darauf. Wann es
+  // entsteht und wann es eingelöst wird, sagt die Maschine (`pcReady`,
+  // `releasePcReady`).
   private pcReady: Promise<void> | null = null;
   private resolvePcReady: (() => void) | null = null;
   // Anruf-Schnellstart — im Klingeln getrickelte EIGENE ICE-Kandidaten (Anrufer).
@@ -149,49 +111,18 @@ export class CallManager {
   // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
   // mit dem Offer wiederholt (feste Nonces → Empfänger-Dedup verwirft Doppel).
   private ringingIce: CallSignal[] = [];
-  private resendTimer: ReturnType<typeof setTimeout> | null = null;
-  private localDeviceId: string | null = null;
-  private peerDeviceId: string | null = null;
-  // 454d — Watchdog für den Verbindungsaufbau ('connecting' → 'active') und die
-  // Reconnect-Frist bei 'disconnected'. Beide laufen nie gleichzeitig: der
-  // Connect-Watchdog vor dem ersten 'connected', die Reconnect-Frist erst danach.
-  private connectTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  // 2958kl — when the media path last dropped ('disconnected', cleared on
-  // recovery). A call that ends by the reconnect grace (the peer's hangup never
-  // arrived) ended for the person at this moment, not 15 s later; cleanup keeps
-  // it as `lastMediaLostAt` so the call log can stop the duration there.
-  private mediaLostAt: number | null = null;
-  private lastMediaLostAt: number | null = null;
-  // 454d — true, wenn wir den Anruf gestartet haben (Anrufer). Nur der Anrufer
-  // stößt bei einem Verbindungsabbruch den ICE-Neustart an — so kann es keine
-  // gleichzeitigen Neustarts beider Seiten (Glare) geben.
-  private isCaller = false;
-  // 666 — Zeitpunkt des ERSTEN callaccept-Signals des Angerufenen. Ab da wird
-  // das Klingelfenster bei jedem weiteren Signal neu gestartet (der Angerufene
-  // wiederholt es, solange er auf sein Offer wartet), aber höchstens bis
-  // RING_ACCEPT_MAX_TOTAL_MS nach dem ersten Signal — gefälschte/wiederholte
-  // Signale können das Klingeln also nicht endlos strecken.
-  private remoteAcceptedAt: number | null = null;
-  // 2943 — setup generation. Bumped by cleanup() and the glare takeover;
-  // startCall/acceptCall capture it and stop after any await once it moved.
-  private gen = 0;
+  /** The deadlines the machine armed: their cancels. */
+  private timers = new Map<CallTimer, () => void>();
   // 3766 — this call's ICE candidates by type, logged once at cleanup.
   private iceTally = newIceTally();
+  /** The error a setup run threw, for the machine's `error` command. */
+  private setupError: unknown = null;
+  private mediaReported = false;
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
   private peerRingingCb: PeerRingingCb | null = null;
   private remoteAcceptedCb: RemoteAcceptedCb | null = null;
-  // 3426aa — caller: the callee's 'accepted' came (the person pressed Accept).
-  private remoteAccepted = false;
-  // Caller only: does the callee's device really ring yet? Armed when the offer
-  // goes out, opened by the callee's 'ringing' signal (or a callaccept — it rang
-  // before that), or by the fallback for older callees (call-ring-confirm.ts).
-  private ringConfirm = new RingConfirmGate((ringing, reason) => {
-    if (reason) logCallDiag('Klingeln bestätigt', reason === 'peer' ? 'Angerufener meldet Klingeln' : 'keine Meldung — Rückfall');
-    this.peerRingingCb?.(ringing);
-  });
 
   // ── Callbacks registrieren ──────────────────────────────────────────────
 
@@ -204,31 +135,150 @@ export class CallManager {
 
   /** Arego-IDs fuer Glare-Resolution setzen (niedrigere ID = Caller gewinnt). */
   setDeviceIds(localId: string, peerId: string) {
-    this.localDeviceId = localId;
-    this.peerDeviceId = peerId;
+    this.machine.setDeviceIds(localId, peerId);
   }
 
   // ── Getter ──────────────────────────────────────────────────────────────
 
-  getState(): CallState { return this.state; }
-  getCallType(): CallType { return this.type; }
+  getState(): CallState { return this.machine.read().state; }
+  getCallType(): CallType { return this.machine.read().callType; }
   /** 2958kl — when the media of the call that ended last had dropped (null: it ran to the end). */
-  getLastMediaLostAt(): number | null { return this.lastMediaLostAt; }
+  getLastMediaLostAt(): number | null { return this.machine.read().lastMediaLostAt; }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   getRemoteStream(): MediaStream | null { return this.remoteStream; }
   isCameraUnavailable(): boolean { return this.cameraUnavailable; }
   /** Caller: the callee's device confirmed it rings (or the fallback passed). */
-  isPeerRinging(): boolean { return this.ringConfirm.isConfirmed(); }
+  isPeerRinging(): boolean { return this.machine.read().peerRinging; }
 
-  // ── State-Machine ─────────────────────────────────────────────────────
+  // ── The machine's commands ────────────────────────────────────────────
 
-  private setState(s: CallState) {
-    if (this.state === s) return;
-    console.log(`[CallManager] ${this.state} → ${s}`);
-    logCallDiag('state', `${this.state} → ${s} (${this.type})`);
-    this.state = s;
-    this.stateChangeCb?.(s, this.type);
-    this.emitStreams();
+  /**
+   * Feeds the machine one event and carries out what it says, in its order.
+   * Commands that start an asynchronous step return its promise (a caller
+   * that awaited the step before still does).
+   */
+  private act(ev: CallEvent, signal?: CallSignal): { cmds: CallCommand[]; runs: Promise<void>[] } {
+    const before = this.machine.read().state;
+    const cmds = this.machine.act(ev);
+    const runs: Promise<void>[] = [];
+    let from = before;
+    for (const cmd of cmds) {
+      switch (cmd.c) {
+        case 'state':
+          console.log(`[CallManager] ${from} → ${cmd.state}`);
+          logCallDiag('state', `${from} → ${cmd.state} (${cmd.callType})`);
+          from = cmd.state;
+          this.stateChangeCb?.(cmd.state, cmd.callType);
+          this.emitStreams();
+          break;
+        case 'enqueue': this.enqueueSignal(this.wire(cmd.signal)); break;
+        case 'send': this.sendSignal?.(this.wire(cmd.signal)); break;
+        case 'arm': this.arm(cmd.timer, cmd.ms); break;
+        case 'clear': this.disarm(cmd.timer); break;
+        case 'peerRinging':
+          if (cmd.reason) logCallDiag('Klingeln bestätigt', cmd.reason === 'peer' ? 'Angerufener meldet Klingeln' : 'keine Meldung — Rückfall');
+          this.peerRingingCb?.(cmd.ringing);
+          break;
+        case 'sendOffer':
+          // 538af — Offer als feste Referenz halten und periodisch wiederholen,
+          // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
+          this.offerSignal = { _t: 'call', action: 'offer', callType: this.machine.read().callType, sdp: cmd.sdp };
+          this.enqueueSignal(this.offerSignal);
+          break;
+        case 'resendOffer': this.resendOfferNow(); break;
+        case 'yieldGlare':
+          console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
+          this.ringingIce = [];
+          this.clearOutgoing();
+          this.media.cleanup();
+          this.pc?.close();
+          this.pc = null;
+          this.remoteStream = null;
+          this.cameraUnavailable = false;
+          this.pendingIceCandidates = [];
+          from = 'idle'; // the machine went to 'idle' quietly (no 'ended' flicker)
+          break;
+        case 'pcReady':
+          this.pendingIceCandidates = [];
+          this.pcReady = new Promise<void>((res) => { this.resolvePcReady = res; });
+          break;
+        case 'prepareIncoming': runs.push(this.setupIncoming(cmd.token, cmd.sdp)); break;
+        case 'releasePcReady': this.releasePcReady(); break;
+        case 'renegotiate': runs.push(this.renegotiate(cmd.sdp)); break;
+        case 'applyAnswer': runs.push(this.applyAnswer(cmd.sdp, cmd.initial)); break;
+        case 'addIce': if (signal) runs.push(this.handleIce(signal)); break;
+        case 'streams': this.emitStreams(); break;
+        case 'error': this.errorCb?.(this.setupError, cmd.phase); break;
+        case 'remoteAccepted':
+          logCallDiag('Angenommen (Angerufener hat Annehmen gedrückt)');
+          this.remoteAcceptedCb?.();
+          break;
+        case 'reportMediaPath': this.reportMediaPath(); break;
+        case 'logPairs':
+          logCallDiag('Verbindung failed im Aufbau — Watchdog entscheidet');
+          if (this.pc) void this.logPairs(this.pc);
+          break;
+        case 'failHangup': {
+          // 454d/2958: final — the pairs first (the closed connection has none
+          // left), at most PAIRS_READ_MS; the hang-up follows either way.
+          console.log('[CallManager] Verbindung endgültig fehlgeschlagen — beenden');
+          const pc = this.pc;
+          if (pc) void this.logPairs(pc).finally(() => { if (this.pc === pc) this.hangup(); });
+          break;
+        }
+        case 'iceRestart': void this.attemptIceRestart(); break;
+        case 'acceptPendingCapped':
+          logCallDiag('Angenommen-Signal (Server) — Warte-Deckel erreicht, keine weitere Verlängerung');
+          break;
+        case 'teardown': this.teardown(); break;
+        // Carried out by the step that fed the event (startCall, acceptCall, setupIncoming).
+        case 'startIgnored': case 'prepareOutgoing': case 'prepareAnswer': case 'buildIncoming': break;
+      }
+    }
+    return { cmds, runs };
+  }
+
+  /** A machine signal as it goes on the wire. */
+  private wire(s: CallSignalOut): CallSignal {
+    return { _t: 'call', ...s } as CallSignal;
+  }
+
+  private arm(timer: CallTimer, ms: number): void {
+    this.disarm(timer);
+    if (timer === 'ring') {
+      // 3789: a page the system held fires this in the same breath as the
+      // callee's decline that queued meanwhile — the decline goes first.
+      this.timers.set(timer, armHeldAwareTimer(ms, (lateMs) => {
+        this.timers.delete(timer);
+        const s = this.getState();
+        if (s === 'ringing' || s === 'incoming') {
+          console.log('[CallManager] Ring-Timeout (30s) — Anruf beenden');
+          logCallDiag(`Ring-Timeout (30s, nicht angenommen${lateText(lateMs)}) — beenden`);
+        }
+        this.act({ e: 'timer', timer });
+      }, (lateMs) => {
+        logCallDiag(`Ring-Timeout kam ${Math.round(lateMs / 1000)} s zu spät — ${HELD_GRACE_MS / 1000} s Nachfrist`);
+      }));
+      return;
+    }
+    const handle = setTimeout(() => {
+      this.timers.delete(timer);
+      if (timer === 'connect' && this.getState() === 'connecting') {
+        console.log('[CallManager] Verbindungsaufbau-Timeout — Anruf beenden');
+        logCallDiag('Verbindungsaufbau-Timeout (30s) — beenden', 'ICE/DTLS kam nie auf connected');
+      }
+      const connected = this.pc?.connectionState === 'connected';
+      if (timer === 'reconnect' && !connected) console.log('[CallManager] Reconnect-Frist abgelaufen — Anruf beenden');
+      this.act({ e: 'timer', timer, connected });
+    }, ms);
+    this.timers.set(timer, () => clearTimeout(handle));
+  }
+
+  private disarm(timer: CallTimer): void {
+    const cancel = this.timers.get(timer);
+    if (!cancel) return;
+    this.timers.delete(timer);
+    cancel();
   }
 
   private emitStreams() {
@@ -266,8 +316,8 @@ export class CallManager {
    *                     seinen eigenen (Cleanup stoppt ihn wie gewohnt).
    */
   async startCall(type: CallType, send: SendSignalFn, preAcquired?: { stream: MediaStream; cameraUnavailable: boolean }): Promise<void> {
-    if (this.state !== 'idle') {
-      console.warn('[CallManager] startCall ignoriert — State:', this.state);
+    if (this.getState() !== 'idle') {
+      console.warn('[CallManager] startCall ignoriert — State:', this.getState());
       // 739ae: Einen mitgegebenen geteilten Stream nicht verwaisen lassen — sonst
       // hielte der nie übernommene Klon Mikrofon/Kamera dauerhaft offen.
       preAcquired?.stream.getTracks().forEach((t) => t.stop());
@@ -275,16 +325,14 @@ export class CallManager {
     }
 
     this.sendSignal = send;
-    this.type = type;
-    this.isCaller = true; // 454d — nur der Anrufer macht den ICE-Neustart
     this.cameraUnavailable = false;
     logCallDiag('startCall (Anrufer)', `type=${type}`);
-    this.setState('ringing');
+    this.act({ e: 'start', callType: type });
     // 2943 — setup token: hangup/reject/timeout (cleanup) or a glare takeover
     // while an await below is pending makes this run stale; it must then stop
     // without creating a PC or sending an offer.
-    const myGen = this.gen;
-    const cancelled = () => this.gen !== myGen;
+    const myGen = this.machine.read().gen;
+    const cancelled = () => this.machine.read().gen !== myGen;
 
     try {
       // 568 — Echo-Pre-Arm: native Ton-Route VOR getUserMedia in den Telefonat-Modus
@@ -317,6 +365,7 @@ export class CallManager {
         logCallDiag('startCall abgebrochen', 'aufgelegt während TURN-Abruf');
         return;
       }
+      this.act({ e: 'outgoingPc', gen: myGen });
       const pc = new RTCPeerConnection({ iceServers });
       this.pc = pc;
       this.setupPcCallbacks(pc);
@@ -337,19 +386,8 @@ export class CallManager {
       }
       console.log('[CallManager] Offer erstellt — SDP:', offer.sdp?.length, 'chars');
       logCallDiag('Offer erstellt+gesendet', `sdp=${offer.sdp?.length}B`);
-      // 538af — Offer als feste Referenz halten und periodisch wiederholen (s.u.),
-      // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
-      this.offerSignal = { _t: 'call', action: 'offer', callType: type, sdp: offer.sdp };
-      this.offerArrived = false;
-      this.enqueueSignal(this.offerSignal);
-      this.startOfferResend();
-      // Wait for the callee's 'ringing' signal before the UI says „Es klingelt …".
-      this.ringConfirm.arm();
-
-      // 5. Ring-Timeout starten
-      this.startRingTimeout();
-
-      this.emitStreams();
+      // The offer, its resend, the ring confirmation and the ring deadline.
+      this.act({ e: 'offerMade', gen: myGen, sdp: offer.sdp ?? '' });
     } catch (err) {
       // 2943 — a cancelled run (incl. MediaAcquireCancelledError) is not an error:
       // the call was already torn down; no "could not start" and no second cleanup.
@@ -359,8 +397,9 @@ export class CallManager {
       }
       console.error('[CallManager] startCall FEHLER:', err);
       logCallDiag('FEHLER startCall', String(err));
-      this.errorCb?.(err, 'start');
-      this.cleanup();
+      this.setupError = err;
+      this.act({ e: 'setupFailed', gen: myGen, phase: 'start' });
+      this.setupError = null;
     }
   }
 
@@ -375,196 +414,70 @@ export class CallManager {
   async handleSignal(signal: CallSignal, send?: SendSignalFn): Promise<void> {
     if (send) this.sendSignal = send;
 
-    console.log('[CallManager] Signal empfangen:', signal.action, 'callType:', signal.callType, 'state:', this.state);
+    const state = this.getState();
+    console.log('[CallManager] Signal empfangen:', signal.action, 'callType:', signal.callType, 'state:', state);
     // ICE trickelt in Mengen — nicht jeden einzelnen protokollieren (Rauschen).
     if (signal.action !== 'ice') {
-      logCallDiag('Signal empfangen', `${signal.action} type=${signal.callType ?? '?'} state=${this.state}`);
+      logCallDiag('Signal empfangen', `${signal.action} type=${signal.callType ?? '?'} state=${state}`);
     }
-
-    switch (signal.action) {
-      case 'offer':
-        await this.handleOffer(signal);
-        break;
-      case 'answer':
-        await this.handleAnswer(signal);
-        break;
-      case 'ice':
-        await this.handleIce(signal);
-        break;
-      case 'hangup':
-        this.handleHangup();
-        break;
-      case 'ringing':
-        // Only our own outgoing attempt can be confirmed; a stray signal in any
-        // other state (callee side, after the call) changes nothing.
-        if (this.state === 'ringing' && this.isCaller) {
-          this.ringConfirm.confirm();
-          this.offerArrived = true;
-          // 3426p: it rings over there, so the offer (and the candidates resent
-          // with it) arrived — stop re-sending. Every resend is sealed again
-          // through the one Signal session per peer, whose lock runs encrypt and
-          // decrypt one after the other on both devices; the pile held the
-          // callee's answer back 6–12 s, the caller kept „Es klingelt …" after
-          // the accept. A callee waking from a closed app still pulls the offer
-          // with its callaccept signal (noteRemoteAcceptPending).
-          this.clearOfferResend();
-        }
-        break;
-      case 'accepted':
-        if (this.state === 'ringing' && this.isCaller) this.onRemoteAccept();
-        break;
+    if (signal.action === 'offer' && signal.restart && !(this.pc && (state === 'active' || state === 'connecting'))) {
+      console.log('[CallManager] ICE-Neustart-Offer ohne laufenden Anruf — Auflegen gemeldet, State:', state);
+      logCallDiag('ICE-Neustart-Offer ohne laufenden Anruf', `state=${state} → hangup an Anrufer`);
     }
+    if (signal.action === 'hangup' && state !== 'idle') {
+      console.log('[CallManager] Hangup empfangen');
+      logCallDiag('Hangup von Gegenseite empfangen');
+    }
+    const { runs } = this.act({ e: 'signal', signal }, signal);
+    await Promise.all(runs);
   }
 
-  private async handleOffer(signal: CallSignal): Promise<void> {
-    // 750 — Doppelgänger eines bereits angenommenen Offers (identisches SDP):
-    // die 538af-Wiederholung des Anrufers oder eine Relay-Doppelzustellung, die
-    // an der Nonce-Dedup vorbeikam. Still verwerfen — NIE mit Busy-Hangup
-    // beantworten (das beendet den eigenen Anruf beim Anrufer, während der
-    // Angerufene noch klingelt) und NIE als Renegotiation anwenden (deren
-    // setLocalDescription(answer) kippte den signalingState mitten im laufenden
-    // acceptCall auf 'stable', dessen eigenes createAnswer dann würfe).
-    if (this.remoteOfferSdp !== null && signal.sdp === this.remoteOfferSdp) {
-      console.log('[CallManager] Offer-Doppelgänger (identisches SDP) — verworfen');
-      return;
-    }
-
-    // 454d — Renegotiation (Antwort auf einen ICE-Neustart nach Netzwechsel):
-    // Läuft bereits ein Anruf mit bestehendem PC, ist dieser Offer KEIN neuer
-    // Anruf, sondern ein erneuter SDP-Austausch zur Wiederherstellung der
-    // Medienverbindung. Nur Remote-Description aktualisieren und mit einer Answer
-    // antworten — kein Klingeln, kein State-Wechsel, kein Busy-Hangup.
-    if (this.pc && (this.state === 'active' || this.state === 'connecting')) {
-      try {
-        await this.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
-        tallyRemoteSdp(this.iceTally, signal.sdp);
-        this.remoteOfferSdp = signal.sdp ?? null; // 750 — Doppel dieses Offers künftig verwerfen
-        const answer = await this.pc.createAnswer();
-        await this.pc.setLocalDescription(answer);
-        console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
-        this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
-      } catch (err) {
-        console.warn('[CallManager] Renegotiation (Offer) fehlgeschlagen:', err);
-      }
-      return;
-    }
-
-    // 2958 — an ICE-restart offer belongs to a call that is already running.
-    // Without one here (our side has ended it, e.g. its connection failed) it is
-    // NOT a new call: before, it fell through to 'incoming' and rang again for a
-    // call the user had long accepted, while the caller still showed its timer.
-    // Tell the caller the call is over instead, and change nothing here.
-    if (signal.restart) {
-      console.log('[CallManager] ICE-Neustart-Offer ohne laufenden Anruf — Auflegen gemeldet, State:', this.state);
-      logCallDiag('ICE-Neustart-Offer ohne laufenden Anruf', `state=${this.state} → hangup an Anrufer`);
-      this.sendSignal?.({ _t: 'call', action: 'hangup', callType: signal.callType });
-      return;
-    }
-
-    if (this.state === 'ringing' && this.localDeviceId && this.peerDeviceId) {
-      // Glare: beide Seiten rufen gleichzeitig an.
-      // Niedrigere Arego-ID gewinnt als Caller, hoehere wird Callee.
-      if (this.localDeviceId < this.peerDeviceId) {
-        // Wir sind Caller — eigenen Offer behalten, eingehenden Offer ignorieren
-        console.log('[CallManager] Glare-Resolution: Wir sind Caller (niedrigere ID), Offer ignoriert');
-        return;
-      }
-      // Wir sind Callee — eigenen Call abbrechen, eingehenden Offer annehmen
-      console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
-      this.clearRingTimeout();
-      this.clearOfferResend(); // 538af — eigener Offer entfällt, keine Wiederholung
-      this.ringConfirm.reset(); // our own attempt is gone — nothing left to confirm
-      this.ringingIce = [];
-      this.clearOutgoing();
-      this.gen++; // 2943 — our own startCall may still be awaiting; make it stale
-      this.media.cleanup();
-      this.pc?.close();
-      this.pc = null;
-      this.remoteStream = null;
-      this.cameraUnavailable = false;
-      this.pendingIceCandidates = [];
-      this.state = 'idle'; // direkt setzen ohne Callback (kein ended-Flicker)
-    } else if (this.state !== 'idle') {
-      console.warn('[CallManager] Offer ignoriert — bereits im State:', this.state);
-      // Busy → automatisch hangup senden
-      this.sendSignal?.({ _t: 'call', action: 'hangup', callType: signal.callType });
-      return;
-    }
-
-    // 750 — sofort (vor jedem await) merken: ab jetzt ist jede identische
-    // Wiederholung dieses Offers ein Doppelgänger. Schließt auch das Fenster,
-    // in dem buildIceServers() unten noch lädt und der PC deshalb fehlt.
-    this.remoteOfferSdp = signal.sdp ?? null;
-    this.type = signal.callType;
-    this.isCaller = false; // 454d — wir nehmen entgegen, sind also Angerufener
-    this.pendingIceCandidates = [];
-    // Bereitschafts-Versprechen VOR dem Zustandswechsel anlegen: ab 'incoming'
-    // zeigt die Oberfläche den Annehmen-Knopf, ab da muss ein Tastendruck auf
-    // genau dieses Versprechen warten können (s. pcReady, acceptCall).
-    this.pcReady = new Promise<void>((res) => { this.resolvePcReady = res; });
-    this.setState('incoming');
-    // The call window now rings on this device — tell the caller, so its
-    // „Es klingelt …" stands only when it really rings here. Queued like the
-    // other call signals (sent as soon as the sealed line takes it).
-    this.enqueueSignal({ _t: 'call', action: 'ringing', callType: this.type });
-    // Ausweis dieses Aufbaus: alles unten gehört zu GENAU diesem Offer. Räumt der
-    // Anruf zwischendurch ab und startet ein neues Offer einen neuen Aufbau, legt
-    // handleOffer ein frisches pcReady an — daran (und nur daran) erkennt ein noch
-    // laufender alter Aufbau nach seinem await, dass er nicht mehr zuständig ist.
-    // Der Zustand allein reicht dafür nicht: er steht dann wieder auf 'incoming'.
-    const myPcReady = this.pcReady;
-
-    // 30s Klingel-Frist SOFORT starten — nicht erst nach dem Aufbau: der
-    // TURN-Abruf unten hat kein eigenes Zeitlimit; hängt er, klingelte es sonst
-    // fristlos weiter. Die Frist begrenzt zugleich, wie lange ein wartendes
-    // acceptCall hängen kann (cleanup löst das Versprechen ein).
-    this.startRingTimeout();
-
+  /** The callee's setup run for one offer (its token): ICE servers, the connection, the offer set. */
+  private async setupIncoming(token: number, sdp: string): Promise<void> {
     try {
       // PC erstellen und Offer setzen — Media erst bei acceptCall()
       const iceServers = await buildIceServers();
-      // Der TURN-Abruf oben geht übers Netz — in dieser Wartezeit kann der Anruf
-      // längst abgeräumt sein (Gegenseite legt auf, Ablehnen, destroy(), oder die
-      // Klingel-Frist läuft ab, die seit dem pcReady-Fix schon VOR diesem await
-      // startet). cleanup() ist dann durch und kennt die erst JETZT entstehende
-      // Verbindung nicht mehr: sie bliebe für immer offen und hielte eine TURN-
-      // Allokation auf unserem coturn (Relay-Bereich: nur ~100 Sitzungen), und ihr
-      // späteres 'failed' riefe cleanup() auf einem idlen Manager → ended→idle-
-      // Flackern durch die Oberfläche. Ab `this.pc = pc` unten räumt cleanup()
-      // selbst auf — nur dieses Fenster davor ist ungedeckt.
-      // Zustand über getState(): `this.state` verengt der Compiler ab der Weiche
-      // oben auf 'idle' (die Zuweisung in setState() sieht er nicht).
-      // Zusätzlich der pcReady-Ausweis (s. myPcReady): kam nach dem Abräumen schon
-      // ein NEUES Offer, steht der Zustand wieder auf 'incoming' und der Zustand
-      // allein ließe diesen toten Aufbau durch — er würde dem neuen seine Verbindung
-      // unterschieben und dessen eigene verwaisen lassen.
-      const stateNow = this.getState();
-      if (stateNow !== 'incoming' || this.pcReady !== myPcReady) {
-        logCallDiag('Offer-Aufbau abgebrochen', `nicht mehr zuständig (state=${stateNow})`);
+      // In dieser Wartezeit kann der Anruf längst abgeräumt sein (Gegenseite legt
+      // auf, Ablehnen, destroy(), Klingel-Frist) oder ein NEUES Offer einen neuen
+      // Aufbau begonnen haben — die Maschine sagt, ob dieser Lauf noch zuständig
+      // ist. Sonst bliebe die erst jetzt entstehende Verbindung für immer offen
+      // und hielte eine TURN-Allokation auf unserem coturn.
+      if (!this.act({ e: 'incomingPc', token }).cmds.some((c) => c.c === 'buildIncoming')) {
+        logCallDiag('Offer-Aufbau abgebrochen', `nicht mehr zuständig (state=${this.getState()})`);
         return;
       }
       const pc = new RTCPeerConnection({ iceServers });
       this.pc = pc;
       this.setupPcCallbacks(pc);
-      await pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
-      tallyRemoteSdp(this.iceTally, signal.sdp);
+      await pc.setRemoteDescription({ type: 'offer', sdp });
+      tallyRemoteSdp(this.iceTally, sdp);
       console.log('[CallManager] Offer gesetzt — signalingState:', pc.signalingState);
 
       // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
       await this.flushPendingIce();
     } catch (err) {
       console.error('[CallManager] Offer verarbeiten FEHLER:', err);
-      this.cleanup();
+      this.act({ e: 'incomingFailed' });
     } finally {
-      // In JEDEM Fall einlösen, auch wenn der Aufbau scheiterte: ein wartendes
-      // acceptCall darf nicht hängen bleiben. Es prüft danach selbst, ob Zustand
-      // und PC noch stimmen.
-      // Aber nur das EIGENE Versprechen (s. myPcReady): gehört das aktuelle einem
-      // neueren Offer, würde dieser tote Lauf dessen Bereitschaft fälschlich melden
-      // — ein wartendes acceptCall liefe zu früh los, fände noch keine Verbindung
-      // und verschluckte den Tastendruck. Das eigene Versprechen hat in dem Fall
-      // längst cleanup() eingelöst.
-      if (this.pcReady === myPcReady) this.releasePcReady();
+      // In JEDEM Fall: ein wartendes acceptCall darf nicht hängen bleiben — aber
+      // nur das Versprechen DIESES Laufs (die Maschine kennt es am Token).
+      this.act({ e: 'incomingDone', token });
+    }
+  }
+
+  /** 454d — a renegotiation offer (the peer's ICE restart) on the running call. */
+  private async renegotiate(sdp: string): Promise<void> {
+    if (!this.pc) return;
+    try {
+      await this.pc.setRemoteDescription({ type: 'offer', sdp });
+      tallyRemoteSdp(this.iceTally, sdp);
+      this.act({ e: 'renegotiated', sdp: sdp ?? null }); // 750 — Doppel dieses Offers künftig verwerfen
+      const answer = await this.pc.createAnswer();
+      await this.pc.setLocalDescription(answer);
+      console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
+      this.act({ e: 'renegotiationAnswer', sdp: answer.sdp ?? '' });
+    } catch (err) {
+      console.warn('[CallManager] Renegotiation (Offer) fehlgeschlagen:', err);
     }
   }
 
@@ -573,48 +486,39 @@ export class CallManager {
    * Fordert Media an, erstellt SDP Answer.
    */
   async acceptCall(): Promise<void> {
-    // Annehmen kann eintreffen, BEVOR handleOffer den PC fertig hat: der Zustand
+    // Annehmen kann eintreffen, BEVOR der Aufbau den PC fertig hat: der Zustand
     // 'incoming' (und damit der Annehmen-Knopf) steht früher als die fertige
-    // Verbindung (s. pcReady). Auf den Aufbau warten, statt den Tastendruck in
-    // den Guard unten laufen zu lassen — der verschluckte ihn still, und der
-    // Anruf verband nie. Das Warten ist durch die Klingel-Frist begrenzt: läuft
-    // sie ab oder legt die Gegenseite auf, löst cleanup das Versprechen ein und
-    // der Guard unten greift dann regulär.
-    if (this.state === 'incoming' && !this.pc && this.pcReady) {
+    // Verbindung (s. pcReady). Auf den Aufbau warten, statt den Tastendruck
+    // still zu verschlucken. Das Warten ist durch die Klingel-Frist begrenzt.
+    if (this.getState() === 'incoming' && !this.pc && this.pcReady) {
       logCallDiag('acceptCall wartet auf Verbindungsaufbau', 'PC noch nicht bereit');
       await this.pcReady;
     }
 
-    if (this.state !== 'incoming' || !this.pc) {
-      console.warn('[CallManager] acceptCall ignoriert — State:', this.state, 'PC:', !!this.pc);
-      logCallDiag('acceptCall IGNORIERT', `state=${this.state} pc=${!!this.pc}`);
+    const pc = this.pc;
+    if (this.getState() !== 'incoming' || !pc) {
+      console.warn('[CallManager] acceptCall ignoriert — State:', this.getState(), 'PC:', !!pc);
+      logCallDiag('acceptCall IGNORIERT', `state=${this.getState()} pc=${!!pc}`);
       return;
     }
 
-    this.clearRingTimeout();
-    logCallDiag('acceptCall (Annehmen → verbinden)', `type=${this.type}`);
-    this.setState('connecting');
-    // 3426aa: tell the caller now, not with the answer — opening the camera
-    // took the emulators 10–20 s, and the caller kept „Es klingelt …" all
-    // along (a hang-up there logged „Keine Antwort"). First in the queue.
-    this.enqueueSignal({ _t: 'call', action: 'accepted', callType: this.type });
+    logCallDiag('acceptCall (Annehmen → verbinden)', `type=${this.getCallType()}`);
+    this.act({ e: 'accept' });
     this.cameraUnavailable = false;
     // 2943 — the caller can hang up while getUserMedia is pending; cleanup() then
     // nulls the PC. Hold this call's PC and token; stop quietly if overtaken.
-    const pc = this.pc;
-    const myGen = this.gen;
-    const cancelled = () => this.gen !== myGen;
+    const myGen = this.machine.read().gen;
+    const cancelled = () => this.machine.read().gen !== myGen;
+    const type = this.getCallType();
 
     try {
       // 568 — Echo-Pre-Arm (Angerufener): native Ton-Route VOR getUserMedia in den
-      // Telefonat-Modus schalten (s. preArmCallAudio). Genau hier saß das gemeldete Echo:
-      // der Angerufene nimmt an, getUserMedia lief aber im Normal-Modus → keine Hardware-
-      // Echo-Cancellation, er hörte sich selbst.
+      // Telefonat-Modus schalten (s. preArmCallAudio).
       this.preArmCallAudio();
 
       // 1. Media anfordern
       logCallDiag('getUserMedia anfordern (Angerufener)');
-      const { stream, cameraUnavailable } = await this.media.acquire(this.type);
+      const { stream, cameraUnavailable } = await this.media.acquire(type);
       if (cancelled()) {
         logCallDiag('acceptCall abgebrochen', 'aufgelegt während getUserMedia');
         return;
@@ -637,14 +541,9 @@ export class CallManager {
       }
       console.log('[CallManager] Answer erstellt — SDP:', answer.sdp?.length, 'chars');
       logCallDiag('Answer erstellt+gesendet', `sdp=${answer.sdp?.length}B`);
-      this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
-
-      // 454d (Befund 2): NICHT sofort 'active' — die Medienverbindung steht erst
-      // nach ICE/DTLS. Im 'connecting' bleiben (aus dem setState oben); das echte
-      // Verbindungs-Ereignis stuft in onMediaConnected auf 'active'. Watchdog
-      // beendet einen ewig hängenden Aufbau.
-      this.startConnectTimeout();
-      this.emitStreams();
+      // 454d (Befund 2): NICHT sofort 'active' — das echte Verbindungs-Ereignis
+      // stuft auf; der Watchdog beendet einen ewig hängenden Aufbau.
+      this.act({ e: 'answerMade', gen: myGen, sdp: answer.sdp ?? '' });
     } catch (err) {
       // 2943 — overtaken by hangup/cleanup: not an accept failure.
       if (cancelled()) {
@@ -653,63 +552,43 @@ export class CallManager {
       }
       console.error('[CallManager] acceptCall FEHLER:', err);
       logCallDiag('FEHLER acceptCall (Mikro/Media?)', String(err));
-      this.errorCb?.(err, 'accept');
-      this.cleanup();
+      this.setupError = err;
+      this.act({ e: 'setupFailed', gen: myGen, phase: 'accept' });
+      this.setupError = null;
     }
   }
 
-  private async handleAnswer(signal: CallSignal): Promise<void> {
-    if (!this.pc) {
-      console.warn('[CallManager] Answer ignoriert — kein PC');
-      return;
-    }
-
-    // Initialer Answer (Anrufer wartet im 'ringing'): Die Aushandlung ist
-    // abgeschlossen, aber die Medienverbindung steht noch NICHT — auf das echte
-    // 'connected' warten (onMediaConnected stuft auf 'active'). Vorher wurde hier
-    // sofort 'active' gesetzt, wodurch die Oberfläche „verbunden" zeigte, bevor
-    // ICE/DTLS fertig waren (454d, Befund 2).
-    if (this.state === 'ringing') {
-      this.clearRingTimeout();
-      this.clearOfferResend(); // 538af — Antwort da, keine Offer-Wiederholung mehr
+  /** The peer's answer: the first one (caller in 'ringing') or a renegotiation's. */
+  private async applyAnswer(sdp: string, initial: boolean): Promise<void> {
+    const pc = this.pc;
+    if (!pc) return;
+    if (initial) {
+      // 3851j: a hang-up during the awaits below makes this run stale.
+      const myGen = this.machine.read().gen;
       try {
-        console.log('[CallManager] Answer empfangen — SDP:', signal.sdp?.length, 'chars');
-        await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
-        tallyRemoteSdp(this.iceTally, signal.sdp);
+        console.log('[CallManager] Answer empfangen — SDP:', sdp.length, 'chars');
+        await pc.setRemoteDescription({ type: 'answer', sdp });
+        tallyRemoteSdp(this.iceTally, sdp);
         // 538: vor der Answer getrickelte Kandidaten der Gegenseite nachschieben.
         await this.flushPendingIce();
-        this.setState('connecting');
-        this.startConnectTimeout();
-        // 3425bh: the media line can come up WHILE the two awaits above run
-        // (fast line: the queued candidates connect at once). Its 'connected'
-        // event then found the call still 'ringing' and was lost, and the
-        // connect timeout hung up a working call (measured in
-        // call-2ctx-e2e: connected, then ringing → connecting, then timeout).
+        // 3425bh: the media line can come up WHILE the two awaits above run.
         const pcNow = this.pc;
-        if (pcNow && (pcNow.connectionState === 'connected'
-          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed')) {
-          this.onMediaConnected();
-        }
+        const connected = !!pcNow && (pcNow.connectionState === 'connected'
+          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed');
+        this.act({ e: 'answerApplied', gen: myGen, connected });
       } catch (err) {
         console.error('[CallManager] Answer verarbeiten FEHLER:', err);
       }
       return;
     }
-
-    // 454d — Renegotiation-Answer (Antwort der Gegenseite auf unseren ICE-Neustart):
-    // PC steht bereits, nur die Remote-Description aktualisieren — kein State-Wechsel.
-    if (this.state === 'connecting' || this.state === 'active') {
-      try {
-        await this.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp! });
-        tallyRemoteSdp(this.iceTally, signal.sdp);
-        console.log('[CallManager] Renegotiation-Answer angewandt');
-      } catch (err) {
-        console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
-      }
-      return;
+    // 454d — Renegotiation-Answer (Antwort der Gegenseite auf unseren ICE-Neustart).
+    try {
+      await pc.setRemoteDescription({ type: 'answer', sdp });
+      tallyRemoteSdp(this.iceTally, sdp);
+      console.log('[CallManager] Renegotiation-Answer angewandt');
+    } catch (err) {
+      console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
     }
-
-    console.warn('[CallManager] Answer ignoriert — State:', this.state);
   }
 
   private async handleIce(signal: CallSignal): Promise<void> {
@@ -719,9 +598,7 @@ export class CallManager {
     // 538: Puffern, solange die Remote-Description noch fehlt — nicht nur wenn der
     // PC ganz fehlt. Auf der Anrufer-Seite existiert der PC schon (Offer gesendet),
     // aber die Remote-Description steht erst mit der Answer; die davor getrickelten
-    // ICE-Kandidaten der Gegenseite würden sonst werfen und verloren gehen. Cross-
-    // Netz sind genau das die TURN-Relay-Kandidaten, ohne die kein Pfad zustande
-    // kommt → Anruf hängt im Aufbau.
+    // ICE-Kandidaten der Gegenseite würden sonst werfen und verloren gehen.
     if (!this.pc || !this.pc.remoteDescription) {
       this.pendingIceCandidates.push(signal.candidate);
       return;
@@ -747,33 +624,19 @@ export class CallManager {
     }
   }
 
-  private handleHangup(): void {
-    // 750 — streunendes/doppeltes Hangup ohne laufenden Anruf (z.B. Busy-Antwort
-    // auf ein Offer-Doppel, Relay-Doppelzustellung): nichts zu beenden. Ohne
-    // Guard flackerte cleanup() hier ended→idle durch alle UI-Callbacks.
-    if (this.state === 'idle') return;
-    console.log('[CallManager] Hangup empfangen');
-    logCallDiag('Hangup von Gegenseite empfangen');
-    this.cleanup();
-  }
-
   // ── Auflegen ──────────────────────────────────────────────────────────
 
   /** Anruf beenden (von lokaler Seite). Sendet hangup-Signal. */
   hangup(): void {
-    if (this.state === 'idle' || this.state === 'ended') return;
-    console.log('[CallManager] hangup — sende Signal');
-    this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type });
-    this.cleanup();
+    const s = this.getState();
+    if (s !== 'idle' && s !== 'ended') console.log('[CallManager] hangup — sende Signal');
+    this.act({ e: 'hangup' });
   }
 
-  /** Eingehenden Anruf ablehnen. Sendet hangup-Signal. */
+  /** Eingehenden Anruf ablehnen. Sendet hangup-Signal mit `reason: 'rejected'` (3483, call-decline.ts). */
   reject(): void {
-    if (this.state !== 'incoming') return;
-    console.log('[CallManager] reject');
-    // 3483: the decline says so — the caller shows „Anruf abgelehnt“ (call-decline.ts).
-    this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type, reason: 'rejected' });
-    this.cleanup();
+    if (this.getState() === 'incoming') console.log('[CallManager] reject');
+    this.act({ e: 'reject' });
   }
 
   // ── Media-Controls (Proxy zum MediaStreamManager) ─────────────────────
@@ -827,7 +690,8 @@ export class CallManager {
     // Solange der Anruf lebt und noch etwas aussteht: gleich nochmal versuchen.
     // Fängt auch ein Signal, das exakt zwischen Schleifen-Ende und Guard-Freigabe
     // eingereiht wurde (dessen eigener Flush-Anstoß prallte am Guard ab).
-    if (this.outgoing.length > 0 && this.state !== 'idle' && this.state !== 'ended') {
+    const state = this.getState();
+    if (this.outgoing.length > 0 && state !== 'idle' && state !== 'ended') {
       this.flushTimer = setTimeout(() => {
         this.flushTimer = null;
         void this.flushOutgoing();
@@ -843,38 +707,12 @@ export class CallManager {
   // ── 538af: Offer-Wiederholung (Anrufer) ───────────────────────────────────
 
   /**
-   * Solange der Anruf klingelt, das Offer periodisch erneut senden — mit DERSELBEN
-   * Objekt-Referenz (und damit demselben Nonce). Ein über einen Zombie-Socket
-   * verlorenes erstes Offer kommt so nach, sobald die Verbindung wieder lebt; ein
-   * durchgekommenes Doppel verwirft der Empfänger über isNewCallSignal. Re-eingereiht
-   * wird nur, wenn das Offer nicht ohnehin noch in der Warteschlange wartet (kein
-   * Stapeln); ICE-Kandidaten in der Schlange blockieren die Wiederholung nicht.
-   * 739ad: Schnellstart-Takt (die ersten OFFER_RESEND_FAST_COUNT Wiederholungen alle
-   * OFFER_RESEND_FAST_MS), danach Normal-Takt — selbstplanend statt setInterval.
-   */
-  private startOfferResend(): void {
-    this.clearOfferResend();
-    let tick = 0;
-    const schedule = () => {
-      const delay = tick < OFFER_RESEND_FAST_COUNT ? OFFER_RESEND_FAST_MS : OFFER_RESEND_INTERVAL_MS;
-      this.resendTimer = setTimeout(() => {
-        this.resendTimer = null;
-        if (this.state !== 'ringing' || !this.offerSignal || this.offerArrived) return;
-        tick++;
-        this.resendOfferNow();
-        schedule();
-      }, delay);
-    };
-    schedule();
-  }
-
-  /**
    * Offer + Klingel-Phase-Kandidaten sofort erneut einreihen (Dedup über die
-   * Warteschlange; feste Nonces → der Empfänger verwirft Doppel). Von der
-   * periodischen Wiederholung UND vom „ich komme"-Signal (739ad) genutzt.
+   * Warteschlange; feste Nonces → der Empfänger verwirft Doppel). Wann, sagt
+   * die Maschine: ihr Wiederholungs-Takt (739ad) und das „ich komme"-Signal.
    */
   private resendOfferNow(): void {
-    if (this.state !== 'ringing' || !this.offerSignal) return;
+    if (!this.offerSignal) return;
     if (!this.outgoing.includes(this.offerSignal)) this.enqueueSignal(this.offerSignal);
     // Anruf-Schnellstart: die im Klingeln getrickelten Kandidaten mitwiederholen —
     // ein erst später joinender Angerufener bekäme sonst nie die Anrufer-Kandidaten
@@ -884,67 +722,17 @@ export class CallManager {
     }
   }
 
-  private clearOfferResend(): void {
-    if (this.resendTimer) { clearTimeout(this.resendTimer); this.resendTimer = null; }
-  }
-
-  // ── Ring-Timeout ──────────────────────────────────────────────────────
-
-  private startRingTimeout(): void {
-    this.clearRingTimeout();
-    // 3789: a page the system held fires this in the same breath as the
-    // callee's decline that queued meanwhile — the decline goes first.
-    this.ringTimer = armHeldAwareTimer(RING_TIMEOUT_MS, (lateMs) => {
-      this.ringTimer = null;
-      if (this.state === 'ringing' || this.state === 'incoming') {
-        console.log('[CallManager] Ring-Timeout (30s) — Anruf beenden');
-        logCallDiag(`Ring-Timeout (30s, nicht angenommen${lateText(lateMs)}) — beenden`);
-        this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type });
-        this.cleanup();
-      }
-    }, (lateMs) => {
-      logCallDiag(`Ring-Timeout kam ${Math.round(lateMs / 1000)} s zu spät — ${HELD_GRACE_MS / 1000} s Nachfrist`);
-    });
-  }
-
-  private clearRingTimeout(): void {
-    if (this.ringTimer) {
-      this.ringTimer();
-      this.ringTimer = null;
-    }
-  }
-
   /**
    * 666 — Der Angerufene meldet per Server-Signal (callaccept, P2P-unabhängig):
-   * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Das passiert beim Annehmen
-   * am gesperrten/geschlossenen Gerät: App-Kaltstart + Reconnect + Signal-
-   * Konvergenz brauchen zusammen oft deutlich mehr als das 30-s-Klingelfenster.
-   * Der Anrufer WARTET deshalb, solange der Angerufene „ich komme" meldet: jedes
-   * Signal startet den Ring-Timeout neu (der Angerufene wiederholt es, bis sein
-   * Offer da ist), gedeckelt auf RING_ACCEPT_MAX_TOTAL_MS ab dem ersten Signal.
-   * Die Offer-Wiederholung (538af) läuft im 'ringing' ohnehin weiter und trägt
-   * das Offer durch, sobald die Leitung des Angerufenen steht.
+   * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Jedes Signal startet das
+   * Klingelfenster neu, gedeckelt auf RING_ACCEPT_MAX_TOTAL_MS ab dem ersten
+   * (die Maschine rechnet), und schickt das Offer sofort erneut (739ad).
    */
   noteRemoteAcceptPending(): void {
-    if (this.state !== 'ringing') return;
-    // 3426aa: the in-call 'accepted' already did all of it, and the callee
-    // holds the offer — no repeat.
-    if (this.remoteAccepted) return;
-    // Accepted means it rang over there — no reason to keep the connecting screen.
-    this.ringConfirm.confirm();
-    const now = Date.now();
-    if (this.remoteAcceptedAt === null) this.remoteAcceptedAt = now;
-    if (now - this.remoteAcceptedAt > RING_ACCEPT_MAX_TOTAL_MS) {
-      logCallDiag('Angenommen-Signal (Server) — Warte-Deckel erreicht, keine weitere Verlängerung');
-      return;
+    const { cmds } = this.act({ e: 'acceptPending', now: Date.now() });
+    if (cmds.some((c) => c.c === 'arm' && c.timer === 'ring')) {
+      logCallDiag('Angenommen-Signal (Server) — Klingelfenster verlängert', 'Angerufener baut Leitung auf');
     }
-    logCallDiag('Angenommen-Signal (Server) — Klingelfenster verlängert', 'Angerufener baut Leitung auf');
-    this.startRingTimeout();
-    // 739ad: Der Angerufene meldet „ich bin wach, Leitung steht gleich" — das
-    // Offer SOFORT erneut auf die Reise schicken, statt auf den nächsten
-    // Wiederholungs-Tick zu warten. Jede eingesparte Tick-Lücke verkürzt 1:1
-    // die „App offen, nichts passiert"-Wartezeit des Angerufenen.
-    this.resendOfferNow();
   }
 
   // ── RTCPeerConnection Callbacks ───────────────────────────────────────
@@ -982,47 +770,31 @@ export class CallManager {
         const iceSignal: CallSignal = {
           _t: 'call',
           action: 'ice',
-          callType: this.type,
+          callType: this.getCallType(),
           candidate: candidate.toJSON(),
         };
         // Anruf-Schnellstart: Kandidaten aus der Klingel-Phase fürs Offer-Resend
         // vormerken (nur der Anrufer klingelt — der Angerufene ist nie 'ringing').
-        if (this.state === 'ringing') this.ringingIce.push(iceSignal);
+        if (this.getState() === 'ringing') this.ringingIce.push(iceSignal);
         this.enqueueSignal(iceSignal);
       }
     };
 
     // Verbindungsstatus ueberwachen. connectionState ist der maßgebliche Layer
     // für Auf-/Abbau (wie p2p-manager.ts); iceConnectionState dient zusätzlich
-    // als plattform-robustes 'verbunden'-Signal.
+    // als plattform-robustes 'verbunden'-Signal. Was daraus folgt, entscheidet
+    // die Maschine (454d, 2958, 3766h).
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       console.log('[CallManager] PC connectionState:', s);
       logCallDiag('Verbindung (connectionState)', s);
-      if (s === 'connected') {
-        this.onMediaConnected();
-      } else if (s === 'failed' && this.state === 'connecting') {
-        // 3766h: during setup 'failed' is not final. The Linux app's libnice
-        // (GStreamer) said failed 7 s after its answer — its first checks had
-        // run dry — and stood completed 12 s later, long after this hang-up
-        // had ended the call. The connect watchdog decides instead (30 s from
-        // the answer), and a line that comes up after all goes on.
-        logCallDiag('Verbindung failed im Aufbau — Watchdog entscheidet');
-        void this.logPairs(pc);
-        if (!this.connectTimer) this.startConnectTimeout();
-      } else if (s === 'failed') {
-        // 454d (Befund 1): 'failed' ist endgültig — beenden.
-        console.log('[CallManager] Verbindung endgültig fehlgeschlagen — beenden');
-        // 2958 — end it on BOTH sides: tell the peer (hangup) instead of only
-        // cleaning up here; otherwise its call screen keeps running and its
-        // ICE restart arrives at a side without a call.
-        // 3766 — the pairs first (the closed connection has no statistics
-        // left), at most PAIRS_READ_MS; the hang-up follows either way.
-        void this.logPairs(pc).finally(() => { if (this.pc === pc) this.hangup(); });
-      } else if (s === 'disconnected') {
-        // 454d (Befund 1): 'disconnected' ist meist nur ein kurzer Aussetzer.
-        // NICHT sofort auflegen — Frist + ICE-Neustart (Anrufer).
-        this.beginReconnect();
+      if (s === 'connected') this.act({ e: 'mediaConnected' });
+      else if (s === 'failed') this.act({ e: 'mediaFailed' });
+      else if (s === 'disconnected') {
+        if (this.getState() !== 'idle' && this.getState() !== 'ended' && !this.timers.has('reconnect')) {
+          console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
+        }
+        this.act({ e: 'mediaDisconnected', now: Date.now() });
       }
     };
 
@@ -1030,47 +802,10 @@ export class CallManager {
       const ice = pc.iceConnectionState;
       console.log('[CallManager] PC iceConnectionState:', ice);
       logCallDiag('Netzpfad (iceConnectionState)', ice);
-      // 454d (Befund 2): Zusätzliches, plattform-robustes 'verbunden'-Signal —
-      // manche Umgebungen melden iceConnection zuverlässiger als connectionState.
-      // NUR Aufstufung; Abbau/Reconnect entscheidet allein connectionState oben.
-      if (ice === 'connected' || ice === 'completed') this.onMediaConnected();
+      // 454d (Befund 2): nur Aufstufung; Abbau/Reconnect entscheidet connectionState.
+      if (ice === 'connected' || ice === 'completed') this.act({ e: 'mediaConnected' });
     };
   }
-
-  /**
-   * 454d — Echte Medienverbindung steht (ICE/DTLS fertig). Stuft einen noch
-   * laufenden Aufbau ('connecting') auf 'active' und räumt beide Watchdogs ab.
-   * Mehrfach-Aufrufe (connectionState + iceConnectionState, Reconnect-Erholung)
-   * sind unschädlich.
-   */
-  private onMediaConnected(): void {
-    this.mediaLostAt = null;
-    this.clearConnectTimeout();
-    this.clearReconnect();
-    if (this.state === 'connecting') {
-      this.setState('active');
-      this.reportMediaPath();
-    }
-  }
-
-  /**
-   * 3426aa — caller: the callee's person pressed Accept. Rung over there, the
-   * offer is held; a fresh ring window for its camera/microphone and answer
-   * (it stays 'ringing' until the answer, the screen says „Angenommen —
-   * Verbindung wird hergestellt …").
-   */
-  private onRemoteAccept(): void {
-    this.ringConfirm.confirm();
-    this.offerArrived = true;
-    this.clearOfferResend();
-    if (this.remoteAccepted) return;
-    this.remoteAccepted = true;
-    logCallDiag('Angenommen (Angerufener hat Annehmen gedrückt)');
-    this.startRingTimeout();
-    this.remoteAcceptedCb?.();
-  }
-
-  private mediaReported = false;
 
   /** 3766 — a failed line's candidate pairs into the call diagnostics (pairTallyText). */
   private async logPairs(pc: RTCPeerConnection): Promise<void> {
@@ -1097,7 +832,8 @@ export class CallManager {
     if (this.mediaReported || !this.pc) return;
     this.mediaReported = true;
     const pc = this.pc;
-    const myGen = this.gen;
+    const myGen = this.machine.read().gen;
+    const stale = () => this.machine.read().gen !== myGen;
     const read = async (): Promise<Map<string, Record<string, unknown>> | null> => {
       try {
         const out = new Map<string, Record<string, unknown>>();
@@ -1106,7 +842,7 @@ export class CallManager {
       } catch { return null; }
     };
     void read().then((stats) => {
-      if (!stats || this.gen !== myGen) return;
+      if (!stats || stale()) return;
       for (const r of stats.values()) {
         if (r.type !== 'candidate-pair' || !(r.nominated || r.selected) || r.state !== 'succeeded') continue;
         const local = stats.get(String(r.localCandidateId));
@@ -1115,11 +851,11 @@ export class CallManager {
         break;
       }
     });
-    if (this.type !== 'video') return;
+    if (this.getCallType() !== 'video') return;
     setTimeout(() => {
-      if (this.gen !== myGen) return;
+      if (stale()) return;
       void read().then((stats) => {
-        if (!stats || this.gen !== myGen) return;
+        if (!stats || stale()) return;
         for (const r of stats.values()) {
           if (r.kind !== 'video') continue;
           if (r.type === 'outbound-rtp') {
@@ -1133,33 +869,9 @@ export class CallManager {
   }
 
   /**
-   * 454d — Reconnect bei 'disconnected'. Startet eine einmalige Frist; erholt
-   * sich die Verbindung bis dahin nicht (kein 'connected'), wird aufgelegt. Der
-   * Anrufer stößt zusätzlich sofort einen ICE-Neustart an — der holt bei einem
-   * echten Pfadwechsel (WLAN↔Mobilfunk) neue Kandidaten, die ein bloßes Warten
-   * nicht liefern würde. Der Anruf bleibt währenddessen optimistisch 'active'
-   * (die meisten Aussetzer erholen sich in 1-2 s — kein UI-Flackern).
-   */
-  private beginReconnect(): void {
-    if (this.state === 'idle' || this.state === 'ended') return;
-    if (this.reconnectTimer) return; // läuft bereits
-    this.mediaLostAt = Date.now();
-    console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      if (this.state === 'idle' || this.state === 'ended') return;
-      if (this.pc?.connectionState === 'connected') return; // doch noch erholt
-      console.log('[CallManager] Reconnect-Frist abgelaufen — Anruf beenden');
-      this.hangup(); // 2958 — tell the peer, as with 'failed'
-    }, RECONNECT_GRACE_MS);
-    if (this.isCaller) void this.attemptIceRestart();
-  }
-
-  /**
    * 454d — ICE-Neustart auf Anrufer-Seite: neuen Offer mit `iceRestart` erzeugen
    * und über den Signal-Kanal nachreichen. Die Gegenseite beantwortet ihn im
-   * Renegotiation-Zweig von handleOffer. Best-effort — die Reconnect-Frist ist
-   * der Auffangschirm, falls der Neustart nicht durchkommt.
+   * Renegotiation-Zweig. Best-effort — die Reconnect-Frist ist der Auffangschirm.
    */
   private async attemptIceRestart(): Promise<void> {
     if (!this.pc) return;
@@ -1168,35 +880,15 @@ export class CallManager {
       await this.pc.setLocalDescription(offer);
       console.log('[CallManager] ICE-Neustart — neuer Offer');
       // 2958 — marked, so a callee without this call never mistakes it for a new one.
-      this.enqueueSignal({ _t: 'call', action: 'offer', callType: this.type, sdp: offer.sdp, restart: true });
+      this.act({ e: 'restartOfferMade', sdp: offer.sdp ?? '' });
     } catch (err) {
       console.warn('[CallManager] ICE-Neustart fehlgeschlagen:', err);
     }
   }
 
-  private startConnectTimeout(): void {
-    this.clearConnectTimeout();
-    this.connectTimer = setTimeout(() => {
-      this.connectTimer = null;
-      if (this.state === 'connecting') {
-        console.log('[CallManager] Verbindungsaufbau-Timeout — Anruf beenden');
-        logCallDiag('Verbindungsaufbau-Timeout (30s) — beenden', 'ICE/DTLS kam nie auf connected');
-        this.hangup(); // 2958 — tell the peer, as with 'failed'
-      }
-    }, CONNECT_TIMEOUT_MS);
-  }
-
-  private clearConnectTimeout(): void {
-    if (this.connectTimer) { clearTimeout(this.connectTimer); this.connectTimer = null; }
-  }
-
-  private clearReconnect(): void {
-    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
-  }
-
   /**
    * Bereitschafts-Versprechen einlösen (s. pcReady). Idempotent — der Aufbau
-   * löst es normal ein, cleanup notfalls, und beides zusammen ist harmlos.
+   * löst es normal ein, das Abräumen notfalls, und beides zusammen ist harmlos.
    */
   private releasePcReady(): void {
     this.resolvePcReady?.();
@@ -1205,29 +897,17 @@ export class CallManager {
 
   // ── Cleanup ───────────────────────────────────────────────────────────
 
-  /** Alles aufraeumen: Tracks stoppen, PC schliessen, State → ended → idle. */
-  private cleanup(): void {
-    this.gen++; // 2943 — every pending startCall/acceptCall run is stale from here
-    this.clearRingTimeout();
-    this.clearConnectTimeout();
-    this.clearReconnect();
-    this.lastMediaLostAt = this.mediaLostAt;
-    this.mediaLostAt = null;
-    this.clearOfferResend(); // 538af
-    // Ein acceptCall, das noch auf den Verbindungsaufbau wartet, darf hier nicht
-    // hängen bleiben (Klingel-Frist abgelaufen, Gegenseite hat aufgelegt): einlösen,
-    // damit es weiterläuft und an seinem Guard sauber abbricht.
-    this.releasePcReady();
+  /**
+   * What the machine's `teardown` says: tracks stopped, connection closed,
+   * queue and audio route released. The machine has already cleared its
+   * deadlines and goes ended → idle right after (not from idle, 3536d).
+   */
+  private teardown(): void {
     this.pcReady = null;
     this.offerSignal = null;
-    this.remoteOfferSdp = null; // 750
     this.ringingIce = [];
     this.clearOutgoing();
-    this.isCaller = false;
-    this.remoteAcceptedAt = null; // 666
-    this.remoteAccepted = false; // 3426aa
     this.mediaReported = false; // 3426aa
-    this.ringConfirm.reset();
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt
@@ -1241,19 +921,11 @@ export class CallManager {
     this.remoteStream = null;
     this.cameraUnavailable = false;
     this.pendingIceCandidates = [];
-    // 3536d: a manager without a call has nothing to end. `destroy()` runs this
-    // on every unmount; from 'idle' it walked idle → ended → idle through every
-    // callback — after a page reload nine managers did so within 140 ms (#105),
-    // and each 'ended' reads as „a call just ended" to whoever listens.
-    if (this.state === 'idle') return;
-    this.setState('ended');
-    // Sofort zurueck auf idle damit neuer Anruf moeglich
-    this.setState('idle');
   }
 
   /** Manager komplett zerstoeren (bei Unmount). */
   destroy(): void {
-    this.cleanup();
+    this.act({ e: 'destroy' });
     this.sendSignal = null;
     this.stateChangeCb = null;
     this.streamsChangeCb = null;
@@ -1262,4 +934,3 @@ export class CallManager {
     this.remoteAcceptedCb = null;
   }
 }
-
