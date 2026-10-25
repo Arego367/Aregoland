@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Изтриване",
     "taskRevokedKeepAria": "Запазване на задача «{{task}}»",
     "taskRevokedDeleteAria": "Изтриване на задача «{{task}}»",
-    "editorListMembers": "Членове на списъка (по избор)",
-    "editorListMembersHint": "Поканените могат да създават елементи и да поддържат собствения си статус за всеки елемент.",
     "memberStatusDone": "Изпълнено",
     "memberStatusSnoozed": "Преместено",
     "memberStatusOpen": "Отворено",

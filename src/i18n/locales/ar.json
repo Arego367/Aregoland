@@ -4120,8 +4120,6 @@
     "taskRevokedDelete": "حذف",
     "taskRevokedKeepAria": "إبقاء المهمة «{{task}}»",
     "taskRevokedDeleteAria": "حذف المهمة «{{task}}»",
-    "editorListMembers": "أعضاء القائمة (اختياري)",
-    "editorListMembersHint": "يستطيع المدعوون إنشاء عناصر وإدارة حالتهم الخاصة لكل عنصر.",
     "memberStatusDone": "منجزة",
     "memberStatusSnoozed": "مؤجلة",
     "memberStatusOpen": "مفتوحة",

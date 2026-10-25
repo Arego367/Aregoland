@@ -4120,8 +4120,6 @@
     "taskRevokedDelete": "Eliminar",
     "taskRevokedKeepAria": "Manter a tarefa «{{task}}»",
     "taskRevokedDeleteAria": "Eliminar a tarefa «{{task}}»",
-    "editorListMembers": "Membros da lista (opcional)",
-    "editorListMembersHint": "Os convidados podem criar itens e manter o seu próprio estado em cada item.",
     "memberStatusDone": "Concluída",
     "memberStatusSnoozed": "Adiada",
     "memberStatusOpen": "Em aberto",

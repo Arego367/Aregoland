@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Usuń",
     "taskRevokedKeepAria": "Zachowaj zadanie «{{task}}»",
     "taskRevokedDeleteAria": "Usuń zadanie «{{task}}»",
-    "editorListMembers": "Członkowie listy (opcjonalnie)",
-    "editorListMembersHint": "Zaproszone osoby mogą dodawać pozycje i zarządzać swoim własnym statusem przy każdej pozycji.",
     "memberStatusDone": "Zrobione",
     "memberStatusSnoozed": "Przełożone",
     "memberStatusOpen": "Otwarte",

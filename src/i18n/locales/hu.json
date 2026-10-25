@@ -4120,8 +4120,6 @@
     "taskRevokedDelete": "Törlés",
     "taskRevokedKeepAria": "A(z) „{{task}}” feladat megtartása",
     "taskRevokedDeleteAria": "A(z) „{{task}}” feladat törlése",
-    "editorListMembers": "A lista tagjai (opcionális)",
-    "editorListMembersHint": "A meghívottak tételeket hozhatnak létre, és tételenként kezelhetik a saját státuszukat.",
     "memberStatusDone": "Kész",
     "memberStatusSnoozed": "Elhalasztva",
     "memberStatusOpen": "Nyitott",

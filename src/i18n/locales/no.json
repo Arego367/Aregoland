@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Slett",
     "taskRevokedKeepAria": "Behold oppgaven «{{task}}»",
     "taskRevokedDeleteAria": "Slett oppgaven «{{task}}»",
-    "editorListMembers": "Listemedlemmer (valgfritt)",
-    "editorListMembersHint": "Inviterte kan opprette oppføringer og oppdatere sin egen status per oppføring.",
     "memberStatusDone": "Fullført",
     "memberStatusSnoozed": "Utsatt",
     "memberStatusOpen": "Åpen",

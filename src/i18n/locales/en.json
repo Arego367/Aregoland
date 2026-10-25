@@ -4281,8 +4281,6 @@
     "taskRevokedDelete": "Delete",
     "taskRevokedKeepAria": "Keep task “{{task}}”",
     "taskRevokedDeleteAria": "Delete task “{{task}}”",
-    "editorListMembers": "List Members (optional)",
-    "editorListMembersHint": "Invited people can add items and keep their own status for each item.",
     "memberStatusDone": "Done",
     "memberStatusSnoozed": "Moved",
     "memberStatusOpen": "Open",

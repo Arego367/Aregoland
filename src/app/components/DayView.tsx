@@ -390,7 +390,7 @@ interface DayViewProps {
    * Melde-/Prüf-Dialog, Wochenplan). Der Kalender blättert dann bei einem Wisch
    * nicht (5.68, 2944b #14) — wie bei seinen eigenen Dialogen.
    */
-  /** The task page (3694) is open — the screen around goes inert under it. */
+  /** The task or list page (3694, 3695) is open — the screen around goes inert under it. */
   onTaskPageOpenChange?: (open: boolean) => void;
   /** The one app header's account menu, for the task page (0.1.1). */
   onOpenProfile?: () => void;
@@ -559,7 +559,7 @@ export default function DayView({
     onDialogOpenChange?.(dialogOpen);
   }, [dialogOpen, onDialogOpenChange]);
   useEffect(() => () => onDialogOpenChange?.(false), [onDialogOpenChange]);
-  const taskPageOpen = !!editingTask;
+  const taskPageOpen = !!editingTask || !!editingList;
   useEffect(() => {
     onTaskPageOpenChange?.(taskPageOpen);
   }, [taskPageOpen, onTaskPageOpenChange]);
@@ -1854,6 +1854,10 @@ export default function DayView({
             contacts={contactPicker}
             samePerson={contactPeople.samePerson}
             readOnly={isContentLockedFor(editingList, myDeviceId)}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onSave={(patch) => handleUpdateList(editingList.id, patch)}
             onDelete={() => handleDeleteListFromEditor(editingList.id)}
             onClose={() => setEditingList(null)}

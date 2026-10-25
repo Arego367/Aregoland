@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Verwijderen",
     "taskRevokedKeepAria": "Taak « {{task}} » behouden",
     "taskRevokedDeleteAria": "Taak « {{task}} » verwijderen",
-    "editorListMembers": "Lijstleden (optioneel)",
-    "editorListMembersHint": "Uitgenodigden mogen items aanmaken en hun eigen status per item bijhouden.",
     "memberStatusDone": "Voltooid",
     "memberStatusSnoozed": "Uitgesteld",
     "memberStatusOpen": "Open",

@@ -285,7 +285,7 @@ test('Listen-Zeile öffnet den Listen-Editor', async ({ page }) => {
   await oeffneGruppenKarte(page);
 
   await page.locator('button[aria-label="Liste Schulsachen öffnen"]').click();
-  await expect(page.getByRole('dialog', { name: 'Liste bearbeiten' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Liste bearbeiten' })).toBeVisible();
 });
 
 test('3347t: ein nur fürs Kind gestellter Termin bleibt als eigene Zeile, statt unter „+N weitere" zu verschwinden', async ({ page }) => {

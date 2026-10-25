@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Izbriši",
     "taskRevokedKeepAria": "Obdrži nalogo «{{task}}»",
     "taskRevokedDeleteAria": "Izbriši nalogo «{{task}}»",
-    "editorListMembers": "Člani seznama (neobvezno)",
-    "editorListMembersHint": "Povabljeni lahko ustvarjajo vnose in urejajo svoj status za vsak vnos.",
     "memberStatusDone": "Opravljeno",
     "memberStatusSnoozed": "Preloženo",
     "memberStatusOpen": "Odprto",

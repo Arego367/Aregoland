@@ -4120,8 +4120,6 @@
     "taskRevokedDelete": "Διαγραφή",
     "taskRevokedKeepAria": "Διατήρηση της εργασίας «{{task}}»",
     "taskRevokedDeleteAria": "Διαγραφή της εργασίας «{{task}}»",
-    "editorListMembers": "Μέλη της λίστας (προαιρετικά)",
-    "editorListMembersHint": "Οι προσκεκλημένοι μπορούν να προσθέτουν στοιχεία και να κρατούν τη δική τους κατάσταση σε κάθε στοιχείο.",
     "memberStatusDone": "Ολοκληρώθηκε",
     "memberStatusSnoozed": "Σε αναβολή",
     "memberStatusOpen": "Σε εκκρεμότητα",

@@ -4119,8 +4119,6 @@
     "taskRevokedDelete": "Kustuta",
     "taskRevokedKeepAria": "Hoia ülesanne „{{task}}\" alles",
     "taskRevokedDeleteAria": "Kustuta ülesanne „{{task}}\"",
-    "editorListMembers": "Loendi liikmed (valikuline)",
-    "editorListMembersHint": "Kutsutud tohivad lisada kirjeid ja hallata iga kirje juures oma olekut.",
     "memberStatusDone": "Tehtud",
     "memberStatusSnoozed": "Edasi lükatud",
     "memberStatusOpen": "Avatud",

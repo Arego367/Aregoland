@@ -1405,8 +1405,8 @@ export default function TaskEditorModal({
           onOpenHelp={onOpenHelp}
         />
 
-        {/* Neue Liste aus dieser Seite heraus (Support #103). Gestapeltes Blatt
-            (0.1.8 `layer="stacked"`): die halb ausgefüllte Aufgabe bleibt
+        {/* Neue Liste aus dieser Seite heraus (Support #103). Gestapelte Seite
+            (0.1.8 `layer="stacked"`, 3695): die halb ausgefüllte Aufgabe bleibt
             darunter stehen, und die angelegte Liste steht danach in ihr drin. */}
         {creatingList && onCreateTaskList && (
           <TaskListEditorModal
@@ -1415,6 +1415,10 @@ export default function TaskEditorModal({
             myDeviceId={myDeviceId}
             contacts={contacts}
             samePerson={samePerson}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onSave={(patch) => {
               const created = onCreateTaskList(patch);
               if (created) setListId(created.id);
@@ -1455,8 +1459,8 @@ export default function TaskEditorModal({
       <div
         className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"
         onKeyDown={handleKey}
-        aria-hidden={settingsOpen || undefined}
-        {...(settingsOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+        aria-hidden={settingsOpen || creatingList || undefined}
+        {...(settingsOpen || creatingList ? ({ inert: "" } as unknown as { inert?: string }) : null)}
       >
         <AppHeader
           title={initial ? t("day.taskEdit") : t("day.taskNew")}

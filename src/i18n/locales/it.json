@@ -4120,8 +4120,6 @@
     "taskRevokedDelete": "Elimina",
     "taskRevokedKeepAria": "Tieni l'attività «{{task}}»",
     "taskRevokedDeleteAria": "Elimina l'attività «{{task}}»",
-    "editorListMembers": "Membri dell'elenco (facoltativo)",
-    "editorListMembersHint": "Gli invitati possono creare voci e gestire il proprio stato per ogni voce.",
     "memberStatusDone": "Completata",
     "memberStatusSnoozed": "Rimandata",
     "memberStatusOpen": "In sospeso",

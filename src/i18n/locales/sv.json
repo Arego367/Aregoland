@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Ta bort",
     "taskRevokedKeepAria": "Behåll uppgiften «{{task}}»",
     "taskRevokedDeleteAria": "Ta bort uppgiften «{{task}}»",
-    "editorListMembers": "Listmedlemmar (valfritt)",
-    "editorListMembersHint": "Inbjudna får skapa poster och sköta sin egen status per post.",
     "memberStatusDone": "Klar",
     "memberStatusSnoozed": "Uppskjuten",
     "memberStatusOpen": "Öppen",

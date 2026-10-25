@@ -4117,8 +4117,6 @@
     "taskRevokedDelete": "Удалить",
     "taskRevokedKeepAria": "Оставить задачу «{{task}}»",
     "taskRevokedDeleteAria": "Удалить задачу «{{task}}»",
-    "editorListMembers": "Участники списка (необязательно)",
-    "editorListMembersHint": "Приглашённые могут создавать пункты и вести свой статус по каждому пункту.",
     "memberStatusDone": "Выполнено",
     "memberStatusSnoozed": "Перенесено",
     "memberStatusOpen": "Открыто",

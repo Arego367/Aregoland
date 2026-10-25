@@ -4120,8 +4120,6 @@
     "taskRevokedDelete": "Ħassar",
     "taskRevokedKeepAria": "Żomm il-kompitu “{{task}}”",
     "taskRevokedDeleteAria": "Ħassar il-kompitu “{{task}}”",
-    "editorListMembers": "Membri tal-lista (fakultattiv)",
-    "editorListMembersHint": "Il-mistiedna jistgħu joħolqu entrati u jżommu l-istatus tagħhom stess għal kull entrata.",
     "memberStatusDone": "Lest",
     "memberStatusSnoozed": "Imċaqlaq",
     "memberStatusOpen": "Miftuħ",

@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Slet",
     "taskRevokedKeepAria": "Behold opgaven «{{task}}»",
     "taskRevokedDeleteAria": "Slet opgaven «{{task}}»",
-    "editorListMembers": "Listemedlemmer (valgfri)",
-    "editorListMembersHint": "Inviterede må oprette punkter og passe deres egen status pr. punkt.",
     "memberStatusDone": "Fuldført",
     "memberStatusSnoozed": "Udskudt",
     "memberStatusOpen": "Åben",

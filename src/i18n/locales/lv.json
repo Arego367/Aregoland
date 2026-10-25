@@ -4117,8 +4117,6 @@
     "taskRevokedDelete": "Dzēst",
     "taskRevokedKeepAria": "Paturēt uzdevumu „{{task}}“",
     "taskRevokedDeleteAria": "Dzēst uzdevumu „{{task}}“",
-    "editorListMembers": "Saraksta dalībnieki (neobligāti)",
-    "editorListMembersHint": "Uzaicinātie drīkst pievienot ierakstus un uzturēt savu statusu katram ierakstam.",
     "memberStatusDone": "Izpildīts",
     "memberStatusSnoozed": "Atlikts",
     "memberStatusOpen": "Atvērts",

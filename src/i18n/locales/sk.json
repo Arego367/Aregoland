@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Odstrániť",
     "taskRevokedKeepAria": "Ponechať úlohu «{{task}}»",
     "taskRevokedDeleteAria": "Odstrániť úlohu «{{task}}»",
-    "editorListMembers": "Členovia zoznamu (voliteľné)",
-    "editorListMembersHint": "Pozvaní môžu pridávať položky a spravovať svoj vlastný stav pri každej položke.",
     "memberStatusDone": "Splnené",
     "memberStatusSnoozed": "Odložené",
     "memberStatusOpen": "Otvorené",

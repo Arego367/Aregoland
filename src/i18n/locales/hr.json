@@ -4114,8 +4114,6 @@
     "taskRevokedDelete": "Izbriši",
     "taskRevokedKeepAria": "Zadrži zadatak «{{task}}»",
     "taskRevokedDeleteAria": "Izbriši zadatak «{{task}}»",
-    "editorListMembers": "Članovi popisa (neobavezno)",
-    "editorListMembersHint": "Pozvani smiju dodavati stavke i upravljati vlastitim statusom za svaku stavku.",
     "memberStatusDone": "Obavljeno",
     "memberStatusSnoozed": "Odgođeno",
     "memberStatusOpen": "Otvoreno",

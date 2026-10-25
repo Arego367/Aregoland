@@ -2917,10 +2917,11 @@ export default function CalendarScreen({
     !!blockEditor ||
     showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null ||
     showConflictModal;
-  // The task page DayView opens for an existing task (3694) hangs at the
-  // document like the one opened here; this screen goes inert under both.
+  // The task and list pages DayView opens for an existing entry (3694, 3695)
+  // hang at the document like the ones opened here; this screen goes inert
+  // under all of them.
   const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
-  const pageOver = showForm || showNewTask || dayTaskPageOpen;
+  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen;
   // Die Dialoge der Alltag-Ansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
   const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
@@ -3667,6 +3668,10 @@ export default function CalendarScreen({
             myDeviceId={myDeviceId}
             contacts={contacts}
             samePerson={people.samePerson}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
             onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
             // Die Einkaufsliste ist eine Listen-Art (3300b) — es gibt genau eine.

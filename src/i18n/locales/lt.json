@@ -4117,8 +4117,6 @@
     "taskRevokedDelete": "Pašalinti",
     "taskRevokedKeepAria": "Pasilikti užduotį „{{task}}\"",
     "taskRevokedDeleteAria": "Pašalinti užduotį „{{task}}\"",
-    "editorListMembers": "Sąrašo nariai (neprivaloma)",
-    "editorListMembersHint": "Pakviestieji gali kurti įrašus ir tvarkyti savo būseną kiekvienam įrašui.",
     "memberStatusDone": "Atlikta",
     "memberStatusSnoozed": "Atidėta",
     "memberStatusOpen": "Atvira",

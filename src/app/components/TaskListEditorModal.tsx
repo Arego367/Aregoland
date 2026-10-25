@@ -1,34 +1,35 @@
 /**
  * TaskListEditorModal — voller CRUD-Editor für Tages-Listen (Alltag-Modul, 1108b).
  *
- * Sheet-Modal von unten. Pflichtfeld Titel; optional Mitglieder-Picker
- * (Sub d, 1108d) für kollaborative Listen. Im Bearbeiten-Modus zusätzlich
- * Löschen-Aktion (zweistufig). Beim Löschen einer Liste bleiben die Tasks
- * erhalten und werden zu freistehenden Tasks (siehe `removeTaskList` in
- * `tasks.ts`).
- *
- * Container über AppDialog/BottomSheet (Welle 4b, 1358). Vorher
- * eigenes Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt
- * zentrale Tokens.
+ * Eine eigene Seite unter dem einen App-Kopf (3695, wie die Aufgabe 3694):
+ * oben die Art (neu, 3300b) und der Titel offen, darunter die Karte „Einladen"
+ * mit der Mehrfachauswahl (1108d), „Abbrechen"/„Speichern" fest unten. Im
+ * Bearbeiten-Modus zusätzlich Löschen (zweistufig). Beim Löschen einer Liste
+ * bleiben die Tasks erhalten und werden zu freistehenden Tasks (siehe
+ * `removeTaskList` in `tasks.ts`).
  */
 
 import { useState, useMemo, type FC } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
-import { AnimatePresence, motion } from "@/app/components/ui/motion";
-import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
-import { BottomSheet, ConfirmDialog, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
+import { Trash2, Lock, Users } from "lucide-react";
+import { ConfirmDialog, type Layer } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import ChoicePills from "./ChoicePills";
-import Badge from "./Badge";
+import CollapsibleSection from "./CollapsibleSection";
+import SectionTile from "./SectionTile";
+import SettingRow from "./SettingRow";
+import HelpLink from "./HelpLink";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import MultiSelect from "./MultiSelect";
-import { ToggleTrack } from "./Toggle";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
-import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
+import { onePerPerson } from "@/app/lib/person-picker";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import { TaskSendingLine } from "./SendingLine";
+import { TASK_FORM_CARDS } from "./task-form-cards";
 
 export interface TaskListEditorPatch {
   title: string;
@@ -79,10 +80,17 @@ interface Props {
    *  Anzeige read-only. */
   readOnly?: boolean;
   /**
-   * Stapel-Ebene (0.1.8). `stacked`, wenn die Maske AUS einem anderen Dialog
-   * heraus aufgeht — etwa als „Neue Liste" im Aufgaben-Editor (5.39).
+   * Stapel-Ebene (0.1.8). `stacked`, wenn die Seite AUS einer anderen Seite
+   * heraus aufgeht — etwa als „Neue Liste" auf der Aufgaben-Seite (5.39): dann
+   * steht sie über ihr.
    */
   layer?: Layer;
+  /** The one app header's account menu (0.1.1) — the editor is a page of its own (3695). */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  /** „Mehr zu Listen" at the end of the page; without it the help link shows nothing. */
+  onOpenHelp?: () => void;
   onSave: (input: TaskListEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -96,6 +104,8 @@ interface Props {
   shoppingListExists?: boolean;
 }
 
+const noop = () => {};
+
 const TaskListEditorModal: FC<Props> = ({
   initial,
   defaultInvitedMemberIds,
@@ -105,6 +115,10 @@ const TaskListEditorModal: FC<Props> = ({
   samePerson,
   readOnly,
   layer,
+  onOpenProfile = noop,
+  onOpenQRCode = noop,
+  onOpenSettings = noop,
+  onOpenHelp,
   onSave,
   onDelete,
   onClose,
@@ -134,7 +148,7 @@ const TaskListEditorModal: FC<Props> = ({
         .map((m) => m.deviceId)
     : (defaultInvitedMemberIds ?? []).filter((id) => !isMine(id));
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
-  const [showMemberPicker, setShowMemberPicker] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   // „Ich mache selbst mit" (5.66): beim Bearbeiten aus dem Bestand ableiten (stehe
   // ich in den Mitgliedern?), beim Neu-Anlegen greift die Vorbelegung aus der
   // Kreis-Zuweisung, sonst Default an — abwählbar wie jedes Mitglied.
@@ -153,11 +167,6 @@ const TaskListEditorModal: FC<Props> = ({
   // die Mitglieder nur gefragt werden — die Liste verschwindet nicht bei ihnen.
   const sharedMemberCount = (initial?.invitedMembers ?? [])
     .filter((m) => !isMine(m.deviceId)).length;
-
-  // Picking a row picks the PERSON — see `TaskEditorModal` (1967b).
-  const toggleMember = (deviceId: string) => {
-    setMemberIds((prev) => togglePerson(prev, deviceId, samePerson));
-  };
 
   // The rows decide for everyone who IS a contact; an id that no row represents
   // (a member who is no longer a contact) is kept untouched, so the picker never
@@ -191,243 +200,194 @@ const TaskListEditorModal: FC<Props> = ({
   };
 
   // Enter speichert nur aus einem Textfeld (2944 e18). Auf einem Knopf
-  // (Schließen, Löschen, Mitglied entfernen) gehört Enter dem Knopf — vorher
-  // speicherte es zusätzlich die Liste.
+  // (Zurück, Löschen, eine Zeile der Auswahl) gehört Enter dem Knopf — vorher
+  // speicherte es zusätzlich die Liste. Esc schließt die Seite. Nichts davon
+  // läuft weiter zur Aufgaben-Seite, aus der „Neue Liste" aufgehen kann: die
+  // Seite hängt am Dokument, im React-Baum aber in ihr.
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key !== "Enter" || showMemberPicker || readOnly || e.nativeEvent.isComposing) return;
+    e.stopPropagation();
+    // Keys from the delete question (its own layer) are its own.
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    if (e.key === "Escape") { onClose(); return; }
+    if (e.key !== "Enter" || readOnly || e.nativeEvent.isComposing) return;
     const target = e.target as HTMLElement | null;
     if (!(target instanceof HTMLInputElement) || !["text", "search", ""].includes(target.type)) return;
     e.preventDefault();
     handleSave();
   };
 
-  return (
-    <BottomSheet open onClose={onClose} layer={layer} className="max-w-lg mx-auto">
-      {/* One scroll area — the sheet's own: its cap leaves out the banner row and
-          the keyboard. A second one in here with a flat 90vh did not, and under
-          the test banner „Speichern" stood out of reach (3576al). */}
-      <div
-        className="p-6 pt-2"
-        onKeyDown={handleKey}
-      >
-        <div className="flex items-center justify-between mb-6">
-          <DialogTitle className="text-lg font-bold text-fg">
-            {initial ? t("day.listEdit") : t("day.listNew")}
-          </DialogTitle>
-          <button
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-surface text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={t("common.close")}
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
+  // One name per PERSON (1967b). 1187: `||` statt `??` (leerer Name eines
+  // Kontakts ohne gesetzten Namen) und am Ende die Auflösung statt des
+  // Geräte-Kennungs-Anfangs.
+  const memberName = (id: string) => {
+    const c = availableContacts.find((ct) => samePerson(ct.deviceId, id));
+    return c?.label
+      || memberMap.get(id)?.name
+      || (initial?.invitedMembers ?? []).find((m) => samePerson(m.deviceId, id))?.name
+      || c?.displayName
+      || resolvePeerLabel(id);
+  };
+  const inviteCard = TASK_FORM_CARDS.invite;
+  const inviteName = t(inviteCard.nameKey) as string;
 
-        {readOnly && (
-          <div className="mb-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
-            <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-            <span>{t("day.editorListReadOnlyHint")}</span>
-          </div>
-        )}
-        {asksKind && (
-          <div className="mb-4">
-            <p className="text-xs text-fg-muted font-bold mb-1.5">{t("day.listKind")}</p>
-            <ChoicePills<"list" | "shop">
-              ariaLabel={t("day.listKind")}
-              value={kind}
-              onChange={setKind}
-              options={[
-                { value: "list", label: t("day.listKindList") },
-                { value: "shop", label: t("day.listKindShop") },
-              ]}
-            />
-            {shop && (
-              <p className="text-xs text-fg-muted mt-2">
-                {shoppingListExists ? t("day.listKindShopExists") : t("day.listKindShopHint")}
-              </p>
-            )}
-          </div>
-        )}
-        {!shop && (
-        <TextField
-          label={t("day.editorTitle")}
-          value={title}
-          onChange={setTitle}
-          placeholder={t("day.listPlaceholder")}
-          autoFocus
-          disabled={readOnly}
-        />
-        )}
-
-        {/* Listen-Mitglieder-Picker (Sub d, 1108d) */}
-        {availableContacts.length > 0 && !shop && (
-          <div className="mt-4">
-            <span className="text-xs text-fg-muted font-bold mb-1 block">
-              {t("day.editorListMembers")}
-            </span>
-            <p className="text-xs text-fg-muted mb-2">{t("day.editorListMembersHint")}</p>
-            {/* 2755 (0.1.68): the line above the picker, as at the task —
-                every Sendung of this list folded, only for the owner. */}
-            {initial && myDeviceId && !readOnly && (
-              <TaskSendingLine
-                object="task-list"
-                id={initial.id}
-                members={(initial.invitedMembers ?? []).map((m) => m.deviceId)}
-                myDeviceId={myDeviceId}
+  // A page of its own under the one app header (3695, like the task page 3694).
+  // It hangs at the document, so it stands over whichever screen opened it —
+  // from the task page one level higher; that screen makes itself inert
+  // meanwhile. Back — also the device's — closes it.
+  return createPortal(
+    <div
+      className={`inset-visible ${layer === "stacked" ? "z-50" : "z-40"} flex flex-col bg-background text-fg font-sans safe-edges`}
+      onKeyDown={handleKey}
+    >
+      <AppHeader
+        title={initial ? t("day.listEdit") : t("day.listNew")}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto space-y-3">
+          {readOnly && (
+            <div className="flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
+              <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
+              <span>{t("day.editorListReadOnlyHint")}</span>
+            </div>
+          )}
+          {/* Die Art steht offen ganz oben (Q462 A): sie ändert die ganze Seite.
+              Beschriftet wie das Titel-Feld darunter. */}
+          {asksKind && (
+            <div>
+              <p className="block mb-1.5 text-sm font-medium text-fg">{t("day.listKind")}</p>
+              <ChoicePills<"list" | "shop">
+                ariaLabel={t("day.listKind")}
+                value={kind}
+                onChange={setKind}
+                options={[
+                  { value: "list", label: t("day.listKindList") },
+                  { value: "shop", label: t("day.listKindShop") },
+                ]}
               />
-            )}
-            {memberIds.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {/* One badge per PERSON (1967b). */}
-                {onePerPerson(memberIds, samePerson).map((id) => {
-                  const c = availableContacts.find((ct) => samePerson(ct.deviceId, id));
-                  // 1187: `||` statt `??` (leerer Name eines Kontakts ohne
-                  // gesetzten Namen) und am Ende die Auflösung statt des
-                  // Geräte-Kennungs-Anfangs.
-                  const name = c?.label
-                    || memberMap.get(id)?.name
-                    || (initial?.invitedMembers ?? []).find((m) => samePerson(m.deviceId, id))?.name
-                    || c?.displayName
-                    || resolvePeerLabel(id);
-                  // Schildchen (0.1.39): der Baustein macht das Schildchen mit
-                  // Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz 12 px
-                  // und trug als Namen nur „Schließen", ohne zu sagen WEN es
-                  // entfernt. Gleiche Stelle wie bei den Datei-Schlagwörtern.
-                  // Kreuz und Kreuz-Name sind am Baustein ein Paar (Union-Typ),
-                  // darum zwei getrennte Zweige statt eines bedingten Spreads:
-                  // aus einem Spread kann der Typ-Prüfer das Paar nicht ablesen.
-                  //
-                  // Ton neutral (Vorgabe des Bausteins) statt `warning`: die
-                  // Schildchen zeigen nur AN, wer gewählt ist — und „ausgewählt"
-                  // trägt nie eine Bedeutungs-Farbe (0.1.7). Amber hiesse hier
-                  // „Achtung", und ein eingeladenes Mitglied ist keine Warnung.
-                  return readOnly ? (
-                    <Badge key={id}>
-                      {name}
-                    </Badge>
-                  ) : (
-                    <Badge
-                      key={id}
-                      onRemove={() => toggleMember(id)}
-                      removeLabel={t("day.editorRemoveMember", { name }) as string}
-                    >
-                      {name}
-                    </Badge>
-                  );
-                })}
+              {/* Was die Einkaufsliste kann, sagt die Anleitung. Gibt es sie
+                  schon, sagt dieser Satz, warum der Knopf grau ist. */}
+              {shop && shoppingListExists && (
+                <p className="text-xs text-fg-muted mt-2">{t("day.listKindShopExists")}</p>
+              )}
+            </div>
+          )}
+          {!shop && (
+            <TextField
+              label={t("day.editorTitle")}
+              value={title}
+              onChange={setTitle}
+              placeholder={t("day.listPlaceholder")}
+              autoFocus
+              disabled={readOnly}
+            />
+          )}
+
+          {/* Einladen (1108d) — eine Karte wie auf der Aufgaben-Seite: zugeklappt
+              stehen die Gewählten darunter, aufgeklappt die Mehrfachauswahl
+              (0.1.38), eine Zeile je MENSCH (1967b). */}
+          {availableContacts.length > 0 && !shop && (
+            <CollapsibleSection
+              variant="card"
+              title={inviteName}
+              subtitle={onePerPerson(memberIds, samePerson).map(memberName).join(", ")}
+              leading={<SectionTile icon={inviteCard.icon} tone={inviteCard.tone} />}
+              isOpen={inviteOpen}
+              onToggle={() => setInviteOpen((v) => !v)}
+            >
+              <div className="p-3 space-y-3">
+                {/* 2755 (0.1.68): the line above the picker, as at the task —
+                    every Sendung of this list folded, only for the owner. */}
+                {initial && myDeviceId && !readOnly && (
+                  <TaskSendingLine
+                    object="task-list"
+                    id={initial.id}
+                    members={(initial.invitedMembers ?? []).map((m) => m.deviceId)}
+                    myDeviceId={myDeviceId}
+                  />
+                )}
+                {/* Gezählt wird die Schnittmenge mit den Kontakten: in
+                    `memberIds` kann ein früher eingeladenes Mitglied stehen,
+                    das heute kein Kontakt mehr ist — „5 von 3" wäre kein Stand,
+                    sondern ein Fehler. Nur-Lesen: die Gewählten stehen mit
+                    Haken da, gesperrt. */}
+                <MultiSelect
+                  form="list"
+                  options={availableContacts.map((c) => ({
+                    value: c.deviceId,
+                    label: c.label ?? c.displayName,
+                    disabled: readOnly,
+                  }))}
+                  value={pickerValue}
+                  onChange={setFromPicker}
+                  ariaLabel={inviteName}
+                  summary={t("day.editorListMembersChosen", {
+                    count: pickerValue.length,
+                    total: availableContacts.length,
+                  }) as string}
+                />
+                {readOnly && (
+                  <div className="flex items-center gap-1.5 text-xs text-fg-muted">
+                    <Lock size={12} aria-hidden="true" />
+                    {t("day.editorMembersReadOnly")}
+                  </div>
+                )}
+                {/* „Ich mache selbst mit" (5.66) — nur beim Urheber einer
+                    geteilten Liste. Gleiche Zeile wie auf der Aufgaben-Seite. */}
+                {memberIds.length > 0 && !readOnly && (
+                  <SettingRow
+                    title={t("day.editorIncludeSelf")}
+                    checked={includeSelf}
+                    onChange={setIncludeSelf}
+                  />
+                )}
               </div>
-            )}
-            {!readOnly && (
-              // Standard-Knopf (0.1.7) statt der von Hand gebauten Pille: die
-              // war 28 px hoch, der Baustein bringt die 44 px selbst mit.
-              <Button variant="secondary" size="sm" onClick={() => setShowMemberPicker((v) => !v)}>
-                <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
+            </CollapsibleSection>
+          )}
+
+          {/* Wer eingeladen ist, was „Ich mache selbst mit" heißt und was die
+              Einkaufsliste kann, sagt die Anleitung (0.1.34) — die Seite
+              wiederholt es nicht (3695). */}
+          <HelpLink
+            file="5 Alltag Bedienung.md"
+            section="Aufgaben & Listen anlegen, ändern, löschen"
+            label={t("day.listHelpMore")}
+            onOpenHelp={onOpenHelp}
+          />
+        </div>
+      </div>
+      {/* „Abbrechen" und „Speichern" bleiben in Sicht, außerhalb der Liste.
+          Nur-Lesen (fremde Liste): kein Knopf, der bloß schließt (0.1.8) —
+          dafür ist Zurück im Kopf da. Die Leiste bleibt nur, wenn sie etwas trägt. */}
+      {(!readOnly || (initial && onDelete)) && (
+        <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
+          <div className="max-w-lg mx-auto flex flex-wrap items-center gap-2">
+            {initial && onDelete && (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmDelete(true)}
+                className="text-danger hover:bg-danger-soft"
+              >
+                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
               </Button>
             )}
-            {readOnly && (
-              <div className="flex items-center gap-1.5 text-xs text-fg-muted">
-                <Lock size={12} aria-hidden="true" />
-                {t("day.editorMembersReadOnly")}
+            {!readOnly && (
+              <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
+                <Button variant="secondary" onClick={onClose} className="text-fg-muted">
+                  {t("day.editorCancel")}
+                </Button>
+                <Button onClick={handleSave} disabled={shop ? shoppingListExists : !title.trim()}>
+                  {shop ? t("day.listKindShopCreate") : t("day.editorSave")}
+                </Button>
               </div>
             )}
-            <AnimatePresence>
-              {showMemberPicker && !readOnly && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden mt-2"
-                >
-                  {/* Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
-                      Form „Liste mit Häkchen": wie viele Kontakte jemand hat,
-                      ist offen — die Pillen-Reihe trägt das nicht.
-                      Von Hand war die gewählte Zeile `bg-warning-soft
-                      text-warning` samt amber Häkchen; „ausgewählt" trägt aber
-                      nie eine Bedeutungs-Farbe (0.1.7), gewählt ist die weiche
-                      Akzent-Tönung aus dem Baustein. Der bringt zugleich
-                      Häkchen, den Klick auf die GANZE Zeile, 44 px,
-                      `aria-checked` und den Stand als Wörter mit — vorher trug
-                      die Zeile nur `p-2` (unter dem Tap-Ziel) und meldete der
-                      Sprachausgabe ihren Zustand überhaupt nicht. */}
-                  <div className="max-h-40 overflow-y-auto bg-surface rounded-xl p-2">
-                    <MultiSelect
-                      form="list"
-                      options={availableContacts.map((c) => ({
-                        value: c.deviceId,
-                        label: c.label ?? c.displayName,
-                      }))}
-                      value={pickerValue}
-                      onChange={setFromPicker}
-                      ariaLabel={t("day.editorListMembers")}
-                      // Gezählt wird die Schnittmenge mit den Kontakten: in
-                      // `memberIds` kann ein früher eingeladenes Mitglied
-                      // stehen, das heute kein Kontakt mehr ist — „5 von 3"
-                      // wäre kein Stand, sondern ein Fehler.
-                      summary={t("day.editorListMembersChosen", {
-                        count: pickerValue.length,
-                        total: availableContacts.length,
-                      }) as string}
-                    />
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* „Ich mache selbst mit" (5.66) — nur bei geteilten Listen. Aus =
-                ich stelle die Liste nur für die Gewählten und stehe selbst nicht
-                als Mitglied drin. Beim Empfänger sinnlos → nur beim Urheber.
-                Gleiche Form wie im Aufgaben-Editor. */}
-            {memberIds.length > 0 && !readOnly && (
-              <div className="mt-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={includeSelf}
-                  onClick={() => setIncludeSelf(!includeSelf)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <span className="text-sm text-fg-muted">
-                    {t("day.editorIncludeSelf")}
-                  </span>
-                  <ToggleTrack checked={includeSelf} />
-                </button>
-                <p className="text-xs text-fg-muted mt-1">{t("day.editorListIncludeSelfHint")}</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Nur-Lesen (fremde Liste): kein Fuß-Knopf, der bloß schließt (0.1.8) —
-            geschlossen wird über das X im Kopf, Zurück, Esc oder Klick daneben. */}
-        {!readOnly && (
-        /* Fuß-Zeile bricht um. Ohne `flex-wrap` braucht Löschen + Abbrechen +
-           Speichern 373 px in einem 340 px breiten Dialog — bei 390 px
-           Handy-Breite ragte „Speichern" hinaus und war angeschnitten, also
-           ausgerechnet die Haupt-Aktion. Der frühere `flex-1`-Abstandhalter
-           kann hier nicht bleiben: beim Umbruch nähme er eine ganze Zeile für
-           sich. `ms-auto` an der rechten Gruppe schiebt genauso, verschwindet
-           aber beim Umbruch. Gleiche Form wie die Tagebuch-Fußzeile. */
-        <div className="flex flex-wrap items-center gap-2 mt-6">
-          {initial && onDelete && (
-            <Button
-              variant="soft"
-              tone="danger"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
-            </Button>
-          )}
-          <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
-            <Button variant="secondary" onClick={onClose} className="text-fg-muted">
-              {t("day.editorCancel")}
-            </Button>
-            <Button onClick={handleSave} disabled={shop ? shoppingListExists : !title.trim()}>
-              {shop ? t("day.listKindShopCreate") : t("day.editorSave")}
-            </Button>
           </div>
         </div>
-        )}
-      </div>
+      )}
       {/* 3276: Löschen fragt zweimal (0.1.8). */}
       {initial && onDelete && (
         <ConfirmDialog
@@ -448,7 +408,8 @@ const TaskListEditorModal: FC<Props> = ({
           )}
         </ConfirmDialog>
       )}
-    </BottomSheet>
+    </div>,
+    document.body,
   );
 };
 
