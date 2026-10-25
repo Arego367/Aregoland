@@ -9041,6 +9041,16 @@
             "send": "Senden"
           }
         },
+        "help-requests": {
+          "title": "Anliegen in der Hilfe",
+          "steps": {
+            "core": "Support-Teil des Kerns laden",
+            "list": "Eigene Anliegen lesen",
+            "merge": "Antworten einsortieren",
+            "status": "Stand und Wartezeit",
+            "files": "Anhänge prüfen"
+          }
+        },
         "privacy-page": {
           "title": "Datenschutzerklärung in App und Seite",
           "steps": {
