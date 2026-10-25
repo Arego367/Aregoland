@@ -22,8 +22,9 @@ import {
   exportECDHPublicKey,
   importECDHPublicKey,
   deriveSessionKey,
-  encryptMessage,
   decryptMessage,
+  sealEcdhFrame,
+  type P2pSessionKey,
 } from '@/app/lib/p2p-crypto';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
 import type { SignalSession } from '@/app/lib/signal/session-manager';
@@ -598,7 +599,8 @@ interface Conn {
   signalProven?: boolean;
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
-  sessionKey: CryptoKey | null;
+  /** The ECDH line key, held by the core (`p2p-crypto.ts`, N2 P2P step). */
+  sessionKey: P2pSessionKey | null;
   /**
    * The checked 1:1 session of the line (null → ECDH fallback): the Signal
    * port's cipher, or since 3534e an Olm line — every reader that only asks
@@ -5025,8 +5027,8 @@ export class P2PManager {
       return serializeSignalMessage(msg);
     }
     if (!c.sessionKey) throw new Error('No session key');
-    const ct = await encryptMessage(c.sessionKey, plaintext);
-    return JSON.stringify(appType ? { t: appType, ct } : { ct });
+    // `{t, ct}` / `{ct}` untagged — sealed by the core (N2 P2P step).
+    return sealEcdhFrame(c.sessionKey, plaintext, appType);
   }
 
   /**

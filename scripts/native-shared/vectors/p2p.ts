@@ -17,11 +17,16 @@
 import { readFileSync } from 'node:fs';
 import { createECDH } from 'node:crypto';
 import { cut, drive } from '../../../tests/harness/source-reader.mjs';
-import { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, generateEphemeralKeyPair, importECDHPublicKey } from '../../../src/app/lib/p2p-crypto';
+import * as P2P from '../../../src/app/lib/p2p-crypto';
 import { wireAppType } from '../../../src/app/lib/wire-tags';
 import { COMPACT_WIRE_VERSION, decodeFrame, olmTypeOfFrame, unpackPlaintext } from '../../../src/app/lib/wire-frame';
 import { deriveDeviceIdFromJwk } from '../../../src/app/auth/crypto';
 import { hex, installEnv, p256FromScalar, pattern, unb64 } from './env';
+
+const { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, generateEphemeralKeyPair, importECDHPublicKey } = P2P;
+/** N2 P2P step: the ECDH frame is sealed by the core (absent before it — the equivalence run takes the old file). */
+const sealEcdhFrame = (P2P as Record<string, unknown>).sealEcdhFrame;
+type SessionKey = Awaited<ReturnType<typeof deriveSessionKey>>;
 
 const MANAGER = 'src/app/lib/p2p-manager.ts';
 const ROOM = 'AL-P2P-ALICE:AL-P2P-BOB';
@@ -33,7 +38,7 @@ type Fn = (...a: never[]) => unknown;
 function load() {
   const sent: Array<{ room: string; msg: Record<string, unknown> }> = [];
   const scope: Record<string, unknown> = {
-    wireAppType, encryptMessage, decryptMessage, COMPACT_WIRE_VERSION, decodeFrame, olmTypeOfFrame, unpackPlaintext,
+    wireAppType, encryptMessage, decryptMessage, sealEcdhFrame, COMPACT_WIRE_VERSION, decodeFrame, olmTypeOfFrame, unpackPlaintext,
     readLocal: (k: string) => (k === 'aregoland_mls_handshake_pool' ? JSON.stringify(POOL) : null),
   };
   const method = (name: string): Fn => {
@@ -54,7 +59,7 @@ function load() {
 }
 
 /** The connection fields the cut methods read; no channel open → the id goes as `id_relay`. */
-const conn = (sessionKey: CryptoKey, identityPayload?: string) => ({
+const conn = (sessionKey: SessionKey, identityPayload?: string) => ({
   roomId: ROOM, channel: undefined, sessionKey, signalSession: null, signalProven: false, identityPayload, own: undefined,
 });
 
@@ -93,7 +98,7 @@ export async function build() {
     await m.call('sendIdHandshake', conn(keyB, bobPayload));
     if (m.sent.length !== 2) throw new Error('p2p vectors: sendIdHandshake sent nothing');
     const frames = m.sent.map(({ msg }) => msg);
-    const openText = async (key: CryptoKey, frame: string) => (await m.call('decryptForConn', conn(key), frame)) as { text: string; innerMsg: { t?: string } };
+    const openText = async (key: SessionKey, frame: string) => (await m.call('decryptForConn', conn(key), frame)) as { text: string; innerMsg: { t?: string } };
     const idA = String(frames[0].payload);
     const idB = String(frames[1].payload);
     const textA = (await openText(keyB, idA)).text;
@@ -136,7 +141,8 @@ interface OpenDoc {
   tagged?: { frame: string; t: string; plaintext: string };
 }
 
-const importPriv = (jwk: JsonWebKey) => crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+// Extractable: since the N2 P2P step `deriveSessionKey` hands the private half to the core (the app's own ephemeral keys are extractable too).
+const importPriv = (jwk: JsonWebKey) => crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
 
 /** Each side derives its key from its private half and the other's `ek` with the app's functions, then reads every frame. */
 async function openAll(doc: OpenDoc, label: string, seed: string): Promise<string[]> {
@@ -146,9 +152,9 @@ async function openAll(doc: OpenDoc, label: string, seed: string): Promise<strin
     const m = load();
     const keyOfResponder = await deriveSessionKey(await importPriv(doc.responder.privateJwk), await importECDHPublicKey(doc.initiator.ek));
     const keyOfInitiator = doc.initiator.privateJwk ? await deriveSessionKey(await importPriv(doc.initiator.privateJwk), await importECDHPublicKey(doc.responder.ek)) : null;
-    const decrypt = async (key: CryptoKey, frame: string) => (await m.call('decryptForConn', conn(key), frame)) as { text: string; innerMsg: { t?: string } };
+    const decrypt = async (key: SessionKey, frame: string) => (await m.call('decryptForConn', conn(key), frame)) as { text: string; innerMsg: { t?: string } };
     // A frame that does not open is a failure sentence, not a throw.
-    const read = (key: CryptoKey, frame: string) => decrypt(key, frame).catch(() => ({ text: null as string | null, innerMsg: {} as { t?: string } }));
+    const read = (key: SessionKey, frame: string) => decrypt(key, frame).catch(() => ({ text: null as string | null, innerMsg: {} as { t?: string } }));
     for (const [i, f] of doc.idFrames.entries()) {
       const key = f.from === 'initiator' ? keyOfResponder : keyOfInitiator;
       if (!key) continue;

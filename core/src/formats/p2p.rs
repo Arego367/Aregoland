@@ -44,16 +44,34 @@ pub fn ek_jwk(public: &P256Public) -> Value {
     serde_json::json!({ "key_ops": [], "ext": true, "kty": "EC", "crv": "P-256", "x": x, "y": y })
 }
 
-/// `importECDHPublicKey`: the peer's `ek` out of an offer or answer.
+/// `importECDHPublicKey`: the peer's `ek` out of an offer or answer. Refused
+/// as every WebCrypto refuses `importKey("jwk", ek, ECDH P-256, false, [])`:
+/// not an EC P-256 JWK, `x`/`y` not a point, a `d` member (that is a private
+/// key, and a private key with no usages is a SyntaxError), a `key_ops` that
+/// is no list (WebIDL cannot make a sequence of it). What the browsers judge
+/// differently (`use`, padded or standard-alphabet base64 in `x`/`y`) is read
+/// strictly here, as Chrome does.
 pub fn parse_ek(jwk: &Value) -> Result<P256Public> {
     let field = |k: &str| jwk.get(k).and_then(Value::as_str);
     if field("kty") != Some("EC") || field("crv") != Some("P-256") {
         return Err(CryptoError::Input("ek is not a P-256 JWK"));
     }
+    if jwk.get("d").is_some() {
+        return Err(CryptoError::Input("ek carries a private key"));
+    }
+    if jwk.get("key_ops").is_some_and(|ops| !ops.is_array()) {
+        return Err(CryptoError::Input("ek key_ops"));
+    }
     match (field("x"), field("y")) {
         (Some(x), Some(y)) => P256Public::from_jwk(x, y),
         _ => Err(CryptoError::Input("ek without x, y")),
     }
+}
+
+/// `importECDHPublicKey` over the JSON text of an `ek` (the web adapter's
+/// form).
+pub fn parse_ek_text(jwk: &str) -> Result<P256Public> {
+    parse_ek(&serde_json::from_str::<Value>(jwk).map_err(|_| CryptoError::Input("ek is no JSON"))?)
 }
 
 /// The AES-256-GCM key of a line (`deriveSessionKey`).
@@ -85,16 +103,19 @@ pub fn encrypt_text_with(key: &SessionKey, plaintext: &str, iv: &[u8; IV]) -> Re
     Ok(crypto::b64(&out))
 }
 
-/// `decryptMessage`.
+/// `decryptMessage`: the text form read with the browser's forgiving `atob`
+/// (white space, missing padding), the plaintext decoded as `TextDecoder`
+/// does — bad UTF-8 becomes U+FFFD and one leading byte order mark is
+/// dropped. Only the key holder can make such a text; reading it the web's
+/// way keeps both platforms on the same answer.
 pub fn decrypt_text(key: &SessionKey, encoded: &str) -> Result<String> {
-    let buf = crypto::b64_decode(encoded)?;
+    let buf = crate::js::atob(encoded).ok_or(CryptoError::Input("base64"))?;
     if buf.len() < IV + 16 {
         return Err(CryptoError::Open);
     }
     let plain = crypto::aes_gcm_decrypt(&key.0[..], &buf[..IV], b"", &buf[IV..])?;
-    // TextDecoder replaces bad UTF-8; a sealed text from a key holder is never
-    // bad UTF-8, so refusing it costs nothing and keeps the text honest.
-    String::from_utf8(plain.to_vec()).map_err(|_| CryptoError::Input("text is not UTF-8"))
+    let body = plain.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&plain[..]);
+    Ok(String::from_utf8_lossy(body).into_owned())
 }
 
 /// `encryptForRelay` without a proven session: `{"t":tag,"ct":…}`, or `{"ct":…}`

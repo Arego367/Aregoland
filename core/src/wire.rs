@@ -9,7 +9,8 @@
 //! * The packed plaintext inside a frame: `u8 len | app type`, then segments
 //!   `kind u8 | varint len | bytes` — 0 text (UTF-8), 1 a base64 run carried
 //!   as its raw bytes, 2 UTF-16LE units (a JavaScript string with a lone
-//!   surrogate; a Rust string never has one, so the core only reads kind 2).
+//!   surrogate). Since the web runs on this module (N2 P2P step) the packer
+//!   takes the text as UTF-16 units and writes kind 2 as the web app did.
 //! * The JSON envelopes: relay `{"t":"olm","type":N,"body":"<base64>"}`, inbox
 //!   `{"olm_message":{"type":N,"body":"<base64>"}}`, and the app-type wrapper
 //!   `{"_st":"<app type>","_sp":"<text>"}` a relay plaintext carries when the
@@ -70,6 +71,45 @@ pub fn olm_type_of_frame(frame_type: u8) -> Option<u32> {
     }
 }
 
+/// `encodeFrame(type, body)` with the type as the JavaScript number it is:
+/// only a whole number 0..=255 (the web adapter's form).
+pub fn encode_frame_js(frame_type: f64, body: &[u8]) -> Result<Vec<u8>> {
+    if frame_type.fract() != 0.0 || !(0.0..=255.0).contains(&frame_type) {
+        return Err(format!("compact frame: signal type {}", js_num_text(frame_type)));
+    }
+    Ok(encode_frame(frame_type as u8, body))
+}
+
+/// `olmFrameType(olmType)` over a JavaScript number.
+pub fn olm_frame_type_js(olm_type: f64) -> Result<u8> {
+    if olm_type == 0.0 || olm_type == 1.0 {
+        return olm_frame_type(olm_type as u32);
+    }
+    Err(format!("compact frame: olm type {}", js_num_text(olm_type)))
+}
+
+/// `olmTypeOfFrame(frameType)` over a JavaScript number.
+pub fn olm_type_of_frame_js(frame_type: f64) -> Option<u32> {
+    if frame_type.fract() != 0.0 || !(0.0..=255.0).contains(&frame_type) {
+        return None;
+    }
+    olm_type_of_frame(frame_type as u8)
+}
+
+/// A number in an error text as JavaScript writes it (`${n}`), for the
+/// values a frame type can be handed: whole numbers, fractions, NaN, ±Infinity.
+fn js_num_text(n: f64) -> String {
+    if n.is_nan() {
+        "NaN".into()
+    } else if n.is_infinite() {
+        if n > 0.0 { "Infinity".into() } else { "-Infinity".into() }
+    } else if n == 0.0 {
+        "0".into()
+    } else {
+        format!("{n}")
+    }
+}
+
 // ── The packed plaintext ────────────────────────────────────────────────────
 
 /// An unpacked plaintext. The text is kept as UTF-16 units: a web device may
@@ -95,13 +135,16 @@ fn varint(mut n: usize, out: &mut Vec<u8>) {
     out.push(n as u8);
 }
 
-fn read_varint(bytes: &[u8], mut pos: usize) -> Result<(usize, usize)> {
-    let mut value: usize = 0;
-    let mut factor: usize = 1;
+fn read_varint(bytes: &[u8], mut pos: usize) -> Result<(u64, usize)> {
+    // u64, not usize: five groups carry up to 35 bits, and on wasm32 a usize
+    // would wrap — a length of 2^32 would read as 0 and pass, where the web
+    // app's float sum stays 2^32 and refuses the segment as truncated.
+    let mut value: u64 = 0;
+    let mut factor: u64 = 1;
     for _ in 0..5 {
         let b = *bytes.get(pos).ok_or("compact plaintext: truncated length")?;
         pos += 1;
-        value += (b & 0x7f) as usize * factor;
+        value += (b & 0x7f) as u64 * factor;
         if b & 0x80 == 0 {
             return Ok((value, pos));
         }
@@ -114,34 +157,35 @@ fn is_base64_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'+' || c == b'/'
 }
 
-/// The base64 runs of a text, by the web packer's rule: at least
-/// `BASE64_RUN_MIN` alphabet characters, then up to two `=`; a run without
-/// `=` is cut to a multiple of four; a run is taken only if it decodes and
-/// encodes back to exactly itself. Byte offsets (base64 is ASCII).
-fn base64_runs(text: &str) -> Vec<(usize, usize, Vec<u8>)> {
-    let t = text.as_bytes();
+/// The base64 runs of a text (UTF-16 units, as the web app holds it), by the
+/// web packer's rule: at least `BASE64_RUN_MIN` alphabet characters, then up
+/// to two `=`; a run without `=` is cut to a multiple of four; a run is taken
+/// only if it decodes and encodes back to exactly itself. Unit offsets (a run
+/// is ASCII, so its ends never split a surrogate pair).
+fn base64_runs(t: &[u16]) -> Vec<(usize, usize, Vec<u8>)> {
+    let is_b64 = |c: u16| c < 0x80 && is_base64_char(c as u8);
     let n = t.len();
     let mut runs = Vec::new();
     let mut i = 0;
     while i < n {
-        if !is_base64_char(t[i]) {
+        if !is_b64(t[i]) {
             i += 1;
             continue;
         }
         let start = i;
-        while i < n && is_base64_char(t[i]) {
+        while i < n && is_b64(t[i]) {
             i += 1;
         }
         let alphabet_end = i;
-        while i < n && i - alphabet_end < 2 && t[i] == b'=' {
+        while i < n && i - alphabet_end < 2 && t[i] == b'=' as u16 {
             i += 1;
         }
         if alphabet_end - start < BASE64_RUN_MIN {
             continue;
         }
         let end = if i > alphabet_end { i } else { alphabet_end - ((alphabet_end - start) % 4) };
-        let run = &text[start..end];
-        if let Ok(bytes) = STANDARD.decode(run) {
+        let run: String = t[start..end].iter().map(|&c| c as u8 as char).collect();
+        if let Ok(bytes) = STANDARD.decode(&run) {
             if STANDARD.encode(&bytes) == run {
                 runs.push((start, end, bytes));
             }
@@ -153,6 +197,14 @@ fn base64_runs(text: &str) -> Vec<(usize, usize, Vec<u8>)> {
 /// Packs a plaintext the way the web app does (`packPlaintext`), byte for
 /// byte: app type, then text and base64 segments.
 pub fn pack_plaintext(text: &str, app_type: Option<&str>) -> Result<Vec<u8>> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    pack_plaintext_units(&units, app_type)
+}
+
+/// [`pack_plaintext`] over the UTF-16 units of a JavaScript string: a piece of
+/// text with a lone surrogate travels as segment kind 2 (UTF-16LE units),
+/// because UTF-8 cannot carry it.
+pub fn pack_plaintext_units(text: &[u16], app_type: Option<&str>) -> Result<Vec<u8>> {
     let type_bytes = app_type.unwrap_or("").as_bytes();
     if type_bytes.len() > MAX_APP_TYPE_BYTES {
         return Err("compact plaintext: app type too long".into());
@@ -164,18 +216,45 @@ pub fn pack_plaintext(text: &str, app_type: Option<&str>) -> Result<Vec<u8>> {
         varint(bytes.len(), out);
         out.extend_from_slice(bytes);
     };
+    let text_piece = |piece: &[u16], out: &mut Vec<u8>| match String::from_utf16(piece) {
+        Ok(s) => segment(SEGMENT_TEXT, s.as_bytes(), out),
+        Err(_) => {
+            let units: Vec<u8> = piece.iter().flat_map(|u| u.to_le_bytes()).collect();
+            segment(SEGMENT_UTF16, &units, out)
+        }
+    };
     let mut pos = 0;
     for (start, end, bytes) in base64_runs(text) {
         if start > pos {
-            segment(SEGMENT_TEXT, text[pos..start].as_bytes(), &mut out);
+            text_piece(&text[pos..start], &mut out);
         }
         segment(SEGMENT_BASE64, &bytes, &mut out);
         pos = end;
     }
     if pos < text.len() {
-        segment(SEGMENT_TEXT, text[pos..].as_bytes(), &mut out);
+        text_piece(&text[pos..], &mut out);
     }
     Ok(out)
+}
+
+/// `packPlaintext(text, appType)` over a JavaScript string's units: the app
+/// type is written as UTF-8 with every lone surrogate replaced (as
+/// `TextEncoder` does); an empty one is none.
+pub fn pack_plaintext_js(text: &[u16], app_type: &[u16]) -> Result<Vec<u8>> {
+    let app = String::from_utf16_lossy(app_type);
+    pack_plaintext_units(text, if app.is_empty() { None } else { Some(&app) })
+}
+
+/// `packPlaintextChecked`: the packed plaintext only if unpacking it gives
+/// exactly `text` and `app_type` back (the proof on the whole, card 0.70),
+/// else `None` and the caller sends the old text format. `app_type` comes as
+/// UTF-16 units too: the packer writes it as UTF-8 with every lone surrogate
+/// replaced (as `TextEncoder` does), so such a type never comes back equal.
+pub fn pack_plaintext_checked(text: &[u16], app_type: &[u16]) -> Option<Vec<u8>> {
+    let packed = pack_plaintext_js(text, app_type).ok()?;
+    let back = unpack_plaintext(&packed).ok()?;
+    let back_type: Vec<u16> = back.app_type.as_deref().unwrap_or("").encode_utf16().collect();
+    (back.text == text && back_type == app_type).then_some(packed)
 }
 
 /// Reads a packed plaintext; refuses a truncated or unknown one.
@@ -194,10 +273,13 @@ pub fn unpack_plaintext(bytes: &[u8]) -> Result<Plain> {
     while pos < bytes.len() {
         let kind = bytes[pos];
         let (len, next) = read_varint(bytes, pos + 1)?;
-        let end = next.checked_add(len).filter(|&e| e <= bytes.len()).ok_or("compact plaintext: truncated segment")?;
+        let end = (next as u64).checked_add(len).filter(|&e| e <= bytes.len() as u64).ok_or("compact plaintext: truncated segment")? as usize;
         let seg = &bytes[next..end];
         pos = end;
         match kind {
+            // Lossy like the web's TextDecoder; a leading U+FEFF stays (the
+            // web decoder had `ignoreBOM: true`, else it swallowed one at the
+            // start of every segment — a finding of the review).
             SEGMENT_TEXT => text.extend(String::from_utf8_lossy(seg).encode_utf16()),
             SEGMENT_BASE64 => text.extend(STANDARD.encode(seg).encode_utf16()),
             SEGMENT_UTF16 => {

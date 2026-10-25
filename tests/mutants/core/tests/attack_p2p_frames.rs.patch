@@ -1,0 +1,12 @@
+diff --git a/core/src/formats/p2p.rs b/core/src/formats/p2p.rs
+--- a/core/src/formats/p2p.rs
++++ b/core/src/formats/p2p.rs
+@@ -56,7 +56,7 @@
+     if field("kty") != Some("EC") || field("crv") != Some("P-256") {
+         return Err(CryptoError::Input("ek is not a P-256 JWK"));
+     }
+-    if jwk.get("d").is_some() {
++    if jwk.get("d").is_some() && false { // mutant N2 P2P: a private key passes as an ek
+         return Err(CryptoError::Input("ek carries a private key"));
+     }
+     if jwk.get("key_ops").is_some_and(|ops| !ops.is_array()) {

@@ -116,6 +116,47 @@ pub fn parse(text: &str) -> Option<Value> {
     serde_json::from_str(text).ok()
 }
 
+/// HTML's forgiving `atob`: ASCII white space dropped, up to two `=` at a
+/// length of 4n dropped, a length of 4n+1 or a stray character throws
+/// (`None`), the bits past the last whole byte ignored. (Moved here from the
+/// app lock part, 3642 P2P step: the P2P line's text form reads it too.)
+pub fn atob(s: &str) -> Option<Vec<u8>> {
+    let mut t: Vec<u8> = s.bytes().filter(|b| !matches!(b, b'\t' | b'\n' | 0x0c | b'\r' | b' ')).collect();
+    if !s.is_ascii() {
+        return None;
+    }
+    if t.len() % 4 == 0 {
+        for _ in 0..2 {
+            if t.last() == Some(&b'=') {
+                t.pop();
+            }
+        }
+    }
+    if t.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(t.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in t {
+        let d = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | d as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

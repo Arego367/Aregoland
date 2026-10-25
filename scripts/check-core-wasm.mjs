@@ -24,7 +24,11 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src/a
  * change that pushes the start module past this number stops the build.
  * Raising it is a decision on card 0.134, not a number to bump here.
  */
-export const CORE_START_MODULE_MEASURED = 1_206_613; // card 0's start parts + the Dashboard (3733), 24.10.2026
+// N2 step "P2P and calls" (3767): + 66,915 bytes (start module 1,207,046 →
+// 1,273,961) for the P2P line's frames (`wire.rs`, the ECDH layer of
+// `formats/p2p.rs` with P-256 and AES-GCM, `wasm_p2p.rs`) — the first P2P line
+// opens at start, before the cards module stands; stated on card 0.134.5.
+export const CORE_START_MODULE_MEASURED = 1_273_961; // the P2P line's frames (3767), 25.10.2026; 1_206_613 with card 0's start parts + the Dashboard (3733), 24.10.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 

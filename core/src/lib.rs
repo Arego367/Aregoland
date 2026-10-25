@@ -18,12 +18,15 @@ pub mod viewmodel;
 pub mod world;
 
 pub mod olm;
+// The 1:1 wire forms: on the web too since the N2 P2P step (the data
+// channel's frames run from the start module, `wasm_p2p`); not in the cards
+// module, which does not read them.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod wire;
 // Native side only until the web app runs on it (N2): the module the web
 // app ships stays as it is.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod device_accent;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mls;
 
@@ -32,3 +35,7 @@ pub mod wasm;
 // The 1:1 sessions only in the start module (card 0.134.5).
 #[cfg(all(target_arch = "wasm32", not(feature = "cards-module")))]
 pub mod wasm_olm;
+// The P2P line's frames, also only in the start module: the first P2P line
+// opens at start, before the cards module stands (card 0.134.5).
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module")))]
+pub mod wasm_p2p;

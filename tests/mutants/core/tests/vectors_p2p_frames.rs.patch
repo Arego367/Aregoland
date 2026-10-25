@@ -1,0 +1,12 @@
+diff --git a/core/src/formats/p2p.rs b/core/src/formats/p2p.rs
+--- a/core/src/formats/p2p.rs
++++ b/core/src/formats/p2p.rs
+@@ -114,7 +114,7 @@
+         return Err(CryptoError::Open);
+     }
+     let plain = crypto::aes_gcm_decrypt(&key.0[..], &buf[..IV], b"", &buf[IV..])?;
+-    let body = plain.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&plain[..]);
++    let body = &plain[..]; // mutant N2 P2P: the byte order mark TextDecoder drops is kept
+     Ok(String::from_utf8_lossy(body).into_owned())
+ }
+ 

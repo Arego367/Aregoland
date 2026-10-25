@@ -289,45 +289,9 @@ fn state_with(state: &LockState, k: &str, v: Option<String>) -> String {
 }
 
 /// HTML's forgiving `atob` over `String(v)` (`undefined` for a missing
-/// member): ASCII white space dropped, up to two `=` at a length of 4n
-/// dropped, a length of 4n+1 or a stray character throws (`None`), the bits
-/// past the last whole byte ignored.
+/// member), `js::atob`.
 fn atob(v: Option<&Value>) -> Option<Vec<u8>> {
-    let s = v.map(js::js_string).unwrap_or_else(|| "undefined".into());
-    let mut t: Vec<u8> = s.bytes().filter(|b| !matches!(b, b'\t' | b'\n' | 0x0c | b'\r' | b' ')).collect();
-    if !s.is_ascii() {
-        return None;
-    }
-    if t.len() % 4 == 0 {
-        for _ in 0..2 {
-            if t.last() == Some(&b'=') {
-                t.pop();
-            }
-        }
-    }
-    if t.len() % 4 == 1 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(t.len() * 3 / 4);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in t {
-        let d = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        acc = (acc << 6) | d as u32;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
+    js::atob(&v.map(js::js_string).unwrap_or_else(|| "undefined".into()))
 }
 
 /// WebCrypto's `iterations` (`[EnforceRange] unsigned long`, required, and 0

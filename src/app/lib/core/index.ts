@@ -18,6 +18,7 @@ import * as wasm from './wasm/aregoland_core.js';
 export type CoreModule = typeof wasm;
 
 let loading: Promise<CoreModule> | null = null;
+let loaded: CoreModule | null = null;
 let testBytes: Uint8Array | null = null;
 
 /**
@@ -27,6 +28,7 @@ let testBytes: Uint8Array | null = null;
 export function useCoreBytesForTests(bytes: Uint8Array): void {
   testBytes = bytes;
   loading = null;
+  loaded = null;
 }
 
 /** Instantiates the module once per page; every caller shares it. */
@@ -34,7 +36,7 @@ export function loadCore(): Promise<CoreModule> {
   // `new URL(…, import.meta.url)`: Vite emits the .wasm as an asset and puts
   // its hashed name here; a `?url` import would not load under node.
   loading ??= init({ module_or_path: testBytes ?? new URL('./wasm/aregoland_core_bg.wasm', import.meta.url) })
-    .then(() => wasm)
+    .then(() => (loaded = wasm))
     .catch((e: unknown) => {
       // A failed fetch (offline at first use) must not stick for the page.
       loading = null;
@@ -56,6 +58,20 @@ export function loadCoreInNode(): CoreModule | null {
   if (!loading) {
     initSync({ module: testBytes ?? fs.readFileSync(new URL('./wasm/aregoland_core_bg.wasm', import.meta.url)) });
     loading = Promise.resolve(wasm);
+    loaded = wasm;
   }
   return wasm;
+}
+
+/**
+ * The module, synchronously — for code that runs per frame and cannot wait
+ * (the P2P line's frames, `wire-frame.ts`, `p2p-crypto.ts`). In the browser
+ * it stands after boot (`main.tsx` awaits `startAppCore` before the app's own
+ * code); under node it starts from its file. Before that it throws.
+ */
+export function coreNow(): CoreModule {
+  if (loaded) return loaded;
+  const m = loadCoreInNode();
+  if (m) return m;
+  throw new Error('core: the module is not loaded yet (startAppCore runs at boot)');
 }

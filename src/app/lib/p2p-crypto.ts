@@ -24,7 +24,22 @@
  * Schicht: jeder Inhalt ist geriegelt (`chatFailClosed`), das Gruppen-Klingeln
  * und die Frage nach dem Verlauf auch, Anrufe ebenso (`sendCallSignal`).
  * Card 4.18, „What still leaves on the ECDH layer alone“.
+ *
+ * WHERE IT RUNS (N2 step "P2P and calls"): reading the peer's `ek`, the key
+ * derivation, the text form and the ECDH frame `{t, ct}` run in the shared
+ * core (`core/src/formats/p2p.rs`, WebAssembly, start module — the first P2P
+ * line opens before the cards module stands). The line's key lives there
+ * (`P2pSessionKey`) and never comes out, as the non-extractable CryptoKey
+ * before. The ephemeral key pair itself still comes from WebCrypto (the
+ * platform's random source); its private half is handed to the core once,
+ * when the key is derived.
  */
+
+import { coreNow } from './core';
+import type { P2pPeerKey, P2pSessionKey } from './core/wasm/aregoland_core.js';
+
+/** A peer's `ek`, read by the core; a line's AES-GCM-256 key, held by the core. */
+export type { P2pPeerKey, P2pSessionKey };
 
 /** Ephemeres ECDH-Schlüsselpaar für diese Session */
 export async function generateEphemeralKeyPair(): Promise<CryptoKeyPair> {
@@ -39,57 +54,38 @@ export async function exportECDHPublicKey(key: CryptoKey): Promise<JsonWebKey> {
   return crypto.subtle.exportKey('jwk', key);
 }
 
-export async function importECDHPublicKey(jwk: JsonWebKey): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
-    'jwk',
-    jwk,
-    { name: 'ECDH', namedCurve: 'P-256' },
-    false,
-    [] // ECDH public keys haben keine usages
-  );
+/** The peer's `ek` out of an offer or answer; throws on anything that is no P-256 public key. */
+export async function importECDHPublicKey(jwk: JsonWebKey): Promise<P2pPeerKey> {
+  return coreNow().P2pPeerKey.fromJwk(JSON.stringify(jwk));
 }
 
 /** Leitet AES-GCM-256 Session-Key aus eigenem Private Key + Peer Public Key ab */
 export async function deriveSessionKey(
   myPrivateKey: CryptoKey,
-  peerPublicKey: CryptoKey
-): Promise<CryptoKey> {
-  return crypto.subtle.deriveKey(
-    { name: 'ECDH', public: peerPublicKey },
-    myPrivateKey,
-    { name: 'AES-GCM', length: 256 },
-    false, // nicht extrahierbar
-    ['encrypt', 'decrypt']
-  );
+  peerPublicKey: P2pPeerKey
+): Promise<P2pSessionKey> {
+  const { d } = await crypto.subtle.exportKey('jwk', myPrivateKey);
+  if (!d) throw new Error('p2p: the ephemeral key has no private half');
+  return coreNow().P2pSessionKey.derive(d, peerPublicKey);
 }
 
 /**
  * Verschlüsselt einen Text mit AES-GCM.
  * Gibt Base64-String zurück: [12 Byte IV][Ciphertext]
  */
-export async function encryptMessage(sessionKey: CryptoKey, plaintext: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encoded = new TextEncoder().encode(plaintext);
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sessionKey, encoded);
-
-  const result = new Uint8Array(12 + ciphertext.byteLength);
-  result.set(iv);
-  result.set(new Uint8Array(ciphertext), 12);
-
-  // Loop statt Spread — Spread crasht bei großen Arrays (Stack Overflow)
-  const CHUNK = 8192;
-  let binary = '';
-  for (let i = 0; i < result.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(null, result.subarray(i, i + CHUNK) as any);
-  }
-  return btoa(binary);
+export async function encryptMessage(sessionKey: P2pSessionKey, plaintext: string): Promise<string> {
+  return sessionKey.encryptText(plaintext);
 }
 
 /** Entschlüsselt einen AES-GCM Base64-String */
-export async function decryptMessage(sessionKey: CryptoKey, encoded: string): Promise<string> {
-  const buf = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-  const iv = buf.slice(0, 12);
-  const ciphertext = buf.slice(12);
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, sessionKey, ciphertext);
-  return new TextDecoder().decode(plain);
+export async function decryptMessage(sessionKey: P2pSessionKey, encoded: string): Promise<string> {
+  return sessionKey.decryptText(String(encoded));
+}
+
+/**
+ * The ECDH frame `encryptForRelay` sends without a proven session:
+ * `{"t":<app type>,"ct":…}`, or `{"ct":…}` for an untagged send (no app type).
+ */
+export async function sealEcdhFrame(sessionKey: P2pSessionKey, plaintext: string, appType?: string): Promise<string> {
+  return sessionKey.sealFrame(appType || undefined, plaintext);
 }

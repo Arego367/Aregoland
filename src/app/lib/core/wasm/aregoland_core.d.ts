@@ -78,9 +78,102 @@ export class OlmSession {
     sessionId(): string;
 }
 
+/**
+ * A peer's `ek`, read (`importECDHPublicKey`).
+ */
+export class P2pPeerKey {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * From the JSON text of the `ek` JWK.
+     */
+    static fromJwk(jwk: string): P2pPeerKey;
+}
+
+/**
+ * A line's AES-256-GCM key (`deriveSessionKey`). It never leaves the core:
+ * the web held it as a non-extractable CryptoKey before, and nothing here
+ * hands its bytes out.
+ */
+export class P2pSessionKey {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `decryptMessage`.
+     */
+    decryptText(encoded: string): string;
+    /**
+     * From this side's ephemeral private key (JWK member `d`) and the peer's `ek`.
+     */
+    static derive(own_d: string, peer: P2pPeerKey): P2pSessionKey;
+    /**
+     * `encryptMessage`: base64(iv ‖ ct ‖ tag), a fresh IV each time.
+     */
+    encryptText(plaintext: string): string;
+    /**
+     * The ECDH frame of `encryptForRelay`: `{"t":…,"ct":…}`, `{"ct":…}` untagged.
+     */
+    sealFrame(app_type: string | null | undefined, plaintext: string): string;
+}
+
+export class WireFrameParts {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    body: Uint8Array;
+    frameType: number;
+}
+
+export class WireUnpacked {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    get appType(): string | undefined;
+    set appType(value: string | null | undefined);
+    text: Uint16Array;
+}
+
 export function preKeyIdentityKey(body: Uint8Array): string;
 
 export function verifyEd25519(key: string, message: Uint8Array, signature: string): boolean;
+
+/**
+ * `decodeFrame(bytes)`.
+ */
+export function wireDecodeFrame(bytes: Uint8Array): WireFrameParts;
+
+/**
+ * `encodeFrame(type, body)`: the type must be a whole number 0..=255.
+ */
+export function wireEncodeFrame(frame_type: number, body: Uint8Array): Uint8Array;
+
+/**
+ * `olmFrameType(olmType)`.
+ */
+export function wireOlmFrameType(olm_type: number): number;
+
+/**
+ * `olmTypeOfFrame(frameType)`: `undefined` for a Signal frame.
+ */
+export function wireOlmTypeOfFrame(frame_type: number): number | undefined;
+
+/**
+ * `packPlaintext(text, appType)`.
+ */
+export function wirePack(text: Uint16Array, app_type: Uint16Array): Uint8Array;
+
+/**
+ * `packPlaintextChecked(text, appType)`: `undefined` where the proof on the
+ * whole fails.
+ */
+export function wirePackChecked(text: Uint16Array, app_type: Uint16Array): Uint8Array | undefined;
+
+/**
+ * `unpackPlaintext(bytes)`.
+ */
+export function wireUnpack(bytes: Uint8Array): WireUnpacked;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -90,13 +183,25 @@ export interface InitOutput {
     readonly __wbg_get_olmencrypted_body: (a: number, b: number) => void;
     readonly __wbg_get_olmencrypted_messageType: (a: number) => number;
     readonly __wbg_get_olminbound_plaintext: (a: number, b: number) => void;
+    readonly __wbg_get_wireframeparts_body: (a: number, b: number) => void;
+    readonly __wbg_get_wireframeparts_frameType: (a: number) => number;
+    readonly __wbg_get_wireunpacked_appType: (a: number, b: number) => void;
+    readonly __wbg_get_wireunpacked_text: (a: number, b: number) => void;
     readonly __wbg_olmaccount_free: (a: number, b: number) => void;
     readonly __wbg_olmencrypted_free: (a: number, b: number) => void;
     readonly __wbg_olminbound_free: (a: number, b: number) => void;
     readonly __wbg_olmsession_free: (a: number, b: number) => void;
+    readonly __wbg_p2ppeerkey_free: (a: number, b: number) => void;
+    readonly __wbg_p2psessionkey_free: (a: number, b: number) => void;
     readonly __wbg_set_olmencrypted_body: (a: number, b: number, c: number) => void;
     readonly __wbg_set_olmencrypted_messageType: (a: number, b: number) => void;
     readonly __wbg_set_olminbound_plaintext: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_wireframeparts_body: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_wireframeparts_frameType: (a: number, b: number) => void;
+    readonly __wbg_set_wireunpacked_appType: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_wireunpacked_text: (a: number, b: number, c: number) => void;
+    readonly __wbg_wireframeparts_free: (a: number, b: number) => void;
+    readonly __wbg_wireunpacked_free: (a: number, b: number) => void;
     readonly appcore_act: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly appcore_cards: (a: number, b: number) => void;
     readonly appcore_new: (a: number, b: number, c: number, d: number) => void;
@@ -121,8 +226,20 @@ export interface InitOutput {
     readonly olmsession_matchesPreKey: (a: number, b: number, c: number) => number;
     readonly olmsession_pickle: (a: number, b: number, c: number, d: number) => void;
     readonly olmsession_sessionId: (a: number, b: number) => void;
+    readonly p2ppeerkey_fromJwk: (a: number, b: number, c: number) => void;
+    readonly p2psessionkey_decryptText: (a: number, b: number, c: number, d: number) => void;
+    readonly p2psessionkey_derive: (a: number, b: number, c: number, d: number) => void;
+    readonly p2psessionkey_encryptText: (a: number, b: number, c: number, d: number) => void;
+    readonly p2psessionkey_sealFrame: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly preKeyIdentityKey: (a: number, b: number, c: number) => void;
     readonly verifyEd25519: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wireDecodeFrame: (a: number, b: number, c: number) => void;
+    readonly wireEncodeFrame: (a: number, b: number, c: number, d: number) => void;
+    readonly wireOlmFrameType: (a: number, b: number) => void;
+    readonly wireOlmTypeOfFrame: (a: number) => number;
+    readonly wirePack: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wirePackChecked: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wireUnpack: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;

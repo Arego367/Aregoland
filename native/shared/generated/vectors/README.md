@@ -48,6 +48,7 @@ mod 251. JWKs are P-256 (`kty` EC); private ones carry `d`.
 
 | `device-sync.json` | own-device sync (3642k): channel id and key from the account secret, the AES-GCM envelope with its `_bind`, the sealed `_dsack2` receipt and the clear one, the pair room |
 | `p2p.json` | the P2P line's ECDH layer (3642k): the `ek` JWK of offer/answer, the derived session key, the sealed `id` frame and a relay frame |
+| `p2p-frames.json` | the P2P line's frames (N2 "P2P and calls"): the compact frame's packer and reader over JavaScript's edge cases (lone surrogates, BOM, base64 runs and padding, bad UTF-8, truncated and oversized lengths), the outer frame and the Olm types; which `ek` the ECDH layer takes and how it reads a text form (forgiving `atob`, `TextDecoder`); the LiveKit frame key (our key provider + livekit-client's own `deriveKeys`) and the mesh worker's frames (`e2ee-worker.ts` run as a worker) |
 | `account.json` | identity and proofs (3642k): device id, signatures in software and the WebAuthn `WA1:` hull, the account key chain and its succession, proof records, line proofs, the server frame MAC, pairing ack proofs, sender keys |
 | `pins.json` | keys from codes and PINs (3642k): the short code seal, the EUDI recovery vault and its fingerprints, app-lock and reports PIN records, the Nest key half — at the app's real iteration counts |
 | `handover.json` | a complete handover (card 0.132, 3642k): index, segments and parts with their digests, every value tag, a long string with a lone surrogate and a binary over the inline limit as parts, plus `localStore` |

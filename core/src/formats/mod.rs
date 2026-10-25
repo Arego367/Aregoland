@@ -10,6 +10,7 @@ pub mod cross_owner;
 pub mod device_sync;
 pub mod guardian;
 pub mod handover;
+pub mod media_frame;
 pub mod nest;
 pub mod p2p;
 pub mod pins;
