@@ -23,9 +23,21 @@ test('member: button counts open questions, sheet sorts by votes, anonymous stay
   const sheet = page.getByRole('dialog', { name: 'Fragen' });
   await expect(sheet).toBeVisible();
   // The sheet stands above the call overlay (z-[100]): its title takes the tap point.
+  // Measure only once it stands still — mid slide-in the title moves up after the
+  // box was read, and the point then hits a question row (3880).
+  await sheet.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   const title = sheet.getByRole('heading', { name: 'Fragen' });
   const box = await title.boundingBox();
-  const topmost = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent ?? '', [box!.x + 5, box!.y + box!.height / 2]);
+  // The open dialog sets `pointer-events: none` on <body>, which the call overlay
+  // inherits, and elementFromPoint skips such elements — the probe would never see
+  // the overlay. Lift it for the probe only, so the probe measures the stacking.
+  const topmost = await page.evaluate(([x, y]) => {
+    const was = document.body.style.pointerEvents;
+    document.body.style.pointerEvents = 'auto';
+    const text = document.elementFromPoint(x, y)?.textContent ?? '';
+    document.body.style.pointerEvents = was;
+    return text;
+  }, [box!.x + 5, box!.y + box!.height / 2]);
   expect(topmost).toContain('Fragen');
   const texts = await sheet.locator('p.text-sm.text-fg').allTextContents();
   expect(texts.slice(0, 3)).toEqual(['Gibt es Parkplätze?', 'Wann ist das Sommerfest?', 'Meine eigene Frage']);
