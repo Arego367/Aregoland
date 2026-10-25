@@ -182,6 +182,10 @@ function isRecord(r: unknown): r is SendingRecord {
 
 function readAll(): Map<string, SendingRecord> {
   const raw = readLocal(LEDGER_KEY) ?? "";
+  // 3718 pattern: a store changed from outside while a write waits (account
+  // wiped, a restore, another tab) wins — the waiting stand goes.
+  if (waiting && raw !== waiting.base) dropWaiting();
+  if (waiting) return waiting.map;
   if (cache && cache.raw === raw) return cache.map;
   const map = new Map<string, SendingRecord>();
   try {
@@ -192,11 +196,73 @@ function readAll(): Map<string, SendingRecord> {
   return map;
 }
 
-function writeAll(map: Map<string, SendingRecord>): boolean {
-  const written = writeLocal(LEDGER_KEY, JSON.stringify([...map.values()]));
-  cache = null;
-  emitChanged();
+/**
+ * 3858: the ledger is written a moment later, once for every change that came
+ * meanwhile — not once per change. The page-load measuring named it on kind
+ * (Android) in the start minute: 575 writes a minute, each the whole ledger
+ * (~120k characters) anew and each parsed again by the next read — the page
+ * blocked a fifth of the time. While a write waits, the map in memory is the
+ * ledger: every read here gets it at once. A page that ends inside the wait
+ * loses the notes of those seconds — the window the device sync outbox has
+ * (`device-sync-outbox.ts`, 3718); the records went to the sister devices
+ * live already, and a lost „reached" shows no check, never a false one
+ * (**P16**). The page going away writes at once.
+ */
+export const LEDGER_SAVE_DELAY_MS = 2000;
+/** The ledger in memory, with the stored text it was derived from. */
+let waiting: { base: string; map: Map<string, SendingRecord> } | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dropWaiting(): void {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  waiting = null;
+}
+
+/** Store `map` now; the parse cache keeps it, so the next read parses nothing. */
+function storeNow(map: Map<string, SendingRecord>): boolean {
+  const raw = JSON.stringify([...map.values()]);
+  const written = writeLocal(LEDGER_KEY, raw);
+  // A refused write lies on the shelf (`local-store.ts`) and reads back the same.
+  cache = readLocal(LEDGER_KEY) === raw ? { raw, map } : null;
   return written;
+}
+
+function writeAll(map: Map<string, SendingRecord>): boolean {
+  if (!waiting) {
+    const base = readLocal(LEDGER_KEY);
+    // An empty ledger takes its first change at once: a wait needs a stored
+    // stand to compare with — an emptied store (account wiped) reads the same
+    // as a ledger that was empty, and the old records must never come back.
+    if (base === null) {
+      const written = storeNow(map);
+      emitChanged();
+      return written;
+    }
+    waiting = { base, map };
+  } else waiting.map = map;
+  if (!saveTimer) {
+    saveTimer = setTimeout(flushSendingLedger, LEDGER_SAVE_DELAY_MS);
+    (saveTimer as { unref?: () => void }).unref?.();
+  }
+  emitChanged();
+  return true;
+}
+
+/** 3858: write the waiting ledger now (page going away; runs). */
+export function flushSendingLedger(): void {
+  const w = waiting;
+  dropWaiting();
+  if (!w) return;
+  // Changed from outside inside the wait — a newer stand, or the store emptied: that wins.
+  if (readLocal(LEDGER_KEY) !== w.base) return;
+  storeNow(w.map);
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushSendingLedger);
+  window.addEventListener("visibilitychange", () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") flushSendingLedger();
+  });
 }
 
 function nowIso(): string {

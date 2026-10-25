@@ -1,0 +1,10 @@
+--- a/src/app/lib/sending-ledger.ts
++++ b/src/app/lib/sending-ledger.ts
+@@ -240,6 +240,7 @@
+     }
+     waiting = { base, map };
+   } else waiting.map = map;
++  if (waiting) { storeNow(map); cache = null; waiting.base = readLocal(LEDGER_KEY) ?? ""; } // mutant 3858: every change writes the whole ledger and drops the parse cache
+   if (!saveTimer) {
+     saveTimer = setTimeout(flushSendingLedger, LEDGER_SAVE_DELAY_MS);
+     (saveTimer as { unref?: () => void }).unref?.();

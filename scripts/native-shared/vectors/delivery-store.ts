@@ -308,7 +308,11 @@ type Mods = {
   sp: typeof import('../../../src/app/lib/resend-spacing');
 };
 
+// 3858: the ledger writes a moment later; a snapshot takes its waiting stand first.
+let flushLedger = (): void => {};
+
 function snapshot() {
+  flushLedger();
   return {
     queue: localStorage.getItem(KEYS.queue),
     brake: localStorage.getItem(KEYS.brake),
@@ -401,6 +405,7 @@ async function scenarios() {
     Map.prototype.set = realSet;
   }
   l.initSendingLedgerSync();
+  flushLedger = l.flushSendingLedger;
   const m: Mods = { q, l, e, sp };
   const out = [];
   for (const sc of SCENARIOS) {
