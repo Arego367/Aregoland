@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/index_rules.rs
++++ b/core/src/cards/cloud/index_rules.rs
+@@ -533,7 +533,8 @@
+             return Ok(true);
+         }
+     }
+-    for v in pots.records("fileVersion", "forEach")? {
++    // mutant 3835ah: the versions are not asked whether they still use a key
++    for v in pots.records("fileVersion", "forEach")?.into_iter().take(0) {
+         if ignore_versions.contains(&js_string(v.get("id"))) || ignore_files.contains(&js_string(v.get("fileId"))) {
+             continue;
+         }

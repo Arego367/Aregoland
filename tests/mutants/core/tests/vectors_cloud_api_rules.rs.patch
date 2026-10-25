@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/index_rules.rs
++++ b/core/src/cards/cloud/index_rules.rs
+@@ -364,7 +364,8 @@
+     }
+     let all = versions(pots, file)?;
+     Ok(if mode == "count" {
+-        all.into_iter().skip(value.floor() as usize).collect()
++        // mutant 3835ah: one old version too many is kept
++        all.into_iter().skip(value.floor() as usize + 1).collect()
+     } else {
+         all.into_iter()
+             .filter(|v| text(v, "archivedAt").and_then(|s| parse_iso(&s)).is_some_and(|at| (at as f64) < now - value * DAY_MS))

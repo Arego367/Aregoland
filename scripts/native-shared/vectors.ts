@@ -59,6 +59,7 @@ import * as cloudNestBulk from './vectors/cloud-nest-bulk';
 import * as cloudNestPieces from './vectors/cloud-nest-pieces';
 import * as cloudNestPlacements from './vectors/cloud-nest-placements';
 import * as cloudFileV3 from './vectors/cloud-file-v3';
+import * as cloudApiRules from './vectors/cloud-api-rules';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 import * as world from './vectors/world';
@@ -144,6 +145,7 @@ const FILES: VectorFile[] = [
   { file: 'cloud-nest-placements.json', ...cloudNestPlacements },
   { file: 'cloud-file-v3.json', ...cloudFileV3 },
   { file: 'cloud-file-v3-core.json', ...cloudFileV3.core },
+  { file: 'cloud-api-rules.json', ...cloudApiRules },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -261,6 +263,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`cloud-nest-placements.json\` | the Nest placements and distribution (3835m, card 10 10.36): the placement map step by step (the own choice set, a no-op, a refused write, announced, incoming entries by last-write-wins with broken shapes, the own id, broken, older and equal stamps, pruned against the cluster's answer, a replaced device forgotten) with answers, change events, what went to the sync engine and the stored map; the send gate for readable and unreadable stored maps; placement, holders, targets and routing plans over a fixed map; written by the web app's functions before they ran on the core — the core (card 0 \`nest_gate.rs\`, card 10 \`nest_placements.rs\`) must give the same, except the gate for an unreadable map, which fails closed since 3835g |
 | \`cloud-file-v3.json\` | the chunked file format \`WCv3\` (3835d, card 10 10.37, card 0.133) as the web path seals and opens it — WebCrypto on the core's head, nonces and layout — for files of 0 bytes to more than two 64 KiB chunks (on the uploading device and another own device, whole and as a stream), and what it refuses (cut at a chunk border or inside one, a byte or an empty chunk added, chunks swapped, a chunk of another file, a bit flipped in a chunk or the head, another chunk size); the core seals the same files with the same key, IVs and prefix to the same bytes and refuses the same (\`core/tests/vectors_cloud_file_v3.rs\`) |
 | \`cloud-file-v3-core.json\` | the other way: \`WCv3\` files the core sealed (\`cargo run --example cloud_v3_vectors\`, chunk sizes 1 byte to 64 KiB, committed once), opened by the web app's \`decryptDownload\` on the uploading device and another own device |
+| \`cloud-api-rules.json\` | \`cloud-api.ts\`'s index rules (3835ah, card 10 10.38) on a seeded index: the folder tree (effective parents with a cycle broken, a new folder and a move checked against an unknown parent, a cycle and the depth limit, a folder deleted with its subtree), a folder's files and the trash (tag filter, newest first, restore into a gone folder, purge, empty), tags as a difference, versions and retention (count, days), the statistics and the settings with their rate limits — each step's answer and the index pots after it; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/index_rules.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

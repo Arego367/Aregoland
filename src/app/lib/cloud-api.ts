@@ -66,6 +66,10 @@ import {
 } from '@/app/lib/cloud-offload';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
 import { saveFolderModeOverride } from '@/app/lib/cloud-folder-mode';
+import { queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835ah: the index's rules are the core's (`core/src/cards/cloud/index_rules.rs`).
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { indexRules: q });
 import {
   DesktopCloudOfflineError,
   uploadToDesktopCloud,
@@ -315,21 +319,12 @@ function fileToIndex(f: CloudFile): CloudIndexFileRecord {
 
 /** Schlagwörter je Datei aus dem lokalen Tag-Topf. */
 function readTagMap(): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  for (const t of readRecords<CloudIndexFileTagRecord>('fileTag')) {
-    const list = map.get(t.fileId);
-    if (list) list.push(t.tag);
-    else map.set(t.fileId, [t.tag]);
-  }
-  return map;
+  return new Map(rules<Array<[string, string[]]>>({ q: 'tagMap' }));
 }
 
 /** 524a A6a: aktuelle Tag-Liste einer Datei aus dem lokalen Index (sortiert). */
 function tagsForFile(fileId: string): string[] {
-  return readRecords<CloudIndexFileTagRecord>('fileTag')
-    .filter((t) => t.fileId === fileId)
-    .map((t) => t.tag)
-    .sort();
+  return rules<string[]>({ q: 'tagsFor', file: fileId });
 }
 
 // ── 524a A3: write paths into the local index + broadcast ────────────────────
@@ -377,74 +372,9 @@ function purgeFileLocal(fileId: string): void {
 // with the smallest id becomes a top folder) — every device computes the same
 // tree from the same records, without writing anything.
 
-/** Parent per folder id with every cycle broken (see above). */
-function effectiveParents(folders: CloudIndexFolderRecord[] = readRecords<CloudIndexFolderRecord>('folder')): Map<string, string | null> {
-  const parent = new Map<string, string | null>();
-  for (const f of folders) parent.set(f.id, f.parentFolderId ?? null);
-  const state = new Map<string, 1 | 2>(); // 1 = on the current path, 2 = done
-  for (const start of parent.keys()) {
-    if (state.get(start) === 2) continue;
-    const path: string[] = [];
-    let cur: string | null = start;
-    while (cur !== null && parent.has(cur) && state.get(cur) !== 2) {
-      if (state.get(cur) === 1) {
-        const cycle = path.slice(path.indexOf(cur));
-        const root = cycle.reduce((a, b) => (b < a ? b : a));
-        parent.set(root, null);
-        break;
-      }
-      state.set(cur, 1);
-      path.push(cur);
-      cur = parent.get(cur) ?? null;
-    }
-    for (const id of path) state.set(id, 2);
-  }
-  return parent;
-}
-
-/** Depth of a folder (top level = 1); 0 for an unknown id. */
-function folderDepth(folderId: string, parents: Map<string, string | null>): number {
-  let depth = 0;
-  let cur: string | null = folderId;
-  while (cur !== null && parents.has(cur) && depth <= parents.size) {
-    depth += 1;
-    cur = parents.get(cur) ?? null;
-  }
-  return depth;
-}
-
-/** The folder itself plus all descendants (effective tree, cycle-safe). */
-function folderSubtree(folderId: string, parents: Map<string, string | null>): Set<string> {
-  const out = new Set<string>([folderId]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const [id, parent] of parents) {
-      if (parent !== null && out.has(parent) && !out.has(id)) {
-        out.add(id);
-        grew = true;
-      }
-    }
-  }
-  return out;
-}
-
-/** Levels of the subtree below and including `folderId` (a leaf = 1). */
-function subtreeHeight(folderId: string, parents: Map<string, string | null>): number {
-  let height = 0;
-  for (const id of folderSubtree(folderId, parents)) {
-    // Depth of `id` counted from `folderId` (inclusive).
-    let levels = 1;
-    let cur = parents.get(id) ?? null;
-    let at: string | null = id;
-    while (at !== folderId && cur !== null) {
-      levels += 1;
-      at = cur;
-      cur = parents.get(cur) ?? null;
-    }
-    if (levels > height) height = levels;
-  }
-  return height;
+/** Parent per folder id with every cycle broken (see above) — the core's. */
+function effectiveParents(): Map<string, string | null> {
+  return new Map(rules<Array<[string, string | null]>>({ q: 'parents' }));
 }
 
 /** Remove a folder's own provider chain, its secrets and its view mode. */
@@ -463,76 +393,7 @@ function dropFolderLocalState(folderId: string): void {
 function retentionForIndex(
   file: CloudIndexFileRecord,
 ): { mode: RetentionMode; value: number | null; source: 'file' | 'default' } {
-  if (file.retentionMode) {
-    return { mode: file.retentionMode, value: file.retentionValue ?? null, source: 'file' };
-  }
-  const settings = readRecord<CloudIndexSettingsRecord>('settings', 'default');
-  return {
-    mode: settings?.defaultRetentionMode ?? 'all',
-    value: settings?.defaultRetentionValue ?? null,
-    source: 'default',
-  };
-}
-
-/** Wolke-Statistik komplett aus dem lokalen Index berechnen (= Server 489a). */
-function computeStatsFromIndex(owner: string, files: CloudIndexFileRecord[]): CloudStats {
-  const parentOf = effectiveParents();
-  const topOf = (folderId: string): string => {
-    let current = folderId;
-    let safety = parentOf.size + 1;
-    while (safety-- > 0) {
-      const parent = parentOf.get(current);
-      if (!parent) break;
-      current = parent;
-    }
-    return current;
-  };
-  const emptyCats = (): CloudStatsCategories => ({
-    image: { files: 0, bytes: 0 },
-    video: { files: 0, bytes: 0 },
-    other: { files: 0, bytes: 0 },
-  });
-  const catOf = (mime: string): CloudStatsCategory =>
-    mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'other';
-  const total: CloudStatsBucket = { files: 0, bytes: 0, categories: emptyCats() };
-  const byTop = new Map<string, CloudFolderStats>();
-  for (const file of files) {
-    const cat = catOf(file.mimeType || '');
-    const size = file.sizeBytes || 0;
-    total.files += 1;
-    total.bytes += size;
-    total.categories[cat].files += 1;
-    total.categories[cat].bytes += size;
-    const topId = topOf(file.folderId);
-    let entry = byTop.get(topId);
-    if (!entry) {
-      entry = { folder_id: topId, files: 0, bytes: 0, categories: emptyCats() };
-      byTop.set(topId, entry);
-    }
-    entry.files += 1;
-    entry.bytes += size;
-    entry.categories[cat].files += 1;
-    entry.categories[cat].bytes += size;
-  }
-  // 2949: archived versions occupy space at the provider too — their bytes count
-  // (not as extra files) under the file's top folder. Companion mirror images
-  // carry no size in the index and are a few KB each; they stay out.
-  const fileById = new Map(files.map((f) => [f.id, f]));
-  for (const v of readRecords<CloudIndexFileVersionRecord>('fileVersion')) {
-    const file = fileById.get(v.fileId);
-    if (!file) continue;
-    const cat = catOf(v.mimeType || file.mimeType || '');
-    const size = v.sizeBytes || 0;
-    total.bytes += size;
-    total.categories[cat].bytes += size;
-    const entry = byTop.get(topOf(file.folderId));
-    if (entry) {
-      entry.bytes += size;
-      entry.categories[cat].bytes += size;
-    }
-  }
-  const folders = Array.from(byTop.values()).sort((a, b) => b.bytes - a.bytes);
-  return { owner, total, folders };
+  return JSON.parse(rules<string>({ q: 'retention', file: file.id }));
 }
 
 // ── Öffentliche Lese-Pfade (524a A6a: index-only) ────────────────────────────
@@ -540,11 +401,9 @@ function computeStatsFromIndex(owner: string, files: CloudIndexFileRecord[]): Cl
 export async function listFolders(owner: string, parentFolderId: string | null): Promise<CloudFolder[]> {
   // 524a A6a: index-only. 2949: by the effective (cycle-broken) parent, so a
   // folder caught in a concurrent-move cycle stays reachable.
-  const all = readRecords<CloudIndexFolderRecord>('folder');
-  const parents = effectiveParents(all);
-  const local = all
-    .filter((r) => (parents.get(r.id) ?? null) === (parentFolderId ?? null))
-    .map((r) => indexToFolder({ ...r, parentFolderId: parents.get(r.id) ?? null }, owner));
+  const local = (JSON.parse(rules<string>({ q: 'children', parent: parentFolderId ?? null })) as CloudIndexFolderRecord[])
+    .map((r) => indexToFolder(r, owner));
+  // The order of names is the platform's collation.
   return sortByName(local);
 }
 
@@ -554,17 +413,10 @@ export async function listFiles(
   tagFilter?: string,
 ): Promise<CloudFile[]> {
   // 524a A6a: index-only — der Server hält die Datei-Liste nicht mehr.
-  const trimmedTag = (tagFilter ?? '').trim();
-  const inFolder = readRecords<CloudIndexFileRecord>('file')
-    .filter((r) => r.folderId === folderId && !r.deletedAt);
+  // Not trashed, the tag regardless of case, newest first (the core's rule).
   const tagMap = readTagMap();
-  let mapped = inFolder.map((r) => indexToFile(r, owner, tagMap.get(r.id) ?? []));
-  if (trimmedTag) {
-    const norm = trimmedTag.toLowerCase();
-    mapped = mapped.filter((f) => (f.tags ?? []).some((t) => t.toLowerCase() === norm));
-  }
-  // Server lieferte ORDER BY created_at DESC — lokal nachbilden.
-  return mapped.sort((a, b) => b.created_at - a.created_at);
+  return (JSON.parse(rules<string>({ q: 'files', folder: folderId, tag: tagFilter ?? null })) as CloudIndexFileRecord[])
+    .map((r) => indexToFile(r, owner, tagMap.get(r.id) ?? []));
 }
 
 export async function createFolder(
@@ -582,13 +434,8 @@ export async function createFolder(
   // gemintet, Klartext-Name direkt in den Index (kein Server: POST
   // /user-cloud-folder ist gedroppt). Der Index gleicht P2P zu den Geräten ab.
   // 2949: the depth limit (card 10.5) is enforced here — nothing else does.
-  if (parentFolderId) {
-    const parents = effectiveParents();
-    if (!parents.has(parentFolderId)) throw new Error('folder_not_found');
-    if (folderDepth(parentFolderId, parents) + 1 > MAX_CLOUD_FOLDER_DEPTH) {
-      throw new Error('max_depth_exceeded');
-    }
-  }
+  const refused = rules<string | null>({ q: 'checkCreate', parent: parentFolderId ?? null });
+  if (refused) throw new Error(refused);
   const now = Date.now();
   const folder: CloudFolder = {
     id: `cfolder-${crypto.randomUUID()}`,
@@ -636,14 +483,8 @@ export async function moveFolder(
   // 2949: refuse a cycle (into itself or a descendant) and the depth limit.
   // Concurrent moves on two devices can still meet in a cycle after the sync;
   // the reads heal that via `effectiveParents`.
-  if (newParentFolderId) {
-    const parents = effectiveParents();
-    if (!parents.has(folderId) || !parents.has(newParentFolderId)) throw new Error('folder_not_found');
-    if (folderSubtree(folderId, parents).has(newParentFolderId)) throw new Error('move_cycle');
-    if (folderDepth(newParentFolderId, parents) + subtreeHeight(folderId, parents) > MAX_CLOUD_FOLDER_DEPTH) {
-      throw new Error('max_depth_exceeded');
-    }
-  }
+  const refused = rules<string | null>({ q: 'checkMove', folder: folderId, parent: newParentFolderId ?? null });
+  if (refused) throw new Error(refused);
   patchFolderIndex(folderId, {
     parentFolderId: newParentFolderId ?? null,
     ...(becomesSubfolder ? { offloadFilter: null } : {}),
@@ -666,10 +507,10 @@ export async function moveFolder(
 export async function deleteFolder(signingKey: SigningKey, owner: string, folderId: string): Promise<void> {
   void signingKey;
   void owner;
-  const parents = effectiveParents();
-  if (!parents.has(folderId)) return;
-  const subtree = folderSubtree(folderId, parents);
-  const kept = new Set<string>();
+  const ids = rules<string[] | null>({ q: 'subtree', folder: folderId });
+  if (!ids) return;
+  const subtree = new Set(ids);
+  const failedFolders: string[] = [];
   let failures = 0;
   let allSecretMissing = true;
   for (const file of readRecords<CloudIndexFileRecord>('file')) {
@@ -681,14 +522,11 @@ export async function deleteFolder(signingKey: SigningKey, owner: string, folder
       failures += 1;
       if (!(err instanceof Error && err.message === 'purge_secret_missing')) allSecretMissing = false;
       console.warn('[Cloud-2949] deleteFolder: bytes of a file could not be deleted:', err);
-      // Keep the file's folder and every ancestor up to the deleted folder.
-      let cur: string | null = file.folderId;
-      while (cur !== null && subtree.has(cur) && !kept.has(cur)) {
-        kept.add(cur);
-        cur = parents.get(cur) ?? null;
-      }
+      failedFolders.push(file.folderId);
     }
   }
+  // Each failed file's folder and its ancestors up to the deleted folder stay.
+  const kept = new Set(rules<string[]>({ q: 'kept', folder: folderId, failed: failedFolders }));
   // Only now: the byte deletes above still needed the folders' provider chain.
   for (const id of subtree) {
     if (kept.has(id)) continue;
@@ -958,7 +796,7 @@ export async function addFileTag(
   fileId: string,
   tag: string,
 ): Promise<string[]> {
-  const trimmed = tag.trim();
+  const trimmed = rules<string | null>({ q: 'tagTrim', tag });
   if (!trimmed) throw new Error('addFileTag: empty tag');
   // 524a A6a: kein Server-POST mehr — Tag-Record lokal anlegen + broadcasten
   // (id = `${fileId}:${tag}`). Die neue Voll-Liste kommt aus dem lokalen Index.
@@ -976,7 +814,7 @@ export async function removeFileTag(
   fileId: string,
   tag: string,
 ): Promise<string[]> {
-  const trimmed = tag.trim();
+  const trimmed = rules<string | null>({ q: 'tagTrim', tag });
   if (!trimmed) throw new Error('removeFileTag: empty tag');
   // 524a A6a: kein Server-DELETE mehr — Tag-Record lokal entfernen + Lösch-Notiz
   // broadcasten. Die neue Voll-Liste kommt aus dem lokalen Index.
@@ -996,20 +834,7 @@ export async function setFileTags(
   oldTags: ReadonlyArray<string>,
   newTags: ReadonlyArray<string>,
 ): Promise<string[]> {
-  const norm = (s: string) => s.trim().toLowerCase();
-  const oldLower = new Map<string, string>();
-  for (const t of oldTags) oldLower.set(norm(t), t.trim());
-  const newLower = new Map<string, string>();
-  for (const t of newTags) newLower.set(norm(t), t.trim());
-
-  const toRemove: string[] = [];
-  for (const [key, original] of oldLower) {
-    if (!newLower.has(key)) toRemove.push(original);
-  }
-  const toAdd: string[] = [];
-  for (const [key, original] of newLower) {
-    if (!oldLower.has(key)) toAdd.push(original);
-  }
+  const { remove: toRemove, add: toAdd } = rules<{ remove: string[]; add: string[] }>({ q: 'tagDiff', old: [...oldTags], new: [...newTags] });
 
   let latest: string[] = [...oldTags];
   for (const tag of toRemove) {
@@ -1609,8 +1434,7 @@ export async function deleteFile(_signingKey: SigningKey, _owner: string, fileId
 export async function listTrashFiles(owner: string): Promise<CloudFile[]> {
   // 524a A6b-pre: Papierkorb-Liste index-only — alle Dateien mit deletedAt.
   const tagMap = readTagMap();
-  return readRecords<CloudIndexFileRecord>('file')
-    .filter((r) => r.deletedAt)
+  return (JSON.parse(rules<string>({ q: 'trash' })) as CloudIndexFileRecord[])
     .map((r) => indexToFile(r, owner, tagMap.get(r.id) ?? []));
 }
 
@@ -1622,23 +1446,9 @@ export async function restoreFile(
   // 524a A6b-pre: aus dem Papierkorb zurück = reine Metadaten — index-only.
   // 2949: its folder may have been deleted on another device meanwhile — then
   // the file would come back into a folder nobody can open.
-  const rec = readRecord<CloudIndexFileRecord>('file', fileId);
-  if (!rec) throw new Error('file_not_found');
-  if (!readRecord<CloudIndexFolderRecord>('folder', rec.folderId)) throw new Error('folder_gone');
+  const refused = rules<string | null>({ q: 'restoreCheck', file: fileId });
+  if (refused) throw new Error(refused);
   patchFileIndex(fileId, { deletedAt: null });
-}
-
-/** Is `key` still referenced by a record outside the ones being deleted? */
-function storageKeyInUse(key: string, ignoreFileIds: ReadonlySet<string>, ignoreVersionIds: ReadonlySet<string>): boolean {
-  for (const f of readRecords<CloudIndexFileRecord>('file')) {
-    if (ignoreFileIds.has(f.id)) continue;
-    if (f.storageKey === key || f.previewStorageKey === key) return true;
-  }
-  for (const v of readRecords<CloudIndexFileVersionRecord>('fileVersion')) {
-    if (ignoreVersionIds.has(v.id) || ignoreFileIds.has(v.fileId)) continue;
-    if (v.storageKey === key || v.previewStorageKey === key) return true;
-  }
-  return false;
 }
 
 /**
@@ -1666,25 +1476,20 @@ async function deleteProviderKeys(folderId: string, provider: string, keys: stri
   }
 }
 
-/** Group (provider, key) pairs, skipping empty and still-referenced keys. */
+/**
+ * Group (provider, key) pairs, skipping empty and still-referenced keys and
+ * providers without a home-made byte path (since A6b nothing could delete
+ * those bytes; the record may go) — the core's rule.
+ */
 function groupKeysByProvider(
   pairs: Array<{ provider: string | null | undefined; key: string | null | undefined }>,
   ignoreFileIds: ReadonlySet<string>,
   ignoreVersionIds: ReadonlySet<string>,
 ): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const { provider, key } of pairs) {
-    if (!provider || !key) continue;
-    // A provider without a home-made adapter (onedrive, the former server
-    // default '') has had no byte path since A6b — nothing this device or any
-    // other could delete; the record may go.
-    if (!isClientSideProvider(provider)) continue;
-    if (storageKeyInUse(key, ignoreFileIds, ignoreVersionIds)) continue;
-    const list = out.get(provider) ?? [];
-    if (!list.includes(key)) list.push(key);
-    out.set(provider, list);
-  }
-  return out;
+  return new Map(rules<Array<[string, string[]]>>({
+    q: 'byteGroups', pairs: pairs.map((p) => [p.provider ?? null, p.key ?? null]),
+    ignoreFiles: [...ignoreFileIds], ignoreVersions: [...ignoreVersionIds],
+  }));
 }
 
 /**
@@ -1725,8 +1530,6 @@ export async function discardUploadedObjects(
   }
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * 2912w — enforces the retention rule (10.17) of one file, client-side and
  * write-driven (the server did this until A6b): `count` keeps the N newest old
@@ -1739,18 +1542,8 @@ async function enforceFileRetention(fileId: string, now: number = Date.now()): P
   try {
     const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
     if (!fileRec) return;
-    const rule = retentionForIndex(fileRec);
-    const value = rule.value;
-    if (rule.mode === 'all' || value == null || !Number.isFinite(value) || value < 1) return;
-    const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion')
-      .filter((v) => v.fileId === fileId)
-      .sort((a, b) => (Date.parse(b.archivedAt) || 0) - (Date.parse(a.archivedAt) || 0));
-    const doomed = rule.mode === 'count'
-      ? versions.slice(Math.floor(value))
-      : versions.filter((v) => {
-          const at = Date.parse(v.archivedAt);
-          return Number.isFinite(at) && at < now - value * DAY_MS;
-        });
+    // count: the N newest stay; days: those archived less than X days ago (the core's rule).
+    const doomed = JSON.parse(rules<string>({ q: 'doomed', file: fileId, now })) as CloudIndexFileVersionRecord[];
     for (const v of doomed) {
       try {
         const groups = groupKeysByProvider([
@@ -2087,18 +1880,9 @@ export async function reportFileReplica(
 
 export async function getCloudSettings(owner: string): Promise<CloudSettings> {
   // Index-first: Singleton-Record 'default' aus dem lokalen Settings-Topf.
-  const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
-  if (rec) {
-    return {
-      default_retention_mode: rec.defaultRetentionMode,
-      default_retention_value: rec.defaultRetentionValue,
-      upload_rate_limit_bps: rec.uploadRateLimitBps ?? null,
-      download_rate_limit_bps: rec.downloadRateLimitBps ?? null,
-    };
-  }
   // 524a A6a: kein Server-Backfill mehr — ohne lokalen Record gilt der Default
   // „alles behalten". Der Record entsteht beim ersten setCloudSettings.
-  return { default_retention_mode: 'all', default_retention_value: null, upload_rate_limit_bps: null, download_rate_limit_bps: null };
+  return JSON.parse(rules<string>({ q: 'settings' })) as CloudSettings;
 }
 
 /**
@@ -2107,9 +1891,8 @@ export async function getCloudSettings(owner: string): Promise<CloudSettings> {
  * damit den Token-Bucket (transfer-throttle.ts). Kein Server, keine Promise-Kette.
  */
 export function getUploadRateLimitBytesPerSec(): number {
-  const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
-  const bps = rec?.uploadRateLimitBps;
-  return typeof bps === 'number' && Number.isFinite(bps) && bps > 0 ? bps : 0;
+  // Unlimited while the cards module loads (the index is read there).
+  return queryCardOr<number, number>(CoreCard.Cloud, { indexRules: { q: 'rate', member: 'uploadRateLimitBps' } }, 0);
 }
 
 /**
@@ -2118,9 +1901,7 @@ export function getUploadRateLimitBytesPerSec(): number {
  * Direkt-Übertragung (transfer-throttle.ts). Kein Server, keine Promise-Kette.
  */
 export function getDownloadRateLimitBytesPerSec(): number {
-  const rec = readRecord<CloudIndexSettingsRecord>('settings', 'default');
-  const bps = rec?.downloadRateLimitBps;
-  return typeof bps === 'number' && Number.isFinite(bps) && bps > 0 ? bps : 0;
+  return queryCardOr<number, number>(CoreCard.Cloud, { indexRules: { q: 'rate', member: 'downloadRateLimitBps' } }, 0);
 }
 
 /**
@@ -2133,16 +1914,8 @@ export async function getCloudStats(owner: string): Promise<CloudStats> {
   // Index-first: ist der lokale Datei-Index gefüllt, rechnen wir die Statistik
   // komplett lokal (= Server-489a-Logik: Kategorie nach MIME, Top-Ordner-
   // Aggregat; Lesezeichen und Papierkorb zählen nicht mit).
-  const files = readRecords<CloudIndexFileRecord>('file')
-    .filter((r) => !r.deletedAt && !r.externalUrl);
-  if (files.length > 0) return computeStatsFromIndex(owner, files);
   // 524a A6a: kein Server-Backfill mehr — leerer Index ⇒ leere Statistik.
-  const emptyCats = (): CloudStatsCategories => ({
-    image: { files: 0, bytes: 0 },
-    video: { files: 0, bytes: 0 },
-    other: { files: 0, bytes: 0 },
-  });
-  return { owner, total: { files: 0, bytes: 0, categories: emptyCats() }, folders: [] };
+  return JSON.parse(rules<string>({ q: 'stats', owner })) as CloudStats;
 }
 
 export async function setCloudSettings(
@@ -2184,9 +1957,7 @@ export async function setCloudUploadRateLimit(
   bytesPerSec: number | null,
 ): Promise<CloudSettings> {
   const prev = readRecord<CloudIndexSettingsRecord>('settings', 'default');
-  const normalized = typeof bytesPerSec === 'number' && Number.isFinite(bytesPerSec) && bytesPerSec > 0
-    ? Math.floor(bytesPerSec)
-    : null;
+  const normalized = rules<number | null>({ q: 'normalizeRate', bps: bytesPerSec });
   const mode: RetentionMode = prev?.defaultRetentionMode ?? 'all';
   const value = prev?.defaultRetentionValue ?? null;
   const downloadBps = prev?.downloadRateLimitBps ?? null;
@@ -2217,9 +1988,7 @@ export async function setCloudDownloadRateLimit(
   bytesPerSec: number | null,
 ): Promise<CloudSettings> {
   const prev = readRecord<CloudIndexSettingsRecord>('settings', 'default');
-  const normalized = typeof bytesPerSec === 'number' && Number.isFinite(bytesPerSec) && bytesPerSec > 0
-    ? Math.floor(bytesPerSec)
-    : null;
+  const normalized = rules<number | null>({ q: 'normalizeRate', bps: bytesPerSec });
   const mode: RetentionMode = prev?.defaultRetentionMode ?? 'all';
   const value = prev?.defaultRetentionValue ?? null;
   const uploadBps = prev?.uploadRateLimitBps ?? null;
@@ -2248,9 +2017,7 @@ export async function getFileVersions(
   const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
   if (!fileRec) throw new Error('file_not_found');
   const current = indexToFile(fileRec, owner, tagsForFile(fileId));
-  const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion')
-    .filter((v) => v.fileId === fileId)
-    .sort((a, b) => (Date.parse(b.archivedAt) || 0) - (Date.parse(a.archivedAt) || 0))
+  const versions = (JSON.parse(rules<string>({ q: 'versions', file: fileId })) as CloudIndexFileVersionRecord[])
     .map(indexToVersion);
   return { file_id: fileId, current, versions, retention: retentionForIndex(fileRec) };
 }

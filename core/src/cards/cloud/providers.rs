@@ -24,7 +24,7 @@
 
 use serde_json::{json, Value};
 
-use crate::jsv::jv::Jv;
+use crate::jsv::jv::{lossy, Jv};
 use crate::viewmodel::{Context, CoreError};
 
 use super::provider_url::{ensure_scheme, is_local_host, nextcloud_root, url_field, url_problem};
@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -44,6 +44,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestAuth" => "nestAuth",
         "nestPieces" => "nestPieces",
         "nestPlacements" => "nestPlacements",
+        "indexRules" => "indexRules",
         _ => "wallet",
     }
 }
@@ -153,6 +154,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("storage", q) => storage_q(q, &mut m)?,
         ("nestPieces", q) => pieces_q(cx, q, &mut m)?,
         ("nestPlacements", q) => placements_q(cx, q, &mut m)?,
+        ("indexRules", q) => index_rules_q(cx, q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -643,5 +645,92 @@ fn placements_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> 
         }
         "areaForPot" => npl::gate_area(&m.string("pot").map_err(bad)?).map(Value::from).unwrap_or(Value::Null),
         other => return Err(bad(format!("cloud nestPlacements question: unknown variant `{other}`"))),
+    })
+}
+
+/// The cloud index's rules (`index_rules.rs`); records go out as JSON text.
+fn index_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let pots = Pots::new(cx);
+    let texts = |l: Vec<Jv>| Value::String(Jv::Arr(l).text());
+    let code = |c: Option<&'static str>| c.map(Value::from).unwrap_or(Value::Null);
+    Ok(match q {
+        "parents" => json!(ir::tree(cx)?.pairs()),
+        "children" => texts(ir::children(cx, m.opt_string("parent").map_err(bad)?.as_deref())?),
+        "checkCreate" => code(ir::check_create(&ir::tree(cx)?, m.opt_string("parent").map_err(bad)?.as_deref())),
+        "checkMove" => {
+            let folder = m.string("folder").map_err(bad)?;
+            code(ir::check_move(&ir::tree(cx)?, &folder, m.opt_string("parent").map_err(bad)?.as_deref()))
+        }
+        "subtree" => {
+            let t = ir::tree(cx)?;
+            let folder = m.string("folder").map_err(bad)?;
+            if t.has(&folder) { json!(ir::subtree(&folder, &t)) } else { Value::Null }
+        }
+        "kept" => {
+            let t = ir::tree(cx)?;
+            let folder = m.string("folder").map_err(bad)?;
+            let sub = ir::subtree(&folder, &t);
+            json!(ir::kept_after(&t, &sub, &m.strings("failed").map_err(bad)?))
+        }
+        "files" => {
+            let folder = m.string("folder").map_err(bad)?;
+            texts(ir::files(&pots, &folder, m.opt_string("tag").map_err(bad)?.as_deref())?)
+        }
+        "trash" => texts(ir::trash(&pots)?),
+        "tagMap" => json!(ir::tag_map(&pots)?),
+        "tagsFor" => json!(ir::tags_for(&pots, &m.string("file").map_err(bad)?)?),
+        "tagTrim" => ir::tag_trimmed(&m.string("tag").map_err(bad)?).map(Value::String).unwrap_or(Value::Null),
+        "tagDiff" => {
+            let (old, new) = (m.strings("old").map_err(bad)?, m.strings("new").map_err(bad)?);
+            let (remove, add) = ir::tag_diff(&old, &new);
+            json!({ "remove": remove, "add": add })
+        }
+        "retention" => {
+            let file = m.string("file").map_err(bad)?;
+            match pots.record("file", Some(&Jv::s(&file)))? {
+                Some(rec) => Value::String(ir::retention(&pots, &rec)?.text()),
+                None => Value::Null,
+            }
+        }
+        "versions" => texts(ir::versions(&pots, &m.string("file").map_err(bad)?)?),
+        "doomed" => {
+            let file = m.string("file").map_err(bad)?;
+            let now = match m.value("now") {
+                Some(Jv::Num(n)) => n,
+                _ => f64::NAN,
+            };
+            texts(ir::doomed(&pots, &file, now)?)
+        }
+        "stats" => Value::String(ir::stats(&pots, &m.string("owner").map_err(bad)?)?),
+        "settings" => Value::String(ir::settings(&pots)?),
+        "rate" => crate::jsv::jv::num_value(ir::rate(&pots, &m.string("member").map_err(bad)?)?),
+        "normalizeRate" => {
+            let bps = match m.value("bps") {
+                Some(Jv::Num(n)) => Some(n),
+                _ => None,
+            };
+            ir::normalize_rate(bps).map(crate::jsv::jv::num_value).unwrap_or(Value::Null)
+        }
+        "byteGroups" => {
+            let pairs: Vec<(Option<String>, Option<String>)> = m
+                .list("pairs")
+                .map_err(bad)?
+                .iter()
+                .map(|p| {
+                    let s = |v: Option<&Jv>| match v {
+                        Some(Jv::Str(s)) => Some(lossy(s)),
+                        _ => None,
+                    };
+                    match p {
+                        Jv::Arr(a) => (s(a.first()), s(a.get(1))),
+                        _ => (None, None),
+                    }
+                })
+                .collect();
+            let (files, versions) = (m.strings("ignoreFiles").map_err(bad)?, m.strings("ignoreVersions").map_err(bad)?);
+            json!(ir::byte_groups(&pots, &pairs, &files, &versions)?)
+        }
+        "restoreCheck" => code(ir::check_restore(&pots, &m.string("file").map_err(bad)?)?),
+        other => return Err(bad(format!("cloud indexRules question: unknown variant `{other}`"))),
     })
 }
