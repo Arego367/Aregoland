@@ -11,10 +11,14 @@ import { createRoot } from 'react-dom/client';
 import AutofillSettingsSheet from '@/app/components/passwords/AutofillSettingsSheet';
 import { isChromeAutofillTicked, setChromeAutofillTicked } from '@/app/lib/passwords/autofill-prefs';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const HOST_ID = 'autofill-host';
 
 export async function mountSheet(withEntry: boolean, chromeTicked = false): Promise<void> {
+  // 3828d: the markers and the filters run in the core's cards module (card
+  // 0.134.5), as the vault's chunk loader awaits it in the app.
+  await whenCards();
   await i18n.changeLanguage('de');
   setChromeAutofillTicked(chromeTicked);
   document.getElementById(HOST_ID)?.remove();

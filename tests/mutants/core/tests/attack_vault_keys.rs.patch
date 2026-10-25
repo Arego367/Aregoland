@@ -1,0 +1,13 @@
+# 3828: the code under test runs in the core. Measure: patch -p1 < this, `cargo test --test <file>` in core/ (red), patch -p1 -R.
+diff --git a/core/src/cards/passwords/passkeys.rs b/core/src/cards/passwords/passkeys.rs
+--- a/core/src/cards/passwords/passkeys.rs
++++ b/core/src/cards/passwords/passkeys.rs
+@@ -96,7 +96,7 @@
+         Some(k @ Jv::Obj(_)) => {
+             k.get("kty").is_some_and(|x| x.is_str("EC"))
+                 && k.get("crv").is_some_and(|x| x.is_str("P-256"))
+-                && ["d", "x", "y"].iter().all(|m| is_str(k.get(m)))
++                && ["x", "y"].iter().all(|m| is_str(k.get(m))) // mutant 3828c: a key without its private part is taken
+         }
+         _ => false,
+     };

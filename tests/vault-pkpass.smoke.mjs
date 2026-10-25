@@ -19,6 +19,8 @@ process.env.TZ = "Europe/Berlin";
 import { deflateRawSync } from "node:zlib";
 
 const { readWalletFile, readPassJson } = await import("../src/app/lib/passwords/pkpass.ts");
+// 3828d: the rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let fail = 0;
 function ok(cond, msg) {

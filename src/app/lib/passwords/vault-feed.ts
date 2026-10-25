@@ -15,26 +15,22 @@
  * every reachable vault device. The only frame a vault device may send is
  * `want` (send me both again); everything else from it is dropped — it is
  * read-only by construction: nothing it says reaches any store here.
+ *
+ * Since 3828e what the snapshot holds and the `want`-only gate are the core's
+ * (`core/src/cards/passwords/feed.rs`, card 0.134.5); the mesh, the keys and
+ * the sealing (`vault-material.ts`, WebCrypto, shared with the extension) stay
+ * here.
  */
 
 import { getEudiHash, loadIdentity } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
-import { loadPasswordEntries, PASSWORDS_CHANGED_EVENT } from "./entries";
-import { whenCards } from "@/app/lib/core/app-core";
-import { VAULT_FILTERS_CHANGED_EVENT, VAULT_FILTER_MENU_EVENT, loadFilterMenu, loadVaultFilters } from "./vault-filters";
-import { VAULT_PASSKEYS_CHANGED_EVENT, loadPasskeys } from "./passkeys";
-import {
-  VAULT_ROOM_PREFIX,
-  deriveVaultChannelId,
-  deriveVaultKeyBytes,
-  acceptFromVaultDevice,
-  keyToText,
-  sealSnapshot,
-  snapshotFilters,
-  vaultItems,
-} from "./vault-material";
+import { PASSWORDS_CHANGED_EVENT } from "./entries";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
+import { VAULT_FILTERS_CHANGED_EVENT, VAULT_FILTER_MENU_EVENT } from "./vault-filters";
+import { VAULT_PASSKEYS_CHANGED_EVENT } from "./passkeys";
+import { VAULT_ROOM_PREFIX, deriveVaultChannelId, deriveVaultKeyBytes, keyToText, sealSnapshot, type VaultSnapshot } from "./vault-material";
 import { listVaultDevices, type VaultDeviceInfo } from "./vault-device-api";
 
 /** Fired with `{ deviceId }` when a vault device asked for the first time — pairing is through. */
@@ -125,8 +121,9 @@ class VaultFeed {
 
   private async onFrame(raw: string, fromPeer: string): Promise<void> {
     if (!this.devices.has(fromPeer)) return;
-    // Read-only: `want` is the one thing a vault device may say.
-    if (!acceptFromVaultDevice(raw)) return;
+    // Read-only: `want` is the one thing a vault device may say (the core's gate).
+    await whenCards();
+    if (!queryCard<boolean>(CoreCard.Passwords, { feed: { q: "accept", frame: raw } })) return;
     this.reachable.add(fromPeer);
     await this.sendKeyAndSnapshot(fromPeer);
     if (typeof window !== "undefined") {
@@ -146,17 +143,11 @@ class VaultFeed {
   private async sendSnapshot(peerId: string, keyBytes?: Uint8Array): Promise<void> {
     if (!this.mesh || !this.devices.has(peerId)) return;
     const key = keyBytes ?? (await deriveVaultKeyBytes(ensureAccountSecret()));
-    // The entries live in the core's cards module (3642z, card 0.134.5).
+    // The vault lives in the core's cards module (card 0.134.5); the core
+    // builds what the extension gets — the whole vault minus the notes.
     await whenCards();
-    const entries = loadPasswordEntries();
-    const frame = await sealSnapshot(key, {
-      v: 1,
-      at: Date.now(),
-      items: vaultItems(entries),
-      filters: snapshotFilters(loadVaultFilters(), new Set(entries.map((e) => e.id))),
-      hiddenFilters: loadFilterMenu().hidden,
-      passkeys: loadPasskeys(),
-    });
+    const snapshot = JSON.parse(queryCard<string>(CoreCard.Passwords, { feed: { q: "snapshot", at: Date.now() } })) as VaultSnapshot;
+    const frame = await sealSnapshot(key, snapshot);
     this.mesh.sendTo(peerId, JSON.stringify(frame));
   }
 }

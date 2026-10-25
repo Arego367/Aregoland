@@ -23,6 +23,10 @@ import {
   MigrationCollector,
 } from "../src/app/lib/passwords/otpauth.ts";
 import { generatePassword, GENERATOR_DEFAULTS } from "../src/app/lib/passwords/generator.ts";
+import { whenCards } from "../src/app/lib/core/app-core.ts";
+
+// 3828c: the link readers and the generator run in the core's cards module (card 0.134.5).
+await whenCards();
 
 let failed = 0;
 function ok(cond, msg) {

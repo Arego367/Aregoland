@@ -1,0 +1,1567 @@
+{
+  "about": "wallet files into the vault: one pass.json read into a card or a ticket with the local day and time the platform gave, whole .pkpass/.pkpasses files with their caps and bundles; the autofill markers (3828d)",
+  "constants": {
+    "maxPkpassBytes": 10485760
+  },
+  "passes": [
+    {
+      "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatSection\":\"Block C\",\"seatRow\":\"Reihe 12\",\"seatNumber\":\"Platz 7\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-0001\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"},\"seat\":\"Block C · Reihe 12 · Platz 7\"}]}}",
+      "when": {
+        "2026-11-14T19:00+01:00": {
+          "date": "2026-11-14",
+          "time": "19:00"
+        },
+        "2026-11-14T20:00:00+01:00": {
+          "date": "2026-11-14",
+          "time": "20:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatDescription\":\"Stehplatz\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-0001\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"},\"seat\":\"Stehplatz\"}]}}",
+      "when": {
+        "2026-11-14T19:00+01:00": {
+          "date": "2026-11-14",
+          "time": "19:00"
+        },
+        "2026-11-14T20:00:00+01:00": {
+          "date": "2026-11-14",
+          "time": "20:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-12-31T23:30:00Z\",\"semantics\":{\"eventStartDate\":\"kein Datum\"},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-0001\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay – Music of the Spheres\",\"date\":\"2027-01-01\",\"time\":\"00:30\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-12-31T23:30:00Z": {
+          "date": "2027-01-01",
+          "time": "00:30"
+        },
+        "kein Datum": null
+      }
+    },
+    {
+      "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-0001\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay – Music of the Spheres\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"}}]}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"description\":\"Kino\",\"eventTicket\":{\"primaryFields\":[{\"key\":\"date\",\"value\":\"14.11.\"},{\"key\":\"film\",\"value\":\" Dune \"}],\"secondaryFields\":[{\"key\":\"saal\",\"label\":\"Saal\",\"value\":3},{\"key\":\"reihe\",\"label\":\"Reihe\",\"value\":\"F\"},{\"key\":\"platz\",\"label\":\"Platz\",\"value\":\"12\"}],\"auxiliaryFields\":[{\"key\":\"location\",\"value\":\"Kino am Markt\"}]},\"relevantDate\":\"2026-03-29T01:30:00+01:00\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"K-12\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Dune\",\"date\":\"2026-03-29\",\"time\":\"01:30\",\"place\":\"Kino am Markt\",\"seats\":[{\"code\":{\"value\":\"K-12\",\"format\":\"qr\"},\"seat\":\"Reihe F · Platz 12\"}]}}",
+      "when": {
+        "2026-03-29T01:30:00+01:00": {
+          "date": "2026-03-29",
+          "time": "01:30"
+        }
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{\"headerFields\":[{\"key\":\"section\",\"value\":\"A\"}],\"primaryFields\":[{\"key\":\"uhrzeit\",\"value\":\"20:00\"}]},\"relevantDate\":\"2026-10-25T02:30:00+02:00\",\"barcode\":{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"TICKET-42\"}}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"A\",\"date\":\"2026-10-25\",\"time\":\"02:30\",\"seats\":[{\"code\":{\"value\":\"TICKET-42\",\"format\":\"code128\"},\"seat\":\"A\"}]}}",
+      "when": {
+        "2026-10-25T02:30:00+02:00": {
+          "date": "2026-10-25",
+          "time": "02:30"
+        }
+      }
+    },
+    {
+      "pass": "{\"organizationName\":\"Stadtbücherei\",\"storeCard\":{\"primaryFields\":[{\"key\":\"nr\",\"value\":\"123\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"0004417220\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Stadtbücherei\",\"code\":{\"value\":\"0004417220\",\"format\":\"code128\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"logoText\":\"Payback\",\"description\":\"Karte\",\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatPDF417\",\"message\":\"p\"},{\"format\":\"PKBarcodeFormatQR\",\"message\":\"PB-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Payback\",\"code\":{\"value\":\"PB-1\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"description\":\"Gutschein\",\"coupon\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"G-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Gutschein\",\"code\":{\"value\":\"G-1\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"description\":\"Bordkarte\",\"organizationName\":\"Lufthansa\",\"boardingPass\":{\"primaryFields\":[{\"key\":\"origin\",\"value\":\"MUC\"}]},\"relevantDate\":\"2026-07-01T06:15:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"M1MUSTER\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"MUC\",\"date\":\"2026-07-01\",\"time\":\"08:15\",\"seats\":[{\"code\":{\"value\":\"M1MUSTER\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-07-01T06:15:00Z": {
+          "date": "2026-07-01",
+          "time": "08:15"
+        }
+      }
+    },
+    {
+      "pass": "{\"description\":\"Mitglied\",\"generic\":{\"secondaryFields\":[{\"key\":\"arena\",\"value\":\"Allianz Arena\"}]},\"relevantDate\":\"2026-08-08\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"G\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Allianz Arena\",\"date\":\"2026-08-08\",\"time\":\"02:00\",\"place\":\"Allianz Arena\",\"seats\":[{\"code\":{\"value\":\"G\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-08-08": {
+          "date": "2026-08-08",
+          "time": "02:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"organizationName\":\"DB\",\"boardingPass\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatAztec\",\"message\":\"x\"},{\"format\":\"PKBarcodeFormatPDF417\",\"message\":\"y\"}]}",
+      "result": "{\"ok\":false,\"reason\":\"code_not_shown\"}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{}}",
+      "result": "{\"ok\":false,\"reason\":\"no_code\"}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{},\"barcodes\":[]}",
+      "result": "{\"ok\":false,\"reason\":\"no_code\"}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\"},{\"message\":5,\"format\":\"PKBarcodeFormatQR\"},null,\"x\"]}",
+      "result": "{\"ok\":false,\"reason\":\"no_code\"}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"\"}]}",
+      "result": "{\"ok\":false,\"reason\":\"no_code\"}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"Bücher\"},{\"format\":\"PKBarcodeFormatQR\",\"message\":\"fallback\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"X\",\"code\":{\"value\":\"fallback\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"Bücher\"}]}",
+      "result": "{\"ok\":false,\"reason\":\"code_not_shown\"}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"X\",\"storeCard\":{},\"barcodes\":{\"format\":\"PKBarcodeFormatQR\",\"message\":\"not a list\"},\"barcode\":{\"format\":\"PKBarcodeFormatQR\",\"message\":\"old\",\"messageEncoding\":\"iso-8859-1\"}}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"X\",\"code\":{\"value\":\"old\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":7,\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"n\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"7\",\"code\":{\"value\":\"n\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"organizationName\":\"   \",\"logoText\":\" Logo \",\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"n\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Logo\",\"code\":{\"value\":\"n\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"storeCard\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"nameless\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"\",\"code\":{\"value\":\"nameless\",\"format\":\"qr\"}}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"eventTicket\":{\"primaryFields\":\"none\",\"secondaryFields\":[null,{\"value\":\"x\"},{\"key\":7,\"value\":\"y\"},{\"key\":\"Seat\",\"value\":\"S1\"},{\"key\":\"row\",\"label\":\"Reihe\"}]},\"semantics\":{\"eventStartDate\":20261114},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"E\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"y\",\"seats\":[{\"code\":{\"value\":\"E\",\"format\":\"qr\"},\"seat\":\"S1\"}]}}",
+      "when": {
+        "20261114": null
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"value\":\"Kein Tag\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"ND\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Kein Tag\",\"seats\":[{\"code\":{\"value\":\"ND\",\"format\":\"qr\"}}]}}",
+      "when": {}
+    },
+    {
+      "pass": "{\"eventTicket\":{},\"semantics\":{\"eventName\":\"  \",\"venueName\":\" Halle \",\"seats\":[{\"seatNumber\":4},{\"seatRow\":\"r\"}]},\"description\":\"Fallback\",\"relevantDate\":\"2026-05-01T12:00:00+02:00\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"S\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Fallback\",\"date\":\"2026-05-01\",\"time\":\"12:00\",\"place\":\"Halle\",\"seats\":[{\"code\":{\"value\":\"S\",\"format\":\"qr\"},\"seat\":\"4\"}]}}",
+      "when": {
+        "2026-05-01T12:00:00+02:00": {
+          "date": "2026-05-01",
+          "time": "12:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{},\"semantics\":{\"seats\":\"x\",\"venueName\":\"\"},\"relevantDate\":\"2026-05-01T12:00:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"S2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-05-01\",\"time\":\"14:00\",\"seats\":[{\"code\":{\"value\":\"S2\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-05-01T12:00:00Z": {
+          "date": "2026-05-01",
+          "time": "14:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{},\"semantics\":{\"seats\":[null,{\"seatSection\":\"A\"}]},\"relevantDate\":\"2026-05-01T12:00:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"S3\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-05-01\",\"time\":\"14:00\",\"seats\":[{\"code\":{\"value\":\"S3\",\"format\":\"qr\"},\"seat\":\"A\"}]}}",
+      "when": {
+        "2026-05-01T12:00:00Z": {
+          "date": "2026-05-01",
+          "time": "14:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{\"auxiliaryFields\":[{\"key\":\"stadium\",\"value\":\"\"},{\"key\":\"ort\",\"value\":\"Ort 1\"}]},\"relevantDate\":\" 2026-05-01T12:00:00Z \",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"O\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Ort 1\",\"date\":\"2026-05-01\",\"time\":\"14:00\",\"place\":\"Ort 1\",\"seats\":[{\"code\":{\"value\":\"O\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-05-01T12:00:00Z": {
+          "date": "2026-05-01",
+          "time": "14:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"relevantDate\":\"2026-05-01T12:00:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"D\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-05-01\",\"time\":\"14:00\",\"seats\":[{\"code\":{\"value\":\"D\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-05-01T12:00:00Z": {
+          "date": "2026-05-01",
+          "time": "14:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"semantics\":5,\"eventTicket\":[],\"storeCard\":null,\"relevantDate\":\"nope\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"W\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"\",\"code\":{\"value\":\"W\",\"format\":\"qr\"}}}",
+      "when": {
+        "nope": null
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{\"primaryFields\":[{\"key\":\"Datum\",\"value\":\"1.1.\"},{\"key\":\"TIME\",\"value\":\"x\"},{\"key\":\"Act\",\"value\":\"Band\"}]},\"relevantDate\":\"2026-01-01T00:00:00.000Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"A\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Band\",\"date\":\"2026-01-01\",\"time\":\"01:00\",\"seats\":[{\"code\":{\"value\":\"A\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-01-01T00:00:00.000Z": {
+          "date": "2026-01-01",
+          "time": "01:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{},\"relevantDate\":\"+275760-09-13T00:00:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"far\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"275760-09-13\",\"time\":\"02:00\",\"seats\":[{\"code\":{\"value\":\"far\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "+275760-09-13T00:00:00Z": {
+          "date": "275760-09-13",
+          "time": "02:00"
+        }
+      }
+    },
+    {
+      "pass": "{\"eventTicket\":{},\"relevantDate\":\"2026-06-15T10:00:00-09:30\",\"semantics\":{\"eventStartDate\":\"2026-06-15\"},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"tz\",\"messageEncoding\":\"iso-8859-1\"}]}",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-06-15\",\"time\":\"02:00\",\"seats\":[{\"code\":{\"value\":\"tz\",\"format\":\"qr\"}}]}}",
+      "when": {
+        "2026-06-15": {
+          "date": "2026-06-15",
+          "time": "02:00"
+        },
+        "2026-06-15T10:00:00-09:30": {
+          "date": "2026-06-15",
+          "time": "21:30"
+        }
+      }
+    }
+  ],
+  "prefs": [
+    {
+      "after": {
+        "chrome": null,
+        "hint": null
+      },
+      "op": "chrome",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": null,
+        "hint": null
+      },
+      "op": "hint",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "on": true,
+      "op": "setChrome",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "op": "chrome",
+      "ret": true
+    },
+    {
+      "after": {
+        "chrome": "0",
+        "hint": null
+      },
+      "on": false,
+      "op": "setChrome",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "0",
+        "hint": null
+      },
+      "op": "chrome",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "0",
+        "hint": "1"
+      },
+      "op": "dismiss",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "0",
+        "hint": "1"
+      },
+      "op": "hint",
+      "ret": true
+    },
+    {
+      "after": {
+        "chrome": "0",
+        "hint": "1"
+      },
+      "op": "dismiss",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "0",
+        "hint": "1"
+      },
+      "op": "hint",
+      "ret": true
+    },
+    {
+      "after": {
+        "chrome": "true",
+        "hint": "1"
+      },
+      "key": "aregoland_autofill_chrome_ticked",
+      "op": "raw",
+      "ret": null,
+      "value": "true"
+    },
+    {
+      "after": {
+        "chrome": "true",
+        "hint": "1"
+      },
+      "op": "chrome",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": " 1",
+        "hint": "1"
+      },
+      "key": "aregoland_autofill_chrome_ticked",
+      "op": "raw",
+      "ret": null,
+      "value": " 1"
+    },
+    {
+      "after": {
+        "chrome": " 1",
+        "hint": "1"
+      },
+      "op": "chrome",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "1"
+      },
+      "key": "aregoland_autofill_chrome_ticked",
+      "op": "raw",
+      "ret": null,
+      "value": "1"
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "1"
+      },
+      "op": "chrome",
+      "ret": true
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "0"
+      },
+      "key": "aregoland_autofill_hint_dismissed",
+      "op": "raw",
+      "ret": null,
+      "value": "0"
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "0"
+      },
+      "op": "hint",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": ""
+      },
+      "key": "aregoland_autofill_hint_dismissed",
+      "op": "raw",
+      "ret": null,
+      "value": ""
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": ""
+      },
+      "op": "hint",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "key": "aregoland_autofill_hint_dismissed",
+      "op": "raw",
+      "ret": null,
+      "value": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "op": "hint",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "on": true,
+      "op": "refuse",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "on": false,
+      "op": "setChrome",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "op": "chrome",
+      "ret": false
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "op": "dismiss",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "op": "hint",
+      "ret": true
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": null
+      },
+      "on": false,
+      "op": "refuse",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "1"
+      },
+      "on": true,
+      "op": "setChrome",
+      "ret": null
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "1"
+      },
+      "op": "chrome",
+      "ret": true
+    },
+    {
+      "after": {
+        "chrome": "1",
+        "hint": "1"
+      },
+      "op": "hint",
+      "ret": true
+    }
+  ],
+  "wallets": [
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAAAzr/gfQgEAAAICAAAJAAAAcGFzcy5qc29ubZFNbsIwEIWvYs22iWRH/QEvobBBpRRQN1UXQzKAhWNHtkMVIqTeoTfsSargVGXRnf1m/L154xa21pUYXsl5ZQ1IkUBBPneqCpc7zKw5kQtB5QcKkIB1OzTqhF15jiWBhMmRTFAlJOBI0xFNeMTQFTKe3adCpOJ2LYaS8xsuJOeQgKcSTVC5B9kCdc971NjqotLYQBLlVUD3Dy3jkvNr4JFMTT3jWTdlpdAHLLoInRsGD/KtvZxWlPfRRtrmBzbuO5b2AyQsSe2JiawX53W5IQcSFhrDiT3A+f3cj7aOG5EtVE6V6JqpIl1EnwM1IGMbJKBxQ/p3T92wqOvrsOz784s91V7lzG5Z2BNbVXty5KPbBl1uC4rk+F3dQLNR1KcX5WUJCZTkPe4u6EXKORd/2sTktlBmBxKUt+lgcDdMRcf/AVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAAM6/4H0IBAAACAgAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAaQEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAJQBAAAAAA==",
+      "name": "one pass, deflated",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"},\"seat\":\"Block C · Reihe 12 · Platz 7\"}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAAAzr/gfAgIAAAICAAAJAAAAcGFzcy5qc29ueyJmb3JtYXRWZXJzaW9uIjoxLCJkZXNjcmlwdGlvbiI6IktvbnplcnR0aWNrZXQiLCJvcmdhbml6YXRpb25OYW1lIjoiRXZlbnRpbSIsInJlbGV2YW50RGF0ZSI6IjIwMjYtMTEtMTRUMTk6MDArMDE6MDAiLCJzZW1hbnRpY3MiOnsiZXZlbnROYW1lIjoiQ29sZHBsYXkiLCJldmVudFN0YXJ0RGF0ZSI6IjIwMjYtMTEtMTRUMjA6MDA6MDArMDE6MDAiLCJ2ZW51ZU5hbWUiOiJPbHltcGlhc3RhZGlvbiIsInNlYXRzIjpbeyJzZWF0U2VjdGlvbiI6IkJsb2NrIEMiLCJzZWF0Um93IjoiUmVpaGUgMTIiLCJzZWF0TnVtYmVyIjoiUGxhdHogNyJ9XX0sImV2ZW50VGlja2V0Ijp7InByaW1hcnlGaWVsZHMiOlt7ImtleSI6ImV2ZW50IiwibGFiZWwiOiJFdmVudCIsInZhbHVlIjoiQ29sZHBsYXkg4oCTIE11c2ljIG9mIHRoZSBTcGhlcmVzIn1dfSwiYmFyY29kZXMiOlt7ImZvcm1hdCI6IlBLQmFyY29kZUZvcm1hdFFSIiwibWVzc2FnZSI6IkNQLTAwMDEiLCJtZXNzYWdlRW5jb2RpbmciOiJpc28tODg1OS0xIn1dfVBLAwQUAAAAAAAAAAAAkAMYgwMAAAADAAAACAAAAGljb24ucG5ncG5nUEsBAhQAFAAAAAAAAAAAADOv+B8CAgAAAgIAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAAAAAAAACQAxiDAwAAAAMAAAAIAAAAAAAAAAAAAAAAACkCAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAABSAgAAAAA=",
+      "name": "one pass, stored",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"},\"seat\":\"Block C · Reihe 12 · Platz 7\"}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAAApfxDgjAAAAKgAAAAJAAAAcGFzcy5qc29uJcyxCsIwFEbhd/nnDGksKBktdBFEcBSH2+Zag00jN1GopW/m5otJdT0cvglROhr8i7KPw54Cw+KYyeXm826vLOyhkHIUrkgc7IS7+EAy1p57l2BPE248wmIQKDypfyxEYVaYz7NCQ9JGx//xEiVQhsVht/33+leq6LgwGygETom6RdBal2WxNkYv0BdQSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAACl/EOCMAAAAqAAAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAALMAAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAADeAAAAAAA=",
+      "name": "a store card",
+      "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Stadtbücherei\",\"code\":{\"value\":\"0004417220\",\"format\":\"code128\"}}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAADqSXrmbQAAAJkAAAAJAAAAcGFzcy5qc29udYwxC4MwFAb/yzdnEYRCNkVcCiW7dHhqDBmSB3kZrCH/XdpODq7H3RVwchT9QdlzfFGw0Bh6KMxMafXRGRKBLlVhprTwagV6Ktg4BcrQMM/+z8cf6Y5sFygEK0Lue9tR1b1vhrFtHpfgg/quJ1BLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA6kl65m0AAACZAAAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAlAAAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAL8AAAAAAA==",
+      "name": "only codes we cannot draw",
+      "result": "{\"ok\":false,\"reason\":\"code_not_shown\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAACp26P6SgEAAAUCAAAJAAAAcGFzcy5qc29ubZFNTsMwEIWvEs2WRLIjflovW9pNRSltxQaxmCbT1qpjR7ZTlEaVuAPHYcFduABXQE6CYMHOfjP+3rzx1/tHA1tjC/SPZJ00GgSPISeXWVn69g4zo09kvZfZgTzEYOwOtTxhKM+xIBAwOZL2soAYLCk6ova36EMhZel1wnnCL9d8KBi7YFwwBjE4KlB7mTkQDVB43qPGRuWlwhriTl55tP/QUiYY+ws8kq6oZ9yruiglOo95iBDc0DsQT017WlHWRxspkx2icd+xNC8gYElyTxFPe3FeFRuyIGCh0J+iGzg/n/vR1t1GRAOllQXaeipJ5Z3PgWoQXRvEoHBD6mdPYVhU1d+w0efrW3RXOZlFZhv5PUWrck+WXOe2QZuZnDpy911hoNmo06et8rCEGApyDnctepEwxvivNtGZyaXegQDpTDIYXA0THvjfUEsBAhQAFAAAAAgAAAAAAKnbo/pKAQAABQIAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLBQYAAAAAAQABADcAAABxAQAAAAA=",
+      "name": "a BOM before pass.json",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-0001\",\"format\":\"qr\"},\"seat\":\"Block C · Reihe 12 · Platz 7\"}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAAC4Mi9MBQAAAAMAAAAJAAAAcGFzcy5qc29uizaMBQBQSwECFAAUAAAACAAAAAAAuDIvTAUAAAADAAAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsFBgAAAAABAAEANwAAACwAAAAAAA==",
+      "name": "pass.json is no object",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAADPxrXCBwAAAAUAAAAJAAAAcGFzcy5qc29uq87LL0gFAFBLAQIUABQAAAAIAAAAAADPxrXCBwAAAAUAAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwUGAAAAAAEAAQA3AAAALgAAAAAA",
+      "name": "broken JSON",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAABDv6ajBAAAAAIAAAAKAAAAb3RoZXIuanNvbquuBQBQSwECFAAUAAAACAAAAAAAQ7+mowQAAAACAAAACgAAAAAAAAAAAAAAAAAAAAAAb3RoZXIuanNvblBLBQYAAAAAAQABADgAAAAsAAAAAAA=",
+      "name": "no pass.json",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "bm90IGEgemlw",
+      "name": "not a zip",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "",
+      "name": "empty",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAAAzr/gfQgEAAAAQDgAJAAAAcGFzcy5qc29ubZFNbsIwEIWvYs22iWRH/QEvobBBpRRQN1UXQzKAhWNHtkMVIqTeoTfsSargVGXRnf1m/L154xa21pUYXsl5ZQ1IkUBBPneqCpc7zKw5kQtB5QcKkIB1OzTqhF15jiWBhMmRTFAlJOBI0xFNeMTQFTKe3adCpOJ2LYaS8xsuJOeQgKcSTVC5B9kCdc971NjqotLYQBLlVUD3Dy3jkvNr4JFMTT3jWTdlpdAHLLoInRsGD/KtvZxWlPfRRtrmBzbuO5b2AyQsSe2JiawX53W5IQcSFhrDiT3A+f3cj7aOG5EtVE6V6JqpIl1EnwM1IGMbJKBxQ/p3T92wqOvrsOz784s91V7lzG5Z2BNbVXty5KPbBl1uC4rk+F3dQLNR1KcX5WUJCZTkPe4u6EXKORd/2sTktlBmBxKUt+lgcDdMRcf/AVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAAM6/4H0IBAAAAEA4ACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAaQEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAJQBAAAAAA==",
+      "name": "pass.json announcing more than the cap",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAIAAAAAACrlL7e1AMAAGQAAAAJAAAAcGFzcy5qc29u7dHNbtNAFAbQV4nulkSyK36Kl5R2g4DSIjaIxTSZtlYdO7KdQlpV4h14Q54EpQmCBWtW56zsO+Pv3hnfx2XXL9P4KfdD3bVRldNY5GHe16vx8T3edO1d7sexnt/kMabR9Vepre/SdvldWuao4vg2t2O9jGn0ucm3qR1fp3G7cFAcPJ+V5ax8+rF8WRXFk6KsiiKmMeRlasd6PkR1H3n7+T7qqGsWqyZtYrorn4+p/0faQVEVxd+Bt7ld533G+2azXNVpGNNie4RttzQOUX2+f3w6z/P90V413fxmcrTfcdZ9jSrOcn2dJ+XBvvhuvbzIfVRx2qTxbvIiHr487Ef7uLuR6j5Wfb1M/eakzs1i1+cmb6LabYtpNOkiN7/vaTtsatZ/H3by8/uPydv1UM8n3eVkvM6T89V17vOw63aR+nm3yLvk3e/aDvTm1a5+8lj5cBbTWOZhSFeP0aezoijKP7Xjdt4t6vYqqqiHbnZ4+OzlrIyHL9NYpUVU8Q0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA/yIefgFQSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAAKuUvt7UAwAAZAAAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAAPsDAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAAAmBAAAAAA=",
+      "name": "pass.json unpacking past the cap",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAMAAAAAAAzr/gfAgIAAAICAAAJAAAAcGFzcy5qc29ueyJmb3JtYXRWZXJzaW9uIjoxLCJkZXNjcmlwdGlvbiI6IktvbnplcnR0aWNrZXQiLCJvcmdhbml6YXRpb25OYW1lIjoiRXZlbnRpbSIsInJlbGV2YW50RGF0ZSI6IjIwMjYtMTEtMTRUMTk6MDArMDE6MDAiLCJzZW1hbnRpY3MiOnsiZXZlbnROYW1lIjoiQ29sZHBsYXkiLCJldmVudFN0YXJ0RGF0ZSI6IjIwMjYtMTEtMTRUMjA6MDA6MDArMDE6MDAiLCJ2ZW51ZU5hbWUiOiJPbHltcGlhc3RhZGlvbiIsInNlYXRzIjpbeyJzZWF0U2VjdGlvbiI6IkJsb2NrIEMiLCJzZWF0Um93IjoiUmVpaGUgMTIiLCJzZWF0TnVtYmVyIjoiUGxhdHogNyJ9XX0sImV2ZW50VGlja2V0Ijp7InByaW1hcnlGaWVsZHMiOlt7ImtleSI6ImV2ZW50IiwibGFiZWwiOiJFdmVudCIsInZhbHVlIjoiQ29sZHBsYXkg4oCTIE11c2ljIG9mIHRoZSBTcGhlcmVzIn1dfSwiYmFyY29kZXMiOlt7ImZvcm1hdCI6IlBLQmFyY29kZUZvcm1hdFFSIiwibWVzc2FnZSI6IkNQLTAwMDEiLCJtZXNzYWdlRW5jb2RpbmciOiJpc28tODg1OS0xIn1dfVBLAQIUABQAAAAMAAAAAAAzr/gfAgIAAAICAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwUGAAAAAAEAAQA3AAAAKQIAAAAA",
+      "name": "an unknown packing",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAACdgyuP0BAAD9AQAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAA+v6EISgBAADSAQAACQAAAHBhc3MuanNvbm2RTU7DMBCFrxLNlkSyI0Ctl0C7qSiFVmwQi2kyba36J7KdSmlUiTtwQ06CHBe1C3bjN57vzdP0sLFOY3gn56U1IHgONfnKySYMb5hZcyQXgqz2FCAH67Zo5BFje46aQMDkQCZIDTk4UnRAE54wxEbJyvuC84LfrvhYMHbDuGAMcvCk0QRZeRA9UBw/ox6tqhuFHeRJXgZ0/9BKJhi7Bh7ItHRmvKhONxJ9wDpGiG4YPIiPfqjmrV6TAwELheGYlXD6PJ3dVimk6KFxUqPrppJUnUb31IFI3yAHhWtSf9GjP6r2ev/s5+s7e269rDK7ycKOsmWzI0c+ua3RVbamRE4XiAvNHpI+HZTXN8hBk/e4HdCLorwIE1PZWpotCJDeFqPR3bjgEf4LUEsDBBQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAaWNvbi5wbmcryEsHAFBLAQIUABQAAAAIAAAAAAD6/oQhKAEAANIBAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwECFAAUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAAAAAAAAAAAAAABPAQAAaWNvbi5wbmdQSwUGAAAAAAIAAgBtAAAAegEAAAAAUEsBAhQAFAAAAAAAAAAAAJcOTWX8AQAA/AEAAAkAAAAAAAAAAAAAAAAAAAAAAHAwLnBrcGFzc1BLAQIUABQAAAAAAAAAAAAJ2DK4/QEAAP0BAAAJAAAAAAAAAAAAAAAAACMCAABwMS5wa3Bhc3NQSwUGAAAAAAIAAgBuAAAARwQAAAAA",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 2\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "two seats of one event",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"},{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}"
+    },
+    {
+      "bytes": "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",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 2\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-3\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-3\",\"format\":\"qr\"}}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "three seats, one with no seat text",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"},{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"},{\"code\":{\"value\":\"CP-3\",\"format\":\"qr\"}}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAABN9Dmn/QEAAP0BAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAAA/yZa+KAEAANIBAAAJAAAAcGFzcy5qc29ubZFNTsMwEIWvEs2WRLIjilovgXZTUQqt2CAW02TaWvVPZDuV0qgSd+CGnAQ5LqILduM3nu/N0/SwtU5jeCPnpTUgeA41+crJJgxvmFtzIheCrA4UIAfrdmjkCWN7gZpAwPRIJkgNOThSdEQTHjHERsnKu4Lzgt+u+UQwdsO4YAxy8KTRBFl5ED1QHL+gHqyqG4Ud5EleBXT/0EomGLsGHsm0dGE8q043En3AOkaIbhg8iPd+qBat3pADAUuF4ZSN4PxxvritU0jRQ+OkRtfNJKk6jR6oA5G+QQ4KN6R+o0d/VO31/tn351f21HpZZXabhT1lq2ZPjnxy26CrbE2JnC4QF5rfJ302KC+vkIMm73E3oJfF6E+YmsrW0uxAgPS2GI9Hk4JH+A9QSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAAD/Jlr4oAQAA0gEAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAAE8BAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAAB6AQAAAABQSwECFAAUAAAAAAAAAAAATfQ5p/0BAAD9AQAACQAAAAAAAAAAAAAAAAAAAAAAcDAucGtwYXNzUEsFBgAAAAABAAEANwAAACQCAAAAAA==",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 5\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-5\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-5\",\"format\":\"qr\"},\"seat\":\"Platz 5\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "one pass in a bundle",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-5\",\"format\":\"qr\"},\"seat\":\"Platz 5\"}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAAzqKUSh0CAAAdAgAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAAGpBfckgBAAACAgAACQAAAHBhc3MuanNvbm2RTW7CMBCFr2LNtonkRP0B7wqFDSqlgLqpuhjiASwcO7IdqoCQeofesCepnKRqF93Zb8bfezM+w9a6EsMLOa+sAZElIMkXTlWhvcPMmhO5EFRxoAAJWLdDo04Yy3MsCQRMjmSCKiEBR5qOaMIDhljIeX6bZlmaXa+zoeD8imeCc0jAU4kmqMKDOAPF5z3q3khyxEZoJCRdZRXQ/QPMueD8L/NIpqYe86SbslLoA8o4RTTE4EG8ntvTiop+upG2xYGN+46lfQcBS1J7Ylnei/O63JADAQuN4cTu4PJ26aOtu6WIM1ROleiaqSItO58DNSC6NkhA44b0z6piWNR1DDq2WlYaG/b18ckea68KZrcs7Imtqj058p3bBl1hJXXk7sdioNmo06et8ryEBEryHnctepHmv8LEFFYqswMBytt0MLgZplmEfwNQSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAABqQX3JIAQAAAgIAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAAG8BAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAACaAQAAAABQSwECFAAUAAAAAAAAAAAAlw5NZfwBAAD8AQAACQAAAAAAAAAAAAAAAAAAAAAAcDAucGtwYXNzUEsBAhQAFAAAAAAAAAAAAM6ilEodAgAAHQIAAAkAAAAAAAAAAAAAAAAAIwIAAHAxLnBrcGFzc1BLBQYAAAAAAgACAG4AAABnBAAAAAA=",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Andere Band\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatSection\":\"Block C\",\"seatRow\":\"Reihe 12\",\"seatNumber\":\"Platz 7\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Andere Band\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Block C · Reihe 12 · Platz 7\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "two events",
+      "result": "{\"ok\":false,\"reason\":\"mixed_bundle\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAAVWvEdxcCAAAXAgAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAAum4dIkIBAAD/AQAACQAAAHBhc3MuanNvbmWRTW7CMBCFrxLNtonkRKWlXkJhg0opoG6qLoZkAAv/RLZDFSKk3qE37Ekq41RF6s5+M/7evHEHW2MV+leyThgNPE+hIldaUfvLHWZGn8h6L8oDeUjB2B1qccJQnqMi4DA5kvZCQQqWJB1R+0f0oVCw4i7L8yy/XecPnLEblnPGIAVHCrUXpQPeAYXnPWpsZFVLbCGN8sqj/UcbrAvGGbsGHkk31DOeZatqgc5jFSIEN/QO+Ft3Oa2o7KONpCkPybjvWJoP4LAksackL3px3qgNWeCwkOhPyT2c38/9aOu4Ed5BbYVC204FySr6HKgFHtsgBYkbkr97CsOibK7DJt+fX8lT40SZmG3i95Ss6j1ZctFtg7Y0FUVy/K4w0GwU9elFeVlCCoqcw90FvciKP2GiS1MJvQMOwplsOBw8ZHmA/wBQSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAALpuHSJCAQAA/wEAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAAGkBAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAACUAQAAAABQSwECFAAUAAAAAAAAAAAAlw5NZfwBAAD8AQAACQAAAAAAAAAAAAAAAAAAAAAAcDAucGtwYXNzUEsBAhQAFAAAAAAAAAAAAFVrxHcXAgAAFwIAAAkAAAAAAAAAAAAAAAAAIwIAAHAxLnBrcGFzc1BLBQYAAAAAAgACAG4AAABhBAAAAAA=",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-15T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatSection\":\"Block C\",\"seatRow\":\"Reihe 12\",\"seatNumber\":\"Platz 7\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-15\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Block C · Reihe 12 · Platz 7\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-15T20:00:00+01:00": {
+              "date": "2026-11-15",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "two days",
+      "result": "{\"ok\":false,\"reason\":\"mixed_bundle\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAAQHASg2EBAABhAQAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAAKX8Q4IwAAACoAAAACQAAAHBhc3MuanNvbiXMsQrCMBRG4Xf55wxpLCgZLXQRRHAUh9vmWoNNIzdRqKVv5uaLSXU9HL4JUToa/Iuyj8OeAsPimMnl5vNuryzsoZByFK5IHOyEu/hAMtaee5dgTxNuPMJiECg8qX8sRGFWmM+zQkPSRsf/8RIlUIbFYbf99/pXqui4MBsoBE6JukXQWpdlsTZGL9AXUEsDBBQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAaWNvbi5wbmcryEsHAFBLAQIUABQAAAAIAAAAAAApfxDgjAAAAKgAAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwECFAAUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAAAAAAAAAAAAAACzAAAAaWNvbi5wbmdQSwUGAAAAAAIAAgBtAAAA3gAAAAAAUEsBAhQAFAAAAAAAAAAAAJcOTWX8AQAA/AEAAAkAAAAAAAAAAAAAAAAAAAAAAHAwLnBrcGFzc1BLAQIUABQAAAAAAAAAAABAcBKDYQEAAGEBAAAJAAAAAAAAAAAAAAAAACMCAABwMS5wa3Bhc3NQSwUGAAAAAAIAAgBuAAAAqwMAAAAA",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"organizationName\":\"Stadtbücherei\",\"storeCard\":{\"primaryFields\":[{\"key\":\"nr\",\"value\":\"123\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"0004417220\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Stadtbücherei\",\"code\":{\"value\":\"0004417220\",\"format\":\"code128\"}}}",
+          "when": {}
+        }
+      ],
+      "name": "a ticket and a card",
+      "result": "{\"ok\":false,\"reason\":\"mixed_bundle\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAABAcBKDYQEAAGEBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAAApfxDgjAAAAKgAAAAJAAAAcGFzcy5qc29uJcyxCsIwFEbhd/nnDGksKBktdBFEcBSH2+Zag00jN1GopW/m5otJdT0cvglROhr8i7KPw54Cw+KYyeXm826vLOyhkHIUrkgc7IS7+EAy1p57l2BPE248wmIQKDypfyxEYVaYz7NCQ9JGx//xEiVQhsVht/33+leq6LgwGygETom6RdBal2WxNkYv0BdQSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAACl/EOCMAAAAqAAAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAALMAAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAADeAAAAAABQSwMEFAAAAAAAAAAAAEBwEoNhAQAAYQEAAAkAAABwMS5wa3Bhc3NQSwMEFAAAAAgAAAAAACl/EOCMAAAAqAAAAAkAAABwYXNzLmpzb24lzLEKwjAURuF3+ecMaSwoGS10EURwFIfb5lqDTSM3Uailb+bmi0l1PRy+CVE6GvyLso/DngLD4pjJ5ebzbq8s7KGQchSuSBzshLv4QDLWnnuXYE8TbjzCYhAoPKl/LERhVpjPs0JD0kbH//ESJVCGxWG3/ff6V6rouDAbKAROibpF0FqXZbE2Ri/QF1BLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAAKX8Q4IwAAACoAAAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAswAAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAN4AAAAAAFBLAQIUABQAAAAAAAAAAABAcBKDYQEAAGEBAAAJAAAAAAAAAAAAAAAAAAAAAABwMC5wa3Bhc3NQSwECFAAUAAAAAAAAAAAAQHASg2EBAABhAQAACQAAAAAAAAAAAAAAAACIAQAAcDEucGtwYXNzUEsFBgAAAAACAAIAbgAAABADAAAAAA==",
+      "inner": [
+        {
+          "pass": "{\"organizationName\":\"Stadtbücherei\",\"storeCard\":{\"primaryFields\":[{\"key\":\"nr\",\"value\":\"123\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"0004417220\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Stadtbücherei\",\"code\":{\"value\":\"0004417220\",\"format\":\"code128\"}}}",
+          "when": {}
+        },
+        {
+          "pass": "{\"organizationName\":\"Stadtbücherei\",\"storeCard\":{\"primaryFields\":[{\"key\":\"nr\",\"value\":\"123\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatCode128\",\"message\":\"0004417220\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"card\",\"card\":{\"name\":\"Stadtbücherei\",\"code\":{\"value\":\"0004417220\",\"format\":\"code128\"}}}",
+          "when": {}
+        }
+      ],
+      "name": "two cards",
+      "result": "{\"ok\":false,\"reason\":\"mixed_bundle\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAACv8Hxf4AAAD+AAAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAApfNtsykAAAAnAAAACQAAAHBhc3MuanNvbqtWyi9KT8zLrEosyczP80vMTVWyUopQ0lEqLskvSnVOLEpRsqqurQUAUEsDBBQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAaWNvbi5wbmcryEsHAFBLAQIUABQAAAAIAAAAAACl822zKQAAACcAAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwECFAAUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAAAAAAAAAAAAAABQAAAAaWNvbi5wbmdQSwUGAAAAAAIAAgBtAAAAewAAAAAAUEsBAhQAFAAAAAAAAAAAAJcOTWX8AQAA/AEAAAkAAAAAAAAAAAAAAAAAAAAAAHAwLnBrcGFzc1BLAQIUABQAAAAAAAAAAAAK/wfF/gAAAP4AAAAJAAAAAAAAAAAAAAAAACMCAABwMS5wa3Bhc3NQSwUGAAAAAAIAAgBuAAAASAMAAAAA",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"organizationName\":\"X\",\"storeCard\":{}}",
+          "result": "{\"ok\":false,\"reason\":\"no_code\"}",
+          "when": {}
+        }
+      ],
+      "name": "a refused pass in it",
+      "result": "{\"ok\":false,\"reason\":\"no_code\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAANwOdUgYAAAAGAAAACQAAAHAxLnBrcGFzc2thcHV0dFBLAQIUABQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAAAAAAAAAAAAAAAAAAABwMC5wa3Bhc3NQSwECFAAUAAAAAAAAAAAANwOdUgYAAAAGAAAACQAAAAAAAAAAAAAAAAAjAgAAcDEucGtwYXNzUEsFBgAAAAACAAIAbgAAAFACAAAAAA==",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": null,
+          "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}",
+          "when": {}
+        }
+      ],
+      "name": "a broken pass in it",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACBHj9uQgEAAEIBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADqSXrmbQAAAJkAAAAJAAAAcGFzcy5qc29udYwxC4MwFAb/yzdnEYRCNkVcCiW7dHhqDBmSB3kZrCH/XdpODq7H3RVwchT9QdlzfFGw0Bh6KMxMafXRGRKBLlVhprTwagV6Ktg4BcrQMM/+z8cf6Y5sFygEK0Lue9tR1b1vhrFtHpfgg/quJ1BLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA6kl65m0AAACZAAAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAlAAAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAL8AAAAAAFBLAwQUAAAAAAAAAAAANwOdUgYAAAAGAAAACQAAAHAxLnBrcGFzc2thcHV0dFBLAQIUABQAAAAAAAAAAACBHj9uQgEAAEIBAAAJAAAAAAAAAAAAAAAAAAAAAABwMC5wa3Bhc3NQSwECFAAUAAAAAAAAAAAANwOdUgYAAAAGAAAACQAAAAAAAAAAAAAAAABpAQAAcDEucGtwYXNzUEsFBgAAAAACAAIAbgAAAJYBAAAAAA==",
+      "inner": [
+        {
+          "pass": "{\"organizationName\":\"DB\",\"boardingPass\":{},\"barcodes\":[{\"format\":\"PKBarcodeFormatAztec\",\"message\":\"x\"},{\"format\":\"PKBarcodeFormatPDF417\",\"message\":\"y\"}]}",
+          "result": "{\"ok\":false,\"reason\":\"code_not_shown\"}",
+          "when": {}
+        },
+        {
+          "pass": null,
+          "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}",
+          "when": {}
+        }
+      ],
+      "name": "a refused pass first",
+      "result": "{\"ok\":false,\"reason\":\"code_not_shown\"}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAABoLzf1UAEAAFABAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAAADgfPHewAAAJIAAAAJAAAAcGFzcy5qc29uRYyxCsIwGAbf5ZsTSApK/UdRFxctnSoOMf0tQZtAErqEvLtUB+GWu+EKeGGfe2dfnEGlCkR+82J8PpjMIDSq2UqlpdK9VqRWBgg8TLRh5AS6FTxDnE0G4XLe//rpW64dBGZOyUzryuu/Hr0No/MTCC4F2babndSo9/oBUEsDBBQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAaWNvbi5wbmcryEsHAFBLAQIUABQAAAAIAAAAAAADgfPHewAAAJIAAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwECFAAUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAAAAAAAAAAAAAACiAAAAaWNvbi5wbmdQSwUGAAAAAAIAAgBtAAAAzQAAAAAAUEsDBBQAAAAAAAAAAAD8rq0RUQEAAFEBAAAJAAAAcDEucGtwYXNzUEsDBBQAAAAIAAAAAABgPIzWfAAAAJIAAAAJAAAAcGFzcy5qc29uRcyxCsIwFEbhd/nnBG4KSr2jqIuLSifFIabXUmoTSEKXkHcXdXA833AKZBGfu9FNksGlKkR5yWJ93tksYDTUrDUZTaYzhomY6AqFh40u9JLAt4JniLPNYJyO258fvnK+QGGWlOzwWfnmn3vvQj/6AYwxBd22q402qPf6BlBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAAYDyM1nwAAACSAAAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAowAAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAM4AAAAAAFBLAQIUABQAAAAAAAAAAABoLzf1UAEAAFABAAAJAAAAAAAAAAAAAAAAAAAAAABwMC5wa3Bhc3NQSwECFAAUAAAAAAAAAAAA/K6tEVEBAABRAQAACQAAAAAAAAAAAAAAAAB3AQAAcDEucGtwYXNzUEsFBgAAAAACAAIAbgAAAO8CAAAAAA==",
+      "inner": [
+        {
+          "pass": "{\"eventTicket\":{},\"relevantDate\":\"2026-01-01T10:00:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"n1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-01-01\",\"time\":\"11:00\",\"seats\":[{\"code\":{\"value\":\"n1\",\"format\":\"qr\"}}]}}",
+          "when": {
+            "2026-01-01T10:00:00Z": {
+              "date": "2026-01-01",
+              "time": "11:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"eventTicket\":{},\"relevantDate\":\"2026-01-01T11:00:00Z\",\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"n2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-01-01\",\"time\":\"12:00\",\"seats\":[{\"code\":{\"value\":\"n2\",\"format\":\"qr\"}}]}}",
+          "when": {
+            "2026-01-01T11:00:00Z": {
+              "date": "2026-01-01",
+              "time": "12:00"
+            }
+          }
+        }
+      ],
+      "name": "nameless tickets",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"date\":\"2026-01-01\",\"time\":\"11:00\",\"seats\":[{\"code\":{\"value\":\"n1\",\"format\":\"qr\"}},{\"code\":{\"value\":\"n2\",\"format\":\"qr\"}}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAAAOCFInUQEAAFEBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAACBUzBrfAAAAJgAAAAJAAAAcGFzcy5qc29uRYw9C8IwFEX/y53ToYNQ3yjYxcWvTRyeybOENokkaaGE/nepHRzP4dxbIJP4fLe6lwwq+ETrOM6tlcEk0KOglxkEgcLEwygg3NgJluei8OKog5EtfIfoOINwPh023/7M5QoFJylxt67H+o9Hr4OxvgPBplA1zW5f1ev1F1BLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAAgVMwa3wAAACYAAAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAAowAAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAM4AAAAAAFBLAwQUAAAAAAAAAAAAnFZJ1FEBAABRAQAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAAfyjQD3wAAACYAAAACQAAAHBhc3MuanNvbkWMPQvCMBRF/8ud00FBqG8U7OLi1yYOz+RZQptEkrRQQv+71A6O53DuLZBRfL5b3UkGFXyidRynxkpvEuhR0MkEgkBh5H4QEG7sBPNzVnhx1MHIGr5DdJxBOJ8Oq29+5nKFgpOUuF3Ww/aPR6+Dsb4FwaZQ1fVuX22W6y9QSwMEFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAABpY29uLnBuZyvISwcAUEsBAhQAFAAAAAgAAAAAAH8o0A98AAAAmAAAAAkAAAAAAAAAAAAAAAAAAAAAAHBhc3MuanNvblBLAQIUABQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAAAAAAAAAAAAAAKMAAABpY29uLnBuZ1BLBQYAAAAAAgACAG0AAADOAAAAAABQSwECFAAUAAAAAAAAAAAADghSJ1EBAABRAQAACQAAAAAAAAAAAAAAAAAAAAAAcDAucGtwYXNzUEsBAhQAFAAAAAAAAAAAAJxWSdRRAQAAUQEAAAkAAAAAAAAAAAAAAAAAeAEAAHAxLnBrcGFzc1BLBQYAAAAAAgACAG4AAADwAgAAAAA=",
+      "inner": [
+        {
+          "pass": "{\"eventTicket\":{\"primaryFields\":[{\"key\":\"e\",\"value\":\"Same\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"u1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Same\",\"seats\":[{\"code\":{\"value\":\"u1\",\"format\":\"qr\"}}]}}",
+          "when": {}
+        },
+        {
+          "pass": "{\"eventTicket\":{\"primaryFields\":[{\"key\":\"e\",\"value\":\"Same\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"u2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Same\",\"seats\":[{\"code\":{\"value\":\"u2\",\"format\":\"qr\"}}]}}",
+          "when": {}
+        }
+      ],
+      "name": "undated tickets",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Same\",\"seats\":[{\"code\":{\"value\":\"u1\",\"format\":\"qr\"}},{\"code\":{\"value\":\"u2\",\"format\":\"qr\"}}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACDFtyMAQAAAAEAAAAKAAAAUkVBRE1FLnR4dHhQSwMEFAAAAAAAAAAAABUm2/sBAAAAAQAAAAwAAAB4LlBLUEFTUy50eHR5UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAJAAAAcDAucGtwYXNzUEsDBBQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAcGFzcy5qc29ubZHPTgIxEMZfZTNXu0lL1ECPKlyIiEK8GA/D7gAN/bNpuyTLhsR38A19EtMtRg/ept90ft98mR62zhuMr+SDchakYFBTqLxq4vCGubMn8jGq6kARGDi/Q6tOmNoLNAQSpkeyURlg4EnTEW18wJgaIz66LYUoxfVaTCTnV1xIzoFBIIM2qiqA7IHS+AV173TdaOyAZXkV0f9DG3HJ+V/gkWxLF8aT7kyjMESsU4TkhjGAfOuHatGaDXmQsNQYT4WA8/v54rbOIWUPjVcGfTdTpOs8eqAOZP4GDDRuSP9ET/6o27/7F18fn8VjG1RVuG0R91Ssmj15Ctltg75yNWVyvkBaaH6X9dmgPL8AA0Mh4G5AL0vxK0xt5WpldyBBBVeOxzeTcojyDVBLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA1eIY/ScBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATgEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHkBAAAAAFBLAwQUAAAAAAAAAAAACdgyuP0BAAD9AQAACQAAAHAxLnBrcGFzc1BLAwQUAAAACAAAAAAA+v6EISgBAADSAQAACQAAAHBhc3MuanNvbm2RTU7DMBCFrxLNlkSyI0Ctl0C7qSiFVmwQi2kyba36J7KdSmlUiTtwQ06CHBe1C3bjN57vzdP0sLFOY3gn56U1IHgONfnKySYMb5hZcyQXgqz2FCAH67Zo5BFje46aQMDkQCZIDTk4UnRAE54wxEbJyvuC84LfrvhYMHbDuGAMcvCk0QRZeRA9UBw/ox6tqhuFHeRJXgZ0/9BKJhi7Bh7ItHRmvKhONxJ9wDpGiG4YPIiPfqjmrV6TAwELheGYlXD6PJ3dVimk6KFxUqPrppJUnUb31IFI3yAHhWtSf9GjP6r2ev/s5+s7e269rDK7ycKOsmWzI0c+ua3RVbamRE4XiAvNHpI+HZTXN8hBk/e4HdCLorwIE1PZWpotCJDeFqPR3bjgEf4LUEsDBBQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAaWNvbi5wbmcryEsHAFBLAQIUABQAAAAIAAAAAAD6/oQhKAEAANIBAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwECFAAUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAAAAAAAAAAAAAABPAQAAaWNvbi5wbmdQSwUGAAAAAAIAAgBtAAAAegEAAAAAUEsBAhQAFAAAAAAAAAAAAIMW3IwBAAAAAQAAAAoAAAAAAAAAAAAAAAAAAAAAAFJFQURNRS50eHRQSwECFAAUAAAAAAAAAAAAFSbb+wEAAAABAAAADAAAAAAAAAAAAAAAAAApAAAAeC5QS1BBU1MudHh0UEsBAhQAFAAAAAAAAAAAAJcOTWX8AQAA/AEAAAkAAAAAAAAAAAAAAAAAVAAAAHAwLnBrcGFzc1BLAQIUABQAAAAAAAAAAAAJ2DK4/QEAAP0BAAAJAAAAAAAAAAAAAAAAAHcCAABwMS5wa3Bhc3NQSwUGAAAAAAQABADgAAAAmwQAAAAA",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 2\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "beside other files",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"},{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACXDk1l/AEAAPwBAAAIAAAAQS5QS1BBU1NQSwMEFAAAAAgAAAAAANXiGP0nAQAA0gEAAAkAAABwYXNzLmpzb25tkc9OAjEQxl9lM1e7SUvUQI8qXIiIQrwYD8PuAA39s2m7JMuGxHfwDX0S0y1GD96m33R+33yZHrbOG4yv5INyFqRgUFOovGri8Ia5syfyMarqQBEYOL9Dq06Y2gs0BBKmR7JRGWDgSdMRbXzAmBojProthSjF9VpMJOdXXEjOgUEggzaqKoDsgdL4BXXvdN1o7IBleRXR/0Mbccn5X+CRbEsXxpPuTKMwRKxThOSGMYB864dq0ZoNeZCw1BhPhYDz+/nits4hZQ+NVwZ9N1Ok6zx6oA5k/gYMNG5I/0RP/qjbv/sXXx+fxWMbVFW4bRH3VKyaPXkK2W2DvnI1ZXK+QFpofpf12aA8vwADQyHgbkAvS/ErTG3lamV3IEEFV47HN5NyiPINUEsDBBQAAAAIAAAAAACQAxiDBQAAAAMAAAAIAAAAaWNvbi5wbmcryEsHAFBLAQIUABQAAAAIAAAAAADV4hj9JwEAANIBAAAJAAAAAAAAAAAAAAAAAAAAAABwYXNzLmpzb25QSwECFAAUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAAAAAAAAAAAAAABOAQAAaWNvbi5wbmdQSwUGAAAAAAIAAgBtAAAAeQEAAAAAUEsDBBQAAAAAAAAAAAAJ2DK4/QEAAP0BAAAIAAAAQi5Qa1Bhc3NQSwMEFAAAAAgAAAAAAPr+hCEoAQAA0gEAAAkAAABwYXNzLmpzb25tkU1OwzAQha8SzZZEsiNArZdAu6kohVZsEItpMm2t+ieynUppVIk7cENOghwXtQt24zee783T9LCxTmN4J+elNSB4DjX5yskmDG+YWXMkF4Ks9hQgB+u2aOQRY3uOmkDA5EAmSA05OFJ0QBOeMMRGycr7gvOC3674WDB2w7hgDHLwpNEEWXkQPVAcP6MeraobhR3kSV4GdP/QSiYYuwYeyLR0ZryoTjcSfcA6RohuGDyIj36o5q1ekwMBC4XhmJVw+jyd3VYppOihcVKj66aSVJ1G99SBSN8gB4VrUn/Roz+q9nr/7OfrO3tuvawyu8nCjrJlsyNHPrmt0VW2pkROF4gLzR6SPh2U1zfIQZP3uB3Qi6K8CBNT2VqaLQiQ3haj0d244BH+C1BLAwQUAAAACAAAAAAAkAMYgwUAAAADAAAACAAAAGljb24ucG5nK8hLBwBQSwECFAAUAAAACAAAAAAA+v6EISgBAADSAQAACQAAAAAAAAAAAAAAAAAAAAAAcGFzcy5qc29uUEsBAhQAFAAAAAgAAAAAAJADGIMFAAAAAwAAAAgAAAAAAAAAAAAAAAAATwEAAGljb24ucG5nUEsFBgAAAAACAAIAbQAAAHoBAAAAAFBLAQIUABQAAAAAAAAAAACXDk1l/AEAAPwBAAAIAAAAAAAAAAAAAAAAAAAAAABBLlBLUEFTU1BLAQIUABQAAAAAAAAAAAAJ2DK4/QEAAP0BAAAIAAAAAAAAAAAAAAAAACICAABCLlBrUGFzc1BLBQYAAAAAAgACAGwAAABFBAAAAAA=",
+      "inner": [],
+      "name": "upper-case names",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"},{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}"
+    },
+    {
+      "bytes": "UEsDBBQAAAAAAAAAAACDFtyMAQAAAAEAAAAFAAAAYS50eHR4UEsBAhQAFAAAAAAAAAAAAIMW3IwBAAAAAQAAAAUAAAAAAAAAAAAAAAAAAAAAAGEudHh0UEsFBgAAAAABAAEAMwAAACQAAAAAAA==",
+      "inner": [],
+      "name": "no passes in it",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    },
+    {
+      "bytes": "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",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 2\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 3\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-3\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-3\",\"format\":\"qr\"},\"seat\":\"Platz 3\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 4\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-4\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-4\",\"format\":\"qr\"},\"seat\":\"Platz 4\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 5\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-5\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-5\",\"format\":\"qr\"},\"seat\":\"Platz 5\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 6\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-6\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-6\",\"format\":\"qr\"},\"seat\":\"Platz 6\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 7\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-7\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-7\",\"format\":\"qr\"},\"seat\":\"Platz 7\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 8\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-8\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-8\",\"format\":\"qr\"},\"seat\":\"Platz 8\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 9\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-9\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-9\",\"format\":\"qr\"},\"seat\":\"Platz 9\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 10\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-10\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-10\",\"format\":\"qr\"},\"seat\":\"Platz 10\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 11\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-11\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-11\",\"format\":\"qr\"},\"seat\":\"Platz 11\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 12\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-12\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-12\",\"format\":\"qr\"},\"seat\":\"Platz 12\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 13\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-13\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-13\",\"format\":\"qr\"},\"seat\":\"Platz 13\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 14\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-14\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-14\",\"format\":\"qr\"},\"seat\":\"Platz 14\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 15\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-15\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-15\",\"format\":\"qr\"},\"seat\":\"Platz 15\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 16\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-16\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-16\",\"format\":\"qr\"},\"seat\":\"Platz 16\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 17\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-17\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-17\",\"format\":\"qr\"},\"seat\":\"Platz 17\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 18\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-18\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-18\",\"format\":\"qr\"},\"seat\":\"Platz 18\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 19\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-19\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-19\",\"format\":\"qr\"},\"seat\":\"Platz 19\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 20\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-20\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-20\",\"format\":\"qr\"},\"seat\":\"Platz 20\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "twenty passes",
+      "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"},{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"},{\"code\":{\"value\":\"CP-3\",\"format\":\"qr\"},\"seat\":\"Platz 3\"},{\"code\":{\"value\":\"CP-4\",\"format\":\"qr\"},\"seat\":\"Platz 4\"},{\"code\":{\"value\":\"CP-5\",\"format\":\"qr\"},\"seat\":\"Platz 5\"},{\"code\":{\"value\":\"CP-6\",\"format\":\"qr\"},\"seat\":\"Platz 6\"},{\"code\":{\"value\":\"CP-7\",\"format\":\"qr\"},\"seat\":\"Platz 7\"},{\"code\":{\"value\":\"CP-8\",\"format\":\"qr\"},\"seat\":\"Platz 8\"},{\"code\":{\"value\":\"CP-9\",\"format\":\"qr\"},\"seat\":\"Platz 9\"},{\"code\":{\"value\":\"CP-10\",\"format\":\"qr\"},\"seat\":\"Platz 10\"},{\"code\":{\"value\":\"CP-11\",\"format\":\"qr\"},\"seat\":\"Platz 11\"},{\"code\":{\"value\":\"CP-12\",\"format\":\"qr\"},\"seat\":\"Platz 12\"},{\"code\":{\"value\":\"CP-13\",\"format\":\"qr\"},\"seat\":\"Platz 13\"},{\"code\":{\"value\":\"CP-14\",\"format\":\"qr\"},\"seat\":\"Platz 14\"},{\"code\":{\"value\":\"CP-15\",\"format\":\"qr\"},\"seat\":\"Platz 15\"},{\"code\":{\"value\":\"CP-16\",\"format\":\"qr\"},\"seat\":\"Platz 16\"},{\"code\":{\"value\":\"CP-17\",\"format\":\"qr\"},\"seat\":\"Platz 17\"},{\"code\":{\"value\":\"CP-18\",\"format\":\"qr\"},\"seat\":\"Platz 18\"},{\"code\":{\"value\":\"CP-19\",\"format\":\"qr\"},\"seat\":\"Platz 19\"},{\"code\":{\"value\":\"CP-20\",\"format\":\"qr\"},\"seat\":\"Platz 20\"}]}}"
+    },
+    {
+      "bytes": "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",
+      "inner": [
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 1\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-1\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-1\",\"format\":\"qr\"},\"seat\":\"Platz 1\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 2\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-2\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-2\",\"format\":\"qr\"},\"seat\":\"Platz 2\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 3\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-3\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-3\",\"format\":\"qr\"},\"seat\":\"Platz 3\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 4\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-4\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-4\",\"format\":\"qr\"},\"seat\":\"Platz 4\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 5\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-5\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-5\",\"format\":\"qr\"},\"seat\":\"Platz 5\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 6\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-6\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-6\",\"format\":\"qr\"},\"seat\":\"Platz 6\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 7\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-7\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-7\",\"format\":\"qr\"},\"seat\":\"Platz 7\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 8\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-8\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-8\",\"format\":\"qr\"},\"seat\":\"Platz 8\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 9\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-9\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-9\",\"format\":\"qr\"},\"seat\":\"Platz 9\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 10\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-10\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-10\",\"format\":\"qr\"},\"seat\":\"Platz 10\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 11\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-11\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-11\",\"format\":\"qr\"},\"seat\":\"Platz 11\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 12\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-12\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-12\",\"format\":\"qr\"},\"seat\":\"Platz 12\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 13\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-13\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-13\",\"format\":\"qr\"},\"seat\":\"Platz 13\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 14\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-14\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-14\",\"format\":\"qr\"},\"seat\":\"Platz 14\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 15\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-15\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-15\",\"format\":\"qr\"},\"seat\":\"Platz 15\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 16\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-16\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-16\",\"format\":\"qr\"},\"seat\":\"Platz 16\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 17\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-17\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-17\",\"format\":\"qr\"},\"seat\":\"Platz 17\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 18\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-18\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-18\",\"format\":\"qr\"},\"seat\":\"Platz 18\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 19\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-19\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-19\",\"format\":\"qr\"},\"seat\":\"Platz 19\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 20\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-20\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-20\",\"format\":\"qr\"},\"seat\":\"Platz 20\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        },
+        {
+          "pass": "{\"formatVersion\":1,\"description\":\"Konzertticket\",\"organizationName\":\"Eventim\",\"relevantDate\":\"2026-11-14T19:00+01:00\",\"semantics\":{\"eventName\":\"Coldplay\",\"eventStartDate\":\"2026-11-14T20:00:00+01:00\",\"venueName\":\"Olympiastadion\",\"seats\":[{\"seatNumber\":\"Platz 21\"}]},\"eventTicket\":{\"primaryFields\":[{\"key\":\"event\",\"label\":\"Event\",\"value\":\"Coldplay – Music of the Spheres\"}]},\"barcodes\":[{\"format\":\"PKBarcodeFormatQR\",\"message\":\"CP-21\",\"messageEncoding\":\"iso-8859-1\"}]}",
+          "result": "{\"ok\":true,\"kind\":\"ticket\",\"ticket\":{\"name\":\"Coldplay\",\"date\":\"2026-11-14\",\"time\":\"20:00\",\"place\":\"Olympiastadion\",\"seats\":[{\"code\":{\"value\":\"CP-21\",\"format\":\"qr\"},\"seat\":\"Platz 21\"}]}}",
+          "when": {
+            "2026-11-14T19:00+01:00": {
+              "date": "2026-11-14",
+              "time": "19:00"
+            },
+            "2026-11-14T20:00:00+01:00": {
+              "date": "2026-11-14",
+              "time": "20:00"
+            }
+          }
+        }
+      ],
+      "name": "twenty-one passes",
+      "result": "{\"ok\":false,\"reason\":\"not_a_pass\"}"
+    }
+  ],
+  "zone": "Europe/Berlin"
+}

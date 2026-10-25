@@ -31,6 +31,8 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 
 const F = await import("../src/app/lib/passwords/vault-filters.ts");
 F.initVaultFiltersSync();
+// 3828b: the records run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { resetLocalWriteState } = await import("../src/app/lib/local-store.ts");
 
 let fail = 0;

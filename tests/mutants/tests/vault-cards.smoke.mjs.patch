@@ -1,11 +1,13 @@
---- a/src/app/lib/passwords/cards.ts
-+++ b/src/app/lib/passwords/cards.ts
-@@ -290,7 +290,7 @@
+# 3828: the code under test runs in the core (WebAssembly). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/passwords/cards.rs b/core/src/cards/passwords/cards.rs
+--- a/core/src/cards/passwords/cards.rs
++++ b/core/src/cards/passwords/cards.rs
+@@ -430,7 +430,7 @@
  
- /** A ticket is past from the day after its date — on the day itself it still stands at the top. */
- export function isPastTicket(t: VaultTicket, today = localToday()): boolean {
--  return t.date < today;
-+  return t.date <= today; // mutant 597ay: a ticket is past on its own day
+ /// `t.date < today`: a ticket is past from the day after its date.
+ fn is_past(t: &Jv, today: &[u16]) -> bool {
+-    matches!(t.get("date"), Some(Jv::Str(d)) if d.as_slice() < today)
++    matches!(t.get("date"), Some(Jv::Str(d)) if d.as_slice() <= today) // mutant 597ay: a ticket is past on its own day
  }
  
- function ticketKey(t: VaultTicket): string {
+ /// `ticketKey`: `` `${date} ${time ?? "99:99"}` `` (a stored ticket holds

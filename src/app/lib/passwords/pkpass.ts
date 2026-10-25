@@ -20,10 +20,17 @@
  *
  * A `.pkpasses` bundle with several event tickets for the same thing and day
  * becomes one ticket with one code per seat.
+ *
+ * Since 3828d these rules run in the core's cards module
+ * (`core/src/cards/passwords/pkpass.rs`, card 0.134.5). What stays here is the
+ * platform's: the zip container (`zip-reader.ts` with the platform's inflater,
+ * shared with the data export), its caps, and the day and time a pass's date
+ * text is on this device (`new Date(…)` in the device's zone) — the core names
+ * the date texts, this file turns each into the local day and hands it in.
  */
 
 import { listZipEntries, looksLikeZip, readZipEntry } from "@/app/lib/zip-reader";
-import { encodeBarcode } from "@/app/lib/barcode-encode";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { localToday, type TicketSeat, type VaultCode, type VaultTicketInput } from "./cards";
 
 /** A wallet file bigger than this is not a pass (passes are a few hundred KB with their images). */
@@ -49,103 +56,23 @@ export type PkpassResult =
 type Json = Record<string, unknown>;
 
 const obj = (v: unknown): Json | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : null);
-const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined);
 
-interface PassField {
-  key: string;
-  label?: string;
-  value?: string;
-}
-
-function fieldsOf(style: Json | null): PassField[] {
-  if (!style) return [];
-  const out: PassField[] = [];
-  for (const group of ["primaryFields", "secondaryFields", "auxiliaryFields", "headerFields"]) {
-    const list = style[group];
-    if (!Array.isArray(list)) continue;
-    for (const f of list) {
-      const o = obj(f);
-      const key = o && str(o.key);
-      if (o && key) out.push({ key: key.toLowerCase(), label: str(o.label), value: str(o.value) });
-    }
-  }
-  return out;
-}
-
-/** The first code we can show, or why not. */
-function pickCode(pass: Json): VaultCode | PkpassRefusal {
-  const list: unknown[] = Array.isArray(pass.barcodes) ? pass.barcodes : pass.barcode ? [pass.barcode] : [];
-  let any = false;
-  for (const b of list) {
-    const o = obj(b);
-    const message = o && typeof o.message === "string" ? o.message : undefined;
-    if (!o || !message) continue;
-    any = true;
-    if (o.format === "PKBarcodeFormatQR") return { value: message, format: "qr" };
-    if (o.format === "PKBarcodeFormatCode128" && encodeBarcode(message, "code128")) return { value: message, format: "code128" };
-  }
-  return any ? "code_not_shown" : "no_code";
-}
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Passwords, { pkpass: q });
 
 /** A W3C date-time with offset → local day and time on this device (`null` when unreadable). */
-function localDayTime(v: unknown): { date: string; time: string } | null {
-  const s = str(v);
-  if (!s) return null;
+function localDayTime(s: string): { date: string; time: string } | null {
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return null;
   const p = (n: number) => String(n).padStart(2, "0");
   return { date: localToday(d), time: `${p(d.getHours())}:${p(d.getMinutes())}` };
 }
 
-function seatText(semantics: Json | null, fields: PassField[]): string | undefined {
-  const seats = semantics && Array.isArray(semantics.seats) ? semantics.seats.map(obj).filter(Boolean) as Json[] : [];
-  const first = seats[0];
-  if (first) {
-    const parts = [str(first.seatSection), str(first.seatRow), str(first.seatNumber)].filter(Boolean);
-    const described = str(first.seatDescription);
-    if (parts.length) return parts.join(" · ");
-    if (described) return described;
-  }
-  const wanted = ["section", "block", "row", "reihe", "seat", "platz"];
-  const parts = fields
-    .filter((f) => f.value && wanted.some((w) => f.key.includes(w)))
-    .map((f) => (f.label ? `${f.label} ${f.value}` : f.value as string));
-  return parts.length ? parts.join(" · ") : undefined;
-}
-
-function placeText(semantics: Json | null, fields: PassField[]): string | undefined {
-  const venue = semantics && str(semantics.venueName);
-  if (venue) return venue;
-  return fields.find((f) => f.value && /venue|location|ort|place|stadium|arena/.test(f.key))?.value;
-}
-
 /** One `pass.json` read into what the forms need. */
 export function readPassJson(pass: Json): PkpassResult {
-  const code = pickCode(pass);
-  if (typeof code === "string") return { ok: false, reason: code };
-  const semantics = obj(pass.semantics);
-  const style = obj(pass.eventTicket) ?? obj(pass.storeCard) ?? obj(pass.boardingPass) ?? obj(pass.coupon) ?? obj(pass.generic);
-  const fields = fieldsOf(style);
-  const when = localDayTime(semantics?.eventStartDate) ?? localDayTime(pass.relevantDate);
-  const description = str(pass.description);
-  const org = str(pass.organizationName) ?? str(pass.logoText);
-
-  if (obj(pass.storeCard) || (!obj(pass.eventTicket) && !when)) {
-    return { ok: true, kind: "card", card: { name: org ?? description ?? "", code } };
-  }
-  const name = str(semantics?.eventName) ?? fields.find((f) => f.value && !/date|time|datum|uhrzeit/.test(f.key))?.value ?? description ?? org;
-  const seat = seatText(semantics, fields);
-  return {
-    ok: true,
-    kind: "ticket",
-    ticket: {
-      name,
-      date: when?.date,
-      time: when?.time,
-      place: placeText(semantics, fields),
-      seats: [seat ? { code, seat } : { code }],
-    },
-  };
+  const text = JSON.stringify(pass);
+  const when: Record<string, { date: string; time: string } | null> = {};
+  for (const s of ask<string[]>({ q: "dates", pass: text })) when[s] = localDayTime(s);
+  return JSON.parse(ask<string>({ q: "read", pass: text, when: JSON.stringify(when) })) as PkpassResult;
 }
 
 async function passJsonFrom(bytes: Uint8Array): Promise<Json | null> {
@@ -184,14 +111,6 @@ export async function readWalletFile(bytes: Uint8Array): Promise<PkpassResult> {
       results.push({ ok: false, reason: "not_a_pass" });
     }
   }
-  // One refused pass refuses the bundle: nothing half saved.
-  const refused = results.find((r) => !r.ok);
-  if (refused) return refused;
-  const ok = results as Extract<PkpassResult, { ok: true }>[];
-  if (ok.length === 1) return ok[0];
-  const tickets = ok.filter((r): r is Extract<PkpassResult, { kind: "ticket" }> => r.kind === "ticket");
-  const first = tickets[0]?.ticket;
-  const same = !!first && tickets.length === ok.length && tickets.every((r) => r.ticket.name === first.name && r.ticket.date === first.date);
-  if (!same) return { ok: false, reason: "mixed_bundle" };
-  return { ok: true, kind: "ticket", ticket: { ...first, seats: tickets.flatMap((r) => r.ticket.seats) } };
+  // One refused pass refuses the bundle (nothing half saved); one event's seats become one ticket.
+  return JSON.parse(ask<string>({ q: "bundle", results: results.map((r) => JSON.stringify(r)) })) as PkpassResult;
 }

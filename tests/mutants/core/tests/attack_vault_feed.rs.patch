@@ -1,0 +1,13 @@
+# 3828: the code under test runs in the core. Measure: patch -p1 < this, `cargo test --test <file>` in core/ (red), patch -p1 -R.
+diff --git a/core/src/cards/passwords/feed.rs b/core/src/cards/passwords/feed.rs
+--- a/core/src/cards/passwords/feed.rs
++++ b/core/src/cards/passwords/feed.rs
+@@ -70,7 +70,7 @@
+ /// `snapshotFilters`: an own filter with only the picked password entries.
+ fn snapshot_filter(f: &Jv, entry_ids: &[Jv]) -> Jv {
+     let ids = match f.get("entryIds") {
+-        Some(Jv::Arr(ids)) => ids.iter().filter(|id| entry_ids.iter().any(|e| e.strict_eq(id))).cloned().collect(),
++        Some(Jv::Arr(ids)) => ids.clone(), // mutant 3828e: a filter hands its cards' ids to the vault device
+         _ => Vec::new(),
+     };
+     let mut o = JsObject::new();

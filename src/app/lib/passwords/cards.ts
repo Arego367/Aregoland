@@ -15,13 +15,20 @@
  *
  * Every mutation writes first and mirrors only what was written (as in
  * `entries.ts`).
+ *
+ * Since 3828b the records, their shape check, the code rules and every writer
+ * run in the core's cards module (`core/src/cards/passwords/cards.rs`, card
+ * 0.134.5); this file keeps the names, the event, the mirroring, the sync
+ * registration and what needs the device or the app language: today's date
+ * in the device's zone, the search and the cards' order by name (ICU), the
+ * day badge. The vault's screen waits for the module in its chunk loader.
  */
 
 import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { PALETTE_TONES, isPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
-import { encodeBarcode, isBarcodeFormat, pickBarcodeFormat, type BarcodeFormat } from "@/app/lib/barcode-encode";
-import { qrFits } from "@/app/lib/qr-encode";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
+import type { PaletteTone } from "@/app/lib/palette-color";
+import type { BarcodeFormat } from "@/app/lib/barcode-encode";
 
 export const VAULT_CARDS_KEY = localKey("aregoland_vault_cards", { travels: "pot", pot: "vault_card" });
 
@@ -77,101 +84,82 @@ export const POT_VAULT_CARD = definePot<VaultCardItem>("vault_card");
 
 export const VAULT_CARDS_CHANGED_EVENT = "aregoland-vault-cards-changed";
 
-/** A QR code holds at most this much here (the largest version at level M is ~2300 bytes). */
-const MAX_CODE_LENGTH = 2000;
-const MAX_SEATS = 20;
-const MAX_TEXT = 200;
-
 function notifyChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(VAULT_CARDS_CHANGED_EVENT));
+}
+
+// ── The core (3828b, card 0.134.5) ──────────────────────────────────────────
+//
+// Values cross as JSON text both ways, so the stored bytes and the mirrored
+// item keep their member order and a lone surrogate. The ids are drawn here,
+// exactly where the web always drew them.
+
+const t = (v: unknown): string | undefined => JSON.stringify(v);
+
+/** A TypeError the record code throws stays a TypeError for the caller. */
+function core<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const at = msg.indexOf("TypeError: ");
+    if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+    throw err;
+  }
+}
+
+const ask = <T>(q: Record<string, unknown>): T => core(() => queryCard<T>(CoreCard.Passwords, { cards: q }));
+const act = <T>(a: Record<string, unknown>): T => core(() => actCard<T>(CoreCard.Passwords, { cards: a }));
+const parsed = <T>(text: string | null): T | undefined => (text === null ? undefined : (JSON.parse(text) as T));
+
+interface Saved {
+  entry: string | null;
+  /** A write was tried — the change event goes out then (as `saveAll` did). */
+  wrote: boolean;
+}
+
+function landed<T extends VaultCardItem>(done: Saved): T | undefined {
+  if (done.wrote) notifyChanged();
+  const item = parsed<T>(done.entry);
+  if (item) syncUpsert(POT_VAULT_CARD, item);
+  return item;
 }
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
 export function isVaultCodeFormat(v: unknown): v is VaultCodeFormat {
-  return v === "qr" || isBarcodeFormat(v);
+  return ask<boolean>({ q: "isFormat", value: t(v) });
 }
 
 /** Can this code be shown as it says — a barcode format the value fits, or any QR text? */
 export function isShowableCode(code: VaultCode): boolean {
-  if (!code.value || code.value.length > MAX_CODE_LENGTH) return false;
-  // 3384k: the QR limit is in UTF-8 bytes (level M, as the show view draws it).
-  return code.format === "qr" ? qrFits(code.value, "M") : encodeBarcode(code.value, code.format) !== null;
+  return ask<boolean>({ q: "showable", code: t(code) });
 }
-
-function isVaultCode(v: unknown): v is VaultCode {
-  if (!v || typeof v !== "object") return false;
-  const c = v as Record<string, unknown>;
-  return typeof c.value === "string" && c.value.length > 0 && c.value.length <= MAX_CODE_LENGTH && isVaultCodeFormat(c.format);
-}
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** A real calendar day (`2026-02-30` is not). */
 export function isIsoDate(v: unknown): v is string {
-  if (typeof v !== "string" || !DATE_RE.test(v)) return false;
-  const [y, m, d] = v.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  return ask<boolean>({ q: "isDate", value: t(v) });
 }
 
 export function isClockTime(v: unknown): v is string {
-  return typeof v === "string" && TIME_RE.test(v);
+  return ask<boolean>({ q: "isTime", value: t(v) });
 }
-
-const optString = (x: unknown) => x === undefined || typeof x === "string";
 
 /** Shape check for what is read back or arrives from another device. */
 export function isVaultCardItem(v: unknown): v is VaultCardItem {
-  if (!v || typeof v !== "object") return false;
-  const e = v as Record<string, unknown>;
-  if (typeof e.id !== "string" || typeof e.name !== "string" || !e.name) return false;
-  if (!isPaletteTone(e.tone) || typeof e.createdAt !== "string" || typeof e.updatedAt !== "string") return false;
-  if (e.kind === "card") return isVaultCode(e.code);
-  if (e.kind !== "ticket") return false;
-  return (
-    isIsoDate(e.date) &&
-    (e.time === undefined || isClockTime(e.time)) &&
-    (e.doors === undefined || isClockTime(e.doors)) &&
-    optString(e.place) &&
-    Array.isArray(e.seats) &&
-    e.seats.length > 0 &&
-    e.seats.length <= MAX_SEATS &&
-    e.seats.every((s) => !!s && typeof s === "object" && isVaultCode((s as TicketSeat).code) && optString((s as TicketSeat).seat))
-  );
+  if (v === undefined) return false;
+  return ask<boolean>({ q: "isItem", value: t(v) });
 }
 
 // ── Store ────────────────────────────────────────────────────────────────────
 
 export function loadVaultCards(): VaultCardItem[] {
-  try {
-    const raw = readLocal(VAULT_CARDS_KEY);
-    const list: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter(isVaultCardItem) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAll(items: VaultCardItem[]): boolean {
-  const written = writeLocal(VAULT_CARDS_KEY, JSON.stringify(items));
-  notifyChanged();
-  return written;
+  return JSON.parse(ask<{ text: string }>({ q: "list" }).text) as VaultCardItem[];
 }
 
 export function getVaultCard(id: string): VaultCardItem | undefined {
-  return loadVaultCards().find((e) => e.id === id);
+  return parsed<VaultCardItem>(ask<string | null>({ q: "get", id: t(id) }));
 }
-
-function nextTone(items: VaultCardItem[]): PaletteTone {
-  return PALETTE_TONES[items.length % PALETTE_TONES.length];
-}
-
-const clip = (s: string | undefined) => {
-  const v = (s ?? "").trim().slice(0, MAX_TEXT);
-  return v || undefined;
-};
 
 /**
  * A typed code as it is kept: spaces out of a barcode number (they are only
@@ -179,105 +167,35 @@ const clip = (s: string | undefined) => {
  * `null` when it cannot be shown.
  */
 export function normalizeCode(value: string, format: VaultCodeFormat | "barcode"): VaultCode | null {
-  if (format === "qr") {
-    const v = value.trim();
-    return v && v.length <= MAX_CODE_LENGTH && qrFits(v, "M") ? { value: v, format: "qr" } : null;
-  }
-  const v = value.replace(/\s+/g, "");
-  if (!v) return null;
-  const resolved = format === "barcode" ? pickBarcodeFormat(v) : format;
-  const code: VaultCode = { value: v, format: resolved };
-  return isShowableCode(code) ? code : null;
-}
-
-function cleanCard(input: VaultCardInput): Pick<VaultCard, "name" | "code"> | null {
-  const name = clip(input.name);
-  if (!name || !isVaultCode(input.code) || !isShowableCode(input.code)) return null;
-  return { name, code: input.code };
-}
-
-function cleanTicket(input: VaultTicketInput): VaultTicketInput | null {
-  const name = clip(input.name);
-  if (!name || !isIsoDate(input.date)) return null;
-  if (input.time !== undefined && !isClockTime(input.time)) return null;
-  if (input.doors !== undefined && !isClockTime(input.doors)) return null;
-  if (!input.seats.length || input.seats.length > MAX_SEATS) return null;
-  const seats: TicketSeat[] = [];
-  for (const s of input.seats) {
-    if (!isVaultCode(s.code) || !isShowableCode(s.code)) return null;
-    const seat = clip(s.seat);
-    seats.push(seat ? { code: s.code, seat } : { code: s.code });
-  }
-  const out: VaultTicketInput = { name, date: input.date, seats };
-  if (input.time) out.time = input.time;
-  if (input.doors) out.doors = input.doors;
-  const place = clip(input.place);
-  if (place) out.place = place;
-  return out;
-}
-
-function insert(item: VaultCardItem, all: VaultCardItem[]): VaultCardItem | undefined {
-  all.push(item);
-  if (!saveAll(all)) return undefined;
-  syncUpsert(POT_VAULT_CARD, item);
-  return item;
-}
-
-function replace(id: string, build: (old: VaultCardItem) => VaultCardItem | null): VaultCardItem | undefined {
-  const all = loadVaultCards();
-  const idx = all.findIndex((e) => e.id === id);
-  if (idx < 0) return undefined;
-  const next = build(all[idx]);
-  if (!next) return undefined;
-  all[idx] = next;
-  if (!saveAll(all)) return undefined;
-  syncUpsert(POT_VAULT_CARD, next);
-  return next;
+  return parsed<VaultCode>(ask<string | null>({ q: "normalize", value: t(value), format: t(format) })) ?? null;
 }
 
 /** Create a card — `undefined` if name/code are not usable or the store did not take it. */
 export function addVaultCard(input: VaultCardInput): VaultCard | undefined {
-  const fields = cleanCard(input);
-  if (!fields) return undefined;
-  const all = loadVaultCards();
-  const now = new Date().toISOString();
-  return insert({ ...fields, kind: "card", id: crypto.randomUUID(), tone: nextTone(all), createdAt: now, updatedAt: now }, all) as
-    | VaultCard
-    | undefined;
+  const text = t(input);
+  if (!ask<boolean>({ q: "usableCard", input: text })) return undefined;
+  return landed<VaultCard>(act<Saved>({ op: "addCard", input: text, id: t(crypto.randomUUID()) }));
 }
 
 export function updateVaultCard(id: string, input: VaultCardInput): VaultCard | undefined {
-  const fields = cleanCard(input);
-  if (!fields) return undefined;
-  return replace(id, (old) =>
-    old.kind === "card" ? { ...fields, kind: "card", id: old.id, tone: old.tone, createdAt: old.createdAt, updatedAt: new Date().toISOString() } : null,
-  ) as VaultCard | undefined;
+  return landed<VaultCard>(act<Saved>({ op: "updateCard", id: t(id), input: t(input) }));
 }
 
 /** Create a ticket — `undefined` if a field is not usable or the store did not take it. */
 export function addVaultTicket(input: VaultTicketInput): VaultTicket | undefined {
-  const fields = cleanTicket(input);
-  if (!fields) return undefined;
-  const all = loadVaultCards();
-  const now = new Date().toISOString();
-  return insert({ ...fields, kind: "ticket", id: crypto.randomUUID(), tone: nextTone(all), createdAt: now, updatedAt: now }, all) as
-    | VaultTicket
-    | undefined;
+  const text = t(input);
+  if (!ask<boolean>({ q: "usableTicket", input: text })) return undefined;
+  return landed<VaultTicket>(act<Saved>({ op: "addTicket", input: text, id: t(crypto.randomUUID()) }));
 }
 
 export function updateVaultTicket(id: string, input: VaultTicketInput): VaultTicket | undefined {
-  const fields = cleanTicket(input);
-  if (!fields) return undefined;
-  return replace(id, (old) =>
-    old.kind === "ticket" ? { ...fields, kind: "ticket", id: old.id, tone: old.tone, createdAt: old.createdAt, updatedAt: new Date().toISOString() } : null,
-  ) as VaultTicket | undefined;
+  return landed<VaultTicket>(act<Saved>({ op: "updateTicket", id: t(id), input: t(input) }));
 }
 
 export function removeVaultCard(id: string): boolean {
-  const before = loadVaultCards();
-  const all = before.filter((e) => e.id !== id);
-  if (all.length === before.length) return false;
-  if (!saveAll(all)) return false;
+  const done = act<{ removed: boolean; wrote: boolean }>({ op: "remove", id: t(id) });
+  if (done.wrote) notifyChanged();
+  if (!done.removed) return false;
   syncRemove(POT_VAULT_CARD, id);
   return true;
 }
@@ -290,15 +208,6 @@ export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-/** A ticket is past from the day after its date — on the day itself it still stands at the top. */
-export function isPastTicket(t: VaultTicket, today = localToday()): boolean {
-  return t.date < today;
-}
-
-function ticketKey(t: VaultTicket): string {
-  return `${t.date} ${t.time ?? "99:99"}`;
-}
-
 export interface VaultCardSections {
   /** Coming tickets, the next first. */
   tickets: VaultTicket[];
@@ -308,26 +217,34 @@ export interface VaultCardSections {
   past: VaultTicket[];
 }
 
-/** Sort and split; `query` matches name and place (as the entries' search matches name and address). */
+/**
+ * Sort and split; `query` matches name and place (as the entries' search
+ * matches name and address). The search and the cards' order by name are the
+ * app language's (ICU, here); which tickets are coming or past and their order
+ * is the core's.
+ */
 export function vaultCardSections(items: VaultCardItem[], query: string, locale: string, today = localToday()): VaultCardSections {
   const q = query.trim().toLocaleLowerCase(locale);
   const hit = (e: VaultCardItem) =>
     !q || [e.name, e.kind === "ticket" ? e.place : undefined].filter(Boolean).join(" ").toLocaleLowerCase(locale).includes(q);
   const shown = items.filter(hit);
-  const tickets = shown.filter((e): e is VaultTicket => e.kind === "ticket");
+  const split = ask<{ tickets: number[]; cards: number[]; past: number[] }>({ q: "sections", items: t(shown), today: t(today) });
+  const pick = <T,>(at: number[]) => at.map((i) => shown[i] as T);
   return {
-    tickets: tickets.filter((t) => !isPastTicket(t, today)).sort((a, b) => ticketKey(a).localeCompare(ticketKey(b))),
-    cards: shown.filter((e): e is VaultCard => e.kind === "card").sort((a, b) => a.name.localeCompare(b.name, locale)),
-    past: tickets.filter((t) => isPastTicket(t, today)).sort((a, b) => ticketKey(b).localeCompare(ticketKey(a))),
+    tickets: pick<VaultTicket>(split.tickets),
+    cards: pick<VaultCard>(split.cards).sort((a, b) => a.name.localeCompare(b.name, locale)),
+    past: pick<VaultTicket>(split.past),
   };
+}
+
+/** A ticket is past from the day after its date — on the day itself it still stands at the top. */
+export function isPastTicket(ticket: VaultTicket, today = localToday()): boolean {
+  return ask<boolean>({ q: "isPast", ticket: t(ticket), today: t(today) });
 }
 
 /** For the filter pills: cards, and the tickets still to come (past ones stand folded and are not counted). */
 export function countVaultCards(items: VaultCardItem[], today = localToday()): { cards: number; tickets: number } {
-  return {
-    cards: items.filter((e) => e.kind === "card").length,
-    tickets: items.filter((e) => e.kind === "ticket" && !isPastTicket(e, today)).length,
-  };
+  return ask<{ cards: number; tickets: number }>({ q: "count", items: t(items), today: t(today) });
 }
 
 /** A ticket's day for its list badge, „Sa 14.11." — written in the app language (0.1.84). */
@@ -355,6 +272,10 @@ export function initVaultCardsSync(): void {
     pot: POT_VAULT_CARD,
     storageKey: VAULT_CARDS_KEY,
     changeEvents: [VAULT_CARDS_CHANGED_EVENT],
-    accept: (item) => isVaultCardItem(item),
+    // A remote card may arrive before the cards module stands (card 0.134.5).
+    accept: async (item) => {
+      await whenCards();
+      return isVaultCardItem(item);
+    },
   });
 }

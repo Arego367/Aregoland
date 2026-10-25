@@ -1,11 +1,14 @@
---- a/src/app/lib/passwords/autofill-prefs.ts
-+++ b/src/app/lib/passwords/autofill-prefs.ts
-@@ -24,7 +24,7 @@
+# 3828: the code under test runs in the core (WebAssembly). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/passwords/autofill.rs b/core/src/cards/passwords/autofill.rs
+--- a/core/src/cards/passwords/autofill.rs
++++ b/core/src/cards/passwords/autofill.rs
+@@ -60,7 +60,8 @@
+ pub fn query(cx: &Context, q: AutofillQuery) -> Result<Value, CoreError> {
+     Ok(json!(match q {
+         AutofillQuery::Chrome {} => set(cx, &keys::AREGOLAND_AUTOFILL_CHROME_TICKED)?,
+-        AutofillQuery::Hint {} => set(cx, &keys::AREGOLAND_AUTOFILL_HINT_DISMISSED)?,
++        // mutant 3372c: the Chrome tick hides the hint
++        AutofillQuery::Hint {} => set(cx, &keys::AREGOLAND_AUTOFILL_HINT_DISMISSED)? || set(cx, &keys::AREGOLAND_AUTOFILL_CHROME_TICKED)?,
+     }))
  }
  
- export function isAutofillHintDismissed(): boolean {
--  return readLocal(HINT_KEY) === "1";
-+  return readLocal(HINT_KEY) === "1" || readLocal(CHROME_KEY) === "1"; // mutant 3372c: the Chrome tick hides the hint
- }
- 
- export function dismissAutofillHint(): void {

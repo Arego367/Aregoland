@@ -1,0 +1,289 @@
+{
+  "about": "the vault feed: the snapshot a full device seals for its vault devices, the one frame a vault device may send, the vault devices as the server declares them, an extension's pairing code and its browser (3828e)",
+  "broken": [
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BGyQbb-8U2-9uUKl2G_w0MTu29utzf18dJn3tLUyeKzMYm7EKG5k9HsCQlFD_Nkx2-Hgbga6VmsETIQ4Ad3aNhk:ZnJlbWRlciBTY2hsw7xzc2Vs",
+      "parsed": "null"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9x:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:QQ",
+      "parsed": "null"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8",
+      "parsed": "null"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG56GHJi_F7OoAuP3tywy5qC2QoI9KsJblt-XJ_BiRqQ7w:QQ",
+      "parsed": "null"
+    },
+    {
+      "code": "AG1v::BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:QQ",
+      "parsed": "null"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:%%%",
+      "parsed": "null"
+    },
+    {
+      "code": "AG1c:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:QQ",
+      "parsed": "null"
+    },
+    {
+      "code": "kein Code",
+      "parsed": "null"
+    }
+  ],
+  "browsers": [
+    {
+      "browser": "Chrome",
+      "label": "Chrome auf Windows"
+    },
+    {
+      "browser": "Firefox",
+      "label": "FIREFOX"
+    },
+    {
+      "browser": "Firefox",
+      "label": "firefox chrome"
+    },
+    {
+      "browser": "Edge",
+      "label": "Edge"
+    },
+    {
+      "browser": "Edge",
+      "label": "microsoft edge chromium"
+    },
+    {
+      "browser": "Brave",
+      "label": "Brave"
+    },
+    {
+      "browser": null,
+      "label": "Safari"
+    },
+    {
+      "browser": null,
+      "label": ""
+    },
+    {
+      "browser": null,
+      "label": "chromium"
+    },
+    {
+      "browser": null,
+      "label": "ﬁrefox"
+    },
+    {
+      "browser": null,
+      "label": "Fırefox"
+    },
+    {
+      "browser": "Chrome",
+      "label": "CHROME"
+    }
+  ],
+  "codes": [
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:Q2hyb21lIGF1ZiBXaW5kb3dz",
+      "labelBytes": "4368726f6d65206175662057696e646f7773",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"Chrome auf Windows\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:RmlyZWZveCBhdWYgTGludXg",
+      "labelBytes": "46697265666f7820617566204c696e7578",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"Firefox auf Linux\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:TWljcm9zb2Z0IEVkZ2U",
+      "labelBytes": "4d6963726f736f66742045646765",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"Microsoft Edge\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:QnJhdmUgKENocm9taXVtKQ",
+      "labelBytes": "427261766520284368726f6d69756d29",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"Brave (Chromium)\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:",
+      "labelBytes": "",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ",
+      "labelBytes": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:w4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhMOEw4TDhPCfmIA",
+      "labelBytes": "c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384c384f09f9880",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ\\ud83d\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:VGFiCWhlcmUKbmV3AGxpbmUffw",
+      "labelBytes": "54616209686572650a6e6577006c696e651f7f",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"Tabherenewline\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:77u_QUI",
+      "labelBytes": "efbbbf4142",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"AB\"}"
+    },
+    {
+      "code": "AG1v:38134849afba2be807109b9d:BHJe22sbTQQW1zR7t08GtieA68sWLAZZvDp5Pf3EnkBuehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8:Yf9iwyg",
+      "labelBytes": "61ff62c328",
+      "parsed": "{\"deviceId\":\"38134849afba2be807109b9d\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"cl7baxtNBBbXNHu3Twa2J4DryxYsBlm8Onk9_cSeQG4\",\"y\":\"ehhyYvxezqALj97csMuagtkKCPSrCW5bflyfwYkakO8\",\"ext\":true,\"key_ops\":[\"verify\"]},\"label\":\"a�b�(\"}"
+    }
+  ],
+  "devices": [
+    {
+      "answer": "{\"vault_devices\":[]}",
+      "devices": "[]"
+    },
+    {
+      "answer": "{\"vault_devices\":[{\"device_id\":\"ext-1\",\"device_name\":\"Chrome auf Windows\",\"public_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"x\",\"y\":\"y\"},\"created_at\":\"2026-10-01T10:00:00Z\",\"last_seen_at\":\"2026-10-20T09:00:00Z\",\"extra\":1},{\"device_id\":\"ext-2\"},{\"device_id\":\"ext-3\",\"device_name\":7,\"public_key_jwk\":\"jwk\",\"created_at\":null,\"last_seen_at\":5},{\"device_id\":\"ext-4\",\"public_key_jwk\":[\"x\"],\"device_name\":\"\"},{\"device_id\":5,\"device_name\":\"Zahl\"},{\"device_name\":\"ohne id\"},null,\"ext-5\",[\"ext-6\"]]}",
+      "devices": "[{\"deviceId\":\"ext-1\",\"deviceName\":\"Chrome auf Windows\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"x\",\"y\":\"y\"},\"createdAt\":\"2026-10-01T10:00:00Z\",\"lastSeenAt\":\"2026-10-20T09:00:00Z\"},{\"deviceId\":\"ext-2\",\"deviceName\":\"\",\"publicKeyJwk\":null,\"createdAt\":\"\",\"lastSeenAt\":null},{\"deviceId\":\"ext-3\",\"deviceName\":\"\",\"publicKeyJwk\":null,\"createdAt\":\"\",\"lastSeenAt\":null},{\"deviceId\":\"ext-4\",\"deviceName\":\"\",\"publicKeyJwk\":[\"x\"],\"createdAt\":\"\",\"lastSeenAt\":null}]"
+    },
+    {
+      "answer": "{\"vault_devices\":{\"ext-1\":{}}}",
+      "devices": "[]"
+    },
+    {
+      "answer": "{\"vault_devices\":null}",
+      "devices": "[]"
+    },
+    {
+      "answer": "{\"other\":[]}",
+      "devices": "[]"
+    },
+    {
+      "answer": "[]",
+      "devices": "[]"
+    },
+    {
+      "answer": "\"text\"",
+      "devices": "[]"
+    },
+    {
+      "answer": "7",
+      "devices": "[]"
+    },
+    {
+      "answer": "null",
+      "devices": "null"
+    }
+  ],
+  "frames": [
+    {
+      "accepted": true,
+      "frame": "{\"v\":1,\"t\":\"want\"}"
+    },
+    {
+      "accepted": true,
+      "frame": "{\"t\":\"want\",\"v\":1}"
+    },
+    {
+      "accepted": true,
+      "frame": "{\"v\":1,\"t\":\"want\",\"extra\":true}"
+    },
+    {
+      "accepted": true,
+      "frame": "{\"v\":1.0,\"t\":\"want\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":\"1\",\"t\":\"want\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":2,\"t\":\"want\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":1,\"t\":\"WANT\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":1,\"t\":\"key\",\"env\":\"enc:pw1:x\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":1,\"t\":\"snap\",\"iv\":\"a\",\"ct\":\"b\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":1,\"t\":\"snap\",\"iv\":\"a\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":1}"
+    },
+    {
+      "accepted": false,
+      "frame": "{\"t\":\"want\"}"
+    },
+    {
+      "accepted": false,
+      "frame": "[{\"v\":1,\"t\":\"want\"}]"
+    },
+    {
+      "accepted": false,
+      "frame": "null"
+    },
+    {
+      "accepted": false,
+      "frame": "\"want\""
+    },
+    {
+      "accepted": false,
+      "frame": "want"
+    },
+    {
+      "accepted": false,
+      "frame": ""
+    },
+    {
+      "accepted": true,
+      "frame": " {\"v\":1,\"t\":\"want\"} "
+    },
+    {
+      "accepted": false,
+      "frame": "{\"v\":1,\"t\":\"want\"}x"
+    }
+  ],
+  "refused": "null",
+  "snapshots": [
+    {
+      "at": 1792584001234,
+      "name": "empty",
+      "snapshot": "{\"v\":1,\"at\":1792584001234,\"items\":[],\"filters\":[],\"hiddenFilters\":[],\"passkeys\":[]}"
+    },
+    {
+      "at": 1792584001234,
+      "cards": "[{\"id\":\"card-1\",\"kind\":\"card\",\"name\":\"Karte\",\"code\":{\"value\":\"x\",\"format\":\"qr\"},\"tone\":\"blue\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+      "entries": "[{\"id\":\"gh\",\"name\":\"GitHub\",\"tone\":\"teal\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"username\":\"aras\",\"password\":\"geheim\",\"url\":\"github.com\",\"note\":\"PIN 1234 — nur hier\",\"otp\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"I\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}},{\"id\":\"bank\",\"name\":\"Bank\",\"tone\":\"teal\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"note\":\"\",\"password\":\"p\"},{\"id\":\"n-first\",\"name\":\"Order\",\"tone\":\"teal\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"note\":\"x\",\"zz\":{\"b\":1},\"username\":\"u\"}]",
+      "filters": "[{\"id\":\"f1\",\"name\":\"Arbeit\",\"entryIds\":[\"gh\",\"card-1\",\"gone\",\"bank\",\"gh\"],\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"f2\",\"name\":\"Nur Karten\",\"entryIds\":[\"card-1\"],\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+      "menu": "{\"hidden\":[\"codes\",\"tickets\",\"all\"]}",
+      "name": "everything",
+      "passkeys": "[{\"id\":\"cred-1\",\"entryId\":\"gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZA\",\"x\":\"eA\",\"y\":\"eQ\"},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"cred-2\",\"entryId\":\"gone\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZA\",\"x\":\"eA\",\"y\":\"eQ\"},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+      "snapshot": "{\"v\":1,\"at\":1792584001234,\"items\":[{\"id\":\"gh\",\"name\":\"GitHub\",\"tone\":\"teal\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"username\":\"aras\",\"password\":\"geheim\",\"url\":\"github.com\",\"otp\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"I\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}},{\"id\":\"bank\",\"name\":\"Bank\",\"tone\":\"teal\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"password\":\"p\"},{\"id\":\"n-first\",\"name\":\"Order\",\"tone\":\"teal\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"zz\":{\"b\":1},\"username\":\"u\"}],\"filters\":[{\"id\":\"f1\",\"name\":\"Arbeit\",\"entryIds\":[\"gh\",\"bank\",\"gh\"]},{\"id\":\"f2\",\"name\":\"Nur Karten\",\"entryIds\":[]}],\"hiddenFilters\":[\"codes\",\"tickets\"],\"passkeys\":[{\"id\":\"cred-1\",\"entryId\":\"gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZA\",\"x\":\"eA\",\"y\":\"eQ\"},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"cred-2\",\"entryId\":\"gone\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZA\",\"x\":\"eA\",\"y\":\"eQ\"},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]}"
+    },
+    {
+      "at": 1792584001234,
+      "entries": "[{\"id\":\"a\",\"name\":\"A\",\"tone\":\"teal\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"note\":\"\\ud800\"},{\"id\":\"b\",\"name\":\"B\",\"tone\":\"red\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},null]",
+      "filters": "[{\"id\":\"f\",\"name\":\"F\",\"entryIds\":[\"a\",\"b\"],\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"g\",\"name\":\" \",\"entryIds\":[],\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+      "menu": "kaputt",
+      "name": "broken-rows",
+      "passkeys": "[{\"id\":\"bad/id\",\"entryId\":\"a\"}]",
+      "snapshot": "{\"v\":1,\"at\":1792584001234,\"items\":[{\"id\":\"a\",\"name\":\"A\",\"tone\":\"teal\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}],\"filters\":[{\"id\":\"f\",\"name\":\"F\",\"entryIds\":[\"a\"]}],\"hiddenFilters\":[],\"passkeys\":[]}"
+    },
+    {
+      "at": 1792584001234,
+      "filters": "[{\"id\":\"f\",\"name\":\"Leer\",\"entryIds\":[\"x\",\"y\"],\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+      "menu": "{\"hidden\":[\"passkeys\"]}",
+      "name": "only-filters",
+      "snapshot": "{\"v\":1,\"at\":1792584001234,\"items\":[],\"filters\":[{\"id\":\"f\",\"name\":\"Leer\",\"entryIds\":[]}],\"hiddenFilters\":[\"passkeys\"],\"passkeys\":[]}"
+    }
+  ]
+}

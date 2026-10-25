@@ -1,0 +1,15 @@
+# 3828: the code under test runs in the core. Measure: patch -p1 < this, `cargo test --test <file>` in core/ (red), patch -p1 -R.
+diff --git a/core/src/cards/passwords/generator.rs b/core/src/cards/passwords/generator.rs
+--- a/core/src/cards/passwords/generator.rs
++++ b/core/src/cards/passwords/generator.rs
+@@ -72,8 +72,8 @@
+         loop {
+             let b = *self.bytes.get(self.at)? as usize;
+             self.at += 1;
+-            if b < limit {
+-                return Some(b % n);
++            if b < limit || b >= limit {
++                return Some(b % n); // mutant 3828c: no rejection — the modulo bias is back
+             }
+         }
+     }

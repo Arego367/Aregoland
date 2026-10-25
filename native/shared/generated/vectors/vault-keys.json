@@ -1,0 +1,1605 @@
+{
+  "about": "the passkeys aregoland_vault_passkeys with their writers, the shape check and a refusing store; the otpauth:// and otpauth-migration:// readers, the link builder and the transfer collector; the password generator over recorded randomness (3828c)",
+  "built": [
+    {
+      "account": "{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}",
+      "uri": "\"otpauth://totp/GitHub%3Aaras?secret=JBSWY3DPEHPK3PXP&issuer=GitHub\""
+    },
+    {
+      "account": "{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"john doe@x.de\",\"issuer\":\"ACME & Co\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":60}",
+      "uri": "\"otpauth://totp/ACME%20%26%20Co%3Ajohn%20doe%40x.de?secret=JBSWY3DPEHPK3PXP&issuer=ACME+%26+Co&algorithm=SHA256&digits=8&period=60\""
+    },
+    {
+      "account": "{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"nur-konto\",\"issuer\":\"\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30}",
+      "uri": "\"otpauth://totp/nur-konto?secret=JBSWY3DPEHPK3PXP&algorithm=SHA512\""
+    },
+    {
+      "account": "{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a-_.!~*'()b\",\"issuer\":\"Grüße/😀\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}",
+      "uri": "\"otpauth://totp/Gr%C3%BC%C3%9Fe%2F%F0%9F%98%80%3Aa-_.!~*'()b?secret=JBSWY3DPEHPK3PXP&issuer=Gr%C3%BC%C3%9Fe%2F%F0%9F%98%80\""
+    },
+    {
+      "account": "{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"x\\ud800\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}",
+      "uri": {
+        "threw": "URIError"
+      }
+    },
+    {
+      "account": "{\"secret\":\"JBSW\\ud800\",\"account\":\"x\",\"issuer\":\"i\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}",
+      "uri": "\"otpauth://totp/i%3Ax?secret=JBSW%EF%BF%BD&issuer=i\""
+    },
+    {
+      "account": "{\"secret\":\"*-._ +~\",\"account\":\"\",\"issuer\":\"I:J\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}",
+      "uri": "\"otpauth://totp/I%3AJ%3A?secret=*-._+%2B%7E&issuer=I%3AJ\""
+    }
+  ],
+  "collect": [
+    {
+      "order": [
+        7,
+        8
+      ],
+      "steps": [
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": false,
+          "part": 7,
+          "read": 1,
+          "refused": "[]",
+          "total": 2
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": true,
+          "part": 8,
+          "read": 2,
+          "refused": "[]",
+          "total": 2
+        }
+      ]
+    },
+    {
+      "order": [
+        8,
+        7,
+        7,
+        8
+      ],
+      "steps": [
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": false,
+          "part": 8,
+          "read": 1,
+          "refused": "[]",
+          "total": 2
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": true,
+          "part": 7,
+          "read": 2,
+          "refused": "[]",
+          "total": 2
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": false,
+          "complete": true,
+          "part": 7,
+          "read": 2,
+          "refused": "[]",
+          "total": 2
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": false,
+          "complete": true,
+          "part": 8,
+          "read": 2,
+          "refused": "[]",
+          "total": 2
+        }
+      ]
+    },
+    {
+      "order": [
+        7,
+        9,
+        8
+      ],
+      "steps": [
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": false,
+          "part": 7,
+          "read": 1,
+          "refused": "[]",
+          "total": 2
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNPJSXE3ZN\",\"account\":\"zero\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": true,
+          "part": 9,
+          "read": 1,
+          "refused": "[]",
+          "total": 1
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": false,
+          "part": 8,
+          "read": 1,
+          "refused": "[]",
+          "total": 2
+        }
+      ]
+    },
+    {
+      "order": [
+        9
+      ],
+      "steps": [
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNPJSXE3ZN\",\"account\":\"zero\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": true,
+          "part": 9,
+          "read": 1,
+          "refused": "[]",
+          "total": 1
+        }
+      ]
+    },
+    {
+      "order": [
+        10,
+        0,
+        7
+      ],
+      "steps": [
+        {
+          "accounts": "[]",
+          "added": true,
+          "complete": false,
+          "part": 10,
+          "read": 1,
+          "refused": "[]",
+          "total": 3
+        },
+        {
+          "accounts": "[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": true,
+          "part": 0,
+          "read": 1,
+          "refused": "[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}]",
+          "total": 1
+        },
+        {
+          "accounts": "[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": false,
+          "part": 7,
+          "read": 1,
+          "refused": "[]",
+          "total": 2
+        }
+      ]
+    },
+    {
+      "order": [
+        0,
+        0
+      ],
+      "steps": [
+        {
+          "accounts": "[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": true,
+          "complete": true,
+          "part": 0,
+          "read": 1,
+          "refused": "[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}]",
+          "total": 1
+        },
+        {
+          "accounts": "[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}]",
+          "added": false,
+          "complete": true,
+          "part": 0,
+          "read": 1,
+          "refused": "[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}]",
+          "total": 1
+        }
+      ]
+    }
+  ],
+  "constants": {
+    "defaults": {
+      "avoidAmbiguous": false,
+      "digits": true,
+      "length": 20,
+      "lower": true,
+      "symbols": true,
+      "upper": true
+    },
+    "max": 128,
+    "min": 8
+  },
+  "generator": [
+    {
+      "opts": "{\"length\":20,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"iG$L_xBje2B+vaCo#JJZ\"",
+      "stream": "vault-keys-generator-3828c|0"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"f76igE?6uH7hQQ#8%-2s\"",
+      "stream": "vault-keys-generator-3828c|1"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"C7p!AD1@NYHB+fxA=4=3\"",
+      "stream": "vault-keys-generator-3828c|2"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"DnlNi0ZIyte43JN_I&07\"",
+      "stream": "vault-keys-generator-3828c|3"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"NkxM7@ZN0E?=x#8xh2$E\"",
+      "stream": "vault-keys-generator-3828c|4"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"VSZpHaL?V1#lN=m0dFUQ\"",
+      "stream": "vault-keys-generator-3828c|5"
+    },
+    {
+      "opts": "{\"length\":8,\"lower\":true,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "\"zdrnzjgp\"",
+      "stream": "vault-keys-generator-3828c|6"
+    },
+    {
+      "opts": "{\"length\":8,\"lower\":true,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "\"wkwyzygv\"",
+      "stream": "vault-keys-generator-3828c|7"
+    },
+    {
+      "opts": "{\"length\":8,\"lower\":true,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "\"ubhfcnue\"",
+      "stream": "vault-keys-generator-3828c|8"
+    },
+    {
+      "opts": "{\"length\":8,\"lower\":true,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "\"xgkkmqci\"",
+      "stream": "vault-keys-generator-3828c|9"
+    },
+    {
+      "opts": "{\"length\":8,\"lower\":true,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "\"ifkadrnf\"",
+      "stream": "vault-keys-generator-3828c|10"
+    },
+    {
+      "opts": "{\"length\":8,\"lower\":true,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "\"zexebxsy\"",
+      "stream": "vault-keys-generator-3828c|11"
+    },
+    {
+      "opts": "{\"length\":128,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"rCEwtAuP!KTY-EXtuDa2Cz3*Vk2Q9_8mKEj-igh9r-TpbEnt9R72tn_4dk2YyRVySEs*r9jep%LTD535&VgaEt9PSro%36QEFzwf%rrTgy!4NpKGRt%XBq-ViDuw*$Nu\"",
+      "stream": "vault-keys-generator-3828c|12"
+    },
+    {
+      "opts": "{\"length\":128,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"=7J$tBGCaSwmY&XSqVZ3NN8-BG39r3GweKTS4=wdXgG?CXmccnwq%eASMM!E4aKy7xL-aK=vV_3?T8i3RA6TV8qi4ssFS_rP_YdVJ_&+z*mW58dX9pzfQ3eS-rdEJef+\"",
+      "stream": "vault-keys-generator-3828c|13"
+    },
+    {
+      "opts": "{\"length\":128,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"M$vUfQ&+Z!Yy!d4oZi95US@o6s_Bq-Jz@Er-K7uLXDvy_5iW=pKn%SxU_cWg_fuEMypdeMSCP4kEAG7@c!-y$hiDJ*bMHc_3A*cSq&G@Uop5bZPwN2!Y2emPN+Rq79&%\"",
+      "stream": "vault-keys-generator-3828c|14"
+    },
+    {
+      "opts": "{\"length\":128,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"uZMmt%mCsF-mJw4@!=xxJu=f6?+8L8R%$aZRQVkE?8!**BQqWn7a&8arQbq%UeXF?*=ugVWKDjx&v#tq@qard=gb7eWAne7dE*gJAH?9CbMXGub@yB!y3eie4U8Yj?LM\"",
+      "stream": "vault-keys-generator-3828c|15"
+    },
+    {
+      "opts": "{\"length\":128,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"Z??djw6_B%kj@vq$Bu@AG@xeUuuF7*=ie+En#@_zkwTGx4q&u6GS4KE4x+ug*KRTv?fabTctUnUnTqtKUD!SL=%m%*#ikCS!?9goNchcBJdEBuiuBTqFdZNQx45nY9N9\"",
+      "stream": "vault-keys-generator-3828c|16"
+    },
+    {
+      "opts": "{\"length\":128,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"yL763#F6tW%98WvBsh=4wX7a5U_%ZhS@4?Qik@@JcY$xBouD6_ry?Sr9?+63-5DjFcPSv4FsW&X#JmEuR5?VcT4tzTBT$$osQ?qT6ye7HNb7Wa3TYMSEA=&z+c&N4*V%\"",
+      "stream": "vault-keys-generator-3828c|17"
+    },
+    {
+      "opts": "{\"length\":16,\"lower\":false,\"upper\":false,\"digits\":true,\"symbols\":false,\"avoidAmbiguous\":true}",
+      "password": "\"8396677653897628\"",
+      "stream": "vault-keys-generator-3828c|18"
+    },
+    {
+      "opts": "{\"length\":16,\"lower\":false,\"upper\":false,\"digits\":true,\"symbols\":false,\"avoidAmbiguous\":true}",
+      "password": "\"5346978825263637\"",
+      "stream": "vault-keys-generator-3828c|19"
+    },
+    {
+      "opts": "{\"length\":16,\"lower\":false,\"upper\":false,\"digits\":true,\"symbols\":false,\"avoidAmbiguous\":true}",
+      "password": "\"4989644346879458\"",
+      "stream": "vault-keys-generator-3828c|20"
+    },
+    {
+      "opts": "{\"length\":16,\"lower\":false,\"upper\":false,\"digits\":true,\"symbols\":false,\"avoidAmbiguous\":true}",
+      "password": "\"3979973943465635\"",
+      "stream": "vault-keys-generator-3828c|21"
+    },
+    {
+      "opts": "{\"length\":16,\"lower\":false,\"upper\":false,\"digits\":true,\"symbols\":false,\"avoidAmbiguous\":true}",
+      "password": "\"6897288594643373\"",
+      "stream": "vault-keys-generator-3828c|22"
+    },
+    {
+      "opts": "{\"length\":16,\"lower\":false,\"upper\":false,\"digits\":true,\"symbols\":false,\"avoidAmbiguous\":true}",
+      "password": "\"8384352778535287\"",
+      "stream": "vault-keys-generator-3828c|23"
+    },
+    {
+      "opts": "{\"length\":12,\"lower\":false,\"upper\":true,\"digits\":false,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"UE&G?L##NU*B\"",
+      "stream": "vault-keys-generator-3828c|24"
+    },
+    {
+      "opts": "{\"length\":12,\"lower\":false,\"upper\":true,\"digits\":false,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"CYJ-NKNLZERC\"",
+      "stream": "vault-keys-generator-3828c|25"
+    },
+    {
+      "opts": "{\"length\":12,\"lower\":false,\"upper\":true,\"digits\":false,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"&?MXJG&FYZ*P\"",
+      "stream": "vault-keys-generator-3828c|26"
+    },
+    {
+      "opts": "{\"length\":12,\"lower\":false,\"upper\":true,\"digits\":false,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"F&RVTP$GDQNY\"",
+      "stream": "vault-keys-generator-3828c|27"
+    },
+    {
+      "opts": "{\"length\":12,\"lower\":false,\"upper\":true,\"digits\":false,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"_GQ+M*J?KG@U\"",
+      "stream": "vault-keys-generator-3828c|28"
+    },
+    {
+      "opts": "{\"length\":12,\"lower\":false,\"upper\":true,\"digits\":false,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"G+Y=$&TX+S#_\"",
+      "stream": "vault-keys-generator-3828c|29"
+    },
+    {
+      "opts": "{\"length\":9,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"sHO?2nT3&\"",
+      "stream": "vault-keys-generator-3828c|30"
+    },
+    {
+      "opts": "{\"length\":9,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"14KF*fR4!\"",
+      "stream": "vault-keys-generator-3828c|31"
+    },
+    {
+      "opts": "{\"length\":9,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"mB+#9dTaw\"",
+      "stream": "vault-keys-generator-3828c|32"
+    },
+    {
+      "opts": "{\"length\":9,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"523Ua*Me&\"",
+      "stream": "vault-keys-generator-3828c|33"
+    },
+    {
+      "opts": "{\"length\":9,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"=$3OjKQdf\"",
+      "stream": "vault-keys-generator-3828c|34"
+    },
+    {
+      "opts": "{\"length\":9,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "\"_1XHQex4#\"",
+      "stream": "vault-keys-generator-3828c|35"
+    },
+    {
+      "opts": "{\"length\":7,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|36"
+    },
+    {
+      "opts": "{\"length\":7,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|37"
+    },
+    {
+      "opts": "{\"length\":7,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|38"
+    },
+    {
+      "opts": "{\"length\":7,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|39"
+    },
+    {
+      "opts": "{\"length\":7,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|40"
+    },
+    {
+      "opts": "{\"length\":7,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|41"
+    },
+    {
+      "opts": "{\"length\":129,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|42"
+    },
+    {
+      "opts": "{\"length\":129,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|43"
+    },
+    {
+      "opts": "{\"length\":129,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|44"
+    },
+    {
+      "opts": "{\"length\":129,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|45"
+    },
+    {
+      "opts": "{\"length\":129,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|46"
+    },
+    {
+      "opts": "{\"length\":129,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|47"
+    },
+    {
+      "opts": "{\"length\":20.5,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|48"
+    },
+    {
+      "opts": "{\"length\":20.5,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|49"
+    },
+    {
+      "opts": "{\"length\":20.5,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|50"
+    },
+    {
+      "opts": "{\"length\":20.5,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|51"
+    },
+    {
+      "opts": "{\"length\":20.5,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|52"
+    },
+    {
+      "opts": "{\"length\":20.5,\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|53"
+    },
+    {
+      "opts": "{\"length\":\"20\",\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|54"
+    },
+    {
+      "opts": "{\"length\":\"20\",\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|55"
+    },
+    {
+      "opts": "{\"length\":\"20\",\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|56"
+    },
+    {
+      "opts": "{\"length\":\"20\",\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|57"
+    },
+    {
+      "opts": "{\"length\":\"20\",\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|58"
+    },
+    {
+      "opts": "{\"length\":\"20\",\"lower\":true,\"upper\":true,\"digits\":true,\"symbols\":true,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|59"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":false,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|60"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":false,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|61"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":false,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|62"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":false,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|63"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":false,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|64"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":false,\"upper\":false,\"digits\":false,\"symbols\":false,\"avoidAmbiguous\":false}",
+      "password": "null",
+      "stream": "vault-keys-generator-3828c|65"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":1,\"upper\":\"\",\"digits\":\"yes\",\"symbols\":null,\"avoidAmbiguous\":0}",
+      "password": "\"dx1o97thrr8eo3pnraly\"",
+      "stream": "vault-keys-generator-3828c|66"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":1,\"upper\":\"\",\"digits\":\"yes\",\"symbols\":null,\"avoidAmbiguous\":0}",
+      "password": "\"ef8r0234mne0qhwubswo\"",
+      "stream": "vault-keys-generator-3828c|67"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":1,\"upper\":\"\",\"digits\":\"yes\",\"symbols\":null,\"avoidAmbiguous\":0}",
+      "password": "\"jt81dv69t0arcj3yoziw\"",
+      "stream": "vault-keys-generator-3828c|68"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":1,\"upper\":\"\",\"digits\":\"yes\",\"symbols\":null,\"avoidAmbiguous\":0}",
+      "password": "\"tmjqgbond2ajhk5yq40b\"",
+      "stream": "vault-keys-generator-3828c|69"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":1,\"upper\":\"\",\"digits\":\"yes\",\"symbols\":null,\"avoidAmbiguous\":0}",
+      "password": "\"dng6aqiqionud9ovtp49\"",
+      "stream": "vault-keys-generator-3828c|70"
+    },
+    {
+      "opts": "{\"length\":20,\"lower\":1,\"upper\":\"\",\"digits\":\"yes\",\"symbols\":null,\"avoidAmbiguous\":0}",
+      "password": "\"ig811ekafpwntjejh8z3\"",
+      "stream": "vault-keys-generator-3828c|71"
+    },
+    {
+      "opts": "{\"length\":40,\"lower\":true}",
+      "password": "\"uvgsdeiykozwldzhokiggrlaojwzbimuynjsjuxt\"",
+      "stream": "vault-keys-generator-3828c|72"
+    },
+    {
+      "opts": "{\"length\":40,\"lower\":true}",
+      "password": "\"kimyalqtigdsxpohxiqsvcxvakkhfpotmbfbvhul\"",
+      "stream": "vault-keys-generator-3828c|73"
+    },
+    {
+      "opts": "{\"length\":40,\"lower\":true}",
+      "password": "\"iojidgyqngqnuhiofjigfjpvnbejcpyobgvumigd\"",
+      "stream": "vault-keys-generator-3828c|74"
+    },
+    {
+      "opts": "{\"length\":40,\"lower\":true}",
+      "password": "\"xzxrjhubhvcvibhqmmiyrenvqwjdyxpmqanhwhun\"",
+      "stream": "vault-keys-generator-3828c|75"
+    },
+    {
+      "opts": "{\"length\":40,\"lower\":true}",
+      "password": "\"mjnbfuwavogklmokycgbhhmfwbsxwmjxgusmbllg\"",
+      "stream": "vault-keys-generator-3828c|76"
+    },
+    {
+      "opts": "{\"length\":40,\"lower\":true}",
+      "password": "\"ksyngzsfqfkkzegladokighfobunthekejzbvqdd\"",
+      "stream": "vault-keys-generator-3828c|77"
+    },
+    {
+      "opts": "{\"length\":64,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"+&&?!@&+_!$=+%@+!+#?$%&@+___!!--%%_-$=-*__**@_!*!%-_?_%!-@=@!+!-\"",
+      "stream": "vault-keys-generator-3828c|78"
+    },
+    {
+      "opts": "{\"length\":64,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"+-!?%_*_&_%---%&*?_#%_?#__%%*++*!@*?*=#$#$=$%@?$?_!_+%=??_!@%+_#\"",
+      "stream": "vault-keys-generator-3828c|79"
+    },
+    {
+      "opts": "{\"length\":64,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"_#!__+$!#=?*+=&#!@*+!#=%&$%_+!?*#$%#=_@$%@_%_?_-%&=-+++$_&@!+@+?\"",
+      "stream": "vault-keys-generator-3828c|80"
+    },
+    {
+      "opts": "{\"length\":64,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"&!@_###$&&&+#$+_*=-#?#@*!%_&$%*%&?@-%%##&+?-#*=-?+##_?_=_$*!_$%=\"",
+      "stream": "vault-keys-generator-3828c|81"
+    },
+    {
+      "opts": "{\"length\":64,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"?@?&-%_!@@$#$=@=*&!*#!++%@_#+-&_##+&%*!$_&&%&!!%$_?+@-?=%#=-@-=$\"",
+      "stream": "vault-keys-generator-3828c|82"
+    },
+    {
+      "opts": "{\"length\":64,\"symbols\":true,\"avoidAmbiguous\":true}",
+      "password": "\"!%_?_%$&@_*!&#$*@+@@%#?%&-%@-%*!&+$__%&@=@@_?__$#!!%#%&=+@!%&&==\"",
+      "stream": "vault-keys-generator-3828c|83"
+    }
+  ],
+  "migrations": [
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline?data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH%2FwyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline?data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH/wyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline?data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH_wyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline?data=CjYKFDEy MzQ1Njc4 OTAxMjM0 NTY3ODkw EhBhcmFz QGV4YW1w bGUuY29t GgZHb29n bGUgASgB MAIKHwoK YWJjZGVm Z2hpahIL R2l0SHVi OmFyYXMg ACgAMAIK KQoKa2xt bm9wcXJz dBIMRHJv cGJveDog aWNoGgdE cm9wYm94 IAIoAjAC Ch4KCnV2 d3h5ejAx MjMSA251 choFT3Ro ZXIgAygB MAIKGQoJ Y291bnRl ci0xEgRo b3RwGgRC YW5rMAEK DhIEbGVl choET2hu ZTACChYK CWFsZy00 LWtleRID YWxnIAQo ATACChQK CWRpZy0z LWtleRID ZGlnKAMw AgoYCgpi b20ta2V5 LTAxEgbv u79ib20a ADACChUK CmJhZC11 dGY4LTES BWH/wyhi MAIKKQoD AP8BEgwg c3BhY2Vk IDogeCAw AjhjSgIB Ag0BAgME EQECAwQF BgcIEAEY ASAAKJIh \""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"  OTPAUTH-MIGRATION://OFFLINE?data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH%2FwyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh  \""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline?x=1&data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH%2FwyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh&data=QQ\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"account\":\"aras@example.com\",\"issuer\":\"Google\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MFRGGZDFMZTWQ2LK\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"NNWG23TPOBYXE43U\",\"account\":\"ich\",\"issuer\":\"Dropbox\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":30},{\"secret\":\"OV3HO6DZPIYDCMRT\",\"account\":\"nur\",\"issuer\":\"Other\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30},{\"secret\":\"MJXW2LLLMV4S2MBR\",\"account\":\"bom\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"MJQWILLVORTDQLJR\",\"account\":\"a��(b\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30},{\"secret\":\"AD7QC\",\"account\":\"x\",\"issuer\":\"spaced\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[{\"name\":\"Bank: hotp\",\"reason\":\"counter_based\"},{\"name\":\"Ohne: leer\",\"reason\":\"no_secret\"},{\"name\":\"alg\",\"reason\":\"unsupported\"},{\"name\":\"dig\",\"reason\":\"unsupported\"}],\"batchId\":4242,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline??data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH%2FwyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"OBQXE5BNN5XGKLLL\",\"account\":\"one\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[],\"batchId\":7,\"batchIndex\":0,\"batchSize\":2}",
+      "uri": "\"otpauth-migration://offline?data=ChMKCnBhcnQtb25lLWsSA29uZTACEAEYAiAAKAc%3D\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"OBQXE5BNOR3W6LLL\",\"account\":\"two\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[],\"batchId\":7,\"batchIndex\":1,\"batchSize\":2}",
+      "uri": "\"otpauth-migration://offline?data=ChMKCnBhcnQtdHdvLWsSA3R3bzACEAEYAiABKAc%3D\""
+    },
+    {
+      "part": "{\"accounts\":[{\"secret\":\"OBQXE5BNPJSXE3ZN\",\"account\":\"zero\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}],\"refused\":[],\"batchId\":8,\"batchIndex\":0,\"batchSize\":1}",
+      "uri": "\"otpauth-migration://offline?data=ChQKCnBhcnQtemVyby0SBHplcm8wAhABGAAgACgI\""
+    },
+    {
+      "part": "{\"accounts\":[],\"refused\":[],\"batchId\":1099511627776,\"batchIndex\":2,\"batchSize\":3}",
+      "uri": "\"otpauth-migration://offline?data=EAEYAyACKICAgICAIA%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=CggKAXgSAXgwAhAB%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FAQ%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAGAgICAgICAgICAAQ%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAEI\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAEL\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAEKBQE%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAENAQI%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAEJAQIDBAUGBw%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=EAEKAgoJ\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=CgkKAXMSAW4wAioQAQ%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=QUJD%3DRA\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=Q\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=QQ%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=QQ%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=QQ%3D%3D%3D\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=%C3%A4\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=Q*Q\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=CgYKAQ\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://online?data=QQ\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth-migration://offline?data=CjYKFDEyMzQ1Njc4OTAxMjM0NTY3ODkwEhBhcmFzQGV4YW1wbGUuY29tGgZHb29nbGUgASgBMAIKHwoKYWJjZGVmZ2hpahILR2l0SHViOmFyYXMgACgAMAIKKQoKa2xtbm9wcXJzdBIMRHJvcGJveDogaWNoGgdEcm9wYm94IAIoAjACCh4KCnV2d3h5ejAxMjMSA251choFT3RoZXIgAygBMAIKGQoJY291bnRlci0xEgRob3RwGgRCYW5rMAEKDhIEbGVlchoET2huZTACChYKCWFsZy00LWtleRIDYWxnIAQoATACChQKCWRpZy0zLWtleRIDZGlnKAMwAgoYCgpib20ta2V5LTAxEgbvu79ib20aADACChUKCmJhZC11dGY4LTESBWH%2FwyhiMAIKKQoDAP8BEgwgc3BhY2VkIDogeCAwAjhjSgIBAg0BAgMEEQECAwQFBgcIEAEYASAAKJIh\\nX\""
+    },
+    {
+      "part": "null",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "part": "null",
+      "uri": "\"\""
+    }
+  ],
+  "of": {
+    "list": "[{\"id\":\"a\",\"entryId\":\"e1\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"b\",\"entryId\":\"e2\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c\",\"entryId\":\"e1\",\"rpId\":\"c.d\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"entryId\":\"e1\"}]",
+    "lists": [
+      {
+        "entryId": "e1",
+        "got": "[{\"id\":\"a\",\"entryId\":\"e1\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c\",\"entryId\":\"e1\",\"rpId\":\"c.d\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"entryId\":\"e1\"}]"
+      },
+      {
+        "entryId": "e2",
+        "got": "[{\"id\":\"b\",\"entryId\":\"e2\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+      },
+      {
+        "entryId": "e3",
+        "got": "[]"
+      },
+      {
+        "entryId": "",
+        "got": "[]"
+      }
+    ]
+  },
+  "passkeys": [
+    {
+      "ok": false,
+      "value": "null"
+    },
+    {
+      "ok": false,
+      "value": "0"
+    },
+    {
+      "ok": false,
+      "value": "\"x\""
+    },
+    {
+      "ok": false,
+      "value": "[]"
+    },
+    {
+      "ok": false,
+      "value": "{}"
+    },
+    {
+      "ok": true,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": true,
+      "value": "{\"id\":\"a_b-C9\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a b\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"ä\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": true,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\".\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": true,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"A.B\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"a/b\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":[],\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":1,\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":\"jwk\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a\",\"entryId\":3,\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "ok": false,
+      "value": "{\"id\":\"a\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":null,\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "store-and-delete",
+      "steps": [
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"GitHub.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584000000,
+          "op": "add",
+          "ret": "{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"ACCOUNTS.GOOGLE.COM\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584060000,
+          "op": "add",
+          "ret": "{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"BANK.İ.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584120000,
+          "op": "add",
+          "ret": "{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584180000,
+          "op": "add",
+          "ret": "{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1}",
+          "now": 1792584240000,
+          "op": "add",
+          "ret": "{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred+5\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-5\",\"entryId\":\"\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-5\",\"entryId\":\"e\",\"rpId\":\"localhost\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-5\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"a=\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-5\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-384\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-5\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a\",\"y\":\"b\"},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-5\",\"entryId\":\"e\",\"rpId\":\"a.b\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":3}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-6\",\"entryId\":\"e\",\"rpId\":7,\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584360000,
+          "op": "add",
+          "ret": {
+            "threw": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "input": "{\"id\":\"cred-7\"}",
+          "now": 1792584360000,
+          "op": "add",
+          "ret": {
+            "threw": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "entryId": "e-gh",
+          "events": 0,
+          "now": 1792584420000,
+          "op": "of",
+          "ret": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "entryId": "nope",
+          "events": 0,
+          "now": 1792584420000,
+          "op": "of",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-2\",\"entryId\":\"e-gh\",\"rpId\":\"accounts.google.com\",\"userName\":\"ich@gmail.com\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 0,
+          "id": "nope",
+          "now": 1792584480000,
+          "op": "remove",
+          "ret": false
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "events": 1,
+          "id": "cred-2",
+          "now": 1792584540000,
+          "op": "remove",
+          "ret": true
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"id\":\"cred-1\",\"entryId\":\"e-gh\",\"rpId\":\"github.com\",\"userName\":\"neu\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "entryId": "nope",
+          "events": 0,
+          "now": 1792584600000,
+          "op": "removeOf",
+          "ret": true
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"id\":\"cred-3\",\"entryId\":\"e-bank\",\"rpId\":\"bank.i̇.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "entryId": "e-gh",
+          "events": 1,
+          "now": 1792584660000,
+          "op": "removeOf",
+          "ret": true
+        },
+        {
+          "after": {
+            "loaded": "[{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+            "store": "[{\"createdOn\":\"Mac\",\"privateKey\":{\"y\":\"eQ\",\"x\":\"eA\",\"d\":\"ZA\",\"crv\":\"P-256\",\"kty\":\"EC\"},\"id\":\"cred-4\",\"entryId\":\"e-x\",\"rpId\":\"x.org\",\"userName\":\"\",\"userHandle\":\"AA\",\"createdAt\":\"c\",\"zz\":1,\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]"
+          },
+          "entryId": "e-bank",
+          "events": 1,
+          "now": 1792584720000,
+          "op": "removeOf",
+          "ret": true
+        }
+      ]
+    },
+    {
+      "name": "read-from-any-stored-text",
+      "steps": [
+        {
+          "after": {
+            "loaded": "[]",
+            "store": "kaputt"
+          },
+          "events": 0,
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "loaded": "[]",
+            "store": ""
+          },
+          "events": 0,
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "loaded": "[]",
+            "store": "{\"id\":\"a\"}"
+          },
+          "events": 0,
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"id\":\"a\"}"
+        },
+        {
+          "after": {
+            "loaded": "[]",
+            "store": "[1,null,\"x\",[],{}]"
+          },
+          "events": 0,
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1,null,\"x\",[],{}]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"ok-1\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"foreign\":{\"b\":1,\"a\":2}},{\"id\":\"ok-2\",\"entryId\":\"e\",\"rpId\":\"UPPER.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"ok-1\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"foreign\":{\"b\":1,\"a\":2}},{\"id\":\"ok-2\",\"entryId\":\"e\",\"rpId\":\"UPPER.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad/id\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-entry\",\"entryId\":\"\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-dot\",\"entryId\":\"e\",\"rpId\":\"ade\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad-handle\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-key\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":null,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"rsa\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"RSA\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-stamp\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"},{\"id\":\"num-name\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":1,\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 0,
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"ok-1\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"foreign\":{\"b\":1,\"a\":2}},{\"id\":\"ok-2\",\"entryId\":\"e\",\"rpId\":\"UPPER.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad/id\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-entry\",\"entryId\":\"\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-dot\",\"entryId\":\"e\",\"rpId\":\"ade\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad-handle\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-key\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":null,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"rsa\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"RSA\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-stamp\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"},{\"id\":\"num-name\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":1,\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"ok-1\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"foreign\":{\"b\":1,\"a\":2}},{\"id\":\"ok-2\",\"entryId\":\"e\",\"rpId\":\"UPPER.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"ok-1\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"foreign\":{\"b\":1,\"a\":2}},{\"id\":\"ok-2\",\"entryId\":\"e\",\"rpId\":\"UPPER.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad/id\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-entry\",\"entryId\":\"\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-dot\",\"entryId\":\"e\",\"rpId\":\"ade\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad-handle\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-key\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":null,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"rsa\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"RSA\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"no-stamp\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"},{\"id\":\"num-name\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":1,\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "entryId": "e",
+          "events": 0,
+          "now": 1792584000000,
+          "op": "of",
+          "ret": "[{\"id\":\"ok-1\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"foreign\":{\"b\":1,\"a\":2}},{\"id\":\"ok-2\",\"entryId\":\"e\",\"rpId\":\"UPPER.DE\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"keep\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"go\",\"entryId\":\"e\",\"rpId\":\"b.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"keep\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"drop\",\"entryId\":\"e\",\"rpId\":\"nodot\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"go\",\"entryId\":\"e\",\"rpId\":\"b.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 0,
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"keep\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"drop\",\"entryId\":\"e\",\"rpId\":\"nodot\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"go\",\"entryId\":\"e\",\"rpId\":\"b.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"keep\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"keep\",\"entryId\":\"e\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 1,
+          "id": "go",
+          "now": 1792584120000,
+          "op": "remove",
+          "ret": true
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"k1\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"k2\",\"entryId\":\"e2\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"k1\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"k2\",\"entryId\":\"e2\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad\",\"entryId\":\"e1\",\"rpId\":\"x\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 0,
+          "now": 1792584180000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"k1\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"k2\",\"entryId\":\"e2\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"bad\",\"entryId\":\"e1\",\"rpId\":\"x\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"k2\",\"entryId\":\"e2\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"k2\",\"entryId\":\"e2\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "entryId": "e1",
+          "events": 1,
+          "now": 1792584240000,
+          "op": "removeOf",
+          "ret": true
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"s\",\"entryId\":\"\\ud83d\",\"rpId\":\"Z.B\",\"userName\":\"\\udc00\",\"userHandle\":\"AA\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"d\",\"x\":\"x\",\"y\":\"y\"},\"createdAt\":\"c\",\"createdOn\":\"o\",\"updatedAt\":\"u\"}]",
+            "store": "[{\"id\":\"s\",\"entryId\":\"\\ud83d\",\"rpId\":\"a.b\",\"userName\":\"\\udc00\",\"userHandle\":\"AA\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"d\",\"x\":\"x\",\"y\":\"y\"},\"createdAt\":\"c\",\"createdOn\":\"o\",\"updatedAt\":\"u\",\"rpId\":\"Z.B\"}]"
+          },
+          "events": 0,
+          "now": 1792584300000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"s\",\"entryId\":\"\\ud83d\",\"rpId\":\"a.b\",\"userName\":\"\\udc00\",\"userHandle\":\"AA\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"d\",\"x\":\"x\",\"y\":\"y\"},\"createdAt\":\"c\",\"createdOn\":\"o\",\"updatedAt\":\"u\",\"rpId\":\"Z.B\"}]"
+        },
+        {
+          "after": {
+            "loaded": "[]",
+            "store": null
+          },
+          "events": 0,
+          "now": 1792584360000,
+          "op": "raw",
+          "ret": null,
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "refused-writes",
+      "steps": [
+        {
+          "after": {
+            "loaded": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584000000,
+          "op": "add",
+          "ret": "{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "store": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 0,
+          "now": 1792584000000,
+          "on": true,
+          "op": "refuse",
+          "ret": null
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"during\",\"entryId\":\"e1\",\"rpId\":\"b.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+            "store": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"during\",\"entryId\":\"e1\",\"rpId\":\"b.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584060000,
+          "op": "add",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"during\",\"entryId\":\"e1\",\"rpId\":\"b.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+            "store": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 1,
+          "id": "before",
+          "now": 1792584120000,
+          "op": "remove",
+          "ret": false
+        },
+        {
+          "after": {
+            "loaded": "[]",
+            "store": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "entryId": "e1",
+          "events": 1,
+          "now": 1792584180000,
+          "op": "removeOf",
+          "ret": false
+        },
+        {
+          "after": {
+            "loaded": "[]",
+            "store": "[{\"id\":\"before\",\"entryId\":\"e1\",\"rpId\":\"a.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "events": 0,
+          "now": 1792584240000,
+          "on": false,
+          "op": "refuse",
+          "ret": null
+        },
+        {
+          "after": {
+            "loaded": "[{\"id\":\"after\",\"entryId\":\"e2\",\"rpId\":\"c.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]",
+            "store": "[{\"id\":\"after\",\"entryId\":\"e2\",\"rpId\":\"c.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+          },
+          "events": 1,
+          "input": "{\"id\":\"after\",\"entryId\":\"e2\",\"rpId\":\"c.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\"}",
+          "now": 1792584300000,
+          "op": "add",
+          "ret": "{\"id\":\"after\",\"entryId\":\"e2\",\"rpId\":\"c.de\",\"userName\":\"aras\",\"userHandle\":\"dXNlcg\",\"privateKey\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"d\":\"ZGVhZGJlZWY\",\"x\":\"eHh4eA\",\"y\":\"eXl5eQ\",\"ext\":true,\"key_ops\":[\"sign\"]},\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"createdOn\":\"Pixel 8\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}"
+        }
+      ]
+    }
+  ],
+  "uris": [
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"aras\",\"issuer\":\"GitHub\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/GitHub:aras?secret=JBSWY3DPEHPK3PXP&issuer=GitHub\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ\",\"account\":\"john.doe@email.com\",\"issuer\":\"ACME Co\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/ACME%20Co:john.doe@email.com?secret=HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ&issuer=ACME%20Co&algorithm=SHA1&digits=6&period=30\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"x\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"  OTPAUTH://TOTP/x?secret=jbsw y3dp ehpk 3pxp  \""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"x\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/x?secret=jbsw+y3dp+ehpk+3pxp\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"x\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP%3D%3D%3D%3D\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"Only account\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/Only%20account?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"acc\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/Label:acc?secret=JBSWY3DPEHPK3PXP&issuer=\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"acc\",\"issuer\":\"Other\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/Label:acc?secret=JBSWY3DPEHPK3PXP&issuer=%20Other%20\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"b\",\"issuer\":\"A\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/%20A%20:%20b%20?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"b:c\",\"issuer\":\"a\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a:b:c?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"😀\",\"issuer\":\"Grüße\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/Gr%C3%BC%C3%9Fe:%F0%9F%98%80?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"bad%E0%A4%A\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/bad%E0%A4%A?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"bad%C0%80\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/bad%C0%80?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"bad%ED%A0%80\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/bad%ED%A0%80?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"bad%FF\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/bad%FF?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"bad%zz\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/bad%zz?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA256\",\"digits\":8,\"period\":60}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=sha256&digits=8&period=60\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA512\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=SHA-512\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=S-H-A1\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=%C5%BFha1\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=MD5\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=7\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=%206.0%20\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":8,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=0x8\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=6e0&period=3e1\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&period=45\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"unsupported\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&period=Infinity\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":60}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&period=.6e2\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=6&digits=8\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":8,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?digits=8&secret=JBSWY3DPEHPK3PXP&secret=GEZDGNBV\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a??secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?&&secret=JBSWY3DPEHPK3PXP&&\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"no_secret\"}",
+      "uri": "\"otpauth://totp/a?secret\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"no_secret\"}",
+      "uri": "\"otpauth://totp/a?secret=\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"no_secret\"}",
+      "uri": "\"otpauth://totp/a?issuer=x\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"no_secret\"}",
+      "uri": "\"otpauth://totp/a\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"bad_secret\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSW1\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"bad_secret\"}",
+      "uri": "\"otpauth://totp/a?secret=%3D%3D\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"bad_secret\"}",
+      "uri": "\"otpauth://totp/a?secret=MZXW6%\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=%4A%42SWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"�\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&issuer=%E0%A4\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"a b+c\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&issuer=a+b%2Bc\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"counter_based\"}",
+      "uri": "\"otpauth://hotp/a?secret=JBSWY3DPEHPK3PXP&counter=1\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"counter_based\"}",
+      "uri": "\"otpauth://HOTP/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"otpauth://steam/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"otpauth://totp\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"otpauth://totp1/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"otpauth:/totp/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"https://example.com/otpauth://totp/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP\\nX\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\\nb\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a\\nb?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP \""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"bad_secret\"}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP#frag\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\\ud800\",\"issuer\":\"\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a\\ud800?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":true,\"account\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"account\":\"a\",\"issuer\":\"x�y\",\"algorithm\":\"SHA1\",\"digits\":6,\"period\":30}}",
+      "uri": "\"otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&issuer=x\\ud800y\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"otpauth://ſotp/a?secret=JBSWY3DPEHPK3PXP\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"\""
+    },
+    {
+      "result": "{\"ok\":false,\"reason\":\"not_otp\"}",
+      "uri": "\"   \""
+    }
+  ]
+}

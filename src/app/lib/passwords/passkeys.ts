@@ -15,10 +15,17 @@
  * nothing back (597al), so it would be wrong.
  *
  * Every mutation writes first and mirrors only what was written.
+ *
+ * Since 3828c the records, their shape check and every writer run in the
+ * core's cards module (`core/src/cards/passwords/passkeys.rs`, card 0.134.5);
+ * this file keeps the names, the event, the mirroring and the sync
+ * registration. The Android copy (`passkey-sync.ts`) and the vault feed await
+ * the module before they read.
  */
 
 import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 
 export const VAULT_PASSKEYS_KEY = localKey("aregoland_vault_passkeys", { travels: "pot", pot: "vault_passkey" });
 
@@ -48,73 +55,65 @@ function notifyChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(VAULT_PASSKEYS_CHANGED_EVENT));
 }
 
-const B64URL = /^[A-Za-z0-9_-]+$/;
+// ── The core (3828c, card 0.134.5) ──────────────────────────────────────────
 
-export function isVaultPasskey(v: unknown): v is VaultPasskey {
-  if (!v || typeof v !== "object") return false;
-  const p = v as Record<string, unknown>;
-  const k = p.privateKey as Record<string, unknown> | undefined;
-  return (
-    typeof p.id === "string" && B64URL.test(p.id) &&
-    typeof p.entryId === "string" && p.entryId.length > 0 &&
-    typeof p.rpId === "string" && p.rpId.includes(".") &&
-    typeof p.userName === "string" &&
-    typeof p.userHandle === "string" && B64URL.test(p.userHandle) &&
-    !!k && k.kty === "EC" && k.crv === "P-256" && typeof k.d === "string" && typeof k.x === "string" && typeof k.y === "string" &&
-    typeof p.createdAt === "string" && typeof p.createdOn === "string" && typeof p.updatedAt === "string"
-  );
-}
+const t = (v: unknown): string | undefined => JSON.stringify(v);
 
-export function loadPasskeys(): VaultPasskey[] {
+/** A TypeError the record code throws stays a TypeError for the caller. */
+function core<T>(run: () => T): T {
   try {
-    const raw = readLocal(VAULT_PASSKEYS_KEY);
-    const list: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter(isVaultPasskey) : [];
-  } catch {
-    return [];
+    return run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const at = msg.indexOf("TypeError: ");
+    if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+    throw err;
   }
 }
 
-function saveAll(list: VaultPasskey[]): boolean {
-  const written = writeLocal(VAULT_PASSKEYS_KEY, JSON.stringify(list));
-  notifyChanged();
-  return written;
+const ask = <T>(q: Record<string, unknown>): T => core(() => queryCard<T>(CoreCard.Passwords, { passkeys: q }));
+const act = <T>(a: Record<string, unknown>): T => core(() => actCard<T>(CoreCard.Passwords, { passkeys: a }));
+
+export function isVaultPasskey(v: unknown): v is VaultPasskey {
+  if (v === undefined) return false;
+  return ask<boolean>({ q: "isPasskey", value: t(v) });
+}
+
+export function loadPasskeys(): VaultPasskey[] {
+  return JSON.parse(ask<{ text: string }>({ q: "list" }).text) as VaultPasskey[];
 }
 
 /** The passkeys of one entry (usually one). */
-export function passkeysOf(entryId: string, list = loadPasskeys()): VaultPasskey[] {
-  return list.filter((p) => p.entryId === entryId);
+export function passkeysOf(entryId: string, list?: VaultPasskey[]): VaultPasskey[] {
+  const q = list === undefined ? { q: "of", entryId: t(entryId) } : { q: "of", entryId: t(entryId), list: t(list) };
+  return JSON.parse(ask<{ text: string }>(q).text) as VaultPasskey[];
 }
 
 /** Store a passkey made on this device (Android provider, 597cw). `undefined` if refused. */
 export function addPasskey(p: Omit<VaultPasskey, "updatedAt">): VaultPasskey | undefined {
-  const record: VaultPasskey = { ...p, rpId: p.rpId.toLowerCase(), updatedAt: new Date().toISOString() };
-  if (!isVaultPasskey(record)) return undefined;
-  const all = loadPasskeys().filter((x) => x.id !== record.id);
-  all.push(record);
-  if (!saveAll(all)) return undefined;
+  const done = act<{ entry: string | null; wrote: boolean }>({ op: "add", input: t(p) });
+  if (done.wrote) notifyChanged();
+  if (done.entry === null) return undefined;
+  const record = JSON.parse(done.entry) as VaultPasskey;
   syncUpsert(POT_VAULT_PASSKEY, record);
   return record;
 }
 
 /** Delete one passkey — on every device, in the extension and in the backup. */
 export function removePasskey(id: string): boolean {
-  const before = loadPasskeys();
-  const all = before.filter((p) => p.id !== id);
-  if (all.length === before.length) return false;
-  if (!saveAll(all)) return false;
+  const done = act<{ removed: boolean; wrote: boolean }>({ op: "remove", id: t(id) });
+  if (done.wrote) notifyChanged();
+  if (!done.removed) return false;
   syncRemove(POT_VAULT_PASSKEY, id);
   return true;
 }
 
 /** Deleting an entry takes its passkeys along. */
 export function removePasskeysOf(entryId: string): boolean {
-  const mine = passkeysOf(entryId);
-  if (!mine.length) return true;
-  const all = loadPasskeys().filter((p) => p.entryId !== entryId);
-  if (!saveAll(all)) return false;
-  for (const p of mine) syncRemove(POT_VAULT_PASSKEY, p.id);
-  return true;
+  const done = act<{ ok: boolean; wrote: boolean; removedIds: string[] }>({ op: "removeOf", entryId: t(entryId) });
+  if (done.wrote) notifyChanged();
+  for (const id of done.removedIds) syncRemove(POT_VAULT_PASSKEY, JSON.parse(id) as string);
+  return done.ok;
 }
 
 // ── registration at the device distributor ──────────────────────────────────
@@ -128,6 +127,10 @@ export function initPasskeysSync(): void {
     pot: POT_VAULT_PASSKEY,
     storageKey: VAULT_PASSKEYS_KEY,
     changeEvents: [VAULT_PASSKEYS_CHANGED_EVENT],
-    accept: (item) => isVaultPasskey(item),
+    // A remote passkey may arrive before the cards module stands (card 0.134.5).
+    accept: async (item) => {
+      await whenCards();
+      return isVaultPasskey(item);
+    },
   });
 }

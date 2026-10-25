@@ -1,0 +1,13 @@
+# 3828: the code under test runs in the core. Measure: patch -p1 < this, `cargo test --test <file>` in core/ (red), patch -p1 -R.
+diff --git a/core/src/cards/passwords/cards.rs b/core/src/cards/passwords/cards.rs
+--- a/core/src/cards/passwords/cards.rs
++++ b/core/src/cards/passwords/cards.rs
+@@ -311,7 +311,7 @@
+     match s {
+         None | Some(Jv::Null) => Ok(None),
+         Some(Jv::Str(s)) => {
+-            let t = trim(s);
++            let t = &s[..]; // mutant 3828b: a card's or ticket's text is kept untrimmed
+             let cut = &t[..t.len().min(MAX_TEXT)];
+             Ok((!cut.is_empty()).then(|| Jv::Str(cut.to_vec())))
+         }

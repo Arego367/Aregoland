@@ -45,6 +45,8 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 const W = await import("../src/app/lib/passwords/webauthn.ts");
 const P = await import("../src/app/lib/passwords/passkeys.ts");
 P.initPasskeysSync();
+// 3828c: the passkeys run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let fail = 0;
 const ok = (cond, msg) => { if (cond) console.log(`  ✓ ${msg}`); else { fail++; console.log(`  ✗ ${msg}`); } };

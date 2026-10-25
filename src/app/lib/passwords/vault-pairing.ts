@@ -14,6 +14,11 @@
  *
  * Never the account secret, never the EUDI hash: that is the whole point of
  * the vault device (ceo 597al).
+ *
+ * Since 3828e what the extension declares about itself — its label, cut and
+ * cleaned, and the browser it names — is read by the core
+ * (`core/src/cards/passwords/feed.rs`, card 0.134.5); the key check of the
+ * code (WebCrypto) and the calls stay here.
  */
 
 import { parseAregoCode, stampAregoCode } from "@/app/lib/arego-code";
@@ -26,6 +31,7 @@ import { newPairCode } from "@/app/lib/pairing-code-gate";
 import { getEudiHash, loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { deriveVaultChannelId, VAULT_ANCHOR_TYPE, VAULT_ANCHOR_VERSION, type VaultAnchor } from "./vault-material";
 import { linkVaultDevice } from "./vault-device-api";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 
 export { VAULT_ANCHOR_TYPE, VAULT_ANCHOR_VERSION, type VaultAnchor } from "./vault-material";
 
@@ -46,13 +52,16 @@ export async function parseVaultDeviceQr(scanned: string): Promise<VaultDeviceQr
   if (parts.length !== 3) return null;
   const [deviceId, keyB64, labelB64] = parts;
   let publicKeyJwk: JsonWebKey | null = null;
-  let label = "";
+  let labelBytes: Uint8Array;
   try {
     publicKeyJwk = jwkFromRawPoint(base64UrlToBytes(keyB64));
-    label = new TextDecoder().decode(base64UrlToBytes(labelB64)).slice(0, LABEL_MAX).replace(/[\u0000-\u001f]/g, "");
+    labelBytes = base64UrlToBytes(labelB64);
   } catch {
     return null;
   }
+  await whenCards();
+  const hex = Array.from(labelBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const label = JSON.parse(queryCard<string>(CoreCard.Passwords, { feed: { q: "label", bytes: hex } })) as string;
   if (!publicKeyJwk || !deviceId) return null;
   try {
     if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(publicKeyJwk), deviceId)) return null;
@@ -97,9 +106,5 @@ export async function pairVaultDevice(target: VaultDeviceQr, deviceName: string)
 
 /** The browser an extension's label names — for its name in the device list. */
 export function vaultDeviceBrowser(label: string): "Chrome" | "Firefox" | "Edge" | "Brave" | null {
-  if (/firefox/i.test(label)) return "Firefox";
-  if (/edge/i.test(label)) return "Edge";
-  if (/brave/i.test(label)) return "Brave";
-  if (/chrome/i.test(label)) return "Chrome";
-  return null;
+  return queryCard<"Chrome" | "Firefox" | "Edge" | "Brave" | null>(CoreCard.Passwords, { feed: { q: "browser", label: JSON.stringify(label) } });
 }

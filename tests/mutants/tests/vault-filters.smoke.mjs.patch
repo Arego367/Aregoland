@@ -1,20 +1,24 @@
---- a/src/app/lib/passwords/vault-filters.ts
-+++ b/src/app/lib/passwords/vault-filters.ts
-@@ -142,7 +142,7 @@
- 
- function normalizeMenu(v: unknown): VaultFilterMenu {
-   const hidden = v && typeof v === "object" && Array.isArray((v as VaultFilterMenu).hidden) ? (v as VaultFilterMenu).hidden : [];
--  return { hidden: [...new Set(hidden.filter((h): h is BuiltinFilter => isBuiltinFilter(h) && h !== "all"))] };
-+  return { hidden: [...new Set(hidden.filter((h): h is BuiltinFilter => isBuiltinFilter(h)))] }; // mutant 597cl
+# 3828: the code under test runs in the core (WebAssembly). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/passwords/filters.rs b/core/src/cards/passwords/filters.rs
+--- a/core/src/cards/passwords/filters.rs
++++ b/core/src/cards/passwords/filters.rs
+@@ -187,7 +187,7 @@
+         },
+         _ => Vec::new(),
+     };
+-    unique(hidden.into_iter().filter(|h| is_builtin(Some(h)) && !h.is_str("all")).collect())
++    unique(hidden.into_iter().filter(|h| is_builtin(Some(h))).collect()) // mutant 597cl
  }
  
- export function loadFilterMenu(): VaultFilterMenu {
-@@ -161,7 +161,7 @@
- 
- /** Show or hide a built-in filter in the menu („Alle" always stays). `false` if the store did not take it. */
- export function setBuiltinInMenu(filter: BuiltinFilter, shown: boolean): boolean {
--  if (filter === "all") return true;
-+  // mutant 597cl: „Alle" can be taken out like the others
-   const menu = loadFilterMenu();
-   const hidden = shown ? menu.hidden.filter((h) => h !== filter) : [...new Set([...menu.hidden, filter])];
-   return writeMenu({ hidden });
+ fn menu_of(hidden: Vec<Jv>) -> Jv {
+@@ -275,9 +275,7 @@
+             }
+             FiltersAction::Menu { filter, shown } => {
+                 let filter = value(&filter)?.unwrap_or(Jv::Null);
+-                if filter.is_str("all") {
+-                    return Ok((rows::done(MenuWritten { ok: true, wrote: false }), false));
+-                }
++                // mutant 597cl: „Alle" can be taken out like the others
+                 let hidden = load_menu(cx)?;
+                 let hidden = if shown {
+                     hidden.into_iter().filter(|h| !h.strict_eq(&filter)).collect()

@@ -1,0 +1,13 @@
+# 3828: the code under test runs in the core. Measure: patch -p1 < this, `cargo test --test <file>` in core/ (red), patch -p1 -R.
+diff --git a/core/src/cards/passwords/pkpass.rs b/core/src/cards/passwords/pkpass.rs
+--- a/core/src/cards/passwords/pkpass.rs
++++ b/core/src/cards/passwords/pkpass.rs
+@@ -158,7 +158,7 @@
+         Some(Jv::Arr(seats)) => seats.iter().find(|s| obj(Some(s)).is_some()),
+         _ => None,
+     };
+-    let dot = u16s(" · ");
++    let dot = u16s(", "); // mutant 3828d: the seat parts joined another way
+     let join = |parts: Vec<U16>| {
+         let mut out = U16::new();
+         for (i, p) in parts.into_iter().enumerate() {

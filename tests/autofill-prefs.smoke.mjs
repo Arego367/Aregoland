@@ -19,6 +19,8 @@ globalThis.localStorage = {
 };
 
 const p = await import("../src/app/lib/passwords/autofill-prefs.ts");
+// 3828d: the rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 ok(p.isChromeAutofillTicked() === false, "Chrome not ticked by default");
 ok(p.isAutofillHintDismissed() === false, "hint not dismissed by default");

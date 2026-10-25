@@ -12,16 +12,22 @@
  *
  * Every mutation writes first and mirrors only what was written (as in
  * `entries.ts`).
+ *
+ * Since 3828b the records, their shape check, the menu's rules and every
+ * writer run in the core's cards module (`core/src/cards/passwords/filters.rs`,
+ * card 0.134.5); this file keeps the names, the events, the mirroring and the
+ * sync registration.
  */
 
 import { definePot, defineValuePot, registerJsonArrayPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 
 export const VAULT_FILTERS_KEY = localKey("aregoland_vault_filters", { travels: "pot", pot: "vault_filter" });
 export const VAULT_FILTER_MENU_KEY = localKey("aregoland_vault_filter_menu", { travels: "pot", pot: "setting_vault_filter_menu" });
 
 export type BuiltinFilter = "all" | "passwords" | "codes" | "passkeys" | "cards" | "tickets";
-/** 597cu: „Passkeys" after „2FA-Codes", as the template draws it. */
+/** 597cu: „Passkeys" after „2FA-Codes", as the template draws it (the core's `BUILTIN_FILTERS`). */
 export const BUILTIN_FILTERS: readonly BuiltinFilter[] = ["all", "passwords", "codes", "passkeys", "cards", "tickets"];
 
 export interface VaultFilter {
@@ -43,48 +49,55 @@ export const VAULT_FILTERS_CHANGED_EVENT = "aregoland-vault-filters-changed";
 /** The built-in filters' menu switches changed (own event: the menu is its own value pot). */
 export const VAULT_FILTER_MENU_EVENT = "aregoland-vault-filter-menu-changed";
 
-const MAX_NAME = 60;
-const MAX_ENTRIES = 5000;
-
 function notifyChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(VAULT_FILTERS_CHANGED_EVENT));
 }
 
+// ── The core (3828b, card 0.134.5) ──────────────────────────────────────────
+
+const t = (v: unknown): string | undefined => JSON.stringify(v);
+
+/** A TypeError the record code throws stays a TypeError for the caller. */
+function core<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const at = msg.indexOf("TypeError: ");
+    if (at >= 0) throw new TypeError(msg.slice(at + "TypeError: ".length));
+    throw err;
+  }
+}
+
+const ask = <T>(q: Record<string, unknown>): T => core(() => queryCard<T>(CoreCard.Passwords, { filters: q }));
+const act = <T>(a: Record<string, unknown>): T => core(() => actCard<T>(CoreCard.Passwords, { filters: a }));
+
+interface Saved {
+  entry: string | null;
+  wrote: boolean;
+}
+
+function landed(done: Saved): VaultFilter | undefined {
+  if (done.wrote) notifyChanged();
+  if (done.entry === null) return undefined;
+  const filter = JSON.parse(done.entry) as VaultFilter;
+  syncUpsert(POT_VAULT_FILTER, filter);
+  return filter;
+}
+
 export function isBuiltinFilter(v: unknown): v is BuiltinFilter {
-  return typeof v === "string" && (BUILTIN_FILTERS as readonly string[]).includes(v);
+  return ask<boolean>({ q: "isBuiltin", value: t(v) });
 }
 
 export function isVaultFilter(v: unknown): v is VaultFilter {
-  if (!v || typeof v !== "object") return false;
-  const f = v as Record<string, unknown>;
-  return (
-    typeof f.id === "string" &&
-    typeof f.name === "string" &&
-    f.name.trim().length > 0 &&
-    Array.isArray(f.entryIds) &&
-    f.entryIds.length <= MAX_ENTRIES &&
-    f.entryIds.every((x) => typeof x === "string") &&
-    typeof f.createdAt === "string" &&
-    typeof f.updatedAt === "string"
-  );
+  if (v === undefined) return false;
+  return ask<boolean>({ q: "isFilter", value: t(v) });
 }
 
 // ── own filters ──────────────────────────────────────────────────────────────
 
 export function loadVaultFilters(): VaultFilter[] {
-  try {
-    const raw = readLocal(VAULT_FILTERS_KEY);
-    const list: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter(isVaultFilter) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAll(list: VaultFilter[]): boolean {
-  const written = writeLocal(VAULT_FILTERS_KEY, JSON.stringify(list));
-  notifyChanged();
-  return written;
+  return JSON.parse(ask<{ text: string }>({ q: "list" }).text) as VaultFilter[];
 }
 
 export interface VaultFilterInput {
@@ -92,80 +105,45 @@ export interface VaultFilterInput {
   entryIds: string[];
 }
 
-function clean(input: VaultFilterInput): VaultFilterInput | null {
-  const name = input.name.trim().slice(0, MAX_NAME);
-  if (!name) return null;
-  return { name, entryIds: [...new Set(input.entryIds)].slice(0, MAX_ENTRIES) };
-}
-
 /** Create — `undefined` if the name is empty or the store did not take it. */
 export function addVaultFilter(input: VaultFilterInput): VaultFilter | undefined {
-  const fields = clean(input);
-  if (!fields) return undefined;
-  const all = loadVaultFilters();
-  const now = new Date().toISOString();
-  const filter: VaultFilter = { ...fields, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
-  all.push(filter);
-  if (!saveAll(all)) return undefined;
-  syncUpsert(POT_VAULT_FILTER, filter);
-  return filter;
+  const text = t(input);
+  if (!ask<boolean>({ q: "usable", input: text })) return undefined;
+  return landed(act<Saved>({ op: "add", input: text, id: t(crypto.randomUUID()) }));
 }
 
 export function updateVaultFilter(id: string, input: VaultFilterInput): VaultFilter | undefined {
-  const fields = clean(input);
-  if (!fields) return undefined;
-  const all = loadVaultFilters();
-  const idx = all.findIndex((f) => f.id === id);
-  if (idx < 0) return undefined;
-  const next: VaultFilter = { ...fields, id, createdAt: all[idx].createdAt, updatedAt: new Date().toISOString() };
-  all[idx] = next;
-  if (!saveAll(all)) return undefined;
-  syncUpsert(POT_VAULT_FILTER, next);
-  return next;
+  return landed(act<Saved>({ op: "update", id: t(id), input: t(input) }));
 }
 
 /** Delete a filter — its entries stay where they are. */
 export function removeVaultFilter(id: string): boolean {
-  const before = loadVaultFilters();
-  const all = before.filter((f) => f.id !== id);
-  if (all.length === before.length) return false;
-  if (!saveAll(all)) return false;
+  const done = act<{ removed: boolean; wrote: boolean }>({ op: "remove", id: t(id) });
+  if (done.wrote) notifyChanged();
+  if (!done.removed) return false;
   syncRemove(POT_VAULT_FILTER, id);
   return true;
 }
 
 /** How many of a filter's picked entries still exist. */
 export function liveEntryCount(filter: VaultFilter, existingIds: ReadonlySet<string>): number {
-  return filter.entryIds.filter((id) => existingIds.has(id)).length;
+  return ask<number>({ q: "live", entryIds: t(filter.entryIds), existing: t([...existingIds]) });
 }
 
 // ── built-in filters in the menu ─────────────────────────────────────────────
 
-function normalizeMenu(v: unknown): VaultFilterMenu {
-  const hidden = v && typeof v === "object" && Array.isArray((v as VaultFilterMenu).hidden) ? (v as VaultFilterMenu).hidden : [];
-  return { hidden: [...new Set(hidden.filter((h): h is BuiltinFilter => isBuiltinFilter(h) && h !== "all"))] };
-}
-
 export function loadFilterMenu(): VaultFilterMenu {
-  try {
-    return normalizeMenu(JSON.parse(readLocal(VAULT_FILTER_MENU_KEY) ?? "null"));
-  } catch {
-    return { hidden: [] };
-  }
+  return JSON.parse(ask<{ text: string }>({ q: "menu" }).text) as VaultFilterMenu;
 }
 
-function writeMenu(menu: VaultFilterMenu): boolean {
-  const ok = writeLocal(VAULT_FILTER_MENU_KEY, JSON.stringify(menu));
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(VAULT_FILTER_MENU_EVENT));
-  return ok;
+function menuWritten(done: { ok: boolean; wrote: boolean }): boolean {
+  if (done.wrote && typeof window !== "undefined") window.dispatchEvent(new Event(VAULT_FILTER_MENU_EVENT));
+  return done.ok;
 }
 
 /** Show or hide a built-in filter in the menu („Alle" always stays). `false` if the store did not take it. */
 export function setBuiltinInMenu(filter: BuiltinFilter, shown: boolean): boolean {
-  if (filter === "all") return true;
-  const menu = loadFilterMenu();
-  const hidden = shown ? menu.hidden.filter((h) => h !== filter) : [...new Set([...menu.hidden, filter])];
-  return writeMenu({ hidden });
+  return menuWritten(act({ op: "menu", filter: t(filter), shown }));
 }
 
 // ── registration at the device distributor ──────────────────────────────────
@@ -179,12 +157,22 @@ export function initVaultFiltersSync(): void {
     pot: POT_VAULT_FILTER,
     storageKey: VAULT_FILTERS_KEY,
     changeEvents: [VAULT_FILTERS_CHANGED_EVENT],
-    accept: (item) => isVaultFilter(item),
+    // A remote filter may arrive before the cards module stands (card 0.134.5).
+    accept: async (item) => {
+      await whenCards();
+      return isVaultFilter(item);
+    },
   });
-  registerSyncedValue({
-    pot: defineValuePot("setting_vault_filter_menu"),
-    read: () => loadFilterMenu(),
-    apply: (value) => writeMenu(normalizeMenu(value)),
-    changeEvents: [VAULT_FILTER_MENU_EVENT],
-  });
+  // The menu is read and taken by the core, so its value pot stands once the
+  // cards module does (card 0.134.5): a menu from another device before that
+  // is not taken and comes again with the next sync (P16), and nothing here
+  // can change it while the vault's screen waits for the module.
+  void whenCards().then(() =>
+    registerSyncedValue({
+      pot: defineValuePot("setting_vault_filter_menu"),
+      read: () => loadFilterMenu(),
+      apply: (value) => menuWritten(act({ op: "menuApply", value: t(value) })),
+      changeEvents: [VAULT_FILTER_MENU_EVENT],
+    }),
+  );
 }

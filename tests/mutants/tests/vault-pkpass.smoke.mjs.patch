@@ -1,11 +1,13 @@
---- a/src/app/lib/passwords/pkpass.ts
-+++ b/src/app/lib/passwords/pkpass.ts
-@@ -81,7 +81,7 @@
-     const message = o && typeof o.message === "string" ? o.message : undefined;
-     if (!o || !message) continue;
-     any = true;
--    if (o.format === "PKBarcodeFormatQR") return { value: message, format: "qr" };
-+    if (o.format !== "PKBarcodeFormatCode128") return { value: message, format: "qr" }; // mutant 597bg: Aztec/PDF417 taken as QR
-     if (o.format === "PKBarcodeFormatCode128" && encodeBarcode(message, "code128")) return { value: message, format: "code128" };
-   }
-   return any ? "code_not_shown" : "no_code";
+# 3828: the code under test runs in the core (WebAssembly). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/passwords/pkpass.rs b/core/src/cards/passwords/pkpass.rs
+--- a/core/src/cards/passwords/pkpass.rs
++++ b/core/src/cards/passwords/pkpass.rs
+@@ -130,7 +130,7 @@
+         }
+         any = true;
+         let format = o.get("format");
+-        if format.is_some_and(|f| f.is_str("PKBarcodeFormatQR")) {
++        if !format.is_some_and(|f| f.is_str("PKBarcodeFormatCode128")) { // mutant 597bg: Aztec/PDF417 taken as QR
+             return Ok(code(message, "qr"));
+         }
+         if format.is_some_and(|f| f.is_str("PKBarcodeFormatCode128")) && code_fits(message, "code128") {

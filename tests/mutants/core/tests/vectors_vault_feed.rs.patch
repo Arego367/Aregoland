@@ -1,0 +1,16 @@
+# 3828: the code under test runs in the core. Measure: patch -p1 < this, `cargo test --test <file>` in core/ (red), patch -p1 -R.
+diff --git a/core/src/cards/passwords/feed.rs b/core/src/cards/passwords/feed.rs
+--- a/core/src/cards/passwords/feed.rs
++++ b/core/src/cards/passwords/feed.rs
+@@ -62,9 +62,8 @@
+ 
+ /// `vaultItems`: an entry as the extension gets it — everything but the note.
+ fn item(e: &Jv) -> Jv {
+-    let mut o = e.spread();
+-    o.remove("note");
+-    Jv::Obj(o)
++    // mutant 3828e: the note goes to the vault device too
++    Jv::Obj(e.spread())
+ }
+ 
+ /// `snapshotFilters`: an own filter with only the picked password entries.

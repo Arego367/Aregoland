@@ -4,7 +4,15 @@
  * (0 O 1 l I, off by default). Every character comes from
  * `crypto.getRandomValues` by rejection sampling, so no character is likelier
  * than another; every chosen set appears at least once.
+ *
+ * Since 3828c the drawing runs in the core's cards module
+ * (`core/src/cards/passwords/generator.rs`, card 0.134.5) over bytes this
+ * file draws from `crypto.getRandomValues` — the core takes them one per draw,
+ * as this file did, and asks for more when they run out. The randomness stays
+ * the platform's.
  */
+
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 export const GENERATOR_MIN = 8;
 export const GENERATOR_MAX = 128;
@@ -29,39 +37,19 @@ export const GENERATOR_DEFAULTS: GeneratorOptions = {
   avoidAmbiguous: false,
 };
 
-const SETS = {
-  lower: "abcdefghijklmnopqrstuvwxyz",
-  upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-  digits: "0123456789",
-  symbols: "!#$%&*+-=?@_",
-} as const;
+const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
-const AMBIGUOUS = /[0O1lI]/g;
-
-/** A uniform random index below `n` (n ≤ 256). */
-function randomBelow(n: number): number {
-  const limit = 256 - (256 % n);
-  const buf = new Uint8Array(1);
-  for (;;) {
-    crypto.getRandomValues(buf);
-    if (buf[0] < limit) return buf[0] % n;
-  }
-}
+/** Bytes in one draw at most (`getRandomValues` takes 65 536). */
+const MAX_DRAW = 65_536;
 
 /** `null` when no set is chosen or the length is outside 8–128 (the form refuses then). */
 export function generatePassword(opts: GeneratorOptions): string | null {
-  const chosen = (Object.keys(SETS) as (keyof typeof SETS)[])
-    .filter((k) => opts[k])
-    .map((k) => (opts.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, "") : SETS[k]));
-  if (!chosen.length) return null;
-  if (!Number.isInteger(opts.length) || opts.length < GENERATOR_MIN || opts.length > GENERATOR_MAX) return null;
-  const all = chosen.join("");
-  const chars: string[] = chosen.map((set) => set[randomBelow(set.length)]);
-  while (chars.length < opts.length) chars.push(all[randomBelow(all.length)]);
-  // Shuffle so the guaranteed characters do not stand at the front.
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = randomBelow(i + 1);
-    [chars[i], chars[j]] = [chars[j], chars[i]];
+  let random = "";
+  for (let want = 0; ; want = Math.min(MAX_DRAW, Math.max(256, want * 2))) {
+    if (want) random += hex(crypto.getRandomValues(new Uint8Array(want)));
+    const done = queryCard<{ password?: string | null; more?: true }>(CoreCard.Passwords, {
+      generator: { q: "generate", opts: JSON.stringify(opts), random },
+    });
+    if (!done.more) return done.password ?? null;
   }
-  return chars.join("");
 }
