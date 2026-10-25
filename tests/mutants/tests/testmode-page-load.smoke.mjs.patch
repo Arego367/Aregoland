@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -147,7 +147,7 @@
-  * keeps writing shows past the shared ones.
-  */
- export function writeCaller(stack: string | undefined): string {
--  const chain = [1, 2, 3].map((i) => frameAt(stack, i)).filter((f): f is string => f !== null);
-+  const chain = [1].map((i) => frameAt(stack, i)).filter((f): f is string => f !== null); // mutant 3796b: only the door named
-   return chain.length > 0 ? chain.join(' ← ') : '?';
+@@ -156,7 +156,7 @@
+   if (frames.length === 0) return '?';
+   const store = frames[0].file;
+   let i = 0;
+-  while (i < frames.length && frames[i].file === store) i++;
++  while (false && i < frames.length && frames[i].file === store) i++; // mutant 3796d: the store's frames not skipped
+   const chain = (i < frames.length ? frames.slice(i) : frames).slice(0, 3);
+   return chain.map((f) => f.text).join(' ← ');
  }
- 

@@ -52,7 +52,9 @@
  * for repeated history writes, safari-mac still wrote one conversation 110–113
  * times in some start minutes, each a changed text — the key alone does not
  * say whose. A write is named by the three frames above the store's own
- * (`writeLocal` and the module's own saver sit there), as for parses.
+ * module, as for parses (3796d: the first frames named only the store's door
+ * and the conversation's saver — `be ← Un` of the store chunk, `z0` =
+ * `saveHistory` — never who called it).
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -142,24 +144,36 @@ export function parseCaller(stack: string | undefined): string {
 
 /**
  * The code that wrote a large text, from a stack taken inside the store's
- * wrapper (3796b): the three frames after the wrapper's own, nearest first —
- * the door (`writeLocal`), the module's saver and its caller, so the one that
- * keeps writing shows past the shared ones.
+ * wrapper (3796b): the three frames above the store's own module, nearest
+ * first — the module's saver, its caller and that one's caller. The store's
+ * module is the file of the first frame after the wrapper (the door,
+ * `writeLocal`); its frames are skipped (3796d: three frames from the wrapper
+ * on named the door twice and the saver once, never the one calling it). A
+ * stack wholly in one file (a single bundle, a test) names its first three.
  */
 export function writeCaller(stack: string | undefined): string {
-  const chain = [1, 2, 3].map((i) => frameAt(stack, i)).filter((f): f is string => f !== null);
-  return chain.length > 0 ? chain.join(' ← ') : '?';
+  const frames = framesOf(stack).slice(1).filter((f): f is { file: string; text: string } => f !== null);
+  if (frames.length === 0) return '?';
+  const store = frames[0].file;
+  let i = 0;
+  while (i < frames.length && frames[i].file === store) i++;
+  const chain = (i < frames.length ? frames.slice(i) : frames).slice(0, 3);
+  return chain.map((f) => f.text).join(' ← ');
 }
 
 function frameAt(stack: string | undefined, i: number): string | null {
-  const frames = (stack ?? '').split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Error');
-  const frame = frames[i];
-  if (!frame) return null;
-  const m = /^(?:at\s+)?(?:(.*?)\s*[@(])?\s*([^\s()@]+?):(\d+):(\d+)\)?$/.exec(frame);
-  if (!m) return null;
-  const fn = (m[1] ?? '').replace(/^async\s+/, '').slice(0, 24);
-  const file = m[2].replace(/[?#].*$/, '').split('/').pop() || '?';
-  return `${fn ? `${fn} ` : ''}${file}:${m[3]}:${m[4]}`;
+  return framesOf(stack)[i]?.text ?? null;
+}
+
+/** Each stack frame as `function file:line:column`, null where one does not parse (`[native code]`). */
+function framesOf(stack: string | undefined): ({ file: string; text: string } | null)[] {
+  return (stack ?? '').split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Error').map((frame) => {
+    const m = /^(?:at\s+)?(?:(.*?)\s*[@(])?\s*([^\s()@]+?):(\d+):(\d+)\)?$/.exec(frame);
+    if (!m) return null;
+    const fn = (m[1] ?? '').replace(/^async\s+/, '').slice(0, 24);
+    const file = m[2].replace(/[?#].*$/, '').split('/').pop() || '?';
+    return { file, text: `${fn ? `${fn} ` : ''}${file}:${m[3]}:${m[4]}` };
+  });
 }
 
 export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {

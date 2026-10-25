@@ -23,7 +23,8 @@
 // read one 60.0 s block on an otherwise quiet page — a shell answer is named
 // by its command, and where the browser reports long tasks, they are the block.
 // 3796b: safari-mac still wrote one conversation 110–113 times in some start
-// minutes, each a changed text — a large write names the code that wrote it.
+// minutes, each a changed text — a large write names the code that wrote it,
+// past the store's own module (3796d).
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -195,10 +196,12 @@ tickUntilReport(() => 200);
   ok(!/Schreiber:[^;]*small/.test(err) && !err.includes('mmm'), 'a small write is not named, and never a value');
   ok(err.length <= 500, `the text still fits the server (${err.length})`);
 }
-ok(writeCaller('setItem@http://x/assets/p.js:1:2\nwriteLocal@http://x/assets/s-A.js:1:10\nsave@http://x/assets/c-B.js:2:20\nmerge@http://x/assets/m-C.js:3:30\nouter@http://x/assets/o.js:4:40')
-  === 'writeLocal s-A.js:1:10 ← save c-B.js:2:20 ← merge m-C.js:3:30', 'WebKit stack: three frames above the store, nearest first');
+// 3796d: safari-mac named `be vorstart ← Un vorstart ← z0 unterbau` — the store's door twice and
+// `saveHistory`, never its caller. The store's module (the first frame's file) is skipped.
+ok(writeCaller('setItem@http://x/assets/p.js:1:2\nbe@http://x/assets/vorstart-A.js:2:30455\nUn@http://x/assets/vorstart-A.js:2:30794\nz0@http://x/assets/unterbau-B.js:1449:23952\nmerge@http://x/assets/unterbau-B.js:3:30\napply@http://x/assets/m-C.js:4:40\nouter@http://x/assets/o.js:5:50')
+  === 'z0 unterbau-B.js:1449:23952 ← merge unterbau-B.js:3:30 ← apply m-C.js:4:40', 'WebKit stack: three frames above the store\'s own module, nearest first [core]');
 ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at Ze (http://h/assets/i-Q.js:1:5)') === 'Ze i-Q.js:1:5' && writeCaller(undefined) === '?',
-  'fewer frames: those there are; none → ?');
+  'only the store\'s frames: those there are; none → ?');
 
 // The caller as each engine writes its stack.
 ok(parseCaller('Error\n    at JSON.parse (http://tauri.localhost/assets/page-load-AbC.js:1:200)\n    at Ge (http://tauri.localhost/assets/hintergrund-Xy_9.js?v=1:1:34567)')
