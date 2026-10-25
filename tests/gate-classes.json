@@ -477,6 +477,7 @@
     "tests/termin-antwort-leitung.smoke.mjs": {"gate":"block","needs":"none","blob":"97ce86ac0b1627f7d1a123af2c8bc1689c65469a"},
     "tests/termin-mensch.smoke.mjs": {"gate":"block","needs":"none","blob":"812b4c74533327bcf0a98813a970c9473e0d7a28"},
     "tests/test-notification-kinds.smoke.mjs": {"gate":"warn","needs":"none"},
+    "tests/testmode-send-own.smoke.mjs": {"gate":"block","needs":"none","blob":"e64ed765ba57189823733e94b8c5331553cf9d3f"},
     "tests/text-field.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/text-format.smoke.mjs": {"gate":"block","needs":"none","blob":"51bafd51bc5d93eaecfb6d98ecdbb6deb8529623"},
     "tests/tmp-space-guard-selftest.sh": {"gate":"warn","needs":"host state"},

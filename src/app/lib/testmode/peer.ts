@@ -13,7 +13,8 @@ import { isScriptRole } from '@/app/lib/testmode/script-roles';
 import { loadContacts } from '@/app/auth/contacts';
 import { getSigningKey } from '@/app/auth/identity';
 import { deriveRoomId } from '@/app/auth/share';
-import { CHATS_CHANGED_EVENT, loadHistory } from '@/app/lib/chats';
+import { CHATS_CHANGED_EVENT, loadHistory, saveHistory } from '@/app/lib/chats';
+import { clockStamp } from '@/app/lib/clock-format';
 import { fanOutFile, fanOutText } from '@/app/lib/message-fanout';
 
 export { TEST_PREFIX, RECEIPT_PREFIX, newNonce, testText, readTestText, receiptText, testFileName, readTestFileName } from '@/app/lib/testmode/test-text';
@@ -94,12 +95,20 @@ export function historyWith(peerId: string): ReturnType<typeof loadHistory> {
 
 export async function sendText(peerId: string, text: string): Promise<void> {
   const { manager, identity } = getTestBridge();
-  const msgId = `testlauf-${Date.now()}-${newNonce()}`;
+  const sentAt = Date.now();
+  const msgId = `testlauf-${sentAt}-${newNonce()}`;
+  // 3796h: into the own conversation first, as the chat does (896). The
+  // partner half knows what it answered by its own texts there — without them
+  // every page start (a new build reloads all devices) answered every test
+  // text of the last 30 per partner again: kind parked ~290 sends in its start
+  // minute, and safari-mac took ~150 new messages in its own.
+  const room = deriveRoomId(identity.deviceId, peerId);
+  saveHistory(room, [...loadHistory(room), { id: msgId, text, sender: 'me', timestamp: clockStamp(sentAt), at: sentAt, status: 'sent', type: 'text' }]);
   await fanOutText(manager, identity.deviceId, peerId, text, msgId, {
     deviceId: identity.deviceId,
     publicKeyJwk: identity.publicKeyJwk,
     signingKey: getSigningKey(identity),
-  });
+  }, sentAt);
 }
 
 /**

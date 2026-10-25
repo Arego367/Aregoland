@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/peer.ts
++++ b/src/app/lib/testmode/peer.ts
+@@ -103,7 +103,7 @@
+   // text of the last 30 per partner again: kind parked ~290 sends in its start
+   // minute, and safari-mac took ~150 new messages in its own.
+   const room = deriveRoomId(identity.deviceId, peerId);
+-  saveHistory(room, [...loadHistory(room), { id: msgId, text, sender: 'me', timestamp: clockStamp(sentAt), at: sentAt, status: 'sent', type: 'text' }]);
++  void room; // mutant 3796h: the own text not kept
+   await fanOutText(manager, identity.deviceId, peerId, text, msgId, {
+     deviceId: identity.deviceId,
+     publicKeyJwk: identity.publicKeyJwk,
