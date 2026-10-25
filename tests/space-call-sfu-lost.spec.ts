@@ -197,7 +197,9 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
       for (const gone of participants.slice(-2)) {
         ws.onmessage?.({ data: JSON.stringify({ type: 'space_call_participant_left', spaceId: 'space-1', deviceId: gone }) });
       }
-      await until(() => offersTo().length > 0, 2000);
+      // The offers go out one after another (ICE servers, offer, seal each):
+      // wait for all of them under load, then a moment more for a stray extra.
+      await until(() => offersTo().length >= participants.length - 3, 4000);
       await sleep(200);
       out.offersAfterShrink = offersTo().sort();
       out.strandedAfterShrink = [...stranded];

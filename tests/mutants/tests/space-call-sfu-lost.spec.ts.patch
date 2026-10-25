@@ -1,11 +1,11 @@
 --- a/src/app/lib/space-call-manager.ts
 +++ b/src/app/lib/space-call-manager.ts
-@@ -988,7 +988,7 @@
-     if (this.sfuMoving || this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
-     this.sfuMoving = true;
-     try {
--      if (await this.moveSfu(livekit)) return;
-+      if (false && await this.moveSfu(livekit)) return;
-       if (this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
-       console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.participantIds.size, ')');
-       this.markSfuLost();
+@@ -799,7 +799,7 @@
+   private async runMove(): Promise<void> {
+     const old = this.livekit;
+     if (!old) { this.act({ e: 'moveResult', ok: false, same: false }); return; }
+-    const ok = await this.moveSfu(old);
++    const ok = false && await this.moveSfu(old);
+     if (!ok) console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.machine.read().participantIds.length, ')');
+     this.act({ e: 'moveResult', ok, same: this.livekit === old });
+   }

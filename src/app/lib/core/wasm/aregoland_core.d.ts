@@ -94,6 +94,20 @@ export class P2pCallMachine {
 }
 
 /**
+ * One house call's state machine (`SpaceCallMachine` of `space-call-machine.ts`).
+ */
+export class P2pHouseCallMachine {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `act(event)`: the commands, in their order. An event of no known shape is refused.
+     */
+    act(event: string): string;
+    constructor();
+    read(): string;
+}
+
+/**
  * Which way a frame opens (`LineFrame` of `p2p-receive.ts`); the envelope of
  * a text frame as JSON text.
  */
@@ -335,6 +349,7 @@ export interface InitOutput {
     readonly __wbg_olminbound_free: (a: number, b: number) => void;
     readonly __wbg_olmsession_free: (a: number, b: number) => void;
     readonly __wbg_p2pcallmachine_free: (a: number, b: number) => void;
+    readonly __wbg_p2phousecallmachine_free: (a: number, b: number) => void;
     readonly __wbg_p2plineframe_free: (a: number, b: number) => void;
     readonly __wbg_p2ppeerkey_free: (a: number, b: number) => void;
     readonly __wbg_p2psessionkey_free: (a: number, b: number) => void;
@@ -401,6 +416,9 @@ export interface InitOutput {
     readonly p2pcallmachine_new: () => number;
     readonly p2pcallmachine_read: (a: number, b: number) => void;
     readonly p2pcallmachine_setDeviceIds: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly p2phousecallmachine_act: (a: number, b: number, c: number, d: number) => void;
+    readonly p2phousecallmachine_new: () => number;
+    readonly p2phousecallmachine_read: (a: number, b: number) => void;
     readonly p2ppeerkey_fromJwk: (a: number, b: number, c: number) => void;
     readonly p2psessionkey_decryptText: (a: number, b: number, c: number, d: number) => void;
     readonly p2psessionkey_derive: (a: number, b: number, c: number, d: number) => void;

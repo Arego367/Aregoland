@@ -1,0 +1,11 @@
+--- a/core/src/calls/house.rs
++++ b/core/src/calls/house.rs
+@@ -425,7 +425,7 @@
+             self.reconnecting = true;
+             self.reconnecting_out(true, out);
+         }
+-        let delay = RECONNECT_DELAYS_MS[(self.reconnect_attempt as usize).min(RECONNECT_DELAYS_MS.len() - 1)];
++        let delay = RECONNECT_DELAYS_MS[(self.reconnect_attempt as usize + 1).min(RECONNECT_DELAYS_MS.len() - 1)]; // mutant N2 house machine: the backoff skips its first step
+         self.reconnect_attempt += 1;
+         self.reconnect_armed = true;
+         let mut o = cmd("arm");

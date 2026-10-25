@@ -4,4 +4,5 @@
 //! Start module only — a call can ring at start, before the cards module
 //! stands (card 0.134.5).
 
+pub mod house;
 pub mod one_to_one;

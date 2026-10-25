@@ -414,3 +414,33 @@ impl Default for P2pCallMachine {
         Self::new()
     }
 }
+
+// ── The house call's state machine (space-call-machine.ts) ──────────────────
+
+/// One house call's state machine (`SpaceCallMachine` of `space-call-machine.ts`).
+#[wasm_bindgen]
+pub struct P2pHouseCallMachine(crate::calls::house::HouseCallMachine);
+
+#[wasm_bindgen]
+impl P2pHouseCallMachine {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> P2pHouseCallMachine {
+        P2pHouseCallMachine(crate::calls::house::HouseCallMachine::new())
+    }
+
+    /// `act(event)`: the commands, in their order. An event of no known shape is refused.
+    pub fn act(&mut self, event: &str) -> Result<String, JsError> {
+        let ev = crate::calls::house::Event::from_json(event).map_err(|e| JsError::new(&format!("house call event: {e}")))?;
+        Ok(crate::calls::house::commands_json(&self.0.act(ev)))
+    }
+
+    pub fn read(&self) -> String {
+        self.0.read().json()
+    }
+}
+
+impl Default for P2pHouseCallMachine {
+    fn default() -> Self {
+        Self::new()
+    }
+}

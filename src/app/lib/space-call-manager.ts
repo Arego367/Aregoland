@@ -1,7 +1,9 @@
 /**
  * SpaceCallManager — Multi-Party Space-Call Orchestrierung
  *
- * State-Machine: idle → joining → active → leaving
+ * State-Machine: idle → joining → active → leaving — N2 (3851k): its
+ * decisions (state, roster, moderators, guests, mesh/SFU, reconnect) are the
+ * core's machine (`space-call-machine.ts`); this manager carries them out.
  * Mesh-Modus: RTCPeerConnection pro Teilnehmer, Track-Management.
  *   Harter Teilnehmer-Cap (Server: MAX_SPACE_CALL_PARTICIPANTS = 8); ab 9.
  *   Joiner liefert der Server `space_call_error` mit `error: 'call_full'`.
@@ -41,6 +43,15 @@ import {
   sealHouseSignal,
   type SealedHouseSignal,
 } from '@/app/lib/p2p-signal';
+import {
+  SpaceCallMachine,
+  type CallMediaType,
+  type SpaceCallCommand,
+  type SpaceCallEvent,
+  type SpaceCallError,
+  type SpaceCallMode,
+  type SpaceCallState,
+} from '@/app/lib/space-call-machine';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -56,7 +67,9 @@ import {
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
-export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
+// N2 (3851k): the call's states, modes and roster constants are the machine's.
+export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
+export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
  * Medien-Transport des Calls (Aufgabe 529):
  *  - `mesh`: heutiges 8er-WebRTC-Mesh (P2P, bis zur SFU-Schwelle)
@@ -66,19 +79,8 @@ export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
  * Teilnehmerzahl) — alle Clients sehen dieselbe Teilnehmerliste vom Server und
  * schalten darum konsistent zur selben Zeit um (kein Server-Schaltbefehl noetig).
  */
-export type SpaceCallMode = 'mesh' | 'sfu';
-export type CallMediaType = 'audio' | 'video';
-
-/** Default-Schwelle, ab der (mit SFU-Knoten) auf die SFU gewechselt wird. */
-const DEFAULT_SFU_THRESHOLD = 6;
 /** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
-/**
- * 3278: So viele traegt das Mesh — der Server-Cap ohne SFU
- * (MAX_SPACE_CALL_PARTICIPANTS). Faellt die SFU mitten im Call weg, geht der
- * Call nur bis hierher zurueck aufs Mesh; ein 9er-Mesh rauscht ab.
- */
-export const MESH_PARTICIPANT_CAP = 8;
 
 /**
  * 3005j: how long a sealed SDP/ICE waits for the key that opens it. A rejoin's
@@ -132,28 +134,10 @@ export type CallAuthProof = Record<string, unknown>;
 export type CallAuthProvider = (ws: WebSocket) => Promise<CallAuthProof | null>;
 
 /**
- * 1197: Ein Anruf-Fehler ist eine KENNUNG, kein Satz. Vorher schickte der Server
- * fertiges Deutsch (samt `de-DE`-Datum), das ungefiltert in eine Meldung wanderte
- * — in 26 Sprachen unübersetzbar, und bei einer Sperre hätte der Server über
- * einen Menschen geredet. Jetzt kommt nur die Kennung plus die nötigen Daten; den
- * Satz baut die Oberfläche aus ihren eigenen Texten.
- *
- * Zwei Kennungen kommen bewusst NICHT mehr an: `space_banned` und (im Haus)
- * `not_a_member`. Der Server weist beide still ab — sie hätten einem Gesperrten
- * bzw. still Rausgeworfenen genau seinen Zustand verraten (P14). Die Oberfläche
- * kennt sie trotzdem und schweigt zu ihnen, falls ein älterer Server sie schickt.
+ * 1197: Ein Anruf-Fehler ist eine KENNUNG, kein Satz (`SpaceCallError` of the
+ * machine). Zwei Kennungen kommen bewusst NICHT mehr an: `space_banned` und
+ * (im Haus) `not_a_member` — der Server weist beide still ab (P14).
  */
-export interface SpaceCallError {
-  /** Maschinen-Kennung, z.B. `soft_blocked`, `call_full`, `calls_disabled`. */
-  code: string;
-  /** Bei `soft_blocked`: bis wann die Sperre läuft (ISO). */
-  expiresAt?: string;
-  /** Bei `soft_blocked`: der Grund, den das Haus eingetippt hat. */
-  reason?: string;
-  /** Bei `call_full`: die geltende Obergrenze. */
-  cap?: number;
-}
-
 export interface SpaceCallCallbacks {
   onStateChange: (state: SpaceCallState) => void;
   onParticipantsChange: (participants: SpaceCallParticipant[]) => void;
@@ -210,20 +194,20 @@ const GUEST_ADMISSION_TIMEOUT_MS = 8000;
 
 
 /**
- * Backoff für den Signaling-Reconnect, wenn die WS-Verbindung während eines
- * laufenden Anrufs wegbricht (z.B. Server-Neustart). Letzter Wert wird
- * wiederholt — wir geben nicht auf, solange der Anruf läuft, damit das Gerät
- * sich nach einem Server-Neustart selbst wieder beim Signaling registriert.
- */
-const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000];
-
-/**
  * 3799: how long a signaling line may stay „connecting". WebKit (iPhone) can
  * leave a WebSocket hanging with neither open nor error nor close — without
  * this limit the join stood on „joining" for good. A first join gets one
  * fresh line, then fails; a running call goes back to its reconnect backoff.
  */
 const LINE_OPEN_TIMEOUT_MS = 10_000;
+
+/** The open line's join promise, where an event of the machine concerns it. */
+interface LineContext {
+  resolveJoin?: (value: void) => void;
+  rejectJoin?: (err: Error) => void;
+  closeCode?: number;
+  authError?: unknown;
+}
 
 // ── Mesh-Peer Verbindung ────────────────────────────────────────────────────
 
@@ -239,8 +223,8 @@ interface MeshPeer {
 // ── Manager ─────────────────────────────────────────────────────────────────
 
 export class SpaceCallManager {
-  private state: SpaceCallState = 'idle';
-  private spaceId: string | null = null;
+  /** N2 (3851k): every decision — state, roster, moderators, guests, mesh/SFU, reconnect — is the machine's. */
+  private machine = new SpaceCallMachine();
   /**
    * Gruppen-Call (11.12): Beitritts-Allowlist (reine Geräte-Ids), die JEDER
    * Teilnehmer beim join mitschickt. Der Server nimmt sie nur beim ERSTEN
@@ -248,58 +232,25 @@ export class SpaceCallManager {
    * Server-Neustart, egal welcher Teilnehmer zuerst re-joint.
    */
   private allowedDeviceIds: string[] | null = null;
-  /** 2956: guests currently in the call (server `guestIds`). */
-  private guestIds = new Set<string>();
   /** 2956: admissions waiting for the server's answer, by request id. */
   private pendingAdmissions = new Map<string, (a: GuestAdmission) => void>();
-  private myDeviceId: string | null = null;
-  private moderatorId: string | null = null;
-  // 202k: rollengebundene Moderation — Server schickt die ganze Moderatoren-Menge
-  // (Founder/Admin + Custom-Rollen mit `moderateCalls`). `moderatorId` bleibt für
-  // die Anzeige/Alt-Clients der erste Eintrag.
-  private moderatorIds = new Set<string>();
   private ws: WebSocket | null = null;
   private media = new MediaStreamManager();
   private callbacks: SpaceCallCallbacks;
-  private mediaType: CallMediaType = 'audio';
 
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
 
   // ── SFU-Modus (Aufgabe 529) ────────────────────────────────────────────────
-  /** Aktueller Medien-Transport. Startet immer als Mesh. */
-  private mode: SpaceCallMode = 'mesh';
   /** SFU-Verbindung zur Knoten-SFU (nur im SFU-Modus belegt). */
   private livekit: LiveKitManager | null = null;
-  /** Vom Server gemeldet: ist ein SFU-Knoten dieses Hauses online? */
-  private sfuAvailable = false;
-  /** Schwelle (Teilnehmerzahl), ab der auf die SFU gewechselt wird. */
-  private sfuThreshold = DEFAULT_SFU_THRESHOLD;
-  /** WebSocket-URL der Knoten-SFU (informativ; die echte URL kommt im Token). */
-  private sfuUrl: string | null = null;
-  /** Volle Teilnehmer-Menge inkl. uns selbst — Quelle fuer die Modus-Entscheidung. */
-  private participantIds = new Set<string>();
   /** Im SFU-Modus: pro Teilnehmer der Kamera/Mic-Stream (deviceId→stream). */
   private sfuRemoteStreams = new Map<string, MediaStream>();
   /** Offene SFU-Token-Anfragen (requestId → Promise-Resolver). */
   private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void }>();
-  /** Schuetzt vor parallelen/ueberlappenden Moduswechseln. */
-  private sfuTransitioning = false;
-  /** 3510ex: a move to the call's next server is running. */
-  private sfuMoving = false;
-  /** 3278: Die SFU dieses Calls ist weggefallen oder war beim Wechsel nicht zu erreichen. */
-  private sfuLost = false;
-  /** 3278: Seit dem Verlust steht das Mesh noch aus. */
-  private meshOwed = false;
-  /** 3278: SFU weg und zu viele fuers Mesh — der Call steht ohne Medien. */
-  private sfuStranded = false;
 
-  // Signaling-Reconnect (Server-Neustart überleben)
-  private reconnecting = false;
-  private reconnectAttempt = 0;
+  // Signaling-Reconnect (Server-Neustart überleben); the backoff is the machine's.
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  /** true sobald wir den Anruf bewusst beenden — verhindert Reconnect-Versuche. */
-  private shuttingDown = false;
   /** 3799: see LINE_OPEN_TIMEOUT_MS (a field, so a test can shorten it). */
   private lineOpenTimeoutMs = LINE_OPEN_TIMEOUT_MS;
 
@@ -327,7 +278,7 @@ export class SpaceCallManager {
   // offer and an answer for the same peer must not interleave their awaits.
   private sdpChains = new Map<string, Promise<void>>();
 
-  // 202g: liefert den Eigentums-Nachweis für die Call-WS-auth (Mitglieds-Gate).
+  // 202g: liefert den Eigentums-Nachweis für den Call-WS-auth (Mitglieds-Gate).
   private authProvider: CallAuthProvider | null = null;
 
   // Screen Sharing
@@ -340,41 +291,24 @@ export class SpaceCallManager {
     this.callbacks = callbacks;
   }
 
+  // ── The machine's view, as the code below reads it ───────────────────────
+
+  private get state(): SpaceCallState { return this.machine.read().state; }
+  private get mode(): SpaceCallMode { return this.machine.read().mode; }
+  private get spaceId(): string | null { return this.machine.read().spaceId; }
+  private get myDeviceId(): string | null { return this.machine.read().myDeviceId; }
+  private get shuttingDown(): boolean { return this.machine.read().shuttingDown; }
+
   // ── Getter ──────────────────────────────────────────────────────────────
 
   getState(): SpaceCallState { return this.state; }
   getMode(): SpaceCallMode { return this.mode; }
-  getModeratorId(): string | null { return this.moderatorId; }
-  isModerator(): boolean { return this.myDeviceId != null && this.moderatorIds.has(this.myDeviceId); }
+  getModeratorId(): string | null { return this.machine.read().moderatorId; }
+  isModerator(): boolean { return this.machine.read().isModerator; }
   /** 556: the questions of the running call, or null (no call, or no consumer for them). */
   getQuestions(): CallQuestions | null { return this.questions; }
-
-  /** 202k: Moderatoren-Menge aus einer Server-Nachricht übernehmen und melden.
-   *  Bevorzugt das `moderatorIds`-Array; Alt-Nachrichten mit nur `moderatorId`
-   *  werden als Einer-Menge behandelt (Abwärtskompatibilität). */
-  /** 2956: guest set from a server roster frame; old servers send none. */
-  private applyGuests(msg: any) {
-    if (!Array.isArray(msg.guestIds)) return;
-    this.guestIds = new Set(msg.guestIds.map((x: any) => String(x)));
-    this.callbacks.onGuestsChange?.(Array.from(this.guestIds));
-  }
-  getGuestIds(): string[] { return Array.from(this.guestIds); }
-  isGuest(deviceId: string): boolean { return this.guestIds.has(deviceId); }
-
-  private applyModerators(msg: any) {
-    const wasModerator = this.isModerator();
-    if (Array.isArray(msg.moderatorIds)) {
-      this.moderatorIds = new Set(msg.moderatorIds.map((x: any) => String(x)));
-      this.moderatorId = msg.moderatorIds.length > 0 ? String(msg.moderatorIds[0]) : null;
-    } else if (msg.moderatorId !== undefined && msg.moderatorId !== null) {
-      this.moderatorId = String(msg.moderatorId);
-      this.moderatorIds = new Set([this.moderatorId]);
-    }
-    this.callbacks.onModeratorsChange(Array.from(this.moderatorIds));
-    // 556: a device that became (or stopped being) a moderator sees other
-    // questions — the held and the hidden ones. Fetch its view anew.
-    if (wasModerator !== this.isModerator() && this.state === 'active') this.questions?.sync();
-  }
+  getGuestIds(): string[] { return this.machine.read().guestIds; }
+  isGuest(deviceId: string): boolean { return this.machine.read().guestIds.includes(deviceId); }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   isScreenSharing(): boolean { return this.screenSharing; }
   getScreenStream(): MediaStream | null { return this.screenStream; }
@@ -387,17 +321,23 @@ export class SpaceCallManager {
   }
 
   getParticipants(): SpaceCallParticipant[] {
-    if (this.mode === 'sfu' || this.sfuStranded) {
-      // Im SFU-Modus gibt es keine Mesh-PCs — die Teilnehmer-Liste kommt aus dem
-      // Server-Roster, die Streams vom LiveKitManager (deviceId = LiveKit-identity).
-      // 3278: ebenso ohne SFU und ohne Mesh — alle bleiben sichtbar, ohne Bild.
-      return Array.from(this.participantIds)
-        .filter(id => id !== this.myDeviceId)
-        .map(id => ({
-          deviceId: id,
-          stream: this.sfuRemoteStreams.get(id) ?? null,
-          screenStream: this.remoteScreenStreams.get(id) ?? null,
-        }));
+    const v = this.machine.read();
+    return this.participantsOf(v.mode === 'sfu' || v.sfuStranded ? v.participantIds.filter((id) => id !== v.myDeviceId) : null);
+  }
+
+  /**
+   * Im SFU-Modus gibt es keine Mesh-PCs — die Teilnehmer-Liste kommt aus dem
+   * Server-Roster (`roster`), die Streams vom LiveKitManager (deviceId =
+   * LiveKit-identity). 3278: ebenso ohne SFU und ohne Mesh — alle bleiben
+   * sichtbar, ohne Bild. `null`: die Mesh-Peers.
+   */
+  private participantsOf(roster: string[] | null): SpaceCallParticipant[] {
+    if (roster) {
+      return roster.map(id => ({
+        deviceId: id,
+        stream: this.sfuRemoteStreams.get(id) ?? null,
+        screenStream: this.remoteScreenStreams.get(id) ?? null,
+      }));
     }
     return Array.from(this.meshPeers.values()).map(p => ({
       deviceId: p.deviceId,
@@ -489,18 +429,114 @@ export class SpaceCallManager {
     return early;
   }
 
-  // ── State-Machine ─────────────────────────────────────────────────────
 
-  private setState(s: SpaceCallState) {
-    if (this.state === s) return;
-    console.log(`[SpaceCallManager] ${this.state} → ${s}`);
-    logCallDiag('Haus-Anruf state', `${this.state} → ${s} (${this.mediaType})`);
-    this.state = s;
-    this.callbacks.onStateChange(s);
-  }
+  // ── The machine's commands ────────────────────────────────────────────
 
-  private emitParticipants() {
-    this.callbacks.onParticipantsChange(this.getParticipants());
+  /**
+   * Feeds the machine one event and carries out what it says, in its order.
+   * `line` holds the open line's join promise, where the event concerns it.
+   */
+  private act(ev: SpaceCallEvent, line?: LineContext): SpaceCallCommand[] {
+    const before = this.state;
+    const cmds = this.machine.act(ev);
+    let from = before;
+    for (const cmd of cmds) {
+      switch (cmd.c) {
+        case 'state':
+          console.log(`[SpaceCallManager] ${from} → ${cmd.state}`);
+          logCallDiag('Haus-Anruf state', `${from} → ${cmd.state} (${this.machine.read().mediaType})`);
+          from = cmd.state;
+          this.callbacks.onStateChange(cmd.state);
+          break;
+        case 'error': this.callbacks.onError(cmd.error); break;
+        case 'rejectJoin':
+          if (!line?.rejectJoin) break;
+          line.rejectJoin(new Error(
+            cmd.why === 'timeout' ? `Leitung ging nicht auf (${Math.round(this.lineOpenTimeoutMs / 1000)} s, zwei Versuche)`
+              : cmd.why === 'closed' ? `Leitung zu vor dem Beitritt (code ${line.closeCode ?? '?'})`
+                : String(line.authError ?? 'auth_failed'),
+          ));
+          break;
+        case 'openLine': this.openLine(cmd.second, cmd.reconnect, line); break;
+        case 'reconnecting': this.callbacks.onReconnectingChange?.(cmd.on); break;
+        case 'arm': {
+          if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+          const v = this.machine.read();
+          console.log(`[SpaceCallManager] Signaling-Reconnect-Versuch ${v.reconnectAttempt} in ${cmd.ms}ms`);
+          this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            this.act({ e: 'reconnectTimer' });
+          }, cmd.ms);
+          break;
+        }
+        case 'clear':
+          if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+          break;
+        case 'moderators': this.callbacks.onModeratorsChange(cmd.ids); break;
+        case 'guests': this.callbacks.onGuestsChange?.(cmd.ids); break;
+        case 'questionsSync': this.questions?.sync(); break;
+        case 'rosterKeys': void this.runRoster(cmd.frame, cmd.distribute, cmd.rotate); break;
+        case 'peerGone': {
+          const peer = this.meshPeers.get(cmd.id);
+          if (peer) {
+            this.terminatePeerWorkers(peer);
+            peer.pc.close();
+            this.meshPeers.delete(cmd.id);
+          }
+          this.remoteScreenStreams.delete(cmd.id);
+          this.sfuRemoteStreams.delete(cmd.id);
+          this.earlyIce.delete(cmd.id);
+          break;
+        }
+        case 'refreshSfuKeys': void this.refreshSfuKeys(); break;
+        case 'refreshMeshKeys': void this.refreshAllPeerKeys(); break;
+        case 'participants': this.callbacks.onParticipantsChange(this.participantsOf(cmd.roster)); break;
+        case 'switchToSfu': void this.runSwitchToSfu(); break;
+        case 'leaveSfu':
+          try { this.livekit?.disconnect(); } catch { /* ok */ }
+          this.livekit = null;
+          this.sfuRemoteStreams.clear();
+          // SFU-Remote-Screen-Streams verwerfen — ihre Tracks sind mit dem Disconnect
+          // tot; das Mesh fuellt `remoteScreenStreams` bei Bedarf neu. Holt ein
+          // laufendes Mesh nur Fehlende nach (3278), bleiben seine Screen-Streams.
+          if (cmd.wasSfu) this.remoteScreenStreams.clear();
+          break;
+        case 'meshKeys': void this.runMeshKeys(cmd.distribute); break;
+        case 'stranded':
+          if (cmd.on) console.warn('[SpaceCallManager] SFU weg, zu viele fuers Mesh (Teilnehmer:', this.machine.read().participantIds.length, ')');
+          this.callbacks.onSfuStrandedChange?.(cmd.on);
+          break;
+        case 'moveSfu': void this.runMove(); break;
+        case 'sdp': this.queueSdp(cmd.frame); break;
+        case 'ice': void this.handleIce(cmd.frame); break;
+        case 'questions': this.questions?.handleFrame(cmd.frame as any); break;
+        case 'kicked':
+          console.log('[SpaceCallManager] Gekickt vom Moderator');
+          this.callbacks.onKicked();
+          break;
+        case 'muted': this.handleMutedByModerator(cmd.track); break;
+        case 'admission': {
+          const settle = this.pendingAdmissions.get(cmd.requestId);
+          if (!settle) break;
+          this.pendingAdmissions.delete(cmd.requestId);
+          settle(cmd.result);
+          break;
+        }
+        case 'sfuToken': {
+          const waiter = this.sfuTokenWaiters.get(cmd.requestId);
+          if (!waiter) break; // unbekannt / abgelaufen
+          this.sfuTokenWaiters.delete(cmd.requestId);
+          if (cmd.error !== undefined) waiter.reject(new Error(cmd.error));
+          else waiter.resolve({ url: cmd.url!, token: cmd.token! });
+          break;
+        }
+        case 'sendLeave': this.wsSend({ type: 'space_call_leave', spaceId: cmd.spaceId }); break;
+        case 'teardown': this.teardown(cmd.mode); break;
+        // Carried out by the step that fed the event (join, the roster and mode runs).
+        case 'joinIgnored': case 'prepareJoin': case 'meshOffers': case 'sfuTakeover': case 'sfuAbandon': break;
+      }
+    }
+    return cmds;
   }
 
   // ── Call beitreten ────────────────────────────────────────────────────
@@ -527,16 +563,10 @@ export class SpaceCallManager {
       return;
     }
 
-    this.spaceId = spaceId;
-    this.myDeviceId = deviceId;
-    this.mediaType = mediaType;
     this.e2ee = e2ee ?? null;
     this.authProvider = authProvider ?? null;
     this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
-    this.shuttingDown = false;
-    this.reconnecting = false;
-    this.reconnectAttempt = 0;
-    this.setState('joining');
+    this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
 
     if (this.e2ee) {
       const myChannel = this.callChannelId();
@@ -579,8 +609,7 @@ export class SpaceCallManager {
       if (err instanceof MediaAcquireCancelledError) return;
       console.error('[SpaceCallManager] join FEHLER:', err);
       logCallDiag('Haus-Anruf beitreten gescheitert', err instanceof Error ? err.message : String(err));
-      this.callbacks.onError({ code: 'join_failed' });
-      this.cleanup();
+      this.act({ e: 'joinFailed' });
     }
   }
 
@@ -590,6 +619,27 @@ export class SpaceCallManager {
     return new Promise((resolve, reject) => {
       this.openSocket(spaceId, resolve, reject);
     });
+  }
+
+  /** The machine's `openLine`: the first join's second try, or a reconnect on a fresh line. */
+  private openLine(second: boolean, reconnect: boolean, line?: LineContext): void {
+    const spaceId = this.spaceId;
+    if (!spaceId) return;
+    if (reconnect) {
+      // Alte Socket-Handler kappen, damit deren close-Event keinen zweiten
+      // Reconnect auslöst.
+      if (this.ws) {
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onerror = null;
+        this.ws.onclose = null;
+        try { this.ws.close(); } catch { /* ok */ }
+        this.ws = null;
+      }
+      this.openSocket(spaceId);
+      return;
+    }
+    this.openSocket(spaceId, line?.resolveJoin, line?.rejectJoin, second);
   }
 
   /**
@@ -602,7 +652,8 @@ export class SpaceCallManager {
    * `auth_ok` gesendet: die Eigentums-Prüfung des signierten auth (202g) läuft
    * server-seitig asynchron, ein sofort hinterhergeschicktes `join` könnte die
    * Session-Erstellung überholen und am Gate scheitern. FSK/calls_enabled liest
-   * der Server aus der bestehenden Kontodatenbank.
+   * der Server aus der bestehenden Kontodatenbank. Was ein Abbruch, ein Zeitlimit
+   * oder ein Schließen bedeutet, entscheidet die Maschine (3687, 3799).
    */
   private openSocket(
     spaceId: string,
@@ -624,13 +675,7 @@ export class SpaceCallManager {
       ws.onclose = null;
       try { ws.close(); } catch { /* ok */ }
       this.ws = null;
-      if (this.shuttingDown) return;
-      if (this.state === 'joining' && rejectJoin) {
-        if (!secondLine) { this.openSocket(spaceId, resolveJoin, rejectJoin, true); return; }
-        rejectJoin(new Error(`Leitung ging nicht auf (${secs} s, zwei Versuche)`));
-        return;
-      }
-      if (this.state === 'active') this.scheduleReconnect(spaceId);
+      this.act({ e: 'lineTimeout', secondLine, joinPending: !!rejectJoin }, { resolveJoin, rejectJoin });
     }, this.lineOpenTimeoutMs);
 
     ws.onopen = async () => {
@@ -654,15 +699,12 @@ export class SpaceCallManager {
       if (msg?.type === 'auth_challenge') return;
 
       // 202g: Session steht — jetzt erst dem Call-Raum beitreten.
-      if (msg.type === 'auth_ok') {
+      if (msg?.type === 'auth_ok') {
         // 1171e: Den mitgelieferten Session-Token ablegen. Ein Gerät hält
         // mehrere WS-Sitzungen (Inbox-Verbindung, dieser Anruf) und der Server
         // gibt seit 1171e allen dieselbe — wer als Erster nach dem Ablauf der
-        // alten anmeldet, bringt die neue mit. Ohne diese Zeile hinge der
-        // Token allein an der Inbox-Verbindung, und ein Anruf im
-        // Ablauf-Moment ließe die Geräte-Liste bis zu deren nächstem
-        // Neuaufbau auf 401 laufen. `auth_ok` einer unbewiesenen Sitzung
-        // trägt gar kein Token-Feld — dann bleibt der gespeicherte stehen.
+        // alten anmeldet, bringt die neue mit. `auth_ok` einer unbewiesenen
+        // Sitzung trägt gar kein Token-Feld — dann bleibt der gespeicherte stehen.
         // 3301 (H2): the line is logged in as the identity this device is in
         // the Haus — a profile's token goes to its own slot, never the page's.
         if (typeof msg.session_token === 'string' && msg.session_token) {
@@ -678,15 +720,15 @@ export class SpaceCallManager {
         }
         return;
       }
-      if (msg.type === 'auth_error') {
+      if (msg?.type === 'auth_error') {
         console.error('[SpaceCallManager] Auth-Fehler:', msg.error);
-        rejectJoin?.(new Error(String(msg.error ?? 'auth_failed')));
-        this.callbacks.onError({ code: 'auth_failed' });
-        this.cleanup();
+        this.act({ e: 'authError' }, { resolveJoin, rejectJoin, authError: msg.error ?? 'auth_failed' });
         return;
       }
+      if (msg?.type === 'space_call_error') console.error('[SpaceCallManager] Server-Fehler:', msg.error);
 
-      this.handleSignalingMessage(msg, resolveJoin);
+      this.act({ e: 'frame', frame: msg });
+      if (msg?.type === 'space_call_joined') resolveJoin?.();
     };
 
     ws.onerror = () => {
@@ -699,334 +741,67 @@ export class SpaceCallManager {
       console.log('[SpaceCallManager] WS geschlossen');
       if (this.shuttingDown) return;
       logCallDiag('Haus-Anruf Leitung zu', `code=${ev.code}${ev.reason ? ` ${ev.reason}` : ''}`);
-      // 3687: closed before the server seated us (no error event — a server
-      // close, a line dropped while the proof was signed): the join fails
-      // instead of standing on „joining" for good.
-      if (this.state === 'joining' && rejectJoin) {
-        rejectJoin(new Error(`Leitung zu vor dem Beitritt (code ${ev.code})`));
-        return;
-      }
-      // Laufenden Anruf NICHT abbauen: das P2P-Mesh läuft unabhängig vom
-      // Signaling-Server weiter. Wir verbinden uns neu und re-joinen — der
-      // Server baut sein Teilnehmer-Roster aus den Re-Joins selbst wieder auf
-      // (kein persistentes Server-Roster nötig).
-      if (this.state === 'active') {
-        this.scheduleReconnect(spaceId);
-      }
+      // 3687: closed before the server seated us — the join fails (the machine
+      // decides); a running call reconnects and re-joins — the mesh runs on
+      // without the server, which rebuilds its roster from the re-joins.
+      this.act({ e: 'lineClosed', joinPending: !!rejectJoin }, { resolveJoin, rejectJoin, closeCode: ev.code });
     };
   }
 
+  // ── Roster frames: keys, offers, the mode ─────────────────────────────
+
   /**
-   * Plant einen Reconnect-Versuch mit Backoff. Während der laufende Anruf
-   * aktiv ist, geben wir nicht auf — der letzte Backoff-Wert wird wiederholt.
+   * One roster frame's asynchronous part, in the order the machine set:
+   * our key to the others (or rotated after a leave), then the mesh offers
+   * it asks for, then the roster settles (participants, the mode).
    */
-  private scheduleReconnect(spaceId: string) {
-    if (this.shuttingDown || this.reconnectTimer) return;
-
-    if (!this.reconnecting) {
-      this.reconnecting = true;
-      this.callbacks.onReconnectingChange?.(true);
-    }
-
-    const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
-    this.reconnectAttempt++;
-    console.log(`[SpaceCallManager] Signaling-Reconnect-Versuch ${this.reconnectAttempt} in ${delay}ms`);
-
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      if (this.shuttingDown || this.state !== 'active') return;
-
-      // Alte Socket-Handler kappen, damit deren close-Event keinen zweiten
-      // Reconnect auslöst.
-      if (this.ws) {
-        this.ws.onopen = null;
-        this.ws.onmessage = null;
-        this.ws.onerror = null;
-        this.ws.onclose = null;
-        try { this.ws.close(); } catch { /* ok */ }
-        this.ws = null;
-      }
-      this.openSocket(spaceId);
-    }, delay);
-  }
-
-  private handleSignalingMessage(msg: any, resolveJoin?: (value: void) => void) {
-    switch (msg.type) {
-      case 'space_call_joined':
-        void this.handleJoined(msg);
-        resolveJoin?.();
-        break;
-      case 'space_call_participant_joined':
-        void this.handleParticipantJoined(msg);
-        break;
-      case 'space_call_participant_left':
-        void this.handleParticipantLeft(msg);
-        break;
-      case 'space_call_sdp':
-        this.queueSdp(msg);
-        break;
-      case 'space_call_ice':
-        void this.handleIce(msg);
-        break;
-      case 'space_call_kicked':
-        this.handleKicked();
-        break;
-      case 'space_call_ended':
-        // 2956: the last member left — a guest's call ends with the house's.
-        this.cleanup();
-        break;
-      case 'space_call_guest_admitted':
-      case 'space_call_guest_refused': {
-        const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
-        const settle = this.pendingAdmissions.get(requestId);
-        if (!settle) break;
-        this.pendingAdmissions.delete(requestId);
-        if (msg.type === 'space_call_guest_admitted') {
-          settle({ admitted: Array.isArray(msg.deviceIds) ? msg.deviceIds.map((x: any) => String(x)) : [] });
-        } else {
-          settle({ refused: msg.reason === 'calls_disabled' ? 'calls_disabled' : 'not_possible' });
-        }
-        break;
-      }
-      case 'space_call_muted_by_moderator':
-        this.handleMutedByModerator(msg);
-        break;
-      case 'space_call_sfu_token':
-        this.handleSfuToken(msg);
-        break;
-      case 'space_call_sfu_moved':
-        // 3510ex: the call's server went — the server pinned the next one.
-        if (this.mode === 'sfu' && this.livekit) void this.moveOrMesh(this.livekit);
-        break;
-      default:
-        // 556: everything about the call's questions goes to its own module.
-        if (typeof msg.type === 'string' && msg.type.startsWith('space_call_qa_')) this.questions?.handleFrame(msg);
-        break;
-      case 'space_call_error':
-        console.error('[SpaceCallManager] Server-Fehler:', msg.error);
-        this.callbacks.onError({
-          code: String(msg.error ?? 'unknown'),
-          ...(typeof msg.expires_at === 'string' ? { expiresAt: msg.expires_at } : {}),
-          ...(typeof msg.reason === 'string' ? { reason: msg.reason } : {}),
-          ...(typeof msg.cap === 'number' ? { cap: msg.cap } : {}),
-        });
-        this.cleanup();
-        break;
-    }
-  }
-
-  // ── Joined: Initialer Call-State vom Server ───────────────────────────
-
-  private async handleJoined(msg: any) {
-    const participants: string[] = msg.participants ?? [];
-    this.applyModerators(msg);
-    // 2956: before the keys go out — the bridge sends a guest's key its own way.
-    this.applyGuests(msg);
-
-    // 529: SFU-Eckdaten vom Server uebernehmen. `sfuAvailable` ist nur true, wenn
-    // ein SFU-Knoten DIESES Hauses online ist; die Schwelle gibt der Server vor.
-    this.participantIds = new Set(participants);
-    // 3278: eine mitten im Call weggefallene SFU bleibt fuer diesen Call weg —
-    // auch wenn der Server ihren Knoten nach einem Re-Join noch meldet.
-    this.sfuAvailable = !this.sfuLost && !!msg.sfuAvailable;
-    this.sfuThreshold = typeof msg.sfuThreshold === 'number' ? msg.sfuThreshold : DEFAULT_SFU_THRESHOLD;
-    this.sfuUrl = typeof msg.sfuUrl === 'string' ? msg.sfuUrl : null;
-
-    this.setState('active');
-    // 556: the server's question state — after a rejoin it may have forgotten it.
-    this.questions?.sync();
-
-    // Reconnect geglückt: wir sind wieder beim Signaling angemeldet.
-    if (this.reconnecting) {
-      this.reconnecting = false;
-      this.reconnectAttempt = 0;
-      this.callbacks.onReconnectingChange?.(false);
-      console.log('[SpaceCallManager] Signaling-Reconnect erfolgreich — re-joined.');
-    }
-
-    const others = participants.filter(p => p !== this.myDeviceId);
-
-    // Sender-Key an alle bestehenden Teilnehmer verteilen — transport-unabhaengig.
-    // Im Mesh kennen die Empfaenger so unseren Key bei den ersten Frames; im SFU
-    // dient derselbe Per-Sender-Key als LiveKit-E2EE-Key (siehe refreshSfuKeys).
-    if (this.e2ee && others.length > 0) {
-      try { await this.e2ee.distribute(others); }
+  private async runRoster(frame: unknown, distribute: string[] | null, rotate: string[] | null): Promise<void> {
+    if (distribute && this.e2ee) {
+      try { await this.e2ee.distribute(distribute); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung fehlgeschlagen', err); }
     }
-
-    // Mesh nur aufbauen, wenn wir (noch) NICHT in den SFU-Modus gehoeren — so
-    // bauen wir bei einem grossen Call nicht erst Mesh-PCs auf, die `reconcileMode`
-    // sofort wieder abreissen wuerde.
-    if (this.mode === 'mesh' && !this.desiredSfu() && !this.sfuStranded) {
-      // Mesh-Verbindungen aufbauen. Peers mit einer noch offenen (Neustart-
-      // überlebenden) Verbindung überspringen — sonst würden wir das laufende
-      // P2P-Mesh unnötig neu aushandeln. Für fehlende Peers gilt die
-      // deterministische Initiator-Regel (siehe `shouldInitiateTo`).
-      if (!this.meshCarries()) {
-        // 3278: nach einem SFU-Verlust nur bis 8 — das Fehlende holt `reconcileMode`.
-        this.meshOwed = true;
-      } else {
-        for (const peerId of others) {
-          if (this.meshPeers.has(peerId)) continue;
-          if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
-        }
-      }
-    } else if (this.mode === 'sfu') {
-      // Schon im SFU-Modus (z.B. nach Signaling-Reconnect): die LiveKit-Verbindung
-      // laeuft unabhaengig weiter — nur die Keys frisch ziehen.
-      void this.refreshSfuKeys();
+    if (rotate && this.e2ee) {
+      try { await this.e2ee.rotateAndDistribute(rotate); }
+      catch (err) { console.warn('[SpaceCallManager] Sender-Key-Rotation nach Leave fehlgeschlagen', err); }
     }
-
-    this.emitParticipants();
-    this.reconcileMode();
+    const cmds = this.act({ e: 'rosterKeysOut', frame });
+    await this.makeOffers(cmds);
+    this.act({ e: 'rosterDone', frame });
   }
 
-  /**
-   * Deterministische Mesh-Initiator-Regel: pro Teilnehmer-Paar bietet genau
-   * die Seite mit der kleineren Arego-ID an, die andere wartet auf das Offer.
-   * Verhindert Glare (beide bieten gleichzeitig an) — besonders nach einem
-   * Server-Neustart, wenn alle Geräte quasi gleichzeitig re-joinen.
-   */
-  private shouldInitiateTo(peerId: string): boolean {
-    return (this.myDeviceId ?? '') < peerId;
-  }
-
-  // ── Neuer Teilnehmer ──────────────────────────────────────────────────
-
-  private async handleParticipantJoined(msg: any) {
-    const peerId = msg.deviceId as string;
-
-    if (peerId !== this.myDeviceId) this.participantIds.add(peerId);
-    this.applyGuests(msg);
-
-    // Unseren Sender-Key an den Neuzugang verteilen, damit er unsere Frames
-    // ab dem ersten Moment dekodieren kann (Mesh wie SFU).
-    if (this.e2ee && peerId !== this.myDeviceId) {
-      try { await this.e2ee.distribute([peerId]); }
-      catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung an Neu-Peer fehlgeschlagen', err); }
-    }
-
-    if (this.mode === 'mesh' && !this.desiredSfu() && !this.sfuStranded) {
-      // Mesh-Aufbau symmetrisch zur `handleJoined`-Regel: wenn unsere Arego-ID
-      // kleiner ist, bieten wir dem Neuzugang an; sonst warten wir auf dessen
-      // Offer (kommt über space_call_sdp). So entsteht pro Paar genau ein Offer.
-      if (!this.meshCarries()) {
-        // 3278: nach einem SFU-Verlust traegt das Mesh keinen Neunten — der
-        // Neue bekommt sein Mesh, sobald einer gegangen ist (`reconcileMode`).
-        this.meshOwed = true;
-      } else if (peerId !== this.myDeviceId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
+  /** The mesh offers a command list asks for: one after another, to peers without a connection. */
+  private async makeOffers(cmds: SpaceCallCommand[]): Promise<void> {
+    for (const cmd of cmds) {
+      if (cmd.c !== 'meshOffers') continue;
+      for (const peerId of cmd.ids) {
+        if (this.meshPeers.has(peerId)) continue;
         await this.createMeshOffer(peerId);
       }
-    } else if (this.mode === 'sfu' && peerId !== this.myDeviceId) {
-      // Im SFU-Modus dem Neuzugang seinen empfangenen Sender-Key zuordnen, sobald
-      // er da ist (subscribeKeyChanges feuert ohnehin) — hier ein erster Versuch.
-      void this.refreshSfuKeys();
     }
-
-    this.applyModerators(msg);
-    this.emitParticipants();
-    this.reconcileMode();
-  }
-
-  // ── Teilnehmer verlassen ──────────────────────────────────────────────
-
-  private async handleParticipantLeft(msg: any) {
-    const peerId = msg.deviceId as string;
-
-    this.participantIds.delete(peerId);
-    this.applyGuests(msg);
-
-    // Mesh-Peer aufraeumen
-    const peer = this.meshPeers.get(peerId);
-    if (peer) {
-      this.terminatePeerWorkers(peer);
-      peer.pc.close();
-      this.meshPeers.delete(peerId);
-    }
-    this.remoteScreenStreams.delete(peerId);
-    this.sfuRemoteStreams.delete(peerId);
-    this.earlyIce.delete(peerId);
-
-    // Forward Secrecy: eigenen Sender-Key rotieren + an verbleibende Teilnehmer
-    // neu verteilen (analog zum Chat-Pfad, 1175c). Jedes Geraet rotiert seinen
-    // eigenen Call-Sender-Key — Haupt- wie Zweit-/Drittgeraet (Aufgabe 49). Greift
-    // in beiden Modi (expliziter Refresh unten): im SFU wandert der rotierte
-    // eigene Key an LiveKit, der Ausgetretene kann ab dann auch ueber die SFU
-    // keine Frames mehr lesen.
-    if (this.e2ee) {
-      const remaining = Array.from(this.participantIds).filter(id => id !== this.myDeviceId);
-      try { await this.e2ee.rotateAndDistribute(remaining); }
-      catch (err) { console.warn('[SpaceCallManager] Sender-Key-Rotation nach Leave fehlgeschlagen', err); }
-      // Eigenen rotierten Key explizit nachschieben: das Speichern des EIGENEN
-      // Sender-Keys feuert kein Storage-Change-Event (nur empfangene Keys tun
-      // das) — ohne diesen Aufruf verschluesselten die Encrypt-Worker bis zum
-      // naechsten Fremd-Key-Event mit dem alten Key und die Gegenseiten
-      // (die den neuen Key schon haben) verwerfen unsere Frames.
-      if (this.mode === 'sfu') void this.refreshSfuKeys();
-      else void this.refreshAllPeerKeys();
-    }
-
-    this.applyModerators(msg);
-    this.emitParticipants();
-    this.reconcileMode();
   }
 
   // ── SFU-Modus: Umschaltung Mesh ↔ SFU (Aufgabe 529) ──────────────────────
+  //
+  // Wann umgeschaltet wird, entscheidet die Maschine: eine reine Funktion von
+  // (sfuAvailable, sfuThreshold, Teilnehmerzahl) — alle Clients rechnen dasselbe
+  // Ergebnis aus derselben Server-Teilnehmerliste und schalten darum konsistent.
 
   /**
-   * Soll der Call (mit der aktuellen Teilnehmerzahl) ueber die SFU laufen?
-   * Reine Funktion von (sfuAvailable, sfuThreshold, Teilnehmerzahl) — alle
-   * Clients rechnen dasselbe Ergebnis aus derselben Server-Teilnehmerliste und
-   * schalten darum konsistent. Bis einschliesslich der Schwelle bleibt es Mesh;
-   * ab Schwelle+1 (und nur mit online SFU-Knoten) geht es auf die SFU.
-   */
-  private desiredSfu(): boolean {
-    return this.sfuAvailable && this.participantIds.size > this.sfuThreshold;
-  }
-
-  /**
-   * Gleicht den tatsaechlichen Modus an den gewuenschten an. Wird nach jeder
-   * Roster-Aenderung (joined / participant_joined / participant_left) gerufen.
-   * Ueberlappende Wechsel sind durch `sfuTransitioning` ausgeschlossen.
-   */
-  private reconcileMode(): void {
-    if (this.state !== 'active' || this.sfuTransitioning) return;
-    const wantSfu = this.desiredSfu();
-    if (wantSfu && this.mode === 'mesh') void this.switchToSfu();
-    else if (!wantSfu && this.mode === 'sfu') void this.switchToMesh();
-    // 3278: das Mesh nach einem SFU-Verlust — sofort, oder sobald genug gegangen sind.
-    else if (this.meshOwed && this.participantIds.size <= MESH_PARTICIPANT_CAP) void this.switchToMesh();
-  }
-
-  /**
-   * 3278: Die SFU ist mitten im Call weg (LiveKit `Disconnected`, ohne dass wir
-   * getrennt haben). Nicht wieder auf sie wechseln — `sfuAvailable` faellt fuer
-   * diesen Call — und zurueck aufs Mesh; `switchToMesh` entscheidet, ob es traegt.
-   * Laeuft gerade ein Wechsel, zieht dessen `finally` den Modus nach.
+   * 3278/3510ex: this call's SFU connection is gone. The machine decides
+   * whether to move to the call's next server first.
    */
   private handleSfuLost(livekit: LiveKitManager): void {
-    if (this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
-    void this.moveOrMesh(livekit);
+    if (this.livekit !== livekit) return;
+    this.act({ e: 'sfuLost' });
   }
 
-  /**
-   * 3510ex: the call's server is gone (LiveKit lost, or the server says the
-   * call moved). First a token for the server the call is pinned to now — the
-   * house may have another one (3510ew) — and over to it; only when that fails
-   * the SFU is lost for this call and the mesh takes over as before (3278).
-   */
-  private async moveOrMesh(livekit: LiveKitManager): Promise<void> {
-    if (this.sfuMoving || this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
-    this.sfuMoving = true;
-    try {
-      if (await this.moveSfu(livekit)) return;
-      if (this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
-      console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.participantIds.size, ')');
-      this.markSfuLost();
-      this.reconcileMode();
-    } finally {
-      this.sfuMoving = false;
-    }
+  /** The machine's `moveSfu`: over to the call's next server, or the SFU is lost for this call. */
+  private async runMove(): Promise<void> {
+    const old = this.livekit;
+    if (!old) { this.act({ e: 'moveResult', ok: false, same: false }); return; }
+    const ok = await this.moveSfu(old);
+    if (!ok) console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.machine.read().participantIds.length, ')');
+    this.act({ e: 'moveResult', ok, same: this.livekit === old });
   }
 
   /** 3510ex: a token for the call's (new) server, connect, keys and tracks over; the old connection goes. `true` on success. */
@@ -1048,7 +823,7 @@ export class SpaceCallManager {
         const screenTrack = this.screenStream.getVideoTracks()[0];
         if (screenTrack) { try { await next.publishScreenTrack(screenTrack); } catch { /* ok */ } }
       }
-      console.log('[SpaceCallManager] SFU-Server gewechselt (Teilnehmer:', this.participantIds.size, ')');
+      console.log('[SpaceCallManager] SFU-Server gewechselt (Teilnehmer:', this.machine.read().participantIds.length, ')');
       this.emitParticipants();
       return true;
     } catch (err) {
@@ -1058,22 +833,8 @@ export class SpaceCallManager {
     }
   }
 
-  /** 3278: Traegt das Mesh die Teilnehmerzahl? Ohne SFU-Verlust gilt die Schwelle wie bisher. */
-  private meshCarries(): boolean {
-    return !this.sfuLost || this.participantIds.size <= MESH_PARTICIPANT_CAP;
-  }
-
-  /** 3278: Diese SFU nicht wieder versuchen; das Mesh steht aus. */
-  private markSfuLost(): void {
-    this.sfuLost = true;
-    this.sfuAvailable = false;
-    this.meshOwed = true;
-  }
-
-  private setSfuStranded(stranded: boolean): void {
-    if (this.sfuStranded === stranded) return;
-    this.sfuStranded = stranded;
-    this.callbacks.onSfuStrandedChange?.(stranded);
+  private emitParticipants() {
+    this.callbacks.onParticipantsChange(this.getParticipants());
   }
 
   /** One LiveKit connection with this call's callbacks (3510ex: also for a move to the next server). */
@@ -1115,9 +876,7 @@ export class SpaceCallManager {
    * bekannte Fremd-Sender-Keys setzen, lokale Tracks publishen, danach das Mesh
    * abreissen. Schlaegt etwas fehl, bleiben wir im Mesh (Fallback).
    */
-  private async switchToSfu(): Promise<void> {
-    if (this.mode === 'sfu' || this.sfuTransitioning || !this.spaceId) return;
-    this.sfuTransitioning = true;
+  private async runSwitchToSfu(): Promise<void> {
     let livekit: LiveKitManager | null = null;
     try {
       const { url, token } = await this.requestSfuToken();
@@ -1125,19 +884,16 @@ export class SpaceCallManager {
 
       await livekit.connect(url, token);
 
-      // Wurde der Call waehrend des Token-Holens/Connects beendet (leave/cleanup
-      // hat `this.livekit=null`/`mode='mesh'` schon gesetzt), die frisch
+      // Wurde der Call waehrend des Token-Holens/Connects beendet, die frisch
       // verbundene SFU sofort wieder trennen — sonst bliebe eine besitzerlose
       // LiveKit-Verbindung offen (Leak).
-      if (this.state !== 'active' || this.shuttingDown) {
+      if (this.act({ e: 'sfuConnected' }).some((c) => c.c === 'sfuAbandon')) {
         try { livekit.disconnect(); } catch { /* ok */ }
         return;
       }
 
-      // Modus erst NACH erfolgreichem Connect umstellen — bis hierhin koennen wir
-      // sauber im Mesh bleiben, falls der Connect scheitert.
+      // Modus erst NACH erfolgreichem Connect umstellen (die Maschine tat es eben).
       this.livekit = livekit;
-      this.mode = 'sfu';
       this.remoteScreenStreams.clear(); // evtl. Mesh-Screen-Streams; SFU fuellt neu
 
       // Eigener + bekannte Fremd-Sender-Keys an LiveKit (per-Teilnehmer-E2EE).
@@ -1156,75 +912,40 @@ export class SpaceCallManager {
       // Mesh abreissen — ab jetzt laeuft Medien ueber die SFU.
       this.teardownMesh();
 
-      console.log('[SpaceCallManager] Modus → SFU (Teilnehmer:', this.participantIds.size, ')');
+      console.log('[SpaceCallManager] Modus → SFU (Teilnehmer:', this.machine.read().participantIds.length, ')');
       this.emitParticipants();
       this.callbacks.onSfuJoined?.();
     } catch (err) {
       console.warn('[SpaceCallManager] SFU-Wechsel fehlgeschlagen — bleibe Mesh:', err);
-      // Teil-Verbindung sauber abbauen, im Mesh bleiben.
+      // Teil-Verbindung sauber abbauen, im Mesh bleiben (3278: die Maschine
+      // markiert die SFU als verloren und holt das Mesh nach).
       try { livekit?.disconnect(); } catch { /* ok */ }
       if (this.livekit === livekit) this.livekit = null;
-      if (this.mode === 'sfu') this.mode = 'mesh';
-      // 3278: Ueber der Schwelle baut niemand das Mesh zu den Neuen — das holt
-      // `reconcileMode` im `finally` nach, statt den Call halb stehen zu lassen.
-      // Traegt es die Zahl nicht, steht der Call ohne Medien und sagt es.
-      if (this.state === 'active' && !this.shuttingDown) {
-        this.markSfuLost();
-        if (!this.meshCarries()) { this.setSfuStranded(true); this.emitParticipants(); }
-      }
+      this.act({ e: 'sfuFailed' });
     } finally {
-      this.sfuTransitioning = false;
       // Hat sich das Roster waehrend des Wechsels geaendert, jetzt nachziehen.
-      this.reconcileMode();
+      this.act({ e: 'sfuSwitchEnd' });
     }
   }
 
   /**
-   * SFU → Mesh: LiveKit trennen und das 8er-Mesh zu den verbliebenen Teilnehmern
-   * neu aufbauen (deterministische Initiator-Regel). Greift, wenn die
-   * Teilnehmerzahl wieder auf/unter die Schwelle faellt — und wenn die SFU
-   * mitten im Call wegfaellt (3278): dann nur bis `MESH_PARTICIPANT_CAP`,
-   * darueber bleibt der Call ohne Medien stehen (`sfuStranded`), bis genug
-   * gegangen sind.
+   * SFU → Mesh, after the machine dropped the SFU connection (`leaveSfu`):
+   * our key to the others, then the mesh to them (deterministic initiator
+   * rule). 3278: only up to `MESH_PARTICIPANT_CAP` — above it the machine
+   * leaves the call standing without media (`stranded`).
    */
-  private async switchToMesh(): Promise<void> {
-    if ((this.mode === 'mesh' && !this.meshOwed) || this.sfuTransitioning) return;
-    this.sfuTransitioning = true;
+  private async runMeshKeys(distribute: string[] | null): Promise<void> {
+    let ok = false;
     try {
-      try { this.livekit?.disconnect(); } catch { /* ok */ }
-      this.livekit = null;
-      this.sfuRemoteStreams.clear();
-      // SFU-Remote-Screen-Streams verwerfen — ihre Tracks sind mit dem Disconnect
-      // tot; das Mesh fuellt `remoteScreenStreams` bei Bedarf neu (sonst bliebe
-      // ein eingefrorenes Screen-Bild stehen). Holt ein laufendes Mesh nur
-      // Fehlende nach (3278), bleiben seine Screen-Streams stehen.
-      if (this.mode === 'sfu') this.remoteScreenStreams.clear();
-      this.mode = 'mesh';
-
-      if (!this.meshCarries()) {
-        console.warn('[SpaceCallManager] SFU weg, zu viele fuers Mesh (Teilnehmer:', this.participantIds.size, ')');
-        this.setSfuStranded(true);
-        this.emitParticipants();
-        return;
-      }
-      this.meshOwed = false;
-      this.setSfuStranded(false);
-
-      const others = Array.from(this.participantIds).filter(id => id !== this.myDeviceId);
-      if (this.e2ee && others.length > 0) {
-        try { await this.e2ee.distribute(others); }
+      if (distribute && this.e2ee) {
+        try { await this.e2ee.distribute(distribute); }
         catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung (SFU→Mesh) fehlgeschlagen', err); }
       }
-      for (const peerId of others) {
-        if (this.meshPeers.has(peerId)) continue;
-        if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
-      }
-
-      console.log('[SpaceCallManager] Modus → Mesh (Teilnehmer:', this.participantIds.size, ')');
-      this.emitParticipants();
+      await this.makeOffers(this.act({ e: 'meshKeysOut' }));
+      console.log('[SpaceCallManager] Modus → Mesh (Teilnehmer:', this.machine.read().participantIds.length, ')');
+      ok = true;
     } finally {
-      this.sfuTransitioning = false;
-      this.reconcileMode();
+      this.act({ e: 'meshDone', ok });
     }
   }
 
@@ -1240,7 +961,7 @@ export class SpaceCallManager {
     if (ownKey) {
       try { await this.livekit.setParticipantKey(this.myDeviceId, ownKey); } catch { /* ok */ }
     }
-    for (const peerId of this.participantIds) {
+    for (const peerId of this.machine.read().participantIds) {
       if (peerId === this.myDeviceId) continue;
       const peerKey = await this.e2ee.loadPeerKey(peerId).catch(() => null);
       if (peerKey) {
@@ -1271,20 +992,6 @@ export class SpaceCallManager {
       });
       this.wsSend({ type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) });
     });
-  }
-
-  /** Antwort auf eine SFU-Token-Anfrage einsortieren (url+token oder Absage). */
-  private handleSfuToken(msg: any): void {
-    const requestId = msg.requestId != null ? String(msg.requestId) : '';
-    const waiter = this.sfuTokenWaiters.get(requestId);
-    if (!waiter) return; // unbekannt / abgelaufen
-    this.sfuTokenWaiters.delete(requestId);
-    if (msg.error) { waiter.reject(new Error(String(msg.error))); return; }
-    if (typeof msg.url !== 'string' || typeof msg.token !== 'string') {
-      waiter.reject(new Error('SFU-Token unvollstaendig'));
-      return;
-    }
-    waiter.resolve({ url: msg.url, token: msg.token });
   }
 
   /** Alle Mesh-PCs schliessen + Worker beenden (beim Wechsel auf SFU). */
@@ -1732,17 +1439,7 @@ export class SpaceCallManager {
   // ── Call verlassen ────────────────────────────────────────────────────
 
   async leave(): Promise<void> {
-    if (this.state === 'idle' || this.state === 'leaving') return;
-
-    this.setState('leaving');
-
-    // Server informieren
-    this.wsSend({
-      type: 'space_call_leave',
-      spaceId: this.spaceId,
-    });
-
-    this.cleanup();
+    this.act({ e: 'leave' });
   }
 
   // ── Moderator-Aktionen ────────────────────────────────────────────────
@@ -1761,7 +1458,6 @@ export class SpaceCallManager {
     });
   }
 
-  /** Teilnehmer kicken (nur Moderator). */
   /**
    * 2956: Ask the server for a call-only seat for one person (all his
    * devices) in THIS running house call. Never writes the roster — the seat
@@ -1782,6 +1478,7 @@ export class SpaceCallManager {
     });
   }
 
+  /** Teilnehmer kicken (nur Moderator). */
   kick(targetId: string) {
     if (!this.isModerator()) {
       console.warn('[SpaceCallManager] kick — nicht Moderator');
@@ -1796,14 +1493,9 @@ export class SpaceCallManager {
 
   // ── Eingehende Moderator-Aktionen ─────────────────────────────────────
 
-  private handleKicked() {
-    console.log('[SpaceCallManager] Gekickt vom Moderator');
-    this.callbacks.onKicked();
-    this.cleanup();
-  }
-
-  private handleMutedByModerator(msg: any) {
-    const track = (msg.track as 'audio' | 'video') ?? 'audio';
+  /** The machine's `muted`: the track as the frame named it (`audio` when it named none). */
+  private handleMutedByModerator(trackIn: unknown) {
+    const track = trackIn as 'audio' | 'video';
     console.log('[SpaceCallManager] Gemutet vom Moderator:', track);
 
     if (track === 'audio') {
@@ -1930,8 +1622,8 @@ export class SpaceCallManager {
     }
   }
 
-  /** Screen Sharing beenden. */
-  stopScreenShare(): void {
+  /** Screen Sharing beenden (`mode`: as the share went out; by default the call's mode now). */
+  stopScreenShare(mode: SpaceCallMode = this.mode): void {
     if (!this.screenSharing) return;
 
     // Visibility-Listener entfernen
@@ -1949,7 +1641,7 @@ export class SpaceCallManager {
 
     // Track entfernen — SFU-Publication aufloesen bzw. von den Mesh-Peers nehmen
     // (dort mit Renegotiation, damit die Gegenseite das Ende erfährt).
-    if (this.mode === 'sfu' && this.livekit) {
+    if (mode === 'sfu' && this.livekit) {
       void this.livekit.unpublishScreenTrack();
     } else {
       this.removeScreenTrackFromMesh();
@@ -2020,22 +1712,16 @@ export class SpaceCallManager {
 
   // ── Cleanup ───────────────────────────────────────────────────────────
 
-  private cleanup() {
-    // Reconnect-Schleife stoppen — der Anruf endet bewusst.
-    this.shuttingDown = true;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.reconnecting) {
-      this.reconnecting = false;
-      this.callbacks.onReconnectingChange?.(false);
-    }
-    this.reconnectAttempt = 0;
-
+  /**
+   * The machine's `teardown`: what the call held on this device goes. The
+   * machine has already stopped the reconnect, and resets its own state right
+   * after (stranded, guests, 'idle', the participants). `mode` is the mode the
+   * call was in — the screen share is taken back the way it went out.
+   */
+  private teardown(mode: SpaceCallMode) {
     // Screen Sharing aufraeumen
     if (this.screenSharing) {
-      this.stopScreenShare();
+      this.stopScreenShare(mode);
     }
     this.remoteScreenStreams.clear();
 
@@ -2058,15 +1744,6 @@ export class SpaceCallManager {
       try { waiter.reject(new Error('Call beendet')); } catch { /* ok */ }
     }
     this.sfuTokenWaiters.clear();
-    this.sfuTransitioning = false;
-    this.mode = 'mesh';
-    this.sfuLost = false;
-    this.meshOwed = false;
-    this.setSfuStranded(false);
-    this.sfuAvailable = false;
-    this.sfuThreshold = DEFAULT_SFU_THRESHOLD;
-    this.sfuUrl = null;
-    this.participantIds.clear();
 
     // 556: the questions end with the call.
     if (this.questions) {
@@ -2093,26 +1770,14 @@ export class SpaceCallManager {
       this.ws = null;
     }
 
-    this.spaceId = null;
-    this.moderatorId = null;
-    this.moderatorIds = new Set();
-    // 2956: guests and open admissions end with the call.
+    // 2956: open admissions end with the call.
     for (const settle of this.pendingAdmissions.values()) settle({ refused: 'no_answer' });
     this.pendingAdmissions.clear();
-    if (this.guestIds.size > 0) {
-      this.guestIds = new Set();
-      this.callbacks.onGuestsChange?.([]);
-    }
-
-    this.setState('idle');
-    this.emitParticipants();
   }
 
   /** Manager komplett zerstoeren (bei Unmount). */
   destroy() {
-    if (this.state !== 'idle') {
-      this.leave();
-    }
+    this.act({ e: 'destroy' });
     this.callbacks = null!;
   }
 }

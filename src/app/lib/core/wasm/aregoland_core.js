@@ -733,6 +733,79 @@ export class P2pCallMachine {
 if (Symbol.dispose) P2pCallMachine.prototype[Symbol.dispose] = P2pCallMachine.prototype.free;
 
 /**
+ * One house call's state machine (`SpaceCallMachine` of `space-call-machine.ts`).
+ */
+export class P2pHouseCallMachine {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        P2pHouseCallMachineFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_p2phousecallmachine_free(ptr, 0);
+    }
+    /**
+     * `act(event)`: the commands, in their order. An event of no known shape is refused.
+     * @param {string} event
+     * @returns {string}
+     */
+    act(event) {
+        let deferred3_0;
+        let deferred3_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(event, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.p2phousecallmachine_act(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            var ptr2 = r0;
+            var len2 = r1;
+            if (r3) {
+                ptr2 = 0; len2 = 0;
+                throw takeObject(r2);
+            }
+            deferred3_0 = ptr2;
+            deferred3_1 = len2;
+            return getStringFromWasm0(ptr2, len2);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export4(deferred3_0, deferred3_1, 1);
+        }
+    }
+    constructor() {
+        const ret = wasm.p2phousecallmachine_new();
+        this.__wbg_ptr = ret;
+        P2pHouseCallMachineFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    read() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.p2phousecallmachine_read(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export4(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) P2pHouseCallMachine.prototype[Symbol.dispose] = P2pHouseCallMachine.prototype.free;
+
+/**
  * Which way a frame opens (`LineFrame` of `p2p-receive.ts`); the envelope of
  * a text frame as JSON text.
  */
@@ -2219,6 +2292,9 @@ const OlmSessionFinalization = (typeof FinalizationRegistry === 'undefined')
 const P2pCallMachineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_p2pcallmachine_free(ptr, 1));
+const P2pHouseCallMachineFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_p2phousecallmachine_free(ptr, 1));
 const P2pLineFrameFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_p2plineframe_free(ptr, 1));

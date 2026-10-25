@@ -1,0 +1,11 @@
+--- a/core/src/calls/house.rs
++++ b/core/src/calls/house.rs
+@@ -571,7 +571,7 @@
+         self.apply_guests(msg, out);
+         self.participants = participants.clone();
+         // 3278: an SFU lost mid-call stays lost for this call.
+-        self.sfu_available = !self.sfu_lost && msg.get("sfuAvailable").is_some_and(Jv::truthy);
++        self.sfu_available = msg.get("sfuAvailable").is_some_and(Jv::truthy); // mutant N2 house machine: a lost SFU comes back with a re-join
+         self.sfu_threshold = match msg.get("sfuThreshold") {
+             Some(Jv::Num(n)) => *n,
+             _ => DEFAULT_SFU_THRESHOLD,
