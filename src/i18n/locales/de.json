@@ -8904,6 +8904,17 @@
             "button": "Kaufen-Knopf nennt die Wahl"
           }
         },
+        "diary": {
+          "title": "Tagebuch: schreiben, zurückblicken, löschen",
+          "steps": {
+            "write": "Eintrag schreiben",
+            "read": "Eintrag wieder lesen",
+            "lookback": "„An diesem Tag“ findet frühere Jahre",
+            "mood": "Stimmung der letzten 7 Tage",
+            "questions": "Eigene Frage anlegen und entfernen",
+            "delete": "Eintrag löschen"
+          }
+        },
         "discover-categories": {
           "title": "Entdecken: Kategorien-Wahl",
           "steps": {
