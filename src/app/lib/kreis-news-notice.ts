@@ -26,6 +26,7 @@ import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { isChildAccount } from "@/app/lib/child-lock";
+import { whenCards } from "@/app/lib/core/app-core";
 
 function targetForPlace(key: string): NotificationTarget {
   return key === KREIS_NEWS_KIDS ? targetForKreis({ kids: true }) : targetForKreis({ groupId: key });
@@ -82,8 +83,13 @@ export function kreisNewsNotice(): KreisNewsNotice | null {
 /**
  * Note a member's content for `key` and tell the person. Call it only for a
  * stand that is really new on this device.
+ *
+ * 3642x: the record lives in the core's cards module (card 0.134.5), which
+ * loads after the first paint — a receiver that runs before it waits for it
+ * here (the content itself is filed already; only the „Neu" waits).
  */
-export function noteAndAnnounceKreisNews(key: string, area: KreisNewsArea): void {
+export async function noteAndAnnounceKreisNews(key: string, area: KreisNewsArea): Promise<void> {
+  await whenCards();
   if (!noteKreisNews(key, area)) return; // they are looking at it
   if (!isHiddenPlace(key) && claimCircleTap()) {
     deliverNotificationTarget(targetForPlace(key));

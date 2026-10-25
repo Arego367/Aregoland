@@ -65,8 +65,10 @@ interface DashboardScreenProps {
    * Ungelesene aus den GRUPPEN-Chats — der Zähler an der Kreis-Kachel
    * (Forgejo #98). Bewusst eine eigene Zahl: bestehende Gruppen laufen auch in
    * der Menschen-Liste mit, die Menschen-Kachel zählt also weiter alles.
+   * 3642x: `null` while the core's cards module (card 11) loads — then no
+   * number stands at the tile, never a wrong one (card 0.134.5).
    */
-  kreisUnreadCount?: number;
+  kreisUnreadCount?: number | null;
 }
 
 export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0, kreisUnreadCount = 0 }: DashboardScreenProps) {
@@ -224,7 +226,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
    * Gruppen-Chats, Forgejo #98). Alles andere bleibt ohne.
    */
   const tileUnread = (id: DashboardTileId): number =>
-    id === 'menschen' ? chatUnreadCount : id === 'kreis' ? kreisUnreadCount : 0;
+    id === 'menschen' ? chatUnreadCount : id === 'kreis' ? (kreisUnreadCount ?? 0) : 0;
 
   const TILES = useMemo(
     () =>

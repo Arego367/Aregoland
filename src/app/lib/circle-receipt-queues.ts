@@ -40,6 +40,7 @@ import {
 import { circleSending } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { listLocalKeys } from "@/app/lib/local-store";
+import { CoreCard, queryCardOr } from "@/app/lib/core/app-core";
 
 /** A queue whose operations are built on first use — never at load (see the head). */
 function lazyQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
@@ -302,6 +303,26 @@ export function reopenEndedCircleEntries(pick: (groupId: string | null, key: str
     }
   }
   return [...rooms];
+}
+
+/**
+ * 3642x (CEO 3642au item 5): does this pair room hold a circle entry that is
+ * still being tried — the question the resend wake (`resend-wake.ts`, 2076v)
+ * asks before it knocks an absent device. Until 3642x it asked only the
+ * delivery orders and the pending files, so a group entry for a phone that
+ * was off never woke it. The rule is card 11's in the core
+ * (`core/src/cards/circle/queues.rs`): every queue above, read as its loader
+ * reads it, an entry whose trying has not ended (`tryingEnded`, the test
+ * `flushReceiptQueue` skips on). While the cards module loads the answer
+ * is `false` — the waker then behaves as before, and its next sweep asks again.
+ */
+export function circleQueueLive(roomId: string, now: number = Date.now()): boolean {
+  return queryCardOr<boolean, boolean>(CoreCard.Circle, { queues: { q: "live", roomId, now } }, false);
+}
+
+/** 3642x: every pair room with a live circle entry (sorted) — the resend wake's sweep. `[]` while the cards module loads. */
+export function circleQueueLiveRooms(now: number = Date.now()): string[] {
+  return queryCardOr<string[], string[]>(CoreCard.Circle, { queues: { q: "liveRooms", now } }, []);
 }
 
 // Only entries WITH a receipt id can be asked for — the answer clears through

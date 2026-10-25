@@ -14,9 +14,17 @@
  * Only what another person did counts. The callers are the receive handlers in
  * `use-p2p-handlers.ts`, and they note only a stand that is really new on this
  * device — a resend of something already here notes nothing.
+ *
+ * 3642x: the record, its rules and the place being looked at live in the core
+ * (card 11, `core/src/cards/circle/news.rs`, in the cards module — card
+ * 0.134.5). This file is the adapter: the events, the page's visibility and
+ * {@link storesChangedBy} stay here. The Kreis screen loads only once the
+ * cards module stands (`screen-chunks.ts`); receivers await it
+ * (`kreis-news-notice.ts`).
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey, readLocal } from "@/app/lib/local-store";
+import { actCard, CoreCard, CoreRefused, queryCard, queryCardOr } from "@/app/lib/core/app-core";
 
 /** The children window — not a group, but a place in the Kreis of its own. */
 export const KREIS_NEWS_KIDS = "kids";
@@ -34,10 +42,6 @@ export type KreisNewsArea =
   | "areas"
   | "pocketMoney"
   | "rewards";
-
-const AREAS: readonly KreisNewsArea[] = [
-  "moments", "pinboard", "bring", "food", "polls", "timetable", "costs", "budget", "areas", "pocketMoney", "rewards",
-];
 
 /** The word for each area, as „Neu: …" names it (row subtitle, notification). */
 export const KREIS_NEWS_AREA_LABEL: Record<KreisNewsArea, string> = {
@@ -80,32 +84,28 @@ export interface KreisNewsLiveDetail {
   area: KreisNewsArea;
 }
 
-function isArea(v: unknown): v is KreisNewsArea {
-  return typeof v === "string" && (AREAS as readonly string[]).includes(v);
+/** A JavaScript `TypeError` of the web code, as the core refuses it. */
+function rethrown(err: unknown): never {
+  if (err instanceof CoreRefused && err.rule === "kreis-news-type-error") throw new TypeError("Cannot read properties of undefined (reading 'filter')");
+  throw err;
 }
 
-export function loadKreisNews(): Record<string, KreisNewsEntry> {
-  const raw = readLocal(KREIS_NEWS_KEY);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: Record<string, KreisNewsEntry> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      const v = value as { at?: unknown; areas?: unknown } | null;
-      if (!key || !v || typeof v.at !== "number" || !Array.isArray(v.areas)) continue;
-      const areas = v.areas.filter(isArea);
-      if (areas.length > 0) out[key] = { at: v.at, areas: Array.from(new Set(areas)) };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function save(all: Record<string, KreisNewsEntry>): void {
-  writeLocal(KREIS_NEWS_KEY, JSON.stringify(all));
+function changed(): void {
   try { window.dispatchEvent(new CustomEvent(KREIS_NEWS_CHANGED_EVENT)); } catch { /* no window */ }
+}
+
+/**
+ * The record as the web code read it — broken entries and unknown areas
+ * dropped. Empty while the cards module loads (only the Kreis screen reads
+ * it, and that loads after the module).
+ */
+export function loadKreisNews(): Record<string, KreisNewsEntry> {
+  const text = queryCardOr<string, null>(CoreCard.Circle, { news: { q: "load" } }, null);
+  return text === null ? {} : (JSON.parse(text) as Record<string, KreisNewsEntry>);
+}
+
+function pageVisible(): boolean {
+  try { return document.visibilityState === "visible"; } catch { return false; }
 }
 
 /**
@@ -113,71 +113,57 @@ function save(all: Record<string, KreisNewsEntry>): void {
  * or null). Set by the Kreis while a window stands; news for it is shown live
  * and not stored.
  */
-let viewing: string | null = null;
-
-function pageVisible(): boolean {
-  try { return document.visibilityState === "visible"; } catch { return false; }
-}
-
 export function setKreisNewsViewing(key: string | null): void {
-  viewing = key;
+  actCard(CoreCard.Circle, { news: { op: "viewing", key } });
 }
 
 /**
  * Note that a member's content for `key` arrived. Returns true when it was
- * stored as unseen — false when the person is looking at that place already.
+ * stored as unseen — false when the person is looking at that place already
+ * (then the open window hears it live). Looking means the window stands AND
+ * the app is in front; news that comes while the phone lies in the pocket is
+ * stored like any other.
  */
 export function noteKreisNews(key: string, area: KreisNewsArea, now = Date.now()): boolean {
-  if (!key || !isArea(area)) return false;
-  // Looking means the window stands AND the app is in front; news that comes
-  // while the phone lies in the pocket is stored like any other.
-  if (viewing === key && pageVisible()) {
+  let done: { stored: boolean; live: boolean; saved: boolean };
+  try {
+    done = actCard(CoreCard.Circle, { news: { op: "note", key, area: area ?? null, now, visible: pageVisible() } });
+  } catch (err) {
+    rethrown(err);
+  }
+  if (done.live) {
     try {
       window.dispatchEvent(new CustomEvent<KreisNewsLiveDetail>(KREIS_NEWS_LIVE_EVENT, { detail: { key, area } }));
     } catch { /* no window */ }
-    return false;
   }
-  const all = loadKreisNews();
-  const before = all[key];
-  const areas = before ? before.areas.filter((a) => a !== area) : [];
-  all[key] = { at: now, areas: [...areas, area] };
-  save(all);
-  return true;
+  if (done.saved) changed();
+  return done.stored;
 }
 
 /** The person opened `key`: hand over what was new there and clear it. */
 export function takeKreisNews(key: string): KreisNewsArea[] {
-  const all = loadKreisNews();
-  const entry = all[key];
-  if (!entry) return [];
-  delete all[key];
-  save(all);
-  return entry.areas;
+  const done = actCard<{ areas: KreisNewsArea[] | null; saved: boolean }>(CoreCard.Circle, { news: { op: "take", key } });
+  if (done.saved) changed();
+  return done.areas ?? (undefined as unknown as KreisNewsArea[]);
 }
 
 /** Drop the news of places that no longer exist here (group removed, left). */
 export function pruneKreisNews(existing: ReadonlySet<string>): void {
-  const all = loadKreisNews();
-  let changed = false;
-  for (const key of Object.keys(all)) {
-    if (!existing.has(key)) {
-      delete all[key];
-      changed = true;
-    }
-  }
-  if (changed) save(all);
+  const done = actCard<{ saved: boolean }>(CoreCard.Circle, { news: { op: "prune", keep: [...existing] } });
+  if (done.saved) changed();
 }
 
-/** The places with something unseen, newest first. */
+/**
+ * The places with something unseen, newest first. Nothing while the cards
+ * module loads: a coarse tap then opens the list (App.tsx), its loading state.
+ */
 export function kreisNewsKeys(): string[] {
-  return Object.entries(loadKreisNews())
-    .sort((a, b) => b[1].at - a[1].at)
-    .map(([key]) => key);
+  return queryCardOr<string[], string[]>(CoreCard.Circle, { news: { q: "keys" } }, []);
 }
 
-/** Is `v` one of the areas a „Neu" can stand on? */
+/** Is `v` one of the areas a „Neu" can stand on? (The receivers ask after `whenCards()`.) */
 export function isKreisNewsArea(v: unknown): v is KreisNewsArea {
-  return isArea(v);
+  return queryCard<boolean>(CoreCard.Circle, { news: { q: "isArea", value: v === undefined ? null : v } });
 }
 
 /**

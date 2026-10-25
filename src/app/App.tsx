@@ -62,7 +62,7 @@ const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
 import DashboardScreen from "@/app/components/DashboardScreen";
-import { whenCards } from "@/app/lib/core/app-core";
+import { CARDS_CORE_READY_EVENT, whenCards } from "@/app/lib/core/app-core";
 const MoneyScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.money));
 const WeatherScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.weather));
 const FamilyTab = lazy(withChunkRecovery(SCREEN_CHUNKS.family));
@@ -968,7 +968,13 @@ export default function App() {
     };
     sync();
     window.addEventListener(CHATS_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(CHATS_CHANGED_EVENT, sync);
+    // 3642x: the Kreis count is card 11's, in the core's cards module — no
+    // number until it stands (card 0.134.5), then the real one.
+    window.addEventListener(CARDS_CORE_READY_EVENT, sync);
+    return () => {
+      window.removeEventListener(CHATS_CHANGED_EVENT, sync);
+      window.removeEventListener(CARDS_CORE_READY_EVENT, sync);
+    };
   }, []);
 
   // ── Benachrichtigungs-Ziel: Empfangsseite ─────────────────────────────────

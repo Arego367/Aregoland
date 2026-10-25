@@ -40,6 +40,8 @@ async function bootApp(page: Page): Promise<void> {
 /** A group with polls switched on and news in its polls — through the real write paths. */
 async function seedGroupWithNews(page: Page): Promise<void> {
   await page.evaluate(async ({ gid, gname }) => {
+    // 3642x: the record is card 11's, in the core's cards module — wait for it.
+    await (await import('/src/app/lib/core/app-core.ts')).whenCards();
     const { saveGroupMeta, saveGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
     const { savePersistedChat } = await import('/src/app/lib/chats.ts');
     const { setGroupAreasEnabled } = await import('/src/app/lib/group-areas.ts');

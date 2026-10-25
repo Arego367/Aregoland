@@ -25,6 +25,7 @@ import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
+import { cardsReady, CoreCard, CoreRefused, queryCard } from "@/app/lib/core/app-core";
 import { kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { listIdentities } from "@/app/lib/identities/registry";
 import { loadContacts } from "@/app/auth/contacts";
@@ -401,10 +402,29 @@ export function getTotalUnread(): number {
  * Zähler an der Kreis-Kachel. Seit Gruppen nur noch im Kreis leben (1039h) sind
  * die beiden Zähler trennscharf: hier die Gruppen, an der Menschen-Kachel die
  * 1:1-Chats ({@link getTotalUnread}). Zusammen ergeben sie wieder alles.
+ *
+ * 3642x: the count is card 11's (the Kreis tile, 11.1) and runs in the core's
+ * cards module (`core/src/cards/circle/tile.rs`). While that module loads the
+ * answer is `null` — the tile then shows no number rather than a wrong one
+ * (card 0.134.5); App.tsx asks again once it stands. Which rows a hidden
+ * identity owns is the identities card's rule, read here and handed in.
  */
-export function getGroupUnread(): number {
+export function getGroupUnread(): number | null {
+  if (!cardsReady()) return null;
   // 3301 (H5c): nor a hidden identity's group — it is not in the Kreis list.
-  return loadPersistedChats().reduce((sum, c) => (c.isGroup && !isHiddenConversation(c) ? sum + c.unreadCount : sum), 0);
+  const rows: unknown = loadPersistedChats();
+  const hiddenAt = Array.isArray(rows)
+    ? rows.flatMap((c, i) => (c && (c as PersistedChat).isGroup && isHiddenConversation(c as PersistedChat) ? [i] : []))
+    : [];
+  let answer: { sum?: number; nonFinite?: string };
+  try {
+    answer = queryCard(CoreCard.Circle, { tile: { q: "unread", hiddenAt } });
+  } catch (err) {
+    // `reduce` over something that is no list, or a row that is `null`.
+    if (err instanceof CoreRefused && err.rule === "kreis-tile-type-error") throw new TypeError("getGroupUnread: the chat list cannot be counted");
+    throw err;
+  }
+  return answer.nonFinite !== undefined ? Number(answer.nonFinite) : (answer.sum as number);
 }
 
 // ── Nachrichtenverlauf ────────────────────────────────────────────────────────

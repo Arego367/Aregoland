@@ -76,6 +76,8 @@ localStorage.setItem("aregoland_group_members", JSON.stringify({
 }));
 
 const { resolveGroupSenderName } = await import("../src/app/lib/app-helpers.ts");
+// 3642x: the Kreis tile count is card 11's, in the core's cards module — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const chats = await import("../src/app/lib/chats.ts");
 const { default: i18n } = await import("../src/i18n/i18n.ts");
 // Seit Card 0.30 wird die Sprache NACHGELADEN, und ohne gemerkte Wahl startet

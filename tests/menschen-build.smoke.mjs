@@ -41,6 +41,8 @@ globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
+// 3642x: the Kreis tile count is card 11's, in the core's cards module — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { getTotalUnread, getGroupUnread } = await import("../src/app/lib/chats.ts");
 // Seit Card 0.30 wird die Sprache NACHGELADEN, und ohne gemerkte Wahl startet
 // die App in der Sprachwahl (Card 0.31) — ganz ohne Sprachdatei. Der Test misst

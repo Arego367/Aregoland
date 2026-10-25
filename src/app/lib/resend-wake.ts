@@ -21,8 +21,11 @@
  *
  *  1. Only a target measured off the line: `absent`, never `unknown` or present.
  *  2. One curve: the knock IS `sendWakeup`, the wait IS the curve's next slot.
- *  3. It ends with the item: without an order or a pending file still being
- *     tried (deadline not passed, no receipt), the driver stops for that target.
+ *  3. It ends with the item: without an order, a pending file or a circle
+ *     queue entry still being tried (deadline not passed, no receipt), the
+ *     driver stops for that target. 3642x (CEO 3642au item 5): the circle
+ *     queues were not asked before — a group entry for a device that was off
+ *     never woke it (`circleQueueLive`, card 11 in the core).
  *  4. A throttled or refused answer is not swallowed: whatever came back, the
  *     next knock is simply the curve's next slot — never „given up".
  *  5. Nothing towards the user: the knock is the silent kind `revoke`, which the
@@ -63,8 +66,8 @@
  * maxima, not a schedule.
  *
  * NOT covered: the queues that have no deadline row (the ones that are not
- * delivery orders or pending files). They have no deadline the waking could end
- * with (bound 3), so they do not drive it.
+ * delivery orders, pending files or circle queues). They have no deadline the
+ * waking could end with (bound 3), so they do not drive it.
  */
 
 import type { PeerPresence } from "@/app/lib/delivery-diag";
@@ -106,7 +109,7 @@ export interface ResendWakeDeps {
   connected(roomId: string): boolean;
   /** The target device of a pair room of this account, else `null`. */
   targetOfRoom(roomId: string): string | null;
-  /** Does this target still have an item being tried — an order or a pending file, deadline not passed? */
+  /** Does this target still have an item being tried — an order, a pending file or a circle queue entry, deadline not passed? */
   hasLiveItem(target: string, roomId: string, now: number): Promise<boolean>;
   /** The curve's next slot for this target (`nextWakeDueAt`). */
   nextWakeDueAt(target: string, now: number): number;

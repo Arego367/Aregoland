@@ -15,6 +15,7 @@
  */
 import type { ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { whenCards } from '@/app/lib/core/app-core';
 import i18n from '@/i18n/i18n';
 import { applyTheme, loadTheme, saveTheme } from '@/app/lib/theme';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
@@ -465,6 +466,9 @@ async function mountCase(cases: AuditCases, caseId: string, dark: boolean): Prom
   host.style.height = '100%';
   host.style.overflow = 'hidden';
   document.body.appendChild(host);
+  // 3642x: card 11 (the Kreis) runs in the core's cards module — mount it
+  // once that module stands, as the screen's chunk loader does in the app.
+  await whenCards();
   root = createRoot(host);
   root.render(entry.render());
   await new Promise((resolve) => setTimeout(resolve, 250));

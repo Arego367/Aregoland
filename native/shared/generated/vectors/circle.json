@@ -1,0 +1,2733 @@
+{
+  "about": "the Kreis news record and its rules, the Kreis tile count, the circle queues liveness for the resend wake (3642x)",
+  "areas": [
+    {
+      "isArea": true,
+      "v": "moments"
+    },
+    {
+      "isArea": true,
+      "v": "rewards"
+    },
+    {
+      "isArea": true,
+      "v": "pocketMoney"
+    },
+    {
+      "isArea": false,
+      "v": "chat"
+    },
+    {
+      "isArea": false,
+      "v": ""
+    },
+    {
+      "isArea": false,
+      "v": "MOMENTS"
+    },
+    {
+      "isArea": false,
+      "v": " moments"
+    },
+    {
+      "isArea": false,
+      "v": null
+    },
+    {
+      "isArea": false,
+      "v": 3
+    },
+    {
+      "isArea": false,
+      "v": [
+        "moments"
+      ]
+    },
+    {
+      "isArea": false,
+      "v": {
+        "a": 1
+      }
+    },
+    {
+      "isArea": false,
+      "v": true
+    },
+    {
+      "isArea": false,
+      "v": "kids"
+    },
+    {
+      "isArea": false,
+      "v": "events"
+    }
+  ],
+  "kids": "kids",
+  "queuePrefixes": [
+    "aregoland_pinboard_pending_",
+    "aregoland_bring_pending_",
+    "aregoland_food_pending_",
+    "aregoland_meal_suggestion_pending_",
+    "aregoland_poll_pending_",
+    "aregoland_group_timetable_pending_",
+    "aregoland_cost_pending_",
+    "aregoland_budget_pending_",
+    "aregoland_moments_pending_",
+    "aregoland_attachment_pending_",
+    "aregoland_group_event_pending_"
+  ],
+  "queues": [
+    {
+      "asks": [
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        }
+      ],
+      "name": "nothing",
+      "put": {}
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_pinboard_pending_",
+      "put": {
+        "aregoland_pinboard_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_bring_pending_",
+      "put": {
+        "aregoland_bring_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_food_pending_",
+      "put": {
+        "aregoland_food_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_meal_suggestion_pending_",
+      "put": {
+        "aregoland_meal_suggestion_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_poll_pending_",
+      "put": {
+        "aregoland_poll_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_group_timetable_pending_",
+      "put": {
+        "aregoland_group_timetable_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_cost_pending_",
+      "put": {
+        "aregoland_cost_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_budget_pending_",
+      "put": {
+        "aregoland_budget_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_moments_pending_",
+      "put": {
+        "aregoland_moments_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_attachment_pending_",
+      "put": {
+        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584059999,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584060000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "one-entry-aregoland_group_event_pending_",
+      "put": {
+        "aregoland_group_event_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584000010,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792583999994,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000003"
+          ]
+        }
+      ],
+      "name": "ended-and-live",
+      "put": {
+        "aregoland_bring_pending_me-0000000001:peer-000000003": "[{\"id\":\"b1\",\"_receipt\":{\"ackId\":\"x\",\"triesUntil\":1792584000001,\"attempts\":99}}]",
+        "aregoland_cost_pending_me-0000000001:peer-000000002": "[{\"item\":{\"id\":\"c1\"},\"_receipt\":{\"triesUntil\":1792583999995}}]",
+        "aregoland_poll_pending_me-0000000001:peer-000000001": "[{\"id\":\"p1\",\"_receipt\":{\"ackId\":\"a\",\"triesUntil\":1792583999999}},{\"id\":\"p2\",\"_receipt\":{\"ackId\":\"b\",\"triesUntil\":1792584000010}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 2792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        }
+      ],
+      "name": "no-deadline-is-live",
+      "put": {
+        "aregoland_budget_pending_me-0000000001:peer-000000003": "[{\"id\":\"b1\",\"_receipt\":{\"triesUntil\":null}}]",
+        "aregoland_food_pending_me-0000000001:peer-000000002": "[{\"id\":\"f1\",\"_receipt\":{\"ackId\":\"z\"}}]",
+        "aregoland_pinboard_pending_me-0000000001:peer-000000001": "[{\"id\":\"e1\"}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": [
+            "me-0000000001:peer-000000001",
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        }
+      ],
+      "name": "odd-deadlines",
+      "put": {
+        "aregoland_bring_pending_me-0000000001:peer-000000003": "[{\"id\":\"b\",\"_receipt\":\"x\"},{\"id\":\"c\",\"_receipt\":[]}]",
+        "aregoland_food_pending_me-0000000001:peer-000000003": "[{\"id\":\"f\",\"_receipt\":{\"triesUntil\":true}}]",
+        "aregoland_pinboard_pending_me-0000000001:peer-000000001": "[{\"id\":\"e1\",\"_receipt\":{\"triesUntil\":\"1792583999999\"}}]",
+        "aregoland_poll_pending_me-0000000001:peer-000000002": "[{\"id\":\"p\",\"_receipt\":{\"triesUntil\":1e400}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": [
+            "me-0000000001:peer-000000002",
+            "me-0000000001:peer-000000003"
+          ]
+        }
+      ],
+      "name": "odd-lists",
+      "put": {
+        "aregoland_bring_pending_me-0000000001:peer-000000001": "{\"a\":1}",
+        "aregoland_budget_pending_me-0000000001:peer-000000003": "[5,\"x\"]",
+        "aregoland_cost_pending_me-0000000001:peer-000000002": "[null]",
+        "aregoland_food_pending_me-0000000001:peer-000000001": "null",
+        "aregoland_pinboard_pending_me-0000000001:peer-000000001": "kaputt",
+        "aregoland_poll_pending_me-0000000001:peer-000000001": "[]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": [
+            "me-0000000001:peer-000000001"
+          ]
+        }
+      ],
+      "name": "attachment-and-event-filters",
+      "put": {
+        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[\"a-old\",{\"attachmentId\":\"a2\",\"_receipt\":{\"triesUntil\":1792583999999}}]",
+        "aregoland_attachment_pending_me-0000000001:peer-000000002": "[{\"attachmentId\":5},null,7,{\"id\":\"x\"}]",
+        "aregoland_group_event_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"_receipt\":{\"triesUntil\":1792583999999}}]",
+        "aregoland_group_event_pending_me-0000000001:peer-000000003": "[{\"evt\":{}},[],null,\"k\",{\"key\":1}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": [
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": [
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": true,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": [
+            "me-0000000001:peer-000000003"
+          ]
+        },
+        {
+          "live": false,
+          "now": 1792584000005,
+          "room": "me-0000000001:peer-000000003",
+          "rooms": []
+        }
+      ],
+      "name": "moments-group-event-broken",
+      "put": {
+        "aregoland_group_event_pending_me-0000000001:peer-000000002": "{\"key\":\"k\"}",
+        "aregoland_moments_pending_me-0000000001:peer-000000001": "{\"kind\":\"post\"}",
+        "aregoland_moments_pending_me-0000000001:peer-000000003": "[{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"ackId\":\"r\",\"triesUntil\":1792584000005}}]"
+      }
+    },
+    {
+      "asks": [
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000001",
+          "rooms": []
+        },
+        {
+          "live": false,
+          "now": 1792584000000,
+          "room": "me-0000000001:peer-000000002",
+          "rooms": []
+        }
+      ],
+      "name": "a-room-not-of-the-circle",
+      "put": {
+        "aregoland_room_tasks_pending_me-0000000001:peer-000000001": "[{\"id\":\"t\"}]",
+        "aregoland_shopping_pending_me-0000000001:peer-000000002": "[{\"id\":\"s\"}]"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "note-take-prune",
+      "steps": [
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584000000,\"areas\":[\"moments\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584000000,\"areas\":[\"moments\"]}}"
+          },
+          "area": "moments",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g1",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584060000,\"areas\":[\"moments\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584060000,\"areas\":[\"moments\"]}}"
+          },
+          "area": "moments",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g1",
+          "now": 1792584060000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584120000,\"areas\":[\"moments\",\"pinboard\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584120000,\"areas\":[\"moments\",\"pinboard\"]}}"
+          },
+          "area": "pinboard",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g1",
+          "now": 1792584120000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "kids",
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584120000,\"areas\":[\"moments\",\"pinboard\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584120000,\"areas\":[\"moments\",\"pinboard\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]}}"
+          },
+          "area": "pocketMoney",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "kids",
+          "now": 1792584180000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "kids",
+              "g2",
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584120000,\"areas\":[\"moments\",\"pinboard\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584120000,\"areas\":[\"moments\",\"pinboard\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g2",
+          "now": 1792584180000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "kids",
+              "g2"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584240000,\"areas\":[\"pinboard\",\"moments\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584240000,\"areas\":[\"pinboard\",\"moments\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}"
+          },
+          "area": "moments",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g1",
+          "now": 1792584240000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "kids",
+              "g2"
+            ],
+            "loaded": "{\"g1\":{\"at\":1792584240000,\"areas\":[\"pinboard\",\"moments\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":1792584240000,\"areas\":[\"pinboard\",\"moments\"]},\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1",
+            "kids",
+            "g2"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "kids",
+              "g2"
+            ],
+            "loaded": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g1",
+          "op": "take",
+          "ret": [
+            "pinboard",
+            "moments"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "kids",
+              "g2"
+            ],
+            "loaded": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "key": "g1",
+          "op": "take",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [
+              "kids",
+              "g2"
+            ],
+            "loaded": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "key": "nirgends",
+          "op": "take",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [
+              "g3",
+              "kids",
+              "g2"
+            ],
+            "loaded": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]},\"g3\":{\"at\":1792584300000,\"areas\":[\"costs\"]}}",
+            "stored": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g2\":{\"at\":1792584180000,\"areas\":[\"polls\"]},\"g3\":{\"at\":1792584300000,\"areas\":[\"costs\"]}}"
+          },
+          "area": "costs",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g3",
+          "now": 1792584300000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g3",
+              "kids"
+            ],
+            "loaded": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g3\":{\"at\":1792584300000,\"areas\":[\"costs\"]}}",
+            "stored": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g3\":{\"at\":1792584300000,\"areas\":[\"costs\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "keep": [
+            "kids",
+            "g3"
+          ],
+          "op": "prune",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "g3",
+              "kids"
+            ],
+            "loaded": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g3\":{\"at\":1792584300000,\"areas\":[\"costs\"]}}",
+            "stored": "{\"kids\":{\"at\":1792584180000,\"areas\":[\"pocketMoney\"]},\"g3\":{\"at\":1792584300000,\"areas\":[\"costs\"]}}"
+          },
+          "events": [],
+          "keep": [
+            "kids",
+            "g3"
+          ],
+          "op": "prune",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "{}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "keep": [],
+          "op": "prune",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "{}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        }
+      ]
+    },
+    {
+      "name": "refused-notes",
+      "steps": [
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "area": "moments",
+          "events": [],
+          "key": "",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": false
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "area": "chat",
+          "events": [],
+          "key": "g1",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": false
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "area": "Moments",
+          "events": [],
+          "key": "g1",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": false
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "area": "",
+          "events": [],
+          "key": "g1",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": false
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000000,\"areas\":[\"moments\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000000,\"areas\":[\"moments\"]}}"
+          },
+          "area": "moments",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000001,\"areas\":[\"moments\",\"pinboard\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000001,\"areas\":[\"moments\",\"pinboard\"]}}"
+          },
+          "area": "pinboard",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000001,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000002,\"areas\":[\"moments\",\"pinboard\",\"bring\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000002,\"areas\":[\"moments\",\"pinboard\",\"bring\"]}}"
+          },
+          "area": "bring",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000002,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000003,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000003,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\"]}}"
+          },
+          "area": "food",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000003,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000004,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000004,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000004,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000005,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000005,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\"]}}"
+          },
+          "area": "timetable",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000005,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000006,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000006,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\"]}}"
+          },
+          "area": "costs",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000006,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000007,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000007,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\"]}}"
+          },
+          "area": "budget",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000007,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000008,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000008,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\"]}}"
+          },
+          "area": "areas",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000008,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000009,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000009,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\"]}}"
+          },
+          "area": "pocketMoney",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000009,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "alle"
+            ],
+            "loaded": "{\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]}}",
+            "stored": "{\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]}}"
+          },
+          "area": "rewards",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "alle",
+          "now": 1792584000010,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "42",
+              "alle"
+            ],
+            "loaded": "{\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]}}",
+            "stored": "{\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "42",
+          "now": 1792584000020,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "7",
+              "42",
+              "alle"
+            ],
+            "loaded": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]}}",
+            "stored": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "7",
+          "now": 1792584000020,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "7",
+              "42",
+              "b",
+              "alle"
+            ],
+            "loaded": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]}}",
+            "stored": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "b",
+          "now": 1792584000020,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "7",
+              "42",
+              "b",
+              "alle"
+            ],
+            "loaded": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]}}",
+            "stored": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "7",
+            "42",
+            "b",
+            "alle"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "7",
+              "42",
+              "b",
+              "alle",
+              "f"
+            ],
+            "loaded": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"f\":{\"at\":1.5,\"areas\":[\"food\"]}}",
+            "stored": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"f\":{\"at\":1.5,\"areas\":[\"food\"]}}"
+          },
+          "area": "food",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "f",
+          "now": 1.5,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "h",
+              "7",
+              "42",
+              "b",
+              "alle",
+              "f"
+            ],
+            "loaded": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"f\":{\"at\":1.5,\"areas\":[\"food\"]},\"h\":{\"at\":1e+21,\"areas\":[\"food\"]}}",
+            "stored": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"f\":{\"at\":1.5,\"areas\":[\"food\"]},\"h\":{\"at\":1e+21,\"areas\":[\"food\"]}}"
+          },
+          "area": "food",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "h",
+          "now": 1e+21,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "h",
+              "7",
+              "42",
+              "b",
+              "alle",
+              "f"
+            ],
+            "loaded": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"f\":{\"at\":1.5,\"areas\":[\"food\"]},\"h\":{\"at\":1e+21,\"areas\":[\"food\"]}}",
+            "stored": "{\"7\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"42\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"alle\":{\"at\":1792584000010,\"areas\":[\"moments\",\"pinboard\",\"bring\",\"food\",\"polls\",\"timetable\",\"costs\",\"budget\",\"areas\",\"pocketMoney\",\"rewards\"]},\"b\":{\"at\":1792584000020,\"areas\":[\"polls\"]},\"f\":{\"at\":1.5,\"areas\":[\"food\"]},\"h\":{\"at\":1e+21,\"areas\":[\"food\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "h",
+            "7",
+            "42",
+            "b",
+            "alle",
+            "f"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "looking-at-it",
+      "steps": [
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "events": [],
+          "key": "g2",
+          "op": "viewing",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "area": "polls",
+          "events": [
+            {
+              "detail": {
+                "area": "polls",
+                "key": "g2"
+              },
+              "type": "aregoland-kreis-news-live"
+            }
+          ],
+          "key": "g2",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": false,
+          "visible": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]}}"
+          },
+          "area": "costs",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g3",
+          "now": 1792584000001,
+          "op": "note",
+          "ret": true,
+          "visible": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}"
+          },
+          "area": "bring",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g2",
+          "now": 1792584000002,
+          "op": "note",
+          "ret": true,
+          "visible": false
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            {
+              "detail": {
+                "area": "polls",
+                "key": "g2"
+              },
+              "type": "aregoland-kreis-news-live"
+            }
+          ],
+          "key": "g2",
+          "now": 1792584000003,
+          "op": "note",
+          "ret": false,
+          "visible": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}"
+          },
+          "area": "nope",
+          "events": [],
+          "key": "g2",
+          "now": 1792584000004,
+          "op": "note",
+          "ret": false,
+          "visible": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000002,\"areas\":[\"bring\"]}}"
+          },
+          "events": [],
+          "key": null,
+          "op": "viewing",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000005,\"areas\":[\"bring\",\"timetable\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000005,\"areas\":[\"bring\",\"timetable\"]}}"
+          },
+          "area": "timetable",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g2",
+          "now": 1792584000005,
+          "op": "note",
+          "ret": true,
+          "visible": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000005,\"areas\":[\"bring\",\"timetable\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000005,\"areas\":[\"bring\",\"timetable\"]}}"
+          },
+          "events": [],
+          "key": "",
+          "op": "viewing",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000006,\"areas\":[\"bring\",\"timetable\",\"budget\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]},\"g2\":{\"at\":1792584000006,\"areas\":[\"bring\",\"timetable\",\"budget\"]}}"
+          },
+          "area": "budget",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g2",
+          "now": 1792584000006,
+          "op": "note",
+          "ret": true,
+          "visible": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g2",
+          "op": "take",
+          "ret": [
+            "bring",
+            "timetable",
+            "budget"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g3"
+            ],
+            "loaded": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]}}",
+            "stored": "{\"g3\":{\"at\":1792584000001,\"areas\":[\"costs\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g3"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stored-text",
+      "steps": [
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": null
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": ""
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": ""
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "kaputt"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "kaputt"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "null"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "null"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "[]"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "[]"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "[{\"at\":1,\"areas\":[\"moments\"]}]"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"at\":1,\"areas\":[\"moments\"]}]"
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "[{\"at\":1,\"areas\":[\"moments\"]}]"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "\"text\""
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "\"text\""
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "\"text\""
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "12"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "12"
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "12"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "{}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "{}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": []
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"x\",\"moments\",3,\"polls\"]},\"g2\":{\"at\":\"5\",\"areas\":[\"moments\"]},\"g3\":{\"at\":6,\"areas\":\"moments\"},\"g4\":null,\"g5\":7,\"\":{\"at\":1,\"areas\":[\"food\"]},\"g6\":{\"at\":8,\"areas\":[]},\"g7\":{\"at\":9,\"areas\":[\"x\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"x\",\"moments\",3,\"polls\"]},\"g2\":{\"at\":\"5\",\"areas\":[\"moments\"]},\"g3\":{\"at\":6,\"areas\":\"moments\"},\"g4\":null,\"g5\":7,\"\":{\"at\":1,\"areas\":[\"food\"]},\"g6\":{\"at\":8,\"areas\":[]},\"g7\":{\"at\":9,\"areas\":[\"x\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"x\",\"moments\",3,\"polls\"]},\"g2\":{\"at\":\"5\",\"areas\":[\"moments\"]},\"g3\":{\"at\":6,\"areas\":\"moments\"},\"g4\":null,\"g5\":7,\"\":{\"at\":1,\"areas\":[\"food\"]},\"g6\":{\"at\":8,\"areas\":[]},\"g7\":{\"at\":9,\"areas\":[\"x\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "a",
+              "2",
+              "10",
+              "b"
+            ],
+            "loaded": "{\"2\":{\"at\":2,\"areas\":[\"polls\"]},\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]},\"a\":{\"at\":3,\"areas\":[\"costs\"]}}",
+            "stored": "{\"b\":{\"at\":1,\"areas\":[\"food\"]},\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"a\":{\"at\":3,\"areas\":[\"costs\"]},\"2\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"b\":{\"at\":1,\"areas\":[\"food\"]},\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"a\":{\"at\":3,\"areas\":[\"costs\"]},\"2\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "a",
+              "2",
+              "10",
+              "b"
+            ],
+            "loaded": "{\"2\":{\"at\":2,\"areas\":[\"polls\"]},\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]},\"a\":{\"at\":3,\"areas\":[\"costs\"]}}",
+            "stored": "{\"b\":{\"at\":1,\"areas\":[\"food\"]},\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"a\":{\"at\":3,\"areas\":[\"costs\"]},\"2\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "a",
+            "2",
+            "10",
+            "b"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "g2"
+            ],
+            "loaded": "{\"g1\":{\"at\":3,\"areas\":[\"bring\"]},\"g2\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":1,\"areas\":[\"food\"]},\"g2\":{\"at\":2,\"areas\":[\"polls\"]},\"g1\":{\"at\":3,\"areas\":[\"bring\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"at\":1,\"areas\":[\"food\"]},\"g2\":{\"at\":2,\"areas\":[\"polls\"]},\"g1\":{\"at\":3,\"areas\":[\"bring\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "g2"
+            ],
+            "loaded": "{\"g1\":{\"at\":3,\"areas\":[\"bring\"]},\"g2\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":1,\"areas\":[\"food\"]},\"g2\":{\"at\":2,\"areas\":[\"polls\"]},\"g1\":{\"at\":3,\"areas\":[\"bring\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1",
+            "g2"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":4,\"areas\":[\"food\"]}}",
+            "stored": "{\"g1\":{\"areas\":[\"food\"],\"at\":4,\"extra\":true}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"areas\":[\"food\"],\"at\":4,\"extra\":true}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":4,\"areas\":[\"food\"]}}",
+            "stored": "{\"g1\":{\"areas\":[\"food\"],\"at\":4,\"extra\":true}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "g3",
+              "g2"
+            ],
+            "loaded": "{\"g1\":{\"at\":null,\"areas\":[\"food\"]},\"g2\":{\"at\":null,\"areas\":[\"polls\"]},\"g3\":{\"at\":0,\"areas\":[\"costs\"]}}",
+            "stored": "{\"g1\":{\"at\":1e400,\"areas\":[\"food\"]},\"g2\":{\"at\":-1e400,\"areas\":[\"polls\"]},\"g3\":{\"at\":0,\"areas\":[\"costs\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"at\":1e400,\"areas\":[\"food\"]},\"g2\":{\"at\":-1e400,\"areas\":[\"polls\"]},\"g3\":{\"at\":0,\"areas\":[\"costs\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "g3",
+              "g2"
+            ],
+            "loaded": "{\"g1\":{\"at\":null,\"areas\":[\"food\"]},\"g2\":{\"at\":null,\"areas\":[\"polls\"]},\"g3\":{\"at\":0,\"areas\":[\"costs\"]}}",
+            "stored": "{\"g1\":{\"at\":1e400,\"areas\":[\"food\"]},\"g2\":{\"at\":-1e400,\"areas\":[\"polls\"]},\"g3\":{\"at\":0,\"areas\":[\"costs\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1",
+            "g3",
+            "g2"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":0,\"areas\":[\"food\"]},\"g2\":{\"at\":1.25e-7,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":-0,\"areas\":[\"food\"]},\"g2\":{\"at\":1.25e-7,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"at\":-0,\"areas\":[\"food\"]},\"g2\":{\"at\":1.25e-7,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g2",
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":0,\"areas\":[\"food\"]},\"g2\":{\"at\":1.25e-7,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":-0,\"areas\":[\"food\"]},\"g2\":{\"at\":1.25e-7,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g2",
+            "g1"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "😀",
+              "gä"
+            ],
+            "loaded": "{\"gä\":{\"at\":1,\"areas\":[\"food\"]},\"😀\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g\\u00e4\":{\"at\":1,\"areas\":[\"food\"]},\"\\ud83d\\ude00\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g\\u00e4\":{\"at\":1,\"areas\":[\"food\"]},\"\\ud83d\\ude00\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "😀",
+              "gä"
+            ],
+            "loaded": "{\"gä\":{\"at\":1,\"areas\":[\"food\"]},\"😀\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g\\u00e4\":{\"at\":1,\"areas\":[\"food\"]},\"\\ud83d\\ude00\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "😀",
+            "gä"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "toString",
+              "constructor"
+            ],
+            "loaded": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]},\"toString\":{\"at\":3,\"areas\":[\"areas\"]}}",
+            "stored": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]},\"toString\":{\"at\":3,\"areas\":[\"areas\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]},\"toString\":{\"at\":3,\"areas\":[\"areas\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "toString",
+              "constructor"
+            ],
+            "loaded": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]},\"toString\":{\"at\":3,\"areas\":[\"areas\"]}}",
+            "stored": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]},\"toString\":{\"at\":3,\"areas\":[\"areas\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "toString",
+            "constructor"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1,\"areas\":[\"food\"]}}",
+            "stored": " {\"g1\" : {\"at\" : 1 , \"areas\" : [ \"food\" ] } } "
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": " {\"g1\" : {\"at\" : 1 , \"areas\" : [ \"food\" ] } } "
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":1,\"areas\":[\"food\"]}}",
+            "stored": " {\"g1\" : {\"at\" : 1 , \"areas\" : [ \"food\" ] } } "
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "g1"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1",
+              "g3"
+            ],
+            "loaded": "{\"g1\":{\"at\":5,\"areas\":[\"moments\"]},\"g3\":{\"at\":1,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"x\"]},\"g2\":null,\"g3\":{\"at\":1,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"at\":5,\"areas\":[\"moments\",\"x\"]},\"g2\":null,\"g3\":{\"at\":1,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g3",
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":5,\"areas\":[\"moments\"]},\"g3\":{\"at\":1792584000000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":5,\"areas\":[\"moments\"]},\"g3\":{\"at\":1792584000000,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "g3",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "10",
+              "b"
+            ],
+            "loaded": "{\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]}}",
+            "stored": "{\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"10\":{\"at\":2,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "b"
+            ],
+            "loaded": "{\"b\":{\"at\":1,\"areas\":[\"food\"]}}",
+            "stored": "{\"b\":{\"at\":1,\"areas\":[\"food\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "10",
+          "op": "take",
+          "ret": [
+            "bring"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "10",
+              "b"
+            ],
+            "loaded": "{\"10\":{\"at\":1792584000000,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]}}",
+            "stored": "{\"10\":{\"at\":1792584000000,\"areas\":[\"bring\"]},\"b\":{\"at\":1,\"areas\":[\"food\"]}}"
+          },
+          "area": "bring",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "10",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "a",
+              "b",
+              "c"
+            ],
+            "loaded": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"b\":{\"at\":1,\"areas\":[\"polls\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}",
+            "stored": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"b\":{\"at\":1,\"areas\":[\"polls\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"b\":{\"at\":1,\"areas\":[\"polls\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "a",
+              "b",
+              "c"
+            ],
+            "loaded": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"b\":{\"at\":1,\"areas\":[\"polls\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}",
+            "stored": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"b\":{\"at\":1,\"areas\":[\"polls\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}"
+          },
+          "events": [],
+          "op": "keys",
+          "ret": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "a",
+              "c"
+            ],
+            "loaded": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}",
+            "stored": "{\"a\":{\"at\":1,\"areas\":[\"food\"]},\"c\":{\"at\":1,\"areas\":[\"bring\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "keep": [
+            "c",
+            "a"
+          ],
+          "op": "prune",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "__proto__",
+          "op": "take",
+          "ret": [
+            "food"
+          ]
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "__proto__",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"__proto__\":{\"at\":1,\"areas\":[\"food\"]},\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [],
+          "key": "at",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "areas",
+          "op": "take",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [],
+          "key": "__proto__",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "__proto__",
+          "op": "take",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [],
+          "key": "constructor",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "keys": [
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]}}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "toString",
+          "op": "take",
+          "ret": null
+        },
+        {
+          "after": {
+            "keys": [
+              "at",
+              "g1"
+            ],
+            "loaded": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]},\"at\":{\"at\":1792584000000,\"areas\":[\"polls\"]}}",
+            "stored": "{\"g1\":{\"at\":2,\"areas\":[\"polls\"]},\"at\":{\"at\":1792584000000,\"areas\":[\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "at",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [
+              "constructor"
+            ],
+            "loaded": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]}}",
+            "stored": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]}}"
+          },
+          "events": [],
+          "op": "raw",
+          "ret": null,
+          "value": "{\"constructor\":{\"at\":1,\"areas\":[\"food\"]}}"
+        },
+        {
+          "after": {
+            "keys": [
+              "constructor"
+            ],
+            "loaded": "{\"constructor\":{\"at\":1792584000000,\"areas\":[\"food\",\"polls\"]}}",
+            "stored": "{\"constructor\":{\"at\":1792584000000,\"areas\":[\"food\",\"polls\"]}}"
+          },
+          "area": "polls",
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "constructor",
+          "now": 1792584000000,
+          "op": "note",
+          "ret": true
+        },
+        {
+          "after": {
+            "keys": [],
+            "loaded": "{}",
+            "stored": "{}"
+          },
+          "events": [
+            "aregoland-kreis-news-changed"
+          ],
+          "key": "constructor",
+          "op": "take",
+          "ret": [
+            "food",
+            "polls"
+          ]
+        }
+      ]
+    }
+  ],
+  "tile": [
+    {
+      "chats": null,
+      "count": {
+        "text": "0",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "nothing"
+    },
+    {
+      "chats": "[]",
+      "count": {
+        "text": "0",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "empty"
+    },
+    {
+      "chats": "[{\"id\":\"group-a\",\"isGroup\":true,\"unreadCount\":3},{\"id\":\"p1\",\"isGroup\":false,\"unreadCount\":5},{\"id\":\"group-b\",\"isGroup\":true,\"unreadCount\":0},{\"id\":\"group-c\",\"isGroup\":true,\"unreadCount\":2}]",
+      "count": {
+        "text": "5",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "groups-and-pairs"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":1,\"unreadCount\":1},{\"id\":\"b\",\"isGroup\":\"ja\",\"unreadCount\":1},{\"id\":\"c\",\"isGroup\":0,\"unreadCount\":1},{\"id\":\"d\",\"isGroup\":\"\",\"unreadCount\":1},{\"id\":\"e\",\"isGroup\":[],\"unreadCount\":1},{\"id\":\"f\",\"unreadCount\":9}]",
+      "count": {
+        "text": "3",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "truthy-isGroup"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":2},{\"id\":\"b\",\"isGroup\":true}]",
+      "count": {
+        "text": "NaN",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "missing-count"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":2},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":null}]",
+      "count": {
+        "text": "2",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "null-count"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":2},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":\"3\"},{\"id\":\"c\",\"isGroup\":true,\"unreadCount\":4}]",
+      "count": {
+        "text": "234",
+        "type": "string"
+      },
+      "hiddenAt": [],
+      "name": "string-count"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":true},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":1.5},{\"id\":\"c\",\"isGroup\":true,\"unreadCount\":-1},{\"id\":\"d\",\"isGroup\":true,\"unreadCount\":false}]",
+      "count": {
+        "text": "1.5",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "odd-counts"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":1},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":{\"n\":1}}]",
+      "count": {
+        "text": "1[object Object]",
+        "type": "string"
+      },
+      "hiddenAt": [],
+      "name": "object-count"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":[2]},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":[1,null,\"x\"]},{\"id\":\"c\",\"isGroup\":true,\"unreadCount\":[]}]",
+      "count": {
+        "text": "021,,x",
+        "type": "string"
+      },
+      "hiddenAt": [],
+      "name": "array-count"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":[]},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":5}]",
+      "count": {
+        "text": "05",
+        "type": "string"
+      },
+      "hiddenAt": [],
+      "name": "array-then-number"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":1e308},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":1e308}]",
+      "count": {
+        "text": "Infinity",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "huge"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":1e308},{\"id\":\"b\",\"isGroup\":true,\"unreadCount\":1e308},{\"id\":\"c\",\"isGroup\":true,\"unreadCount\":-1e308}]",
+      "count": {
+        "text": "Infinity",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "huge-and-back"
+    },
+    {
+      "chats": "[null]",
+      "count": {
+        "throws": "TypeError"
+      },
+      "hiddenAt": [],
+      "name": "pairs-only-null"
+    },
+    {
+      "chats": "[{\"id\":\"a\",\"isGroup\":true,\"unreadCount\":1},null]",
+      "count": {
+        "throws": "TypeError"
+      },
+      "hiddenAt": [],
+      "name": "group-then-null"
+    },
+    {
+      "chats": "[5,\"x\",[1],{\"isGroup\":true,\"unreadCount\":1}]",
+      "count": {
+        "text": "1",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "number-row"
+    },
+    {
+      "chats": "kaputt",
+      "count": {
+        "text": "0",
+        "type": "number"
+      },
+      "hiddenAt": [],
+      "name": "broken"
+    },
+    {
+      "chats": "null",
+      "count": {
+        "throws": "TypeError"
+      },
+      "hiddenAt": [],
+      "name": "json-null"
+    },
+    {
+      "chats": "{\"a\":{\"isGroup\":true,\"unreadCount\":1}}",
+      "count": {
+        "throws": "TypeError"
+      },
+      "hiddenAt": [],
+      "name": "object"
+    },
+    {
+      "chats": "\"abc\"",
+      "count": {
+        "throws": "TypeError"
+      },
+      "hiddenAt": [],
+      "name": "string"
+    },
+    {
+      "chats": "7",
+      "count": {
+        "throws": "TypeError"
+      },
+      "hiddenAt": [],
+      "name": "number"
+    },
+    {
+      "chats": "[{\"id\":\"group-a\",\"isGroup\":true,\"unreadCount\":3,\"identityId\":\"hidden-1\"},{\"id\":\"group-b\",\"isGroup\":true,\"unreadCount\":4},{\"id\":\"group-c\",\"isGroup\":true,\"unreadCount\":5,\"identityId\":\"shown-1\"},{\"id\":\"peer@hidden-1\",\"isGroup\":false,\"unreadCount\":7}]",
+      "count": {
+        "text": "9",
+        "type": "number"
+      },
+      "hiddenAt": [
+        0
+      ],
+      "identities": "[{\"id\":\"hidden-1\",\"deviceIds\":[\"dev-hidden-0001\"],\"nickname\":\"Versteckt\",\"hidden\":true},{\"id\":\"shown-1\",\"deviceIds\":[\"dev-shown-00001\"],\"nickname\":\"Sichtbar\",\"hidden\":false}]",
+      "name": "hidden-identity-group"
+    },
+    {
+      "chats": "[{\"id\":\"group-x\",\"isGroup\":true,\"unreadCount\":2},{\"id\":\"group-y\",\"isGroup\":true,\"unreadCount\":6},{\"id\":\"x@hidden-1\",\"isGroup\":true,\"unreadCount\":1}]",
+      "count": {
+        "text": "6",
+        "type": "number"
+      },
+      "hiddenAt": [
+        0,
+        2
+      ],
+      "identities": "[{\"id\":\"hidden-1\",\"deviceIds\":[\"dev-hidden-0001\"],\"nickname\":\"Versteckt\",\"hidden\":true}]",
+      "members": "{\"group-x\":[{\"deviceId\":\"dev-hidden-0001\"}],\"group-y\":[{\"deviceId\":\"someone-else\"}]}",
+      "name": "hidden-member-group"
+    }
+  ]
+}

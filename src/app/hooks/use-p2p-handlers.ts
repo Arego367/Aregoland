@@ -221,7 +221,7 @@ import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
   attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
-  circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts,
+  circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts, circleQueueLive, circleQueueLiveRooms,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
@@ -2040,6 +2040,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 1827: an entry held by the recipient's absence is still being tried.
         const attemptsOf = (o: { attemptsBy?: Record<string, number> }) => Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
         if (loadOrders(target).some((o) => !tryingEndedFor(knownKind(o.kind), target, o.triesUntil, attemptsOf(o), now))) return true;
+        // 3642x (CEO 3642au item 5): a circle queue entry still being tried
+        // knocks too — card 11's rule in the core (`circleQueueLive`).
+        if (circleQueueLive(roomId, now)) return true;
         const files = await loadAllPendingFiles();
         return files.some((f) => f.roomId === roomId && !tryingEndedFor(f.file.groupId ? 'group-file' : 'file', target, f.file.triesUntil, f.file.attempts ?? 0, now));
       },
@@ -2053,7 +2056,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         return sendWakeup(me.deviceId, getSigningKey(me), target, me.publicKeyJwk, 'revoke');
       },
       // 2076az: the sweep — rooms with a waiting item and no line.
-      listWaitingRooms: async () => (await getRoomsWithPending()).filter((r) => !manager.isConnected(r)),
+      // 3642x: plus the rooms of a circle entry still being tried — two of the
+      // circle queues are not in `getRoomsWithPending`'s list at all.
+      listWaitingRooms: async () => [...new Set([...(await getRoomsWithPending()), ...circleQueueLiveRooms()])].filter((r) => !manager.isConnected(r)),
       minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
       // The stagger has asked the room to join by then, and the server's answer
       // to the join says whether the other side is there.
@@ -2712,7 +2717,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 3454: the group the moment was filed in — its „Neu", the named
       // notification and the toast's way in all point there.
       const momentGroupId = applied ? loadMoments().find((m) => m.id === moment.id)?.groupId : undefined;
-      if (momentGroupId) noteAndAnnounceKreisNews(momentGroupId, 'moments');
+      if (momentGroupId) void noteAndAnnounceKreisNews(momentGroupId, 'moments');
       if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
         setToast({
           text: i18n.t('settings.notifToastNewMoment'),
@@ -2950,7 +2955,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (role !== 'guardian') return; // das Kind setzt die Einstellung nie
       // 3454: what changed stands in the children window — its „Neu".
       if (storesChangedBy(['aregoland_pocket_money_config'], () => applyIncomingPocketMoneyConfig(msg.config)).changed) {
-        noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
       }
     });
     manager.onPocketMoneyEntry((roomId, msg) => {
@@ -2958,7 +2963,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.entry.childId);
       if (!role) return;
       if (storesChangedBy(['aregoland_pocket_money_ledger'], () => applyPocketMoneyEntryFromPeer(msg.entry, role === 'child')).changed) {
-        noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
       }
     });
     manager.onPocketMoneyRequest((roomId, msg) => {
@@ -2966,7 +2971,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
       if (!role) return;
       if (storesChangedBy(['aregoland_pocket_money_requests'], () => applyPocketMoneyRequestFromPeer(msg.request, role === 'child')).changed) {
-        noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
       }
     });
     // Familien-Belohnung (11.24): NUR ein Verwalter des Kindes prägt Punkte —
@@ -2989,7 +2994,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // quittiert) oder unbrauchbar geformt. Das Ledger ist append-only per
       // `id`, ein Doppel ist damit dasselbe wie ein Treffer.
       if (storesChangedBy(['aregoland_family_rewards'], () => applyReceivedFamilyReward(msg.award)).changed) {
-        noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'rewards');
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'rewards');
       }
       return loadFamilyAwards().some((a) => a.id === msg.award.id)
         ? FILED
@@ -3013,8 +3018,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const groupId = msg.config.groupId;
       const before = new Set(enabledGroupAreas(groupId));
       applyIncomingGroupAreaConfig(msg.config, msg.senderDeviceId);
-      for (const area of enabledGroupAreas(groupId)) {
-        if (!before.has(area)) noteAndAnnounceKreisNews(groupId, isKreisNewsArea(area) ? area : 'areas');
+      // 3642x: which areas a „Neu" names is card 11's rule in the core's cards
+      // module — asked once that module stands.
+      const fresh = enabledGroupAreas(groupId).filter((area) => !before.has(area));
+      if (fresh.length > 0) {
+        void whenCards().then(() => {
+          for (const area of fresh) void noteAndAnnounceKreisNews(groupId, isKreisNewsArea(area) ? area : 'areas');
+        });
       }
     });
 
@@ -3038,7 +3048,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate !== 'apply') return shareGateVerdict(gate);
       // 3454: a stand new on this device (not a resend, not a removal) is news.
       const placed = storesChangedBy(['aregoland_pinboard'], () => applyReceivedPinboardEntry(msg.entry, peerId));
-      if (placed.result && placed.changed && !msg.entry.deleted) noteAndAnnounceKreisNews(msg.entry.groupId, 'pinboard');
+      if (placed.result && placed.changed && !msg.entry.deleted) void noteAndAnnounceKreisNews(msg.entry.groupId, 'pinboard');
       return placed.result || isPinboardEntryCovered(msg.entry) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3061,7 +3071,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // The merge writes whenever the list is valid, a duplicate included — `false` is a rejected or unstored list.
       // 2950c: the proven sender goes into the lib — creator and claim rules are checked there.
       const placed = storesChangedBy(['aregoland_bring_lists'], () => applyReceivedBringList(msg.list, msg.senderDeviceId));
-      if (placed.result && placed.changed && !msg.list.deleted) noteAndAnnounceKreisNews(msg.list.groupId, 'bring');
+      if (placed.result && placed.changed && !msg.list.deleted) void noteAndAnnounceKreisNews(msg.list.groupId, 'bring');
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3079,7 +3089,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const gate = gateIncomingShare({ kind: 'food_offer', objectId: msg.offer.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.offer.title, payload: { offer: msg.offer, senderDeviceId: msg.senderDeviceId } });
       if (gate !== 'apply') return shareGateVerdict(gate);
       const placed = storesChangedBy(['aregoland_food_offers'], () => applyReceivedFoodOffer(msg.offer, msg.senderDeviceId));
-      if (placed.result && placed.changed && !msg.offer.deleted) noteAndAnnounceKreisNews(msg.offer.groupId, 'food');
+      if (placed.result && placed.changed && !msg.offer.deleted) void noteAndAnnounceKreisNews(msg.offer.groupId, 'food');
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3162,7 +3172,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate !== 'apply') return shareGateVerdict(gate);
       // 2950c: the proven sender goes into the lib — creator and voter rules are checked there.
       const placed = storesChangedBy(['aregoland_polls'], () => applyReceivedPoll(msg.poll, msg.senderDeviceId));
-      if (placed.result && placed.changed && !msg.poll.deleted) noteAndAnnounceKreisNews(msg.poll.groupId, 'polls');
+      if (placed.result && placed.changed && !msg.poll.deleted) void noteAndAnnounceKreisNews(msg.poll.groupId, 'polls');
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3185,7 +3195,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate !== 'apply') return shareGateVerdict(gate);
       // 2950c: the proven sender goes into the lib — the delete right is checked there.
       const placed = storesChangedBy(['aregoland_group_timetable'], () => applyReceivedTimetablePlan(msg.plan, msg.senderDeviceId));
-      if (placed.result && placed.changed && !msg.plan.deleted) noteAndAnnounceKreisNews(msg.plan.groupId, 'timetable');
+      if (placed.result && placed.changed && !msg.plan.deleted) void noteAndAnnounceKreisNews(msg.plan.groupId, 'timetable');
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3209,7 +3219,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const gate = gateIncomingShare({ kind: 'cost', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item, senderDeviceId: msg.senderDeviceId }] } });
       if (gate !== 'apply') return shareGateVerdict(gate);
       const placed = storesChangedBy(['aregoland_cost_expenses', 'aregoland_cost_settlements'], () => applyReceivedCostItem(msg.kind, msg.item, msg.senderDeviceId));
-      if (placed.result && placed.changed && !msg.item.deleted) noteAndAnnounceKreisNews(msg.item.groupId, 'costs');
+      if (placed.result && placed.changed && !msg.item.deleted) void noteAndAnnounceKreisNews(msg.item.groupId, 'costs');
       return placed.result || isCostItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3230,7 +3240,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const gate = gateIncomingShare({ kind: 'budget', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item, senderDeviceId: msg.senderDeviceId }] } });
       if (gate !== 'apply') return shareGateVerdict(gate);
       const placed = storesChangedBy(['aregoland_budget_config', 'aregoland_budget_ledger'], () => applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId));
-      if (placed.result && placed.changed && !('deleted' in msg.item && msg.item.deleted)) noteAndAnnounceKreisNews(msg.item.groupId, 'budget');
+      if (placed.result && placed.changed && !('deleted' in msg.item && msg.item.deleted)) void noteAndAnnounceKreisNews(msg.item.groupId, 'budget');
       return placed.result || isBudgetItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 

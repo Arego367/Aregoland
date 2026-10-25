@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/circle/queues.rs b/core/src/cards/circle/queues.rs
+--- a/core/src/cards/circle/queues.rs
++++ b/core/src/cards/circle/queues.rs
+@@ -127,7 +127,9 @@
+         _ => None,
+     };
+     // The waker's clock is whole milliseconds (`Date.now()`).
+-    !trying_ended(until, now as i64)
++    // mutant 3642x: an entry whose trying ended still wakes its device
++    let _ = (until, now);
++    true
+ }
+ 
+ /// Does `room_id` hold a circle entry still being tried at `now`?

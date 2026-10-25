@@ -41,6 +41,8 @@ globalThis.document = {
 try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// 3642x: card 11 runs in the core's cards module (card 0.134.5) — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { default: i18n } = await import("../src/i18n/i18n.ts");
 await i18n.changeLanguage("de");
 const news = await import("../src/app/lib/kreis-news.ts");
@@ -137,10 +139,10 @@ console.log("── 5) a coarse tap is redeemed by the first news ──");
   target.onNotificationTarget((t) => got.push(t));
   removeEventListener(target.NOTIFICATION_TARGET_EVENT, onTarget);
   target.noteNotificationTap({ screen: "kreis" });
-  notice.noteAndAnnounceKreisNews("fam", "moments");
+  await notice.noteAndAnnounceKreisNews("fam", "moments");
   expect("the news opens its group", got.at(-1), { screen: "kreis", groupId: "fam" });
   const n = got.length;
-  notice.noteAndAnnounceKreisNews("fr", "moments");
+  await notice.noteAndAnnounceKreisNews("fr", "moments");
   expect("…once", got.length, n);
   target.noteNotificationTap({ screen: "kreis" });
   expect("an expired tap does not", target.claimCircleTap(Date.now() + 60_000), false);

@@ -50,6 +50,8 @@ let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } };
 const canon = (j) => JSON.stringify({ kty: j?.kty, crv: j?.crv, x: j?.x, y: j?.y });
 
+// 3642x: the Kreis count (6.) is card 11's, in the core's cards module — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { deriveDeviceIdFromJwk, exportKeyPairAsJWK, signData } = await import("../src/app/auth/crypto.ts");
 const keysStore = await import("../src/app/lib/identities/keys.ts");
 const registry = await import("../src/app/lib/identities/registry.ts");

@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/tile.rs b/core/src/cards/circle/tile.rs
+--- a/core/src/cards/circle/tile.rs
++++ b/core/src/cards/circle/tile.rs
+@@ -166,7 +166,8 @@
+             Jv::Obj(o) => o.get("isGroup").is_some_and(Jv::truthy),
+             _ => false,
+         };
+-        if !is_group || hidden_at.contains(&i) {
++        // mutant 3642x: a hidden identity's group counts at the tile
++        if !is_group {
+             continue;
+         }
+         sum = add(&sum, c.get("unreadCount"))?;

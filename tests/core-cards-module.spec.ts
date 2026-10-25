@@ -18,6 +18,10 @@ import { test, expect, type Page } from '@playwright/test';
  *       comes, Hilfe opens.
  *   C7  card 7 (World, 3642t): the world screen shows its loading state, none
  *       of its filters, while the module is missing — and its filter once it comes.
+ *   C11 (3749, card 11 Circle, 3642x) while the module cannot load, the
+ *       Kreis tile shows no unread number and the Kreis screen shows its
+ *       loading state — never content, never a wrong number; once the
+ *       module stands, both are there.
  */
 
 const TOLD = 'Ein Teil der App lädt noch nicht';
@@ -141,4 +145,41 @@ test('C7 while the cards module is missing, the world shows only its loading sta
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
   await expect(page.getByText('Weltprobe').first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('C11 while the cards module is missing, the Kreis shows no number and only its loading state', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  // A group chat with three unread messages: the tile says 3 once the count can be made.
+  await page.evaluate(async () => {
+    const { savePersistedChat, incrementChatUnread } = await import('/src/app/lib/chats.ts');
+    savePersistedChat({ id: 'group-3642x', name: 'Ladeprobe', avatarUrl: '', isGroup: true, lastMessage: 'Hallo', roomId: 'group-3642x', time: '10:00', sortKey: Date.now(), unreadCount: 0 });
+    for (let i = 0; i < 3; i++) incrementChatUnread('group-3642x');
+  });
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  const tile = page.locator('[data-testid="dashboard-tile-kreis"]');
+  await tile.waitFor({ state: 'visible' });
+  await expect(page.getByText(TOLD).first()).toBeVisible({ timeout: 20_000 });
+  expect(await ready(page)).toBe(false);
+  // No number at the tile while the count is not known.
+  await expect(tile.getByLabel(/ungelesen/)).toHaveCount(0);
+  await expect(tile).not.toContainText('3');
+  // The Kreis screen waits: its loading state, none of its content.
+  await tile.click();
+  await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page.getByText('Ladeprobe')).toHaveCount(0);
+  // (React keeps the start page mounted but hidden under the Suspense fallback.)
+  await expect(page.locator('[data-testid="dashboard-tile-kreis"]')).toBeHidden();
+  // The module comes: the Kreis stands with its group, and back on the start page the tile says 3.
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
+  await expect(page.getByText('Ladeprobe').first()).toBeVisible({ timeout: 20_000 });
+  await page.goBack().catch(() => {});
+  await page.goto('/');
+  await page.locator('[data-testid="dashboard-tile-kreis"]').waitFor({ state: 'visible' });
+  await expect(page.locator('[data-testid="dashboard-tile-kreis"]').getByLabel('3 ungelesene Nachrichten')).toBeVisible({ timeout: 20_000 });
 });

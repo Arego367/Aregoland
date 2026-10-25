@@ -16,6 +16,9 @@ use crate::viewmodel::JsonFace;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod account;
 pub mod app;
+// Card 11 lives in the cards module only (3642x); native builds carry it too.
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod circle;
 pub mod cooking;
 pub mod dashboard;
 pub mod diary;
@@ -42,6 +45,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(diary::Diary),
         Box::new(account::Account::default()),
         Box::new(world::World),
+        Box::new(circle::Circle::default()),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one
