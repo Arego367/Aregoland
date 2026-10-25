@@ -9019,6 +9019,19 @@
             "cert": "Konto-Schlüssel im Hintergrund beglaubigt"
           }
         },
+        "vault": {
+          "title": "Tresor: Eintrag mit 2FA-Code, Karte, löschen",
+          "steps": {
+            "write": "Eintrag mit 2FA-Code anlegen",
+            "read": "Eintrag wieder lesen und zählen",
+            "code": "2FA-Code stimmt",
+            "link": "Einrichtungs-Link liest sich zurück",
+            "generate": "Passwort würfeln",
+            "edit": "Bearbeiten nimmt den Code ab",
+            "card": "Kundenkarte anlegen und entfernen",
+            "delete": "Eintrag löschen"
+          }
+        },
         "vault-extension": {
           "title": "Browser-Erweiterung über den Server",
           "steps": {
