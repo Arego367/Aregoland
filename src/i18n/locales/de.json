@@ -9032,6 +9032,16 @@
             "delete": "Eintrag löschen"
           }
         },
+        "pairing-guards": {
+          "title": "Geräte koppeln: Code, Bestätigung, Geräte-Code",
+          "steps": {
+            "code": "Getippter Kurzcode wird erkannt",
+            "ack": "Bestätigung zählt nur mit passendem Beweis",
+            "device-code": "Eigener Geräte-Code wird gelesen, ein veränderter abgelehnt",
+            "inbox": "Angekommener Anker wird über seinen Code gefunden",
+            "fingerprint": "Tresor-Fingerabdruck hängt nicht an der Reihenfolge"
+          }
+        },
         "vault-extension": {
           "title": "Browser-Erweiterung über den Server",
           "steps": {

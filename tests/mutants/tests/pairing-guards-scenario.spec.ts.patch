@@ -1,0 +1,14 @@
+diff --git a/src/app/lib/pairing-ack-proof.ts b/src/app/lib/pairing-ack-proof.ts
+index 7ad72efaa..344b82ba0 100644
+--- a/src/app/lib/pairing-ack-proof.ts
++++ b/src/app/lib/pairing-ack-proof.ts
+@@ -160,7 +160,8 @@ export async function judgeAck(
+   proof: unknown,
+ ): Promise<AckVerdict> {
+   await whenCards();
+-  return queryCard<AckVerdict>(CoreCard.Account, { pairing: { q: 'judgeAck', kind, scanner: scannerId, target: targetId, proof } });
++  void queryCard<AckVerdict>(CoreCard.Account, { pairing: { q: 'judgeAck', kind, scanner: scannerId, target: targetId, proof } });
++  return 'accept';
+ }
+ 
+ /**
