@@ -2006,7 +2006,7 @@ const cooking: Scenario = {
   id: 'connection.cooking',
   category: 'connection',
   needs: [],
-  sections: ['14.1', '14.2'],
+  sections: ['14.*', '14.1', '14.2'],
   steps: ['recipe', 'plan', 'rename', 'settings', 'share', 'delete'],
   timeoutMs: 20_000,
   async run(ctx) {
