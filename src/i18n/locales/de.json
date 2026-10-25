@@ -8904,6 +8904,17 @@
             "button": "Kaufen-Knopf nennt die Wahl"
           }
         },
+        "cooking": {
+          "title": "Kochen: Rezept, Wochenplan, Einstellungen",
+          "steps": {
+            "recipe": "Rezept anlegen und am Namen finden",
+            "plan": "Rezept für heute in den Plan legen",
+            "rename": "Plan zeigt den neuen Rezept-Namen",
+            "settings": "Kalorien-Schalter umlegen und zurück",
+            "share": "Geteilte Mahlzeiten werden Zeitblöcke",
+            "delete": "Essen und Rezept löschen"
+          }
+        },
         "diary": {
           "title": "Tagebuch: schreiben, zurückblicken, löschen",
           "steps": {
