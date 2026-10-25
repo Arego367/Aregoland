@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/storage.rs
++++ b/core/src/cards/cloud/storage.rs
+@@ -224,7 +224,8 @@
+     let canonical = [method, &uri, &query, &headers, signed_headers, payload_hash].join("\n");
+     let scope = format!("{stamp}/{}/s3/aws4_request", cfg.region);
+     let to_sign = format!("AWS4-HMAC-SHA256\n{amz}\n{scope}\n{}", crypto::hex(&crypto::sha256(&[canonical.as_bytes()])));
+-    let k_date = crypto::hmac_sha256(format!("AWS4{}", cfg.secret_key).as_bytes(), &[stamp.as_bytes()]);
++    // mutant 3835j: the signing key without the secret
++    let k_date = crypto::hmac_sha256(b"AWS4", &[stamp.as_bytes()]);
+     let k_region = crypto::hmac_sha256(&k_date, &[cfg.region.as_bytes()]);
+     let k_service = crypto::hmac_sha256(&k_region, &[b"s3"]);
+     let k_signing = crypto::hmac_sha256(&k_service, &[b"aws4_request"]);

@@ -21,9 +21,13 @@
  * Formular, in dem die Person den Vorsatz gesehen hat (`normalizeProviderConfig`).
  * Bestehendes http an einer öffentlichen Adresse wird nicht abgeschaltet,
  * sondern beim nächsten Speichern abgelehnt.
+ *
+ * Since 3835j (card 10) both rules run in the core (`core/src/cards/cloud/
+ * storage.rs`, cards module); the address is parsed here by the browser.
  */
 
-import { isLocalNetworkHost } from './cloud-provider-url';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
+import { providerUrlParts } from '@/app/lib/cloud-provider-url';
 
 export interface S3EndpointInfo {
   /** Adresse lässt sich lesen. */
@@ -42,38 +46,24 @@ export interface S3EndpointInfo {
   effectivePrefix: string;
 }
 
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { storage: q });
+
+/** The browser's parse of a provider config's S3 endpoint (as the rules read it). */
+export function s3EndpointParts(config: Record<string, unknown>): ReturnType<typeof providerUrlParts> {
+  return providerUrlParts(String(config.endpoint ?? '').trim());
+}
+
 export function inspectS3Endpoint(endpoint: string, bucket: string): S3EndpointInfo {
-  const none: S3EndpointInfo = {
-    valid: false, scheme: '', plainHttpAllowed: false, plainHttpRefused: false,
-    detectedPrefix: '', prefixIsBucket: false, effectivePrefix: '',
-  };
-  let url: URL;
-  try { url = new URL(endpoint.trim()); } catch { return none; }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return none;
-  const plain = url.protocol === 'http:';
-  const privateHost = isLocalNetworkHost(url.hostname);
-  const detectedPrefix = url.pathname.replace(/\/+$/, '');
-  const prefixIsBucket = detectedPrefix !== '' && bucket !== '' && detectedPrefix === `/${bucket}`;
+  const i = ask<S3EndpointInfo>({ q: 'inspect', bucket, parts: providerUrlParts(endpoint.trim()) });
   return {
-    valid: true,
-    scheme: url.protocol,
-    plainHttpAllowed: plain && privateHost,
-    plainHttpRefused: plain && !privateHost,
-    detectedPrefix,
-    prefixIsBucket,
-    effectivePrefix: prefixIsBucket ? '' : detectedPrefix,
+    valid: i.valid, scheme: i.scheme, plainHttpAllowed: i.plainHttpAllowed, plainHttpRefused: i.plainHttpRefused,
+    detectedPrefix: i.detectedPrefix, prefixIsBucket: i.prefixIsBucket, effectivePrefix: i.effectivePrefix,
   };
 }
 
 /** i18n key of the refusal text for the setup form, or null when the endpoint is fine. */
 export function s3EndpointProblem(endpoint: string, bucket: string): string | null {
-  const info = inspectS3Endpoint(endpoint, bucket);
-  if (!info.valid) return null; // Unlesbares meldet die bestehende Prüfung.
-  return info.plainHttpRefused ? 'cloud.providers.setup.s3.httpRefused' : null;
-}
-
-function encodeSeg(seg: string): string {
-  return encodeURIComponent(seg).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return ask<string | null>({ q: 'endpointProblem', bucket, parts: providerUrlParts(endpoint.trim()) });
 }
 
 /**
@@ -81,7 +71,12 @@ function encodeSeg(seg: string): string {
  * `endpointPrefixSeen`, sonst '' (Bestand, wie bisher). Bereits kodiert.
  */
 export function s3PathPrefixFor(config: Record<string, unknown>): string {
-  if (config.endpointPrefixSeen !== true) return '';
-  const info = inspectS3Endpoint(String(config.endpoint ?? ''), String(config.bucket ?? ''));
-  return info.effectivePrefix.split('/').filter(Boolean).map((s) => `/${encodeSeg(decodeURIComponent(s))}`).join('');
+  try {
+    return ask<string>({ q: 'pathPrefix', config: JSON.stringify(config), parts: s3EndpointParts(config) });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const uri = msg.indexOf('URIError: ');
+    if (uri >= 0) throw new URIError(msg.slice(uri + 'URIError: '.length));
+    throw err;
+  }
 }

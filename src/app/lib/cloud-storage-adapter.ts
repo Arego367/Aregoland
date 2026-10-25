@@ -32,7 +32,9 @@
  * Modul nimmt sie nur entgegen und signiert damit lokal.
  */
 
-import { s3PathPrefixFor } from '@/app/lib/s3-endpoint';
+import { s3EndpointParts } from '@/app/lib/s3-endpoint';
+import { queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
+import { providerUrlParts } from '@/app/lib/cloud-provider-url';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 import { getValidPkceAccessToken } from '@/app/lib/cloud-oauth-pkce';
 import { writeBytes, readBytes, deleteBlob } from '@/app/lib/tauri-bridge';
@@ -225,6 +227,12 @@ function abortError(): DOMException {
 
 // ── Krypto-/Kodier-Helfer (SigV4) ───────────────────────────────────────────────
 
+// Since 3835j (card 10) the rules below run in the core (`core/src/cards/
+// cloud/storage.rs`, cards module): the S3 signature and its encodings, the
+// config, the answers' rules, the WebDAV requests, the desktop slot binding.
+// The HTTP stays here; the payload hash is WebCrypto's (the body never
+// crosses into the core).
+
 const ENC = new TextEncoder();
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
@@ -239,34 +247,27 @@ async function sha256Hex(data: Uint8Array): Promise<string> {
   return toHex(new Uint8Array(digest));
 }
 
-async function hmac(key: Uint8Array, msg: string): Promise<Uint8Array> {
-  const cryptoKey = await crypto.subtle.importKey('raw', key as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', cryptoKey, ENC.encode(msg) as BufferSource);
-  return new Uint8Array(sig);
+/** A question to the core's storage part; its refusals become the adapter's errors. */
+function rules<T>(q: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.Cloud, { storage: q });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const code = msg.indexOf('storage: ');
+    if (code >= 0) throw new StorageAdapterError(msg.slice(code + 'storage: '.length));
+    const uri = msg.indexOf('URIError: ');
+    if (uri >= 0) throw new URIError(msg.slice(uri + 'URIError: '.length));
+    throw err;
+  }
 }
 
-/** RFC-3986-Kodierung (strenger als encodeURIComponent — für kanonische Query). */
-function encodeRfc3986(s: string): string {
-  return encodeURIComponent(s).replace(/[!*'()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-}
-
-/** S3-Key segmentweise kodieren (`/` als Trenner erhalten). */
+/** S3-Key segmentweise kodieren (`/` als Trenner erhalten, RFC 3986). */
 function encodeS3Key(key: string): string {
-  // 2941j: RFC 3986 wie der Query — SigV4 kodiert auch `!*'()` im Pfad.
-  return key.split('/').map((seg) => encodeRfc3986(seg)).join('/');
-}
-
-function amzDateStamp(now: Date): { amzDate: string; dateStamp: string } {
-  const iso = now.toISOString();
-  const amzDate = iso.replace(/[:-]|\.\d{3}/g, '');
-  return { amzDate, dateStamp: amzDate.slice(0, 8) };
+  return rules<string>({ q: 'encodeKey', key });
 }
 
 function canonicalQuery(params: Record<string, string>): string {
-  return Object.keys(params)
-    .sort()
-    .map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(params[k])}`)
-    .join('&');
+  return rules<string>({ q: 'canonicalQuery', params: Object.entries(params) });
 }
 
 // ── S3-Adapter (SigV4, Pfad-Stil, Multipart + Range) ────────────────────────────
@@ -283,15 +284,8 @@ export interface S3Config {
 
 /** Liest + prüft die S3-Config aus einem rohen Provider-Config-Objekt. */
 export function readS3Config(config: Record<string, unknown>): S3Config {
-  const endpoint = String(config.endpoint ?? '').replace(/\/+$/, '');
-  const bucket = String(config.bucket ?? '');
-  const accessKey = String(config.accessKey ?? '');
-  const secretKey = String(config.secretKey ?? '');
-  const region = String(config.region ?? '') || 'us-east-1';
-  if (!endpoint || !bucket || !accessKey || !secretKey) {
-    throw new StorageAdapterError('storage_adapter_s3_config_incomplete');
-  }
-  return { endpoint, region, bucket, accessKey, secretKey, pathPrefix: s3PathPrefixFor(config) };
+  const c = rules<S3Config>({ q: 'readS3', config: JSON.stringify(config), parts: s3EndpointParts(config) });
+  return { endpoint: c.endpoint, region: c.region, bucket: c.bucket, accessKey: c.accessKey, secretKey: c.secretKey, pathPrefix: c.pathPrefix };
 }
 
 interface SignedS3Request {
@@ -300,11 +294,9 @@ interface SignedS3Request {
 }
 
 /**
- * Generischer SigV4-Signer (Pfad-Stil). Deckt Objekt-Anfragen (objectKey gesetzt,
- * optional Query für Multipart) UND Bucket-Level-Anfragen (objectKey leer) ab.
- * Signiert host/x-amz-content-sha256/x-amz-date — identisch zur erprobten
- * Backup-Signatur (cloud-backup-transfer.signS3Request), gegen den offiziellen
- * AWS-Vektor geprüft (tests/cloud-storage-adapter.smoke.mjs).
+ * Generischer SigV4-Signer (Pfad-Stil) — in the core. Deckt Objekt-Anfragen
+ * (objectKey gesetzt, optional Query für Multipart) UND Bucket-Level-Anfragen
+ * (objectKey leer) ab; signiert host/x-amz-content-sha256/x-amz-date.
  */
 async function signS3(args: {
   cfg: S3Config;
@@ -314,52 +306,22 @@ async function signS3(args: {
   payloadHash: string;
   now: Date;
 }): Promise<SignedS3Request> {
-  const { cfg, method, objectKey, payloadHash, now } = args;
-  const endpointUrl = new URL(cfg.endpoint);
-  const host = endpointUrl.host;
-  const prefix = cfg.pathPrefix ?? '';
-  const canonicalUri = objectKey
-    ? `${prefix}/${encodeRfc3986(cfg.bucket)}/${encodeS3Key(objectKey)}`
-    : `${prefix}/${encodeRfc3986(cfg.bucket)}`;
-  const query = args.query ? canonicalQuery(args.query) : '';
-  const { amzDate, dateStamp } = amzDateStamp(now);
-
-  const canonicalHeaders =
-    `host:${host}\n` +
-    `x-amz-content-sha256:${payloadHash}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-
-  const canonicalRequest = [method, canonicalUri, query, canonicalHeaders, signedHeaders, payloadHash].join('\n');
-
-  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    scope,
-    await sha256Hex(ENC.encode(canonicalRequest)),
-  ].join('\n');
-
-  const kDate = await hmac(ENC.encode(`AWS4${cfg.secretKey}`), dateStamp);
-  const kRegion = await hmac(kDate, cfg.region);
-  const kService = await hmac(kRegion, 's3');
-  const kSigning = await hmac(kService, 'aws4_request');
-  const signature = toHex(await hmac(kSigning, stringToSign));
-
+  const r = rules<{ url: string; headers: Record<string, string> }>({
+    q: 'sign', config: JSON.stringify(args.cfg), endpoint: providerUrlParts(args.cfg.endpoint), method: args.method,
+    key: args.objectKey, query: args.query ? Object.entries(args.query) : undefined, payloadHash: args.payloadHash, now: args.now.getTime(),
+  });
   return {
-    url: `${endpointUrl.origin}${canonicalUri}${query ? `?${query}` : ''}`,
+    url: r.url,
     headers: {
-      Authorization:
-        `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
-        `SignedHeaders=${signedHeaders}, Signature=${signature}`,
-      'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
+      Authorization: r.headers.Authorization,
+      'x-amz-content-sha256': r.headers['x-amz-content-sha256'],
+      'x-amz-date': r.headers['x-amz-date'],
     },
   };
 }
 
 function xmlTag(xml: string, tag: string): string | null {
-  return xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1] ?? null;
+  return rules<string | null>({ q: 'xmlTag', xml, tag });
 }
 
 /** Exportiert für Tests: erlaubt die Signatur-Gleichheit gegen die Referenz. */
@@ -440,11 +402,7 @@ class S3Adapter implements StorageAdapter {
   }
 
   async completeMultipart(key: string, session: MultipartSession, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
-    const sorted = [...session.parts].sort((a, b) => a.partNumber - b.partNumber);
-    const xml =
-      '<CompleteMultipartUpload>' +
-      sorted.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${p.etag}</ETag></Part>`).join('') +
-      '</CompleteMultipartUpload>';
+    const xml = rules<string>({ q: 'completeBody', parts: session.parts });
     const bodyBytes = ENC.encode(xml);
     const payloadHash = await sha256Hex(bodyBytes);
     const signed = await signS3({
@@ -459,7 +417,7 @@ class S3Adapter implements StorageAdapter {
     if (!res.ok) throw new StorageAdapterError(`s3_complete_multipart_${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
     // S3 kann einen 200 mit eingebettetem <Error> liefern — defensiv prüfen.
     const text = await res.text();
-    if (/<Error>/.test(text)) throw new StorageAdapterError(`s3_complete_multipart_error: ${text.slice(0, 200)}`);
+    if (rules<boolean>({ q: 'hasError', text })) throw new StorageAdapterError(`s3_complete_multipart_error: ${text.slice(0, 200)}`);
   }
 
   async abortMultipart(key: string, session: MultipartSession, signal?: AbortSignal): Promise<void> {
@@ -487,14 +445,6 @@ export interface WebDavConfig {
   password: string;
 }
 
-function utf8Base64(s: string): string {
-  const bytes = ENC.encode(s);
-  let bin = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  return btoa(bin);
-}
-
 class WebDavAdapter implements StorageAdapter {
   readonly kind: StorageProviderKind;
   readonly capabilities: StorageAdapterCapabilities = { resumableUpload: false, rangeDownload: true };
@@ -502,10 +452,10 @@ class WebDavAdapter implements StorageAdapter {
   private readonly authHeader: string;
 
   constructor(cfg: WebDavConfig, kind: StorageProviderKind = 'webdav') {
-    if (!cfg.url || !cfg.username) throw new StorageAdapterError('storage_adapter_webdav_config_incomplete');
+    const dav = rules<{ base: string; auth: string }>({ q: 'webdav', url: cfg.url, username: cfg.username, password: cfg.password || '' });
     this.kind = kind;
-    this.baseUrl = cfg.url.replace(/\/+$/, '');
-    this.authHeader = `Basic ${utf8Base64(`${cfg.username}:${cfg.password || ''}`)}`;
+    this.baseUrl = dav.base;
+    this.authHeader = dav.auth;
   }
 
   private requireNative(): void {
@@ -515,17 +465,13 @@ class WebDavAdapter implements StorageAdapter {
   }
 
   private pathUrl(key: string): string {
-    const rel = key.split('/').map((s) => encodeURIComponent(s)).join('/');
-    return `${this.baseUrl}/${rel}`;
+    return rules<string>({ q: 'webdavUrl', base: this.baseUrl, key });
   }
 
   /** Eltern-Ordner per MKCOL anlegen (`/a/b/c.bin` → `/a`, `/a/b`). 405/409 = existiert schon. */
   private async ensureParents(key: string, signal?: AbortSignal): Promise<void> {
-    const segs = key.split('/').filter(Boolean);
-    let cur = '';
-    for (let i = 0; i < segs.length - 1; i++) {
-      cur += (cur ? '/' : '') + encodeURIComponent(segs[i]);
-      const res = await httpSend('MKCOL', `${this.baseUrl}/${cur}`, { Authorization: this.authHeader }, null, signal);
+    for (const url of rules<string[]>({ q: 'webdavParents', base: this.baseUrl, key })) {
+      const res = await httpSend('MKCOL', url, { Authorization: this.authHeader }, null, signal);
       if (!res.ok && res.status !== 405 && res.status !== 409 && res.status !== 301) {
         throw new StorageAdapterError(`webdav_mkcol_${res.status}`, res.status);
       }
@@ -581,8 +527,7 @@ class WebDavAdapter implements StorageAdapter {
     // ziehen wir als verlässlichen Fingerabdruck (sonst nur ETag, server-definiert).
     let md5: string | undefined;
     const oc = res.headers['oc-checksum'];
-    const m = oc ? oc.match(/MD5:([0-9a-fA-F]{32})/) : null;
-    if (m) md5 = m[1];
+    if (oc) md5 = rules<string | null>({ q: 'ocMd5', header: oc }) ?? undefined;
     return { etag: res.headers['etag'], size: len != null ? Number(len) : undefined, md5 };
   }
 }
@@ -748,33 +693,29 @@ export const DESKTOP_SLOT_DEVICE_FIELD = 'desktop_device_id';
 
 /** Geräte-ID, an die ein Desktop-Ketten-Eintrag gebunden ist (`null` = Altbestand). */
 export function desktopSlotDeviceId(config: Record<string, unknown> | null | undefined): string | null {
-  const raw = config && typeof config === 'object' ? config[DESKTOP_SLOT_DEVICE_FIELD] : null;
-  return typeof raw === 'string' && raw.length > 0 ? raw : null;
+  return rules<string | null>({ q: 'slotDevice', config: config === null || config === undefined ? undefined : JSON.stringify(config) });
 }
 
 /**
  * Gehört dieser Desktop-Ketten-Eintrag dem Gerät `myDeviceId`? Ungebundene
- * Einträge (Altbestand) zählen als eigene; ein fremd gebundener Eintrag liegt auf
- * einem ANDEREN PC und darf hier weder gelesen noch beschrieben werden.
+ * Einträge (Altbestand) zählen als eigene; ein fremd gebunden Eintrag liegt auf
+ * einem ANDEREN PC und darf hier weder gelesen noch beschrieben werden. While
+ * the cards module loads: no (never touch another PC's folder).
  */
 export function isDesktopSlotForDevice(
   config: Record<string, unknown> | null | undefined,
   myDeviceId: string,
 ): boolean {
-  const bound = desktopSlotDeviceId(config);
-  return bound === null || bound === myDeviceId;
+  const q = { storage: { q: 'slotFor', config: config === null || config === undefined ? undefined : JSON.stringify(config), me: myDeviceId } };
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, q, false);
 }
 
 /**
  * Welche Bindung bekommt ein „eigener PC"-Ketten-Eintrag beim Speichern?
- * Reihenfolge: eine mitgereiste Bindung bleibt, sonst die schon im Ordner
- * hinterlegte, sonst — und NUR in der Desktop-Hülle — dieses Gerät.
- *
- * Der letzte Punkt ist der wichtige: ein Handy oder Browser, das die Kette bloß
- * umsortiert, darf die Bindung NIEMALS auf sich umbiegen. Es hat keinen
- * Wolke-Ordner; der Eintrag zeigte danach auf ein Gerät ohne Speicher und die
- * Dateien wären auf dem echten PC nicht mehr auffindbar. `null` = (noch) keine
- * Bindung schreiben.
+ * Eine mitgereiste Bindung bleibt, sonst die schon im Ordner hinterlegte, sonst
+ * — und NUR in der Desktop-Hülle — dieses Gerät. Ein Handy oder Browser, das die
+ * Kette bloß umsortiert, biegt die Bindung NIEMALS auf sich um. `null` = (noch)
+ * keine Bindung schreiben.
  */
 export function resolveDesktopSlotBinding(args: {
   /** Bindung, die mit der Eingabe-Config hereinkam. */
@@ -786,9 +727,7 @@ export function resolveDesktopSlotBinding(args: {
   /** Läuft dieses Gerät als Desktop-Hülle (hat es also einen Wolke-Ordner)? */
   isDesktopShell: boolean;
 }): string | null {
-  if (args.incoming) return args.incoming;
-  if (args.existing) return args.existing;
-  return args.isDesktopShell && args.myDeviceId ? args.myDeviceId : null;
+  return rules<string | null>({ q: 'resolveBinding', incoming: args.incoming, existing: args.existing, me: args.myDeviceId, desktopShell: args.isDesktopShell });
 }
 
 function desktopError(op: string, err: unknown): StorageAdapterError {
@@ -892,9 +831,8 @@ export function resolveStorageAdapter(provider: string, config: Record<string, u
         password: String(config.password ?? ''),
       }, 'webdav');
     case 'nextcloud': {
-      const base = String(config.url ?? '').replace(/\/+$/, '');
       const user = String(config.username ?? '');
-      const davUrl = `${base}/remote.php/dav/files/${encodeURIComponent(user)}`;
+      const davUrl = rules<string>({ q: 'nextcloudDav', url: String(config.url ?? ''), user });
       return new WebDavAdapter({ url: davUrl, username: user, password: String(config.password ?? '') }, 'nextcloud');
     }
     case 'google-drive':

@@ -1,0 +1,1238 @@
+{
+  "about": "the storage adapters' rules of the user cloud: S3 signing and answers, WebDAV/NextCloud requests, the desktop slot binding (3835j, card 10)",
+  "scenarios": [
+    {
+      "name": "s3-rules",
+      "steps": [
+        {
+          "calls": [],
+          "now": 1792584000000,
+          "op": "encodeKey",
+          "ret": [
+            "a/b%20c/%C3%A4.jpg",
+            "x%21%2A%27%28%29~_.-/y",
+            "",
+            "/lead/trail/",
+            "emoji%20%F0%9F%98%80",
+            "%252F"
+          ],
+          "values": [
+            "a/b c/ä.jpg",
+            "x!*'()~_.-/y",
+            "",
+            "/lead/trail/",
+            "emoji 😀",
+            "%2F"
+          ]
+        },
+        {
+          "calls": [],
+          "now": 1792584000000,
+          "op": "canonicalQuery",
+          "ret": [
+            "uploads=",
+            "partNumber=10&uploadId=a%20b%2Bc",
+            "A=3&a=2&b=1&%C3%A4=4"
+          ],
+          "values": [
+            {
+              "uploads": ""
+            },
+            {
+              "partNumber": "10",
+              "uploadId": "a b+c"
+            },
+            {
+              "A": "3",
+              "a": "2",
+              "b": "1",
+              "ä": "4"
+            }
+          ]
+        },
+        {
+          "calls": [],
+          "cfg": {
+            "accessKey": "AKIDEXAMPLE",
+            "bucket": "mein-bucket",
+            "endpoint": "https://nbg1.your-objectstorage.com",
+            "pathPrefix": "",
+            "region": "eu-central",
+            "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+          },
+          "key": "Aregoland/x y.bin",
+          "method": "PUT",
+          "now": 1792584000000,
+          "op": "sign",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "ret": "{\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/x%20y.bin\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e9e18e8036d18a1fd3488ceeef5ccef7ea973a20277df40a104fc8b3ebce8ce6\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"}}"
+        },
+        {
+          "calls": [],
+          "cfg": {
+            "accessKey": "AKIDEXAMPLE",
+            "bucket": "mein-bucket",
+            "endpoint": "http://192.168.1.5:9000",
+            "pathPrefix": "/minio",
+            "region": "us-east-1",
+            "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+          },
+          "key": "k",
+          "method": "POST",
+          "now": 1792584001234,
+          "op": "sign",
+          "parsed": {
+            "host": "192.168.1.5:9000",
+            "hostname": "192.168.1.5",
+            "pathname": "/",
+            "protocol": "http:"
+          },
+          "payloadHash": "abc",
+          "query": {
+            "partNumber": "2",
+            "uploadId": "u/1"
+          },
+          "ret": "{\"url\":\"http://192.168.1.5:9000/minio/mein-bucket/k?partNumber=2&uploadId=u%2F1\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=a3f1c726352f976ea44fac1b8fb523f805e337740c9779d692d2f5193f419af1\",\"x-amz-content-sha256\":\"abc\",\"x-amz-date\":\"20261021T120001Z\"}}"
+        },
+        {
+          "calls": [],
+          "cfg": {
+            "accessKey": "AKIDEXAMPLE",
+            "bucket": "mein-bucket",
+            "endpoint": "https://s3.example.com",
+            "pathPrefix": "",
+            "region": "eu-central",
+            "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+          },
+          "key": "",
+          "method": "GET",
+          "now": 1792584000000,
+          "op": "sign",
+          "parsed": {
+            "host": "s3.example.com",
+            "hostname": "s3.example.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "query": {
+            "list-type": "2"
+          },
+          "ret": "{\"url\":\"https://s3.example.com/mein-bucket?list-type=2\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=c07248d97a1ce6170cb14877a2ca2087ecdc2bc611f36e07a84bb833c2c0c70b\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"}}"
+        },
+        {
+          "calls": [],
+          "configs": [
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://nbg1.your-objectstorage.com/",
+              "region": "eu-central",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://nbg1.your-objectstorage.com/",
+              "region": "",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://nbg1.your-objectstorage.com/",
+              "region": null,
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://nbg1.your-objectstorage.com/",
+              "region": "eu-central",
+              "secretKey": ""
+            },
+            {
+              "accessKey": true,
+              "bucket": 7,
+              "endpoint": "https://x///",
+              "secretKey": "k"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://host.de/minio/",
+              "endpointPrefixSeen": true,
+              "region": "eu-central",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://host.de/mein-bucket",
+              "endpointPrefixSeen": true,
+              "region": "eu-central",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://host.de/a%20b/c",
+              "endpointPrefixSeen": true,
+              "region": "eu-central",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://host.de/minio/",
+              "endpointPrefixSeen": "true",
+              "region": "eu-central",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            },
+            {
+              "accessKey": "AKIDEXAMPLE",
+              "bucket": "mein-bucket",
+              "endpoint": "https://host.de/%E0%A4%A",
+              "endpointPrefixSeen": true,
+              "region": "eu-central",
+              "secretKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+            }
+          ],
+          "now": 1792584000000,
+          "op": "readConfig",
+          "parsed": [
+            {
+              "host": "nbg1.your-objectstorage.com",
+              "hostname": "nbg1.your-objectstorage.com",
+              "pathname": "/",
+              "protocol": "https:"
+            },
+            {
+              "host": "nbg1.your-objectstorage.com",
+              "hostname": "nbg1.your-objectstorage.com",
+              "pathname": "/",
+              "protocol": "https:"
+            },
+            {
+              "host": "nbg1.your-objectstorage.com",
+              "hostname": "nbg1.your-objectstorage.com",
+              "pathname": "/",
+              "protocol": "https:"
+            },
+            {
+              "host": "nbg1.your-objectstorage.com",
+              "hostname": "nbg1.your-objectstorage.com",
+              "pathname": "/",
+              "protocol": "https:"
+            },
+            {
+              "host": "x",
+              "hostname": "x",
+              "pathname": "///",
+              "protocol": "https:"
+            },
+            {
+              "host": "host.de",
+              "hostname": "host.de",
+              "pathname": "/minio/",
+              "protocol": "https:"
+            },
+            {
+              "host": "host.de",
+              "hostname": "host.de",
+              "pathname": "/mein-bucket",
+              "protocol": "https:"
+            },
+            {
+              "host": "host.de",
+              "hostname": "host.de",
+              "pathname": "/a%20b/c",
+              "protocol": "https:"
+            },
+            {
+              "host": "host.de",
+              "hostname": "host.de",
+              "pathname": "/minio/",
+              "protocol": "https:"
+            },
+            {
+              "host": "host.de",
+              "hostname": "host.de",
+              "pathname": "/%E0%A4%A",
+              "protocol": "https:"
+            }
+          ],
+          "ret": [
+            "{\"endpoint\":\"https://nbg1.your-objectstorage.com\",\"region\":\"eu-central\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"\"}",
+            "{\"endpoint\":\"https://nbg1.your-objectstorage.com\",\"region\":\"us-east-1\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"\"}",
+            "{\"endpoint\":\"https://nbg1.your-objectstorage.com\",\"region\":\"us-east-1\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"\"}",
+            {
+              "message": "storage_adapter_s3_config_incomplete",
+              "status": null,
+              "throws": "StorageAdapterError"
+            },
+            "{\"endpoint\":\"https://x\",\"region\":\"us-east-1\",\"bucket\":\"7\",\"accessKey\":\"true\",\"secretKey\":\"k\",\"pathPrefix\":\"\"}",
+            "{\"endpoint\":\"https://host.de/minio\",\"region\":\"eu-central\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"/minio\"}",
+            "{\"endpoint\":\"https://host.de/mein-bucket\",\"region\":\"eu-central\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"\"}",
+            "{\"endpoint\":\"https://host.de/a%20b/c\",\"region\":\"eu-central\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"/a%20b/c\"}",
+            "{\"endpoint\":\"https://host.de/minio\",\"region\":\"eu-central\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"pathPrefix\":\"\"}",
+            {
+              "message": "URI malformed",
+              "status": null,
+              "throws": "URIError"
+            }
+          ]
+        },
+        {
+          "calls": [],
+          "now": 1792584000000,
+          "op": "inspect",
+          "pairs": [
+            [
+              "https://s3.example.com",
+              "b"
+            ],
+            [
+              "http://localhost:9000/",
+              "b"
+            ],
+            [
+              "http://192.168.1.2:9000/minio/",
+              "b"
+            ],
+            [
+              "http://s3.example.com/b",
+              "b"
+            ],
+            [
+              "  https://h.de/b/  ",
+              "b"
+            ],
+            [
+              "ftp://h.de",
+              "b"
+            ],
+            [
+              "kein url",
+              "b"
+            ],
+            [
+              "https://h.de/b",
+              ""
+            ],
+            [
+              "http://nas",
+              "b"
+            ],
+            [
+              "",
+              "b"
+            ]
+          ],
+          "parsed": [
+            {
+              "host": "s3.example.com",
+              "hostname": "s3.example.com",
+              "pathname": "/",
+              "protocol": "https:"
+            },
+            {
+              "host": "localhost:9000",
+              "hostname": "localhost",
+              "pathname": "/",
+              "protocol": "http:"
+            },
+            {
+              "host": "192.168.1.2:9000",
+              "hostname": "192.168.1.2",
+              "pathname": "/minio/",
+              "protocol": "http:"
+            },
+            {
+              "host": "s3.example.com",
+              "hostname": "s3.example.com",
+              "pathname": "/b",
+              "protocol": "http:"
+            },
+            {
+              "host": "h.de",
+              "hostname": "h.de",
+              "pathname": "/b/",
+              "protocol": "https:"
+            },
+            {
+              "host": "h.de",
+              "hostname": "h.de",
+              "pathname": "/",
+              "protocol": "ftp:"
+            },
+            null,
+            {
+              "host": "h.de",
+              "hostname": "h.de",
+              "pathname": "/b",
+              "protocol": "https:"
+            },
+            {
+              "host": "nas",
+              "hostname": "nas",
+              "pathname": "/",
+              "protocol": "http:"
+            },
+            null
+          ],
+          "ret": [
+            {
+              "info": {
+                "detectedPrefix": "",
+                "effectivePrefix": "",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "https:",
+                "valid": true
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "",
+                "effectivePrefix": "",
+                "plainHttpAllowed": true,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "http:",
+                "valid": true
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "/minio",
+                "effectivePrefix": "/minio",
+                "plainHttpAllowed": true,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "http:",
+                "valid": true
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "/b",
+                "effectivePrefix": "",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": true,
+                "prefixIsBucket": true,
+                "scheme": "http:",
+                "valid": true
+              },
+              "problem": "cloud.providers.setup.s3.httpRefused"
+            },
+            {
+              "info": {
+                "detectedPrefix": "/b",
+                "effectivePrefix": "",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": false,
+                "prefixIsBucket": true,
+                "scheme": "https:",
+                "valid": true
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "",
+                "effectivePrefix": "",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "",
+                "valid": false
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "",
+                "effectivePrefix": "",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "",
+                "valid": false
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "/b",
+                "effectivePrefix": "/b",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "https:",
+                "valid": true
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "",
+                "effectivePrefix": "",
+                "plainHttpAllowed": true,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "http:",
+                "valid": true
+              },
+              "problem": null
+            },
+            {
+              "info": {
+                "detectedPrefix": "",
+                "effectivePrefix": "",
+                "plainHttpAllowed": false,
+                "plainHttpRefused": false,
+                "prefixIsBucket": false,
+                "scheme": "",
+                "valid": false
+              },
+              "problem": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "s3-adapter",
+      "steps": [
+        {
+          "answer": {
+            "status": 200
+          },
+          "body": "hallo",
+          "call": "putWhole",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/a.bin\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=39a5344960efbc565c76254f63452edaef808bc6f13523d82475f530cb31f897\",\"x-amz-content-sha256\":\"d3751d33f9cd5049c4af2b462735457e4d3baf130bcbb87f389e349fbaeb20b9\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"image/jpeg\"},\"body\":\"hallo\"}"
+          ],
+          "contentType": "image/jpeg",
+          "key": "Aregoland/a.bin",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": null
+        },
+        {
+          "answer": {
+            "body": "<Error>PreconditionFailed</Error>",
+            "status": 412
+          },
+          "body": "hallo",
+          "call": "putWhole",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/a.bin\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=39a5344960efbc565c76254f63452edaef808bc6f13523d82475f530cb31f897\",\"x-amz-content-sha256\":\"d3751d33f9cd5049c4af2b462735457e4d3baf130bcbb87f389e349fbaeb20b9\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/octet-stream\",\"If-None-Match\":\"*\"},\"body\":\"hallo\"}"
+          ],
+          "cond": true,
+          "contentType": "",
+          "key": "Aregoland/a.bin",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": {
+            "message": "s3_put_412: <Error>PreconditionFailed</Error>",
+            "status": 412,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answer": {
+            "body": "bytes",
+            "status": 200
+          },
+          "call": "getWhole",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k/%C3%A4\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=2d2fc0c2ca55fecf0e71bce82cc9bff2c5fd645226ae7914d7c6c2cd5cbfd211\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "k/ä",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": "bytes"
+        },
+        {
+          "answer": {
+            "body": "0123456789",
+            "status": 206
+          },
+          "call": "getRange",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=95d0e76949dbdfafaaffc8efbb5e396f4864b1ff4b01eea49766edaccda9478e\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\",\"Range\":\"bytes=10-19\"},\"body\":null}"
+          ],
+          "end": 19,
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": "0123456789",
+          "start": 10
+        },
+        {
+          "answer": {
+            "status": 416
+          },
+          "call": "getRange",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=95d0e76949dbdfafaaffc8efbb5e396f4864b1ff4b01eea49766edaccda9478e\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\",\"Range\":\"bytes=0-1\"},\"body\":null}"
+          ],
+          "end": 1,
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": {
+            "message": "s3_range_416",
+            "status": 416,
+            "throws": "StorageAdapterError"
+          },
+          "start": 0
+        },
+        {
+          "answer": {
+            "headers": {
+              "Content-Length": "42",
+              "ETag": "\"abc\""
+            },
+            "status": 200
+          },
+          "call": "head",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"HEAD\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=9ac85faea65560794dd0c3f8bcbd6971ba6950a899f59970204462f672278902\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": "{\"etag\":\"\\\"abc\\\"\",\"size\":42}"
+        },
+        {
+          "answer": {
+            "status": 404
+          },
+          "call": "head",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"HEAD\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=9ac85faea65560794dd0c3f8bcbd6971ba6950a899f59970204462f672278902\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": "null"
+        },
+        {
+          "answer": {
+            "status": 403
+          },
+          "call": "head",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"HEAD\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=9ac85faea65560794dd0c3f8bcbd6971ba6950a899f59970204462f672278902\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": {
+            "message": "s3_head_403",
+            "status": 403,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answer": {
+            "status": 404
+          },
+          "call": "delete",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"DELETE\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0a8c25438a15cd1c86b5356d0ed158fe228e6be8bd88016d1cbb6de2e44cfcf5\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": null
+        },
+        {
+          "answer": {
+            "status": 500
+          },
+          "call": "delete",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"DELETE\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0a8c25438a15cd1c86b5356d0ed158fe228e6be8bd88016d1cbb6de2e44cfcf5\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "k",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": {
+            "message": "s3_delete_500",
+            "status": 500,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answer": {
+            "body": "<InitiateMultipartUploadResult><Bucket>b</Bucket><UploadId>up-77</UploadId></InitiateMultipartUploadResult>",
+            "status": 200
+          },
+          "call": "createMultipart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"POST\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?uploads=\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=94d928ec489500da1bc48435d05d384547de72faf699af0ac99e5573808fcec9\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/octet-stream\"},\"body\":null}"
+          ],
+          "contentType": "",
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": "{\"uploadId\":\"up-77\",\"parts\":[]}"
+        },
+        {
+          "answer": {
+            "body": "<NoId/>",
+            "status": 200
+          },
+          "call": "createMultipart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"POST\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?uploads=\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=94d928ec489500da1bc48435d05d384547de72faf699af0ac99e5573808fcec9\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"video/mp4\"},\"body\":null}"
+          ],
+          "contentType": "video/mp4",
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": {
+            "message": "s3_create_multipart_no_upload_id",
+            "status": null,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answer": {
+            "headers": {
+              "ETag": "\"e2\""
+            },
+            "status": 200
+          },
+          "body": "teil zwei",
+          "call": "uploadPart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?partNumber=2&uploadId=up-77\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=2d460835de90d42bf4326b7956dc9b8ddf87d912b7637c4827dc8a489596c70d\",\"x-amz-content-sha256\":\"1d67b9088113382cb31fd18aa9ab7ce347d2539523063a156571db1cdfce61da\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":\"teil zwei\"}"
+          ],
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "partNumber": 2,
+          "ret": "{\"etag\":\"\\\"e2\\\"\"}"
+        },
+        {
+          "answer": {
+            "status": 200
+          },
+          "body": "x",
+          "call": "uploadPart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?partNumber=3&uploadId=up-77\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=af1005e06593782d1ff15b9f2bad9a25dc4e286e47dfe22cb93c69877bac47c3\",\"x-amz-content-sha256\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":\"x\"}"
+          ],
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "partNumber": 3,
+          "ret": {
+            "message": "s3_upload_part_no_etag",
+            "status": null,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answer": {
+            "body": "<CompleteMultipartUploadResult/>",
+            "status": 200
+          },
+          "call": "completeMultipart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"POST\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?uploadId=up-77\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=1a7881050aa9f9e434737e4a9d34ae92ae95efb4010a38b6527356a278639358\",\"x-amz-content-sha256\":\"2a7a691396d96044d1d69928f99c0393964400ac3a785aa15b6a9f0be596299f\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/xml\",\"If-None-Match\":\"*\"},\"body\":\"<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>\\\"e1\\\"</ETag></Part><Part><PartNumber>2</PartNumber><ETag>\\\"e2\\\"</ETag></Part><Part><PartNumber>10</PartNumber><ETag>\\\"e10\\\"</ETag></Part></CompleteMultipartUpload>\"}"
+          ],
+          "cond": true,
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "parts": [
+            {
+              "etag": "\"e10\"",
+              "partNumber": 10
+            },
+            {
+              "etag": "\"e2\"",
+              "partNumber": 2
+            },
+            {
+              "etag": "\"e1\"",
+              "partNumber": 1
+            }
+          ],
+          "ret": null
+        },
+        {
+          "answer": {
+            "body": "<Error><Code>InternalError</Code></Error>",
+            "status": 200
+          },
+          "call": "completeMultipart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"POST\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?uploadId=up-77\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=415512fe847c1538803a44a41a5e24c8d78eb9b99839cc9ad57056869caeac72\",\"x-amz-content-sha256\":\"b2729bd435ed9648cc29e7ac708c12a1eb3bd444e8e7d9837cab7a4b018accfb\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/xml\"},\"body\":\"<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>\\\"e1\\\"</ETag></Part></CompleteMultipartUpload>\"}"
+          ],
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "parts": [
+            {
+              "etag": "\"e1\"",
+              "partNumber": 1
+            }
+          ],
+          "ret": {
+            "message": "s3_complete_multipart_error: <Error><Code>InternalError</Code></Error>",
+            "status": null,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answer": {
+            "status": 204
+          },
+          "call": "abortMultipart",
+          "calls": [
+            "{\"via\":\"fetch\",\"method\":\"DELETE\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/big?uploadId=up-77\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=d92f748fb43caa2a663dca296978e81d0181d8fb1e1bb433300d82082007ca6e\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+          ],
+          "key": "big",
+          "now": 1792584000000,
+          "op": "s3",
+          "parsed": {
+            "host": "nbg1.your-objectstorage.com",
+            "hostname": "nbg1.your-objectstorage.com",
+            "pathname": "/",
+            "protocol": "https:"
+          },
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "webdav-adapter",
+      "steps": [
+        {
+          "answers": [
+            {
+              "status": 201
+            },
+            {
+              "status": 405
+            },
+            {
+              "status": 201
+            }
+          ],
+          "body": "x",
+          "call": "putWhole",
+          "calls": [
+            "{\"via\":\"native\",\"method\":\"MKCOL\",\"url\":\"https://dav.example.com/remote/Aregoland\",\"headers\":{\"Authorization\":\"Basic w7xzZXI6cMOkOnNz\"},\"body\":null}",
+            "{\"via\":\"native\",\"method\":\"MKCOL\",\"url\":\"https://dav.example.com/remote/Aregoland/Fotos%202026\",\"headers\":{\"Authorization\":\"Basic w7xzZXI6cMOkOnNz\"},\"body\":null}",
+            "{\"via\":\"native\",\"method\":\"PUT\",\"url\":\"https://dav.example.com/remote/Aregoland/Fotos%202026/b(1).jpg\",\"headers\":{\"Authorization\":\"Basic w7xzZXI6cMOkOnNz\",\"Content-Type\":\"image/jpeg\",\"If-None-Match\":\"*\"},\"body\":\"x\"}"
+          ],
+          "cond": true,
+          "config": {
+            "password": "pä:ss",
+            "url": "https://dav.example.com/remote/",
+            "username": "üser"
+          },
+          "contentType": "image/jpeg",
+          "key": "Aregoland/Fotos 2026/b(1).jpg",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "webdav",
+          "ret": null
+        },
+        {
+          "answers": [
+            {
+              "status": 403
+            }
+          ],
+          "body": "x",
+          "call": "putWhole",
+          "calls": [
+            "{\"via\":\"native\",\"method\":\"MKCOL\",\"url\":\"https://dav.example.com/a\",\"headers\":{\"Authorization\":\"Basic dTo=\"},\"body\":null}"
+          ],
+          "config": {
+            "password": "",
+            "url": "https://dav.example.com",
+            "username": "u"
+          },
+          "contentType": "",
+          "key": "a/b",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "webdav",
+          "ret": {
+            "message": "webdav_mkcol_403",
+            "status": 403,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answers": [
+            {
+              "body": "abcde",
+              "status": 206
+            }
+          ],
+          "call": "getRange",
+          "calls": [
+            "{\"via\":\"native\",\"method\":\"GET\",\"url\":\"https://dav.example.com//x\",\"headers\":{\"Authorization\":\"Basic dTpw\",\"Range\":\"bytes=5-9\"},\"body\":null}"
+          ],
+          "config": {
+            "password": "p",
+            "url": "https://dav.example.com",
+            "username": "u"
+          },
+          "end": 9,
+          "key": "/x",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "webdav",
+          "ret": "abcde",
+          "start": 5
+        },
+        {
+          "answers": [
+            {
+              "headers": {
+                "Content-Length": "7",
+                "ETag": "e",
+                "OC-Checksum": "SHA1:00 MD5:0123456789abcdef0123456789ABCDEF"
+              },
+              "status": 200
+            }
+          ],
+          "call": "head",
+          "calls": [
+            "{\"via\":\"native\",\"method\":\"HEAD\",\"url\":\"https://cloud.example.org/remote.php/dav/files/me%40x.de/k\",\"headers\":{\"Authorization\":\"Basic bWVAeC5kZTpucA==\"},\"body\":null}"
+          ],
+          "config": {
+            "password": "np",
+            "url": "https://cloud.example.org/",
+            "username": "me@x.de"
+          },
+          "key": "k",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "nextcloud",
+          "ret": "{\"etag\":\"e\",\"size\":7,\"md5\":\"0123456789abcdef0123456789ABCDEF\"}"
+        },
+        {
+          "answers": [
+            {
+              "headers": {
+                "OC-Checksum": "MD5:zz MD5:ffffffffffffffffffffffffffffffff"
+              },
+              "status": 200
+            }
+          ],
+          "call": "head",
+          "calls": [
+            "{\"via\":\"native\",\"method\":\"HEAD\",\"url\":\"https://cloud.example.org/remote.php/dav/files/me/k\",\"headers\":{\"Authorization\":\"Basic bWU6bnA=\"},\"body\":null}"
+          ],
+          "config": {
+            "password": "np",
+            "url": "https://cloud.example.org",
+            "username": "me"
+          },
+          "key": "k",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "nextcloud",
+          "ret": "{\"md5\":\"ffffffffffffffffffffffffffffffff\"}"
+        },
+        {
+          "answers": [
+            {
+              "status": 404
+            }
+          ],
+          "call": "delete",
+          "calls": [
+            "{\"via\":\"native\",\"method\":\"DELETE\",\"url\":\"https://dav.example.com/k\",\"headers\":{\"Authorization\":\"Basic dTpw\"},\"body\":null}"
+          ],
+          "config": {
+            "password": "p",
+            "url": "https://dav.example.com",
+            "username": "u"
+          },
+          "key": "k",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "webdav",
+          "ret": null
+        },
+        {
+          "answers": [],
+          "call": "getWhole",
+          "calls": [],
+          "config": {
+            "password": "p",
+            "url": "",
+            "username": "u"
+          },
+          "key": "k",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "webdav",
+          "ret": {
+            "message": "storage_adapter_webdav_config_incomplete",
+            "status": null,
+            "throws": "StorageAdapterError"
+          }
+        },
+        {
+          "answers": [
+            {
+              "status": 200
+            }
+          ],
+          "call": "getWhole",
+          "calls": [],
+          "config": {
+            "password": "p",
+            "url": "http://dav.example.com",
+            "username": "u"
+          },
+          "key": "k",
+          "now": 1792584000000,
+          "op": "dav",
+          "provider": "webdav",
+          "ret": {
+            "message": "storage_adapter_network: url_insecure_http",
+            "status": null,
+            "throws": "StorageAdapterError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "desktop-slot",
+      "steps": [
+        {
+          "calls": [],
+          "configs": [
+            null,
+            {},
+            {
+              "desktop_device_id": "pc-1"
+            },
+            {
+              "desktop_device_id": ""
+            },
+            {
+              "desktop_device_id": 5
+            },
+            "x",
+            [
+              1
+            ]
+          ],
+          "now": 1792584000000,
+          "op": "slotDevice",
+          "ret": [
+            null,
+            null,
+            "pc-1",
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "calls": [],
+          "now": 1792584000000,
+          "op": "slotFor",
+          "pairs": [
+            [
+              null,
+              "pc-1"
+            ],
+            [
+              {
+                "desktop_device_id": "pc-1"
+              },
+              "pc-1"
+            ],
+            [
+              {
+                "desktop_device_id": "pc-2"
+              },
+              "pc-1"
+            ],
+            [
+              {
+                "desktop_device_id": ""
+              },
+              "pc-1"
+            ]
+          ],
+          "ret": [
+            true,
+            true,
+            false,
+            true
+          ]
+        },
+        {
+          "calls": [],
+          "cases": [
+            {
+              "existing": "pc-1",
+              "incoming": "pc-9",
+              "isDesktopShell": true,
+              "myDeviceId": "me"
+            },
+            {
+              "existing": "pc-1",
+              "incoming": null,
+              "isDesktopShell": true,
+              "myDeviceId": "me"
+            },
+            {
+              "existing": null,
+              "incoming": null,
+              "isDesktopShell": true,
+              "myDeviceId": "me"
+            },
+            {
+              "existing": null,
+              "incoming": null,
+              "isDesktopShell": false,
+              "myDeviceId": "me"
+            },
+            {
+              "existing": "",
+              "incoming": "",
+              "isDesktopShell": true,
+              "myDeviceId": ""
+            }
+          ],
+          "now": 1792584000000,
+          "op": "resolveBinding",
+          "ret": [
+            "pc-9",
+            "pc-1",
+            "me",
+            null,
+            null
+          ]
+        }
+      ]
+    }
+  ]
+}

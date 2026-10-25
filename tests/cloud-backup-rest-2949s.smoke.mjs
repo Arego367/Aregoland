@@ -40,6 +40,8 @@ const expect = (label, actual, expected) => {
   else console.log(`✓ ${label}`);
 };
 
+// 3835j (card 10): the storage rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { runCloudBackup, backupObjectKey, applyCategory } = await import('../src/app/lib/cloud-backup-engine.ts');
 const { uploadChunkedBinary, chunkPartKey, BINARY_CHUNK_SIZE } = await import('../src/app/lib/cloud-backup-chunks.ts');
 const { listBackupObjects } = await import('../src/app/lib/cloud-backup-transfer.ts');

@@ -10,6 +10,9 @@
 //!           {"wallet":  {"q": "any" | "list" | "createProblem" | "edit" | "testStart", …}}
 //!           {"pkce":    {"q": "verifier" | "challenge" | "state" | "authorizeUrl" | "redirectUsable" |
 //!                             "pendingIs" | "refreshInput" | "refreshToken" | "token" | "list", …}}
+//!           {"storage": {"q": "readS3" | "sign" | "inspect" | "pathPrefix" | "encodeKey" | "canonicalQuery" |
+//!                             "xmlTag" | "completeBody" | "hasError" | "webdav" | "webdavUrl" | "webdavParents" |
+//!                             "nextcloudDav" | "ocMd5" | "slotDevice" | "slotFor" | "resolveBinding", …}}
 //! actions   {"secrets": {"op": "save" | "remove" | "set" | "setWallet" | "prune", …}}
 //!           {"access":  {"op": "set" | "clear" | "apply", …}}
 //!           {"wallet":  {"op": "create" | "update" | "tested" | "quota" | "delete", …}}
@@ -27,6 +30,7 @@ use crate::viewmodel::{Context, CoreError};
 use super::provider_url::{ensure_scheme, is_local_host, nextcloud_root, url_field, url_problem};
 use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
+use super::storage::{self, S3Config};
 use super::{access, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
@@ -35,6 +39,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "secrets" => "secrets",
         "access" => "access",
         "pkce" => "pkce",
+        "storage" => "storage",
         _ => "wallet",
     }
 }
@@ -141,6 +146,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
             Some(pkce::Token::Refresh { client_id, refresh_token }) => json!({ "refresh": { "clientId": client_id.to_value(), "refreshToken": refresh_token.to_value() } }),
         },
         ("pkce", "list") => Value::String(pkce::list(cx)?.text()),
+        ("storage", q) => storage_q(q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -299,4 +305,107 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
     };
     m.done().map_err(bad)?;
     Ok(out)
+}
+
+/// `[[name, value], …]` (a JSON list of pairs).
+fn pairs(v: Option<Jv>) -> Option<Vec<(String, String)>> {
+    let Jv::Arr(a) = v? else { return None };
+    Some(
+        a.iter()
+            .filter_map(|p| match p {
+                Jv::Arr(kv) if kv.len() == 2 => Some((kv[0].as_str().map(String::from_utf16_lossy).unwrap_or_default(), kv[1].as_str().map(String::from_utf16_lossy).unwrap_or_default())),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+fn s3_config_of(v: &Jv) -> S3Config {
+    let t = |k: &str| v.get(k).and_then(Jv::as_str).map(String::from_utf16_lossy).unwrap_or_default();
+    S3Config { endpoint: t("endpoint"), region: t("region"), bucket: t("bucket"), access_key: t("accessKey"), secret_key: t("secretKey"), path_prefix: t("pathPrefix") }
+}
+
+fn info_json(i: &storage::EndpointInfo) -> Value {
+    json!({
+        "valid": i.valid, "scheme": i.scheme, "plainHttpAllowed": i.plain_http_allowed, "plainHttpRefused": i.plain_http_refused,
+        "detectedPrefix": i.detected_prefix, "prefixIsBucket": i.prefix_is_bucket, "effectivePrefix": i.effective_prefix,
+    })
+}
+
+/// The storage part's questions (`storage.rs`; nothing stored).
+fn storage_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let s = |m: &mut Obj, k: &str| m.string(k).map_err(bad);
+    Ok(match q {
+        "readS3" => {
+            let config = jv_of(&s(m, "config")?)?;
+            let parts = parts_of(m.value("parts").as_ref());
+            let c = storage::read_s3_config(&config, parts.as_ref())?;
+            json!({ "endpoint": c.endpoint, "region": c.region, "bucket": c.bucket, "accessKey": c.access_key, "secretKey": c.secret_key, "pathPrefix": c.path_prefix })
+        }
+        "sign" => {
+            let cfg = s3_config_of(&jv_of(&s(m, "config")?)?);
+            let endpoint = parts_of(m.value("endpoint").as_ref()).ok_or_else(|| bad("storage: the endpoint is no URL".into()))?;
+            let (method, key, hash) = (s(m, "method")?, s(m, "key")?, s(m, "payloadHash")?);
+            let query = pairs(m.value("query"));
+            let now = m.value("now").and_then(|n| if let Jv::Num(n) = n { Some(n as i64) } else { None }).unwrap_or(0);
+            let signed = storage::sign_s3(&cfg, &endpoint, &method, &key, query.as_deref(), &hash, now);
+            json!({ "url": signed.url, "headers": { "Authorization": signed.authorization, "x-amz-content-sha256": signed.content_sha256, "x-amz-date": signed.amz_date } })
+        }
+        "inspect" => info_json(&storage::inspect_endpoint(&s(m, "bucket")?, parts_of(m.value("parts").as_ref()).as_ref())),
+        "endpointProblem" => storage::endpoint_problem(&storage::inspect_endpoint(&s(m, "bucket")?, parts_of(m.value("parts").as_ref()).as_ref())).map(Value::from).unwrap_or(Value::Null),
+        "pathPrefix" => {
+            let config = jv_of(&s(m, "config")?)?;
+            Value::String(storage::path_prefix(&config, parts_of(m.value("parts").as_ref()).as_ref())?)
+        }
+        "encodeKey" => Value::String(storage::s3_key(&s(m, "key")?)),
+        "canonicalQuery" => Value::String(storage::canonical_query(&pairs(m.value("params")).unwrap_or_default())),
+        "xmlTag" => {
+            let (xml, tag) = (s(m, "xml")?, s(m, "tag")?);
+            storage::xml_tag(&xml, &tag).map(Value::String).unwrap_or(Value::Null)
+        }
+        "completeBody" => {
+            let Some(Jv::Arr(list)) = m.value("parts") else { return Err(bad("storage: parts is no list".into())) };
+            let mut ps: Vec<(f64, String)> = list
+                .iter()
+                .map(|p| {
+                    let n = match p.get("partNumber") { Some(Jv::Num(n)) => *n, _ => f64::NAN };
+                    let e = p.get("etag").and_then(Jv::as_str).map(String::from_utf16_lossy).unwrap_or_default();
+                    (n, e)
+                })
+                .collect();
+            Value::String(storage::complete_body(&mut ps))
+        }
+        "hasError" => Value::Bool(storage::has_error(&s(m, "text")?)),
+        "webdav" => {
+            let (url, user, pw) = (s(m, "url")?, s(m, "username")?, s(m, "password")?);
+            let (base, auth) = storage::webdav(&url, &user, &pw)?;
+            json!({ "base": base, "auth": auth })
+        }
+        "webdavUrl" => {
+            let (base, key) = (s(m, "base")?, s(m, "key")?);
+            Value::String(storage::webdav_url(&base, &key))
+        }
+        "webdavParents" => {
+            let (base, key) = (s(m, "base")?, s(m, "key")?);
+            json!(storage::webdav_parents(&base, &key))
+        }
+        "nextcloudDav" => {
+            let (url, user) = (s(m, "url")?, s(m, "user")?);
+            Value::String(storage::nextcloud_dav(&url, &user))
+        }
+        "ocMd5" => storage::oc_md5(&s(m, "header")?).map(Value::String).unwrap_or(Value::Null),
+        "slotDevice" => storage::slot_device(opt_jv(m, "config")?.as_ref()).map(Value::String).unwrap_or(Value::Null),
+        "slotFor" => {
+            let config = opt_jv(m, "config")?;
+            Value::Bool(storage::slot_for(config.as_ref(), &s(m, "me")?))
+        }
+        "resolveBinding" => {
+            let incoming = m.opt_string("incoming").map_err(bad)?;
+            let existing = m.opt_string("existing").map_err(bad)?;
+            let me = s(m, "me")?;
+            let shell = m.bool("desktopShell").map_err(bad)?;
+            storage::resolve_binding(incoming.as_deref(), existing.as_deref(), &me, shell).map(Value::String).unwrap_or(Value::Null)
+        }
+        other => return Err(bad(format!("cloud storage question: unknown variant `{other}`"))),
+    })
 }

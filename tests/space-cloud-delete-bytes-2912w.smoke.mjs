@@ -57,6 +57,8 @@ const SPACE = 'space-2912w';
 const ts = '2026-01-01T00:00:00.000Z';
 store.set('aregoland_identity', JSON.stringify({ deviceId: ME, keyType: 'jwk', displayName: 'Ich', createdAt: ts }));
 
+// 3835j (card 10): the storage rules run in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const api = await import('../src/app/lib/space-cloud-api.ts');
 const SK = null;
 
