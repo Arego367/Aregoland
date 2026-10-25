@@ -93,3 +93,25 @@ export async function getEditionInfo(): Promise<EditionInfo | null> {
 export function formatEdition(info: EditionInfo): string {
   return info.system ? `${info.system} v${info.version}` : `v${info.version}`;
 }
+
+/**
+ * 3832b: the PC shell's edition („Windows v0.0.59") for the diagnostics head,
+ * which is built synchronously. The PC shell has no ShellInfo, so the head
+ * said „Browser/PWA" for the Windows app (#141). Learnt once at start
+ * ({@link primePcEdition}); null in the browser, in the Android/iPhone shell
+ * (they carry their own ShellInfo) and until the shell answered.
+ */
+let pcEdition: string | null = null;
+
+/** Asks the PC shell once for its edition; a no-op outside the PC shell. */
+export function primePcEdition(): void {
+  if (pcEdition !== null || getShellInfo() || !isTauri()) return;
+  void getEditionInfo()
+    .then((info) => { if (info && !getShellInfo()) pcEdition = formatEdition(info); })
+    .catch(() => {});
+}
+
+/** The PC shell's edition as learnt by {@link primePcEdition}, or null. */
+export function pcEditionLabel(): string | null {
+  return pcEdition;
+}

@@ -168,6 +168,8 @@ pub struct TextHeader {
     pub app_state: String,
     pub shell: Option<Value>,
     pub native_shell: bool,
+    /// 3832b: the PC shell's edition („Windows v0.0.59"); it has no ShellInfo.
+    pub pc_shell: Option<String>,
     pub heap: Option<String>,
     pub driven: bool,
 }
@@ -322,6 +324,11 @@ impl Members {
             app_state: h.string("appState")?,
             shell: h.value("shell").filter(|v| !v.is_null()),
             native_shell: h.boolean("nativeShell")?,
+            pc_shell: match h.value("pcShell") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => Some(s),
+                Some(_) => return Err(h.bad("pcShell", "a string")),
+            },
             heap: match h.value("heap") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(s)) => Some(s),
@@ -1118,7 +1125,11 @@ impl Diag {
                 jstr(soft_field(info, "versionCode"))
             ),
             None if header.native_shell => "native Hülle".into(),
-            None => "Browser/PWA".into(),
+            // 3832b: the Windows app's head read „Browser/PWA" (#141).
+            None => match header.pc_shell.as_ref().filter(|p| !p.is_empty()) {
+                Some(pc) => format!("PC-Hülle {pc}"),
+                None => "Browser/PWA".into(),
+            },
         };
         let mut lines = vec![
             // 658b: the top line = the native shell's freshness (current / OUTDATED).

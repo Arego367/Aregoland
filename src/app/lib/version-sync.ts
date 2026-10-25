@@ -30,6 +30,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { getShellInfo } from "@/app/lib/native/bridge";
+import { pcEditionLabel } from "@/app/lib/edition-version";
 import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
@@ -567,6 +568,9 @@ export function startSilentAutoUpdate(): void {
 export function nativeFreshnessLine(): string {
   const shell = getShellInfo();
   if (!shell || typeof shell.versionCode !== "number") {
+    // 3832b: the PC shell is no web app — its head said „Web-App" (#141).
+    const pc = !shell ? pcEditionLabel() : null;
+    if (pc) return `App-Stand: PC-Hülle ${pc} (Web-Teil aktualisiert sich selbst)`;
     return "App-Stand: Web-App (aktualisiert sich selbst)";
   }
   if (shell.platform !== "android") {

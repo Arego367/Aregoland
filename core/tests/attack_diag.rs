@@ -154,3 +154,20 @@ fn a_probe_that_is_off_records_nothing() {
     }
     assert_clean(&store);
 }
+
+/// 3832b: the PC shell has no ShellInfo — its head named the platform „Browser/PWA"
+/// (#141, a Windows app). With its edition the head names the PC shell; without, the
+/// browser stays the browser, and a member of the wrong shape is refused.
+#[test]
+fn the_pc_shell_is_named_in_the_head() {
+    let (m, _) = rig();
+    let head = |pc: Value| {
+        let header = json!({ "freshness": "App-Stand: x", "appState": "a", "shell": null, "nativeShell": false, "pcShell": pc, "heap": null, "driven": false });
+        m.query(Card::App, json!({ "diag": { "q": "text", "probe": "connection", "title": "Verbindung", "since": null, "header": header, "zone": [] } }))
+    };
+    let text = head(json!("Windows v0.0.59")).unwrap();
+    assert!(text.as_str().unwrap().contains("\nPlattform: PC-Hülle Windows v0.0.59\n"), "{text}");
+    let text = head(Value::Null).unwrap();
+    assert!(text.as_str().unwrap().contains("\nPlattform: Browser/PWA\n"), "{text}");
+    assert!(head(json!(7)).is_err(), "a pcShell that is no string is refused");
+}

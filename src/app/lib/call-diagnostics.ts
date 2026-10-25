@@ -28,6 +28,7 @@
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
+import { pcEditionLabel } from "@/app/lib/edition-version";
 import { appStateLabel } from "@/app/lib/app-state";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { clockTime, entryLines } from "@/app/lib/diag-time";
@@ -365,11 +366,14 @@ export function callDiagnosticsTrail(since: number): string {
 export function getCallDiagnosticsText(since = 0): string {
   const entries = since > 0 ? buffer.filter((e) => e.t > since) : buffer;
   const info = getShellInfo();
+  const pc = pcEditionLabel();
   const platform = info
     ? `${info.platform === 'ios' ? 'iPhone-App' : 'Android-Hülle'} ${info.versionName} (Build ${info.versionCode})`
     : isNativeShell()
       ? "native Hülle"
-      : "Browser/PWA";
+      : pc
+        ? `PC-Hülle ${pc}`
+        : "Browser/PWA";
 
   const lines: string[] = [];
   // 658b: oberste Zeile = Aktualität der nativen Hülle (aktuell / VERALTET), damit
