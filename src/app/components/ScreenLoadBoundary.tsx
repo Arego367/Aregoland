@@ -26,6 +26,10 @@ import { isScreenLoadError } from "@/app/screen-chunks";
  * the start page, and every caught error is written to the console like
  * `AppErrorBoundary` does — a swallowed crash leaves nothing to diagnose.
  */
+/** 3836: the last error this boundary caught — an accepted call that finds no chat asks it. */
+let lastCaught: { at: number; screen: string; load: boolean; message: string } | null = null;
+export function lastScreenError(): typeof lastCaught { return lastCaught; }
+
 export class ScreenLoadBoundary extends Component<
   { children: ReactNode; resetKey?: string; onHome?: () => void },
   { error: unknown }
@@ -38,6 +42,12 @@ export class ScreenLoadBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
+    lastCaught = {
+      at: Date.now(),
+      screen: this.props.resetKey ?? "?",
+      load: isScreenLoadError(error),
+      message: error instanceof Error ? error.message : String(error),
+    };
     console.error(
       isScreenLoadError(error) ? "[ScreenLoadBoundary] load" : "[ScreenLoadBoundary] crash",
       error,

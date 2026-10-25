@@ -11,8 +11,9 @@ import "@/app/lib/legacy-storage-migration";
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToastHost from "@/app/components/AppToast";
 import { showAppToast } from "@/app/lib/app-toast";
-import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
-import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
+import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen } from "@/app/screen-chunks";
+import { ScreenLoadBoundary, lastScreenError } from "@/app/components/ScreenLoadBoundary";
+import { chunkPhaseText } from "@/app/lib/chunk-phase";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
 import BannerRow from "@/app/components/BannerRow";
 import { armListenLatch, listenLatchReasonKeys } from "@/app/lib/listen-latch";
@@ -228,7 +229,7 @@ import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeath
 // und wartende Nachrichten liegen bleiben.
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
-import { handOverAcceptedCall } from "@/app/lib/call-accept-handover";
+import { handOverAcceptedCall, ACCEPT_HANDOVER_MS } from "@/app/lib/call-accept-handover";
 import {
   isTauri as isAregolandDesktop,
 } from "@/app/lib/tauri-bridge";
@@ -3604,6 +3605,13 @@ export default function App() {
 
   // ── Eingehenden Anruf annehmen/ablehnen ─────────────────────────────────────
 
+  // 3836: a 1:1 call rings — fetch the chat's code piece now, while it rings.
+  // „Annehmen" opens the chat, and its call handler stands only once the piece
+  // is there; fetched only at the tap, on a busy page it was not there 30 s
+  // later (the grandparents' Mac, 25.10).
+  const ringingOneToOne = Boolean(incomingCall && !incomingCall.groupCall);
+  useEffect(() => { if (ringingOneToOne) preloadScreen("chatConversation"); }, [ringingOneToOne]);
+
   const acceptIncomingCall = useCallback(() => {
     if (!incomingCall) return;
     // Gruppen-Anruf (11.12): Annehmen joint den Mesh-Call-Raum — es gibt kein
@@ -3690,6 +3698,13 @@ export default function App() {
         pendingCallIceRef.current = [];
       },
       log: logCallDiag,
+      // 3836: the line says why no chat took it — its piece, or a caught error.
+      why: () => {
+        const caught = lastScreenError();
+        const recent = caught && Date.now() - caught.at < ACCEPT_HANDOVER_MS * 2 ? caught : null;
+        return chunkPhaseText("chatConversation")
+          + (recent ? `; Bildschirm ${recent.screen} ${recent.load ? "nicht geladen" : "abgestürzt"}: ${recent.message.slice(0, 60)}` : "");
+      },
     });
   }, [incomingCall, beginGroupCall]);
 

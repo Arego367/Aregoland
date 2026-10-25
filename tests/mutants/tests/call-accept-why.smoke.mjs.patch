@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-accept-handover.ts
++++ b/src/app/lib/call-accept-handover.ts
+@@ -56,7 +56,7 @@
+     if (waited >= windowMs) {
+       let why = '';
+       try { why = o.why?.() ?? ''; } catch { /* the reason must not cost the line */ }
+-      o.log('FEHLER Annehmen: der Chat nahm den Anruf nicht entgegen', `${why ? `${why}; ` : ''}${Math.round(waited / 1000)} s ohne Anruf-Empfänger, room=${o.room}`);
++      o.log('FEHLER Annehmen: der Chat nahm den Anruf nicht entgegen', `${Math.round(waited / 1000)} s ohne Anruf-Empfänger, room=${o.room}`); // mutant 3836: the reason left out
+       return;
+     }
+     schedule(tick, TICK_MS);

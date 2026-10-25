@@ -29,12 +29,14 @@ import { storedStartScreen } from '@/app/lib/start-screen';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 import { mayReloadForMissingChunk } from '@/app/lib/chunk-reload-guard';
 import { whenCards } from '@/app/lib/core/app-core';
+import { trackChunk } from '@/app/lib/chunk-phase';
 
 export const SCREEN_CHUNKS = {
   // 3642aa: card 14 (Kochen) lives in the cards module, and these screens show
   // its meals, cookbook or settings (card 0.134.5).
   calendar: () => whenCards().then(() => import('@/app/components/CalendarScreen')),
-  chatConversation: () => import('@/app/components/ChatScreen'),
+  // 3836: its phase is asked when an accepted call finds no chat to take it.
+  chatConversation: trackChunk('chatConversation', () => import('@/app/components/ChatScreen')),
   // 3642w: card 10 runs in the core's cards module — the screen waits for it
   // in its loading state (card 0.134.5), never shows a cloud without it.
   cloud: () => whenCards().then(() => import('@/app/components/CloudScreen')),

@@ -28,6 +28,12 @@ export interface AcceptHandover<H> {
   /** Hands the buffered offer (and its candidates) to the handler. */
   deliver(handler: H): void;
   log(ev: string, detail?: string): void;
+  /**
+   * 3836: why no handler stood — the chat's code piece and the screen area's
+   * last caught error. Asked once, when the hand-over gives up; it stands
+   * first in the line, since a red's text keeps only the callee's start.
+   */
+  why?(): string;
   now?(): number;
   schedule?(fn: () => void, ms: number): void;
   windowMs?: number;
@@ -48,7 +54,9 @@ export function handOverAcceptedCall<H>(o: AcceptHandover<H>): void {
       return;
     }
     if (waited >= windowMs) {
-      o.log('FEHLER Annehmen: der Chat nahm den Anruf nicht entgegen', `${Math.round(waited / 1000)} s ohne Anruf-Empfänger, room=${o.room}`);
+      let why = '';
+      try { why = o.why?.() ?? ''; } catch { /* the reason must not cost the line */ }
+      o.log('FEHLER Annehmen: der Chat nahm den Anruf nicht entgegen', `${why ? `${why}; ` : ''}${Math.round(waited / 1000)} s ohne Anruf-Empfänger, room=${o.room}`);
       return;
     }
     schedule(tick, TICK_MS);
