@@ -2010,7 +2010,7 @@ const diary: Scenario = {
   id: 'connection.diary',
   category: 'connection',
   needs: [],
-  sections: ['12.2', '12.5', '12.6', '12.7', '12.9'],
+  sections: ['12', '12.2', '12.5', '12.6', '12.7', '12.9', '12.*'],
   steps: ['write', 'read', 'lookback', 'mood', 'questions', 'delete'],
   timeoutMs: 20_000,
   async run(ctx) {
