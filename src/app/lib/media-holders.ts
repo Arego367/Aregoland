@@ -36,12 +36,17 @@
  */
 
 import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
   setChatMediaHoldingListener, listChatMediaMeta, getChatMedia, type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { setAttachmentHoldingListener, listAttachmentIds } from "@/app/lib/group-attachments";
+import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 3835bm: the pot — its store, buckets, stamps and every decision about a
+// bucket — is the core's (`core/src/cards/cloud/holders.rs`, card 10 10.46).
+// Here stay the sync wiring, the timers and the media stores' listing.
 
 /** Ein Eimer eines Geräts: die Medien-Kennungen, deren Bytes es hält. */
 export interface MediaHolderBucket {
@@ -53,34 +58,24 @@ export interface MediaHolderBucket {
 
 const POT_MEDIA_HOLDER = definePot<MediaHolderBucket>("media_holder");
 
-const HOLDERS_KEY = localKey("aregoland_media_holders", { travels: "pot", pot: "media_holder" });
+/** The store's key — written by the core alone (its door is this declaration). */
+export const MEDIA_HOLDERS_KEY = localKey("aregoland_media_holders", { travels: "pot", pot: "media_holder" });
 
 /** Feuert nach jeder übernommenen Fern-Änderung — offene Blasen lesen neu. */
 export const MEDIA_HOLDERS_CHANGED_EVENT = "aregoland-media-holders-changed";
 
 export const MEDIA_HOLDER_BUCKETS = 64;
-/** Mehr Kennungen nimmt ein Eimer aus der Ferne nicht an (Speicher-Schutz). */
-const MAX_IDS_PER_BUCKET = 20_000;
-const MAX_ID_LENGTH = 64;
 /** Gesammelt senden: ein Stapel neuer Fotos wird eine Änderung je Eimer. */
 const FLUSH_DELAY_MS = 1_500;
 /** Abgleich mit dem Medien-Speicher nach dem Start — nicht im Start-Gedränge. */
 const RECONCILE_DELAY_MS = 20_000;
 
-type Store = Record<string, MediaHolderBucket>;
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { holders: q });
+const act = <T>(a: Record<string, unknown>): T => actCard<T>(CoreCard.Cloud, { holders: a });
 
 /** FNV-1a über die Kennung → Eimer. Stabil auf jedem Gerät. */
 export function mediaHolderBucketOf(mediaId: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < mediaId.length; i++) {
-    h ^= mediaId.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h % MEDIA_HOLDER_BUCKETS;
-}
-
-function keyOf(deviceId: string, bucket: number): string {
-  return `${deviceId}|${bucket}`;
+  return ask<number>({ q: "bucketOf", id: mediaId });
 }
 
 /**
@@ -98,64 +93,13 @@ function ownDeviceId(): string | null {
   }
 }
 
-/**
- * Zuletzt gelesener Stand. Jede Blase ohne Bytes fragt im 4-s-Takt nach ihren
- * Haltern — ohne Merker hieße das bei einem Verlauf voller solcher Blasen, die
- * ganze Liste je Blase je Takt neu zu zerlegen (P10). Gilt, solange der Text im
- * Speicher derselbe ist; wer ihn anders ändert (Wiederherstellen), wird beim
- * nächsten Lesen erkannt. Die Aufrufer verändern den gelieferten Stand nie an
- * Ort und Stelle, ohne ihn danach zu schreiben.
- */
-let cache: { raw: string; store: Store } | null = null;
-
-function readStore(): Store {
-  const raw = readLocal(HOLDERS_KEY) ?? "";
-  if (cache && cache.raw === raw) return cache.store;
-  let store: Store = {};
-  try {
-    const parsed = raw ? JSON.parse(raw) : {};
-    if (parsed && typeof parsed === "object") store = parsed as Store;
-  } catch { /* kaputt → leer */ }
-  cache = { raw, store };
-  return store;
-}
-
-function writeStore(store: Store): boolean {
-  const raw = JSON.stringify(store);
-  const okWritten = writeLocal(HOLDERS_KEY, raw);
-  cache = null; // beim nächsten Lesen aus dem, was wirklich liegt
-  return okWritten;
-}
-
-/** Stempel, der sicher jünger ist als der vorige desselben Eimers. */
-function nextStamp(prev: string | undefined): string {
-  const now = Date.now();
-  const before = prev ? Date.parse(prev) : 0;
-  return new Date(Number.isFinite(before) && before >= now ? before + 1 : now).toISOString();
-}
-
-function normalize(item: unknown): MediaHolderBucket | null {
-  const it = item as Partial<MediaHolderBucket> | null;
-  if (!it || typeof it.deviceId !== "string" || !it.deviceId) return null;
-  if (!Number.isInteger(it.bucket) || it.bucket! < 0 || it.bucket! >= MEDIA_HOLDER_BUCKETS) return null;
-  if (!Array.isArray(it.ids) || it.ids.length > MAX_IDS_PER_BUCKET) return null;
-  if (typeof it.updatedAt !== "string" || !Number.isFinite(Date.parse(it.updatedAt))) return null;
-  const ids: string[] = [];
-  for (const id of it.ids) {
-    if (typeof id !== "string" || !id || id.length > MAX_ID_LENGTH) return null;
-    // Ein Eimer hält nur, was in ihn fällt — sonst fände die Suche es nie, und
-    // ein verrutschter Eintrag wäre stilles Gewicht.
-    if (mediaHolderBucketOf(id) !== it.bucket) return null;
-    ids.push(id);
-  }
-  return { deviceId: it.deviceId, bucket: it.bucket!, ids, updatedAt: it.updatedAt };
-}
-
 // ── Schreibseite: dieses Gerät meldet, was es hält ───────────────────────────
 
 let wired = false;
 const dirty = new Set<number>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+/** Noted before the core stood — replayed in order once it does. */
+const early: Array<[string, boolean]> = [];
 
 /**
  * Hält dieses Gerät die Bytes von `mediaId`? Gerufen vom Speicher-Punkt
@@ -163,17 +107,13 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
  * gemeldetes Medium hier nicht mehr liegt.
  */
 export function noteMediaHolding(mediaId: string, held: boolean): void {
-  const me = ownDeviceId();
-  if (!me || !mediaId || mediaId.length > MAX_ID_LENGTH) return;
-  const bucket = mediaHolderBucketOf(mediaId);
-  const key = keyOf(me, bucket);
-  const store = readStore();
-  const cur = store[key];
-  const has = !!cur?.ids.includes(mediaId);
-  if (has === held) return;
-  const ids = held ? [...(cur?.ids ?? []), mediaId] : (cur?.ids ?? []).filter((x) => x !== mediaId);
-  store[key] = { deviceId: me, bucket, ids, updatedAt: nextStamp(cur?.updatedAt) };
-  if (!writeStore(store)) return; // liegt nicht da → nichts melden, was nicht stimmt (P16)
+  if (!cardsReady()) {
+    if (early.push([mediaId, held]) === 1) void whenCards().then(() => { for (const [id, h] of early.splice(0)) noteMediaHolding(id, h); });
+    return;
+  }
+  const { bucket } = act<{ bucket: number | null }>({ op: "note", me: ownDeviceId(), id: mediaId, held });
+  // Nur was wirklich liegt, wird gemeldet (P16) — der Kern sagt den Eimer nur dann.
+  if (bucket === null) return;
   dirty.add(bucket);
   scheduleFlush();
 }
@@ -189,12 +129,9 @@ export function flushMediaHolders(): void {
   if (!wired) return;
   const me = ownDeviceId();
   if (!me) return;
-  const store = readStore();
-  for (const bucket of [...dirty]) {
-    dirty.delete(bucket);
-    const item = store[keyOf(me, bucket)];
-    if (item) syncUpsert(POT_MEDIA_HOLDER, item);
-  }
+  const buckets = [...dirty];
+  dirty.clear();
+  for (const item of JSON.parse(ask<string>({ q: "own", me, buckets })) as MediaHolderBucket[]) syncUpsert(POT_MEDIA_HOLDER, item);
 }
 
 // ── Leseseite ─────────────────────────────────────────────────────────────────
@@ -203,49 +140,30 @@ export function flushMediaHolders(): void {
  * Welche Geräte melden die Bytes von `mediaId`? Ohne dieses Gerät, und nur
  * Geräte, die laut Konto-Roster zum Konto gehören. Ein leerer Roster (noch nie
  * abgeglichen) nennt niemanden — lieber nichts versprechen als ein fremdes Gerät.
+ * Before the core stands: nobody, for the same reason.
  */
 export function mediaHoldersOf(mediaId: string): string[] {
-  const me = ownDeviceId();
-  const bucket = mediaHolderBucketOf(mediaId);
-  const roster = new Set(getAccountRoster().map((d) => d.deviceId));
-  const out: string[] = [];
-  for (const item of Object.values(readStore())) {
-    if (item.bucket !== bucket || item.deviceId === me) continue;
-    if (!roster.has(item.deviceId)) continue;
-    if (item.ids.includes(mediaId)) out.push(item.deviceId);
-  }
-  return out;
+  const roster = getAccountRoster().map((d) => d.deviceId).filter((d): d is string => typeof d === "string");
+  return queryCardOr<string[], string[]>(CoreCard.Cloud, { holders: { q: "holdersOf", me: ownDeviceId(), id: mediaId, roster } }, []);
 }
 
 // ── Anmeldung am Verteiler ────────────────────────────────────────────────────
 
+const itemText = (item: unknown): string | null => (item === undefined || item === null ? null : JSON.stringify(item) ?? null);
+
 export const mediaHolderPot: SyncPotSpec<MediaHolderBucket> = {
   pot: POT_MEDIA_HOLDER,
-  idOf: (item) => (item?.deviceId ? keyOf(item.deviceId, item.bucket) : ""),
+  idOf: (item) => ask<string>({ q: "idOf", item: itemText(item) }),
   updatedAtOf: (item) => item?.updatedAt ?? "",
-  accept: (item) => normalize(item) !== null,
+  accept: (item) => ask<boolean>({ q: "accept", item: itemText(item) }),
   applyUpsert: (raw) => {
-    const item = normalize(raw);
-    if (!item) return false;
-    // Was DIESES Gerät hält, weiß es selbst. Ein alter Stand seiner eigenen
-    // Eimer, den ein Geschwister zurückreicht, überschreibt das nie.
-    if (item.deviceId === ownDeviceId()) return false;
-    const store = readStore();
-    const key = keyOf(item.deviceId, item.bucket);
-    const cur = store[key];
-    if (cur && Date.parse(cur.updatedAt) >= Date.parse(item.updatedAt)) return false;
-    store[key] = item;
-    if (!writeStore(store)) return false;
+    // Was DIESES Gerät hält, weiß es selbst — der Kern nimmt eigene Eimer nie zurück.
+    if (!act<boolean>({ op: "upsert", me: ownDeviceId(), item: itemText(raw) })) return false;
     try { window.dispatchEvent(new CustomEvent(MEDIA_HOLDERS_CHANGED_EVENT)); } catch { /* Node */ }
     return true;
   },
-  applyRemove: (id) => {
-    const store = readStore();
-    if (!(id in store)) return false;
-    delete store[id];
-    return writeStore(store);
-  },
-  readState: () => Object.values(readStore()),
+  applyRemove: (id) => act<boolean>({ op: "remove", id }),
+  readState: () => JSON.parse(ask<string>({ q: "state" })) as MediaHolderBucket[],
 };
 
 /**
@@ -272,29 +190,43 @@ export async function reconcileMediaHolders(): Promise<void> {
   try {
     for (const id of await listAttachmentIds()) { present.add(id); attachments.add(id); }
   } catch { return; }
-  const claimed = new Set<string>();
-  for (const item of Object.values(readStore())) {
-    if (item.deviceId === me) for (const id of item.ids) claimed.add(id);
-  }
-  for (const id of claimed) if (!present.has(id)) noteMediaHolding(id, false);
-  for (const id of present) {
-    if (claimed.has(id)) continue;
+  if (!cardsReady()) await whenCards();
+  for (const step of mediaHolderReconcilePlan(me, present, attachments)) {
+    if (step.act === "drop") { noteMediaHolding(step.id, false); continue; }
     // Im Anhang-Speicher liegt nur, was ganz da ist — kein Spiegelbild, kein Rest.
-    if (attachments.has(id)) { noteMediaHolding(id, true); continue; }
+    if (step.act === "hold") { noteMediaHolding(step.id, true); continue; }
     try {
-      const media = await getChatMedia(id);
-      if (media && (media.blob || media.dataUrl)) noteMediaHolding(id, true);
+      const media = await getChatMedia(step.id);
+      if (media && (media.blob || media.dataUrl)) noteMediaHolding(step.id, true);
     } catch { /* nächster Start */ }
   }
 }
 
+/**
+ * What the reconcile does, in its order: own claims the stores no longer hold
+ * go (`drop`); what the stores hold and is not claimed is claimed — at once
+ * from the attachment store (`hold`), after a look at the bytes from the chat
+ * media store (`check`). The plan is the core's.
+ */
+export function mediaHolderReconcilePlan(
+  me: string,
+  present: Set<string>,
+  attachments: Set<string>,
+): Array<{ id: string; act: "drop" | "hold" | "check" }> {
+  const plan = ask<Array<{ id: string; act: "drop" | "hold" | "check" }>>({ q: "reconcilePlan", me, present: [...present], attachments: [...attachments] });
+  return plan.map(({ id, act }) => ({ id, act }));
+}
+
+/** 3835bm: wired once the cards module stands (the pot is the core's). */
 export function initMediaHolderSync(): void {
   if (wired) return;
   wired = true;
-  registerSyncPot(mediaHolderPot);
   setChatMediaHoldingListener(noteMediaHolding);
   setAttachmentHoldingListener(noteMediaHolding);
-  if (dirty.size) scheduleFlush();
+  void whenCards().then(() => {
+    registerSyncPot(mediaHolderPot);
+    if (dirty.size) scheduleFlush();
+  });
   const t = setTimeout(() => { void reconcileMediaHolders(); }, RECONCILE_DELAY_MS);
   (t as { unref?: () => void }).unref?.();
 }

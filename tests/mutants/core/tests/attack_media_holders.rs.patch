@@ -1,0 +1,14 @@
+--- a/core/src/cards/cloud/holders.rs
++++ b/core/src/cards/cloud/holders.rs
+@@ -195,9 +195,8 @@
+ pub fn apply_upsert(cx: &Context, me: Option<&str>, raw: &Jv) -> bool {
+     let Some(item) = normalize(raw) else { return false };
+     let device = lossy(item.get("deviceId").and_then(Jv::as_str).unwrap_or(&[]));
+-    if Some(device.as_str()) == me {
+-        return false;
+-    }
++    // mutant 3835bm: an own bucket handed back is taken
++    let _ = (&device, me);
+     let key = id_of(&item);
+     let mut store = read(cx);
+     let stamp = |v: &Jv| v.get("updatedAt").and_then(Jv::as_str).and_then(|s| parse_iso(&lossy(s)));

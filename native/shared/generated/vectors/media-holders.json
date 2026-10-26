@@ -1,0 +1,386 @@
+{
+  "about": "which own device holds which medium (3835bm, card 10)",
+  "buckets": [
+    {
+      "bucket": 35,
+      "id": "cm-1"
+    },
+    {
+      "bucket": 54,
+      "id": "cm-2"
+    },
+    {
+      "bucket": 25,
+      "id": "att-x"
+    },
+    {
+      "bucket": 45,
+      "id": "cm-ümlaut"
+    },
+    {
+      "bucket": 5,
+      "id": "cm-😀"
+    },
+    {
+      "bucket": 5,
+      "id": ""
+    },
+    {
+      "bucket": 5,
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "bucket": 44,
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "bucket": 9,
+      "id": "cm-3"
+    },
+    {
+      "bucket": 28,
+      "id": "cm-4"
+    },
+    {
+      "bucket": 47,
+      "id": "cm-5"
+    },
+    {
+      "bucket": 2,
+      "id": "cm-6"
+    }
+  ],
+  "holders": [
+    {
+      "id": "cm-1",
+      "ret": [
+        "DEV-A"
+      ]
+    },
+    {
+      "id": "cm-t157",
+      "ret": [
+        "DEV-A"
+      ]
+    },
+    {
+      "id": "cm-2",
+      "ret": []
+    },
+    {
+      "id": "cm-6",
+      "ret": []
+    },
+    {
+      "id": "nope",
+      "ret": []
+    }
+  ],
+  "me": "DEV-ME",
+  "plan": "[{\"id\":\"att-x\",\"act\":\"hold\"},{\"id\":\"cm-9\",\"act\":\"check\"},{\"id\":\"cm-😀\",\"act\":\"check\"}]",
+  "remote": [
+    {
+      "accepted": true,
+      "applied": true,
+      "idOf": "DEV-A|35",
+      "item": "{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "sibling",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": false,
+      "idOf": "DEV-A|35",
+      "item": "{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[],\"updatedAt\":\"2026-10-21T11:00:00.000Z\"}",
+      "name": "sibling older",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": false,
+      "idOf": "DEV-A|35",
+      "item": "{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "sibling same stamp",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": true,
+      "idOf": "DEV-A|35",
+      "item": "{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}",
+      "name": "sibling newer",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": false,
+      "idOf": "DEV-ME|35",
+      "item": "{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[],\"updatedAt\":\"2031-01-01T00:00:00.000Z\"}",
+      "name": "own bucket handed back",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": true,
+      "idOf": "DEV-B|35",
+      "item": "{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "foreign B",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": true,
+      "idOf": "DEV-X|35",
+      "item": "{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "not in roster",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "id in the wrong bucket",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|64",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":64,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "bucket 64",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|-1",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":-1,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "bucket -1",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|1.5",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":1.5,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "bucket 1.5",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":\"35\",\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "bucket text",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "",
+      "item": "{\"deviceId\":\"\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "no device",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "7|35",
+      "item": "{\"deviceId\":7,\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "device number",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":\"cm-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "ids no list",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "id empty",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "id 65",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[5],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "id number",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "(20001 ids)",
+      "name": "too many ids",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"kaputt\"}",
+      "name": "stamp broken",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"]}",
+      "name": "stamp missing",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": null,
+      "item": "\"DEV-C\"",
+      "name": "not an object",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": false,
+      "applied": false,
+      "idOf": null,
+      "item": "null",
+      "name": "null",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "accepted": true,
+      "applied": true,
+      "idOf": "DEV-C|35",
+      "item": "{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"extra\":true}",
+      "name": "extra member",
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-B|35\":{\"deviceId\":\"DEV-B\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-C|35\":{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    }
+  ],
+  "removes": [
+    {
+      "id": "DEV-B|35",
+      "ret": true,
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-C|35\":{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "id": "missing|1",
+      "ret": false,
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-C|35\":{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "id": "toString",
+      "ret": true,
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-C|35\":{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "id": "__proto__",
+      "ret": true,
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-C|35\":{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "id": "DEV-B|35",
+      "ret": false,
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-A|35\":{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},\"DEV-X|35\":{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-C|35\":{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    }
+  ],
+  "state": "[{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"deviceId\":\"DEV-A\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},{\"deviceId\":\"DEV-X\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"deviceId\":\"DEV-C\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+  "steps": [
+    {
+      "name": "note cm-1",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note cm-1 again",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-1\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note twin",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "name": "note cm-2",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-1\",\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "drop cm-1",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "drop cm-1 again",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note empty",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note 64",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-ME|5\":{\"deviceId\":\"DEV-ME\",\"bucket\":5,\"ids\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note 65",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-ME|5\":{\"deviceId\":\"DEV-ME\",\"bucket\":5,\"ids\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note emoji",
+      "ret": null,
+      "store": "{\"DEV-ME|35\":{\"deviceId\":\"DEV-ME\",\"bucket\":35,\"ids\":[\"cm-t157\"],\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[\"cm-2\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"DEV-ME|5\":{\"deviceId\":\"DEV-ME\",\"bucket\":5,\"ids\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cm-😀\"],\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}"
+    },
+    {
+      "name": "stamp after a future one",
+      "ret": null,
+      "store": "{\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[],\"updatedAt\":\"2030-01-01T00:00:00.001Z\"}}"
+    },
+    {
+      "name": "stamp after a broken one",
+      "ret": null,
+      "store": "{\"DEV-ME|54\":{\"deviceId\":\"DEV-ME\",\"bucket\":54,\"ids\":[],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note on a broken store",
+      "ret": null,
+      "store": "{\"DEV-ME|28\":{\"deviceId\":\"DEV-ME\",\"bucket\":28,\"ids\":[\"cm-4\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note on null",
+      "ret": null,
+      "store": "{\"DEV-ME|47\":{\"deviceId\":\"DEV-ME\",\"bucket\":47,\"ids\":[\"cm-5\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "name": "note without identity",
+      "ret": null,
+      "store": null
+    },
+    {
+      "name": "note cm-6",
+      "ret": null,
+      "store": "{\"DEV-ME|2\":{\"deviceId\":\"DEV-ME\",\"bucket\":2,\"ids\":[\"cm-6\"],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    }
+  ],
+  "twin": "cm-t157"
+}

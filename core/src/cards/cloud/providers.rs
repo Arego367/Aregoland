@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -52,6 +52,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "backupChunks" => "backupChunks",
         "restoreAnswer" => "restoreAnswer",
         "offload" => "offload",
+        "holders" => "holders",
         _ => "wallet",
     }
 }
@@ -168,6 +169,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("backupTransfer", q) => backup_transfer_q(q, &mut m)?,
         ("backupChunks", q) => backup_chunks_q(q, &mut m)?,
         ("offload", q) => offload_q(q, &mut m)?,
+        ("holders", q) => holders_q(cx, q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -345,6 +347,16 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
             let own = m.opt_string("self").map_err(bad)?;
             Value::Bool(npl::forget(cx, own.as_deref(), &m.string("deviceId").map_err(bad)?))
         }
+        ("holders", "note") => {
+            let (me, id) = (m.opt_string("me").map_err(bad)?, m.string("id").map_err(bad)?);
+            let held = m.bool("held").map_err(bad)?;
+            json!({ "bucket": holders::note(cx, me.as_deref(), &id, held, cx.clock.now()) })
+        }
+        ("holders", "upsert") => {
+            let (me, item) = (m.opt_string("me").map_err(bad)?, opt_jv(&mut m, "item")?.unwrap_or(Jv::Null));
+            Value::Bool(holders::apply_upsert(cx, me.as_deref(), &item))
+        }
+        ("holders", "remove") => Value::Bool(holders::apply_remove(cx, &m.string("id").map_err(bad)?)),
         ("backupRules", "setTile") => {
             let id = m.string("id").map_err(bad)?;
             let patch = opt_jv(&mut m, "patch")?.unwrap_or(Jv::Obj(Jv::obj()));
@@ -790,6 +802,30 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// The media holder pot's reads (`holders.rs`).
+fn holders_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    Ok(match q {
+        "bucketOf" => Value::from(holders::bucket_of(&m.string("id").map_err(bad)?)),
+        "accept" => Value::Bool(opt_jv(m, "item")?.is_some_and(|i| holders::normalize(&i).is_some())),
+        "idOf" => Value::String(opt_jv(m, "item")?.map(|i| holders::id_of(&i)).unwrap_or_default()),
+        "own" => {
+            let me = m.string("me").map_err(bad)?;
+            let buckets: Vec<u32> = m.list("buckets").map_err(bad)?.iter().filter_map(|b| if let Jv::Num(n) = b { Some(*n as u32) } else { None }).collect();
+            Value::String(Jv::Arr(holders::own(cx, &me, &buckets)).text())
+        }
+        "state" => Value::String(Jv::Arr(holders::state(cx)).text()),
+        "holdersOf" => {
+            let (me, id, roster) = (m.opt_string("me").map_err(bad)?, m.string("id").map_err(bad)?, m.strings("roster").map_err(bad)?);
+            json!(holders::holders_of(cx, me.as_deref(), &id, &roster))
+        }
+        "reconcilePlan" => {
+            let (me, present, att) = (m.string("me").map_err(bad)?, m.strings("present").map_err(bad)?, m.strings("attachments").map_err(bad)?);
+            json!(holders::reconcile_plan(cx, &me, &present, &att).into_iter().map(|(id, act)| json!({ "id": id, "act": act })).collect::<Vec<_>>())
+        }
+        other => return Err(bad(format!("cloud holders question: unknown variant `{other}`"))),
     })
 }
 
