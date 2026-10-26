@@ -25,11 +25,11 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
 import {
-  GUARDIAN_ANCHORS_KEY, loadAnchors, getGuardianAnchorIds, isGuardianAnchored,
+  GUARDIAN_ANCHORS_KEY, getGuardianAnchorIds, isGuardianAnchored,
   type GuardianAnchor,
 } from "@/app/lib/guardian-anchors-read";
+import { peopleAct } from "@/app/lib/core/people-core";
 
 // Die LESE-Seite liegt in `guardian-anchors-read.ts` — importlos, damit
 // `auth/identity.ts` den Anker fragen kann, ohne den Zyklus identity ↔
@@ -45,11 +45,6 @@ const POT_GUARDIAN_ANCHOR = definePot<GuardianAnchor>("guardian_anchor");
 /** App-weites Signal: der bezeugte Anker-Satz hat sich geändert. */
 export const GUARDIAN_ANCHORS_CHANGED_EVENT = "aregoland-guardian-anchors-changed";
 
-/** Ablegen — `false` heisst, der Anker-Satz liegt NICHT so da (1409m). */
-function saveAnchors(list: GuardianAnchor[]): boolean {
-  return writeLocal(STORAGE_KEY, JSON.stringify(list));
-}
-
 function notifyChanged(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(GUARDIAN_ANCHORS_CHANGED_EVENT)); } catch { /* SSR/Test */ }
@@ -63,20 +58,17 @@ function notifyChanged(): void {
  * Topf noch nicht registriert ist ({@link initGuardianAnchorSync}, 834c).
  */
 export function addGuardianAnchor(guardianId: string): boolean {
-  if (!guardianId) return false;
-  const list = loadAnchors();
-  if (list.some((a) => a.id === guardianId)) return true; // schon bezeugt
-  const entry: GuardianAnchor = { id: guardianId, updatedAt: new Date().toISOString() };
-  list.push(entry);
-  // Erst ablegen, dann ankuendigen und melden (1409m). Ein nicht abgelegter Anker
-  // schaltet nichts frei — `isGuardianAnchored` liest denselben Satz, und der
-  // liest seit 1409z wieder roh, damit genau das stimmt. Angekuendigt haette
+  // Erst ablegen, dann ankuendigen und melden (1409m) — das Ablegen und das
+  // „schon bezeugt" sind die des Kerns. Ein nicht abgelegter Anker schaltet
+  // nichts frei (`isGuardianAnchored` liest roh, 1409z); angekuendigt haette
   // dieses Geraet sonst einen Anker, den es selbst nicht hat. Die sichere Seite
   // ist hier das Nein: ein fehlender Anker sperrt, er entsperrt nicht.
-  if (!saveAnchors(list)) return false;
-  syncUpsert(POT_GUARDIAN_ANCHOR, entry);
-  notifyChanged();
-  return true;
+  const r = peopleAct<{ ok: boolean; entry?: string }>("family", { op: "addAnchor", id: guardianId ?? "", now: Date.now() });
+  if (r.ok && r.entry) {
+    syncUpsert(POT_GUARDIAN_ANCHOR, JSON.parse(r.entry) as GuardianAnchor);
+    notifyChanged();
+  }
+  return r.ok;
 }
 
 /**
@@ -90,11 +82,8 @@ export function addGuardianAnchor(guardianId: string): boolean {
  * `getVerwalter()`): an established guardian keeps its anchor (see below).
  */
 export function revokeUnusedGuardianAnchor(guardianId: string, isGuardian: boolean): boolean {
-  if (!guardianId || isGuardian) return false;
-  const list = loadAnchors();
-  const rest = list.filter((a) => a.id !== guardianId);
-  if (rest.length === list.length) return false;
-  if (!saveAnchors(rest)) return false;
+  const removed = peopleAct<boolean>("family", { op: "revokeAnchor", id: guardianId ?? "", guardian: isGuardian });
+  if (!removed) return false;
   syncRemove(POT_GUARDIAN_ANCHOR, guardianId);
   notifyChanged();
   return true;

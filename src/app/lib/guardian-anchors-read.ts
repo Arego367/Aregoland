@@ -1,6 +1,7 @@
 /**
  * Die LESE-Seite des Verwalter-Anker-Satzes (834) — bewusst als eigene Datei
- * OHNE einen einzigen Import.
+ * ohne Import aus dem Daten-Verteiler (seit 3882z nur die Tür zum Kern, die
+ * selbst nichts von `identity` lädt).
  *
  * Warum getrennt: `guardian-anchors.ts` braucht zum SCHREIBEN den gemeinsamen
  * Daten-Verteiler (`sync-engine`), und der holt sich seinerseits
@@ -29,9 +30,13 @@
  * `isGuardianAnchored` fuer dieselbe ID `true` sagte). Die Trennlinie laeuft
  * nicht zwischen „hat einen Topf" und „hat keinen", sondern zwischen ERLAUBNIS
  * und WARTESCHLANGE.
+ *
+ * 3882z: read in the core (card 4, `core/src/cards/people/family.rs`), past
+ * the shelf as here.
  */
 
 import { localKey } from "@/app/lib/local-store";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
 export const GUARDIAN_ANCHORS_KEY = localKey("aregoland_guardian_anchors", { travels: "pot", pot: "guardian_anchor" });
@@ -46,15 +51,7 @@ export interface GuardianAnchor {
 
 /** Den Anker-Satz lesen — roh, ohne Nachhol-Brett (siehe Datei-Kopf). */
 export function loadAnchors(): GuardianAnchor[] {
-  try {
-    const raw = localStorage.getItem(GUARDIAN_ANCHORS_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr)
-      ? arr.filter((a): a is GuardianAnchor => !!a && typeof a.id === "string")
-      : [];
-  } catch {
-    return [];
-  }
+  return JSON.parse(peopleAsk<string>("family", { q: "anchors" })) as GuardianAnchor[];
 }
 
 /** Alle bezeugten Verwalter-IDs dieses Geräts (samt geräte-synchron gelernten). */
@@ -69,5 +66,5 @@ export function getGuardianAnchorIds(): string[] {
  */
 export function isGuardianAnchored(guardianId: string): boolean {
   if (!guardianId) return false;
-  return loadAnchors().some((a) => a.id === guardianId);
+  return peopleAsk<boolean>("family", { q: "anchored", id: guardianId });
 }

@@ -42,8 +42,9 @@
 //! settings, the stranger rule and the gates over unknown senders) and
 //! [`menschen_list`] (the Menschen list).
 //!
-//! Not in the core yet (card 4's rest, 3882y–z): the group members, the
-//! guardian relations card 4 owns.
+//! Part 6 (3882z): [`family`] (the guardian anchors, the grant ledger, the
+//! notify tier, the guardian's children cache and child profiles). The circle
+//! groups' store is card 11's (CEO 3882aj).
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -57,6 +58,7 @@ pub mod blocked;
 pub mod categories;
 pub mod chats;
 pub mod contacts;
+pub mod family;
 pub mod history;
 pub mod js;
 pub mod marks;
@@ -102,6 +104,7 @@ pub enum PeopleAction {
     Read(read::ReadAction),
     Persons(persons::PersonsAction),
     Menschen(menschen::MenschenAction),
+    Family(family::FamilyAction),
 }
 
 #[derive(Debug, Clone)]
@@ -126,6 +129,7 @@ pub enum PeopleQuery {
     Persons(persons::PersonsQuery),
     Menschen(menschen::MenschenQuery),
     List { input: menschen_list::Gathered, answers: menschen_list::Answers },
+    Family(family::FamilyQuery),
 }
 
 impl ViewModel for People {
@@ -160,6 +164,7 @@ impl ViewModel for People {
             PeopleQuery::Read(q) => read::query(cx, q),
             PeopleQuery::Persons(q) => persons::query(cx, q),
             PeopleQuery::Menschen(q) => menschen::query(cx, q),
+            PeopleQuery::Family(q) => family::query(cx, q),
             PeopleQuery::List { input, answers } => menschen_list::query(cx, input, answers),
         }
     }
@@ -183,6 +188,7 @@ impl ViewModel for People {
             PeopleAction::Read(a) => read::act(cx, a)?,
             PeopleAction::Persons(a) => persons::act(cx, a)?,
             PeopleAction::Menschen(a) => menschen::act(cx, a)?,
+            PeopleAction::Family(a) => family::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -366,6 +372,16 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("marks", "mute") => PeopleAction::Marks(marks::MarksAction::Mute { id: m.string("id")?, on: m.bool("on")? }),
         ("read", "mark") => PeopleAction::Read(read::ReadAction::Mark { id: m.string("id")?, now: num(&mut m, "now")? }),
         ("read", "apply") => PeopleAction::Read(read::ReadAction::Apply { mark: m.string("mark")? }),
+        ("family", "addAnchor") => PeopleAction::Family(family::FamilyAction::AddAnchor { id: m.string("id")?, now: num(&mut m, "now")? }),
+        ("family", "revokeAnchor") => PeopleAction::Family(family::FamilyAction::RevokeAnchor { id: m.string("id")?, guardian: m.bool("guardian")? }),
+        ("family", "admit") => PeopleAction::Family(family::FamilyAction::Admit { subject: m.string("subject")?, ts: m.string("ts")? }),
+        ("family", "writeProfile") => PeopleAction::Family(family::FamilyAction::WriteProfile { id: m.string("id")?, patch: m.string("patch")?, keys: opt_strings(&mut m, "keys")?, now: num(&mut m, "now")? }),
+        ("family", "mergeProfile") => PeopleAction::Family(family::FamilyAction::MergeProfile { id: m.string("id")?, entry: m.string("entry")? }),
+        ("family", "removeProfile") => PeopleAction::Family(family::FamilyAction::RemoveProfile { id: m.string("id")? }),
+        ("family", "reapplyProfiles") => PeopleAction::Family(family::FamilyAction::ReapplyProfiles { aliases: m.string("aliases")? }),
+        ("family", "reapplyOwn") => PeopleAction::Family(family::FamilyAction::ReapplyOwn { aliases: m.string("aliases")?, shared: m.string("shared")?, me: m.opt_string("me")? }),
+        ("family", "saveServer") => PeopleAction::Family(family::FamilyAction::SaveServer { raw: m.string("raw")?, aliases: m.string("aliases")?, shared: m.string("shared")?, me: m.opt_string("me")? }),
+        ("family", "removeChild") => PeopleAction::Family(family::FamilyAction::RemoveChild { id: m.string("id")? }),
         ("menschen", "saveTabs") => PeopleAction::Menschen(menschen::MenschenAction::SaveTabs { tabs: m.string("tabs")? }),
         ("menschen", "saveActive") => PeopleAction::Menschen(menschen::MenschenAction::SaveActive { id: m.string("id")? }),
         ("menschen", "setGroup") => PeopleAction::Menschen(menschen::MenschenAction::SetGroup { id: m.string("id")?, patch: m.string("patch")? }),
@@ -481,6 +497,22 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("read", "markOf") => PeopleQuery::Read(read::ReadQuery::MarkOf { id: m.string("id")? }),
         ("read", "after") => PeopleQuery::Read(read::ReadQuery::After { history: m.string("history")?, mark: m.string("mark")? }),
         ("read", "noneUnread") => PeopleQuery::Read(read::ReadQuery::NoneUnread {}),
+        ("family", "anchors") => PeopleQuery::Family(family::FamilyQuery::Anchors {}),
+        ("family", "anchored") => PeopleQuery::Family(family::FamilyQuery::Anchored { id: m.string("id")? }),
+        ("family", "subject") => PeopleQuery::Family(family::FamilyQuery::Subject { kind: m.string("kind")?, id: m.string("id")? }),
+        ("family", "tier") => PeopleQuery::Family(family::FamilyQuery::Tier {
+            local: match m.value("local") { None | Some(Value::Null) => None, v => Some(any_num(v, "local")?) },
+            server: match m.value("server") { None | Some(Value::Null) => None, v => Some(any_num(v, "server")?) },
+        }),
+        ("family", "children") => PeopleQuery::Family(family::FamilyQuery::Children {}),
+        ("family", "profiles") => PeopleQuery::Family(family::FamilyQuery::Profiles {}),
+        ("family", "profile") => PeopleQuery::Family(family::FamilyQuery::Profile { id: m.string("id")?, aliases: m.string("aliases")? }),
+        ("family", "persons") => PeopleQuery::Family(family::FamilyQuery::Persons {}),
+        ("family", "isMine") => PeopleQuery::Family(family::FamilyQuery::IsMine { id: m.string("id")? }),
+        ("family", "selfDetermined") => PeopleQuery::Family(family::FamilyQuery::SelfDetermined { id: m.string("id")? }),
+        ("family", "givenName") => PeopleQuery::Family(family::FamilyQuery::GivenName { id: m.string("id")?, aliases: m.string("aliases")? }),
+        ("family", "displayName") => PeopleQuery::Family(family::FamilyQuery::DisplayName { id: m.string("id")? }),
+        ("family", "ownName") => PeopleQuery::Family(family::FamilyQuery::OwnName { id: m.string("id")?, aliases: m.string("aliases")?, shared: m.string("shared")?, al_id: m.opt_string("alId")?, me: m.opt_string("me")? }),
         ("menschen", "tabs") => PeopleQuery::Menschen(menschen::MenschenQuery::Tabs {}),
         ("menschen", "active") => PeopleQuery::Menschen(menschen::MenschenQuery::Active {}),
         ("menschen", "match") => PeopleQuery::Menschen(menschen::MenschenQuery::Match { entry: m.string("entry")?, filter: m.string("filter")?, live: m.opt_string("live")? }),

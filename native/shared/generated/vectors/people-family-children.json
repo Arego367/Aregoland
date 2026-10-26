@@ -1,0 +1,1574 @@
+{
+  "about": "People: the guardian's children cache and child profiles (3882z)",
+  "scenarios": [
+    {
+      "name": "server list",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "list",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:02:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:02:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"}}",
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"AL-11\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":null,\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            },
+            "shared": "{}"
+          },
+          "now": 1792584120000,
+          "op": "save",
+          "raw": "[{\"child_id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"al_id\":\"AL-11\",\"fsk_stufe\":6,\"group_id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"child_id\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"group_id\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},null,{\"child_id\":\"\"},{\"child_id\":5}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:02:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:02:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"}}",
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"AL-11\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":null,\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "list",
+          "ret": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"AL-11\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":null,\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:02:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:02:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"AL-11\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":null,\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584240000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"Emma\",\"nickname\":\"  \"}",
+          "ret": "{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            },
+            "shared": "{}"
+          },
+          "now": 1792584300000,
+          "op": "save",
+          "raw": "[{\"child_id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"group_id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"child_id\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"al_id\":\"AL-22\",\"group_id\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},{\"child_id\":\"e5e5e5e5e5e5\",\"group_id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"al_id\":\"AL-11\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "list",
+          "ret": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584420000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:02:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:05:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma\",\"firstName\":\"Emma\",\"nickname\":\"  \",\"alId\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_shared_contact_profiles",
+          "now": 1792584480000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"c3c3c3c3c3c3\":{\"groups\":[\"c3c3c3c3c3c3\"],\"alId\":\"AL-C1\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":\"AL-C2\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[{\"childId\":\"c3c3c3c3c3c3\",\"displayName\":\"Nick\",\"alId\":\"AL-C1\",\"groupId\":null},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Srv\",\"nickname\":\"Srv\",\"alId\":\"AL-C2\",\"groupId\":null},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c3c3c3c3c3c3": [
+                "c3c3c3c3c3c3"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ]
+            },
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+          },
+          "now": 1792584540000,
+          "op": "save",
+          "raw": "[{\"child_id\":\"c3c3c3c3c3c3\",\"al_id\":\"AL-C1\"},{\"child_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"al_id\":\"AL-C2\",\"nickname\":\"Srv\"},{\"child_id\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"group_id\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"c3c3c3c3c3c3\":{\"groups\":[\"c3c3c3c3c3c3\"],\"alId\":\"AL-C1\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":\"AL-C2\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[{\"childId\":\"c3c3c3c3c3c3\",\"displayName\":\"Nick\",\"alId\":\"AL-C1\",\"groupId\":null},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Srv\",\"nickname\":\"Srv\",\"alId\":\"AL-C2\",\"groupId\":null},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "list",
+          "ret": "[{\"childId\":\"c3c3c3c3c3c3\",\"displayName\":\"Nick\",\"alId\":\"AL-C1\",\"groupId\":null},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Srv\",\"nickname\":\"Srv\",\"alId\":\"AL-C2\",\"groupId\":null},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia M\",\"firstName\":\"Mia\",\"lastName\":\"M\",\"alId\":\"AL-22\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"c3c3c3c3c3c3\":{\"groups\":[\"c3c3c3c3c3c3\"],\"alId\":\"AL-C1\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":\"AL-C2\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+            }
+          },
+          "events": [],
+          "in": {
+            "aliases": {},
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+          },
+          "now": 1792584660000,
+          "op": "save",
+          "raw": "{\"not\":\"a list\"}",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":\"AL-22\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:05:00.000Z\"},\"c3c3c3c3c3c3\":{\"groups\":[\"c3c3c3c3c3c3\"],\"alId\":\"AL-C1\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":\"AL-C2\",\"seenAt\":\"2026-10-21T12:09:00.000Z\",\"changedAt\":\"2026-10-21T12:09:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "list",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"nickname\":\"  \",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Selbst\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_linked_children": "[]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "in": {
+            "aliases": {},
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"  Geteilt  \"},\"c3c3c3c3c3c3\":{\"nickname\":\"Nick\"}}"
+          },
+          "now": 1792584780000,
+          "op": "save",
+          "raw": "[]",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "profiles",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "profiles",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"avatar\":\"a\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584120000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"Emma\",\"avatar\":\"a\"}",
+          "ret": "{\"firstName\":\"Emma\",\"avatar\":\"a\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"avatar\":\"a\",\"updatedAt\":\"2026-10-01T00:00:00.000Z\",\"lastName\":\"E\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584180000,
+          "op": "pWrite",
+          "patch": "{\"lastName\":\"E\",\"updatedAt\":\"2026-10-01T00:00:00.000Z\"}",
+          "ret": "{\"firstName\":\"Emma\",\"avatar\":\"a\",\"updatedAt\":\"2026-10-01T00:00:00.000Z\",\"lastName\":\"E\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"avatar\":\"a\",\"updatedAt\":\"2026-10-01T00:00:00.000Z\",\"lastName\":\"E\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "",
+          "now": 1792584240000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"x\"}",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"avatar\":\"a\",\"updatedAt\":\"2026-10-01T00:00:00.000Z\",\"lastName\":\"E\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "{\"firstName\":\"Alt\",\"updatedAt\":\"2026-09-01T00:00:00.000Z\"}",
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584300000,
+          "op": "pMerge",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"}",
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584360000,
+          "op": "pMerge",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Zwei\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "{\"firstName\":\"Zwei\"}",
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584420000,
+          "op": "pMerge",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Zwei\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "{\"firstName\":\"Zwei\",\"updatedAt\":\"\"}",
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584480000,
+          "op": "pMerge",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Zwei\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "{\"firstName\":\"x\"}",
+          "events": [],
+          "id": "",
+          "now": 1792584540000,
+          "op": "pMerge",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Zwei\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "null",
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584600000,
+          "op": "pMerge",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Zwei\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "aliases": [
+              "c8c8c8c8c8c8c8c8c8c8c8c8"
+            ]
+          },
+          "now": 1792584660000,
+          "op": "pGet",
+          "ret": "{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Zwei\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "hint": "{\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\"}",
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "in": {
+            "aliases": [
+              "b9b9b9b9b9b9b9b9b9b9b9b9"
+            ]
+          },
+          "now": 1792584720000,
+          "op": "pGet",
+          "ret": "{\"firstName\":\"Zwei\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584780000,
+          "op": "pRemove",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584840000,
+          "op": "pRemove",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Neu\",\"updatedAt\":\"2026-11-01T00:00:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "toString",
+          "now": 1792584900000,
+          "op": "pRemove",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "kaputt",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_child_profiles",
+          "now": 1792584960000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "kaputt",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "profiles",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792585080000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"F\"}",
+          "ret": "{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "null",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_child_profiles",
+          "now": 1792585140000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "null",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585200000,
+          "op": "profiles",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:21:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792585260000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"F\"}",
+          "ret": "{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:21:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "[1]",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_child_profiles",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "[1]",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585380000,
+          "op": "profiles",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:24:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792585440000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"F\"}",
+          "ret": "{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:24:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "5",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_child_profiles",
+          "now": 1792585500000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "5",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585560000,
+          "op": "profiles",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792585620000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"F\"}",
+          "ret": "{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585680000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Voll\",\"updatedAt\":\"2026-10-21T12:29:00.000Z\"}}"
+            },
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792585740000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"Voll\"}",
+          "ret": "{\"firstName\":\"Voll\",\"updatedAt\":\"2026-10-21T12:29:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Voll2\",\"updatedAt\":\"2027-01-01T00:00:00.000Z\"}}"
+            },
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "entry": "{\"firstName\":\"Voll2\",\"updatedAt\":\"2027-01-01T00:00:00.000Z\"}",
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792585800000,
+          "op": "pMerge",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Voll2\",\"updatedAt\":\"2027-01-01T00:00:00.000Z\"}}"
+            },
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585860000,
+          "op": "profiles",
+          "ret": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"F\",\"updatedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"firstName\":\"Voll2\",\"updatedAt\":\"2027-01-01T00:00:00.000Z\"}}"
+        }
+      ]
+    },
+    {
+      "name": "names and persons",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": null,
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_linked_children",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "list",
+          "ret": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "persons",
+          "ret": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"deviceIds\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"e5e5e5e5e5e5\"]},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\",\"alId\":null,\"fsk_stufe\":0,\"deviceIds\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"]},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"alId\":null,\"fsk_stufe\":0,\"deviceIds\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584240000,
+          "op": "isMy",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "nobody",
+          "now": 1792584300000,
+          "op": "isMy",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "",
+          "now": 1792584360000,
+          "op": "isMy",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584420000,
+          "op": "selfDetermined",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584480000,
+          "op": "selfDetermined",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "nobody",
+          "now": 1792584540000,
+          "op": "selfDetermined",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792584600000,
+          "op": "ownGiven",
+          "ret": "\"Mia\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792584660000,
+          "op": "ownGiven",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "e5e5e5e5e5e5",
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792584720000,
+          "op": "ownGiven",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "",
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792584780000,
+          "op": "ownGiven",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "nobody",
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792584840000,
+          "op": "ownGiven",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "now": 1792584900000,
+          "op": "displayName",
+          "ret": "\"Mia\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792584960000,
+          "op": "displayName",
+          "ret": "\"c8c8c8c8c8c8c8c8c8c8c8c8\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": null,
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "nobody",
+          "now": 1792585020000,
+          "op": "displayName",
+          "ret": "\"Unknown label\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"AL-11\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null},{\"childId\":7,\"displayName\":\"x\"},null]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792585080000,
+          "op": "pWrite",
+          "patch": "{\"firstName\":\"Emma\",\"lastName\":\"K\"}",
+          "ret": "{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792585140000,
+          "op": "reapplyProfiles",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            }
+          },
+          "now": 1792585200000,
+          "op": "reapplyProfiles",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": null
+            }
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "list",
+          "ret": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_shared_contact_profiles",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            },
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+          },
+          "now": 1792585380000,
+          "op": "reapplyOwn",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [],
+          "in": {
+            "aliases": {
+              "b9b9b9b9b9b9b9b9b9b9b9b9": [
+                "b9b9b9b9b9b9b9b9b9b9b9b9"
+              ],
+              "c8c8c8c8c8c8c8c8c8c8c8c8": [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ],
+              "d4d4d4d4d4d4d4d4d4d4d4d4": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "e5e5e5e5e5e5": [
+                "e5e5e5e5e5e5",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ]
+            },
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+          },
+          "now": 1792585440000,
+          "op": "reapplyOwn",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [],
+          "id": "d4d4d4d4d4d4d4d4d4d4d4d4",
+          "in": {
+            "aliases": [
+              "d4d4d4d4d4d4d4d4d4d4d4d4"
+            ],
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+          },
+          "now": 1792585500000,
+          "op": "ownName",
+          "ret": "\"Selber\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": null,
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":6,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [],
+          "hint": "{\"alId\":\"Selber\"}",
+          "id": "b9b9b9b9b9b9b9b9b9b9b9b9",
+          "in": {
+            "aliases": [
+              "b9b9b9b9b9b9b9b9b9b9b9b9"
+            ],
+            "shared": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+          },
+          "now": 1792585560000,
+          "op": "ownName",
+          "ret": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [
+            "aregoland-linked-children-updated"
+          ],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "now": 1792585620000,
+          "op": "removeFromCache",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [],
+          "id": "",
+          "now": 1792585680000,
+          "op": "removeFromCache",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_child_alias_memory": "{\"e5e5e5e5e5e5\":{\"groups\":[\"c8c8c8c8c8c8c8c8c8c8c8c8\"],\"alId\":\"AL-11\",\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"},\"b9b9b9b9b9b9b9b9b9b9b9b9\":{\"groups\":[\"b9b9b9b9b9b9b9b9b9b9b9b9\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"},\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"groups\":[\"d4d4d4d4d4d4d4d4d4d4d4d4\"],\"alId\":null,\"seenAt\":\"2026-10-21T12:27:00.000Z\",\"changedAt\":\"2026-10-21T12:27:00.000Z\"}}",
+              "aregoland_child_profiles": "{\"c8c8c8c8c8c8c8c8c8c8c8c8\":{\"firstName\":\"Emma\",\"lastName\":\"K\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}",
+              "aregoland_contacts": null,
+              "aregoland_linked_children": "[{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]",
+              "aregoland_shared_contact_profiles": "{\"d4d4d4d4d4d4d4d4d4d4d4d4\":{\"displayName\":\"Selber\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792585740000,
+          "op": "list",
+          "ret": "[{\"childId\":\"e5e5e5e5e5e5\",\"displayName\":\"Emma K\",\"groupId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"alId\":\"AL-11\",\"fsk_stufe\":14,\"firstName\":\"Emma\",\"lastName\":\"K\"},{\"childId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"displayName\":\"Mia\",\"groupId\":\"b9b9b9b9b9b9b9b9b9b9b9b9\",\"firstName\":\"Mia\"},{\"childId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"Selber\",\"groupId\":null}]"
+        }
+      ]
+    }
+  ]
+}

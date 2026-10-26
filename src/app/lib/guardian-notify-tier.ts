@@ -25,7 +25,8 @@
  * viel an die Verwalter ist harmloser als eine verpasste Freigabe-Anfrage.
  */
 
-import { localFskLevel, serverAccountState, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { localFskLevel, serverAccountState } from "@/app/lib/child-lock";
+import { num, peopleAsk } from "@/app/lib/core/people-core";
 
 export type GuardianNotifyTier = "wake" | "none";
 
@@ -36,10 +37,10 @@ export type GuardianNotifyTier = "wake" | "none";
  * its guardians; nothing known at all stays the strictest tier.
  */
 export function guardianNotifyTier(): GuardianNotifyTier {
-  const local = localFskLevel();
-  const server = serverAccountState().level;
-  const known = [local, server].filter((l): l is number => typeof l === "number");
-  if (known.length === 0) return "wake";
-  const level = Math.min(...known);
-  return level >= SELF_DETERMINATION_FSK ? "none" : "wake";
+  return notifyTierOf(localFskLevel(), serverAccountState().level);
+}
+
+/** The tier over the two levels — the core's rule (card 4, `family.rs`); the vectors' seam (3882z). */
+export function notifyTierOf(local: number | null, server: number | null): GuardianNotifyTier {
+  return peopleAsk<GuardianNotifyTier>("family", { q: "tier", local: local === null ? null : num(local), server: server === null ? null : num(server) });
 }

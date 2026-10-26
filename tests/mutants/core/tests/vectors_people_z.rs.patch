@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/family.rs
++++ b/core/src/cards/people/family.rs
+@@ -337,7 +337,7 @@
+         let pick = |v: Option<Jv>| v.filter(|x| x.truthy());
+         let name = [
+             Some(Jv::Str(server_name)),
+-            Some(Jv::Str(profile_name)),
++            None::<Jv>.map(|_: Jv| Jv::Str(profile_name.clone())), // mutant 3882z: the profile name is skipped
+             Some(Jv::Str(own)),
+             prev_real.clone(),
+             r.get("al_id").cloned(),

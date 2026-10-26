@@ -17,7 +17,7 @@
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 /** The parts of card 4 in the core. */
-export type PeoplePart = "contacts" | "blocked" | "categories" | "notes" | "shares" | "bans" | "sweep" | "requests" | "policy" | "resend" | "outbox" | "offers" | "chats" | "history" | "marks" | "time" | "read" | "persons" | "menschen" | "list";
+export type PeoplePart = "contacts" | "blocked" | "categories" | "notes" | "shares" | "bans" | "sweep" | "requests" | "policy" | "resend" | "outbox" | "offers" | "chats" | "history" | "marks" | "time" | "read" | "persons" | "menschen" | "list" | "family";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {

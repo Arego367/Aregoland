@@ -1,0 +1,14 @@
+--- a/core/src/cards/people/family.rs
++++ b/core/src/cards/people/family.rs
+@@ -173,9 +173,8 @@
+         return Ok(true);
+     }
+     if let Some(Jv::Num(s)) = &stored {
+-        if incoming < *s {
+-            return Ok(false);
+-        }
++        // mutant 3882z: a replayed older approval is admitted
++        let _ = s;
+     }
+     let newer = match &stored {
+         None => true,

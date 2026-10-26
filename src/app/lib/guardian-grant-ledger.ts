@@ -45,18 +45,18 @@
  * aussperren.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 export const GUARDIAN_GRANT_LEDGER_KEY = localKey("aregoland_guardian_grant_ledger", {
   stays: "transport",
   why: "Schutz gegen Wiederholung: zuletzt verarbeiteter Stand der Verwalter-Freigaben je Thema.",
 });
-
-/** Subjekt → Unix-ms des zuletzt verarbeiteten Verwalter-Stands. */
-type GrantLedger = Record<string, number>;
+// The core names the key itself (3882z); declared here for the door list.
+void GUARDIAN_GRANT_LEDGER_KEY;
 
 /** Merker-Subjekt eines vom Verwalter freigegebenen/widerrufenen Kontakts. */
 export function contactGrantSubject(contactId: string): string {
-  return `contact:${contactId}`;
+  return subject("contact", contactId);
 }
 
 /**
@@ -66,7 +66,7 @@ export function contactGrantSubject(contactId: string): string {
  * High-Water-Merker gegenseitig blockiert.
  */
 export function spaceJoinGrantSubject(spaceId: string): string {
-  return `spacejoin:${spaceId}`;
+  return subject("spacejoin", spaceId);
 }
 
 /**
@@ -75,12 +75,12 @@ export function spaceJoinGrantSubject(spaceId: string): string {
  * would make that an assumption instead of a fact.
  */
 export function groupJoinGrantSubject(groupId: string): string {
-  return `groupjoin:${groupId}`;
+  return subject("groupjoin", groupId);
 }
 
 /** Stamp subject of a guardian's yes to a group a child wants to create (1730o). */
 export function groupCreateGrantSubject(requestId: string): string {
-  return `groupcreate:${requestId}`;
+  return subject("groupcreate", requestId);
 }
 
 /**
@@ -93,28 +93,12 @@ export function groupCreateGrantSubject(requestId: string): string {
  * gehaltenen Zustellung, die das Kind erst später abholt (483h).
  */
 export function settingGrantSubject(kategorie: string): string {
-  return `setting:${kategorie}`;
+  return subject("setting", kategorie);
 }
 
-function load(): GrantLedger {
-  try {
-    const raw = localStorage.getItem(GUARDIAN_GRANT_LEDGER_KEY);
-    if (!raw) return {};
-    const obj = JSON.parse(raw);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
-    const out: GrantLedger = {};
-    for (const [k, v] of Object.entries(obj)) {
-      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-/** Ablegen — `false` heisst, der Merker steht NICHT (1409m). */
-function save(ledger: GrantLedger): boolean {
-  return writeLocal(GUARDIAN_GRANT_LEDGER_KEY, JSON.stringify(ledger));
+/** The subject names are the ledger's record keys — the core's (3882z). */
+function subject(kind: string, id: string): string {
+  return peopleAsk<string>("family", { q: "subject", kind, id });
 }
 
 /**
@@ -130,19 +114,11 @@ function save(ledger: GrantLedger): boolean {
  * NUR nach erfolgreicher Verwalter-Signaturprüfung aufrufen (siehe Modul-Kopf).
  */
 export function admitGuardianGrant(subject: string, tsIso: string): boolean {
-  const incoming = Date.parse(tsIso);
-  if (!Number.isFinite(incoming)) return false; // unparsbar → Frische nicht beweisbar
-  const ledger = load();
-  const stored = ledger[subject];
-  if (stored !== undefined && incoming < stored) return false; // strikt älter → Replay
-  if (stored === undefined || incoming > stored) {
-    ledger[subject] = incoming;
-    // Kein Merker ⇒ keine Zulassung (1409m). Sonst gilt die Freigabe hier als
-    // verarbeitet, waehrend der Replay-Schutz sie nach einem Neustart bei weiter
-    // vollem Speicher noch einmal durchliesse — eine AELTERE Freigabe waere
-    // wieder zulaessig. Fail-closed wie der unparsbare Zeitstempel oben; der
-    // Verwalter behaelt die Zustellung und schickt sie erneut (**P16**).
-    if (!save(ledger)) return false;
-  }
-  return true;
+  // Strikt aelter → Replay; unparsbar → nicht frisch; gleicher Stand → frisch,
+  // ohne zu schreiben; kein Merker geschrieben ⇒ keine Zulassung (1409m: sonst
+  // liesse der Replay-Schutz nach einem Neustart bei vollem Speicher eine
+  // AELTERE Freigabe wieder durch — der Verwalter behaelt die Zustellung und
+  // schickt erneut, **P16**). Der Merker wird roh gelesen (eine Erlaubnis, kein
+  // Brett). Die Regel ist die des Kerns (card 4, `family.rs`).
+  return peopleAct<boolean>("family", { op: "admit", subject, ts: String(tsIso) });
 }

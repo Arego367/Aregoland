@@ -39,6 +39,7 @@ import * as peopleB from './vectors/people-b';
 import * as peopleC from './vectors/people-c';
 import * as peopleD from './vectors/people-d';
 import * as peopleX from './vectors/people-x';
+import * as peopleZ from './vectors/people-z';
 import * as vaultCards from './vectors/vault-cards';
 import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
@@ -215,6 +216,9 @@ const FILES: VectorFile[] = [
   { file: 'people-menschen-settings.json', ...peopleX.menschenSettings },
   { file: 'people-menschen-gates.json', ...peopleX.menschenGates },
   { file: 'people-menschen-list.json', ...peopleX.menschenList },
+  // 3882z: card 4 part 6 — the guardian relations card 4 owns.
+  { file: 'people-family-guardians.json', ...peopleZ.familyGuardians },
+  { file: 'people-family-children.json', ...peopleZ.familyChildren },
   { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   { file: 'cloud-offload.json', ...cloudOffload },
   { file: 'media-holders.json', ...mediaHolders },
@@ -381,6 +385,8 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`people-menschen-settings.json\` | the per-group list settings \`aregoland_group_settings\` (read past the shelf, moved with a group), the per-house settings \`aregoland_room_floating\` (an old „all" without its mark is no choice, 873i) and the stranger rule \`aregoland_unknown_policy\` with its first-sync rule (3882x, card 4 4.6–4.8, 4.12); stored shapes and a refusing store; the core (\`menschen.rs\`) must give the same |
 | \`people-menschen-gates.json\` | who is an unknown sender (a direct contact or a PROVEN further device of one, a further own identity's own contacts) and the four gates over it — packets, requests, a stranger's call, an incoming call (3882x, card 4 4.12, 1650/550q/2952jn); which steps needed the person inputs or card 2's self-unlock; the core (\`menschen.rs\`) must give the same |
 | \`people-menschen-list.json\` | the Menschen list (3882x, card 4 4.1/4.2): chats, calls, contacts, shared profiles, children's names, own nicknames, deleted accounts, requests, recommendations, open shares, categories, houses, the name safety net, blocked, own devices, hidden identities, one row per PROVEN person; what was asked back (names, request names, previews, hidden rows); the core (\`core/src/cards/people/menschen_list.rs\`) must give the same |
+| \`people-family-guardians.json\` | the witnessed guardian anchors \`aregoland_guardian_anchors\` (3882z, card 4 4.78/4.105: a permission read past the shelf, grows only, removed only for a link that never came about), the replay ledger \`aregoland_guardian_grant_ledger\` (4.9, 835: older is a replay, the same passes, unreadable proves nothing, no ledger no admission) with its subject names, the notify tier over the stricter of two levels; stored shapes and a refusing store; the core (\`core/src/cards/people/family.rs\`) must give the same |
+| \`people-family-children.json\` | the guardian's children cache \`aregoland_linked_children\` and child profiles \`aregoland_child_profiles\` (3882z, card 4 4.9): the server list merged with names kept (never the device id), profiles written and merged last-write-wins (held on the shelf counts), names re-applied, one entry per child person, the name a guardian gave, with card 11's alias lists and the shared profiles handed in; the core (\`family.rs\`) must give the same |
 | \`day.json\` | card 5's occurrence model (card 5 part 1; 5.4.4, 5.5, 5.5.1, 5.25, 5.26, 5.40): \`rrule.ts\` (parse, build, the form check, trim before an occurrence, the expansion over every FREQ/INTERVAL/COUNT/UNTIL/BYDAY/BYMONTHDAY/BYMONTH/BYSETPOS/WKST with exdates and JavaScript's own readings, the next occurrence, the label's i18n keys), \`rrule-split.ts\` (part editing, sameRRule, occurrences before, anchors moved, the split and trimmed series records with member order and members holding \`undefined\`) and \`event-span.ts\` (minutes, local calendar days across the clock change, spans, day pieces with series and skipped days, skip-day moves, display copies); each case the part, question and argument text the adapter sends (\`day-core.ts\`) and the answer text; written by the web app's functions before they ran on the core — the core (\`core/src/cards/day/\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
