@@ -1,0 +1,11 @@
+--- a/src/app/lib/cross-owner-delivery.ts
++++ b/src/app/lib/cross-owner-delivery.ts
+@@ -776,7 +776,7 @@
+     for (let i = 0; i <= (st.lastSeq ?? -1); i++) { const c = st.chunks.get(i); if (c) { buf.set(c, pos); pos += c.length; } }
+     if (!isPwcv1Blob(buf)) { replyFail('bad_blob'); return; }
+     let blob = new Blob([buf], { type: 'application/octet-stream' });
+-    if (house.deviceId !== id.deviceId) {
++    if (house.deviceId !== id.deviceId && false) { // mutant 3764h: the copy lands sealed to the house identity
+       const plain = await decryptFromSender(houseOpeningKey, house.deviceId, blob);
+       // The page's own sealing key: its software key, else its seal key (2952).
+       const ownKey = id.privateKeyJwk ? id.publicKeyJwk : (getOwnSealCert() ?? await ensureSealCert())?.jwk;

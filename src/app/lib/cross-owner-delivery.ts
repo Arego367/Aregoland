@@ -44,12 +44,13 @@
 
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadIdentity } from '@/app/auth/identity';
-import { encryptForRecipient, encryptStringForRecipient, decryptStringFromSender, isPwcv1Blob } from '@/app/lib/cross-owner-crypto';
+import { encryptForRecipient, encryptStringForRecipient, decryptFromSender, decryptStringFromSender, isPwcv1Blob } from '@/app/lib/cross-owner-crypto';
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
-import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { getOpeningKey, getOwnSealCert, ensureSealCert } from '@/app/lib/device-seal-key';
+import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
@@ -185,6 +186,10 @@ function send(target: string, msg: CrossOwnerDeliveryMessage): void { void enque
 async function sendSeq(target: string, msg: CrossOwnerDeliveryMessage): Promise<void> { await enqueueSend(target, msg); }
 
 function myDeviceId(): string { return loadIdentity()?.deviceId ?? ''; }
+/** 3764h: the id this device has in the house — its house identity's when it
+ *  joined under its own profile (3301), else the page's. The house's roster,
+ *  the offer's target and the seal of the copy all name that one. */
+function myDeviceIdIn(spaceId: string): string { return hausDeviceId(spaceId) ?? myDeviceId(); }
 
 // ── Outbox (localStorage-Metadaten + IndexedDB-Blob) ────────────────────────
 //
@@ -440,7 +445,7 @@ export async function sendCrossOwnerCopy(args: {
  *  nach Ausgang (entfernen bei Erfolg, Status setzen bei „keine Wolke"). */
 async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Array): Promise<DeliveryResult> {
   const target = item.recipientDeviceId;
-  if (!target || target === myDeviceId()) return 'queued_offline';
+  if (!target || target === myDeviceId() || target === myDeviceIdIn(item.spaceId)) return 'queued_offline';
   if (inFlight.has(item.deliveryId)) return 'queued_offline';
   inFlight.add(item.deliveryId);
   try {
@@ -663,6 +668,7 @@ export async function applyIncomingCrossOwnerDelivery(
   const me = myDeviceId();
   if (!senderDeviceId || senderDeviceId === me) return;
   if (!msg || typeof msg.deliveryId !== 'string') return;
+  if (senderDeviceId === myDeviceIdIn(msg.space_id)) return;
   if (envelope?.spaceId && msg.space_id !== envelope.spaceId) return;
   // 3642: the receive side reads the own cloud index (card 10, the core's cards
   // module) — a delivery that comes before the module stands waits for it.
@@ -682,7 +688,7 @@ export async function applyIncomingCrossOwnerDelivery(
     if (!id?.deviceId) { return; }
     if (!isValidOffer(msg)) return;
     // 2949 (H4): erst die Haus-Grenze — Fremde bekommen gar keine Antwort.
-    if (!senderSharesSpace(msg.space_id, senderDeviceId, id.deviceId)) return;
+    if (!senderSharesSpace(msg.space_id, senderDeviceId, myDeviceIdIn(msg.space_id))) return;
     const reject = (reason: RejectMsg['reason']) =>
       send(senderDeviceId, { kind: 'cross-owner-delivery', space_id: msg.space_id, deliveryId: msg.deliveryId, op: 'reject', reason });
     // Schon einmal abgelegt (verlorenes ack beim letzten Mal) → sofort erneut
@@ -752,11 +758,15 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
   const reply = (op: 'ack') => send(sender, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId, op });
   const replyFail = (error: string) => send(sender, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId, op: 'fail', error });
   try {
-    const openingKey = getOpeningKey(id);
-    if (!id?.deviceId || !openingKey) { replyFail('no_identity'); return; }
+    // 3764h: the copy is sealed to the id the house knows this device by (its
+    // house identity, 3301) — that one opens it; the own cloud belongs to the
+    // page's identity, so the bytes are sealed again for it before they land.
+    const house = hausIdentity(st.spaceId);
+    const houseOpeningKey = getOpeningKey(house);
+    if (!id?.deviceId || !house?.deviceId || !houseOpeningKey) { replyFail('no_identity'); return; }
     // Die Haus-Grenze noch einmal — der Absender kann WÄHREND der Übertragung
     // entfernt worden sein.
-    if (!senderSharesSpace(st.spaceId, sender, id.deviceId)) return;
+    if (!senderSharesSpace(st.spaceId, sender, house.deviceId)) return;
     // Chunks ordnen + zusammensetzen.
     let total = 0;
     for (let i = 0; i <= (st.lastSeq ?? -1); i++) total += st.chunks.get(i)?.length ?? 0;
@@ -765,11 +775,18 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
     let pos = 0;
     for (let i = 0; i <= (st.lastSeq ?? -1); i++) { const c = st.chunks.get(i); if (c) { buf.set(c, pos); pos += c.length; } }
     if (!isPwcv1Blob(buf)) { replyFail('bad_blob'); return; }
-    const blob = new Blob([buf], { type: 'application/octet-stream' });
+    let blob = new Blob([buf], { type: 'application/octet-stream' });
+    if (house.deviceId !== id.deviceId) {
+      const plain = await decryptFromSender(houseOpeningKey, house.deviceId, blob);
+      // The page's own sealing key: its software key, else its seal key (2952).
+      const ownKey = id.privateKeyJwk ? id.publicKeyJwk : (getOwnSealCert() ?? await ensureSealCert())?.jwk;
+      if (!ownKey) { replyFail('no_identity'); return; }
+      blob = await encryptForRecipient(id.deviceId, ownKey, plain);
+    }
     // Den Namen mit eigenem Private-Key entschlüsseln (Klartext landet nur
     // lokal im eigenen Index). Das Herkunfts-Etikett kommt aus dem eigenen
     // Haus-Stand (2949), nicht aus der Sendung.
-    const name = (await decryptStringFromSender(openingKey, id.deviceId, st.meta.encName)).slice(0, 1024);
+    const name = (await decryptStringFromSender(houseOpeningKey, house.deviceId, st.meta.encName)).slice(0, 1024);
     const stored = await storeIncomingCrossOwnerFile(id.deviceId, {
       name, mimeType: st.meta.mimeType, blob,
       sourceSpaceId: st.spaceId, sourceSpaceFileId: st.meta.sourceSpaceFileId,
