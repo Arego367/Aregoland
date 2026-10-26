@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/restore_answer.rs
++++ b/core/src/cards/cloud/restore_answer.rs
+@@ -31,7 +31,8 @@
+     if category == "account" {
+         return "account";
+     }
+-    tile_of(category).map(|t| t.id).unwrap_or("unknown")
++    // mutant 3835ap: a name the app does not know is shown as it came
++    tile_of(category).map(|t| t.id).unwrap_or_else(|| Box::leak(category.to_string().into_boxed_str()))
+ }
+ 
+ /// Packages carry the bare category, elements `<category>/<item>`.

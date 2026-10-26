@@ -17,8 +17,13 @@
  *     `unknown`. Error texts carry whole storage keys and are never shown.
  */
 
-import type { CloudRestoreResult, CloudRestoreShortfallCause } from '@/app/lib/cloud-backup-engine';
-import { CLOUD_BACKUP_TILES, tileOfCategory, type CloudBackupTileId } from '@/app/lib/cloud-backup-scope';
+import type { CloudRestoreResult } from '@/app/lib/cloud-backup-engine';
+import type { CloudBackupTileId } from '@/app/lib/cloud-backup-scope';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835ap: the rule is the core's (`core/src/cards/cloud/restore_answer.rs`,
+// card 10 10.44) — the areas, the hints and their order stand there. Asked
+// after a run, which waited for the core.
 
 /** One of our own areas, or `unknown` for a category this app does not know. */
 export type CloudRestoreArea = CloudBackupTileId | 'unknown';
@@ -36,67 +41,6 @@ export interface CloudRestoreAnswer {
   reload: boolean;
 }
 
-/** The account anchor package is not part of any tile's categories; it belongs to "Mein Konto". */
-const ACCOUNT_PACKAGE = 'account';
-
-const HINT_OF_CAUSE: Record<CloudRestoreShortfallCause, CloudRestoreHint> = {
-  unknown_category: 'unknown',
-  unsealed: 'olderApp',
-  storage_full: 'storageFull',
-  not_usable: 'notUsable',
-  older_than_before: 'olderThanBefore',
-};
-
-const HINT_ORDER: CloudRestoreHint[] = ['unknown', 'olderApp', 'storageFull', 'notUsable', 'olderThanBefore'];
-
-function areaOf(category: string): CloudRestoreArea {
-  if (category === ACCOUNT_PACKAGE) return 'account';
-  return tileOfCategory(category)?.id ?? 'unknown';
-}
-
 export function cloudRestoreAnswer(res: CloudRestoreResult): CloudRestoreAnswer {
-  const cameBack = res.restored.length + res.binary.restored;
-  const reload = cameBack > 0;
-  // Nothing came back and something broke: the general failure (identity,
-  // cloud access, pairing, CORS) — unless the run knows a more specific cause
-  // the user can act on. A wrong cause is worse than a general one, so only a
-  // cause set at its place in the engine lifts it out of here.
-  const specific = res.shortfall.some((s) => s.causes.some((c) => c !== 'not_usable'));
-  if (!res.ran || (cameBack === 0 && res.failed.length > 0 && !specific)) {
-    return { kind: 'failed', lines: [], hints: [], reload: false };
-  }
-
-  const got = new Map<CloudRestoreArea, 'nothing' | 'earlier'>();
-  const hints = new Set<CloudRestoreHint>();
-  const note = (area: CloudRestoreArea, what: 'nothing' | 'earlier') => {
-    if (got.get(area) !== 'nothing') got.set(area, what);
-  };
-
-  for (const s of res.shortfall) {
-    // Packages carry the bare category, elements `<category>/<item>`.
-    const slash = s.category.indexOf('/');
-    note(areaOf(slash < 0 ? s.category : s.category.slice(0, slash)), s.got);
-    for (const cause of s.causes) hints.add(HINT_OF_CAUSE[cause]);
-  }
-
-  // Every failure of packages and elements already stands in `shortfall` under
-  // its exact name. What is left over in `failed` (an unreadable local version
-  // stamp) is still something that did not come back — counted, never guessed.
-  const packageCategories = new Set(res.shortfall.map((s) => s.category));
-  for (const f of res.failed) {
-    if (packageCategories.has(f.category)) continue;
-    const slash = f.category.indexOf('/');
-    note(areaOf(slash < 0 ? f.category : f.category.slice(0, slash)), 'nothing');
-    hints.add('notUsable');
-  }
-
-  if (got.size === 0) return { kind: 'complete', lines: [], hints: [], reload };
-
-  const order: CloudRestoreArea[] = [...CLOUD_BACKUP_TILES.map((tile) => tile.id), 'unknown'];
-  return {
-    kind: 'partial',
-    lines: order.filter((area) => got.has(area)).map((area) => ({ area, got: got.get(area)! })),
-    hints: HINT_ORDER.filter((hint) => hints.has(hint)),
-    reload,
-  };
+  return JSON.parse(queryCard<string>(CoreCard.Cloud, { restoreAnswer: { q: 'answer', run: JSON.stringify(res) } })) as CloudRestoreAnswer;
 }

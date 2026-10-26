@@ -69,6 +69,7 @@ import * as cloudBackupKeys from './vectors/cloud-backup-keys';
 import * as cloudBackupCollect from './vectors/cloud-backup-collect';
 import * as cloudBackupTransfer from './vectors/cloud-backup-transfer';
 import * as cloudBackupChunks from './vectors/cloud-backup-chunks';
+import * as cloudRestoreAnswer from './vectors/cloud-restore-answer';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 import * as world from './vectors/world';
@@ -171,6 +172,7 @@ const FILES: VectorFile[] = [
   { file: 'cloud-backup-collect.json', ...cloudBackupCollect },
   { file: 'cloud-backup-transfer.json', ...cloudBackupTransfer },
   { file: 'cloud-backup-chunks.json', ...cloudBackupChunks },
+  { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -300,6 +302,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`cloud-backup-collect.json\` | what a backup collects and what a restore may write back (3835ay, card 10 10.41): every category's keys and prefixes and the account anchors, the set this device backs up, collecting from a store (keys, keys under a prefix, nothing), which keys a package may carry and what a restore does with each (written, refused by the store, dropped: the account secret, rosters and age level, the anchors outside \`account\`, anything not backed up; an anchor already in place left alone), the local manifest from the upload state; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_sources.rs\`) must give the same |
 | \`cloud-backup-transfer.json\` | the backup's byte transfer to the own cloud (3835az, card 10 10.42): the listing read from ListObjectsV2 XML (entities, sizes as \`parseInt\` reads them, broken blocks, when the next page's token counts), every request on the wire from the outside (a listing over three pages, put, get and delete of a package, an empty key and keys to encode, a path prefix, refused status codes and their messages, a 404 on delete), which providers the transfer reaches, the refusals for an incomplete access and for WebDAV, which messages count as a network error, one signature; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_transfer.rs\`) must give the same |
 | \`cloud-backup-chunks.json\` | a large backup element in parts (3835bf, card 10 10.43): the part size and count for sizes up to where the size doubles and odd part sizes, the parts' paths from a manifest path (and the paths that are none), the object id, a part's sealed head and every way a part is refused, the manifest's checks (unreadable, version with its value, parts, size, item, device, version time) and the text an upload writes, an upload, a resumed and a paused upload and downloads (a swapped part, a short part) over a stand-in cloud with every object written and read; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_chunks.rs\` on \`formats::cloud\`) must give the same |
+| \`cloud-restore-answer.json\` | what the restore button says after a run (3835ap, card 10 10.44): 22 runs — nothing ran, all broke, complete, an older stand, nothing of an area, packages and elements, the account package, names the app does not know, every cause and one it does not know, leftovers in \`failed\`, an area with both answers, every tile in order; written by the web app's \`cloudRestoreAnswer\` before it ran on the core — the core (\`core/src/cards/cloud/restore_answer.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

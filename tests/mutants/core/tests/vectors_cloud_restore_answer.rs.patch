@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/restore_answer.rs
++++ b/core/src/cards/cloud/restore_answer.rs
+@@ -73,7 +73,7 @@
+     // „nothing" sticks: an area once without anything stays so.
+     let mut got: Vec<(&'static str, Jv)> = Vec::new();
+     let mut note = |area: &'static str, what: Jv| match got.iter_mut().find(|(a, _)| *a == area) {
+-        Some((_, w)) if w.is_str("nothing") => {}
++        // mutant 3835ap: a later answer overwrites „nothing"
+         Some((_, w)) => *w = what,
+         None => got.push((area, what)),
+     };

@@ -55,6 +55,8 @@
 //     kein Grund-Text entscheidet etwas.
 // Die Zahlen sind gemessen, nicht fortgeschrieben — wer einen Halt hinzufügt,
 // misst sie neu.
+//   Since 3835ap the answer is the core's (`core/src/cards/cloud/restore_answer.rs`):
+//   mutants 2, 4, 5 and 8 are written there now, the rest stay in the web files.
 //
 // Lauf:  npx tsx tests/cloud-restore-answer.smoke.mjs
 

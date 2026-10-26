@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -50,6 +50,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "backupSources" => "backupSources",
         "backupTransfer" => "backupTransfer",
         "backupChunks" => "backupChunks",
+        "restoreAnswer" => "restoreAnswer",
         _ => "wallet",
     }
 }
@@ -165,6 +166,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("backupSources", q) => backup_sources_q(q, &mut m)?,
         ("backupTransfer", q) => backup_transfer_q(q, &mut m)?,
         ("backupChunks", q) => backup_chunks_q(q, &mut m)?,
+        ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;

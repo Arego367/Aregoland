@@ -1,0 +1,115 @@
+{
+  "about": "what the restore button says after a run (3835ap, card 10)",
+  "answers": [
+    {
+      "name": "did not run",
+      "ret": "{\"kind\":\"failed\",\"lines\":[],\"hints\":[],\"reload\":false}",
+      "run": "{\"ran\":false,\"restored\":[],\"failed\":[],\"shortfall\":[],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "did not run but restored",
+      "ret": "{\"kind\":\"failed\",\"lines\":[],\"hints\":[],\"reload\":false}",
+      "run": "{\"ran\":false,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "empty run",
+      "ret": "{\"kind\":\"complete\",\"lines\":[],\"hints\":[],\"reload\":false}",
+      "run": "{\"ran\":true,\"restored\":[],\"failed\":[],\"shortfall\":[],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "complete",
+      "ret": "{\"kind\":\"complete\",\"lines\":[],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\",\"calendar\"],\"failed\":[],\"shortfall\":[],\"binary\":{\"restored\":3,\"skipped\":1}}"
+    },
+    {
+      "name": "only elements came back",
+      "ret": "{\"kind\":\"complete\",\"lines\":[],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[],\"failed\":[],\"shortfall\":[],\"binary\":{\"restored\":2,\"skipped\":0}}"
+    },
+    {
+      "name": "all broke",
+      "ret": "{\"kind\":\"failed\",\"lines\":[],\"hints\":[],\"reload\":false}",
+      "run": "{\"ran\":true,\"restored\":[],\"failed\":[{\"category\":\"people\",\"error\":\"Aregoland/people.QUE.bkv1: kaputt\"},{\"category\":\"calendar\",\"error\":\"Aregoland/calendar.QUE.bkv1: kaputt\"}],\"shortfall\":[],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "all broke, not usable",
+      "ret": "{\"kind\":\"failed\",\"lines\":[],\"hints\":[],\"reload\":false}",
+      "run": "{\"ran\":true,\"restored\":[],\"failed\":[{\"category\":\"people\",\"error\":\"Aregoland/people.QUE.bkv1: kaputt\"}],\"shortfall\":[{\"category\":\"people\",\"got\":\"nothing\",\"causes\":[\"not_usable\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "all broke, storage full",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"menschen\",\"got\":\"nothing\"}],\"hints\":[\"storageFull\"],\"reload\":false}",
+      "run": "{\"ran\":true,\"restored\":[],\"failed\":[{\"category\":\"people\",\"error\":\"Aregoland/people.QUE.bkv1: kaputt\"}],\"shortfall\":[{\"category\":\"people\",\"got\":\"nothing\",\"causes\":[\"storage_full\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "older stand",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"calendar\",\"got\":\"earlier\"}],\"hints\":[\"olderThanBefore\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[{\"category\":\"calendar\",\"got\":\"earlier\",\"causes\":[\"older_than_before\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "element of an area",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"menschen\",\"got\":\"nothing\"}],\"hints\":[\"olderApp\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[{\"category\":\"chatMedia/item-1\",\"got\":\"nothing\",\"causes\":[\"unsealed\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "account package",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"account\",\"got\":\"nothing\"}],\"hints\":[\"notUsable\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[{\"category\":\"account\",\"got\":\"nothing\",\"causes\":[\"not_usable\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "unknown names",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"unknown\",\"got\":\"nothing\"}],\"hints\":[\"unknown\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[{\"category\":\"evil.name\",\"got\":\"nothing\",\"causes\":[\"unknown_category\"]},{\"category\":\"/x\",\"got\":\"earlier\",\"causes\":[]},{\"category\":\"constructor\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"__proto__/y\",\"got\":\"nothing\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "every cause",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"diary\",\"got\":\"nothing\"}],\"hints\":[\"unknown\",\"olderApp\",\"storageFull\",\"notUsable\",\"olderThanBefore\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[{\"category\":\"diary\",\"got\":\"nothing\",\"causes\":[\"older_than_before\",\"not_usable\",\"storage_full\",\"unsealed\",\"unknown_category\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "a cause the app does not know",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"diary\",\"got\":\"nothing\"}],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[],\"shortfall\":[{\"category\":\"diary\",\"got\":\"nothing\",\"causes\":[\"made_up\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "nothing sticks over earlier",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"menschen\",\"got\":\"nothing\"}],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"x\"],\"failed\":[],\"shortfall\":[{\"category\":\"people\",\"got\":\"earlier\",\"causes\":[]},{\"category\":\"chats\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"chatMedia/a\",\"got\":\"earlier\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "earlier after nothing",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"menschen\",\"got\":\"nothing\"}],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"x\"],\"failed\":[],\"shortfall\":[{\"category\":\"chats\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"people\",\"got\":\"earlier\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "leftover failed",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"menschen\",\"got\":\"earlier\"},{\"area\":\"calendar\",\"got\":\"nothing\"},{\"area\":\"diary\",\"got\":\"nothing\"},{\"area\":\"unknown\",\"got\":\"nothing\"}],\"hints\":[\"notUsable\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[{\"category\":\"calendar\",\"error\":\"Aregoland/calendar.QUE.bkv1: kaputt\"},{\"category\":\"people\",\"error\":\"Aregoland/people.QUE.bkv1: kaputt\"},{\"category\":\"diary/item\",\"error\":\"Aregoland/diary/item.QUE.bkv1: kaputt\"},{\"category\":\"nope\",\"error\":\"Aregoland/nope.QUE.bkv1: kaputt\"}],\"shortfall\":[{\"category\":\"people\",\"got\":\"earlier\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "failed under a shortfall name",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"kreis\",\"got\":\"nothing\"}],\"hints\":[\"notUsable\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[{\"category\":\"kreis\",\"error\":\"Aregoland/kreis.QUE.bkv1: kaputt\"}],\"shortfall\":[{\"category\":\"kreis\",\"got\":\"nothing\",\"causes\":[\"not_usable\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "failed element under a package shortfall",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"kreis\",\"got\":\"nothing\"}],\"hints\":[\"notUsable\"],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"people\"],\"failed\":[{\"category\":\"kreis/a\",\"error\":\"Aregoland/kreis/a.QUE.bkv1: kaputt\"}],\"shortfall\":[{\"category\":\"kreis\",\"got\":\"earlier\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "every tile",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"account\",\"got\":\"nothing\"},{\"area\":\"menschen\",\"got\":\"nothing\"},{\"area\":\"calendar\",\"got\":\"nothing\"},{\"area\":\"kreis\",\"got\":\"nothing\"},{\"area\":\"diary\",\"got\":\"nothing\"},{\"area\":\"community\",\"got\":\"nothing\"},{\"area\":\"world\",\"got\":\"nothing\"},{\"area\":\"money\",\"got\":\"nothing\"},{\"area\":\"cloud\",\"got\":\"nothing\"},{\"area\":\"passwords\",\"got\":\"nothing\"},{\"area\":\"unknown\",\"got\":\"nothing\"}],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"a\"],\"failed\":[],\"shortfall\":[{\"category\":\"zzz\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"passwords\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"cloudFiles\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"pocketMoney\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"world\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"spaceChats\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"diary\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"kreis\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"tasks\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"people\",\"got\":\"nothing\",\"causes\":[]},{\"category\":\"profile\",\"got\":\"nothing\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "an odd got",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"world\",\"got\":\"some\"}],\"hints\":[],\"reload\":true}",
+      "run": "{\"ran\":true,\"restored\":[\"a\"],\"failed\":[],\"shortfall\":[{\"category\":\"world\",\"got\":\"some\",\"causes\":[]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    },
+    {
+      "name": "nothing came back, failed, specific cause elsewhere",
+      "ret": "{\"kind\":\"partial\",\"lines\":[{\"area\":\"menschen\",\"got\":\"nothing\"},{\"area\":\"diary\",\"got\":\"nothing\"}],\"hints\":[\"olderApp\",\"notUsable\"],\"reload\":false}",
+      "run": "{\"ran\":true,\"restored\":[],\"failed\":[{\"category\":\"people\",\"error\":\"Aregoland/people.QUE.bkv1: kaputt\"}],\"shortfall\":[{\"category\":\"diary\",\"got\":\"nothing\",\"causes\":[\"unsealed\"]}],\"binary\":{\"restored\":0,\"skipped\":0}}"
+    }
+  ]
+}
