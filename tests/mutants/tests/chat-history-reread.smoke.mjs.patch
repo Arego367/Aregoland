@@ -1,11 +1,11 @@
---- a/src/app/lib/chats.ts
-+++ b/src/app/lib/chats.ts
-@@ -812,7 +812,7 @@
-   // Every receipt set a status that was already set and wrote the whole
-   // conversation anew (safari-mac: 96–202 writes of ~90k in its start minute).
-   // Not while a refused stand lies on the shelf: then the store must take it.
--  if (storedUnchanged(key, json)) {
-+  if (false && storedUnchanged(key, json)) { // mutant 3796: every save writes
-     clearChatStorageState(roomId);
-     return historyWrite(roomId, 'written', capped);
-   }
+--- a/core/src/cards/people/history.rs
++++ b/core/src/cards/people/history.rs
+@@ -122,7 +122,7 @@
+     let text = Jv::Arr(capped.clone()).text();
+     // 3796: the same text stands already (and nothing waits on the shelf).
+     let committed = js::committed(cx, &key);
+-    if committed.as_deref() == Some(text.as_str()) && js::read(cx, &key) == committed {
++    if false && committed.as_deref() == Some(text.as_str()) && js::read(cx, &key) == committed { // mutant 3796: every save writes
+         return Ok(answer("written", &capped, Vec::new()));
+     }
+     if js::write(cx, &key, &text) {

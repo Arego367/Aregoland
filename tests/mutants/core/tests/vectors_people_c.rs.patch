@@ -1,0 +1,14 @@
+--- a/core/src/cards/people/time.rs
++++ b/core/src/cards/people/time.rs
+@@ -49,9 +49,8 @@
+     }
+     let mut at = s;
+     if let Some(f) = floor.filter(|f| f.is_finite()) {
+-        if at < f {
+-            at = f;
+-        }
++        // mutant 3882c: a message may show a time before the one it follows
++        let _ = f;
+     }
+     if at > now { now } else { at }
+ }

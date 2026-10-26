@@ -12,11 +12,17 @@
  * chat — the chat is listed in arrival order, and its times must not run
  * backwards. A packet without the field (an older client) or with garbage in it
  * keeps today's behaviour: the arrival time.
+ *
+ * 3882c: the rules run in the core (card 4, `core/src/cards/people/time.rs`);
+ * these are the adapters. A history goes in as the fields the rules read.
  */
+import { peopleAsk, num } from "@/app/lib/core/people-core";
 
 /** A usable send time from the wire, or `null` (missing, not a number, ≤ 0). */
 export function readSentAt(raw: unknown): number | null {
-  return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : null;
+  // Only a finite positive number is one; anything else stays here (no JSON for it).
+  if (typeof raw !== "number") return null;
+  return peopleAsk<number | null>("time", { q: "read", raw: Number.isFinite(raw) ? JSON.stringify(raw) : "null" });
 }
 
 /**
@@ -34,14 +40,22 @@ export const MAX_SENT_AGE_MS = 8 * 24 * 60 * 60 * 1000;
  * future of this device's clock does not push this one there too.
  */
 export function clampSentAt(sentAt: number | null | undefined, now: number, floor: number | null | undefined): number {
-  if (sentAt === null || sentAt === undefined) return now;
   // Older than anything the outboxes still deliver: not a send time, but a
-  // wrong clock (a reset phone, `at: 1`). The arrival is the honest answer —
-  // also where no floor exists yet (an empty chat, history from before `at`).
-  if (sentAt < now - MAX_SENT_AGE_MS) return now;
-  let at = sentAt;
-  if (typeof floor === "number" && Number.isFinite(floor) && at < floor) at = floor;
-  return at > now ? now : at;
+  // wrong clock (a reset phone, `at: 1`) — the arrival is the honest answer.
+  return peopleAsk<number>("time", {
+    q: "clamp",
+    sentAt: sentAt === null || sentAt === undefined ? null : num(sentAt),
+    now: num(now),
+    floor: typeof floor === "number" ? num(floor) : null,
+  });
+}
+
+/** The fields of a history entry the rules read. */
+function placed(history: ReadonlyArray<Placed | { at?: number }>): string {
+  return JSON.stringify(history.map((m) => {
+    const p = m as Placed;
+    return { sender: p.sender, ...(typeof p.at === "number" ? { at: num(p.at) } : {}), ...(p.senderDeviceId !== undefined ? { senderDeviceId: p.senderDeviceId } : {}) };
+  }));
 }
 
 /**
@@ -51,7 +65,7 @@ export function clampSentAt(sentAt: number | null | undefined, now: number, floo
  */
 export function lastShownAt(history: ReadonlyArray<{ at?: number }>): number | null {
   const last = history[history.length - 1];
-  return last && typeof last.at === "number" && Number.isFinite(last.at) ? last.at : null;
+  return peopleAsk<number | null>("time", { q: "last", history: last ? placed([last]) : "[]" });
 }
 
 /**
@@ -69,19 +83,9 @@ export const BURST_WINDOW_MS = 10 * 60_000;
 
 type Placed = { sender: string; at?: number; senderDeviceId?: string };
 
-function sameSender(a: Placed, b: Placed): boolean {
-  return a.sender === b.sender && (a.senderDeviceId ?? null) === (b.senderDeviceId ?? null);
-}
-
 /** Where a message shown at `at` from `from` goes: the index in `history` to insert at. */
 export function receivedIndex(history: ReadonlyArray<Placed>, at: number, from: Placed): number {
-  let i = history.length;
-  while (i > 0) {
-    const prev = history[i - 1];
-    if (!sameSender(prev, from) || typeof prev.at !== "number" || prev.at <= at || prev.at - at > BURST_WINDOW_MS) break;
-    i--;
-  }
-  return i;
+  return peopleAsk<number>("time", { q: "index", history: placed(history), at: num(at), from: placed([from]).slice(1, -1) });
 }
 
 /**
@@ -95,10 +99,13 @@ export function placeReceived(
   now: number,
   from: Placed,
 ): { at: number; index: number } {
-  const raw = clampSentAt(sentAt, now, null);
-  const index = receivedIndex(history, raw, from);
-  const before = index > 0 ? history[index - 1].at : null;
-  return { at: clampSentAt(sentAt, now, typeof before === "number" ? before : null), index };
+  return peopleAsk<{ at: number; index: number }>("time", {
+    q: "place",
+    history: placed(history),
+    sentAt: sentAt === null || sentAt === undefined ? null : num(sentAt),
+    now: num(now),
+    from: placed([from]).slice(1, -1),
+  });
 }
 
 /** `list` with `msg` put in at its place ({@link receivedIndex} by its own `at`). */

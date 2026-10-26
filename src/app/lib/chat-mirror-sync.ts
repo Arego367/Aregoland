@@ -49,13 +49,18 @@
  * ist. `resolveMediaDataUrl` liefert dafür `null` — die Nachricht wird OHNE
  * Bytes gespiegelt (Text, Zeit und Verlauf stimmen drüben). Die Bytes holt die
  * Blase dort auf Antippen von einem eigenen Gerät, das sie hat (1830).
+ *
+ * 3882c: the record rules — what is new to a history, the merge by id, the
+ * snapshot of the newest 50 without bytes — run in the core (card 4,
+ * `core/src/cards/people/history.rs`). Here: the pot, the media bytes, the
+ * room's localisation (rosters, children, canonical rooms), the previews.
  */
 
 import { definePot, potTravels, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { hasMedia, resolveMediaDataUrl, internalizeMedia, fillMissingChatMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
-  saveHistory,
+  mergeMirroredMessage,
   listHistoryRoomIds,
   applyMirroredChatPreview,
   applyBackfilledChatPreview,
@@ -74,12 +79,10 @@ import { loadContacts } from "@/app/auth/contacts";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 import i18n from "@/i18n/i18n";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_CHAT_MESSAGE = definePot<ChatMirrorItem>("chat_message");
-
-/** Höchstens so viele Nachrichten je Room im Backfill-Voll-Stand (Größe/Kosten). */
-const SNAPSHOT_PER_ROOM = 50;
 
 /** Wire-Gestalt: Nachricht + kanonische Room-ID des Senders als Topf-Eintrag. */
 interface ChatMirrorItem {
@@ -149,15 +152,10 @@ function localizeMirroredRoomId(incomingRoomId: string): string {
 
 /** Steht diese msgId noch nicht im Verlauf? (Vorprüfung, siehe `applyUpsert`) */
 function isNewInHistory(canonicalRoomId: string, msgId: string): boolean {
-  if (!isPersistableRoom(canonicalRoomId)) return false;
-  return !loadHistory(canonicalRoomId).some((m) => m.id === msgId);
+  return peopleAsk<boolean>("history", { q: "isNew", room: canonicalRoomId, id: JSON.stringify(msgId) ?? "null" });
 }
 
 function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean {
-  if (!isPersistableRoom(canonicalRoomId)) return false;
-  const history = loadHistory(canonicalRoomId);
-  if (history.some((m) => m.id === message.id)) return false;
-  history.push(message);
   // NICHT weiterspiegeln: der Eintrag KOMMT von einem eigenen Gerät, und der
   // Verteiler trägt ihn nach dem Übernehmen selbst in seine Änderungs-Historie
   // (`applyIncomingUpsert` → `recordHistory`) — ein drittes Gerät bekommt ihn
@@ -165,7 +163,7 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
   // auf die Leitung und stünde doppelt in der Änderungs-Historie, deren Deckel
   // (4000) damit doppelt so schnell reißt.
   // 2013: „übernommen" nur, wenn der Verlauf die Nachricht jetzt wirklich hält.
-  return saveHistory(canonicalRoomId, history, { mirror: false }).holds(message.id);
+  return mergeMirroredMessage(canonicalRoomId, message);
 }
 
 // ── Schreibseite (lokale Nachricht → an die eigenen Geräte spiegeln) ──────────
@@ -289,16 +287,13 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   applyRemove: () => false, // Spiegel ist Insert-only (kein Fern-Löschen)
   // Bestand mit Bytes IN der Nachricht (`fileData`, vor der Trennung) bleibt
   // draußen: ohne `mediaId` gäbe es drüben nichts, womit die Blase fragen könnte,
-  // und mit den Bytes wäre der Stand nicht mehr klein.
-  readState: () =>
-    listHistoryRoomIds().flatMap((roomId) => {
-      // 3301 (H5g): a profile's conversation with its identity tag.
-      const identityId = furtherIdentityOfRoom(roomId);
-      return loadHistory(roomId)
-        .filter((m) => !m.fileData)
-        .slice(-SNAPSHOT_PER_ROOM)
-        .map((message) => (identityId ? { roomId, message, identityId } : { roomId, message }));
-    }),
+  // und mit den Bytes wäre der Stand nicht mehr klein. Je Room die letzten 50
+  // (Größe/Kosten) — die Regel ist die des Kerns.
+  readState: () => {
+    // 3301 (H5g): a profile's conversation with its identity tag.
+    const rooms = listHistoryRoomIds().map((roomId) => [roomId, furtherIdentityOfRoom(roomId)]);
+    return JSON.parse(peopleAsk<string>("history", { q: "snapshot", rooms })) as ChatMirrorItem[];
+  },
 };
 
 /**

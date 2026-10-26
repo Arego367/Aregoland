@@ -1,11 +1,11 @@
---- a/src/app/lib/chats.ts
-+++ b/src/app/lib/chats.ts
-@@ -812,7 +812,7 @@
-   // gespeichert" warnt ehrlich, dass der Speicher voll ist. Das Brett ist
-   // gedeckelt und kein Beleg der Ablage; abgelegt ist erst der Schlüssel-Speicher.
-   noteChatStorageUnsaved(roomId);
--  return historyWrite(roomId, 'unsaved', []);
-+  return historyWrite(roomId, 'unsaved', capped); // mutant 2563: the store claims the unsaved write
+--- a/core/src/cards/people/history.rs
++++ b/core/src/cards/people/history.rs
+@@ -145,7 +145,7 @@
+         let m = new_of(rest);
+         return Ok(answer("trimmed", rest, m));
+     }
+-    Ok(answer("unsaved", &[], Vec::new()))
++    Ok(answer("unsaved", &capped, Vec::new())) // mutant 2563: the store claims the unsaved write
  }
  
- /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
+ pub fn act(cx: &Context, a: HistoryAction) -> Result<Value, CoreError> {

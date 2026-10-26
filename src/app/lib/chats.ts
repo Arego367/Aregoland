@@ -1,17 +1,29 @@
-/** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server */
+/** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server.
+ *
+ * 3882c: the chat list `aregoland_chats`, the histories `aregoland_msg_<room>`,
+ * the contact status and the „delete for both" marks run in the core (card 4,
+ * `core/src/cards/people/chats.rs` and `history.rs`); the functions here are
+ * adapters. What stays here: the clock label in the device's zone (the core
+ * asks for it), the group and identity answers the core needs (handed in),
+ * the history parse cache (3796), the receipt proof (`receipt-verdict.ts`),
+ * the storage state's notes, the mirror's sending, the change events — and
+ * whole, with their reason: the waiting texts (their record is the travelling
+ * delivery queue, `delivery-queue.ts`, translated here from rooms to targets)
+ * and the waiting files (IndexedDB, asynchronous, bytes the core's
+ * synchronous store does not hold).
+ */
 
 import { clockStamp } from "@/app/lib/clock-format";
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
 import { isMovedAwayGroupId } from '@/app/lib/group-move-log';
 import { groupRemovedByMe } from '@/app/lib/group-removal';
-import { isGroupRoomId } from '@/app/lib/room-id';
 import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
-import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys, listLocalKeys, readLocal, storedUnchanged } from "@/app/lib/local-store";
+import { localKey, localKeyFamily, listLocalKeys, readLocal } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
@@ -26,9 +38,9 @@ import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { cardsReady, CoreCard, CoreRefused, queryCard } from "@/app/lib/core/app-core";
+import { peopleAct, peopleAsk, num } from "@/app/lib/core/people-core";
 import { kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { listIdentities } from "@/app/lib/identities/registry";
-import { loadContacts } from "@/app/auth/contacts";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
@@ -95,18 +107,14 @@ export function identityChatRowFor(roomId: string, name = ''): PersistedChat | n
  */
 export const CHATS_CHANGED_EVENT = 'aregoland-chats-changed';
 
-function notifyChatsChanged(): void {
+export function notifyChatsChanged(): void {
   try {
     window.dispatchEvent(new CustomEvent(CHATS_CHANGED_EVENT));
   } catch { /* kein window (Test/Worker) */ }
 }
 
 export function loadPersistedChats(): PersistedChat[] {
-  try {
-    return JSON.parse(readLocal(CHATS_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
+  return JSON.parse(peopleAsk<string>("chats", { q: "list" })) as PersistedChat[];
 }
 
 /**
@@ -114,79 +122,44 @@ export function loadPersistedChats(): PersistedChat[] {
  * caller that removes something on the strength of this call has to know. A
  * chat that is deliberately turned away (moved or removed group) counts as
  * done: there is nothing to keep for it.
+ *
+ * 1414/1599: a moved-away or removed group gets no row; 3301 (H5c): a group
+ * row carries the own identity the group knows; 2831i: the change event, the
+ * Kreis reads its groups from this list. The rules are the core's; the group
+ * answers go in.
  */
 export function savePersistedChat(chat: PersistedChat): boolean {
-  // 1414: Eine umgezogene Gruppen-Kennung bekommt keine Karte mehr. Dritter und
-  // letzter Weg zurück (nach Meta und Mitgliedern): ein spätes Paket legte sonst
-  // eine sichtbare Zeile in der Liste an, die zu einer Gruppe gehört, die es
-  // hier nicht mehr gibt — ein Chat, in dem nichts geht und der nichts erklärt.
-  if (isMovedAwayGroupId(chat.id)) return true;
-  // 1599: Und dasselbe für die ENTFERNTE Gruppe, aus demselben Grund. Meta und
-  // Mitglieder weisen sie schon ab; ohne diese Zeile bliebe die Karte übrig —
-  // im Kreis steht die Gruppe damit weiter in der Liste (`loadKreisGroupChats`
-  // filtert nur System-Gruppen), und genau das war zu sehen.
-  if (groupRemovedByMe(chat.id)) return true;
-  const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.id === chat.id);
-  // 3301 (H5c): a group row carries the own identity the group knows, from its
-  // member list — the tag outlives my entry when I am taken out, so the group
-  // never falls back to the page (`kreisIdentity`).
-  const tag = chat.isGroup && !chat.identityId && !all[idx]?.identityId ? kreisIdentityId(chat.id) : null;
-  if (idx >= 0) {
-    all[idx] = { ...all[idx], name: chat.name, avatarUrl: chat.avatarUrl, roomId: chat.roomId, ...(tag ? { identityId: tag } : {}) };
-  } else {
-    all.unshift(tag ? { ...chat, identityId: tag } : chat);
-  }
-  // 2831i: the Kreis reads its groups from this list. A group taken in while the
-  // Kreis stood open wrote its meta (which does announce) before this row, so
-  // the screen redrew without the group and only showed it after a reload.
-  const stored = writeLocal(CHATS_KEY, JSON.stringify(all));
-  if (stored) notifyChatsChanged();
-  return stored;
+  const r = peopleAct<{ stored: boolean; changed: boolean }>("chats", {
+    op: "save",
+    chat: JSON.stringify(chat),
+    keys: Object.keys(chat),
+    moved: isMovedAwayGroupId(chat.id),
+    removed: groupRemovedByMe(chat.id),
+    tag: chat.isGroup && !chat.identityId ? kreisIdentityId(chat.id) : null,
+  });
+  if (r.changed) notifyChatsChanged();
+  return r.stored;
 }
 
 /**
- * **2098y — die fehlende Zeile zu einem Kontakt, der schon hier steht.**
- *
- * Nach der Geräte-Kopplung liegt auf dem neuen Gerät der VERLAUF (er reist, und
- * er wird sogar auf den eigenen Paar-Raum umgeschlüsselt) — die Zeile in
- * `aregoland_chats` aber nicht: sie trägt Vorschau, Sortierung und den
- * Ungelesen-Zähler, und die sind GERÄTE-Sache. Dann steht in Menschen ein „—",
- * während die Nachricht im Chat darunter lesbar ist.
- *
- * Und es heilt nicht (gemessen): `updateChatLastMessage` wie
- * {@link applyMirroredChatPreview} steigen bei fehlender Zeile beide sofort aus,
- * eine spätere Nachricht ändert daran nichts. Die Zeile entsteht sonst nur beim
- * VERKNÜPFEN eines Kontakts (`contact-link.ts`) — und das passiert auf dem
- * gekoppelten Gerät nie, dort kommen die Kontakte über ihren eigenen Kanal.
- *
- * **Nur für einen Kontakt, der lokal schon steht.** Das hält genau den Grund
- * ein, aus dem der Spiegel keine Chats anlegt: er soll keine KONTAKTE erfinden.
- * Hier wird keiner erfunden — ein vorhandener bekommt seine Zeile. Ohne Kontakt
- * passiert weiterhin nichts, ein fremder Absender läuft also unverändert über
- * `menschen-unknown.ts`.
+ * The clock label the core asks for (`{need}`) — `clockStamp` in this
+ * device's zone — and the action asked again with it.
  */
-function rowForKnownContact(id: string, roomId: string): PersistedChat | null {
-  const kontakt = loadContacts().find((c) => c.deviceId === id);
-  if (!kontakt) return null;
-  return {
-    id,
-    name: kontakt.displayName,
-    avatarUrl: "",
-    isGroup: false,
-    lastMessage: "",
-    time: "",
-    sortKey: 0,
-    unreadCount: 0,
-    roomId,
-  };
+function withLabel<T>(part: "chats", action: Record<string, unknown>): T {
+  const r = peopleAct<T & { need?: unknown; needText?: string }>(part, action);
+  if (r && typeof r === "object" && "needText" in r) {
+    const at = Number(r.needText);
+    return peopleAct<T>(part, { ...action, labelAt: num(at), label: clockStamp(at) });
+  }
+  return r;
 }
 
-/** Der Paar-Raum dieses Geräts mit einem Gegenüber (dieselbe Ableitung wie überall). */
-function pairRoomWith(id: string): string | null {
-  const me = loadIdentity()?.deviceId;
-  return me ? [me, id].sort().join(":") : null;
-}
+/*
+ * 2098y — die fehlende Zeile zu einem Kontakt, der schon hier steht: nach der
+ * Geräte-Kopplung reist der Verlauf, die Zeile nicht; die nächste Nachricht
+ * legt sie an — nur für einen Kontakt, der lokal schon steht (der Spiegel
+ * erfindet keine Kontakte). The rule is the core's (`rowForKnownContact`).
+ */
 
 /**
  * `at` — the moment the newest message stands for (its stored `at`: a contact's
@@ -196,29 +169,15 @@ function pairRoomWith(id: string): string | null {
  * `at` the row takes this device's now, as before.
  */
 export function updateChatLastMessage(id: string, text: string, at?: number): void {
-  const all = loadPersistedChats();
-  let idx = all.findIndex((c) => c.id === id);
-  if (idx < 0) {
-    // 2098y: fehlt die Zeile, aber der Kontakt steht hier — dann anlegen.
-    const raum = pairRoomWith(id);
-    const neu = raum ? rowForKnownContact(id, raum) : null;
-    if (!neu) return;
-    all.push(neu);
-    idx = all.length - 1;
-  }
-  const shown = typeof at === "number" && Number.isFinite(at) && at > 0
-    ? Math.max(at, all[idx].sortKey || 0)
-    : Date.now();
-  const updated: PersistedChat = {
-    ...all[idx],
-    lastMessage: text,
-    time: clockStamp(shown),
-    sortKey: shown,
-  };
-  all.splice(idx, 1);
-  all.unshift(updated);
-  writeLocal(CHATS_KEY, JSON.stringify(all));
-  notifyChatsChanged();
+  const r = withLabel<{ changed?: boolean }>("chats", {
+    op: "update", id, text: JSON.stringify(text), at: at === undefined ? undefined : num(at), me: myId(), now: Date.now(),
+  });
+  if (r.changed) notifyChatsChanged();
+}
+
+/** My device id (card 2), as the core takes it. */
+function myId(): string | null {
+  return loadIdentity()?.deviceId ?? null;
 }
 
 /**
@@ -231,13 +190,13 @@ export function updateChatLastMessage(id: string, text: string, at?: number): vo
  * {@link applyBackfilledChatPreview}) dieselbe Grenze ziehen müssen — zwei
  * Abschriften derselben Ableitung liefen auseinander, und dann gälte keine.
  */
-function rowForMirroredRoom(roomId: string, identityId?: string): PersistedChat | null {
+function mirrorRowIn(roomId: string, identityId?: string): { identity?: string | null } {
   // 3301 (H4c): a room of a further own identity gets its row only for a peer
   // that is that identity's contact — the same rule as below, its own list.
   const identityRow = identityChatRowFor(roomId);
   if (identityRow) {
     const contact = findIdentityContact(identityRow.identityId!, identityRow.peerId!);
-    return contact ? { ...identityRow, name: contact.displayName } : null;
+    return { identity: contact ? JSON.stringify({ ...identityRow, name: contact.displayName }) : null };
   }
   // 3301 (H5g): a profile's conversation that travelled to a device without
   // its keys — its row all the same (read here, sent from where its keys are).
@@ -245,23 +204,16 @@ function rowForMirroredRoom(roomId: string, identityId?: string): PersistedChat 
     const own = new Set(listIdentities().find((r) => r.id === identityId)?.deviceIds ?? []);
     const peerId = roomId.split(":").find((side) => !own.has(side));
     const contact = peerId ? findIdentityContact(identityId, peerId) : null;
-    if (!peerId || !contact) return null;
+    if (!peerId || !contact) return { identity: null };
     return {
-      id: identityChatId(identityId, peerId), peerId, identityId,
-      name: contact.displayName, avatarUrl: '', isGroup: false, lastMessage: '', time: '', sortKey: 0, unreadCount: 0, roomId,
+      identity: JSON.stringify({
+        id: identityChatId(identityId, peerId), peerId, identityId,
+        name: contact.displayName, avatarUrl: '', isGroup: false, lastMessage: '', time: '', sortKey: 0, unreadCount: 0, roomId,
+      }),
     };
   }
-  const me = loadIdentity()?.deviceId;
-  const teile = roomId.split(":");
-  const gegenueber = !isGroupRoomId(roomId) && me && teile.length === 2
-    ? teile.find((t) => t !== me)
-    : undefined;
-  return gegenueber ? rowForKnownContact(gegenueber, roomId) : null;
-}
-
-/** Uhrzeit-Etikett einer Zeile. Ohne brauchbare Zeit lieber leer als 01:00. */
-function timeLabel(at: number): string {
-  return at > 0 ? clockStamp(at) : "";
+  // The page's row for a 1:1 room whose other side is a contact here: the core.
+  return {};
 }
 
 /**
@@ -291,22 +243,10 @@ function timeLabel(at: number): string {
  * Geschichte ist nichts Neues, was jemand noch lesen müsste.
  */
 export function applyBackfilledChatPreview(roomId: string, text: string, at: number, identityId?: string): void {
-  const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.roomId === roomId);
-  if (idx < 0) {
-    const neu = rowForMirroredRoom(roomId, identityId);
-    if (!neu) return;
-    all.push({ ...neu, lastMessage: text, time: timeLabel(at), sortKey: at });
-  } else {
-    // Nur eine wirklich jüngere Nachricht darf eine bestehende Zeile bewegen.
-    if (!(at > all[idx].sortKey)) return;
-    all[idx] = { ...all[idx], lastMessage: text, time: timeLabel(at), sortKey: at };
-  }
-  // Die Reihenfolge im Array bleibt, wie sie war — sortiert wird an der Anzeige
-  // über `sortKey` (`menschen.ts`, `KreisScreen`). Ein `unshift` wie im
-  // Live-Weg würde hier eine Reihenfolge behaupten, die nicht gemeint ist.
-  writeLocal(CHATS_KEY, JSON.stringify(all));
-  notifyChatsChanged();
+  const r = withLabel<{ changed?: boolean }>("chats", {
+    op: "backfilled", room: roomId, text: JSON.stringify(text), at: num(at), me: myId(), ...mirrorRowIn(roomId, identityId),
+  });
+  if (r.changed) notifyChatsChanged();
 }
 
 /**
@@ -319,35 +259,15 @@ export function applyBackfilledChatPreview(roomId: string, text: string, at: num
  * Spiegel legt keine Chats an — die Kontaktliste synct über ihren eigenen Kanal).
  */
 export function applyMirroredChatPreview(roomId: string, text: string, identityId?: string): void {
-  const all = loadPersistedChats();
-  let idx = all.findIndex((c) => c.roomId === roomId);
-  if (idx < 0) {
-    const neu = rowForMirroredRoom(roomId, identityId);
-    if (!neu) return;
-    all.push(neu);
-    idx = all.length - 1;
-  }
-  const now = new Date();
-  const updated: PersistedChat = {
-    ...all[idx],
-    lastMessage: text,
-    time: clockStamp(now),
-    sortKey: now.getTime(),
-  };
-  all.splice(idx, 1);
-  all.unshift(updated);
-  writeLocal(CHATS_KEY, JSON.stringify(all));
-  notifyChatsChanged();
+  const r = withLabel<{ changed?: boolean }>("chats", {
+    op: "mirrored", room: roomId, text: JSON.stringify(text), me: myId(), now: Date.now(), ...mirrorRowIn(roomId, identityId),
+  });
+  if (r.changed) notifyChatsChanged();
 }
 
 /** Ungelesene Nachrichten um 1 erhöhen (ohne lastMessage zu ändern) */
 export function incrementChatUnread(id: string): void {
-  const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.id === id);
-  if (idx < 0) return;
-  all[idx] = { ...all[idx], unreadCount: all[idx].unreadCount + 1 };
-  writeLocal(CHATS_KEY, JSON.stringify(all));
-  notifyChatsChanged();
+  if (peopleAct<{ changed: boolean }>("chats", { op: "unread", id }).changed) notifyChatsChanged();
 }
 
 /**
@@ -381,12 +301,7 @@ export function clearChatUnread(id: string): void {
   } else if (id) {
     readsBeforeListener.add(id);
   }
-  const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.id === id);
-  if (idx < 0 || all[idx].unreadCount === 0) return;
-  all[idx] = { ...all[idx], unreadCount: 0 };
-  writeLocal(CHATS_KEY, JSON.stringify(all));
-  notifyChatsChanged();
+  if (peopleAct<{ changed: boolean }>("chats", { op: "clear", id }).changed) notifyChatsChanged();
 }
 
 /**
@@ -394,13 +309,7 @@ export function clearChatUnread(id: string): void {
  * contact's messages after the reader's newest). Never raises the count.
  */
 export function lowerChatUnread(id: string, count: number): void {
-  const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.id === id);
-  const next = Math.max(0, Math.floor(count));
-  if (idx < 0 || all[idx].unreadCount <= next) return;
-  all[idx] = { ...all[idx], unreadCount: next };
-  writeLocal(CHATS_KEY, JSON.stringify(all));
-  notifyChatsChanged();
+  if (peopleAct<{ changed: boolean }>("chats", { op: "lower", id, count: num(count) }).changed) notifyChatsChanged();
 }
 
 /** Summe aller ungelesenen Nachrichten über alle Chats */
@@ -410,7 +319,11 @@ export function getTotalUnread(): number {
   // Nachrichten, die unter Menschen gar nicht auffindbar sind. Die Gruppen zählt
   // {@link getGroupUnread} an der Kreis-Kachel.
   // 3301 (H5b): nor a hidden identity's — the tile counts what the list shows.
-  return loadPersistedChats().reduce((sum, c) => (c.isGroup || isHiddenConversation(c) ? sum : sum + c.unreadCount), 0);
+  const rows: unknown = loadPersistedChats();
+  const hidden = Array.isArray(rows)
+    ? rows.flatMap((c, i) => (c && isHiddenConversation(c as PersistedChat) ? [i] : []))
+    : [];
+  return JSON.parse(peopleAsk<string>("chats", { q: "total", hidden })) as number;
 }
 
 /**
@@ -446,17 +359,19 @@ export function getGroupUnread(): number | null {
 // ── Nachrichtenverlauf ────────────────────────────────────────────────────────
 
 const HISTORY_PREFIX = 'aregoland_msg_';
+// Declared here for the door list (card 0.78); the core names the keys itself.
 const historyKey = localKeyFamily(HISTORY_PREFIX, { travels: "pot", pot: "chat_message" });
+void historyKey;
 const MAX_MESSAGES = 500;
 
 /**
  * Ein speicherbarer Room ist entweder eine 1:1-Pair-Room (`id1:id2`) oder
  * ein Gruppen-Raum — was das ist, entscheidet die zentrale Weiche
- * (`room-id.ts`: `group-…` wie `fg-…`). Mock-/Ein-Wort-IDs werden weiterhin
+ * (der Kern, `people/chats.rs` wie `room-id.ts`: `group-…`, `fg-…`, `gb-…`). Mock-/Ein-Wort-IDs werden weiterhin
  * nicht persistiert — das hält Demo-Daten aus dem lokalen History-Topf.
  */
 function isStorableRoom(roomId: string): boolean {
-  return roomId.includes(':') || isGroupRoomId(roomId);
+  return peopleAsk<boolean>("history", { q: "storable", room: roomId });
 }
 
 /** Gespeicherte Nachricht — identisch mit dem Message-Interface in ChatScreen */
@@ -557,67 +472,37 @@ export interface StoredMessage {
 const HISTORY_PARSED_KEEP = 8;
 const parsedHistories = new Map<string, { raw: string; messages: StoredMessage[] }>();
 
-/** Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder Gruppen-Room). */
+/**
+ * Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder
+ * Gruppen-Room). The reading is the core's; this keeps the parse cache on the
+ * raw text (3796) — the key is read every time, so a write by any hand, another
+ * tab or the shelf is seen: only an unchanged text is not asked again.
+ */
 export function loadHistory(roomId: string): StoredMessage[] {
   if (!isStorableRoom(roomId)) return [];
-  try {
-    const raw = readLocal(HISTORY_PREFIX + roomId);
-    if (raw === null) return [];
-    let hit = parsedHistories.get(roomId);
-    if (hit?.raw === raw) {
-      // Newest last, so the oldest falls out first.
-      parsedHistories.delete(roomId);
-    } else {
-      const parsed: unknown = JSON.parse(raw);
-      hit = { raw, messages: Array.isArray(parsed) ? (parsed as StoredMessage[]) : [] };
-      if (parsedHistories.size >= HISTORY_PARSED_KEEP) parsedHistories.delete(parsedHistories.keys().next().value!);
-    }
-    parsedHistories.set(roomId, hit);
-    // Copies: callers change the entries they get (status, text) and the list.
-    return hit.messages.map((m) => ({ ...m }));
-  } catch {
-    return [];
+  const raw = readLocal(HISTORY_PREFIX + roomId);
+  if (raw === null) return [];
+  let hit = parsedHistories.get(roomId);
+  if (hit?.raw === raw) {
+    // Newest last, so the oldest falls out first.
+    parsedHistories.delete(roomId);
+  } else {
+    hit = { raw, messages: JSON.parse(peopleAsk<string>("history", { q: "load", room: roomId })) as StoredMessage[] };
+    if (parsedHistories.size >= HISTORY_PARSED_KEEP) parsedHistories.delete(parsedHistories.keys().next().value!);
   }
+  parsedHistories.set(roomId, hit);
+  // Copies: callers change the entries they get (status, text) and the list.
+  return hit.messages.map((m) => ({ ...m }));
 }
 
 /** Räume, für die schon vor inline-Medien gewarnt wurde — einmal je Sitzung genügt. */
 const inlineMediaWarnedRooms = new Set<string>();
 
-/**
- * Schreibt den größten Rest des Verlaufs, der noch ins Kontingent passt, und
- * meldet, wie viele Nachrichten das sind (0 = nicht einmal die jüngste passt).
- * Die jüngsten bleiben immer — sie sind der Grund für den Schreibvorgang.
- *
- * Warum gesucht und nicht einfach grob gekürzt: jede weggeworfene Nachricht ist
- * für IMMER weg, die holt kein Server zurück (eiserne Regel). Feste Stufen
- * (200 → 50 → 10) würden bei einem Verlauf, von dem 88 gepasst hätten, auf 50
- * springen und 38 Nachrichten ohne Not vernichten. Darum halbiert sich die
- * Suche an die Grenze heran: passt ein Rest, wird ein größerer versucht, sonst
- * ein kleinerer. Das kostet ein gutes Dutzend Versuche statt einer Handvoll —
- * im Notfall, in dem wir hier sind, ist das der bessere Tausch.
- *
- * Dass die Suche gilt, hängt daran, dass ein kürzerer Rest nie mehr Platz
- * braucht als ein längerer: sie ist eine Teilmenge derselben Nachrichten.
- * Der zuletzt erfolgreiche Schreibvorgang ist dabei immer der größte — nach
- * jedem Erfolg sucht die Schleife nur noch oberhalb davon weiter.
+/*
+ * The trim search on a full store — the largest newest rest that still fits,
+ * searched by halving, because every message dropped is gone for good (no
+ * server brings it back) — is the core's (`people/history.rs`).
  */
-function writeLargestFittingHistory(key: LocalKey, capped: StoredMessage[]): number {
-  let lo = 1;
-  let hi = capped.length - 1;
-  let kept = 0;
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    // 1445: Der ehrliche Schreibweg wirft nicht, er MELDET — die Suche hängt
-    // jetzt am Rückgabewert. Am Verfahren ändert das nichts.
-    if (writeLocal(key, JSON.stringify(capped.slice(-mid)))) {
-      kept = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return kept;
-}
 
 /**
  * Der Geräte-Spiegel, wie er sich hier anmeldet (`chat-mirror-sync.ts` →
@@ -683,8 +568,8 @@ export interface HistoryWrite {
  */
 const realWrites = new WeakSet<HistoryWrite>();
 
-function historyWrite(roomId: string, outcome: HistoryWrite['outcome'], stored: StoredMessage[]): HistoryWrite {
-  const ids = new Set(stored.map((m) => m.id));
+function historyWrite(roomId: string, outcome: HistoryWrite['outcome'], held: readonly unknown[]): HistoryWrite {
+  const ids = new Set(held);
   const write: HistoryWrite = Object.freeze({ outcome, roomId, holds: (id: string) => ids.has(id) });
   realWrites.add(write);
   return write;
@@ -723,7 +608,7 @@ export function receiptFromWrite(write: HistoryWrite, messageId: string): Histor
  * Speicher gefragt.
  */
 export function receiptFromHistory(roomId: string, messageId: string): HistoryVerdict {
-  return loadHistory(roomId).some((m) => m.id === messageId)
+  return peopleAsk<boolean>("history", { q: "has", room: roomId, id: JSON.stringify(messageId) ?? "null" })
     ? stored(roomId, messageId)
     : notYetFiled(HISTORY_NOT_STORED_WHY.gone);
 }
@@ -792,20 +677,36 @@ export function saveHistory(
   },
 ): HistoryWrite {
   if (!isStorableRoom(roomId) || messages.length === 0) return historyWrite(roomId, 'not-storable', []);
+  warnInlineMedia(roomId, messages);
 
+  // The cap, the „already stands" check (3796), the write, the trim search on
+  // a full store and what is NEW to this history (the store is asked, not a
+  // flag) — all the core's. Here: the storage state's note, and the mirror,
+  // which runs AFTER the write and never brings the saving down.
+  const mirror = opts?.mirror === false ? null : historyMirror;
+  const r = peopleAct<SavedHistory>("history", { op: "save", room: roomId, messages: JSON.stringify(messages), mirror: mirror !== null });
+  return afterSave(roomId, r, messages, mirror);
+}
+
+/**
+ * The mirror's receiving side (`chat-mirror-sync.ts`): a message from an own
+ * device goes in once (by id) and is not mirrored on. True only when the
+ * history now really holds it (2013).
+ */
+export function mergeMirroredMessage(roomId: string, message: StoredMessage): boolean {
+  if (isStorableRoom(roomId)) warnInlineMedia(roomId, [message]);
+  const r = peopleAct<{ taken: boolean; saved: SavedHistory | null }>("history", { op: "merge", room: roomId, message: JSON.stringify(message) });
+  if (r.saved) afterSave(roomId, r.saved, [], null);
+  return r.taken;
+}
+
+function warnInlineMedia(roomId: string, messages: readonly StoredMessage[]): void {
   // Laut werden, wenn Medien-Bytes inline durchrutschen. Anders als der
   // Haus-Chat (`saveSpaceChatMessage`), der `externalizeMedia` INTERN erzwingt,
   // ist dieser Pfad synchron und verlässt sich darauf, dass jeder Aufrufer die
-  // Bytes vorher auslagert — der 1:1-Chat braucht dafür Aufrufer-Wissen
-  // (Kontakt-Nachricht → `externalizeMedia`, eigenes gespiegeltes Gerät →
-  // `internalizeMedia`), das hier drin nicht zu haben ist. Vergisst ein
-  // künftiger Aufrufer das Auslagern, landete früher STILL ein mehrere MB großes
-  // Bild im ~5-MB-localStorage — genau die Quota-Bombe, gegen die die Trennung
-  // gebaut wurde. Ein `fileData` ohne `mediaId` ist dieser Fall (der seltene
-  // IndexedDB-Ausfall-Rückfall trägt ebenfalls keines, ist dann aber zu Recht
-  // laut). Nicht geworfen und nichts gekürzt: die Nachricht ginge sonst verloren
-  // — den Verlauf holt kein Server zurück (eiserne Regel); es geht ums
-  // Bescheidwissen, nicht ums Blockieren.
+  // Bytes vorher auslagert. Vergisst ein künftiger Aufrufer das Auslagern,
+  // landete STILL ein mehrere MB großes Bild im ~5-MB-localStorage. Nicht
+  // geworfen und nichts gekürzt — es geht ums Bescheidwissen.
   if (!inlineMediaWarnedRooms.has(roomId) && messages.some((m) => m.fileData && !m.mediaId)) {
     inlineMediaWarnedRooms.add(roomId);
     console.warn(
@@ -815,79 +716,38 @@ export function saveHistory(
       `vergessen oder der Medien-Speicher war nicht verfügbar.`,
     );
   }
+}
 
-  const key = historyKey(roomId);
-  const capped = messages.slice(-MAX_MESSAGES);
+/** What the core's save answers. */
+interface SavedHistory {
+  outcome: HistoryWrite['outcome'];
+  /** The ids that stand after the write (JSON text). */
+  held: string;
+  /** The ids NEW to the history among those — they go to the own devices. */
+  mirror: unknown[];
+}
 
-  // Was ist an diesem Schreibvorgang NEU? Gefragt wird der Speicher, nicht ein
-  // Merker: der Aufrufer reicht immer den ganzen Verlauf herein, und was schon
-  // dasteht, ist entweder alt oder gerade erst von einem eigenen Gerät
-  // hereingespiegelt worden. Damit sät sich der Spiegel von selbst — ein
-  // geöffneter alter Chat schickt nicht seine ganze Historie los, und ein
-  // gespiegelter Eintrag kann nicht zurück-echoen, weil er beim Zurückschreiben
-  // längst im Speicher steht.
-  const mirror = opts?.mirror === false ? null : historyMirror;
-  const knownIds = mirror ? new Set(loadHistory(roomId).map((m) => m.id)) : null;
-  /**
-   * Spiegelt, was wirklich geschrieben wurde — `kept` ist die Zahl der am Ende
-   * stehenden Nachrichten. Was das Kürzen unten weggeworfen hat, liegt nicht da
-   * und wird darum auch nicht behauptet (**P16**). Der Spiegel darf das
-   * Speichern nie zu Fall bringen: er läuft NACH dem Schreiben und in einem
-   * Fangnetz.
-   */
-  const mirrorWritten = (kept: number): void => {
-    if (!mirror || !knownIds) return;
-    for (const m of capped.slice(capped.length - kept)) {
-      if (knownIds.has(m.id)) continue;
+function afterSave(roomId: string, r: SavedHistory, messages: readonly StoredMessage[], mirror: HistoryMirror | null): HistoryWrite {
+  // Der Zustand wird gemerkt, nicht eingeblendet: angezeigt wird er über dem
+  // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
+  if (r.outcome === 'written') clearChatStorageState(roomId);
+  else if (r.outcome === 'trimmed') noteChatStorageTrimmed(roomId);
+  // 3546f: 'unsaved' — the refused stand lies on the shelf and `loadHistory`
+  // reads it, but no receipt: the sender keeps it and sends again (**P16**).
+  else if (r.outcome === 'unsaved') noteChatStorageUnsaved(roomId);
+  if (mirror) {
+    for (const id of r.mirror) {
+      const m = [...messages].reverse().find((x) => x.id === id);
+      if (!m) continue;
       try { mirror(roomId, m); } catch { /* Spiegeln ist best-effort */ }
     }
-  };
-
-  const json = JSON.stringify(capped);
-  // 3796: the same text already stands in the key store — nothing to write.
-  // Every receipt set a status that was already set and wrote the whole
-  // conversation anew (safari-mac: 96–202 writes of ~90k in its start minute).
-  // Not while a refused stand lies on the shelf: then the store must take it.
-  if (storedUnchanged(key, json)) {
-    clearChatStorageState(roomId);
-    return historyWrite(roomId, 'written', capped);
   }
-  if (writeLocal(key, json)) {
-    // Es passt wieder — ein früherer Engpass ist damit vorbei.
-    clearChatStorageState(roomId);
-    mirrorWritten(capped.length);
-    return historyWrite(roomId, 'written', capped);
-  }
-  // Kontingent voll — stufenweise kürzen, siehe unten.
-
-  // Lieber die ältesten Nachrichten verlieren als den ganzen Raum: ohne das
-  // Kürzen käme auch die GERADE eingetroffene Nachricht nie an.
-  const kept = writeLargestFittingHistory(key, capped);
-  if (kept > 0) {
-    // Der Zustand wird gemerkt, nicht eingeblendet: angezeigt wird er über dem
-    // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
-    noteChatStorageTrimmed(roomId);
-    mirrorWritten(kept);
-    return historyWrite(roomId, 'trimmed', capped.slice(capped.length - kept));
-  }
-
-  // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
-  // also melden: hier geht gerade eine Nachricht verloren.
-  //
-  // Gewollt, kein Fehler (3546f): der abgelehnte Stand liegt da schon auf dem
-  // Nachhol-Brett (`placeLocal` → 1889x), und `loadHistory` liest ihn über
-  // `readLocal` — die Nachricht steht also im Chat, obwohl hier 'unsaved'
-  // steht. Trotzdem bleibt es 'unsaved': keine Quittung, der Absender behält
-  // sie und sendet nach (drüben entdoppelt), und der Hinweis „nicht
-  // gespeichert" warnt ehrlich, dass der Speicher voll ist. Das Brett ist
-  // gedeckelt und kein Beleg der Ablage; abgelegt ist erst der Schlüssel-Speicher.
-  noteChatStorageUnsaved(roomId);
-  return historyWrite(roomId, 'unsaved', []);
+  return historyWrite(roomId, r.outcome, JSON.parse(r.held) as unknown[]);
 }
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
 export function clearHistory(roomId: string): void {
-  localStorage.removeItem(HISTORY_PREFIX + roomId);
+  peopleAct("history", { op: "clear", room: roomId });
 }
 
 /**
@@ -896,11 +756,7 @@ export function clearHistory(roomId: string): void {
  * neu verknüpften / offline gewesenen eigenen Gerät die jüngste Historie nachreicht.
  */
 export function listHistoryRoomIds(): string[] {
-  const ids: string[] = [];
-  for (const key of localStorageKeys()) {
-    if (key.startsWith(HISTORY_PREFIX)) ids.push(key.slice(HISTORY_PREFIX.length));
-  }
-  return ids;
+  return peopleAsk<string[]>("history", { q: "rooms" });
 }
 
 /** Aktualisiert den Status bestimmter Nachrichten in der History */
@@ -909,15 +765,10 @@ export function updateMessagesStatus(
   msgIds: string[],
   newStatus: StoredMessage['status'],
 ): void {
-  const history = loadHistory(roomId);
-  const idSet = new Set(msgIds);
-  let changed = false;
-  for (const msg of history) {
-    // 3796: only a status that really changes — a receipt for a message
-    // already „delivered" (sent ones are set so at once) writes nothing.
-    if (idSet.has(msg.id) && msg.status !== newStatus) { msg.status = newStatus; changed = true; }
-  }
-  if (changed) saveHistory(roomId, history);
+  // 3796: only a status that really changes — a receipt for a message
+  // already „delivered" writes nothing (the core's rule).
+  const r = peopleAct<{ saved: SavedHistory | null }>("history", { op: "status", room: roomId, ids: JSON.stringify(msgIds), status: newStatus });
+  if (r.saved) afterSave(roomId, r.saved, loadHistory(roomId), historyMirror);
 }
 
 // ── Pending-Queue (Sender-seitige Offline-Warteschlange) ─────────────────────
@@ -1853,18 +1704,20 @@ const pendingClearKey = localKeyFamily(PENDING_CLEAR_PREFIX, {
 });
 
 /** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
+// Declared here for the door list (card 0.78); the core names the key itself.
+void pendingClearKey;
+
+/** Only 1:1 (a group's clear runs another way); 2912w: a rejected write is reported. */
 export function savePendingChatClear(roomId: string): boolean {
-  if (!roomId.includes(':')) return false;  // nur 1:1; Gruppen-Clear läuft anders
-  // 2912w: report a rejected write — the caller must not claim 'pending'.
-  return writeLocal(pendingClearKey(roomId), '1');
+  return peopleAct<boolean>("chats", { op: "markClear", room: roomId });
 }
 
 export function hasPendingChatClear(roomId: string): boolean {
-  return readLocal(PENDING_CLEAR_PREFIX + roomId) === '1';
+  return peopleAsk<boolean>("chats", { q: "hasClear", room: roomId });
 }
 
 export function clearPendingChatClear(roomId: string): void {
-  localStorage.removeItem(PENDING_CLEAR_PREFIX + roomId);
+  peopleAct("chats", { op: "unmarkClear", room: roomId });
 }
 
 /**
@@ -1910,12 +1763,9 @@ export function clearChatLocal(roomId: string): void {
  */
 export function forgetIdentityChats(identityId: string): void {
   if (!identityId) return;
-  const all = loadPersistedChats();
-  const gone = all.filter((c) => c.identityId === identityId);
-  if (gone.length === 0) return;
-  for (const c of gone) clearChatLocal(c.roomId);
-  writeLocal(CHATS_KEY, JSON.stringify(all.filter((c) => c.identityId !== identityId)));
-  notifyChatsChanged();
+  const r = peopleAct<{ rooms: string[]; changed: boolean }>("chats", { op: "forget", identity: identityId });
+  for (const room of r.rooms) clearChatLocal(room);
+  if (r.changed) notifyChatsChanged();
 }
 
 /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */
@@ -1937,36 +1787,29 @@ const STATUS_KEY = localKey("aregoland_contact_status", {
 
 export type ContactStatus = 'mutual' | 'pending' | 'removed';
 
+// Declared here for the door list (card 0.78); the core names the key itself.
+void STATUS_KEY;
+
 export function loadContactStatuses(): Record<string, ContactStatus> {
-  try {
-    return JSON.parse(readLocal(STATUS_KEY) ?? '{}');
-  } catch {
-    return {};
-  }
+  return JSON.parse(peopleAsk<string>("chats", { q: "statuses" })) as Record<string, ContactStatus>;
 }
 
 export function getContactStatus(deviceId: string): ContactStatus | null {
-  return loadContactStatuses()[deviceId] ?? null;
+  const t = peopleAsk<string | null>("chats", { q: "status", id: deviceId });
+  return t === null ? null : (JSON.parse(t) as ContactStatus);
 }
 
 export function setContactStatus(deviceId: string, status: ContactStatus): void {
-  const all = loadContactStatuses();
-  all[deviceId] = status;
-  writeLocal(STATUS_KEY, JSON.stringify(all));
+  peopleAct("chats", { op: "setStatus", id: deviceId, status });
 }
 
 export function deleteContactStatus(deviceId: string): void {
-  const all = loadContactStatuses();
-  delete all[deviceId];
-  writeLocal(STATUS_KEY, JSON.stringify(all));
+  peopleAct("chats", { op: "deleteStatus", id: deviceId });
 }
 
 /** Entfernt einen einzelnen Chat aus der persistierten Chat-Liste */
 export function removePersistedChat(chatId: string): void {
-  const all = loadPersistedChats();
-  const filtered = all.filter((c) => c.id !== chatId);
-  if (filtered.length === all.length) return;
-  writeLocal(CHATS_KEY, JSON.stringify(filtered));
+  if (!peopleAct<{ changed: boolean }>("chats", { op: "remove", id: chatId }).changed) return;
   // Ohne dieses Ereignis bliebe die entfernte Karte in jeder offenen Liste
   // stehen, bis irgendetwas anderes sie neu aufbaut — im Kreis (11.26) und beim
   // Abgleich von einem Zweitgerät ist das der Normalfall, nicht die Ausnahme.

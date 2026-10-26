@@ -53,58 +53,6 @@ fn load(cx: &Context) -> Jv {
     js::parse_stored(&raw).unwrap_or_else(|| Jv::Obj(crate::js::JsObject::new()))
 }
 
-fn array_index(k: &str) -> Option<usize> {
-    if k.is_empty() || k.len() > 10 || !k.bytes().all(|b| b.is_ascii_digit()) || (k.len() > 1 && k.starts_with('0')) {
-        return None;
-    }
-    k.parse::<u64>().ok().filter(|v| *v < u32::MAX as u64).map(|v| v as usize)
-}
-
-/// `all[id] = v` in strict code: an object takes it, an array takes an
-/// index (holes read `null` in JSON) and keeps any other name out of its
-/// JSON, a primitive throws.
-fn set(all: &mut Jv, id: &str, v: Jv) -> Result<(), CoreError> {
-    match all {
-        Jv::Obj(o) => o.set(id, v),
-        Jv::Arr(a) => {
-            if let Some(i) = array_index(id) {
-                if i >= a.len() {
-                    a.resize(i + 1, Jv::Null);
-                }
-                a[i] = v;
-            }
-        }
-        _ => return Err(js::type_err()),
-    }
-    Ok(())
-}
-
-/// `delete all[id]` in strict code: an object loses the member, an array's
-/// index becomes a hole; a string's own index or an array's `length` cannot
-/// go (throws); anything else is a no-op.
-fn delete(all: &mut Jv, id: &str) -> Result<(), CoreError> {
-    match all {
-        Jv::Obj(o) => {
-            o.remove(id);
-        }
-        Jv::Arr(a) => {
-            if id == "length" {
-                return Err(js::type_err());
-            }
-            if let Some(i) = array_index(id).filter(|i| *i < a.len()) {
-                a[i] = Jv::Null;
-            }
-        }
-        Jv::Str(s) => {
-            if id == "length" || array_index(id).is_some_and(|i| i < s.len()) {
-                return Err(js::type_err());
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
 pub fn act(cx: &Context, a: NotesAction) -> Result<Value, CoreError> {
     match a {
         NotesAction::Save { id, fields } => {
@@ -126,9 +74,9 @@ pub fn act(cx: &Context, a: NotesAction) -> Result<Value, CoreError> {
                 }
             }
             if next.is_empty() {
-                delete(&mut all, &id)?;
+                js::delete_member(&mut all, &id)?;
             } else {
-                set(&mut all, &id, Jv::Obj(next))?;
+                js::set_member(&mut all, &id, Jv::Obj(next))?;
             }
             js::write(cx, &keys::AREGOLAND_CONTACT_NOTES, &all.text());
             Ok(json!(true))
@@ -138,7 +86,7 @@ pub fn act(cx: &Context, a: NotesAction) -> Result<Value, CoreError> {
             if !js::has_in(&all, &id)? {
                 return Ok(json!(false));
             }
-            delete(&mut all, &id)?;
+            js::delete_member(&mut all, &id)?;
             js::write(cx, &keys::AREGOLAND_CONTACT_NOTES, &all.text());
             Ok(json!(true))
         }

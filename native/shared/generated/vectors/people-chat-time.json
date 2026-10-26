@@ -1,0 +1,218 @@
+{
+  "about": "People: the time a received message shows and where it goes (3882c)",
+  "burstWindowMs": 600000,
+  "clamp": [
+    {
+      "at": 1792584000000,
+      "floor": null,
+      "now": 1792584000000,
+      "sentAt": null
+    },
+    {
+      "at": 1792583940000,
+      "floor": null,
+      "now": 1792584000000,
+      "sentAt": 1792583940000
+    },
+    {
+      "at": 1792584000000,
+      "floor": null,
+      "now": 1792584000000,
+      "sentAt": 1792584060000
+    },
+    {
+      "at": 1792584000000,
+      "floor": "1792497600000",
+      "now": 1792584000000,
+      "sentAt": 1791806400000
+    },
+    {
+      "at": 1792583999970,
+      "floor": "1792583999970",
+      "now": 1792584000000,
+      "sentAt": 1792583940000
+    },
+    {
+      "at": 1792584000000,
+      "floor": "1792584060000",
+      "now": 1792584000000,
+      "sentAt": 1792583940000
+    },
+    {
+      "at": 1792583940000,
+      "floor": "NaN",
+      "now": 1792584000000,
+      "sentAt": 1792583940000
+    }
+  ],
+  "insert": [
+    {
+      "history": "[]",
+      "msg": "{\"sender\":\"them\",\"at\":1792584000000}",
+      "out": "[{\"sender\":\"them\",\"at\":1792584000000}]"
+    },
+    {
+      "history": "[{\"sender\":\"them\",\"at\":1792583700000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "msg": "{\"sender\":\"them\",\"at\":1792583820000}",
+      "out": "[{\"sender\":\"them\",\"at\":1792583700000},{\"sender\":\"them\",\"at\":1792583820000},{\"sender\":\"them\",\"at\":1792583940000}]"
+    },
+    {
+      "history": "[{\"sender\":\"them\",\"at\":1792583700000},{\"sender\":\"me\",\"at\":1792583880000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "msg": "{\"sender\":\"them\",\"at\":1792583820000}",
+      "out": "[{\"sender\":\"them\",\"at\":1792583700000},{\"sender\":\"me\",\"at\":1792583880000},{\"sender\":\"them\",\"at\":1792583820000},{\"sender\":\"them\",\"at\":1792583940000}]"
+    },
+    {
+      "history": "[{\"sender\":\"them\",\"at\":1792582800000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "msg": "{\"sender\":\"them\",\"at\":1792583100000}",
+      "out": "[{\"sender\":\"them\",\"at\":1792582800000},{\"sender\":\"them\",\"at\":1792583940000},{\"sender\":\"them\",\"at\":1792583100000}]"
+    },
+    {
+      "history": "[{\"sender\":\"them\",\"at\":1792583880000,\"senderDeviceId\":\"d1\"},{\"sender\":\"them\",\"at\":1792583940000,\"senderDeviceId\":\"d2\"}]",
+      "msg": "{\"sender\":\"them\",\"senderDeviceId\":\"d2\",\"at\":1792583820000}",
+      "out": "[{\"sender\":\"them\",\"at\":1792583880000,\"senderDeviceId\":\"d1\"},{\"sender\":\"them\",\"senderDeviceId\":\"d2\",\"at\":1792583820000},{\"sender\":\"them\",\"at\":1792583940000,\"senderDeviceId\":\"d2\"}]"
+    },
+    {
+      "history": "[{\"sender\":\"them\"},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "msg": "{\"sender\":\"them\",\"at\":1792583820000}",
+      "out": "[{\"sender\":\"them\"},{\"sender\":\"them\",\"at\":1792583820000},{\"sender\":\"them\",\"at\":1792583940000}]"
+    },
+    {
+      "history": "[{\"sender\":\"them\",\"at\":1792583940000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "msg": "{\"sender\":\"them\",\"at\":1792583940000}",
+      "out": "[{\"sender\":\"them\",\"at\":1792583940000},{\"sender\":\"them\",\"at\":1792583940000},{\"sender\":\"them\",\"at\":1792583940000}]"
+    }
+  ],
+  "last": [
+    {
+      "at": null,
+      "history": "[]"
+    },
+    {
+      "at": 1792584000000,
+      "history": "[{\"sender\":\"me\",\"at\":1792584000000}]"
+    },
+    {
+      "at": null,
+      "history": "[{\"sender\":\"me\",\"at\":1792584000000},{\"sender\":\"them\"}]"
+    },
+    {
+      "at": null,
+      "history": "[{\"sender\":\"me\",\"at\":null}]"
+    }
+  ],
+  "maxSentAgeMs": 691200000,
+  "place": [
+    {
+      "at": 1792584000000,
+      "from": "{\"sender\":\"them\"}",
+      "history": "[]",
+      "index": 0,
+      "placed": {
+        "at": 1792584000000,
+        "index": 0
+      }
+    },
+    {
+      "at": 1792583820000,
+      "from": "{\"sender\":\"them\"}",
+      "history": "[{\"sender\":\"them\",\"at\":1792583700000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "index": 1,
+      "placed": {
+        "at": 1792583820000,
+        "index": 1
+      }
+    },
+    {
+      "at": 1792583820000,
+      "from": "{\"sender\":\"them\"}",
+      "history": "[{\"sender\":\"them\",\"at\":1792583700000},{\"sender\":\"me\",\"at\":1792583880000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "index": 2,
+      "placed": {
+        "at": 1792583880000,
+        "index": 2
+      }
+    },
+    {
+      "at": 1792583100000,
+      "from": "{\"sender\":\"them\"}",
+      "history": "[{\"sender\":\"them\",\"at\":1792582800000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "index": 2,
+      "placed": {
+        "at": 1792583940000,
+        "index": 2
+      }
+    },
+    {
+      "at": 1792583820000,
+      "from": "{\"sender\":\"them\",\"senderDeviceId\":\"d2\"}",
+      "history": "[{\"sender\":\"them\",\"at\":1792583880000,\"senderDeviceId\":\"d1\"},{\"sender\":\"them\",\"at\":1792583940000,\"senderDeviceId\":\"d2\"}]",
+      "index": 1,
+      "placed": {
+        "at": 1792583880000,
+        "index": 1
+      }
+    },
+    {
+      "at": 1792583820000,
+      "from": "{\"sender\":\"them\"}",
+      "history": "[{\"sender\":\"them\"},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "index": 1,
+      "placed": {
+        "at": 1792583820000,
+        "index": 1
+      }
+    },
+    {
+      "at": 1792583940000,
+      "from": "{\"sender\":\"them\"}",
+      "history": "[{\"sender\":\"them\",\"at\":1792583940000},{\"sender\":\"them\",\"at\":1792583940000}]",
+      "index": 2,
+      "placed": {
+        "at": 1792583940000,
+        "index": 2
+      }
+    }
+  ],
+  "read": [
+    {
+      "raw": "1792584000000",
+      "sentAt": 1792584000000
+    },
+    {
+      "raw": "1792584000000.7",
+      "sentAt": 1792584000000
+    },
+    {
+      "raw": "0",
+      "sentAt": null
+    },
+    {
+      "raw": "-1",
+      "sentAt": null
+    },
+    {
+      "raw": "\"5\"",
+      "sentAt": null
+    },
+    {
+      "raw": "null",
+      "sentAt": null
+    },
+    {
+      "raw": "undefined",
+      "sentAt": null
+    },
+    {
+      "raw": "null",
+      "sentAt": null
+    },
+    {
+      "raw": "null",
+      "sentAt": null
+    },
+    {
+      "raw": "1",
+      "sentAt": 1
+    }
+  ]
+}

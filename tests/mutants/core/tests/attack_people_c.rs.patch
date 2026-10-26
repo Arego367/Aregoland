@@ -1,0 +1,14 @@
+--- a/core/src/cards/people/history.rs
++++ b/core/src/cards/people/history.rs
+@@ -188,9 +188,8 @@
+             }
+             let message = js::parse(&message)?;
+             let mut history = load(cx, &room);
+-            if has_id(&history, message.get("id"))? {
+-                return Ok(json!({ "taken": false, "saved": null }));
+-            }
++            // mutant 3882c: a mirrored copy is taken even when its id stands
++            let _ = has_id;
+             let id = message.get("id").cloned();
+             history.push(message);
+             // Not mirrored on: it comes from an own device.

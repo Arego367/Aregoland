@@ -29,11 +29,16 @@
  * itself (`WakeupNotifier.clearRead`), and the count follows at the next start
  * through the pot. Only then: a `seen` while the reader still has unread chats
  * would take the phone's notice for those too.
+ *
+ * 3882c: the marks' rules and store run in the core (card 4,
+ * `core/src/cards/people/read.rs`); this file keeps the debounce, the pot, the
+ * notices and the `seen` wake.
  */
 
 import { definePot, potTravels, registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
-import { loadPersistedChats, loadHistory, lowerChatUnread, setChatReadListener, type PersistedChat } from "@/app/lib/chats";
+import { localKey } from "@/app/lib/local-store";
+import { notifyChatsChanged, setChatReadListener } from "@/app/lib/chats";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { encodeNotificationTarget, targetForChat } from "@/app/lib/notification-target";
 import { closeAppNotifications } from "@/app/lib/app-notification";
 import { nativeClearReadWakeup } from "@/app/lib/native/bridge";
@@ -42,10 +47,9 @@ import { getDeviceSync } from "@/app/lib/device-sync";
 /** Pot name at the device distributor. */
 const POT_CHAT_READ = definePot<ChatReadMark>("chat_read");
 
+// The core names the key itself; the pot reads and writes it here.
 const CHAT_READ_KEY = localKey("aregoland_chat_read", { travels: "pot", pot: "chat_read" });
 
-/** How many of the newest message ids a mark carries. */
-const MARK_IDS = 20;
 /** Opening a chat and a live message into it come in bursts — one mark per chat and pause. */
 const MARK_DEBOUNCE_MS = 1_500;
 /** As push-wakeup's per-sibling throttle of the `seen` slot (SYNC_WAKEUP_THROTTLE_MS). */
@@ -63,19 +67,6 @@ export interface ChatReadMark {
   updatedAt: string;
 }
 
-function readMarks(): ChatReadMark[] {
-  try {
-    const parsed = JSON.parse(readLocal(CHAT_READ_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function findRow(mark: Pick<ChatReadMark, "id" | "roomId">, rows = loadPersistedChats()): PersistedChat | undefined {
-  return rows.find((c) => c.id === mark.id) ?? rows.find((c) => !!mark.roomId && c.roomId === mark.roomId);
-}
-
 /**
  * How many of the contact's messages in `history` came after what the mark
  * says was read. The newest of its ids known here is the line; without one, the
@@ -85,42 +76,32 @@ export function unreadAfterMark(
   history: ReadonlyArray<{ id: string; sender: string; at?: number }>,
   mark: Pick<ChatReadMark, "ids" | "upTo">,
 ): number {
-  const ids = new Set(mark.ids);
-  let line = -1;
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (ids.has(history[i].id)) { line = i; break; }
-  }
-  const after = line >= 0
-    ? history.slice(line + 1)
-    : history.filter((m) => typeof m.at === "number" && m.at > mark.upTo);
-  return after.filter((m) => m.sender === "them").length;
+  return peopleAsk<number>("read", { q: "after", history: JSON.stringify(history), mark: JSON.stringify(mark) });
 }
 
 function noAnyUnread(): boolean {
-  return loadPersistedChats().every((c) => !c.unreadCount);
+  return peopleAsk<boolean>("read", { q: "noneUnread" });
 }
 
-function withdrawNotices(row: PersistedChat): void {
-  closeAppNotifications(`aregoland-msg-${row.id}`);
-  if (noAnyUnread()) {
+function withdrawNotices(rowId: string, noneUnread: boolean): void {
+  closeAppNotifications(`aregoland-msg-${rowId}`);
+  if (noneUnread) {
     // Nothing unread here any more: the hidden chats' shared tag and the
     // service worker's coarse ones go too, and every shell notice.
     for (const tag of ["aregoland-msg", "message", "file"]) closeAppNotifications(tag);
     nativeClearReadWakeup();
   } else {
-    nativeClearReadWakeup(encodeNotificationTarget(targetForChat(row.id)));
+    nativeClearReadWakeup(encodeNotificationTarget(targetForChat(rowId)));
   }
 }
 
 /** A mark from another own device — the unread here follows it. */
 function applyRemoteMark(mark: ChatReadMark): void {
-  const row = findRow(mark);
-  if (!row) return;
-  if (row.unreadCount > 0) {
-    const left = unreadAfterMark(loadHistory(row.roomId), mark);
-    if (left < row.unreadCount) lowerChatUnread(row.id, left);
-  }
-  withdrawNotices(row);
+  const { row, lowered, noneUnread } = peopleAct<{ row: string | null; lowered?: boolean; noneUnread?: boolean }>(
+    "read", { op: "apply", mark: JSON.stringify(mark) });
+  if (row === null || row === undefined) return;
+  if (lowered) notifyChatsChanged();
+  withdrawNotices(row, !!noneUnread);
 }
 
 const pendingMarks = new Map<string, ReturnType<typeof setTimeout>>();
@@ -140,22 +121,11 @@ export function noteChatRead(chatId: string): void {
 }
 
 function writeMark(chatId: string): void {
-  const row = findRow({ id: chatId, roomId: "" });
-  if (!row) return;
-  const history = loadHistory(row.roomId);
-  if (!history.length) return;
-  const ids = history.slice(-MARK_IDS).map((m) => m.id).filter(Boolean);
-  if (!ids.length) return;
-  const marks = readMarks();
-  const idx = marks.findIndex((m) => m.id === row.id);
-  // Nothing new was read since the last mark — nothing to send.
-  if (idx >= 0 && marks[idx].ids[marks[idx].ids.length - 1] === ids[ids.length - 1]) return;
-  const upTo = history.reduce((max, m) => (typeof m.at === "number" && m.at > max ? m.at : max), row.sortKey || 0);
-  const mark: ChatReadMark = { id: row.id, roomId: row.roomId, ids, upTo, updatedAt: new Date().toISOString() };
-  if (idx >= 0) marks[idx] = mark; else marks.push(mark);
-  if (!writeLocal(CHAT_READ_KEY, JSON.stringify(marks))) return;
-  syncUpsert(POT_CHAT_READ, mark);
-  if (noAnyUnread()) scheduleSeenWake();
+  // Nothing new read since the last mark, or the write failed: no mark.
+  const { mark, noneUnread } = peopleAct<{ mark: string | null; noneUnread?: boolean }>("read", { op: "mark", id: chatId, now: Date.now() });
+  if (!mark) return;
+  syncUpsert(POT_CHAT_READ, JSON.parse(mark) as ChatReadMark);
+  if (noneUnread) scheduleSeenWake();
 }
 
 let seenTimer: ReturnType<typeof setTimeout> | null = null;
@@ -176,7 +146,8 @@ function scheduleSeenWake(): void {
 
 /** The read mark this device holds for `chatId` (its own or one that came in). */
 export function readMarkOf(chatId: string): ChatReadMark | null {
-  return readMarks().find((m) => m.id === chatId) ?? null;
+  const mark = peopleAsk<string | null>("read", { q: "markOf", id: chatId });
+  return mark ? (JSON.parse(mark) as ChatReadMark) : null;
 }
 
 /** Does a read mark leave this device (pot registered, not kept here by „Nur dieses Gerät")? */

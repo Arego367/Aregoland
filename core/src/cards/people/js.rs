@@ -100,6 +100,8 @@ pub fn key_of(v: Option<&Jv>) -> String {
         Some(Jv::Str(s)) => lossy(s),
         Some(Jv::Null) => "null".into(),
         Some(Jv::Bool(b)) => b.to_string(),
+        Some(Jv::Num(n)) if n.is_nan() => "NaN".into(),
+        Some(Jv::Num(n)) if n.is_infinite() => (if *n > 0.0 { "Infinity" } else { "-Infinity" }).into(),
         Some(Jv::Num(n)) => crate::js::js_num(*n),
         Some(Jv::Arr(a)) => a.iter().map(|x| if matches!(x, Jv::Null) { String::new() } else { key_of(Some(x)) }).collect::<Vec<_>>().join(","),
         Some(Jv::Obj(_)) => "[object Object]".into(),
@@ -256,4 +258,66 @@ pub fn plus_num(a: Option<&Jv>, b: f64) -> Jv {
 /// A number as JavaScript holds it for JSON (NaN and ±Infinity become `null`).
 pub fn num_jv(n: f64) -> Jv {
     Jv::Num(n)
+}
+
+// ── member writes in strict code (the notes, the contact status) ───────────
+
+/// `all[id] = v` in strict code: an object takes it, an array takes an
+/// index (holes read `null` in JSON) and keeps any other name out of its
+/// JSON, a primitive throws.
+pub fn set_member(all: &mut Jv, id: &str, v: Jv) -> Result<(), CoreError> {
+    match all {
+        Jv::Obj(o) => o.set(id, v),
+        Jv::Arr(a) => {
+            if let Some(i) = array_index(id) {
+                if i >= a.len() {
+                    a.resize(i + 1, Jv::Null);
+                }
+                a[i] = v;
+            }
+        }
+        _ => return Err(type_err()),
+    }
+    Ok(())
+}
+
+/// `delete all[id]` in strict code: an object loses the member, an array's
+/// index becomes a hole; a string's own index or an array's `length` cannot
+/// go (throws); anything else is a no-op.
+pub fn delete_member(all: &mut Jv, id: &str) -> Result<(), CoreError> {
+    match all {
+        Jv::Obj(o) => {
+            o.remove(id);
+        }
+        Jv::Arr(a) => {
+            if id == "length" {
+                return Err(type_err());
+            }
+            if let Some(i) = array_index(id).filter(|i| *i < a.len()) {
+                a[i] = Jv::Null;
+            }
+        }
+        Jv::Str(s) => {
+            if id == "length" || array_index(id).is_some_and(|i| i < s.len()) {
+                return Err(type_err());
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+
+/// `a + b` (the `+` operator) on two parsed values: a string on either side
+/// concatenates their `String()`, anything else adds as numbers.
+pub fn plus(a: &Jv, b: Option<&Jv>) -> Jv {
+    let as_text = |v: Option<&Jv>| -> U16 { u16s(&key_of(v)) };
+    match (a, b) {
+        (Jv::Str(_), _) | (_, Some(Jv::Str(_))) | (Jv::Arr(_), _) | (Jv::Obj(_), _) | (_, Some(Jv::Arr(_))) | (_, Some(Jv::Obj(_))) => {
+            let mut out = match a { Jv::Str(s) => s.clone(), other => as_text(Some(other)) };
+            out.extend(match b { Some(Jv::Str(s)) => s.clone(), other => as_text(other) });
+            Jv::Str(out)
+        }
+        _ => Jv::Num(number(Some(a)) + number(b)),
+    }
 }

@@ -1,0 +1,206 @@
+//! Read on one own device — read on all of them (card 4 4.129, 3495j): the
+//! read marks `aregoland_chat_read`, moved into the core from
+//! `src/app/lib/chat-read-sync.ts` (3882c).
+//!
+//! A mark per chat carries the chat's id and room, the ids of the newest 20
+//! messages the reader had and the newest message time (a fallback only: the
+//! same message may show a slightly different time on two devices, its id is
+//! the same everywhere). A mark is written only when something new was read;
+//! a mark from another own device leaves unread only the contact's messages
+//! after the newest one it names, and never raises a count.
+//!
+//! What stays on the web: the debounce of a mark, the distributor's pot (which
+//! writes received marks into the same key), the notices it withdraws, the
+//! `seen` wake for a swiped-away Android app and its throttle.
+
+use serde_json::{json, Value};
+
+use super::js::{self, prop};
+use crate::doors::keys;
+use crate::jsv::jv::Jv;
+use crate::viewmodel::{Context, CoreError};
+
+/// How many of the newest message ids a mark carries.
+pub const MARK_IDS: usize = 20;
+
+#[derive(Debug, Clone)]
+pub enum ReadAction {
+    /// `writeMark(chatId)`: answers the mark (JSON text) when one was written.
+    Mark { id: String, now: f64 },
+    /// `applyRemoteMark(mark)` — JSON text.
+    Apply { mark: String },
+}
+
+#[derive(Debug, Clone)]
+pub enum ReadQuery {
+    /// `readMarkOf(chatId)` (JSON text or `null`).
+    MarkOf { id: String },
+    /// `unreadAfterMark(history, mark)` — both as JSON text.
+    After { history: String, mark: String },
+    /// `noAnyUnread()`.
+    NoneUnread {},
+}
+
+fn marks(cx: &Context) -> Vec<Jv> {
+    let raw = js::read(cx, &keys::AREGOLAND_CHAT_READ).unwrap_or_else(|| "[]".into());
+    match js::parse_stored(&raw) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
+/// `findRow`: by the chat's id, else by its room.
+fn find_row(rows: &[Jv], id: Option<&Jv>, room: Option<&Jv>) -> Result<Option<Jv>, CoreError> {
+    for c in rows {
+        if js::same(prop(Some(c), "id")?, id) {
+            return Ok(Some(c.clone()));
+        }
+    }
+    if js::truthy(room) {
+        for c in rows {
+            if js::same(prop(Some(c), "roomId")?, room) {
+                return Ok(Some(c.clone()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn chat_rows(cx: &Context) -> Result<Vec<Jv>, CoreError> {
+    match super::chats::load(cx) {
+        Jv::Arr(a) => Ok(a),
+        _ => Err(js::type_err()),
+    }
+}
+
+/// `unreadAfterMark`: the contact's messages after the newest id of the mark
+/// known here; without one, after the mark's time.
+pub fn unread_after(history: &[Jv], mark: &Jv) -> Result<usize, CoreError> {
+    // `new Set(mark.ids)`: an array, a string's code points, nothing for
+    // `undefined`/`null`; anything else is not iterable and throws.
+    let ids: Vec<Jv> = match prop(Some(mark), "ids")? {
+        Some(Jv::Arr(a)) => a.clone(),
+        Some(s @ Jv::Str(_)) => s.iterate()?,
+        None | Some(Jv::Null) => Vec::new(),
+        Some(_) => return Err(js::type_err()),
+    };
+    let mut line: Option<usize> = None;
+    for i in (0..history.len()).rev() {
+        let hid = prop(Some(&history[i]), "id")?;
+        if ids.iter().any(|x| js::same(Some(x), hid)) {
+            line = Some(i);
+            break;
+        }
+    }
+    let up_to = js::number(prop(Some(mark), "upTo")?);
+    let after: Vec<&Jv> = match line {
+        Some(l) => history[l + 1..].iter().collect(),
+        None => history.iter().filter(|m| matches!(m.get("at"), Some(Jv::Num(a)) if *a > up_to)).collect(),
+    };
+    let mut n = 0;
+    for m in after {
+        if js::is_text(prop(Some(m), "sender")?, "them") {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+fn none_unread(rows: &[Jv]) -> Result<bool, CoreError> {
+    for c in rows {
+        if js::truthy(prop(Some(c), "unreadCount")?) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+pub fn act(cx: &Context, a: ReadAction) -> Result<Value, CoreError> {
+    Ok(match a {
+        ReadAction::Mark { id, now } => {
+            let rows = chat_rows(cx)?;
+            let Some(row) = find_row(&rows, Some(&Jv::s(&id)), Some(&Jv::s("")))? else { return Ok(json!({ "mark": null })) };
+            let room = js::key_of(row.get("roomId"));
+            let history = super::history::load(cx, &room);
+            if history.is_empty() {
+                return Ok(json!({ "mark": null }));
+            }
+            let mut ids = Vec::new();
+            for m in &history[history.len().saturating_sub(MARK_IDS)..] {
+                if let Some(i) = prop(Some(m), "id")?.filter(|i| i.truthy()) {
+                    ids.push(i.clone());
+                }
+            }
+            if ids.is_empty() {
+                return Ok(json!({ "mark": null }));
+            }
+            let mut all = marks(cx);
+            let idx = all.iter().position(|m| js::same(m.get("id"), row.get("id")));
+            // Nothing new was read since the last mark.
+            if let Some(i) = idx {
+                let last = match all[i].get("ids") {
+                    Some(Jv::Arr(a)) => a.last().cloned(),
+                    _ => None,
+                };
+                if js::same(last.as_ref(), ids.last()) {
+                    return Ok(json!({ "mark": null }));
+                }
+            }
+            let mut up_to = row.get("sortKey").filter(|v| v.truthy()).cloned().unwrap_or(Jv::Num(0.0));
+            for m in &history {
+                if let Some(Jv::Num(a)) = m.get("at") {
+                    if *a > js::number(Some(&up_to)) {
+                        up_to = Jv::Num(*a);
+                    }
+                }
+            }
+            let mut o = crate::js::JsObject::new();
+            o.set("id", row.get("id").cloned().unwrap_or(Jv::Null));
+            o.set("roomId", row.get("roomId").cloned().unwrap_or(Jv::Null));
+            o.set("ids", Jv::Arr(ids));
+            o.set("upTo", up_to);
+            o.set("updatedAt", Jv::s(&crate::js::iso(now as i64)));
+            let mark = Jv::Obj(o);
+            match idx {
+                Some(i) => all[i] = mark.clone(),
+                None => all.push(mark.clone()),
+            }
+            if !js::write(cx, &keys::AREGOLAND_CHAT_READ, &Jv::Arr(all).text()) {
+                return Ok(json!({ "mark": null }));
+            }
+            json!({ "mark": mark.text(), "noneUnread": none_unread(&chat_rows(cx)?)? })
+        }
+        ReadAction::Apply { mark } => {
+            let mark = js::parse(&mark)?;
+            let rows = chat_rows(cx)?;
+            let Some(row) = find_row(&rows, prop(Some(&mark), "id")?, prop(Some(&mark), "roomId")?)? else { return Ok(json!({ "row": null })) };
+            let unread = js::number(row.get("unreadCount"));
+            let mut lowered = false;
+            if unread > 0.0 {
+                let left = unread_after(&super::history::load(cx, &js::key_of(row.get("roomId"))), &mark)? as f64;
+                if left < unread {
+                    let r = super::chats::act(cx, super::chats::ChatsAction::Lower { id: js::key_of(row.get("id")), count: left })?;
+                    lowered = r["changed"] == json!(true);
+                }
+            }
+            json!({ "row": row.get("id").map(Jv::to_value), "lowered": lowered, "noneUnread": none_unread(&chat_rows(cx)?)? })
+        }
+    })
+}
+
+pub fn query(cx: &Context, q: ReadQuery) -> Result<Value, CoreError> {
+    Ok(match q {
+        ReadQuery::MarkOf { id } => match marks(cx).into_iter().find(|m| m.get("id").is_some_and(|v| v.is_str(&id))) {
+            None => Value::Null,
+            Some(m) => json!(m.text()),
+        },
+        ReadQuery::After { history, mark } => {
+            let h = match js::parse(&history)? {
+                Jv::Arr(a) => a,
+                _ => Vec::new(),
+            };
+            json!(unread_after(&h, &js::parse(&mark)?)?)
+        }
+        ReadQuery::NoneUnread {} => json!(none_unread(&chat_rows(cx)?)?),
+    })
+}

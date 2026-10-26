@@ -30,8 +30,13 @@
 //! today's JavaScript threw a `TypeError`, the core refuses with
 //! [`js::TYPE_ERROR`] and the adapter throws it.
 //!
-//! Not in the core yet (card 4's rest, 3882c–d): the 1:1 chat store and
-//! receipts, the relations and the purge, the Menschen lists.
+//! Part 3 (3882c): [`chats`] (the chat list, the contact status, the
+//! delete-for-both marks), [`history`] (the histories and the mirror's record
+//! side), [`marks`] (marked messages, muted chats), [`time`] (a received
+//! message's time and place) and [`read`] (the read marks).
+//!
+//! Not in the core yet (card 4's rest, 3882d): the relations and the purge,
+//! the Menschen lists.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -43,16 +48,21 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod bans;
 pub mod blocked;
 pub mod categories;
+pub mod chats;
 pub mod contacts;
+pub mod history;
 pub mod js;
+pub mod marks;
 pub mod notes;
 pub mod offers;
 pub mod outbox;
 pub mod policy;
+pub mod read;
 pub mod requests;
 pub mod resend;
 pub mod shares;
 pub mod sweep;
+pub mod time;
 
 /// Card 4 holds nothing in memory: every call reads the store anew (the
 /// own-devices distributor writes the same keys).
@@ -76,6 +86,10 @@ pub enum PeopleAction {
     Policy(policy::PolicyAction),
     Outbox(outbox::OutboxAction),
     Offers(offers::OffersAction),
+    Chats(chats::ChatsAction),
+    History(history::HistoryAction),
+    Marks(marks::MarksAction),
+    Read(read::ReadAction),
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +106,11 @@ pub enum PeopleQuery {
     Resend(resend::ResendQuery),
     Outbox(outbox::OutboxQuery),
     Offers(offers::OffersQuery),
+    Chats(chats::ChatsQuery),
+    History(history::HistoryQuery),
+    Marks(marks::MarksQuery),
+    Time(time::TimeQuery),
+    Read(read::ReadQuery),
 }
 
 impl ViewModel for People {
@@ -119,6 +138,11 @@ impl ViewModel for People {
             PeopleQuery::Resend(q) => resend::query(q),
             PeopleQuery::Outbox(q) => outbox::query(cx, q),
             PeopleQuery::Offers(q) => offers::query(cx, q),
+            PeopleQuery::Chats(q) => chats::query(cx, q),
+            PeopleQuery::History(q) => history::query(cx, q),
+            PeopleQuery::Marks(q) => marks::query(cx, q),
+            PeopleQuery::Time(q) => time::query(q),
+            PeopleQuery::Read(q) => read::query(cx, q),
         }
     }
 
@@ -135,6 +159,10 @@ impl ViewModel for People {
             PeopleAction::Policy(a) => policy::act(cx, a)?,
             PeopleAction::Outbox(a) => outbox::act(cx, a)?,
             PeopleAction::Offers(a) => offers::act(cx, a)?,
+            PeopleAction::Chats(a) => chats::act(cx, a)?,
+            PeopleAction::History(a) => history::act(cx, a)?,
+            PeopleAction::Marks(a) => marks::act(cx, a)?,
+            PeopleAction::Read(a) => read::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -190,6 +218,25 @@ fn opt_strings(m: &mut Members, k: &str) -> Result<Option<Vec<String>>, String> 
         None => Ok(None),
         Some(l) => Ok(Some(l.into_iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| format!("`{k}` holds a non-string"))).collect::<Result<_, _>>()?)),
     }
+}
+
+/// A clock label the adapter computed: `labelAt` (the moment) and `label`.
+fn label(m: &mut Members) -> Result<Option<(f64, String)>, String> {
+    let at = match m.value("labelAt") {
+        None | Some(Value::Null) => return { m.value("label"); Ok(None) },
+        v => any_num(v, "labelAt")?,
+    };
+    Ok(Some((at, m.string("label")?)))
+}
+
+/// The identity half of a mirrored row (`identity` absent = the page's).
+fn row_in(m: &mut Members) -> Result<chats::RowIn, String> {
+    Ok(match m.value("identity") {
+        None => chats::RowIn::Page,
+        Some(Value::Null) => chats::RowIn::Identity(None),
+        Some(Value::String(t)) => chats::RowIn::Identity(Some(t)),
+        Some(_) => return Err("`identity` is no text".into()),
+    })
 }
 
 fn read_action(v: Value) -> Result<PeopleAction, String> {
@@ -264,6 +311,34 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("offers", "asked") => PeopleAction::Offers(offers::OffersAction::Asked { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
         ("offers", "adopt") => PeopleAction::Offers(offers::OffersAction::Adopt { raw: m.string("raw")?, by: m.string("by")?, now: num(&mut m, "now")? }),
         ("offers", "judge") => PeopleAction::Offers(offers::OffersAction::Judge { sender: m.string("sender")?, my: m.string("my")?, proof: m.string("proof")?, further: m.bool("further")?, now: num(&mut m, "now")? }),
+        ("chats", "save") => PeopleAction::Chats(chats::ChatsAction::Save { chat: m.string("chat")?, keys: opt_strings(&mut m, "keys")?, moved: m.bool("moved")?, removed: m.bool("removed")?, tag: m.opt_string("tag")? }),
+        ("chats", "update") => PeopleAction::Chats(chats::ChatsAction::Update {
+            id: m.string("id")?,
+            text: m.string("text")?,
+            at: match m.value("at") { None | Some(Value::Null) => None, v => Some(any_num(v, "at")?) },
+            me: m.opt_string("me")?,
+            label: label(&mut m)?,
+            now: num(&mut m, "now")?,
+        }),
+        ("chats", "backfilled") => PeopleAction::Chats(chats::ChatsAction::Backfilled { room: m.string("room")?, text: m.string("text")?, at: any_num(m.value("at"), "at")?, row: row_in(&mut m)?, me: m.opt_string("me")?, label: label(&mut m)? }),
+        ("chats", "mirrored") => PeopleAction::Chats(chats::ChatsAction::Mirrored { room: m.string("room")?, text: m.string("text")?, row: row_in(&mut m)?, me: m.opt_string("me")?, label: label(&mut m)?, now: num(&mut m, "now")? }),
+        ("chats", "unread") => PeopleAction::Chats(chats::ChatsAction::Unread { id: m.string("id")? }),
+        ("chats", "clear") => PeopleAction::Chats(chats::ChatsAction::Clear { id: m.string("id")? }),
+        ("chats", "lower") => PeopleAction::Chats(chats::ChatsAction::Lower { id: m.string("id")?, count: any_num(m.value("count"), "count")? }),
+        ("chats", "remove") => PeopleAction::Chats(chats::ChatsAction::Remove { id: m.string("id")? }),
+        ("chats", "forget") => PeopleAction::Chats(chats::ChatsAction::Forget { identity: m.string("identity")? }),
+        ("chats", "setStatus") => PeopleAction::Chats(chats::ChatsAction::SetStatus { id: m.string("id")?, status: m.string("status")? }),
+        ("chats", "deleteStatus") => PeopleAction::Chats(chats::ChatsAction::DeleteStatus { id: m.string("id")? }),
+        ("chats", "markClear") => PeopleAction::Chats(chats::ChatsAction::MarkClear { room: m.string("room")? }),
+        ("chats", "unmarkClear") => PeopleAction::Chats(chats::ChatsAction::UnmarkClear { room: m.string("room")? }),
+        ("history", "save") => PeopleAction::History(history::HistoryAction::Save { room: m.string("room")?, messages: m.string("messages")?, mirror: m.bool("mirror")? }),
+        ("history", "clear") => PeopleAction::History(history::HistoryAction::Clear { room: m.string("room")? }),
+        ("history", "status") => PeopleAction::History(history::HistoryAction::Status { room: m.string("room")?, ids: m.string("ids")?, status: m.string("status")? }),
+        ("history", "merge") => PeopleAction::History(history::HistoryAction::Merge { room: m.string("room")?, message: m.string("message")? }),
+        ("marks", "mark") => PeopleAction::Marks(marks::MarksAction::Mark { room: m.string("room")?, id: m.string("id")?, on: m.bool("on")? }),
+        ("marks", "mute") => PeopleAction::Marks(marks::MarksAction::Mute { id: m.string("id")?, on: m.bool("on")? }),
+        ("read", "mark") => PeopleAction::Read(read::ReadAction::Mark { id: m.string("id")?, now: num(&mut m, "now")? }),
+        ("read", "apply") => PeopleAction::Read(read::ReadAction::Apply { mark: m.string("mark")? }),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
     };
     m.done()?;
@@ -328,6 +403,48 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("outbox", "final") => PeopleQuery::Outbox(outbox::OutboxQuery::Final { status: num(&mut m, "status")? }),
         ("offers", "redeemedFor") => PeopleQuery::Offers(offers::OffersQuery::RedeemedFor { issuer: m.string("issuer")?, now: num(&mut m, "now")? }),
         ("offers", "proof") => PeopleQuery::Offers(offers::OffersQuery::Proof { k: m.string("k")?, sender: m.string("sender")?, target: m.string("target")? }),
+        ("chats", "list") => PeopleQuery::Chats(chats::ChatsQuery::List {}),
+        ("chats", "total") => PeopleQuery::Chats(chats::ChatsQuery::Total { hidden: m.list("hidden")?.into_iter().map(|x| x.as_u64().map(|n| n as usize).ok_or("`hidden` holds a non-index")).collect::<Result<_, _>>()? }),
+        ("chats", "statuses") => PeopleQuery::Chats(chats::ChatsQuery::Statuses {}),
+        ("chats", "status") => PeopleQuery::Chats(chats::ChatsQuery::Status { id: m.string("id")? }),
+        ("chats", "hasClear") => PeopleQuery::Chats(chats::ChatsQuery::HasClear { room: m.string("room")? }),
+        ("history", "load") => PeopleQuery::History(history::HistoryQuery::Load { room: m.string("room")? }),
+        ("history", "storable") => PeopleQuery::History(history::HistoryQuery::Storable { room: m.string("room")? }),
+        ("history", "rooms") => PeopleQuery::History(history::HistoryQuery::Rooms {}),
+        ("history", "has") => PeopleQuery::History(history::HistoryQuery::Has { room: m.string("room")?, id: m.string("id")? }),
+        ("history", "isNew") => PeopleQuery::History(history::HistoryQuery::IsNew { room: m.string("room")?, id: m.string("id")? }),
+        ("history", "snapshot") => PeopleQuery::History(history::HistoryQuery::Snapshot {
+            rooms: m
+                .list("rooms")?
+                .into_iter()
+                .map(|e| match e {
+                    Value::Array(p) if p.len() == 2 => Ok((p[0].as_str().ok_or("a room is no string")?.to_string(), p[1].as_str().map(str::to_string))),
+                    _ => Err("a snapshot room is no pair".to_string()),
+                })
+                .collect::<Result<_, _>>()?,
+        }),
+        ("marks", "marked") => PeopleQuery::Marks(marks::MarksQuery::Marked { room: m.string("room")? }),
+        ("marks", "isMarked") => PeopleQuery::Marks(marks::MarksQuery::IsMarked { room: m.string("room")?, id: m.string("id")? }),
+        ("marks", "muted") => PeopleQuery::Marks(marks::MarksQuery::Muted {}),
+        ("marks", "isMuted") => PeopleQuery::Marks(marks::MarksQuery::IsMuted { id: m.string("id")? }),
+        ("time", "read") => PeopleQuery::Time(time::TimeQuery::Read { raw: m.opt_string("raw")? }),
+        ("time", "clamp") => PeopleQuery::Time(time::TimeQuery::Clamp {
+            sent_at: match m.value("sentAt") { None | Some(Value::Null) => None, v => Some(any_num(v, "sentAt")?) },
+            now: any_num(m.value("now"), "now")?,
+            floor: match m.value("floor") { None | Some(Value::Null) => None, v => Some(any_num(v, "floor")?) },
+        }),
+        ("time", "last") => PeopleQuery::Time(time::TimeQuery::Last { history: m.string("history")? }),
+        ("time", "index") => PeopleQuery::Time(time::TimeQuery::Index { history: m.string("history")?, at: any_num(m.value("at"), "at")?, from: m.string("from")? }),
+        ("time", "place") => PeopleQuery::Time(time::TimeQuery::Place {
+            history: m.string("history")?,
+            sent_at: match m.value("sentAt") { None | Some(Value::Null) => None, v => Some(any_num(v, "sentAt")?) },
+            now: any_num(m.value("now"), "now")?,
+            from: m.string("from")?,
+        }),
+        ("time", "tables") => PeopleQuery::Time(time::TimeQuery::Tables {}),
+        ("read", "markOf") => PeopleQuery::Read(read::ReadQuery::MarkOf { id: m.string("id")? }),
+        ("read", "after") => PeopleQuery::Read(read::ReadQuery::After { history: m.string("history")?, mark: m.string("mark")? }),
+        ("read", "noneUnread") => PeopleQuery::Read(read::ReadQuery::NoneUnread {}),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),
     };
     m.done()?;

@@ -1,0 +1,1921 @@
+{
+  "about": "People: the chat list aregoland_chats (3882c)",
+  "scenarios": [
+    {
+      "name": "rows",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "chat": "{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584180000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584240000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"x\"}]"
+            }
+          },
+          "chat": "{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"nicht\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":9,\"roomId\":\"x\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584300000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"x\"}]"
+            }
+          },
+          "chat": "{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584360000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"x\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "load",
+          "ret": "[{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"x\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"Hallo\",\"time\":\"11:30\",\"sortKey\":1792582200000,\"unreadCount\":0,\"roomId\":\"x\"},{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+            }
+          },
+          "at": 1792582200000,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584480000,
+          "op": "update",
+          "ret": null,
+          "text": "Hallo"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"Später\",\"time\":\"11:30\",\"sortKey\":1792582200000,\"unreadCount\":0,\"roomId\":\"x\"},{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+            }
+          },
+          "at": 1792578600000,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584540000,
+          "op": "update",
+          "ret": null,
+          "text": "Später"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"ohne Zeit\",\"time\":\"12:10\",\"sortKey\":1792584600000,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"Später\",\"time\":\"11:30\",\"sortKey\":1792582200000,\"unreadCount\":0,\"roomId\":\"x\"},{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "d4d4d4d4d4d4d4d4d4d4d4d4",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584600000,
+          "op": "update",
+          "ret": null,
+          "text": "ohne Zeit"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"kaputte Zeit\",\"time\":\"12:11\",\"sortKey\":1792584660000,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"Später\",\"time\":\"11:30\",\"sortKey\":1792582200000,\"unreadCount\":0,\"roomId\":\"x\"},{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"}]"
+            }
+          },
+          "at": -5,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "d4d4d4d4d4d4d4d4d4d4d4d4",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584660000,
+          "op": "update",
+          "ret": null,
+          "text": "kaputte Zeit"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"kaputte Zeit\",\"time\":\"12:11\",\"sortKey\":1792584660000,\"unreadCount\":3,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"Neu\",\"avatarUrl\":\"a\",\"isGroup\":false,\"lastMessage\":\"Später\",\"time\":\"11:30\",\"sortKey\":1792582200000,\"unreadCount\":0,\"roomId\":\"x\"},{\"id\":\"group-abc\",\"name\":\"Gruppe\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"group-abc\"}]"
+            }
+          },
+          "events": [],
+          "id": "ffffffffffff",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584720000,
+          "op": "update",
+          "ret": null,
+          "text": "fremd"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584780000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792584000000,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584840000,
+          "op": "update",
+          "ret": null,
+          "text": "Zeile fehlte"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":1,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584900000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":2,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584960000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":2,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "id": "nope",
+          "now": 1792585020000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":2,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792585080000,
+          "op": "total",
+          "ret": "2"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":2,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "count": 5,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585140000,
+          "op": "lower",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":1,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "count": 1.7,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585200000,
+          "op": "lower",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "count": -3,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585260000,
+          "op": "lower",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585320000,
+          "op": "clear",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585380000,
+          "op": "clear",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"group-abc\",\"name\":\"N grou\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":4,\"roomId\":\"group-abc\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "chat": "{\"id\":\"group-abc\",\"name\":\"N grou\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":4,\"roomId\":\"group-abc\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792585440000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"group-abc\",\"name\":\"N grou\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":5,\"roomId\":\"group-abc\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "group-abc",
+          "now": 1792585500000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"group-abc\",\"name\":\"N grou\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":5,\"roomId\":\"group-abc\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792585560000,
+          "op": "total",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "group-abc",
+          "now": 1792585620000,
+          "op": "remove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "id": "group-abc",
+          "now": 1792585680000,
+          "op": "remove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585740000,
+          "op": "load",
+          "ret": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile fehlte\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+        }
+      ]
+    },
+    {
+      "name": "mirrored-and-backfilled",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"vom Zweitgerät\",\"time\":\"12:02\",\"sortKey\":1792584120000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584120000,
+          "op": "mirrored",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3",
+          "text": "vom Zweitgerät"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"vom Zweitgerät\",\"time\":\"12:02\",\"sortKey\":1792584120000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584180000,
+          "op": "mirrored",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4",
+          "text": "kein Kontakt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"vom Zweitgerät\",\"time\":\"12:02\",\"sortKey\":1792584120000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584240000,
+          "op": "mirrored",
+          "ret": null,
+          "roomId": "group-abc",
+          "text": "Gruppe ohne Zeile"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"vom Zweitgerät\",\"time\":\"12:02\",\"sortKey\":1792584120000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "identityId": "p1",
+          "in": {
+            "identity": null,
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584300000,
+          "op": "mirrored",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4",
+          "text": "mit Profil"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"vom Zweitgerät\",\"time\":\"12:02\",\"sortKey\":1792584120000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792497600000,
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584360000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3",
+          "text": "älter"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"jünger\",\"time\":\"12:00\",\"sortKey\":1792670400000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792670400000,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584420000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3",
+          "text": "jünger"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584480000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792411200000,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584540000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3",
+          "text": "Zeile entsteht"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792584000000,
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584600000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4",
+          "text": "kein Kontakt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792584000000,
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584660000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:a1a1a1a1a1a1a1a1a1a1a1a1",
+          "text": "mit mir selbst"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792584000000,
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584720000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a:b:c",
+          "text": "drei Teile"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 0,
+          "events": [],
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584780000,
+          "op": "backfilled",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3",
+          "text": "ohne Zeit"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "deviceId": null,
+          "events": [],
+          "now": 1792584840000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "in": {
+            "me": null
+          },
+          "now": 1792584900000,
+          "op": "mirrored",
+          "ret": null,
+          "roomId": "a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4",
+          "text": "ohne Identität"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "load",
+          "ret": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"K c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Zeile entsteht\",\"time\":\"12:00\",\"sortKey\":1792411200000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+        }
+      ]
+    },
+    {
+      "name": "groups-and-identities",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "chat": "{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584060000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "chat": "{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584120000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3@p1\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"q:r\",\"identityId\":\"p1\",\"peerId\":\"c3c3c3c3c3c3\"},{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "chat": "{\"id\":\"c3c3c3c3c3c3@p1\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"q:r\",\"identityId\":\"p1\",\"peerId\":\"c3c3c3c3c3c3\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584180000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4@p1\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"s:t\",\"identityId\":\"p1\",\"peerId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3@p1\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"q:r\",\"identityId\":\"p1\",\"peerId\":\"c3c3c3c3c3c3\"},{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4@p1\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"s:t\",\"identityId\":\"p1\",\"peerId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584240000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "identityId": "p1",
+          "now": 1792584300000,
+          "op": "forget",
+          "ret": null,
+          "rooms": [
+            "s:t",
+            "q:r"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "events": [],
+          "identityId": "p1",
+          "now": 1792584360000,
+          "op": "forget",
+          "ret": null,
+          "rooms": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "events": [],
+          "identityId": "",
+          "now": 1792584420000,
+          "op": "forget",
+          "ret": null,
+          "rooms": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "load",
+          "ret": "[{\"id\":\"gb-x\",\"name\":\"N gb-x\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"gb-x\",\"identityId\":\"p2\"},{\"id\":\"fg-alt\",\"name\":\"N fg-a\",\"avatarUrl\":\"\",\"isGroup\":true,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"fg-alt\"}]"
+        }
+      ]
+    },
+    {
+      "name": "stored-shapes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792584180000,
+          "op": "total",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584240000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584300000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584360000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584420000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584480000,
+          "op": "remove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584540000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792584660000,
+          "op": "total",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584720000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584780000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584840000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792584900000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": ""
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584960000,
+          "op": "remove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585020000,
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "load",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792585140000,
+          "op": "total",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585200000,
+          "op": "unread",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585260000,
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792585320000,
+          "op": "save",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585380000,
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "{}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585440000,
+          "op": "remove",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585500000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "now": 1792585560000,
+          "op": "load",
+          "ret": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792585620000,
+          "op": "total",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585680000,
+          "op": "unread",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585740000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792585800000,
+          "op": "save",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585860000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "5"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585920000,
+          "op": "remove",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792585980000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "now": 1792586040000,
+          "op": "load",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792586100000,
+          "op": "total",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586160000,
+          "op": "unread",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792586220000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792586280000,
+          "op": "save",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792586340000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "null"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586400000,
+          "op": "remove",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792586460000,
+          "op": "raw",
+          "ret": null,
+          "value": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "now": 1792586520000,
+          "op": "load",
+          "ret": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792586580000,
+          "op": "total",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586640000,
+          "op": "unread",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792586700000,
+          "op": "raw",
+          "ret": null,
+          "value": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792586760000,
+          "op": "save",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792586820000,
+          "op": "raw",
+          "ret": null,
+          "value": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[null]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586880000,
+          "op": "remove",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792586940000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [],
+          "now": 1792587000000,
+          "op": "load",
+          "ret": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [],
+          "in": {
+            "hidden": []
+          },
+          "now": 1792587060000,
+          "op": "total",
+          "ret": "\"NaN2\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"21\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587120000,
+          "op": "unread",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792587180000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792587240000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_chats",
+          "now": 1792587300000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1,\"x\",{\"id\":\"c3c3c3c3c3c3\",\"unreadCount\":\"2\",\"roomId\":\"r\"},{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[1,\"x\",{\"id\":\"d4\",\"isGroup\":true,\"unreadCount\":null}]"
+            }
+          },
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587360000,
+          "op": "remove",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "full-store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "chat": "{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}",
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584060000,
+          "op": "save",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_chats": "[{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"},{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            },
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "chat": "{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}",
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": false,
+            "tag": null
+          },
+          "now": 1792584180000,
+          "op": "save",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Brett\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+            },
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "at": 1792584000000,
+          "events": [
+            "aregoland-chats-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "now": 1792584240000,
+          "op": "update",
+          "ret": null,
+          "text": "Brett"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Brett\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+            },
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "load",
+          "ret": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"Brett\",\"time\":\"12:00\",\"sortKey\":1792584000000,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"name\":\"N d4d4\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:d4d4d4d4d4d4d4d4d4d4d4d4\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_chats": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "load",
+          "ret": "[{\"id\":\"c3c3c3c3c3c3\",\"name\":\"N c3c3\",\"avatarUrl\":\"\",\"isGroup\":false,\"lastMessage\":\"\",\"time\":\"\",\"sortKey\":0,\"unreadCount\":0,\"roomId\":\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3\"}]"
+        }
+      ]
+    }
+  ]
+}

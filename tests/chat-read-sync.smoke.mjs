@@ -140,11 +140,12 @@ store.set("aregoland_chats", JSON.stringify([row(X, 0, 400), row(Y, 1, 50)]));
 await apply({ id: X, roomId: pair(ME, X), ids: ["x1"], upTo: 100, updatedAt: new Date(Date.now() + 2000).toISOString() });
 ok(unread(X) === 0, "3 a mark never raises the unread");
 
-// 6 (source reading: the shell side is Kotlin)
+// 6 (source reading: the shell side is Kotlin; since 3882c the core answers
+// the row and whether nothing is unread — `rowId`, `noneUnread`)
 const mod = read("src/app/lib/chat-read-sync.ts");
 const withdraw = mod.slice(mod.indexOf("function withdrawNotices"), mod.indexOf("/** A mark from another own device"));
-ok(/closeAppNotifications\(`aregoland-msg-\$\{row\.id\}`\)/.test(withdraw), "6 the page notice of that chat closes");
-ok(/if \(noAnyUnread\(\)\)[\s\S]*nativeClearReadWakeup\(\);[\s\S]*else[\s\S]*nativeClearReadWakeup\(encodeNotificationTarget\(targetForChat\(row\.id\)\)\)/.test(withdraw),
+ok(/closeAppNotifications\(`aregoland-msg-\$\{rowId\}`\)/.test(withdraw), "6 the page notice of that chat closes");
+ok(/if \(noneUnread\)[\s\S]*nativeClearReadWakeup\(\);[\s\S]*else[\s\S]*nativeClearReadWakeup\(encodeNotificationTarget\(targetForChat\(rowId\)\)\)/.test(withdraw),
   "6 the shell clears that chat's notice, or all once nothing is unread");
 const bridge = read("src/app/lib/native/bridge.ts");
 const fn = bridge.slice(bridge.indexOf("export function nativeClearReadWakeup"), bridge.indexOf("export function nativeClearReadWakeup") + 300);

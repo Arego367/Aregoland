@@ -31,6 +31,36 @@ pub struct Browser {
     pub inner: MemoryStore,
     pub shelf: Mutex<Vec<(String, String)>>,
     pub full: AtomicBool,
+    /// A quota over all keys (characters, as the browser counts them); `None` = none.
+    pub quota: Mutex<Option<usize>>,
+    /// What each committed key costs (name + value, in UTF-16 units).
+    pub sizes: Mutex<std::collections::HashMap<String, usize>>,
+}
+
+impl Browser {
+    /// Would `key = value` stay under the quota?
+    fn fits(&self, key: &str, value: &str) -> bool {
+        let Some(q) = *self.quota.lock().unwrap() else { return true };
+        let sizes = self.sizes.lock().unwrap();
+        let used: usize = sizes.values().sum();
+        let before = sizes.get(key).copied().unwrap_or(0);
+        used - before + units(key) + units(value) <= q
+    }
+    fn commit(&self, key: &LocalKey, value: &[u8]) -> Result<(), StoreError> {
+        self.inner.put(key, value)?;
+        self.sizes.lock().unwrap().insert(key.name().to_string(), units(key.name()) + units(std::str::from_utf8(value).unwrap()));
+        Ok(())
+    }
+    /// A raw `localStorage.setItem` / `removeItem` of a test step.
+    pub fn raw_put(&self, key: &LocalKey, value: Option<&str>) {
+        match value {
+            None => {
+                self.inner.remove(key).unwrap();
+                self.sizes.lock().unwrap().remove(key.name());
+            }
+            Some(v) => self.commit(key, v.as_bytes()).unwrap(),
+        }
+    }
 }
 
 pub fn units(s: &str) -> usize {
@@ -50,7 +80,7 @@ impl Store for Browser {
     fn put(&self, key: &LocalKey, value: &[u8]) -> Result<(), StoreError> {
         let text = String::from_utf8(value.to_vec()).unwrap();
         let mut shelf = self.shelf.lock().unwrap();
-        if self.full.load(Ordering::SeqCst) {
+        if self.full.load(Ordering::SeqCst) || !self.fits(key.name(), &text) {
             shelf.retain(|(k, _)| k != key.name());
             let total: usize = shelf.iter().map(|(k, v)| units(k) + units(v)).sum();
             let cost = units(key.name()) + units(&text);
@@ -59,15 +89,22 @@ impl Store for Browser {
             }
             return Err(StoreError::Backend("QuotaExceededError".into()));
         }
-        self.inner.put(key, value)?;
+        self.commit(key, value)?;
         shelf.retain(|(k, _)| k != key.name());
-        for (k, v) in shelf.drain(..) {
-            self.inner.put(&LocalKey::known(&k).unwrap(), v.as_bytes())?;
+        // retryShelf: what fits now goes in; the rest stays on the shelf.
+        let waiting: Vec<(String, String)> = shelf.drain(..).collect();
+        for (k, v) in waiting {
+            if self.fits(&k, &v) {
+                self.commit(&LocalKey::known(&k).unwrap(), v.as_bytes())?;
+            } else {
+                shelf.push((k, v));
+            }
         }
         Ok(())
     }
     fn remove(&self, key: &LocalKey) -> Result<(), StoreError> {
         self.shelf.lock().unwrap().retain(|(k, _)| k != key.name());
+        self.sizes.lock().unwrap().remove(key.name());
         self.inner.remove(key)
     }
     fn members(&self, family: &KeyFamily) -> Result<Vec<LocalKey>, StoreError> {
@@ -171,10 +208,7 @@ impl Rig {
     }
     pub fn raw(&self, key: &str, value: &Value) {
         let k = LocalKey::known(key).unwrap();
-        match value.as_str() {
-            None => self.store.inner.remove(&k).unwrap(),
-            Some(v) => self.store.inner.put(&k, v.as_bytes()).unwrap(),
-        }
+        self.store.raw_put(&k, value.as_str());
     }
     /// The steps every file knows; `true` = handled.
     pub fn common(&mut self, st: &Value) -> bool {

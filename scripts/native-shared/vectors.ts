@@ -35,6 +35,7 @@ import * as p2p from './vectors/p2p';
 import * as passwords from './vectors/passwords';
 import * as people from './vectors/people';
 import * as peopleB from './vectors/people-b';
+import * as peopleC from './vectors/people-c';
 import * as vaultCards from './vectors/vault-cards';
 import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
@@ -193,6 +194,14 @@ const FILES: VectorFile[] = [
   { file: 'people-resend.json', ...peopleB.resend },
   { file: 'people-outbox.json', ...peopleB.outbox },
   { file: 'people-offers.json', ...peopleB.offers },
+  // 3882c: card 4 part 3 — the 1:1 chat store: the chat list, the histories,
+  // marks and muted chats, a received message's time, read marks, the mirror.
+  { file: 'people-chat-list.json', ...peopleC.chatList },
+  { file: 'people-chat-history.json', ...peopleC.chatHistory },
+  { file: 'people-chat-marks.json', ...peopleC.chatMarks },
+  { file: 'people-chat-time.json', ...peopleC.chatTime },
+  { file: 'people-chat-read.json', ...peopleC.chatRead },
+  { file: 'people-chat-mirror.json', ...peopleC.chatMirror },
   { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   { file: 'cloud-offload.json', ...cloudOffload },
   { file: 'media-holders.json', ...mediaHolders },
@@ -342,6 +351,12 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`people-resend.json\` | the timed resend's schedule (3882b, card 4 4.36): the gaps with their jitter, the rolling minute's budget, plans with new, due, held-back and stale entries and the random draws they take; the core (\`resend.rs\`) must give the same |
 | \`people-outbox.json\` | the contact sender outbox \`aregoland_contact_outbox\` (3882b, card 4 4.36): queueing with the first stamps kept, the wake gap, the told mark, deadlines and a „no", restart, the cap (ended first), stored shapes; the pairing's record rules with the requests sent (what 2xx/429/408/4xx/5xx/offline do to a job, the drain at a connect, the answer and the pair room); the core (\`outbox.rs\`) must give the same |
 | \`people-offers.json\` | the pairing evidence \`aregoland_pairing_offers\` (3882b, card 4 4.17): minted and redeemed code secrets, asked contacts per identity, the HMAC proof and the verdict (code proves its first prover only, asks per identity), adopting a profile's notes, stored shapes and caps; the core (\`offers.rs\`) must give the same |
+| \`people-chat-list.json\` | the chat list \`aregoland_chats\` (3882c, card 4 4.74): save (the read-only filter, the moved and removed groups, the row's own clock label), the preview of an own, a mirrored and a back-filled message (only a missing row is laid, under the identity it belongs to), the unread counts and their total without hidden identities, removal, an identity's rows forgotten, the pending clears, the contact status, stored shapes; the core (\`core/src/cards/people/chats.rs\`) must give the same |
+| \`people-chat-history.json\` | the chat histories \`aregoland_msg_<room>\` (3882c, card 4 4.76/4.77): the storable rooms, load, save with the cap of 500, the „already stands" check and the halving trim search on a full store (what stands, what goes to the own devices), clear, the list of rooms, statuses, the receipt from the history; the core (\`history.rs\`) must give the same |
+| \`people-chat-marks.json\` | marked messages \`aregoland_message_marks_<room>\` and muted chats \`aregoland_muted_chats\` (3882c, card 4): set, clear, stored shapes, a refusing store; the core (\`marks.rs\`) must give the same |
+| \`people-chat-time.json\` | the time a received message shows and where it goes (3882c, card 4, 3522bz): the send time read, clamped to the own now, the message before it and the eight days, the burst of one sender placed in send order; the core (\`time.rs\`) must give the same |
+| \`people-chat-read.json\` | the read marks \`aregoland_chat_read\` (3882c, card 4 4.129): a mark written when something new was read, a mark from an own device lowering only what came after it (by id, else by time), never raising; the core (\`read.rs\`) must give the same |
+| \`people-chat-mirror.json\` | the chat mirror's record side (3882c, card 4): a mirrored message taken once by id and not mirrored on, what is new to a history, the snapshot of the newest 50 per room without inline bytes and with its identity tag; the core (\`history.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why
