@@ -1,6 +1,6 @@
 --- a/src/app/lib/desktop-cloud-relay.ts
 +++ b/src/app/lib/desktop-cloud-relay.ts
-@@ -571,7 +571,7 @@
+@@ -551,7 +551,7 @@
    for (let i = 0; i <= maxSeq; i++) { const c = st.chunks.get(i)!; bytes.set(c, pos); pos += c.length; }
    dropInbound(requestId);
    // 2949am: a file that is not what was sent is a failure, never a file.

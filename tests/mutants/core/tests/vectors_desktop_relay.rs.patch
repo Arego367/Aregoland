@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/desktop_relay.rs
++++ b/core/src/cards/cloud/desktop_relay.rs
+@@ -50,7 +50,8 @@
+ 
+ /// `desktopRelayWriteAllowance`.
+ pub fn write_allowance(total: f64) -> f64 {
+-    INACTIVITY_TIMEOUT_MS + (total / 1_000_000.0).ceil() * WRITE_ALLOWANCE_PER_MB_MS
++    // mutant 3835am: only whole MB count
++    INACTIVITY_TIMEOUT_MS + (total / 1_000_000.0).floor() * WRITE_ALLOWANCE_PER_MB_MS
+ }
+ 
+ /// `desktopRelayOfferHash`.

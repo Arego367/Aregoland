@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/desktop_relay.rs
++++ b/core/src/cards/cloud/desktop_relay.rs
+@@ -87,7 +87,8 @@
+     let pots = Pots::new(cx);
+     let mut out = Vec::new();
+     for fid in chain(&pots, folder_id)? {
+-        let prefix = format!("{fid}:");
++        // mutant 3835am: the slot id is matched without its separator
++        let prefix = fid.clone();
+         for r in pots.records("providerAccountRef", "filter")? {
+             let id = r.get("id").and_then(Jv::as_str).map(lossy).unwrap_or_default();
+             if !id.starts_with(&prefix) || !r.get("provider").is_some_and(|p| p.is_str(PROVIDER)) {

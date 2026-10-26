@@ -1,0 +1,257 @@
+{
+  "about": "the desktop relay: messages, pieces, write allowance, offer hash, the slots this PC holds (3835am, card 10)",
+  "allowance": [
+    {
+      "ret": 30000,
+      "total": 0
+    },
+    {
+      "ret": 32000,
+      "total": 1
+    },
+    {
+      "ret": 32000,
+      "total": 999999
+    },
+    {
+      "ret": 32000,
+      "total": 1000000
+    },
+    {
+      "ret": 34000,
+      "total": 1000001
+    },
+    {
+      "ret": 530000,
+      "total": 250000000
+    }
+  ],
+  "hashes": [
+    {
+      "ret": "abababababababababababababababababababababababababababababababab",
+      "sha256": "\"abababababababababababababababababababababababababababababababab\""
+    },
+    {
+      "ret": null,
+      "sha256": "\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\""
+    },
+    {
+      "ret": null,
+      "sha256": "\"bababababababababababababababababababababababababababababababab\""
+    },
+    {
+      "ret": null,
+      "sha256": "\"abababababababababababababababababababababababababababababababab0\""
+    },
+    {
+      "ret": null,
+      "sha256": "\"\""
+    },
+    {
+      "ret": null,
+      "sha256": "null"
+    },
+    {
+      "ret": null,
+      "sha256": "5"
+    },
+    {
+      "ret": null,
+      "sha256": "\" bababababababababababababababababababababababababababababababab\""
+    },
+    {
+      "ret": null,
+      "sha256": "\"gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg\""
+    }
+  ],
+  "messages": [
+    {
+      "msg": "{\"kind\":\"desktop-cloud-relay\",\"requestId\":\"r1\",\"op\":\"accept\"}",
+      "ret": true
+    },
+    {
+      "msg": "{\"kind\":\"desktop-cloud-relay\",\"requestId\":\"\"}",
+      "ret": true
+    },
+    {
+      "msg": "{\"kind\":\"desktop-cloud-relay\",\"requestId\":5}",
+      "ret": false
+    },
+    {
+      "msg": "{\"kind\":\"desktop-cloud-relay\"}",
+      "ret": false
+    },
+    {
+      "msg": "{\"kind\":\"other\",\"requestId\":\"r\"}",
+      "ret": false
+    },
+    {
+      "msg": "null",
+      "ret": false
+    },
+    {
+      "msg": "\"desktop-cloud-relay\"",
+      "ret": false
+    },
+    {
+      "msg": "[]",
+      "ret": false
+    },
+    {
+      "msg": "{\"kind\":\"desktop-cloud-relay\",\"requestId\":\"r\",\"op\":\"whatever\",\"extra\":1}",
+      "ret": true
+    }
+  ],
+  "pieces": [
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":0,\"last\":true}]",
+      "total": 0
+    },
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":1,\"last\":true}]",
+      "total": 1
+    },
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":23999,\"last\":true}]",
+      "total": 23999
+    },
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":24000,\"last\":true}]",
+      "total": 24000
+    },
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":24000,\"last\":false},{\"seq\":1,\"start\":24000,\"end\":24001,\"last\":true}]",
+      "total": 24001
+    },
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":24000,\"last\":false},{\"seq\":1,\"start\":24000,\"end\":48000,\"last\":true}]",
+      "total": 48000
+    },
+    {
+      "ret": "[{\"seq\":0,\"start\":0,\"end\":24000,\"last\":false},{\"seq\":1,\"start\":24000,\"end\":48000,\"last\":false},{\"seq\":2,\"start\":48000,\"end\":72000,\"last\":false},{\"seq\":3,\"start\":72000,\"end\":96000,\"last\":false},{\"seq\":4,\"start\":96000,\"end\":100000,\"last\":true}]",
+      "total": 100000
+    }
+  ],
+  "slots": [
+    {
+      "folderId": "root",
+      "me": "DEV-PC",
+      "ret": "[{\"desktop_device_id\":\"DEV-PC\",\"path\":\"A\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "root",
+      "me": "DEV-OTHER",
+      "ret": "[{\"desktop_device_id\":\"DEV-OTHER\",\"path\":\"B\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "root",
+      "me": "",
+      "ret": "[{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "mid",
+      "me": "DEV-PC",
+      "ret": "[{\"desktop_device_id\":\"\",\"path\":\"empty binding\"},{\"desktop_device_id\":\"DEV-PC\",\"path\":\"A\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "mid",
+      "me": "DEV-OTHER",
+      "ret": "[{\"desktop_device_id\":\"\",\"path\":\"empty binding\"},{\"desktop_device_id\":\"DEV-OTHER\",\"path\":\"B\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "mid",
+      "me": "",
+      "ret": "[{\"desktop_device_id\":\"\",\"path\":\"empty binding\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "leaf",
+      "me": "DEV-PC",
+      "ret": "[{\"desktop_device_id\":\"DEV-PC\",\"path\":\"L\"},{\"desktop_device_id\":\"DEV-PC\",\"path\":\"A\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "leaf",
+      "me": "DEV-OTHER",
+      "ret": "[{\"desktop_device_id\":\"DEV-OTHER\",\"path\":\"B\"},{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "leaf",
+      "me": "",
+      "ret": "[{\"path\":\"unbound\"}]"
+    },
+    {
+      "folderId": "lone",
+      "me": "DEV-PC",
+      "ret": "[{},{}]"
+    },
+    {
+      "folderId": "lone",
+      "me": "DEV-OTHER",
+      "ret": "[{},{}]"
+    },
+    {
+      "folderId": "lone",
+      "me": "",
+      "ret": "[{},{}]"
+    },
+    {
+      "folderId": "missing",
+      "me": "DEV-PC",
+      "ret": "[]"
+    },
+    {
+      "folderId": "missing",
+      "me": "DEV-OTHER",
+      "ret": "[]"
+    },
+    {
+      "folderId": "missing",
+      "me": "",
+      "ret": "[]"
+    },
+    {
+      "folderId": "c1",
+      "me": "DEV-PC",
+      "ret": "[{\"desktop_device_id\":\"DEV-PC\",\"path\":\"cycle\"}]"
+    },
+    {
+      "folderId": "c1",
+      "me": "DEV-OTHER",
+      "ret": "[]"
+    },
+    {
+      "folderId": "c1",
+      "me": "",
+      "ret": "[]"
+    },
+    {
+      "folderId": "c2",
+      "me": "DEV-PC",
+      "ret": "[]"
+    },
+    {
+      "folderId": "c2",
+      "me": "DEV-OTHER",
+      "ret": "[]"
+    },
+    {
+      "folderId": "c2",
+      "me": "",
+      "ret": "[]"
+    },
+    {
+      "folderId": "rootx",
+      "me": "DEV-PC",
+      "ret": "[{\"desktop_device_id\":\"DEV-PC\",\"path\":\"prefix-trap\"}]"
+    },
+    {
+      "folderId": "rootx",
+      "me": "DEV-OTHER",
+      "ret": "[]"
+    },
+    {
+      "folderId": "rootx",
+      "me": "",
+      "ret": "[]"
+    }
+  ]
+}

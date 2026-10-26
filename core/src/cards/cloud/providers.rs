@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -54,6 +54,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "offload" => "offload",
         "holders" => "holders",
         "transfer" => "transfer",
+        "desktopRelay" => "desktopRelay",
         _ => "wallet",
     }
 }
@@ -172,6 +173,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("offload", q) => offload_q(q, &mut m)?,
         ("holders", q) => holders_q(cx, q, &mut m)?,
         ("transfer", q) => transfer_q(q, &mut m)?,
+        ("desktopRelay", q) => desktop_relay_q(cx, q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -838,6 +840,22 @@ fn num_of(v: Option<Jv>) -> f64 {
         Some(Jv::Num(n)) => n,
         _ => f64::NAN,
     }
+}
+
+/// The desktop relay's questions (`desktop_relay.rs`; nothing stored).
+fn desktop_relay_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    use crate::jsv::jv::num_value;
+    Ok(match q {
+        "isMessage" => Value::Bool(opt_jv(m, "payload")?.is_some_and(|p| desktop_relay::is_message(&p))),
+        "pieces" => Value::Array(desktop_relay::pieces(num_of(m.value("total"))).into_iter().map(|(seq, s, e, last)| json!({ "seq": seq, "start": num_value(s), "end": num_value(e), "last": last })).collect()),
+        "writeAllowance" => num_value(desktop_relay::write_allowance(num_of(m.value("total")))),
+        "offerHash" => desktop_relay::offer_hash(opt_jv(m, "sha256")?.as_ref()).map(Value::from).unwrap_or(Value::Null),
+        "slots" => {
+            let (folder, me) = (m.string("folderId").map_err(bad)?, m.string("me").map_err(bad)?);
+            Value::String(Jv::Arr(desktop_relay::slot_configs(cx, &folder, &me)?).text())
+        }
+        other => return Err(bad(format!("cloud desktopRelay question: unknown variant `{other}`"))),
+    })
 }
 
 /// The transfer engine's questions (`transfer.rs`; nothing stored).

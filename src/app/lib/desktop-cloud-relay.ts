@@ -33,45 +33,30 @@ import { loadIdentity } from '@/app/auth/identity';
 import {
   resolveStorageAdapter,
   isDirectTransferSupported,
-  isDesktopSlotForDevice,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
-import {
-  readRecord,
-  readRecords,
-  type CloudIndexProviderAccountRecord,
-  type CloudIndexFolderRecord,
-} from '@/app/lib/cloud-index-sync';
 import { listenLatchFailure } from "@/app/lib/listen-latch";
 import { isLineElsewhere } from "@/app/lib/signaling-line-state";
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835am: which PC holds a folder, the pieces of a file, the write allowance,
+// the offer's hash and the message shape are the core's
+// (`core/src/cards/cloud/desktop_relay.rs`, card 10 10.48). The mesh, the
+// timers and the bytes stay here.
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { desktopRelay: q });
 
 /** Der eine Anbieter, um den es hier geht. */
 const DESKTOP_PROVIDER = 'aregoland-desktop';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
-/**
- * Roh-Größe pro Stück. GEKOPPELT an das Frame-Limit der Geräte-Mesh: ein Stück
- * wird verschlüsselt und base64-kodiert (~4/3) und muss danach unter
- * `CHUNK_SIZE = 48 000` Zeichen bleiben (`device-sync-mesh.ts`), sonst zerlegt die
- * Mesh es noch einmal selbst und die Reassembly-Puffer der Gegenseite füllen sich
- * unnötig. 24 000 roh ist genau die Wahl, die der Nest-Byte-Transport auf
- * demselben Kanal erprobt hat (`nest/nest-byte-transport.ts`). Wer sie erhöht,
- * muss gegen dieses Limit rechnen.
- */
-const CHUNK_SIZE = 24_000;
+// The piece size (24 000 raw, coupled to the mesh's frame limit) and the write
+// allowance after the last piece are the core's (`desktop_relay.rs`).
 /** Wartezeit auf die erste Zusage eines eigenen Geräts. */
 const OFFER_TIMEOUT_MS = 8000;
 /** Inaktivitäts-Limit pro laufendem Transfer (kein Stück mehr → Abbruch). */
 const INACTIVITY_TIMEOUT_MS = 30000;
-/**
- * 2949am: After the last piece of an upload the PC still has to assemble and
- * write the file (disk or its provider). The guard then waits this much longer
- * per started MB — a large video died at the plain 30 s before.
- */
-const WRITE_ALLOWANCE_PER_MB_MS = 2000;
 
 // ── Fehler ───────────────────────────────────────────────────────────────────
 
@@ -178,12 +163,7 @@ export type DesktopCloudRelayMessage =
   | CancelMsg;
 
 export function isDesktopCloudRelayMessage(payload: unknown): payload is DesktopCloudRelayMessage {
-  return (
-    !!payload &&
-    typeof payload === 'object' &&
-    (payload as { kind?: unknown }).kind === 'desktop-cloud-relay' &&
-    typeof (payload as { requestId?: unknown }).requestId === 'string'
-  );
+  return ask<boolean>({ q: 'isMessage', payload: payload === undefined ? null : JSON.stringify(payload) });
 }
 
 // ── base64-Helfer (wie space-cloud-relay.ts) ─────────────────────────────────
@@ -262,39 +242,37 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
  */
 function localDesktopAdapter(folderId: string): StorageAdapter | null {
   if (!isDirectTransferSupported(DESKTOP_PROVIDER)) return null;
-  const me = myDeviceId();
-  for (const fid of folderChainIds(folderId)) {
-    const prefix = `${fid}:`;
-    for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
-      if (!r.id.startsWith(prefix) || r.provider !== DESKTOP_PROVIDER) continue;
-      const config = (r.config && typeof r.config === 'object') ? r.config : {};
-      if (!isDesktopSlotForDevice(config, me)) continue;
-      try {
-        const adapter = resolveStorageAdapter(DESKTOP_PROVIDER, config);
-        if (adapter) return adapter;
-      } catch { /* nächste Position */ }
-    }
+  for (const config of desktopSlotConfigs(folderId, myDeviceId())) {
+    try {
+      const adapter = resolveStorageAdapter(DESKTOP_PROVIDER, config);
+      if (adapter) return adapter;
+    } catch { /* nächste Position */ }
   }
   return null;
 }
 
 /**
- * Der angefragte Ordner und sein Top-Ordner (die Anbieter-Kette wird am
- * Top-Ordner konfiguriert und vererbt sich nach unten — Spiegel von
- * `cloud-api.topFolderIdLocal`).
+ * The configs of the „eigener PC" slots of this folder (then of its top
+ * folder) that are bound to `me` — in the order the adapter is tried.
  */
-function folderChainIds(folderId: string): string[] {
-  const first = readRecord<CloudIndexFolderRecord>('folder', folderId);
-  if (!first) return [folderId];
-  let current = first;
-  const seen = new Set<string>();
-  while (current.parentFolderId && !seen.has(current.id)) {
-    seen.add(current.id);
-    const parent = readRecord<CloudIndexFolderRecord>('folder', current.parentFolderId);
-    if (!parent) break;
-    current = parent;
-  }
-  return current.id === folderId ? [folderId] : [folderId, current.id];
+export function desktopSlotConfigs(folderId: string, me: string): Record<string, unknown>[] {
+  return JSON.parse(ask<string>({ q: 'slots', folderId, me })) as Record<string, unknown>[];
+}
+
+/** The pieces of a file of `total` bytes (`end` exclusive); an empty file is one empty piece. */
+export function desktopRelayPieces(total: number): Array<{ seq: number; start: number; end: number; last: boolean }> {
+  return ask<Array<{ seq: number; start: number; end: number; last: boolean }>>({ q: 'pieces', total })
+    .map(({ seq, start, end, last }) => ({ seq, start, end, last }));
+}
+
+/** 2949am: how long the guard waits after the last piece — the PC still writes. */
+export function desktopRelayWriteAllowance(total: number): number {
+  return ask<number>({ q: 'writeAllowance', total });
+}
+
+/** 2949am: the whole file's hash an offer names — kept only as 64 lower-case hex digits. */
+export function desktopRelayOfferHash(sha256: unknown): string | null {
+  return ask<string | null>({ q: 'offerHash', sha256: sha256 === undefined ? null : JSON.stringify(sha256) });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -417,6 +395,7 @@ export async function uploadToDesktopCloud(args: {
   blob: Blob;
   contentType: string;
 }): Promise<{ storage_key: string }> {
+  if (!cardsReady()) await whenCards(); // 3835am: the relay's rules are the core's
   const requestId = crypto.randomUUID();
   const bytes = new Uint8Array(await args.blob.arrayBuffer());
   const sha256 = await sha256Hex(bytes);
@@ -434,19 +413,17 @@ export async function uploadToDesktopCloud(args: {
     void (async () => {
       try {
         const total = bytes.length;
-        let seq = 0;
-        for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
+        for (const piece of desktopRelayPieces(total)) {
           if (isDone()) return;
-          const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
-          const last = off + CHUNK_SIZE >= total;
+          const slice = bytes.subarray(piece.start, piece.end);
           const sent = await sendPaced(winner, {
             kind: 'desktop-cloud-relay', requestId, op: 'upload-chunk',
-            seq: seq++, data: encodeBase64(slice), last,
+            seq: piece.seq, data: encodeBase64(slice), last: piece.last,
           });
           if (!sent) { finish(new Error('desktop_relay_send_failed')); return; }
-          if (last) {
+          if (piece.last) {
             // The PC assembles and writes now — give it time by size.
-            bump(INACTIVITY_TIMEOUT_MS + Math.ceil(total / 1_000_000) * WRITE_ALLOWANCE_PER_MB_MS);
+            bump(desktopRelayWriteAllowance(total));
             break;
           }
           bump();
@@ -468,6 +445,7 @@ export async function downloadFromDesktopCloud(args: {
   storageKey: string;
   mimeType: string;
 }): Promise<Blob> {
+  if (!cardsReady()) await whenCards(); // 3835am: the relay's rules are the core's
   const requestId = crypto.randomUUID();
   const winner = await askOwnDevices(
     requestId,
@@ -492,6 +470,7 @@ export async function deleteInDesktopCloud(args: {
   folderId: string;
   storageKeys: string[];
 }): Promise<void> {
+  if (!cardsReady()) await whenCards(); // 3835am: the relay's rules are the core's
   const requestId = crypto.randomUUID();
   const winner = await askOwnDevices(
     requestId,
@@ -603,18 +582,16 @@ async function serveInboundDownload(requestId: string, st: InboundDownload): Pro
     return;
   }
   const sha256 = await sha256Hex(bytes);
-  let seq = 0;
-  for (let off = 0; off < bytes.length || seq === 0; off += CHUNK_SIZE) {
-    const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, bytes.length));
-    const last = off + CHUNK_SIZE >= bytes.length;
+  for (const piece of desktopRelayPieces(bytes.length)) {
+    const slice = bytes.subarray(piece.start, piece.end);
     // 2949am: paced; a piece that does not leave ends the transfer here (the
     // requester's guard runs out and says so) instead of half a file arriving.
     const sent = await sendPaced(st.requester, {
       kind: 'desktop-cloud-relay', requestId, op: 'download-chunk',
-      seq: seq++, data: encodeBase64(slice), last, ...(last ? { sha256 } : {}),
+      seq: piece.seq, data: encodeBase64(slice), last: piece.last, ...(piece.last ? { sha256 } : {}),
     });
     if (!sent) return;
-    if (last) break;
+    if (piece.last) break;
   }
 }
 
@@ -708,7 +685,7 @@ export function applyIncomingDesktopCloudRelay(msg: DesktopCloudRelayMessage, fr
     inbound.set(msg.requestId, {
       type: 'upload', requester: fromDeviceId, adapter,
       storageKey: msg.storageKey, contentType: msg.contentType,
-      sha256: typeof msg.sha256 === 'string' && /^[0-9a-f]{64}$/.test(msg.sha256) ? msg.sha256 : null,
+      sha256: desktopRelayOfferHash(msg.sha256),
       chunks: new Map(), lastSeq: null, timer: armInboundTimer(msg.requestId),
     });
     return;
@@ -765,11 +742,11 @@ export function initDesktopCloudRelay(): void {
   if (unsubscribe) return;
   unsubscribe = getDeviceSync().onEvent((event, fromDeviceId) => {
     if (event.type !== 'desktop_cloud_relay') return;
-    if (!isDesktopCloudRelayMessage(event.payload)) return;
-    // 3642: the relay reads the cloud index, which runs in the core's cards
-    // module — a request that comes before the module stands waits for it.
+    // 3642/3835am: the relay's rules and the cloud index run in the core's cards
+    // module — a message that comes before the module stands waits for it.
     const payload = event.payload;
-    if (cardsReady()) applyIncomingDesktopCloudRelay(payload, fromDeviceId);
-    else void whenCards().then(() => applyIncomingDesktopCloudRelay(payload, fromDeviceId));
+    const apply = () => { if (isDesktopCloudRelayMessage(payload)) applyIncomingDesktopCloudRelay(payload, fromDeviceId); };
+    if (cardsReady()) apply();
+    else void whenCards().then(apply);
   });
 }
