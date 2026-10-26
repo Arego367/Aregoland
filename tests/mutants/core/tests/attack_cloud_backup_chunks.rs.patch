@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/backup_chunks.rs
++++ b/core/src/cards/cloud/backup_chunks.rs
+@@ -97,7 +97,8 @@
+     if got_index as f64 != index {
+         return Err(format!("chunk_part_wrong_index: {got_index} != {}", js_num(index)));
+     }
+-    if got_total as f64 != total {
++    // mutant 3835bf: the total is no longer held against the manifest's count
++    if false && got_total as f64 != total {
+         return Err(format!("chunk_part_wrong_total: {got_total} != {}", js_num(total)));
+     }
+     Ok(())

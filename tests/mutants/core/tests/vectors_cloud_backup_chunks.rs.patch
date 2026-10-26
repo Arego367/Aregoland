@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/backup_chunks.rs
++++ b/core/src/cards/cloud/backup_chunks.rs
+@@ -111,7 +111,8 @@
+ /// `Number.isInteger`.
+ fn integer(v: Option<&Jv>) -> Option<f64> {
+     match v {
+-        Some(Jv::Num(n)) if n.is_finite() && n.fract() == 0.0 => Some(*n),
++        // mutant 3835bf: only safe integers count, as Rust would like it
++        Some(Jv::Num(n)) if n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 => Some(*n),
+         _ => None,
+     }
+ }

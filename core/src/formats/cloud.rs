@@ -443,8 +443,8 @@ const SOFT_MAX_PARTS: u64 = 200_000;
 pub const PARTS_ROOT_FOLDER: &str = "Aregoland-Teile";
 pub const MANIFEST_SUFFIX: &str = ".bcv1";
 pub const PART_SUFFIX: &str = ".bpv1";
-const PART_MAGIC: &[u8; 4] = b"ABP1";
-const OBJECT_ID: usize = 16;
+pub const PART_MAGIC: &[u8; 4] = b"ABP1";
+pub const OBJECT_ID: usize = 16;
 pub const PART_HEADER_LEN: usize = 4 + OBJECT_ID + 4 + 4;
 
 /// 8 MiB; doubled (up to 64 MiB) only where a file would need more than

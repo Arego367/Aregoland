@@ -1,0 +1,573 @@
+{
+  "about": "a large backup element in parts: sizes, paths, heads, manifest checks, upload and download (3835bf, card 10)",
+  "counts": [
+    {
+      "chunkSize": 8388608,
+      "ret": 1,
+      "size": 0
+    },
+    {
+      "chunkSize": 3,
+      "ret": 4,
+      "size": 10
+    },
+    {
+      "chunkSize": 0,
+      "ret": 10,
+      "size": 10
+    },
+    {
+      "chunkSize": -4,
+      "ret": 10,
+      "size": 10
+    },
+    {
+      "chunkSize": 2.5,
+      "ret": 4,
+      "size": 10
+    },
+    {
+      "chunkSize": 7,
+      "ret": 1,
+      "size": 7
+    },
+    {
+      "chunkSize": 7,
+      "ret": 2,
+      "size": 8
+    },
+    {
+      "chunkSize": 1,
+      "ret": 1,
+      "size": 1
+    }
+  ],
+  "decodes": [
+    {
+      "index": 3,
+      "name": "good",
+      "plain": "41425031d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "ret": {
+        "ok": "\"0102030405\""
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "head only",
+      "plain": "41425031d534a77499a9bae1bb9fb13630ca163e0000000300000007",
+      "ret": {
+        "ok": "\"\""
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "too small",
+      "plain": "41425031d534a77499a9bae1bb9fb13630ca163e00000003000000",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_too_small"
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "empty",
+      "plain": "",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_too_small"
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "magic",
+      "plain": "42425031d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_bad_magic"
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "last magic byte",
+      "plain": "41425032d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_bad_magic"
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "object",
+      "plain": "414250310caed202ba82d40f6f60c03a66c55d0700000003000000070102030405",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_wrong_object"
+      },
+      "total": 7
+    },
+    {
+      "index": 2,
+      "name": "index",
+      "plain": "41425031d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_wrong_index: 3 != 2"
+      },
+      "total": 7
+    },
+    {
+      "index": 3,
+      "name": "total",
+      "plain": "41425031d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_wrong_total: 7 != 8"
+      },
+      "total": 8
+    },
+    {
+      "index": 0,
+      "name": "both",
+      "plain": "41425031d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_part_wrong_index: 3 != 0"
+      },
+      "total": 1
+    }
+  ],
+  "heads": [
+    {
+      "index": 0,
+      "ret": "41425031d534a77499a9bae1bb9fb13630ca163e00000000000000010102030405",
+      "total": 1
+    },
+    {
+      "index": 3,
+      "ret": "41425031d534a77499a9bae1bb9fb13630ca163e00000003000000070102030405",
+      "total": 7
+    },
+    {
+      "index": 4294967295,
+      "ret": "41425031d534a77499a9bae1bb9fb13630ca163effffffffffffffff0102030405",
+      "total": 4294967295
+    },
+    {
+      "index": 4294967296,
+      "ret": "41425031d534a77499a9bae1bb9fb13630ca163e00000000000000010102030405",
+      "total": 1
+    }
+  ],
+  "keys": [
+    {
+      "all": {
+        "ok": "[\"Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA/000000000.bpv1\",\"Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA/000000001.bpv1\",\"Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA/000000002.bpv1\"]"
+      },
+      "big": {
+        "ok": "\"Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA/1234567890.bpv1\""
+      },
+      "id": "5d54500026a745ac40c1858cf97c198c",
+      "key": "Aregoland-Dateien/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA.bcv1",
+      "part0": {
+        "ok": "\"Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA/000000000.bpv1\""
+      },
+      "part12": {
+        "ok": "\"Aregoland-Teile/Chats/chatMedia/photo/aXRlbQ.1792584000000.ZA/000000012.bpv1\""
+      }
+    },
+    {
+      "all": {
+        "ok": "[\"Aregoland-Teile/b/000000000.bpv1\",\"Aregoland-Teile/b/000000001.bpv1\",\"Aregoland-Teile/b/000000002.bpv1\"]"
+      },
+      "big": {
+        "ok": "\"Aregoland-Teile/b/1234567890.bpv1\""
+      },
+      "id": "0caed202ba82d40f6f60c03a66c55d07",
+      "key": "a/b.bcv1",
+      "part0": {
+        "ok": "\"Aregoland-Teile/b/000000000.bpv1\""
+      },
+      "part12": {
+        "ok": "\"Aregoland-Teile/b/000000012.bpv1\""
+      }
+    },
+    {
+      "all": {
+        "ok": "[\"Aregoland-Teile//000000000.bpv1\",\"Aregoland-Teile//000000001.bpv1\",\"Aregoland-Teile//000000002.bpv1\"]"
+      },
+      "big": {
+        "ok": "\"Aregoland-Teile//1234567890.bpv1\""
+      },
+      "id": "709680281923f997d2f134b6c4f85ac9",
+      "key": "a/.bcv1",
+      "part0": {
+        "ok": "\"Aregoland-Teile//000000000.bpv1\""
+      },
+      "part12": {
+        "ok": "\"Aregoland-Teile//000000012.bpv1\""
+      }
+    },
+    {
+      "all": {
+        "ok": "[\"Aregoland-Teile//000000000.bpv1\",\"Aregoland-Teile//000000001.bpv1\",\"Aregoland-Teile//000000002.bpv1\"]"
+      },
+      "big": {
+        "ok": "\"Aregoland-Teile//1234567890.bpv1\""
+      },
+      "id": "8725b6c814ff82817c9e40dd1df211bf",
+      "key": "abc/.bcv1",
+      "part0": {
+        "ok": "\"Aregoland-Teile//000000000.bpv1\""
+      },
+      "part12": {
+        "ok": "\"Aregoland-Teile//000000012.bpv1\""
+      }
+    },
+    {
+      "all": {
+        "ok": "[\"Aregoland-Teile/b/000000000.bpv1\",\"Aregoland-Teile/b/000000001.bpv1\",\"Aregoland-Teile/b/000000002.bpv1\"]"
+      },
+      "big": {
+        "ok": "\"Aregoland-Teile/b/1234567890.bpv1\""
+      },
+      "id": "8f23055be4ec14e57de1d90307bb1f81",
+      "key": "a.bcv1/b.bcv1",
+      "part0": {
+        "ok": "\"Aregoland-Teile/b/000000000.bpv1\""
+      },
+      "part12": {
+        "ok": "\"Aregoland-Teile/b/000000012.bpv1\""
+      }
+    },
+    {
+      "all": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: /x.bcv1"
+      },
+      "big": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: /x.bcv1"
+      },
+      "id": "22ff31a536fbab0accdbe483d82d4c86",
+      "key": "/x.bcv1",
+      "part0": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: /x.bcv1"
+      },
+      "part12": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: /x.bcv1"
+      }
+    },
+    {
+      "all": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: x.bcv1"
+      },
+      "big": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: x.bcv1"
+      },
+      "id": "e7721be2873529f75a115a773aeda081",
+      "key": "x.bcv1",
+      "part0": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: x.bcv1"
+      },
+      "part12": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: x.bcv1"
+      }
+    },
+    {
+      "all": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: a/b.bbv1"
+      },
+      "big": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: a/b.bbv1"
+      },
+      "id": "e527eb94086900a810cda5b88d871932",
+      "key": "a/b.bbv1",
+      "part0": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: a/b.bbv1"
+      },
+      "part12": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: a/b.bbv1"
+      }
+    },
+    {
+      "all": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: "
+      },
+      "big": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: "
+      },
+      "id": "e3b0c44298fc1c149afbf4c8996fb924",
+      "key": "",
+      "part0": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: "
+      },
+      "part12": {
+        "throws": "ChunkedBinaryError: chunk_manifest_key_expected: "
+      }
+    },
+    {
+      "all": {
+        "ok": "[\"Aregoland-Teile/ö ü/000000000.bpv1\",\"Aregoland-Teile/ö ü/000000001.bpv1\",\"Aregoland-Teile/ö ü/000000002.bpv1\"]"
+      },
+      "big": {
+        "ok": "\"Aregoland-Teile/ö ü/1234567890.bpv1\""
+      },
+      "id": "c54cd8125f99097150d31ffbd8c06524",
+      "key": "ä/ö ü.bcv1",
+      "part0": {
+        "ok": "\"Aregoland-Teile/ö ü/000000000.bpv1\""
+      },
+      "part12": {
+        "ok": "\"Aregoland-Teile/ö ü/000000012.bpv1\""
+      }
+    }
+  ],
+  "manifests": [
+    {
+      "ret": {
+        "ok": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"chunkSize\":8388608,\"parts\":1}"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"chunkSize\":8388608,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_unreadable"
+      },
+      "text": "kaputt"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_unreadable"
+      },
+      "text": ""
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: undefined"
+      },
+      "text": "null"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: undefined"
+      },
+      "text": "5"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: undefined"
+      },
+      "text": "\"text\""
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: undefined"
+      },
+      "text": "[1]"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: 2"
+      },
+      "text": "{\"v\":2,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"chunkSize\":1,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: 1"
+      },
+      "text": "{\"v\":\"1\",\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: undefined"
+      },
+      "text": "{\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: [object Object]"
+      },
+      "text": "{\"v\":{\"a\":1},\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: 1,2"
+      },
+      "text": "{\"v\":[1,[2]],\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: null"
+      },
+      "text": "{\"v\":null,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_version: 1.5"
+      },
+      "text": "{\"v\":1.5,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_bad_parts"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":0}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_bad_parts"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1.5}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_bad_parts"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":\"1\"}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_bad_size"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":-1,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_bad_size"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":0.5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "ok": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":0,\"parts\":1e+300}"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":-0,\"parts\":1e300}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_wrong_item"
+      },
+      "text": "{\"v\":1,\"itemId\":\"other\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_wrong_item"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"deviceId\":\"other\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "ok": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1,\"extra\":true}"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1,\"extra\":true}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_wrong_version"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_wrong_version"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"kaputt\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "ret": {
+        "ok": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T14:00:00.000+02:00\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T14:00:00.000+02:00\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1}"
+    },
+    {
+      "expected": "{\"itemId\":\"item\",\"updatedAt\":\"kaputt\",\"deviceId\":\"AC-DEV\"}",
+      "ret": {
+        "throws": "ChunkedBinaryError: chunk_manifest_wrong_version"
+      },
+      "text": "{\"v\":1,\"itemId\":\"item\",\"updatedAt\":\"2026-10-21T12:00:00Z\",\"deviceId\":\"AC-DEV\",\"size\":5,\"parts\":1,\"extra\":true}"
+    }
+  ],
+  "objectId": "d534a77499a9bae1bb9fb13630ca163e",
+  "sizes": [
+    {
+      "chunkSize": 8388608,
+      "parts": 1,
+      "size": 0
+    },
+    {
+      "chunkSize": 8388608,
+      "parts": 1,
+      "size": 1
+    },
+    {
+      "chunkSize": 8388608,
+      "parts": 1,
+      "size": 8388607
+    },
+    {
+      "chunkSize": 8388608,
+      "parts": 1,
+      "size": 8388608
+    },
+    {
+      "chunkSize": 8388608,
+      "parts": 2,
+      "size": 8388609
+    },
+    {
+      "chunkSize": 8388608,
+      "parts": 200000,
+      "size": 1677721600000
+    },
+    {
+      "chunkSize": 16777216,
+      "parts": 100001,
+      "size": 1677721600001
+    },
+    {
+      "chunkSize": 33554432,
+      "parts": 100001,
+      "size": 3355443200001
+    },
+    {
+      "chunkSize": 67108864,
+      "parts": 200001,
+      "size": 13421772800001
+    },
+    {
+      "chunkSize": 67108864,
+      "parts": 134217728,
+      "size": 9007199254740991
+    }
+  ],
+  "transfer": {
+    "down": {
+      "ok": "\"00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d\""
+    },
+    "item": "00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d",
+    "paused": {
+      "throws": "ChunkedBinaryError: chunk_deferred"
+    },
+    "resumed": {
+      "ok": "{\"parts\":1,\"chunkSize\":8388608}"
+    },
+    "short": {
+      "throws": "ChunkedBinaryError: chunk_size_mismatch: 299 != 300"
+    },
+    "swapped": {
+      "throws": "ChunkedBinaryError: chunk_part_wrong_object"
+    },
+    "up": {
+      "ok": "{\"parts\":1,\"chunkSize\":8388608}"
+    },
+    "wire": [
+      "delete Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1",
+      "put Aregoland-Teile/Tagebuch/diary/aXRlbQ.1792584000000.ZA/000000000.bpv1 41425031d534a77499a9bae1bb9fb13630ca163e000000000000000100070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d",
+      "put Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1 7b2276223a312c226974656d4964223a226974656d222c22757064617465644174223a22323032362d31302d32315431323a30303a30302e3030305a222c226465766963654964223a2241432d444556222c2273697a65223a3330302c226368756e6b53697a65223a383338383630382c227061727473223a317d",
+      "get Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1",
+      "get Aregoland-Teile/Tagebuch/diary/aXRlbQ.1792584000000.ZA/000000000.bpv1",
+      "put Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1 7b2276223a312c226974656d4964223a226974656d222c22757064617465644174223a22323032362d31302d32315431323a30303a30302e3030305a222c226465766963654964223a2241432d444556222c2273697a65223a3330302c226368756e6b53697a65223a383338383630382c227061727473223a317d",
+      "get Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1",
+      "get Aregoland-Teile/Tagebuch/diary/aXRlbQ.1792584000000.ZA/000000000.bpv1",
+      "get Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1",
+      "get Aregoland-Teile/Tagebuch/diary/aXRlbQ.1792584000000.ZA/000000000.bpv1",
+      "delete Aregoland-Dateien/Tagebuch/diary/aXRlbQ.1792584000000.ZA.bcv1"
+    ]
+  }
+}

@@ -59,27 +59,32 @@
  * das EINE `.bbv1`-Objekt versiegelt nichts (`isPreElementBindingWindow` im Motor).
  */
 
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835bf: the part size and count, the parts' paths, the object id, the
+// sealed head (given and checked) and the manifest's text and checks are the
+// core's (`core/src/cards/cloud/backup_chunks.rs` on `formats::cloud`, card 10
+// 10.43). Only the 28-byte head crosses — the parts' bytes stay here, as does
+// the encryption (CEO 3835w).
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { backupChunks: q });
+
 /** Stück-Größe. Über der S3-Mindestgröße und klein genug für ein Telefon. */
 export const BINARY_CHUNK_SIZE = 8 * 1024 * 1024;
-/** Obergrenze der Stück-Größe, wenn bei sehr großen Dateien hochskaliert wird. */
-const MAX_CHUNK_SIZE = 64 * 1024 * 1024;
-/** Ab so vielen Stücken wird die Stück-Größe verdoppelt (weniger Objekte). */
-const SOFT_MAX_PARTS = 200_000;
-
 /** Eigener Wurzel-Ordner der Stücke — getrennt vom Element-Listing (s.o.). */
 export const BINARY_PARTS_ROOT_FOLDER_NAME = 'Aregoland-Teile';
 /** Endung des Manifests (die Marke „vollständig oben"). */
 export const CHUNK_MANIFEST_SUFFIX = '.bcv1';
 /** Endung eines einzelnen Stücks. */
 export const CHUNK_PART_SUFFIX = '.bpv1';
+/** Länge des mitversiegelten Kopfs (`ABP1`, Kennung, Nummer, Gesamt) — der Kern gibt und prüft ihn. */
+const PART_HEADER_LEN = 28;
 
-// „ABP1" — Aregoland Binär-Part v1. Steht im verschlüsselten Klartext jedes
-// Stücks, ist also mitversiegelt (siehe Kopf-Kommentar).
-const PART_MAGIC = new Uint8Array([0x41, 0x42, 0x50, 0x31]);
-const OBJECT_ID_BYTES = 16;
-const PART_HEADER_LEN = PART_MAGIC.length + OBJECT_ID_BYTES + 4 /* Nummer */ + 4 /* Gesamt */;
-/** Stück-Nummer im Pfad: feste Breite, damit die Sortierung der Reihenfolge entspricht. */
-const PART_INDEX_DIGITS = 9;
+const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const fromHex = (t: string): Uint8Array<ArrayBuffer> => new Uint8Array(t.match(/../g)?.map((h) => parseInt(h, 16)) ?? []);
+const refused = <T>(r: { ok?: T; throws?: string }): T => {
+  if (r.throws !== undefined) throw new ChunkedBinaryError(r.throws);
+  return r.ok as T;
+};
 
 /** Fehler beim Zusammensetzen — der Aufrufer meldet ihn pro Element. */
 export class ChunkedBinaryError extends Error {
@@ -117,33 +122,19 @@ export interface ChunkTransferDeps {
 }
 
 // ── Pfade ─────────────────────────────────────────────────────────────────────
-
-/**
- * Ordner der Stücke eines Manifests: derselbe Unterpfad, nur unter dem
- * Stück-Wurzel-Ordner und ohne die Manifest-Endung. Der Wurzel-Ordner wird
- * ausgetauscht statt fest verglichen — so bleibt diese Datei unabhängig davon,
- * wie der Element-Wurzel-Ordner im Motor heißt.
- */
-function chunkPartFolder(manifestKey: string): string {
-  if (!manifestKey.endsWith(CHUNK_MANIFEST_SUFFIX)) {
-    throw new ChunkedBinaryError(`chunk_manifest_key_expected: ${manifestKey}`);
-  }
-  const slash = manifestKey.indexOf('/');
-  if (slash <= 0) throw new ChunkedBinaryError(`chunk_manifest_key_expected: ${manifestKey}`);
-  const rest = manifestKey.slice(slash + 1, -CHUNK_MANIFEST_SUFFIX.length);
-  return `${BINARY_PARTS_ROOT_FOLDER_NAME}/${rest}`;
-}
+//
+// Der Ordner der Stücke eines Manifests: derselbe Unterpfad, nur unter dem
+// Stück-Wurzel-Ordner und ohne die Manifest-Endung; die Nummer mit fester
+// Breite, damit die Sortierung der Reihenfolge entspricht (im Kern).
 
 /** Pfad eines einzelnen Stücks (0-basierte Nummer). */
 export function chunkPartKey(manifestKey: string, index: number): string {
-  return `${chunkPartFolder(manifestKey)}/${String(index).padStart(PART_INDEX_DIGITS, '0')}${CHUNK_PART_SUFFIX}`;
+  return refused(rules<{ ok?: string; throws?: string }>({ q: 'partKey', key: manifestKey, index }));
 }
 
 /** Alle Stück-Pfade eines Elements — zum Wegräumen (der Aufrufer kennt die Zahl). */
 export function chunkPartKeys(manifestKey: string, parts: number): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < parts; i++) out.push(chunkPartKey(manifestKey, i));
-  return out;
+  return refused(rules<{ ok?: string[]; throws?: string }>({ q: 'partKeys', key: manifestKey, parts }));
 }
 
 // ── Stück-Größe und -Zahl ─────────────────────────────────────────────────────
@@ -154,14 +145,12 @@ export function chunkPartKeys(manifestKey: string, parts: number): string[] {
  * mehr als ein 64-MiB-Stück im Speicher hat).
  */
 export function chunkSizeFor(size: number): number {
-  let cs = BINARY_CHUNK_SIZE;
-  while (cs < MAX_CHUNK_SIZE && Math.ceil(size / cs) > SOFT_MAX_PARTS) cs *= 2;
-  return cs;
+  return rules<number>({ q: 'sizeFor', size });
 }
 
 /** Wie viele Stücke ergibt eine Größe? (Mindestens eines, auch bei 0 Bytes.) */
 export function chunkPartCount(size: number, chunkSize: number): number {
-  return Math.max(1, Math.ceil(size / Math.max(1, chunkSize)));
+  return rules<number>({ q: 'partCount', size, chunkSize });
 }
 
 // ── Stück-Kopf (mitversiegelt) ────────────────────────────────────────────────
@@ -174,11 +163,10 @@ export function chunkPartCount(size: number, chunkSize: number): number {
  * Sie muss nicht geheim sein: fälschen kann ein Stück nur, wer den Schlüssel hat.
  */
 export async function chunkObjectId(manifestKey: string): Promise<Uint8Array> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(manifestKey) as BufferSource);
-  return new Uint8Array(digest).slice(0, OBJECT_ID_BYTES);
+  return fromHex(rules<string>({ q: 'objectId', key: manifestKey }));
 }
 
-/** Klartext eines Stücks: Kopf (Kennung/Nummer/Gesamt) + Nutzbytes. */
+/** Klartext eines Stücks: Kopf (Kennung/Nummer/Gesamt, vom Kern) + Nutzbytes. */
 export function encodeChunkPart(
   objectId: Uint8Array,
   index: number,
@@ -187,11 +175,7 @@ export function encodeChunkPart(
 ): ArrayBuffer {
   const body = new Uint8Array(payload);
   const out = new Uint8Array(PART_HEADER_LEN + body.length);
-  out.set(PART_MAGIC, 0);
-  out.set(objectId, PART_MAGIC.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(PART_MAGIC.length + OBJECT_ID_BYTES, index, false);
-  view.setUint32(PART_MAGIC.length + OBJECT_ID_BYTES + 4, total, false);
+  out.set(fromHex(rules<string>({ q: 'head', objectId: toHex(objectId), index, total })), 0);
   out.set(body, PART_HEADER_LEN);
   return out.buffer;
 }
@@ -208,18 +192,10 @@ export function decodeChunkPart(
   plain: ArrayBuffer,
 ): Uint8Array<ArrayBuffer> {
   const buf = new Uint8Array(plain);
-  if (buf.length < PART_HEADER_LEN) throw new ChunkedBinaryError('chunk_part_too_small');
-  for (let i = 0; i < PART_MAGIC.length; i++) {
-    if (buf[i] !== PART_MAGIC[i]) throw new ChunkedBinaryError('chunk_part_bad_magic');
-  }
-  for (let i = 0; i < OBJECT_ID_BYTES; i++) {
-    if (buf[PART_MAGIC.length + i] !== objectId[i]) throw new ChunkedBinaryError('chunk_part_wrong_object');
-  }
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const gotIndex = view.getUint32(PART_MAGIC.length + OBJECT_ID_BYTES, false);
-  const gotTotal = view.getUint32(PART_MAGIC.length + OBJECT_ID_BYTES + 4, false);
-  if (gotIndex !== index) throw new ChunkedBinaryError(`chunk_part_wrong_index: ${gotIndex} != ${index}`);
-  if (gotTotal !== total) throw new ChunkedBinaryError(`chunk_part_wrong_total: ${gotTotal} != ${total}`);
+  const refusal = rules<string | null>({
+    q: 'check', objectId: toHex(objectId), index, total, first: toHex(buf.subarray(0, PART_HEADER_LEN)), len: buf.length,
+  });
+  if (refusal !== null) throw new ChunkedBinaryError(refusal);
   return buf.subarray(PART_HEADER_LEN);
 }
 
@@ -305,18 +281,8 @@ export async function uploadChunkedBinary(
   // ZULETZT die Marke. Vorher gilt das Element als „noch nicht in der Cloud" —
   // ohne diese Reihenfolge dürfte die Speicher-Reduktion ein halb hochgeladenes
   // Element für gesichert halten und das letzte volle lokale Exemplar wegwerfen.
-  const manifest: ChunkManifest = {
-    v: 1,
-    itemId: meta.itemId,
-    updatedAt: meta.updatedAt,
-    deviceId: meta.deviceId,
-    size,
-    chunkSize,
-    parts: total,
-  };
-  const sealedManifest = await deps.encrypt(
-    new TextEncoder().encode(JSON.stringify(manifest)).buffer as ArrayBuffer,
-  );
+  const manifest = rules<string>({ q: 'manifestText', itemId: meta.itemId, updatedAt: meta.updatedAt, deviceId: meta.deviceId, size, chunkSize, parts: total });
+  const sealedManifest = await deps.encrypt(new TextEncoder().encode(manifest).buffer as ArrayBuffer);
   assertSameSecret();
   await deps.upload(manifestKey, sealedManifest);
   return { parts: total, chunkSize };
@@ -364,22 +330,10 @@ export async function readChunkManifest(
   expected: { itemId: string; updatedAt: string; deviceId: string },
 ): Promise<ChunkManifest> {
   const plain = await deps.decrypt(await deps.download(manifestKey));
-  let manifest: ChunkManifest;
-  try {
-    manifest = JSON.parse(new TextDecoder().decode(plain)) as ChunkManifest;
-  } catch {
-    throw new ChunkedBinaryError('chunk_manifest_unreadable');
-  }
-  if (manifest?.v !== 1) throw new ChunkedBinaryError(`chunk_manifest_version: ${manifest?.v}`);
-  if (!Number.isInteger(manifest.parts) || manifest.parts < 1) throw new ChunkedBinaryError('chunk_manifest_bad_parts');
-  if (!Number.isInteger(manifest.size) || manifest.size < 0) throw new ChunkedBinaryError('chunk_manifest_bad_size');
-  if (manifest.itemId !== expected.itemId || manifest.deviceId !== expected.deviceId) {
-    throw new ChunkedBinaryError('chunk_manifest_wrong_item');
-  }
-  // Der Pfad trägt den Zeitstempel nur in Millisekunden — also über die
-  // Millisekunden vergleichen, nicht über die Zeichenkette.
-  if (Date.parse(manifest.updatedAt) !== Date.parse(expected.updatedAt)) {
-    throw new ChunkedBinaryError('chunk_manifest_wrong_version');
-  }
-  return manifest;
+  // Version, whole counts, Element-Id, Gerät und Zeit aus dem PFAD (über die
+  // Millisekunden, nicht die Zeichenkette) — die Prüfungen sind die des Kerns.
+  const text = refused(rules<{ ok?: string; throws?: string }>({
+    q: 'manifest', text: new TextDecoder().decode(plain), itemId: expected.itemId, updatedAt: expected.updatedAt, deviceId: expected.deviceId,
+  }));
+  return JSON.parse(text) as ChunkManifest;
 }

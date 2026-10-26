@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -49,6 +49,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "backupKeys" => "backupKeys",
         "backupSources" => "backupSources",
         "backupTransfer" => "backupTransfer",
+        "backupChunks" => "backupChunks",
         _ => "wallet",
     }
 }
@@ -163,6 +164,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("backupKeys", q) => backup_keys_q(q, &mut m)?,
         ("backupSources", q) => backup_sources_q(q, &mut m)?,
         ("backupTransfer", q) => backup_transfer_q(q, &mut m)?,
+        ("backupChunks", q) => backup_chunks_q(q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -784,6 +786,65 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// A large backup element in parts (`backup_chunks.rs`; nothing stored).
+fn backup_chunks_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let num = |m: &mut Obj, k: &str| match m.value(k) {
+        Some(Jv::Num(n)) => Ok(n),
+        _ => Err(bad(format!("cloud backupChunks: `{k}` is no number"))),
+    };
+    let unhex = |t: &str| -> Result<Vec<u8>, CoreError> {
+        (0..t.len()).step_by(2).map(|i| t.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).ok_or_else(|| bad("cloud backupChunks: no hex".into()))).collect()
+    };
+    let id = |m: &mut Obj| -> Result<[u8; 16], CoreError> {
+        unhex(&m.string("objectId").map_err(bad)?)?.try_into().map_err(|_| bad("cloud backupChunks: an object id has 16 bytes".into()))
+    };
+    let meta = |m: &mut Obj| -> Result<crate::formats::cloud::ItemMeta, CoreError> {
+        Ok(crate::formats::cloud::ItemMeta { item_id: m.string("itemId").map_err(bad)?, updated_at: m.string("updatedAt").map_err(bad)?, device_id: m.string("deviceId").map_err(bad)? })
+    };
+    let thrown = |r: Result<Value, String>| match r {
+        Ok(v) => json!({ "ok": v }),
+        Err(e) => json!({ "throws": e }),
+    };
+    Ok(match q {
+        "sizeFor" => crate::jsv::jv::num_value(bch::size_for(num(m, "size")?)),
+        "partCount" => {
+            let (size, cs) = (num(m, "size")?, num(m, "chunkSize")?);
+            crate::jsv::jv::num_value(bch::part_count(size, cs))
+        }
+        "partKey" => {
+            let (key, index) = (m.string("key").map_err(bad)?, num(m, "index")?);
+            thrown(bch::part_key(&key, index as u64).map(Value::from))
+        }
+        "partKeys" => {
+            let (key, parts) = (m.string("key").map_err(bad)?, num(m, "parts")?);
+            thrown(bch::part_keys(&key, parts).map(|l| json!(l)))
+        }
+        "objectId" => Value::String(crate::crypto::hex(&bch::object_id(&m.string("key").map_err(bad)?))),
+        "head" => {
+            let oid = id(m)?;
+            let (index, total) = (num(m, "index")?, num(m, "total")?);
+            Value::String(crate::crypto::hex(&bch::head(&oid, index, total)))
+        }
+        "check" => {
+            let oid = id(m)?;
+            let (index, total, len) = (num(m, "index")?, num(m, "total")?, num(m, "len")?);
+            let first = unhex(&m.string("first").map_err(bad)?)?;
+            bch::check(&oid, index, total, &first, len as usize).err().map(Value::from).unwrap_or(Value::Null)
+        }
+        "manifestText" => {
+            let mt = meta(m)?;
+            let (size, cs, parts) = (num(m, "size")?, num(m, "chunkSize")?, num(m, "parts")?);
+            Value::String(bch::manifest_text(mt, size as u64, cs as u64, parts as u64))
+        }
+        "manifest" => {
+            let text = m.string("text").map_err(bad)?;
+            let mt = meta(m)?;
+            thrown(bch::read_manifest(&text, &mt).map(|j| Value::String(j.text())))
+        }
+        other => return Err(bad(format!("cloud backupChunks question: unknown variant `{other}`"))),
     })
 }
 

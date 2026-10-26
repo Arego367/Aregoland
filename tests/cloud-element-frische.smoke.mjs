@@ -61,8 +61,8 @@
 //   M15 Art-Schalter ganz wirkungslos (neues Foto geht hoch)   → 3
 //   M16 Versiegeln auch für GEÄNDERTE Elemente                 → 2
 //   M17 Merker „keine Bytes zum Versiegeln" nie gesetzt        → 1
-//   M18 Manifest nicht mehr gegen die Zeit im Pfad gehalten    → 1  (cloud-backup-chunks.ts)
-//   M19 Stück nicht mehr an den vollen Pfad gebunden           → 2  (cloud-backup-chunks.ts)
+//   M18 Manifest nicht mehr gegen die Zeit im Pfad gehalten    → 1  (cloud-backup-chunks.ts; seit 3835bf backup_chunks.rs)
+//   M19 Stück nicht mehr an den vollen Pfad gebunden           → 2  (cloud-backup-chunks.ts; seit 3835bf backup_chunks.rs)
 //   M20 fehlender Pfad im Listing bleibt ungeklärt (listet ewig) → 9
 //   M21 Merker „fehlt bei abgewählter Art" nie gesetzt         → 2
 //   M22 derselbe Merker hält auch bei wieder eingeschalteter Art → 4
