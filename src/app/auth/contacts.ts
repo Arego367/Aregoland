@@ -1,8 +1,22 @@
-/** Lokaler Kontaktspeicher — lokal in localStorage, P2P-gespiegelt über den Daten-Verteiler (sync-engine.ts). */
+/**
+ * Lokaler Kontaktspeicher — lokal in localStorage, P2P-gespiegelt über den
+ * Daten-Verteiler (sync-engine.ts).
+ *
+ * 3882a: the store's rules run in the core (card 4, `core/src/cards/people/`:
+ * `contacts.rs` the contact store and the nonce ledger, `blocked.rs` the
+ * block list and its labels). The functions here are adapters: the exports
+ * keep their names and what they answer. What stays here: the distributor
+ * (`syncUpsert`/`syncRemove`, its tombstones — the adapter hands the core
+ * their time), the removal's companions (call grants, delivery orders, the
+ * person queues, Olm sessions, rosters, guardian targets, the notes), the
+ * change event, the guardian diagnose probe, the server mirror of a block.
+ * The core gets my device id (card 2), my account's devices and — when a rule
+ * reaches them (`need`) — which account keys are retired (the lineage memo is
+ * this session's, WebCrypto fingerprints).
+ */
 
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { loadIdentity } from "@/app/auth/identity";
-import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { removeContactRoster } from "@/app/lib/contact-device-rosters";
 import { forgetTarget, isCircleOrder } from "@/app/lib/delivery-queue";
@@ -13,12 +27,12 @@ import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/cont
 import {
   clearTombstone,
   tombstonedAt,
-  isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { isAccountKeyRetiredSync } from "@/app/lib/account-key-lineage";
-import { wireName, type ShareableName } from "@/app/lib/shareable-name";
+import type { ShareableName } from "@/app/lib/shareable-name";
+import { peopleAct, peopleAsk, num } from "@/app/lib/core/people-core";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = definePot<StoredContact>("contact");
@@ -75,7 +89,7 @@ export interface StoredContact {
    * übernommen — ein Feld, das die Gegenseite frei setzt (**S17**) — und der
    * Personen-Hebel 693 führte zwei Kontakte mit demselben Anker als EINE Person
    * zusammen. Seitdem gilt: `accountKeyJwk` liegt hier NUR zusammen mit der
-   * Beglaubigung, die es gebunden hat ({@link withProvenAnchor} räumt jedes
+   * Beglaubigung, die es gebunden hat (der Kern, `people/contacts.rs`, räumt jedes
    * Paar ohne sie beim Lesen UND beim Speichern weg — auch das, was der
    * Geräte-Abgleich von einem anderen eigenen Gerät hereinreicht).
    *
@@ -101,139 +115,47 @@ const NONCES_KEY = localKey("aregoland_used_nonces", {
   stays: "transport",
   why: "Schon verbrauchte Einmal-Nonces dieses Geräts als Schutz gegen Wiederholung.",
 });
+// Declared here for the door list (card 0.78); the core names the key itself.
+void NONCES_KEY;
 
-/**
- * 1187 (Forgejo #110): Der Anzeigename eines Kontakts ist NIE eine Geräte-
- * Kennung. Sie ist eine interne Routing-Adresse und steht nirgends in der
- * Oberfläche (1101a); die sichtbare Kennung eines Menschen ist die AL-ID.
+/*
+ * The store's rules — now in `core/src/cards/people/contacts.rs`, with their
+ * reasons:
  *
- * Der Wert kommt von außen — jeder Anlege-Weg (Kurzcode, QR, Kontakt-Link,
- * Sym-Pairing, contact_reverse, Familien-Sync, Verwalter-Freigabe, Anwesenheit,
- * Geräte-Abgleich) übernimmt `displayName` roh aus dem Paket der Gegenseite. Ein
- * Konto ohne gesetzten Namen trug vor 961 seine eigene Geräte-ID in genau diesem
- * Feld und schickte sie so mit; eine Gegenseite auf altem Stand tut das bis
- * heute. Statt jeden dieser Wege einzeln zu prüfen, wird die Kennung an der EINEN
- * Stelle abgeräumt, durch die alle laufen.
- *
- * Ergebnis ist der leere Name — NICHT die AL-ID: die liegt in ihrem eigenen Feld
- * (`alId`) und wird von der Anzeige-Kaskade als Notlösung ohnehin gezogen. Stünde
- * sie im Namensfeld, schlüge sie später einen echten Namen aus dem geteilten
- * Profil.
+ * - 1187 (Forgejo #110) / 3336: the display name is never a device id and
+ *   never the AL-ID — it is stored empty, the name cascade falls back on its
+ *   own; stored names of that kind are healed once on reading.
+ * - 1559: an account key without its certificate is none — dropped on
+ *   reading and on saving, at the store's door and not at the ten ways in
+ *   (QR, short code, share link, contact request, sym pairing, two
+ *   contact_reverse branches, the device list, the distributor, the cloud
+ *   restore that writes the raw key, 1559ag). Who adds an eleventh writer must
+ *   make it bind key and certificate as a pair. The person index reads the raw
+ *   store itself and carries the same condition (`person-identity.ts`).
+ * - 428 (#21): never the own device, also not from the stored list; 539a:
+ *   never a device of the own account; 370: never what a tombstone covers;
+ *   last write wins on `addedAt`; 635: a bound account key is kept against a
+ *   newer entry (trust on first use) — 1843: unless it is retired and the new
+ *   one is not.
  */
-function displayableContactName(deviceId: string, displayName: string | undefined, alId?: string): string {
-  const name = displayName?.trim() ?? '';
-  if (!name || name === deviceId || isDeviceId(name)) return '';
-  // 3336: Mehrere Anlege-Wege (Familien-Sync, contact_reverse) legen mangels
-  // Namen die AL-ID ins Namensfeld. Genau davor warnt der Absatz oben: dort
-  // schlug sie den echten Namen aus dem geteilten Profil — der Termin zeigte
-  // alle Kontakte nur als AL-ID. Die AL-ID ist kein Name; die Kaskade zieht sie
-  // als Notlösung aus ihrem eigenen Feld.
-  if (alId && name === alId.trim()) return '';
-  return name;
+
+/** My device id (card 2), as the core takes it. */
+function myDeviceId(): string | null {
+  return loadIdentity()?.deviceId ?? null;
 }
 
-/** Wie {@link displayableContactName}, aber auf dem ganzen Kontakt. */
-function withDisplayableName(contact: StoredContact): StoredContact {
-  const name = displayableContactName(contact.deviceId, contact.displayName, contact.alId);
-  return name === contact.displayName ? contact : { ...contact, displayName: name };
-}
-
-/**
- * 1559: Ein Konto-Anker OHNE seine Beglaubigung ist keiner — er fliegt raus.
- *
- * Die eine Stelle, an der die Zusicherung aus {@link StoredContact.accountKeyCert}
- * durchgesetzt wird, und sie steht bewusst an der Tür des Speichers und nicht an
- * den acht Wegen davor: den Anker schreiben QR, Kurzcode, Teilen-Link,
- * Kontakt-Anfrage, Sym-Pairing, zwei contact_reverse-Zweige und der
- * Geräte-Listen-Empfang — dazu der Geräte-Abgleich, der einen fertigen
- * Kontakt-Satz von einem anderen eigenen Gerät hereinreicht und dabei durch
- * KEINEN dieser acht läuft. Wer nur die Wege absichert, sichert die, die er
- * gezählt hat.
- *
- * UND ES IST EINE ZEHNTE DABEI, die durch KEINE der neun geht: das Rückspielen
- * einer Cloud-Sicherung. `applyCategory` in `cloud-backup-engine.ts` schreibt
- * `aregoland_contacts` als Rohschlüssel direkt in den Speicher (`store.setItem`);
- * `saveContact` kommt in der ganzen Datei nicht vor. Ein Sicherungsstand von vor
- * 1559 landet damit unverändert im Rohspeicher, Anker ohne Beleg und alles.
- * Befund des Testers, 1559ag — und ein gutes Beispiel für den Satz darüber: die
- * Aufzählung war beim Schreiben vollständig gemeint und zählte trotzdem eine
- * Tür zu wenig. Genau deshalb steht der Riegel hier und nicht an den Wegen.
- *
- * Greift in beide Richtungen: beim Lesen ({@link loadContacts}) räumt sie den
- * Bestand von vor 1559 aus dem Weg (**S15**) — der Eintrag bleibt, nur sein
- * unbelegter Anker zählt nicht mehr —, beim Speichern hält sie ihn draußen. Der
- * gelesene Stand wird beim nächsten Schreiben ohnehin festgeschrieben, dann ist
- * er auch aus dem Rohspeicher weg. Das Cloud-Rückspiel passiert nur die
- * LESE-Hälfte; gemessen (1559ag) reicht sie: der zurückgespielte Anker
- * vereinigt nicht und ist beim nächsten Lesen weg.
- *
- * WORAUF DER SCHUTZ WIRKLICH STEHT — der Beleg wird hier wie im Personen-Index
- * nur auf ANWESENHEIT geprüft, nicht nachgerechnet (Grund in
- * `person-identity.ts`: der Index ist synchron und kann keine Krypto). Ein von
- * Hand in den Rohspeicher gelegtes Paar aus fremdem Schlüssel und irgendeinem
- * nicht-leeren Beleg-String WÜRDE also vereinigen (gemessen, 1559ag). Dass das
- * niemanden trifft, hängt daran, dass kein Schreiber ein solches Paar erzeugt:
- * `provenAccountAnchor` bindet bei fehlgeschlagener Kette weder Anker noch
- * Beleg, `learnAccountKeyFromRoster` nur den Beleg, unter dem sie aufging.
- * Damit ist die Vollzähligkeit der Liste oben keine Fleißarbeit, sondern die
- * Grundlage — wer einen elften Schreiber anlegt, muss ihn hier eintragen.
- *
- * Der Personen-Index liest den Rohspeicher direkt (bewusst, `person-identity.ts`)
- * und trägt darum dieselbe Bedingung noch einmal — er hängt nicht davon ab, ob
- * hier schon jemand aufgeräumt hat.
- */
-function withProvenAnchor(contact: StoredContact): StoredContact {
-  if (!contact.accountKeyJwk || contact.accountKeyCert) return contact;
-  const { accountKeyJwk: _drop, ...rest } = contact;
-  return rest;
-}
-
-/**
- * 1187 (S15): Bestandskontakte, die die Kennung schon als Namen gespeichert
- * haben, beim ersten Lesen einmalig heilen. Ohne das würde nur ein NEU
- * angelegter Kontakt vom Fix profitieren und die vorhandene Liste zeigte die
- * Kennung weiter — genau der gemeldete Fall.
- *
- * Bewusst ohne `persistContacts`: kein Änderungs-Ereignis (das Ergebnis dieses
- * Aufrufs ist bereits geheilt, ein Ereignis mitten im Rendern würde nur Schleifen
- * anstoßen) und kein Geräte-Abgleich-Broadcast — jedes eigene Gerät heilt seinen
- * eigenen Speicher über denselben Weg, und ein Broadcast müsste am `addedAt`
- * drehen, an dem die Konflikt-Auflösung hängt. Nach dem einen Schreibvorgang
- * greift die Bedingung nie wieder.
- */
-function healDeviceIdNames(all: StoredContact[]): StoredContact[] {
-  let changed = false;
-  const healed = all.map((c) => {
-    const name = displayableContactName(c.deviceId, c.displayName, c.alId);
-    if (name === c.displayName) return c;
-    changed = true;
-    return { ...c, displayName: name };
-  });
-  if (changed) {
-    writeLocal(CONTACTS_KEY, JSON.stringify(healed));
-  }
-  return healed;
+/** `Object.keys` of a caller's object: a member set to `undefined` keeps its place. */
+function keysOf(v: unknown): string[] | undefined {
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? Object.keys(v) : undefined;
 }
 
 export function loadContacts(): StoredContact[] {
-  try {
-    const raw: StoredContact[] = JSON.parse(readLocal(CONTACTS_KEY) ?? '[]');
-    // 1559: unbelegte Konto-Anker beim Lesen abräumen (S15-Übergang) — siehe
-    // {@link withProvenAnchor}.
-    const all = healDeviceIdNames(Array.isArray(raw) ? raw : []).map(withProvenAnchor);
-    // 428 (Forgejo #21): Bestands-Selbsteinträge defensiv ausblenden — so
-    // verschwindet ein bereits gespeicherter eigener Kontakt sofort, ohne
-    // Migration. Neuanlage verhindert der Guard in internalSaveContact.
-    const myDeviceId = loadIdentity()?.deviceId;
-    return myDeviceId ? all.filter((c) => c.deviceId !== myDeviceId) : all;
-  } catch {
-    return [];
-  }
-}
-
-function persistContacts(list: StoredContact[]): void {
-  writeLocal(CONTACTS_KEY, JSON.stringify(list));
-  notifyContactsChanged();
+  const r = peopleAsk<{ list: string; heal: boolean }>("contacts", { q: "list", me: myDeviceId() });
+  // 1187 (S15): a stored device id as name is healed once — one write, no
+  // change event (the answer is healed already; an event mid-render would
+  // only start loops) and no broadcast (each own device heals its own store).
+  if (r.heal) peopleAct("contacts", { op: "heal" });
+  return JSON.parse(r.list) as StoredContact[];
 }
 
 function notifyContactsChanged(): void {
@@ -251,89 +173,65 @@ function noteContactStore(ev: string, reason: string, deviceId: string): void {
   logDiag("guardian", `contact ${ev}`, `${reason} · ${deviceId.slice(0, 6)}`);
 }
 
+interface SaveAnswer {
+  stored?: boolean;
+  why?: "self" | "own_account" | "tombstone" | "older" | null;
+  /** The contact as stored and mirrored (JSON text). */
+  clean?: string;
+  /** The account keys (JSON text) whose retirement the rule needs to know. */
+  need?: string[];
+}
+
+/**
+ * The core's save with what it needs from other cards. My account's devices
+ * are read before the own-device check (the web read them after it; the
+ * answer is the same).
+ */
+function saveThroughCore(contact: StoredContact): SaveAnswer {
+  const base = {
+    op: "save",
+    contact: JSON.stringify(contact),
+    keys: keysOf(contact),
+    me: myDeviceId(),
+    own: getAccountRoster().map((d) => d.deviceId),
+    tomb: num(tombstonedAt(POT_CONTACT, contact.deviceId)),
+  };
+  let r = peopleAct<SaveAnswer>("contacts", base);
+  if (r.need) {
+    const retired = r.need.filter((t) => isAccountKeyRetiredSync(JSON.parse(t) as JsonWebKey));
+    r = peopleAct<SaveAnswer>("contacts", { ...base, retired });
+  }
+  if (r.why === "self" || r.why === "own_account") noteContactStore("refused", r.why, contact.deviceId);
+  if (r.why === "tombstone") {
+    noteContactStore("refused", "tombstone", contact.deviceId);
+    // 370: also clear away a stale local copy that may still lie here.
+    internalRemoveContact(contact.deviceId, "tombstone");
+  }
+  if (r.stored) {
+    // A legitimate (younger) re-add overtakes the old tombstone.
+    clearTombstone(POT_CONTACT, contact.deviceId);
+    notifyContactsChanged();
+  }
+  return r;
+}
+
 /** Saves a contact; `false` = the store refused it (own device, own account, tombstone, older). */
 export function saveContact(contact: StoredContact): boolean {
-  // 1187: gereinigt speichern UND gereinigt abgleichen — sonst trüge das eigene
-  // Zweitgerät die Kennung als Namen weiter.
-  const clean = withDisplayableName(contact);
-  const stored = internalSaveContact(clean);
-  syncUpsert(POT_CONTACT, clean);
-  return stored;
+  // 1187: stored cleaned AND mirrored cleaned — else the own second device
+  // would carry the device id on as a name.
+  const r = saveThroughCore(contact);
+  syncUpsert(POT_CONTACT, JSON.parse(r.clean as string) as StoredContact);
+  return r.stored === true;
 }
 
+/** 1187: ONE place for all ways — the distributor's upsert comes through here too. */
 function internalSaveContact(incoming: StoredContact): boolean {
-  // 1187: EINE Stelle für alle Wege — auch der Geräte-Abgleich läuft hier durch
-  // (`applyUpsert` weiter unten), nicht nur die App-seitigen Anlege-Pfade.
-  const contact = withProvenAnchor(withDisplayableName(incoming));
-  // 428 (Forgejo #21): Niemals sich selbst als Kontakt speichern. Zentraler
-  // Guard für alle Pfade (QR/Kurzcode-Scan des eigenen Codes, reflektiertes
-  // Sym-Pairing, Anfrage von sich selbst, Device-Sync-Echo). Eine eigene ID
-  // als Kontakt ist immer ein Fehler.
-  const myDeviceId = loadIdentity()?.deviceId;
-  if (myDeviceId && contact.deviceId === myDeviceId) { noteContactStore('refused', 'self', contact.deviceId); return false; }
-  // 539a: Auch ein SCHWESTERGERÄT des eigenen Kontos (gleicher EUDI-Hash, andere
-  // deviceId) ist kein Kontakt — die eigenen Geräte gleichen sich still über
-  // device-sync ab und teilen ihre `device_roster` untereinander NICHT als
-  // Kontakt-Verkehr. Ohne diesen Guard landet ein eigenes Zweitgerät als
-  // „Kontakt" in der Menschen-Liste (eigenes Konto erscheint doppelt) und sein
-  // Geräte-Abgleich-Paket kann als roher Chat-Text durchschlagen.
-  if (getAccountRoster().some((d) => d.deviceId === contact.deviceId)) { noteContactStore('refused', 'own_account', contact.deviceId); return false; }
-
-  const tsMs = Date.parse(contact.addedAt) || 0;
-  // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung
-  // (zusätzlich lokale Alt-Kopie wegräumen, falls sie noch liegt).
-  if (isResurrection(POT_CONTACT, contact.deviceId, tsMs)) {
-    noteContactStore('refused', 'tombstone', contact.deviceId);
-    internalRemoveContact(contact.deviceId, 'tombstone');
-    return false;
-  }
-  const all = loadContacts();
-  const idx = all.findIndex((c) => c.deviceId === contact.deviceId);
-  if (idx >= 0) {
-    // Last-Write-Wins via addedAt (Sync-Konflikte zwischen Geräten auflösen)
-    if (Date.parse(all[idx].addedAt) >= Date.parse(contact.addedAt)) return false;
-    // 635 (Schicht 2): Konto-Schlüssel per Trust-on-first-use halten — ein einmal
-    // gebundener Anker wird durch ein neueres Update NICHT überschrieben oder
-    // verworfen; ein abweichender neuer Schlüssel zählt nicht (Schutz vor
-    // Unterschieben). Nur wenn noch keiner gebunden war, übernimmt der neue.
-    //
-    // 1559: Anker und Beglaubigung reisen als PAAR — beide Seiten sind hier
-    // schon durch {@link withProvenAnchor} gegangen, ein Anker ohne Beleg
-    // existiert also gar nicht mehr. Zerrisse man das Paar (alter Schlüssel,
-    // neue Beglaubigung), stünde ein Beleg über einem Schlüssel, den er nicht
-    // beglaubigt — und der Personen-Index hielte das für einen Beweis.
-    // 1843: …außer der gebundene ist ABGELÖST und der neue nicht. Genau das ist
-    // der Weg heraus aus einer mehrdeutigen Nachfolge: neu koppeln bindet an den
-    // Schlüssel, den das Gegenüber JETZT vorzeigt (der Anker aus dem Koppeln ist
-    // seit 1559 belegt). Ein Unterschieben ist das nicht — ein nicht abgelöster
-    // gebundener Anker bleibt unverändert stehen.
-    const oldRetired = !!all[idx].accountKeyJwk && isAccountKeyRetiredSync(all[idx].accountKeyJwk);
-    const newUsable = !!contact.accountKeyJwk && !isAccountKeyRetiredSync(contact.accountKeyJwk);
-    const kept = all[idx].accountKeyJwk && !(oldRetired && newUsable) ? all[idx] : contact;
-    all[idx] = kept.accountKeyJwk
-      ? { ...contact, accountKeyJwk: kept.accountKeyJwk, accountKeyCert: kept.accountKeyCert }
-      : contact;
-  } else {
-    all.push(contact);
-  }
-  // Legitimes (jüngeres) Wieder-Anlegen überholt die alte Lösch-Notiz.
-  clearTombstone(POT_CONTACT, contact.deviceId);
-  persistContacts(all);
-  return true;
-}
-
-/** 2943: die Liste der verbrauchten Nonces — ein kaputter Stand zählt als leer, statt zu werfen. */
-function readUsedNonces(): string[] {
-  try {
-    const parsed = JSON.parse(readLocal(NONCES_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
+  return saveThroughCore(incoming).stored === true;
 }
 
 export function isNonceUsed(nonce: string): boolean {
-  return readUsedNonces().includes(nonce);
+  // 2943: a broken stand counts as empty instead of throwing (the core's rule).
+  return peopleAsk<boolean>("contacts", { q: "nonceUsed", nonce });
 }
 
 /** Entfernt einen einzelnen Kontakt */
@@ -408,16 +306,14 @@ function internalRemoveContact(deviceId: string, via: ContactRemovalPath = 'loca
   // 3534f: and the 1:1 sessions with that device (Olm) — what it still sends on
   // its old session is not read any more. Lazy: no WebAssembly, no cycle.
   void import('@/app/lib/olm/sessions').then((m) => m.dropOlmPeer(deviceId)).catch(() => {});
-  const all = loadContacts();
-  const filtered = all.filter((c) => c.deviceId !== deviceId);
-  if (filtered.length === all.length) return false;
+  if (!peopleAct<boolean>("contacts", { op: "remove", id: deviceId, me: myDeviceId() })) return false;
   // 63b: eigene lokale Notizen zum Kontakt gehen mit dem Kontakt.
   deleteContactNote(deviceId);
   // 506: die vom Kontakt geteilte Geräte-Liste geht mit dem Kontakt.
   removeContactRoster(deviceId);
   // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung dieses Kontakts vergessen.
   clearGuardianTarget(deviceId);
-  persistContacts(filtered);
+  notifyContactsChanged();
   noteContactStore('removed', via, deviceId);
   return true;
 }
@@ -427,20 +323,14 @@ function internalRemoveContact(deviceId: string, via: ContactRemovalPath = 'loca
  * (Aufgabe 63a — eingefrorenen Namen entschärfen). Quelle ist der `profile_share`-
  * Kanal bzw. der `senderName`-Fallback aus eingehenden Nachrichten. Kein
  * device-sync-Broadcast: jedes eigene Gerät führt den Namen über seinen eigenen
- * Empfangskanal nach, ein Re-Broadcast würde nur Schleifen erzeugen.
+ * Empfangskanal nach, ein Re-Broadcast würde nur Schleifen erzeugen. 1187: auch
+ * dieser Weg nimmt keine Kennung als Namen an — ein leerer Name wäre hier kein
+ * Nachtrag, sondern ein Löschen des vorhandenen (die Regel ist die des Kerns).
  */
 export function updateContactDisplayName(deviceId: string, displayName: string): boolean {
-  // 1187: Auch der Nachtrage-Weg nimmt keine Kennung als Namen an — ein leerer
-  // Name wäre hier kein Nachtrag, sondern ein Löschen des vorhandenen.
-  if (!deviceId) return false;
-  const all = loadContacts();
-  const idx = all.findIndex((c) => c.deviceId === deviceId);
-  const name = displayableContactName(deviceId, displayName, idx < 0 ? undefined : all[idx].alId);
-  if (!name) return false;
-  if (idx < 0 || all[idx].displayName === name) return false;
-  all[idx] = { ...all[idx], displayName: name };
-  persistContacts(all);
-  return true;
+  // The name crosses as JSON text (a person's text may hold half a surrogate pair).
+  const name = displayName === undefined ? undefined : JSON.stringify(displayName);
+  return changed(peopleAct<boolean>("contacts", { op: "updateName", id: deviceId, name, me: myDeviceId() }));
 }
 
 /**
@@ -450,13 +340,7 @@ export function updateContactDisplayName(deviceId: string, displayName: string):
  * auf (eigener Spitzname › AL-ID › „Unbekannt"). Kein Broadcast, wie oben.
  */
 export function clearContactDisplayName(deviceId: string): boolean {
-  if (!deviceId) return false;
-  const all = loadContacts();
-  const idx = all.findIndex((c) => c.deviceId === deviceId);
-  if (idx < 0 || !all[idx].displayName) return false;
-  all[idx] = { ...all[idx], displayName: '' };
-  persistContacts(all);
-  return true;
+  return changed(peopleAct<boolean>("contacts", { op: "clearName", id: deviceId, me: myDeviceId() }));
 }
 
 /**
@@ -467,13 +351,7 @@ export function clearContactDisplayName(deviceId: string): boolean {
  * eigene Gerät füllt seinen Kontakt-Schnappschuss über denselben /whoami-Weg.
  */
 export function updateContactAlId(deviceId: string, alId: string): boolean {
-  if (!deviceId || !alId) return false;
-  const all = loadContacts();
-  const idx = all.findIndex((c) => c.deviceId === deviceId);
-  if (idx < 0 || all[idx].alId === alId) return false;
-  all[idx] = { ...all[idx], alId };
-  persistContacts(all);
-  return true;
+  return changed(peopleAct<boolean>("contacts", { op: "updateAlId", id: deviceId, alId, me: myDeviceId() }));
 }
 
 /**
@@ -483,24 +361,24 @@ export function updateContactAlId(deviceId: string, alId: string): boolean {
  * unverändert — ein ABWEICHENDER Schlüssel wird NICHT übernommen (Schutz vor
  * Unterschieben). Gibt `true` zurück, wenn neu gebunden wurde. Kein device-sync-
  * Broadcast: jedes eigene Gerät lernt den Konto-Schlüssel über seinen eigenen
- * Koppel-/Geräte-Listen-Empfang.
+ * Koppel-/Geräte-Listen-Empfang. 1559: OHNE Beglaubigung wird nichts gebunden —
+ * der Aufrufer hat die Kette Kennung → Geräte-Schlüssel → Konto-Schlüssel
+ * geprüft und reicht den Beleg mit, unter dem sie aufging; er wird
+ * mitgespeichert, damit ihn jeder nachrechnen kann.
  */
 export function bindContactAccountKey(
   deviceId: string,
   accountKeyJwk: JsonWebKey,
   accountKeyCert: string,
 ): boolean {
-  // 1559: OHNE Beglaubigung wird nichts mehr gebunden. Der Aufrufer hat die
-  // Kette Kennung → Geräte-Schlüssel → Konto-Schlüssel geprüft und reicht den
-  // Beleg mit, unter dem sie aufging; er wird mitgespeichert, damit ihn jeder
-  // nachrechnen kann (siehe {@link StoredContact.accountKeyCert}).
-  if (!deviceId || !accountKeyJwk || !accountKeyCert) return false;
-  const all = loadContacts();
-  const idx = all.findIndex((c) => c.deviceId === deviceId);
-  if (idx < 0 || all[idx].accountKeyJwk) return false; // unbekannt oder schon gebunden (TOFU)
-  all[idx] = { ...all[idx], accountKeyJwk, accountKeyCert };
-  persistContacts(all);
-  return true;
+  const jwk = accountKeyJwk === undefined ? undefined : JSON.stringify(accountKeyJwk);
+  return changed(peopleAct<boolean>("contacts", { op: "bindKey", id: deviceId, jwk, cert: accountKeyCert, me: myDeviceId() }));
+}
+
+/** A writer's answer: `true` = the list was stored anew, the UI hears it. */
+function changed(done: boolean): boolean {
+  if (done) notifyContactsChanged();
+  return done;
 }
 
 // ── Blocklist ──
@@ -512,86 +390,31 @@ export function bindContactAccountKey(
 export const BLOCKED_KEY = localKey("aregoland_blocked", { travels: "pot", pot: "blocked" });
 
 export function loadBlocked(): string[] {
-  try { return JSON.parse(readLocal(BLOCKED_KEY) ?? '[]'); }
-  catch { return []; }
+  return JSON.parse(peopleAsk<string>("blocked", { q: "list" })) as string[];
 }
 
 /** Names of blocked people, keyed by device id; travels with the `blocked` pot. */
 export const BLOCKED_LABELS_KEY = localKey("aregoland_blocked_labels", { travels: "pot", pot: "blocked" });
 
-function loadBlockedLabels(): Record<string, BlockedLabel> {
-  try {
-    const raw: unknown = JSON.parse(readLocal(BLOCKED_LABELS_KEY) ?? '{}');
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, BlockedLabel> : {};
-  } catch { return {}; }
-}
-
 /** Name/AL-ID kept with a block, or null when none was known at block time. */
 export function loadBlockedLabel(deviceId: string): BlockedLabel | null {
-  return loadBlockedLabels()[deviceId] ?? null;
+  const t = peopleAsk<string | null>("blocked", { q: "label", id: deviceId });
+  return t === null ? null : (JSON.parse(t) as BlockedLabel);
 }
 
-/** Keeps only plausible display strings (wire input is untrusted). */
-function cleanBlockedLabel(label?: BlockedLabel | null): BlockedLabel | null {
-  if (!label) return null;
-  const pick = (v: unknown): string | undefined => (typeof v === "string" && v.trim() && v.length <= 200 && !isDeviceId(v.trim()) ? v.trim() : undefined);
-  // The name is the person's own snapshot from the wire, never my local nickname.
-  const name = pick(label.displayName);
-  const displayName = name ? wireName(name) : undefined;
-  const alId = pick(label.alId);
-  return displayName || alId ? { ...(displayName ? { displayName } : {}), ...(alId ? { alId } : {}) } : null;
+interface BlockAnswer {
+  blocked: boolean;
+  /** A fresh block overtook the unblock's tombstone (370). */
+  clearTomb: boolean;
+  /** The label as kept: only plausible display texts (JSON text). */
+  label: string | null;
 }
 
-function setBlockedLabel(deviceId: string, label: BlockedLabel | null): void {
-  const all = loadBlockedLabels();
-  if (label) all[deviceId] = label;
-  else if (deviceId in all) delete all[deviceId];
-  else return;
-  writeLocal(BLOCKED_LABELS_KEY, JSON.stringify(all));
-}
-
-function persistBlocked(list: string[]): void {
-  writeLocal(BLOCKED_KEY, JSON.stringify(list));
+/** What follows a block in the core: the tombstone, the event, the call grants. */
+function afterBlock(deviceId: string, r: BlockAnswer): void {
+  if (r.clearTomb) clearTombstone(POT_BLOCKED, deviceId);
+  if (!r.blocked) return;
   notifyContactsChanged();
-}
-
-/**
- * `label` is what the person showed where they were blocked (name, AL-ID) —
- * pass it when they are no contact, so the blocked list can still name them.
- */
-export function blockContact(deviceId: string, label?: BlockedLabel): void {
-  const clean = cleanBlockedLabel(label);
-  if (internalBlockContact(deviceId, Date.now(), clean)) {
-    syncUpsert(POT_BLOCKED, { deviceId, blockedAt: nowIso(), ...(clean ?? {}) } satisfies BlockedItem);
-  }
-  // 418b: Block server-seitig auf EUDI-Hash spiegeln, damit auch ein neues/
-  // abgespaltenes Profil derselben Person nicht mehr durchkommt. Best-effort im
-  // Hintergrund — der lokale Block greift sofort, unabhängig vom Netz.
-  // 2943 (H LOW 10): scheitert die Spiegelung, bleibt sie in contact-bans.ts
-  // vorgemerkt und wird erneut versucht (Start, online, nächster Block).
-  void registerContactBan(deviceId);
-}
-
-/**
- * Setzt einen Block. `blockTsMs` = Zeitpunkt der Block-Aktion (lokal oder aus dem
- * Event-`ts`); fehlt er (Schnappschuss-Merge ohne Pro-Eintrag-Stempel), gilt der
- * Block nur, wenn KEINE Aufheb-Notiz vorliegt — so wird ein aufgehobener Block
- * nicht aus dem Stand eines Gegen-Geräts wiederbelebt (370).
- */
-function internalBlockContact(deviceId: string, blockTsMs?: number, label?: BlockedLabel | null): boolean {
-  const tomb = tombstonedAt(POT_BLOCKED, deviceId);
-  if (tomb > 0) {
-    if (blockTsMs !== undefined && blockTsMs >= tomb) {
-      clearTombstone(POT_BLOCKED, deviceId); // frischer Block überholt die Aufhebung
-    } else {
-      return false; // Aufhebung gewinnt → nicht erneut blocken
-    }
-  }
-  const list = loadBlocked();
-  if (list.includes(deviceId)) return false;
-  if (label) setBlockedLabel(deviceId, label);
-  list.push(deviceId);
-  persistBlocked(list);
   // 454i: Blockieren nimmt auch die Anruf-Freigabe(n) dieses Kontakts mit — ein
   // blockierter Kontakt soll ein Kind nicht weiter anrufen/wecken dürfen.
   // 454cx (Hold-und-Pull): Widerruf wird gehalten und dem Kind beim Online-Gehen
@@ -600,7 +423,31 @@ function internalBlockContact(deviceId: string, blockTsMs?: number, label?: Bloc
   if (blockedGrants.length) {
     void notifyContactRevoked(blockedGrants);
   }
-  return true;
+}
+
+/**
+ * `label` is what the person showed where they were blocked (name, AL-ID) —
+ * pass it when they are no contact, so the blocked list can still name them.
+ * A block with a time not older than an unblock's tombstone overtakes it; the
+ * unblock wins otherwise (370, the core's rule).
+ */
+export function blockContact(deviceId: string, label?: BlockedLabel): void {
+  const r = peopleAct<BlockAnswer>("blocked", {
+    op: "block",
+    id: deviceId,
+    label: label === undefined ? undefined : JSON.stringify(label),
+    tomb: num(tombstonedAt(POT_BLOCKED, deviceId)),
+  });
+  afterBlock(deviceId, r);
+  if (r.blocked) {
+    syncUpsert(POT_BLOCKED, { deviceId, blockedAt: nowIso(), ...(r.label ? (JSON.parse(r.label) as BlockedLabel) : {}) } satisfies BlockedItem);
+  }
+  // 418b: Block server-seitig auf EUDI-Hash spiegeln, damit auch ein neues/
+  // abgespaltenes Profil derselben Person nicht mehr durchkommt. Best-effort im
+  // Hintergrund — der lokale Block greift sofort, unabhängig vom Netz.
+  // 2943 (H LOW 10): scheitert die Spiegelung, bleibt sie in contact-bans.ts
+  // vorgemerkt und wird erneut versucht (Start, online, nächster Block).
+  void registerContactBan(deviceId);
 }
 
 export function unblockContact(deviceId: string): void {
@@ -612,23 +459,16 @@ export function unblockContact(deviceId: string): void {
 }
 
 function internalUnblockContact(deviceId: string): boolean {
-  const list = loadBlocked();
-  if (!list.includes(deviceId)) return false;
-  setBlockedLabel(deviceId, null);
-  persistBlocked(list.filter(id => id !== deviceId));
-  return true;
+  return changed(peopleAct<boolean>("blocked", { op: "unblock", id: deviceId }));
 }
 
 export function isBlocked(deviceId: string): boolean {
-  return loadBlocked().includes(deviceId);
+  return peopleAsk<boolean>("blocked", { q: "has", id: deviceId });
 }
 
 export function markNonceUsed(nonce: string): void {
-  const used = readUsedNonces();
-  used.push(nonce);
-  // Max 200 Nonces lokal speichern
-  if (used.length > 200) used.splice(0, used.length - 200);
-  writeLocal(NONCES_KEY, JSON.stringify(used));
+  // Max 200 Nonces lokal speichern (the core's cap).
+  peopleAct("contacts", { op: "markNonce", nonce });
 }
 
 // ── Registrierung am Verteiler ─────────────────────────────────────────────────
@@ -660,12 +500,13 @@ export function initContactSync(): void {
     // Bestands-Blocks ohne Zeitpunkt zählen als Epoche → eine Aufheb-Notiz gewinnt.
     updatedAtOf: (b) => b.blockedAt ?? "",
     applyUpsert: (b) => {
-      const tsMs = b.blockedAt ? Date.parse(b.blockedAt) || undefined : undefined;
-      return internalBlockContact(b.deviceId, tsMs, cleanBlockedLabel(b));
+      // The block time is read off `blockedAt` and the label cleaned in the core.
+      const r = peopleAct<BlockAnswer>("blocked", { op: "apply", item: JSON.stringify(b), tomb: num(tombstonedAt(POT_BLOCKED, b.deviceId)) });
+      afterBlock(b.deviceId, r);
+      return r.blocked;
     },
     applyRemove: internalUnblockContact,
-    readState: () =>
-      // Der lokale Speicher hält keine Block-Zeitpunkte (Bestand) — Epoche.
-      loadBlocked().map((deviceId) => ({ deviceId, blockedAt: "", ...(loadBlockedLabel(deviceId) ?? {}) })),
+    // Der lokale Speicher hält keine Block-Zeitpunkte (Bestand) — Epoche.
+    readState: () => JSON.parse(peopleAsk<string>("blocked", { q: "state" })) as BlockedItem[],
   });
 }

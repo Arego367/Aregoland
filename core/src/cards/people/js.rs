@@ -1,0 +1,174 @@
+//! The JavaScript the people card's web code leaned on (3882a): reading a
+//! member the way `v.k` / `v[k]` does, the `in` operator, `includes`, the
+//! store door's ways (`readLocal`, `localStorage.getItem`, `writeLocal`,
+//! `dropLocal`) and `Date.parse` of the stamps the app writes.
+//!
+//! Where today's JavaScript threw a `TypeError` (a member of `null`, a string
+//! method on a number, `push` on a stored text), the core refuses with
+//! [`TYPE_ERROR`] and the adapter throws the `TypeError`.
+
+use crate::doors::LocalKey;
+use crate::jsv::jv::{lossy, u16s, Jv, U16};
+use crate::jsv::text;
+use crate::viewmodel::{Context, CoreError};
+
+/// What the adapters turn into the `TypeError` JavaScript threw.
+pub const TYPE_ERROR: &str = "people-type-error";
+
+pub fn type_err() -> CoreError {
+    CoreError::Refused(TYPE_ERROR)
+}
+
+/// The names every plain object answers through its prototype: `k in obj`
+/// is true for them although the stored object does not hold them.
+const OBJECT_PROTOTYPE: [&str; 12] = [
+    "constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
+    "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString",
+];
+
+/// JavaScript's array index: canonical decimal below 2³²−1.
+fn array_index(k: &str) -> Option<usize> {
+    if k.is_empty() || k.len() > 10 || !k.bytes().all(|b| b.is_ascii_digit()) || (k.len() > 1 && k.starts_with('0')) {
+        return None;
+    }
+    k.parse::<u64>().ok().filter(|v| *v < u32::MAX as u64).map(|v| v as usize)
+}
+
+/// `v.k` / `v[k]` on a parsed value (`None` = `undefined`): `null` and
+/// `undefined` throw, a string and an array answer their index and `length`,
+/// any other primitive has nothing.
+pub fn index(v: Option<&Jv>, k: &str) -> Result<Option<Jv>, CoreError> {
+    match v {
+        None | Some(Jv::Null) => Err(type_err()),
+        Some(Jv::Obj(o)) => Ok(o.get(k).cloned()),
+        Some(Jv::Arr(a)) => Ok(if k == "length" { Some(Jv::Num(a.len() as f64)) } else { array_index(k).and_then(|i| a.get(i).cloned()) }),
+        Some(Jv::Str(s)) => Ok(if k == "length" { Some(Jv::Num(s.len() as f64)) } else { array_index(k).and_then(|i| s.get(i).map(|u| Jv::Str(vec![*u]))) }),
+        Some(_) => Ok(None),
+    }
+}
+
+/// `v.k` for the members this card reads off a record (never `length` or an
+/// index): `null`/`undefined` throw, a primitive or an array has none.
+pub fn prop<'a>(v: Option<&'a Jv>, k: &str) -> Result<Option<&'a Jv>, CoreError> {
+    match v {
+        None | Some(Jv::Null) => Err(type_err()),
+        Some(Jv::Obj(o)) => Ok(o.get(k)),
+        Some(_) => Ok(None),
+    }
+}
+
+/// `k in v`: on an object its own members and the prototype's names; on an
+/// array its indices, `length` and the same names; anything else throws.
+pub fn has_in(v: &Jv, k: &str) -> Result<bool, CoreError> {
+    match v {
+        Jv::Obj(o) => Ok(o.contains(k) || OBJECT_PROTOTYPE.contains(&k)),
+        Jv::Arr(a) => Ok(k == "length" || array_index(k).is_some_and(|i| i < a.len()) || OBJECT_PROTOTYPE.contains(&k)),
+        _ => Err(type_err()),
+    }
+}
+
+pub fn truthy(v: Option<&Jv>) -> bool {
+    v.is_some_and(Jv::truthy)
+}
+
+/// `a === b` (`undefined` is `None`); two parsed objects are never the same.
+pub fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.strict_eq(b),
+        _ => false,
+    }
+}
+
+/// `v === s` for a string `s`.
+pub fn is_text(v: Option<&Jv>, s: &str) -> bool {
+    v.is_some_and(|v| v.is_str(s))
+}
+
+pub fn as_str(v: Option<&Jv>) -> Option<&[u16]> {
+    v.and_then(Jv::as_str)
+}
+
+pub fn trim(s: &[u16]) -> U16 {
+    text::trim(s).to_vec()
+}
+
+/// `String(v)` the way a property key is made of it.
+pub fn key_of(v: Option<&Jv>) -> String {
+    match v {
+        None => "undefined".into(),
+        Some(Jv::Str(s)) => lossy(s),
+        Some(Jv::Null) => "null".into(),
+        Some(Jv::Bool(b)) => b.to_string(),
+        Some(Jv::Num(n)) => crate::js::js_num(*n),
+        Some(Jv::Arr(a)) => a.iter().map(|x| if matches!(x, Jv::Null) { String::new() } else { key_of(Some(x)) }).collect::<Vec<_>>().join(","),
+        Some(Jv::Obj(_)) => "[object Object]".into(),
+    }
+}
+
+/// `list.includes(x)` on whatever the store held: an array compares
+/// (SameValueZero), a string searches `String(x)` in itself, anything else
+/// has no `includes` and throws.
+pub fn includes(list: &Jv, x: Option<&Jv>) -> Result<bool, CoreError> {
+    match list {
+        Jv::Arr(a) => Ok(match x {
+            None => false,
+            Some(x) => a.iter().any(|v| v.strict_eq(x)),
+        }),
+        Jv::Str(s) => {
+            let needle = u16s(&key_of(x));
+            Ok(needle.is_empty() || s.windows(needle.len()).any(|w| w == needle.as_slice()))
+        }
+        _ => Err(type_err()),
+    }
+}
+
+/// `{...base}` then `k: v` set — an existing member keeps its place.
+pub fn with_member(base: &Jv, k: &str, v: Jv) -> Jv {
+    let mut o = base.spread();
+    o.set(k, v);
+    Jv::Obj(o)
+}
+
+/// `Date.parse(v)` for the stamps the app writes (ISO forms, date-only as
+/// UTC); `None` is NaN. A non-string is NaN too — JavaScript would read its
+/// `String()` with its legacy parser, which no writer of these stores feeds.
+pub fn date_ms(v: Option<&Jv>) -> Option<f64> {
+    as_str(v).and_then(|s| crate::js::parse_iso(&lossy(s))).map(|ms| ms as f64)
+}
+
+// ── the store door, as `local-store.ts` names its ways ─────────────────────
+
+/// `readLocal(key)`: what the app meant to store (a refused write waiting
+/// on the web's shelf counts).
+pub fn read(cx: &Context, key: &LocalKey) -> Option<String> {
+    cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+}
+
+/// `localStorage.getItem(key)`: what the store really holds (the notes and
+/// the recommendations read this way, past the shelf).
+pub fn committed(cx: &Context, key: &LocalKey) -> Option<String> {
+    cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+}
+
+/// `writeLocal(key, text)`: `true` when the store took it.
+pub fn write(cx: &Context, key: &LocalKey, text: &str) -> bool {
+    cx.store.put(key, text.as_bytes()).is_ok()
+}
+
+/// `dropLocal(key)`.
+pub fn drop(cx: &Context, key: &LocalKey) {
+    let _ = cx.store.remove(key);
+}
+
+/// JSON text the web handed over; text that is not JSON is the adapter's
+/// fault, never the person's.
+pub fn parse(text: &str) -> Result<Jv, CoreError> {
+    Jv::parse(text).ok_or_else(|| CoreError::Format("people: an argument is no JSON text".into()))
+}
+
+/// The record a caller's object becomes after `JSON.parse(raw)` of a stored
+/// text: `None` where JavaScript threw.
+pub fn parse_stored(raw: &str) -> Option<Jv> {
+    Jv::parse(raw)
+}

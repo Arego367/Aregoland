@@ -33,6 +33,7 @@ import * as mls from './vectors/mls';
 import * as olm from './vectors/olm';
 import * as p2p from './vectors/p2p';
 import * as passwords from './vectors/passwords';
+import * as people from './vectors/people';
 import * as vaultCards from './vectors/vault-cards';
 import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
@@ -172,6 +173,15 @@ const FILES: VectorFile[] = [
   { file: 'cloud-backup-collect.json', ...cloudBackupCollect },
   { file: 'cloud-backup-transfer.json', ...cloudBackupTransfer },
   { file: 'cloud-backup-chunks.json', ...cloudBackupChunks },
+  // 3882a: card 4 (the start module) — the contact store, the block list and
+  // the stores beside them, one file per stored form.
+  { file: 'people-contacts.json', ...people.contacts },
+  { file: 'people-blocked.json', ...people.blocked },
+  { file: 'people-categories.json', ...people.categories },
+  { file: 'people-notes.json', ...people.notes },
+  { file: 'people-shares.json', ...people.shares },
+  { file: 'people-bans.json', ...people.bans },
+  { file: 'people-sweep.json', ...people.sweep },
   { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
@@ -303,6 +313,13 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`cloud-backup-transfer.json\` | the backup's byte transfer to the own cloud (3835az, card 10 10.42): the listing read from ListObjectsV2 XML (entities, sizes as \`parseInt\` reads them, broken blocks, when the next page's token counts), every request on the wire from the outside (a listing over three pages, put, get and delete of a package, an empty key and keys to encode, a path prefix, refused status codes and their messages, a 404 on delete), which providers the transfer reaches, the refusals for an incomplete access and for WebDAV, which messages count as a network error, one signature; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_transfer.rs\`) must give the same |
 | \`cloud-backup-chunks.json\` | a large backup element in parts (3835bf, card 10 10.43): the part size and count for sizes up to where the size doubles and odd part sizes, the parts' paths from a manifest path (and the paths that are none), the object id, a part's sealed head and every way a part is refused, the manifest's checks (unreadable, version with its value, parts, size, item, device, version time) and the text an upload writes, an upload, a resumed and a paused upload and downloads (a swapped part, a short part) over a stand-in cloud with every object written and read; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_chunks.rs\` on \`formats::cloud\`) must give the same |
 | \`cloud-restore-answer.json\` | what the restore button says after a run (3835ap, card 10 10.44): 22 runs — nothing ran, all broke, complete, an older stand, nothing of an area, packages and elements, the account package, names the app does not know, every cause and one it does not know, leftovers in \`failed\`, an area with both answers, every tile in order; written by the web app's \`cloudRestoreAnswer\` before it ran on the core — the core (\`core/src/cards/cloud/restore_answer.rs\`) must give the same |
+| \`people-contacts.json\` | the contact store \`aregoland_contacts\` (3882a, card 4): the loader (shapes, the device id or AL-ID as name healed once, the account key without certificate dropped, the own entry out), every writer step by step (own device, own account, tombstone, last write wins, the account key bound on first use and re-bound off a retired one with the keys asked for), the removal with the notes it takes, the distributor's upsert and removal, the nonce ledger \`aregoland_used_nonces\`; written by the web app's functions before they ran on the core — the core (\`core/src/cards/people/contacts.rs\`) must give the same |
+| \`people-blocked.json\` | the block list \`aregoland_blocked\` and \`aregoland_blocked_labels\` (3882a, card 4): block, unblock, the label rule, the distributor's entries with and without a block time against an unblock's tombstone, stored texts JavaScript reads its own way (a stored text answers \`includes\` by searching in itself), the queue note of the server mirror; the core (\`blocked.rs\`) must give the same |
+| \`people-categories.json\` | the contact categories and their stamps (3882a, card 4 4.3): the distributor's entries (last write wins, the unstamped backfill), removal, the known categories, stored shapes, a refusing store; the core (\`categories.rs\`) must give the same |
+| \`people-notes.json\` | the own notes on contacts \`aregoland_contact_notes\` (3882a, card 4 4.22): merge, clear, delete, every stored shape (a primitive or \`null\` makes the code throw where it did), a refused write not read back; the core (\`notes.rs\`) must give the same |
+| \`people-shares.json\` | incoming recommendations \`aregoland_contact_shares\` (3882a, card 4 4.29): add (the newest of a person wins), get, remove, stored shapes; the core (\`shares.rs\`) must give the same |
+| \`people-bans.json\` | the server mirror's queue \`aregoland_contact_ban_pending\` (3882a, card 4 4.60) under the server's answers (2xx, final 4xx, 408/429/5xx, offline) with the requests sent, stored shapes, old and many wishes; the core (\`bans.rs\`) must give the same |
+| \`people-sweep.json\` | the tombstone sweep (3882a, card 4): its mark (window, a mark in the future, \`Number()\` of odd texts), the second 404, heard recently (call, last seen), the last guardian kept, with the candidates the web gathered and the devices it asked; the core (\`sweep.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

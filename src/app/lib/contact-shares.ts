@@ -20,10 +20,15 @@
  *
  * Rein lokal, pro Gerät — kein device-sync, kein P2P. `localStorage.clear()`
  * beim Konto-Zurücksetzen räumt den Key mit.
+ *
+ * 3882a: the store and its rules run in the core (card 4,
+ * `core/src/cards/people/shares.rs`); this file is the adapter. The change
+ * event stays here.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 const KEY = localKey("aregoland_contact_shares", {
   travels: "sender",
   how: "Eine Empfehlung stellt der Kontakt jedem meiner Geräte zu.",
@@ -54,19 +59,16 @@ function emitChanged(): void {
   window.dispatchEvent(new CustomEvent("aregoland-contact-shares-changed"));
 }
 
+// Declared here for the door list (card 0.78); the core names the key itself.
+void KEY;
+
 export function loadContactShares(): IncomingContactShare[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return JSON.parse(peopleAsk<string>("shares", { q: "list" })) as IncomingContactShare[];
 }
 
 export function getContactShare(recommendedDeviceId: string): IncomingContactShare | undefined {
-  return loadContactShares().find((s) => s.recommendedDeviceId === recommendedDeviceId);
+  const t = peopleAsk<string | null>("shares", { q: "get", id: recommendedDeviceId });
+  return t === null ? undefined : (JSON.parse(t) as IncomingContactShare);
 }
 
 /**
@@ -74,18 +76,10 @@ export function getContactShare(recommendedDeviceId: string): IncomingContactSha
  * Person werden zusammengefasst (jüngste gewinnt) — kein Duplikat in der Liste.
  */
 export function addContactShare(share: IncomingContactShare): void {
-  const filtered = loadContactShares().filter(
-    (s) => s.recommendedDeviceId !== share.recommendedDeviceId,
-  );
-  filtered.push(share);
-  writeLocal(KEY, JSON.stringify(filtered));
+  peopleAct("shares", { op: "add", share: JSON.stringify(share) });
   emitChanged();
 }
 
 export function removeContactShare(recommendedDeviceId: string): void {
-  const before = loadContactShares();
-  const after = before.filter((s) => s.recommendedDeviceId !== recommendedDeviceId);
-  if (after.length === before.length) return;
-  writeLocal(KEY, JSON.stringify(after));
-  emitChanged();
+  if (peopleAct<boolean>("shares", { op: "remove", id: recommendedDeviceId })) emitChanged();
 }

@@ -35,6 +35,12 @@
  * aus der Verwaltung gelöst. (2) Ein per Konto-Löschung markierter Kontakt
  * (isDeletedAccountContact) bleibt stehen — der zeigt gewollt „Gelöschtes Konto"
  * samt Verlauf und ist kein Geister-Doppel.
+ *
+ * 3882a: the marks and the decisions run in the core (card 4,
+ * `core/src/cards/people/sweep.rs`: the window, heard-recently, the second
+ * 404). This file is the adapter: the session latch, the online check, the
+ * candidates from the other cards' stores, the network, the guardian rule and
+ * the purge across the stores stay here.
  */
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { removeContactCategoriesLocal } from "@/app/lib/contact-categories";
@@ -48,7 +54,8 @@ import { deriveRoomId } from "@/app/auth/share";
 import { isDeviceId } from "@/app/auth/crypto";
 import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
-import { readLocal, writeLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 /** Wann der Rundgang zuletzt gelaufen ist — rein lokal, `localStorage.clear()` räumt mit. */
 const LAST_SWEEP_KEY = localKey("aregoland_tombstone_sweep_at", {
@@ -68,42 +75,19 @@ const NOT_FOUND_SEEN_KEY = localKey("aregoland_tombstone_404_seen", {
   why: "Wann dieses Gerät für eine Kennung zum ersten Mal 404 gesehen hat (Aufräum-Rundgang).",
 });
 
-function loadNotFoundSeen(): Record<string, number> {
-  try {
-    const raw = JSON.parse(readLocal(NOT_FOUND_SEEN_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, number>) : {};
-  } catch {
-    return {};
-  }
-}
+// Declared here for the door list (card 0.78); the core names the keys itself.
+void LAST_SWEEP_KEY;
+void NOT_FOUND_SEEN_KEY;
 
-function saveNotFoundSeen(map: Record<string, number>): void {
-  if (Object.keys(map).length === 0) dropLocal(NOT_FOUND_SEEN_KEY);
-  else writeLocal(NOT_FOUND_SEEN_KEY, JSON.stringify(map));
-}
-
-/** 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start. */
+/**
+ * 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start. The core's
+ * `SWEEP_INTERVAL_MS`; `vectors/people-sweep.json` holds both equal.
+ */
 export const SWEEP_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
-/** 999b (Aras): „und nur wenn nichts gehört von ihm" — sonst gar nicht erst fragen. */
+/** 999b (Aras): „und nur wenn nichts gehört von ihm" — sonst gar nicht erst fragen (the core's too). */
 export const HEARD_RECENTLY_MS = 7 * 24 * 60 * 60 * 1000;
 
 let sweptThisSession = false;
-
-function lastSweepAt(): number {
-  try {
-    const raw = Number(readLocal(LAST_SWEEP_KEY) ?? "");
-    return Number.isFinite(raw) && raw > 0 ? raw : 0;
-  } catch {
-    return 0; // kein Speicher lesbar → wie „noch nie gelaufen"
-  }
-}
-
-function noteSweepStarted(at: number): void {
-  // Bewusst VOR den Server-Fragen: bricht der Lauf ab (App geschlossen, Netz weg),
-  // soll der nächste Start nicht sofort wieder losfragen. Was liegen blieb, holt
-  // das nächste Fenster — der Rundgang ist ein Hausmeister, kein Notdienst.
-  writeLocal(LAST_SWEEP_KEY, String(at));
-}
 
 /**
  * Volle lokale Tilgung EINER toten Geräte-ID — gleiche Quellen wie die
@@ -139,16 +123,13 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
   // Start erneut versuchen (Sitzungs-Riegel bewusst NICHT gesetzt).
   try { if (navigator.onLine === false) return false; } catch { /* kein navigator */ }
   const now = Date.now();
-  const last = lastSweepAt();
+  sweptThisSession = true;
   // Beim allerersten Mal (kein Merker) sofort laufen; sonst erst nach Ablauf des
   // Fensters. Eine in der Zukunft liegende Marke (Gerätezeit zurückgestellt) gilt
-  // als abgelaufen, sonst schwiege der Rundgang für immer.
-  if (last > 0 && last <= now && now - last < SWEEP_INTERVAL_MS) {
-    sweptThisSession = true;
-    return false;
-  }
-  sweptThisSession = true;
-  noteSweepStarted(now);
+  // als abgelaufen, sonst schwiege der Rundgang für immer. Die Marke steht VOR den
+  // Server-Fragen: bricht der Lauf ab, fragt der nächste Start nicht sofort wieder
+  // — der Rundgang ist ein Hausmeister, kein Notdienst (the core's rule).
+  if (!peopleAct<boolean>("sweep", { op: "begin", now })) return false;
 
   const candidates = new Set<string>();
   try {
@@ -188,40 +169,21 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
    * ein eingehender Anruf. Beides beweist, dass das Konto lebt — dann bleibt die
    * Frage an den Server aus (999b). Kein Server-Verlauf, nichts Geteiltes.
    */
-  const heardRecently = (id: string): boolean => {
-    const call = lastIncomingCall.get(id) ?? 0;
-    if (call > 0 && call <= now && now - call < HEARD_RECENTLY_MS) return true;
-    const seen = getDeviceLastSeen(id);
-    if (!seen) return false;
-    const t = Date.parse(seen);
-    return Number.isFinite(t) && t <= now && now - t < HEARD_RECENTLY_MS;
-  };
+  const heardRecently = (id: string): boolean =>
+    peopleAsk<boolean>("sweep", { q: "heard", call: lastIncomingCall.get(id) ?? 0, seen: getDeviceLastSeen(id), now });
 
   let changed = false;
-  const notFoundSeen = loadNotFoundSeen();
-  let notFoundChanged = false;
   // Forget first-404 notes of ids that are no longer candidates at all.
-  for (const id of Object.keys(notFoundSeen)) {
-    if (!candidates.has(id)) { delete notFoundSeen[id]; notFoundChanged = true; }
-  }
+  peopleAct("sweep", { op: "forget", candidates: [...candidates] });
   for (const id of candidates) {
     // Nur echte Geräte-IDs prüfen (keine Mock-/Gruppen-IDs), Konto-Löschungs-
     // Markierte gewollt stehen lassen (74: „Gelöschtes Konto" bleibt sichtbar).
     if (!isDeviceId(id) || isDeletedAccountContact(id)) continue;
     if (heardRecently(id)) continue;
     const status = await fetchAccountStatus(id);
-    if (status === 404) {
-      // 2943: second 404 at least one sweep window after the first → gone.
-      const first = notFoundSeen[id];
-      if (!(typeof first === "number" && first <= now && now - first >= SWEEP_INTERVAL_MS)) {
-        if (typeof first !== "number" || first > now) { notFoundSeen[id] = now; notFoundChanged = true; }
-        continue;
-      }
-    } else {
-      if (status === 200 && id in notFoundSeen) { delete notFoundSeen[id]; notFoundChanged = true; }
-      if (status !== 410) continue;
-    }
-    if (id in notFoundSeen) { delete notFoundSeen[id]; notFoundChanged = true; }
+    // 410 = gone; 2943: a 404 only on the second sweep a window after the
+    // first (one bad answer must not purge); a 200 clears the first-404 note.
+    if (!peopleAct<boolean>("sweep", { op: "verdict", id, status, now })) continue;
 
     // Verwalter-Sonderfall: Kind nie ohne Verwalter zurücklassen.
     if (guardians.has(id)) {
@@ -232,7 +194,6 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
     purgeDeadDeviceLocally(selfDeviceId, id);
     changed = true;
   }
-  if (notFoundChanged) saveNotFoundSeen(notFoundSeen);
   if (changed) {
     try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* kein window */ }
   }

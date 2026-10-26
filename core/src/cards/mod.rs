@@ -27,6 +27,10 @@ pub mod dashboard;
 pub mod diary;
 pub mod discover;
 pub mod money;
+// Card 4 lives in the start module (3882a, card 0.134.5): the contacts are
+// read at start. Native builds carry it too; the cards module does not.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod people;
 // Card 13 lives in the cards module only (3642z); native builds carry it too.
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod passwords;
@@ -37,7 +41,7 @@ pub mod world;
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 fn start_cards() -> Vec<Box<dyn JsonFace>> {
-    vec![Box::new(app::App::default()), Box::new(dashboard::Dashboard::default())]
+    vec![Box::new(app::App::default()), Box::new(dashboard::Dashboard::default()), Box::new(people::People)]
 }
 
 /// The cards loaded after the first paint (cards module).

@@ -11,9 +11,14 @@
  * Storage: localStorage `aregoland_contact_notes`, Map deviceId → Felder.
  * Anders als der Kontakt-Eintrag selbst (`aregoland_contacts`) werden die
  * Notizen NICHT über device-sync verteilt — „rein lokal" gilt pro Gerät.
+ *
+ * 3882a: storing, reading and the merge rule run in the core (card 4,
+ * `core/src/cards/people/notes.rs`); this file is the adapter. The change
+ * event stays here.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 export const NOTES_KEY = localKey("aregoland_contact_notes", {
   stays: "unserved",
   why: "Eigene Notizen zu Kontakten sind Inhalt des Menschen und reisen bisher ausdrücklich nicht zwischen seinen Geräten.",
@@ -30,15 +35,17 @@ export interface ContactNote {
 
 type ContactNoteMap = Record<string, ContactNote>;
 
-const NOTE_FIELDS: (keyof ContactNote)[] = ['phone', 'email', 'address', 'birthday', 'note', 'nickname'];
+// Declared here for the door list (card 0.78); the core names the key itself.
+void NOTES_KEY;
 
 export function loadContactNotes(): ContactNoteMap {
-  try { return JSON.parse(localStorage.getItem(NOTES_KEY) ?? '{}'); } catch { return {}; }
+  // Read past the shelf (`localStorage.getItem`), as before: a refused write is not read back.
+  return JSON.parse(peopleAsk<string>("notes", { q: "map" })) as ContactNoteMap;
 }
 
 export function getContactNote(deviceId: string): ContactNote | null {
-  if (!deviceId) return null;
-  return loadContactNotes()[deviceId] ?? null;
+  const t = peopleAsk<string | null>("notes", { q: "get", id: deviceId });
+  return t === null ? null : (JSON.parse(t) as ContactNote);
 }
 
 /**
@@ -50,17 +57,7 @@ export function getContactNote(deviceId: string): ContactNote | null {
  */
 export function saveContactNote(deviceId: string, fields: ContactNote): void {
   if (!deviceId) return;
-  const all = loadContactNotes();
-  const next: ContactNote = { ...all[deviceId] };
-  for (const key of NOTE_FIELDS) {
-    const val = fields[key];
-    if (val === undefined) continue;
-    const trimmed = val.trim();
-    if (trimmed) next[key] = trimmed; else delete next[key];
-  }
-  if (Object.keys(next).length === 0) delete all[deviceId];
-  else all[deviceId] = next;
-  writeLocal(NOTES_KEY, JSON.stringify(all));
+  peopleAct("notes", { op: "save", id: deviceId, fields: JSON.stringify(fields) });
   notifyContactNotesChanged();
 }
 
@@ -78,10 +75,6 @@ function notifyContactNotesChanged(): void {
 
 /** Löscht die Notizen eines einzelnen Kontakts — beim Entfernen des Kontakts. */
 export function deleteContactNote(deviceId: string): void {
-  const all = loadContactNotes();
-  if (!(deviceId in all)) return;
-  delete all[deviceId];
-  writeLocal(NOTES_KEY, JSON.stringify(all));
-  notifyContactNotesChanged();
+  if (peopleAct<boolean>("notes", { op: "delete", id: deviceId })) notifyContactNotesChanged();
 }
 

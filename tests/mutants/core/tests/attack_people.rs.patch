@@ -1,0 +1,12 @@
+--- a/core/src/cards/people/contacts.rs
++++ b/core/src/cards/people/contacts.rs
+@@ -100,6 +100,9 @@
+ 
+ /// `withProvenAnchor` (1559): an account key without its certificate goes.
+ fn with_proven_anchor(c: Jv) -> Jv {
++    // mutant 3882a: a stored anchor without its certificate is read as proven
++    #[allow(unreachable_code)]
++    return c;
+     match c {
+         Jv::Obj(mut o) if truthy(o.get("accountKeyJwk")) && !truthy(o.get("accountKeyCert")) => {
+             o.remove("accountKeyJwk");

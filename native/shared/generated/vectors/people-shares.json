@@ -1,0 +1,842 @@
+{
+  "about": "People: incoming contact recommendations aregoland_contact_shares (3882a)",
+  "scenarios": [
+    {
+      "name": "shares",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "sLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": null
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584060000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584120000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000},{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584180000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"},{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584240000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"},{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584300000,
+          "op": "sGet",
+          "ret": "{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"},{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [],
+          "id": "nope",
+          "now": 1792584360000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"},{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "sLoad",
+          "ret": "[{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000,\"recommendedPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"recommendedAlId\":\"AL-3\"},{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "id": "AC-12-34",
+          "now": 1792584480000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [],
+          "id": "AC-12-34",
+          "now": 1792584540000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "sLoad",
+          "ret": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584060000,\"z\":1}]"
+        }
+      ]
+    },
+    {
+      "name": "stored-shapes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "kaputt"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "sLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584120000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584180000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792584240000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584300000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792584360000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": ""
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "sLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": ""
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584480000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584540000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792584600000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": ""
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584660000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792584720000,
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "sLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "{}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584840000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584900000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792584960000,
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "{}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585020000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792585080000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "5"
+            }
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "sLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "5"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585200000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792585260000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "5"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585380000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792585440000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "null"
+            }
+          },
+          "events": [],
+          "now": 1792585500000,
+          "op": "sLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "null"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585560000,
+          "op": "sGet",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792585620000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792585680000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "null"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585740000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[null]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792585800000,
+          "op": "raw",
+          "ret": null,
+          "value": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[null]"
+            }
+          },
+          "events": [],
+          "now": 1792585860000,
+          "op": "sLoad",
+          "ret": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[null]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585920000,
+          "op": "sGet",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[null]"
+            }
+          },
+          "events": [],
+          "now": 1792585980000,
+          "op": "sAdd",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[null]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792586040000,
+          "op": "raw",
+          "ret": null,
+          "value": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[null]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586100000,
+          "op": "sRemove",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792586160000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+            }
+          },
+          "events": [],
+          "now": 1792586220000,
+          "op": "sLoad",
+          "ret": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586280000,
+          "op": "sGet",
+          "ret": "{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\",{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792586340000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"recommendedDisplayName\":\"R d4d4\",\"fromDeviceId\":\"e5e5e5e5e5e5\",\"fromDisplayName\":\"F e5e5\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_shares",
+          "now": 1792586400000,
+          "op": "raw",
+          "ret": null,
+          "value": "[1,{\"recommendedDeviceId\":\"c3c3c3c3c3c3\"},\"x\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[1,\"x\"]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586460000,
+          "op": "sRemove",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "full-store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584000000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000},{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            },
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "now": 1792584120000,
+          "op": "sAdd",
+          "ret": null,
+          "share": "{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000},{\"recommendedDeviceId\":\"AC-12-34\",\"recommendedDisplayName\":\"R AC-1\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            },
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "sLoad",
+          "ret": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_shares": "[]"
+            },
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [
+            "aregoland-contact-shares-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584240000,
+          "op": "sRemove",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_shares": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "sLoad",
+          "ret": "[{\"recommendedDeviceId\":\"c3c3c3c3c3c3\",\"recommendedDisplayName\":\"R c3c3\",\"fromDeviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"fromDisplayName\":\"F d4d4\",\"receivedAt\":1792584000000}]"
+        }
+      ]
+    }
+  ]
+}

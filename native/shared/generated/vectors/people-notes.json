@@ -1,0 +1,1298 @@
+{
+  "about": "People: the own notes on contacts aregoland_contact_notes (3882a)",
+  "scenarios": [
+    {
+      "name": "notes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "nLoad",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": null
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584060000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"phone\":\"0171\",\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"phone\":\" 0171 \",\"note\":\"Zeile 1\\nZeile 2  \",\"nickname\":\"Anni\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584120000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"email\":\"a@b.de\",\"phone\":\"  \"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584180000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"unknown\":\"x\",\"birthday\":\"01.02.2003\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584240000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"address\":\" \"}",
+          "id": "d4d4d4d4d4d4d4d4d4d4d4d4",
+          "now": 1792584300000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [],
+          "fields": "{\"note\":\"x\"}",
+          "id": "",
+          "now": 1792584360000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [],
+          "fields": "{\"note\":5}",
+          "id": "d4d4d4d4d4d4d4d4d4d4d4d4",
+          "now": 1792584420000,
+          "op": "nSave",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584480000,
+          "op": "nGet",
+          "ret": "{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [],
+          "id": "d4d4d4d4d4d4d4d4d4d4d4d4",
+          "now": 1792584540000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Zeile 1\\nZeile 2\",\"nickname\":\"Anni\",\"email\":\"a@b.de\",\"birthday\":\"01.02.2003\"}}"
+            }
+          },
+          "events": [],
+          "id": "",
+          "now": 1792584600000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"phone\":\"\",\"note\":\"\",\"nickname\":\"\",\"email\":\"\",\"birthday\":\" \"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584660000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "nLoad",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"AC-12-34\":{\"nickname\":\"Drei\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"nickname\":\"Drei\"}",
+          "id": "AC-12-34",
+          "now": 1792584780000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "id": "AC-12-34",
+          "now": 1792584840000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{}"
+            }
+          },
+          "events": [],
+          "id": "AC-12-34",
+          "now": 1792584900000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "nLoad",
+          "ret": "{}"
+        }
+      ]
+    },
+    {
+      "name": "stored-shapes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "nLoad",
+          "ret": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584120000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "1",
+          "now": 1792584180000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"neu\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"neu\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584240000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792584300000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584360000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792584420000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584480000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792584540000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "x",
+          "now": 1792584600000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792584660000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "nLoad",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584780000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "id": "1",
+          "now": 1792584840000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"neu\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584900000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792584960000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585020000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585080000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585140000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585200000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "[]"
+            }
+          },
+          "events": [],
+          "id": "x",
+          "now": 1792585260000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "now": 1792585380000,
+          "op": "nLoad",
+          "ret": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585440000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "id": "1",
+          "now": 1792585500000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "fields": "{\"note\":\"neu\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585560000,
+          "op": "nSave",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585620000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585680000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585740000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792585800000,
+          "op": "nDelete",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585860000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "5"
+            }
+          },
+          "events": [],
+          "id": "x",
+          "now": 1792585920000,
+          "op": "nDelete",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792585980000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "now": 1792586040000,
+          "op": "nLoad",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586100000,
+          "op": "nGet",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "id": "1",
+          "now": 1792586160000,
+          "op": "nGet",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "fields": "{\"note\":\"neu\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586220000,
+          "op": "nSave",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792586280000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "fields": "{\"note\":\"\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586340000,
+          "op": "nSave",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792586400000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586460000,
+          "op": "nDelete",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792586520000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "null"
+            }
+          },
+          "events": [],
+          "id": "x",
+          "now": 1792586580000,
+          "op": "nDelete",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792586640000,
+          "op": "raw",
+          "ret": null,
+          "value": "\"abc\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "now": 1792586700000,
+          "op": "nLoad",
+          "ret": "\"abc\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586760000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "id": "1",
+          "now": 1792586820000,
+          "op": "nGet",
+          "ret": "\"b\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "fields": "{\"note\":\"neu\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792586880000,
+          "op": "nSave",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792586940000,
+          "op": "raw",
+          "ret": null,
+          "value": "\"abc\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587000000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792587060000,
+          "op": "raw",
+          "ret": null,
+          "value": "\"abc\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587120000,
+          "op": "nDelete",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792587180000,
+          "op": "raw",
+          "ret": null,
+          "value": "\"abc\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "\"abc\""
+            }
+          },
+          "events": [],
+          "id": "x",
+          "now": 1792587240000,
+          "op": "nDelete",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792587300000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "now": 1792587360000,
+          "op": "nLoad",
+          "ret": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587420000,
+          "op": "nGet",
+          "ret": "{\"z\":1,\"note\":\"alt\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "id": "1",
+          "now": 1792587480000,
+          "op": "nGet",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"neu\"},\"x\":7}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"neu\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587540000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792587600000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1},\"x\":7}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587660000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792587720000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"x\":7}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792587780000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_notes",
+          "now": 1792587840000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"},\"x\":7}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"z\":1,\"note\":\"alt\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "id": "x",
+          "now": 1792587900000,
+          "op": "nDelete",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "full-store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"vorher\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584000000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Brett\"}}"
+            },
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "fields": "{\"note\":\"Brett\"}",
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584120000,
+          "op": "nSave",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"Brett\"}}"
+            },
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584180000,
+          "op": "nGet",
+          "ret": "{\"note\":\"vorher\"}"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_notes": "{}"
+            },
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-notes-changed"
+          ],
+          "id": "c3c3c3c3c3c3",
+          "now": 1792584240000,
+          "op": "nDelete",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_notes": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "nLoad",
+          "ret": "{\"c3c3c3c3c3c3\":{\"note\":\"vorher\"}}"
+        }
+      ]
+    }
+  ]
+}

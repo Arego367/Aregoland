@@ -14,10 +14,17 @@
  *
  * 2943: the local setter (`setContactCategories`) had no caller and is gone;
  * this module now only takes over remote state, removes and mirrors removals.
+ *
+ * 3882a: the store and its rules run in the core (card 4,
+ * `core/src/cards/people/categories.rs`: last write wins on the stamp, the
+ * unstamped backfill, a refused write is no take-over); this file is the
+ * adapter — the distributor registration, the mirrored removal and the
+ * change event stay here.
  */
 
 import { registerSyncPot, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 const CATEGORIES_KEY = localKey("aregoland_contact_categories", { travels: "pot", pot: "contact_category" });
 const CATEGORIES_AT_KEY = localKey("aregoland_contact_categories_at", { travels: "pot", pot: "contact_category" });
@@ -33,33 +40,9 @@ interface ContactCategoryEntry {
   updatedAt: string;
 }
 
-function readMap(): Record<string, string[]> {
-  try {
-    const raw = JSON.parse(readLocal(CATEGORIES_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Ablegen — `false` heisst, die Zuordnung liegt NICHT so da (1409f). */
-function writeMap(map: Record<string, string[]>): boolean {
-  return writeLocal(CATEGORIES_KEY, JSON.stringify(map));
-}
-
-function readStamps(): Record<string, string> {
-  try {
-    const raw = JSON.parse(readLocal(CATEGORIES_AT_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Ablegen — `false` heisst, die Stempel liegen NICHT so da (1409f). */
-function writeStamps(stamps: Record<string, string>): boolean {
-  return writeLocal(CATEGORIES_AT_KEY, JSON.stringify(stamps));
-}
+// Declared here for the door list (card 0.78); the core names the keys itself.
+void CATEGORIES_KEY;
+void CATEGORIES_AT_KEY;
 
 function notify(): void {
   if (typeof window === "undefined") return;
@@ -68,7 +51,7 @@ function notify(): void {
 
 /** Kompletter Kategorien-Stand (Lese-Helfer, Format unverändert zum Bestand). */
 export function loadContactCategories(): Record<string, string[]> {
-  return readMap();
+  return JSON.parse(peopleAsk<string>("categories", { q: "map" })) as Record<string, string[]>;
 }
 
 /** Kategorie eines Kontakts ohne eigenen Eintrag (siehe Semantik oben). */
@@ -81,12 +64,7 @@ export const DEFAULT_CONTACT_CATEGORY = "friends";
  * böte Kategorien, in die kein Kontakt je kommen kann.
  */
 export function knownContactCategoryIds(keep: readonly string[] = []): string[] {
-  const set = new Set<string>([DEFAULT_CONTACT_CATEGORY]);
-  for (const arr of Object.values(readMap())) {
-    if (Array.isArray(arr)) for (const c of arr) if (typeof c === "string" && c) set.add(c);
-  }
-  for (const c of keep) if (typeof c === "string" && c) set.add(c);
-  return Array.from(set);
+  return JSON.parse(peopleAsk<string>("categories", { q: "known", keep: JSON.stringify(keep) })) as string[];
 }
 
 /** Kontakt entfernt: Zuordnung löschen + Löschung auf die eigenen Geräte verteilen. */
@@ -101,48 +79,21 @@ export function removeContactCategoriesLocal(deviceId: string): void {
   if (removeLocal(deviceId)) notify();
 }
 
+/** Nicht abgelegt ⇒ die Zuordnung steht noch, also auch keine Loesch-Notiz (1409f). */
 function removeLocal(deviceId: string): boolean {
-  const map = readMap();
-  const stamps = readStamps();
-  if (!(deviceId in map) && !(deviceId in stamps)) return false;
-  delete map[deviceId];
-  delete stamps[deviceId];
-  // Nicht abgelegt ⇒ die Zuordnung steht noch, also auch keine Loesch-Notiz an
-  // die eigenen Geraete (1409f).
-  if (!writeMap(map)) return false;
-  writeStamps(stamps);
-  return true;
+  return peopleAct<boolean>("categories", { op: "removeLocal", id: deviceId });
 }
 
 // ── Empfangsseite (LWW, kein Re-Broadcast) ───────────────────────────────────
 
 /**
- * Fern-Stand eines Kontakts übernehmen (Empfangsseite des Verteilers).
- * LWW gegen den lokalen Stempel: ein Bestands-Eintrag ohne Stempel zählt als
- * epoch — er verliert gegen jeden gestempelten Fern-Stand; existiert lokal GAR
- * nichts, wird auch ein ungestempelter Fern-Stand übernommen (Voll-Stand-
- * Backfill auf ein frisches Gerät). Gibt true zurück, wenn übernommen.
+ * Fern-Stand eines Kontakts übernehmen (Empfangsseite des Verteilers): LWW
+ * gegen den lokalen Stempel, ein ungestempelter Fern-Stand nur auf ein Gerät
+ * ohne Eintrag (Voll-Stand-Backfill) — die Regel des Kerns. Gibt true zurück,
+ * wenn übernommen.
  */
-function applyIncomingContactCategories(entry: {
-  deviceId?: unknown;
-  categories?: unknown;
-  updatedAt?: unknown;
-}): boolean {
-  if (!entry || typeof entry.deviceId !== "string" || !entry.deviceId) return false;
-  if (!Array.isArray(entry.categories)) return false;
-  const updatedAt = typeof entry.updatedAt === "string" ? entry.updatedAt : "";
-  const map = readMap();
-  const stamps = readStamps();
-  const hasLocal = entry.deviceId in map || entry.deviceId in stamps;
-  const localAt = Date.parse(stamps[entry.deviceId] ?? "") || 0;
-  const remoteAt = Date.parse(updatedAt) || 0;
-  if (hasLocal && localAt >= remoteAt) return false;
-  map[entry.deviceId] = entry.categories.filter((c): c is string => typeof c === "string" && c.length > 0);
-  if (!writeMap(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  if (updatedAt) {
-    stamps[entry.deviceId] = updatedAt;
-    if (!writeStamps(stamps)) return false; // ohne Stempel gilt er nicht als uebernommen
-  }
+function applyIncomingContactCategories(entry: unknown): boolean {
+  if (!peopleAct<boolean>("categories", { op: "apply", entry: JSON.stringify(entry ?? null) })) return false;
   notify();
   return true;
 }
@@ -166,13 +117,7 @@ export function initContactCategoriesSync(): void {
       return true;
     },
     readState() {
-      const map = readMap();
-      const stamps = readStamps();
-      return Object.keys(map).map((deviceId) => ({
-        deviceId,
-        categories: map[deviceId] ?? [],
-        updatedAt: stamps[deviceId] ?? "",
-      }));
+      return JSON.parse(peopleAsk<string>("categories", { q: "state" })) as ContactCategoryEntry[];
     },
   });
 }

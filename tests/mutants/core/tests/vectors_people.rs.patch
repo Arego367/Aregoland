@@ -1,0 +1,12 @@
+--- a/core/src/cards/people/contacts.rs
++++ b/core/src/cards/people/contacts.rs
+@@ -258,7 +258,8 @@
+         Some(idx) => {
+             // Last write wins on `addedAt`; NaN on either side compares false.
+             if let (Some(old), Some(new)) = (js::date_ms(all[idx].get("addedAt")), js::date_ms(rec_get(&c, "addedAt"))) {
+-                if old >= new {
++                // mutant 3882a: an entry as old as the stored one overwrites it
++                if old > new {
+                     return Ok(answer(false, Some("older")));
+                 }
+             }

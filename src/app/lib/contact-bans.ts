@@ -19,7 +19,8 @@
  */
 import { signData } from '@/app/auth/crypto';
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
-import { readLocal, writeLocal, dropLocal, localKey } from '@/app/lib/local-store';
+import { localKey } from '@/app/lib/local-store';
+import { peopleAct, peopleAsk } from '@/app/lib/core/people-core';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -37,47 +38,31 @@ const PENDING_BANS_KEY = localKey('aregoland_contact_ban_pending', {
   stays: 'transport',
   why: 'Warteschlange der noch nicht beim Server gespiegelten Kontakt-Blocks, bis er antwortet.',
 });
-const MAX_PENDING_BANS = 200;
-const PENDING_BAN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+// Declared here for the door list (card 0.78); the core names the key itself.
+// 3882a: the queue's rules run in the core (card 4, `core/src/cards/people/
+// bans.rs`): the newest wish per target, 30 days, at most 200, settled only
+// exactly; the request, the network and the retry's timing stay here.
+void PENDING_BANS_KEY;
 
 type PendingBan = { target: string; op: 'set' | 'revoke'; at: number };
 
 function loadPendingBans(): PendingBan[] {
-  try {
-    const raw = JSON.parse(readLocal(PENDING_BANS_KEY) ?? '[]');
-    if (!Array.isArray(raw)) return [];
-    const now = Date.now();
-    return raw.filter((e): e is PendingBan =>
-      !!e && typeof e.target === 'string' && !!e.target
-      && (e.op === 'set' || e.op === 'revoke')
-      && typeof e.at === 'number' && now - e.at < PENDING_BAN_MAX_AGE_MS);
-  } catch {
-    return [];
-  }
-}
-
-function savePendingBans(list: PendingBan[]): void {
-  if (list.length === 0) { dropLocal(PENDING_BANS_KEY); return; }
-  writeLocal(PENDING_BANS_KEY, JSON.stringify(list.slice(-MAX_PENDING_BANS)));
+  return JSON.parse(peopleAsk<string>('bans', { q: 'pending' })) as PendingBan[];
 }
 
 /** Remember the open server wish for `target` (replaces an older one). */
 function notePendingBan(target: string, op: 'set' | 'revoke'): PendingBan {
-  const entry: PendingBan = { target, op, at: Date.now() };
-  savePendingBans([...loadPendingBans().filter((e) => e.target !== target), entry]);
-  return entry;
+  return JSON.parse(peopleAct<string>('bans', { op: 'note', target, kind: op })) as PendingBan;
 }
 
 /** Forget exactly this wish — not a newer one noted for the same target meanwhile. */
 function settlePendingBan(entry: PendingBan): void {
-  const list = loadPendingBans();
-  const rest = list.filter((e) => !(e.target === entry.target && e.op === entry.op && e.at === entry.at));
-  if (rest.length !== list.length) savePendingBans(rest);
+  peopleAct('bans', { op: 'settle', entry: JSON.stringify(entry) });
 }
 
 /** 2xx = done; 408/429/5xx/network = try again later; any other 4xx = final. */
 function isRetryable(status: number | null): boolean {
-  return status === null || status === 408 || status === 429 || status >= 500;
+  return peopleAsk<boolean>('bans', { q: 'retryable', status });
 }
 
 let retryRunning = false;
