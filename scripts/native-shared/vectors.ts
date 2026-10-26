@@ -34,6 +34,7 @@ import * as olm from './vectors/olm';
 import * as p2p from './vectors/p2p';
 import * as passwords from './vectors/passwords';
 import * as people from './vectors/people';
+import * as peopleB from './vectors/people-b';
 import * as vaultCards from './vectors/vault-cards';
 import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
@@ -183,6 +184,13 @@ const FILES: VectorFile[] = [
   { file: 'people-shares.json', ...people.shares },
   { file: 'people-bans.json', ...people.bans },
   { file: 'people-sweep.json', ...people.sweep },
+  // 3882b: card 4 part 2 — contact requests, the request switch, the resend
+  // schedule, the sender outbox with the pairing rules, the pairing evidence.
+  { file: 'people-requests.json', ...peopleB.requests },
+  { file: 'people-policy.json', ...peopleB.policy },
+  { file: 'people-resend.json', ...peopleB.resend },
+  { file: 'people-outbox.json', ...peopleB.outbox },
+  { file: 'people-offers.json', ...peopleB.offers },
   { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   { file: 'cloud-offload.json', ...cloudOffload },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
@@ -323,6 +331,11 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`people-shares.json\` | incoming recommendations \`aregoland_contact_shares\` (3882a, card 4 4.29): add (the newest of a person wins), get, remove, stored shapes; the core (\`shares.rs\`) must give the same |
 | \`people-bans.json\` | the server mirror's queue \`aregoland_contact_ban_pending\` (3882a, card 4 4.60) under the server's answers (2xx, final 4xx, 408/429/5xx, offline) with the requests sent, stored shapes, old and many wishes; the core (\`bans.rs\`) must give the same |
 | \`people-sweep.json\` | the tombstone sweep (3882a, card 4): its mark (window, a mark in the future, \`Number()\` of odd texts), the second 404, heard recently (call, last seen), the last guardian kept, with the candidates the web gathered and the devices it asked; the core (\`sweep.rs\`) must give the same |
+| \`people-requests.json\` | incoming contact requests \`aregoland_contact_requests\` and the declined marks (3882b, card 4 4.28): add (the newest of a sender wins, a profile's request its own entry), get by peer or entry id, remove, the entry id, the 30 days of a decline and its sweep, stored shapes, a refusing store; the core (\`core/src/cards/people/requests.rs\`) must give the same |
+| \`people-policy.json\` | the switch „Kontakt-Anfragen von Unbekannten" (3882b, card 4 4.30): the default by card 0's level, set and push with the server's answers and the push mark, the fetch that keeps a local block or a pending push, the first sync's block, the mirrored default dropped once; the core (\`policy.rs\`) must give the same |
+| \`people-resend.json\` | the timed resend's schedule (3882b, card 4 4.36): the gaps with their jitter, the rolling minute's budget, plans with new, due, held-back and stale entries and the random draws they take; the core (\`resend.rs\`) must give the same |
+| \`people-outbox.json\` | the contact sender outbox \`aregoland_contact_outbox\` (3882b, card 4 4.36): queueing with the first stamps kept, the wake gap, the told mark, deadlines and a „no", restart, the cap (ended first), stored shapes; the pairing's record rules with the requests sent (what 2xx/429/408/4xx/5xx/offline do to a job, the drain at a connect, the answer and the pair room); the core (\`outbox.rs\`) must give the same |
+| \`people-offers.json\` | the pairing evidence \`aregoland_pairing_offers\` (3882b, card 4 4.17): minted and redeemed code secrets, asked contacts per identity, the HMAC proof and the verdict (code proves its first prover only, asks per identity), adopting a profile's notes, stored shapes and caps; the core (\`offers.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

@@ -1,0 +1,14 @@
+--- a/core/src/cards/people/offers.rs
++++ b/core/src/cards/people/offers.rs
+@@ -215,9 +215,8 @@
+                 let given = js::as_str(Some(&p)).map(crate::jsv::jv::lossy).unwrap_or_default();
+                 for i in 0..s.issued.len() {
+                     let peer = s.issued[i].get("peer");
+-                    if js::truthy(peer) && !js::is_text(peer, &sender) {
+-                        continue;
+-                    }
++                    // mutant 3882b: a code's secret proves any later prover too
++                    let _ = peer;
+                     let k = js::as_str(s.issued[i].get("k")).map(crate::jsv::jv::lossy).unwrap_or_default();
+                     if proof(&k, &sender, &my) != given {
+                         continue;

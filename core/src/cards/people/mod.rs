@@ -9,7 +9,14 @@
 //! * [`notes`] — the own notes on contacts `aregoland_contact_notes` (4.22);
 //! * [`shares`] — incoming recommendations `aregoland_contact_shares` (4.29);
 //! * [`bans`] — the server mirror's queue of blocks (4.60);
-//! * [`sweep`] — the tombstone sweep's marks and decisions.
+//! * [`sweep`] — the tombstone sweep's marks and decisions;
+//! * [`requests`] — incoming contact requests and the declined marks (4.28,
+//!   part 2: 3882b);
+//! * [`policy`] — the switch „Kontakt-Anfragen von Unbekannten" (4.30);
+//! * [`resend`] — the timed resend's schedule (4.36);
+//! * [`outbox`] — the contact sender outbox and the pairing's record rules
+//!   (4.36);
+//! * [`offers`] — the pairing evidence (4.17, 1859).
 //!
 //! The card lives in the START module (card 0.134.5): the contacts are read
 //! at start (the Menschen list, the chat list, the call gate).
@@ -23,9 +30,8 @@
 //! today's JavaScript threw a `TypeError`, the core refuses with
 //! [`js::TYPE_ERROR`] and the adapter throws it.
 //!
-//! Not in the core yet (card 4's rest, 3882b–d): contact requests and pairing
-//! offers, the 1:1 chat store and receipts, the relations and the purge, the
-//! Menschen lists.
+//! Not in the core yet (card 4's rest, 3882c–d): the 1:1 chat store and
+//! receipts, the relations and the purge, the Menschen lists.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -40,6 +46,11 @@ pub mod categories;
 pub mod contacts;
 pub mod js;
 pub mod notes;
+pub mod offers;
+pub mod outbox;
+pub mod policy;
+pub mod requests;
+pub mod resend;
 pub mod shares;
 pub mod sweep;
 
@@ -61,6 +72,10 @@ pub enum PeopleAction {
     Shares(shares::SharesAction),
     Bans(bans::BansAction),
     Sweep(sweep::SweepAction),
+    Requests(requests::RequestsAction),
+    Policy(policy::PolicyAction),
+    Outbox(outbox::OutboxAction),
+    Offers(offers::OffersAction),
 }
 
 #[derive(Debug, Clone)]
@@ -72,6 +87,11 @@ pub enum PeopleQuery {
     Shares(shares::SharesQuery),
     Bans(bans::BansQuery),
     Sweep(sweep::SweepQuery),
+    Requests(requests::RequestsQuery),
+    Policy(policy::PolicyQuery),
+    Resend(resend::ResendQuery),
+    Outbox(outbox::OutboxQuery),
+    Offers(offers::OffersQuery),
 }
 
 impl ViewModel for People {
@@ -94,6 +114,11 @@ impl ViewModel for People {
             PeopleQuery::Shares(q) => shares::query(cx, q),
             PeopleQuery::Bans(q) => bans::query(cx, q),
             PeopleQuery::Sweep(q) => sweep::query(q),
+            PeopleQuery::Requests(q) => requests::query(cx, q),
+            PeopleQuery::Policy(q) => policy::query(cx, q),
+            PeopleQuery::Resend(q) => resend::query(q),
+            PeopleQuery::Outbox(q) => outbox::query(cx, q),
+            PeopleQuery::Offers(q) => offers::query(cx, q),
         }
     }
 
@@ -106,6 +131,10 @@ impl ViewModel for People {
             PeopleAction::Shares(a) => shares::act(cx, a)?,
             PeopleAction::Bans(a) => bans::act(cx, a)?,
             PeopleAction::Sweep(a) => sweep::act(cx, a)?,
+            PeopleAction::Requests(a) => requests::act(cx, a)?,
+            PeopleAction::Policy(a) => policy::act(cx, a)?,
+            PeopleAction::Outbox(a) => outbox::act(cx, a)?,
+            PeopleAction::Offers(a) => offers::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -140,6 +169,26 @@ fn opt_num(m: &mut Members, k: &str) -> Result<Option<f64>, String> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(n.as_f64()),
         _ => Err(format!("`{k}` is no number")),
+    }
+}
+
+fn nums(m: &mut Members, k: &str) -> Result<Vec<f64>, String> {
+    m.list(k)?.into_iter().map(|x| x.as_f64().ok_or_else(|| format!("`{k}` holds a non-number"))).collect()
+}
+
+/// A number the web hands over that may be NaN/±Infinity (crossing as text).
+fn any_num(v: Option<Value>, k: &str) -> Result<f64, String> {
+    match v {
+        Some(Value::Number(n)) => n.as_f64().ok_or_else(|| format!("`{k}` is no number")),
+        Some(Value::String(s)) => Ok(match s.as_str() { "Infinity" => f64::INFINITY, "-Infinity" => f64::NEG_INFINITY, _ => f64::NAN }),
+        _ => Err(format!("`{k}` is no number")),
+    }
+}
+
+fn opt_strings(m: &mut Members, k: &str) -> Result<Option<Vec<String>>, String> {
+    match m.opt_list(k)? {
+        None => Ok(None),
+        Some(l) => Ok(Some(l.into_iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| format!("`{k}` holds a non-string"))).collect::<Result<_, _>>()?)),
     }
 }
 
@@ -188,6 +237,33 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("sweep", "begin") => PeopleAction::Sweep(sweep::SweepAction::Begin { now: num(&mut m, "now")? }),
         ("sweep", "forget") => PeopleAction::Sweep(sweep::SweepAction::Forget { candidates: m.strings("candidates")? }),
         ("sweep", "verdict") => PeopleAction::Sweep(sweep::SweepAction::Verdict { id: m.string("id")?, status: opt_num(&mut m, "status")?, now: num(&mut m, "now")? }),
+        ("requests", "add") => PeopleAction::Requests(requests::RequestsAction::Add { req: m.string("req")? }),
+        ("requests", "remove") => PeopleAction::Requests(requests::RequestsAction::Remove { id: m.string("id")?, identity: m.opt_string("identityId")? }),
+        ("requests", "decline") => PeopleAction::Requests(requests::RequestsAction::Decline { id: m.string("id")?, now: num(&mut m, "now")? }),
+        ("policy", "set") => PeopleAction::Policy(policy::PolicyAction::Set { p: m.string("p")? }),
+        ("policy", "pushed") => PeopleAction::Policy(policy::PolicyAction::Pushed { ok: m.bool("ok")?, mark: m.bool("mark")? }),
+        ("policy", "apply") => PeopleAction::Policy(policy::PolicyAction::Apply { value: m.string("value")? }),
+        ("policy", "dropMirrored") => PeopleAction::Policy(policy::PolicyAction::DropMirrored {}),
+        ("policy", "fetched") => PeopleAction::Policy(policy::PolicyAction::Fetched { data: m.string("data")? }),
+        ("outbox", "add") => PeopleAction::Outbox(outbox::OutboxAction::Add { item: m.string("item")?, keys: opt_strings(&mut m, "keys")?, now: num(&mut m, "now")? }),
+        ("outbox", "remove") => PeopleAction::Outbox(outbox::OutboxAction::Remove { kind: m.string("kind")?, target: m.string("target")?, from: m.opt_string("from")?, now: num(&mut m, "now")? }),
+        ("outbox", "wake") => PeopleAction::Outbox(outbox::OutboxAction::Wake { kind: m.string("kind")?, target: m.string("target")?, from: m.opt_string("from")?, now: num(&mut m, "now")? }),
+        ("outbox", "ended") => PeopleAction::Outbox(outbox::OutboxAction::Ended { now: num(&mut m, "now")? }),
+        ("outbox", "deadlines") => PeopleAction::Outbox(outbox::OutboxAction::Deadlines { target: m.opt_string("target")?, until: match m.value("until") { None | Some(Value::Null) => None, v => Some(any_num(v, "until")?) }, now: num(&mut m, "now")? }),
+        ("outbox", "restart") => PeopleAction::Outbox(outbox::OutboxAction::Restart { kind: m.string("kind")?, target: m.string("target")?, from: m.opt_string("from")?, now: num(&mut m, "now")? }),
+        ("outbox", "reconcile") => PeopleAction::Outbox(outbox::OutboxAction::Reconcile {
+            ok: m.bool("ok")?,
+            status: num(&mut m, "status")?,
+            delivered: match m.value("delivered") { Some(Value::Bool(b)) => Some(b), _ => None },
+            item: m.string("item")?,
+            keys: opt_strings(&mut m, "keys")?,
+            now: num(&mut m, "now")?,
+        }),
+        ("offers", "mint") => PeopleAction::Offers(offers::OffersAction::Mint { secret: m.string("secret")?, now: num(&mut m, "now")? }),
+        ("offers", "remember") => PeopleAction::Offers(offers::OffersAction::Remember { issuer: m.string("issuer")?, k: m.string("k")?, now: num(&mut m, "now")? }),
+        ("offers", "asked") => PeopleAction::Offers(offers::OffersAction::Asked { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
+        ("offers", "adopt") => PeopleAction::Offers(offers::OffersAction::Adopt { raw: m.string("raw")?, by: m.string("by")?, now: num(&mut m, "now")? }),
+        ("offers", "judge") => PeopleAction::Offers(offers::OffersAction::Judge { sender: m.string("sender")?, my: m.string("my")?, proof: m.string("proof")?, further: m.bool("further")?, now: num(&mut m, "now")? }),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
     };
     m.done()?;
@@ -216,6 +292,42 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("bans", "retryable") => PeopleQuery::Bans(bans::BansQuery::Retryable { status: opt_num(&mut m, "status")? }),
         ("sweep", "heard") => PeopleQuery::Sweep(sweep::SweepQuery::Heard { call: num(&mut m, "call")?, seen: m.opt_string("seen")?, now: num(&mut m, "now")? }),
         ("sweep", "tables") => PeopleQuery::Sweep(sweep::SweepQuery::Tables {}),
+        ("requests", "list") => PeopleQuery::Requests(requests::RequestsQuery::List {}),
+        ("requests", "get") => PeopleQuery::Requests(requests::RequestsQuery::Get { id: m.string("id")? }),
+        ("requests", "entryId") => PeopleQuery::Requests(requests::RequestsQuery::EntryId { req: m.string("req")? }),
+        ("requests", "declined") => PeopleQuery::Requests(requests::RequestsQuery::Declined { id: m.string("id")?, now: num(&mut m, "now")? }),
+        ("policy", "setting") => PeopleQuery::Policy(policy::PolicyQuery::Setting {}),
+        ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { self_: m.bool("self")? }),
+        ("policy", "default") => PeopleQuery::Policy(policy::PolicyQuery::Default { self_: m.bool("self")? }),
+        ("policy", "pending") => PeopleQuery::Policy(policy::PolicyQuery::Pending {}),
+        ("resend", "plan") => PeopleQuery::Resend(resend::ResendQuery::Plan {
+            pending: m.strings("pending")?,
+            track: m
+                .list("track")?
+                .into_iter()
+                .map(|e| match e {
+                    Value::Array(p) if p.len() == 3 => Ok((p[0].as_str().ok_or("a track id is no string")?.to_string(), any_num(Some(p[1].clone()), "attempt")?, any_num(Some(p[2].clone()), "nextAt")?)),
+                    _ => Err("a track entry is no triple".to_string()),
+                })
+                .collect::<Result<_, _>>()?,
+            now: num(&mut m, "now")?,
+            recent: nums(&mut m, "recent")?,
+            rands: m.list("rands")?.into_iter().map(|x| any_num(Some(x), "rands")).collect::<Result<_, _>>()?,
+        }),
+        ("resend", "delay") => PeopleQuery::Resend(resend::ResendQuery::Delay { attempt: any_num(m.value("attempt"), "attempt")?, rand: any_num(m.value("rand"), "rand")? }),
+        ("resend", "budget") => PeopleQuery::Resend(resend::ResendQuery::Budget { recent: nums(&mut m, "recent")?, now: num(&mut m, "now")? }),
+        ("resend", "tables") => PeopleQuery::Resend(resend::ResendQuery::Tables {}),
+        ("outbox", "list") => PeopleQuery::Outbox(outbox::OutboxQuery::List {}),
+        ("outbox", "forTarget") => PeopleQuery::Outbox(outbox::OutboxQuery::ForTarget { target: m.string("target")?, from: m.opt_string("from")? }),
+        ("outbox", "running") => PeopleQuery::Outbox(outbox::OutboxQuery::Running { now: num(&mut m, "now")? }),
+        ("outbox", "spaces") => PeopleQuery::Outbox(outbox::OutboxQuery::Spaces { now: num(&mut m, "now")? }),
+        ("outbox", "targets") => PeopleQuery::Outbox(outbox::OutboxQuery::Targets { now: num(&mut m, "now")? }),
+        ("outbox", "jobKey") => PeopleQuery::Outbox(outbox::OutboxQuery::JobKey { item: m.string("item")? }),
+        ("outbox", "drain") => PeopleQuery::Outbox(outbox::OutboxQuery::Drain { now: num(&mut m, "now")?, touch: m.bool("touch")? }),
+        ("outbox", "online") => PeopleQuery::Outbox(outbox::OutboxQuery::Online { target: m.string("target")?, now: num(&mut m, "now")?, touch: m.bool("touch")? }),
+        ("outbox", "final") => PeopleQuery::Outbox(outbox::OutboxQuery::Final { status: num(&mut m, "status")? }),
+        ("offers", "redeemedFor") => PeopleQuery::Offers(offers::OffersQuery::RedeemedFor { issuer: m.string("issuer")?, now: num(&mut m, "now")? }),
+        ("offers", "proof") => PeopleQuery::Offers(offers::OffersQuery::Proof { k: m.string("k")?, sender: m.string("sender")?, target: m.string("target")? }),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),
     };
     m.done()?;

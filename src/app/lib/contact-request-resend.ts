@@ -25,7 +25,12 @@
  * this device in that minute (own sends, the connect drain), not only its own;
  * the connect drain holds itself to the same count per endpoint
  * ({@link postBudget}, {@link postSlotFreesAt}).
+ *
+ * 3882b: the schedule runs in the core (card 4, `core/src/cards/people/
+ * resend.rs`); these are its adapters. The random draws stay here and go in
+ * with the question, in the order the schedule takes them.
  */
+import { peopleAsk, num } from "@/app/lib/core/people-core";
 
 /** Gaps between two resends of the same request: 30 s, 1 min, 2 min, 5 min,
  *  then every 15 min (the last step repeats). */
@@ -36,23 +41,16 @@ export const CONTACT_REQUEST_RESEND_JITTER = 0.2;
 /** Posts per rolling minute the timer allows itself, all posts of this device
  *  included. Well below the server's 10. */
 export const CONTACT_REQUEST_RESEND_MAX_PER_MIN = 4;
-const MINUTE_MS = 60_000;
-
-function postsInWindow(recentPosts: readonly number[], now: number): number[] {
-  return recentPosts.filter((t) => t > now - MINUTE_MS && t <= now).sort((a, b) => a - b);
-}
 
 /** How many more posts the rolling minute allows at `now`. */
 export function postBudget(recentPosts: readonly number[], now: number): number {
-  return Math.max(0, CONTACT_REQUEST_RESEND_MAX_PER_MIN - postsInWindow(recentPosts, now).length);
+  return peopleAsk<{ budget: number }>("resend", { q: "budget", recent: [...recentPosts], now }).budget;
 }
 
 /** When the next post is allowed again: `now` if the minute still has room,
  *  else the moment the oldest post that fills it leaves the window. */
 export function postSlotFreesAt(recentPosts: readonly number[], now: number): number {
-  const posts = postsInWindow(recentPosts, now);
-  if (posts.length < CONTACT_REQUEST_RESEND_MAX_PER_MIN) return now;
-  return posts[posts.length - CONTACT_REQUEST_RESEND_MAX_PER_MIN] + MINUTE_MS;
+  return peopleAsk<{ freesAt: number }>("resend", { q: "budget", recent: [...recentPosts], now }).freesAt;
 }
 
 /** Where one request stands in the schedule. `attempt` counts the resends done
@@ -64,10 +62,7 @@ export interface ResendTrack {
 
 /** The gap before resend number `attempt + 1`. `rand` in [0, 1). */
 export function contactRequestResendDelay(attempt: number, rand: number): number {
-  const steps = CONTACT_REQUEST_RESEND_STEPS_MS;
-  const base = steps[Math.min(Math.max(0, attempt), steps.length - 1)];
-  const r = Number.isFinite(rand) ? Math.min(Math.max(rand, 0), 1) : 0.5;
-  return Math.round(base * (1 + CONTACT_REQUEST_RESEND_JITTER * (2 * r - 1)));
+  return peopleAsk<number | null>("resend", { q: "delay", attempt: num(attempt), rand: num(rand) }) ?? Number.NaN;
 }
 
 export interface ResendPlan {
@@ -86,7 +81,8 @@ export interface ResendPlan {
  *                 (the caller filters by kind and deadline)
  * @param track    the schedule so far; not changed, a new one is returned
  * @param recentPosts  times of this device's `/contact-request` posts
- * @param rand     random source in [0, 1) for the jitter
+ * @param rand     random source in [0, 1) for the jitter — drawn here as
+ *                 often as the core says the tick takes, handed in in order
  */
 export function planContactRequestResends(
   pending: readonly string[],
@@ -95,29 +91,21 @@ export function planContactRequestResends(
   recentPosts: readonly number[],
   rand: () => number = Math.random,
 ): ResendPlan {
-  const next = new Map<string, ResendTrack>();
-  // Answered, removed or ended requests fall out of the schedule here; new ones
-  // start at the first step.
-  for (const id of new Set(pending)) {
-    next.set(id, track.get(id) ?? { attempt: 0, nextAt: now + contactRequestResendDelay(0, rand()) });
-  }
-  const inWindow = postsInWindow(recentPosts, now);
-  let budget = postBudget(inWindow, now);
-  const ready = [...next.entries()].filter(([, t]) => t.nextAt <= now).sort((a, b) => a[1].nextAt - b[1].nextAt);
-  const due: string[] = [];
-  for (const [id, t] of ready) {
-    if (budget <= 0) break;
-    budget--;
-    due.push(id);
-    const attempt = t.attempt + 1;
-    next.set(id, { attempt, nextAt: now + contactRequestResendDelay(attempt, rand()) });
-  }
-  let wakeAt: number | null = null;
-  for (const t of next.values()) wakeAt = wakeAt === null ? t.nextAt : Math.min(wakeAt, t.nextAt);
-  if (wakeAt !== null && due.length < ready.length) {
-    // Held back by the rate: wake when the oldest post in the window has left
-    // it (the posts of this tick count from now).
-    wakeAt = Math.max(now + 1000, postSlotFreesAt([...inWindow, ...due.map(() => now)], now));
-  }
-  return { due, track: next, wakeAt };
+  type Plan = { due: string[]; track: [string, ResendTrack][]; wakeAt: number | null; need?: number };
+  const ask = (rands: (number | string)[]) => peopleAsk<Plan>("resend", {
+    q: "plan",
+    pending: [...pending],
+    track: [...track.entries()].map(([id, t]) => [id, num(t.attempt), num(t.nextAt)]),
+    now,
+    recent: [...recentPosts].filter((t) => Number.isFinite(t)),
+    rands,
+  });
+  // The core says how many draws the tick takes; they are drawn here, in order.
+  let plan = ask([]);
+  if (plan.need) plan = ask(Array.from({ length: plan.need }, () => num(rand())));
+  return {
+    due: plan.due,
+    track: new Map(plan.track.map(([id, t]) => [id, { attempt: t.attempt ?? Number.NaN, nextAt: t.nextAt ?? Number.NaN }])),
+    wakeAt: plan.wakeAt,
+  };
 }

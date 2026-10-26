@@ -2,7 +2,9 @@
  * The web side of card 4 (Menschen) in the core (N2, 3642p / 3882a;
  * `core/src/cards/people/`): how the people adapters (`auth/contacts.ts`,
  * `contact-categories.ts`, `contact-notes.ts`, `contact-shares.ts`,
- * `contact-bans.ts`, `contact-tombstone-prune.ts`) ask and act.
+ * `contact-bans.ts`, `contact-tombstone-prune.ts`; part 2, 3882b: `contact-requests.ts`,
+ * `contact-request-policy.ts`, `contact-request-resend.ts`, `contact-outbox.ts`,
+ * `contact-pairing.ts`, `pairing-offers.ts`) ask and act.
  *
  * Card 4 lives in the start module (card 0.134.5): the contacts are read at
  * start. Records and a person's texts cross as JSON text — the stored records
@@ -14,7 +16,7 @@
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 /** The parts of card 4 in the core. */
-export type PeoplePart = "contacts" | "blocked" | "categories" | "notes" | "shares" | "bans" | "sweep";
+export type PeoplePart = "contacts" | "blocked" | "categories" | "notes" | "shares" | "bans" | "sweep" | "requests" | "policy" | "resend" | "outbox" | "offers";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {

@@ -54,10 +54,13 @@ import {
   laufendeContactOutbox,
   restartContactOutboxTries,
   CONTACT_OUTBOX_EXPIRED,
-  CONTACT_OUTBOX_WAKE_GAP_MS,
   CONTACT_OUTBOX_CHANGED,
   contactOutboxJobKey,
+  outboxEvents,
+  jobKeys,
+  type OutboxWritten,
 } from "@/app/lib/contact-outbox";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import {
   type ResendTrack,
   planContactRequestResends,
@@ -344,27 +347,22 @@ function resolveTargetName(targetDeviceId: string, fromIdentityId?: string): str
  * gelesen, verwarf das schnelle Einlösen mehrerer Codes die Rück-Kopplung still.
  */
 function isFinalRejection(status: number): boolean {
-  return status >= 400 && status < 500 && status !== 429 && status !== 408;
+  return peopleAsk<boolean>("outbox", { q: "final", status });
 }
 
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
-  if (result.status === 429) {
-    if (!getContactOutboxForTarget(item.targetDeviceId, item.fromIdentityId).some((i) => i.kind === item.kind)) addContactOutbox(item);
-    return;
-  }
-  if (isFinalRejection(result.status)) {
-    removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
-    return;
-  }
-  if (result.delivered === true) {
-    removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
-    return;
-  }
-  if (result.delivered === false || (result.ok && result.delivered === null) || (!result.ok && (result.status === 0 || result.status === 429 || result.status === 408))) {
-    // `ohneAuskunftAt` nur bei `null` — bei `false` kennt der Server einen Grund
-    // und das Ziel ist bloß gerade weg: dann wie immer beim nächsten Verbinden.
-    addContactOutbox({ ...item, ohneAuskunftAt: result.ok && result.delivered === null ? Date.now() : undefined });
-  }
+  // 3882b: the rule runs in the core (`people/outbox.rs`): 429 queues once,
+  // a final 4xx and `delivered: true` end the job, `false` and `null` queue it
+  // (`null` stamped `ohneAuskunftAt`).
+  outboxEvents(peopleAct<OutboxWritten>("outbox", {
+    op: "reconcile",
+    ok: result.ok,
+    status: result.status,
+    delivered: result.delivered,
+    item: JSON.stringify(item),
+    keys: jobKeys(item),
+    now: Date.now(),
+  }));
 }
 
 /**
@@ -795,8 +793,7 @@ export function onContactTargetOnline(identity: UserIdentity | null, targetDevic
   // 1874: nur was noch versucht wird. Ein abgelaufener Auftrag liegt da und
   // geht nicht mehr hinaus, auch wenn das Ziel gerade online geht.
   // 3301 (H4d): the page's line saw the page's target — its jobs, not a profile's.
-  const items = laufendeContactOutbox(now).filter((i) => i.targetDeviceId === targetDeviceId && !i.fromIdentityId
-    && (!touch || i.kind === "contact-request"));
+  const items = JSON.parse(peopleAsk<string>("outbox", { q: "online", target: targetDeviceId, now, touch })) as ContactOutboxItem[];
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
@@ -848,10 +845,8 @@ export function flushContactOutbox(identity: UserIdentity | null, now = Date.now
   // overwrites a repeated pairing (`saveContact`), and the job ends as soon as
   // the owner answers or turns up in the pair room (`onPairingAnswered`,
   // `onPairPeerPresent`).
-  const items = laufendeContactOutbox(now).filter(
-    (i) => (RESENT_KINDS.includes(i.kind as ResentKind) && !touch)
-      || !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
-  );
+  // 3882b: which jobs go is the core's rule (`people/outbox.rs`, query `drain`).
+  const items = JSON.parse(peopleAsk<string>("outbox", { q: "drain", now, touch })) as ContactOutboxItem[];
   clearHeldDrain();
   if (items.length === 0) return;
   void drainCapped(identity, items);

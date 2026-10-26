@@ -1,0 +1,1186 @@
+{
+  "about": "People: the switch „Kontakt-Anfragen von Unbekannten\" (3882b)",
+  "scenarios": [
+    {
+      "name": "switch",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_fsk",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"level\":18,\"verified\":true,\"method\":\"eudi\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584120000,
+          "op": "pRead",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584180000,
+          "op": "pLoad",
+          "ret": "\"block\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_fsk",
+          "now": 1792584240000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"level\":6,\"verified\":true,\"method\":\"eudi\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584300000,
+          "op": "pLoad",
+          "ret": "\"allow\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_fsk",
+          "now": 1792584360000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"level\":12,\"verified\":true,\"method\":\"eudi\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "answers": [
+            {
+              "status": 200
+            }
+          ],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": true
+          },
+          "now": 1792584420000,
+          "op": "pSet",
+          "p": "block",
+          "ret": "true",
+          "sent": [
+            "POST /contact-request-policy accept=false"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584480000,
+          "op": "pRead",
+          "ret": "\"block\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "answers": [
+            {
+              "status": 500
+            }
+          ],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": true
+          },
+          "now": 1792584540000,
+          "op": "pSet",
+          "p": "allow",
+          "ret": "false",
+          "sent": [
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584600000,
+          "op": "pLoad",
+          "ret": "\"allow\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            null
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584660000,
+          "op": "pPush",
+          "ret": "false",
+          "sent": [
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            {
+              "status": 403
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584720000,
+          "op": "pRetry",
+          "ret": null,
+          "sent": [
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "answers": [
+            {
+              "status": 204
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584780000,
+          "op": "pRetry",
+          "ret": null,
+          "sent": [
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "answers": [],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584840000,
+          "op": "pRetry",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "answers": [
+            {
+              "json": {
+                "accept": false
+              },
+              "status": 200
+            },
+            {
+              "status": 200
+            }
+          ],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": true
+          },
+          "now": 1792584900000,
+          "op": "pFetch",
+          "ret": "\"block\"",
+          "sent": [
+            "GET /contact-request-policy/a1a1a1a1a1a1a1a1a1a1a1a1"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            {
+              "json": {
+                "accept": true
+              },
+              "status": 200
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792584960000,
+          "op": "pFetch",
+          "ret": "\"block\"",
+          "sent": [
+            "GET /contact-request-policy/a1a1a1a1a1a1a1a1a1a1a1a1",
+            "POST /contact-request-policy accept=false"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792585020000,
+          "op": "raw",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            {
+              "json": {
+                "accept": false
+              },
+              "status": 200
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792585080000,
+          "op": "pFetch",
+          "ret": "\"allow\"",
+          "sent": [
+            "GET /contact-request-policy/a1a1a1a1a1a1a1a1a1a1a1a1",
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            {
+              "status": 404
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792585140000,
+          "op": "pFetch",
+          "ret": "null",
+          "sent": [
+            "GET /contact-request-policy/a1a1a1a1a1a1a1a1a1a1a1a1"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            {
+              "json": {},
+              "status": 200
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792585200000,
+          "op": "pFetch",
+          "ret": "\"allow\"",
+          "sent": [
+            "GET /contact-request-policy/a1a1a1a1a1a1a1a1a1a1a1a1"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy_push_pending",
+          "now": 1792585260000,
+          "op": "raw",
+          "ret": null,
+          "value": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [
+            {
+              "json": {
+                "accept": false
+              },
+              "status": 200
+            },
+            {
+              "status": 500
+            }
+          ],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792585320000,
+          "op": "pFetch",
+          "ret": "\"allow\"",
+          "sent": [
+            "GET /contact-request-policy/a1a1a1a1a1a1a1a1a1a1a1a1",
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "deviceId": null,
+          "events": [],
+          "now": 1792585380000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": true
+          },
+          "now": 1792585440000,
+          "op": "pSet",
+          "p": "block",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792585500000,
+          "op": "pPush",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "answers": [],
+          "events": [],
+          "in": {
+            "self": true
+          },
+          "now": 1792585560000,
+          "op": "pFetch",
+          "ret": "null",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "remote-and-migration",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": false
+          },
+          "now": 1792584000000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "\"block\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584060000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_app_setting_at_contact_request_policy",
+          "now": 1792584120000,
+          "op": "raw",
+          "ret": null,
+          "value": "2026-10-21T12:00:00.000Z"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": false
+          },
+          "now": 1792584180000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584240000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584300000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "\"maybe\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584360000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "BLOCK",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792584420000,
+          "op": "raw",
+          "ret": null,
+          "value": "BLOCK"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "BLOCK",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584480000,
+          "op": "pRead",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792584540000,
+          "op": "raw",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584600000,
+          "op": "pDrop",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584660000,
+          "op": "pRead",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792584720000,
+          "op": "raw",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584780000,
+          "op": "pDrop",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_default_off_v1",
+          "now": 1792584840000,
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy_push_pending",
+          "now": 1792584900000,
+          "op": "raw",
+          "ret": null,
+          "value": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584960000,
+          "op": "pDrop",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792585020000,
+          "op": "pRead",
+          "ret": "\"allow\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_default_off_v1",
+          "now": 1792585080000,
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792585140000,
+          "op": "raw",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": "2026-10-21T12:00:00.000Z",
+              "aregoland_contact_request_default_off_v1": "1",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contact_request_policy_push_pending": "1"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792585200000,
+          "op": "pDrop",
+          "ret": null,
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "full-store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_request_policy": "block"
+            },
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": false
+          },
+          "now": 1792584120000,
+          "op": "pApply",
+          "ret": null,
+          "sent": [],
+          "value": "\"block\""
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_request_policy": "block"
+            },
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584180000,
+          "op": "pRead",
+          "ret": "\"block\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_request_policy": "allow"
+            },
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "answers": [
+            {
+              "status": 500
+            }
+          ],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "in": {
+            "self": false
+          },
+          "now": 1792584240000,
+          "op": "pSet",
+          "p": "allow",
+          "ret": "false",
+          "sent": [
+            "POST /contact-request-policy accept=true"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_contact_request_default_off_v1": "1"
+            },
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584300000,
+          "op": "pDrop",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_contact_request_policy": null,
+              "aregoland_contact_request_default_off_v1": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contact_request_policy_push_pending": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584420000,
+          "op": "pRead",
+          "ret": "null",
+          "sent": []
+        }
+      ]
+    }
+  ]
+}

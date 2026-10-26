@@ -17,12 +17,19 @@
  *
  * Auf Kind-Konten greift der 4.9-Hardlock / die FSK-Treppe (343d) — das Setting
  * wird dort nicht angezeigt und spielt keine Rolle.
+ *
+ * 3882b: the stored side and its rules run in the core (card 4,
+ * `core/src/cards/people/policy.rs`: the default, the first-sync block, the
+ * push mark, which value holds after a fetch, the mirrored default dropped
+ * once); this file is the adapter. The signed requests, the network and the
+ * change event stay here; card 0's „self-determined" goes in with the question.
  */
 
 import { proofHeaders } from "@/app/lib/proof-headers";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { isChildSelfDetermined } from "@/app/lib/child-lock";
 
 /**
@@ -57,10 +64,13 @@ const PUSH_PENDING_KEY = localKey("aregoland_contact_request_policy_push_pending
 
 export type ContactRequestPolicy = "allow" | "block";
 
+// Declared here for the door list (card 0.78); the core names the keys itself.
+void KEY;
+void PUSH_PENDING_KEY;
+
 /** Der Schalter, wie er hier liegt — `null`: auf diesem Gerät nie gesetzt. */
 export function readContactRequestPolicySetting(): ContactRequestPolicy | null {
-  const raw = readLocal(KEY);
-  return raw === "block" ? "block" : raw === "allow" ? "allow" : null;
+  return peopleAsk<ContactRequestPolicy | null>("policy", { q: "setting" });
 }
 
 /**
@@ -72,13 +82,14 @@ export function readContactRequestPolicySetting(): ContactRequestPolicy | null {
  * The server applies the same rule to its row (`acceptsUnknownRequests`).
  */
 export function defaultStrangerPolicy(): ContactRequestPolicy {
-  return isChildSelfDetermined() ? "block" : "allow";
+  return peopleAsk<ContactRequestPolicy>("policy", { q: "default", self: isChildSelfDetermined() });
 }
 
 const STRANGER_DEFAULT_MIGRATED_KEY = localKey("aregoland_contact_request_default_off_v1", {
   stays: "marker",
   why: "Einmal-Merker: der alte, vom Server gespiegelte Vorgabe-Wert „allow“ ist auf diesem Gerät abgeräumt (2943bv).",
 });
+void STRANGER_DEFAULT_MIGRATED_KEY;
 
 /**
  * 2943bv, once per device: before, „allow" was the server's default, and
@@ -89,36 +100,35 @@ const STRANGER_DEFAULT_MIGRATED_KEY = localKey("aregoland_contact_request_defaul
  * push is a real choice on its way and stays.
  */
 export function dropMirroredRequestDefaultOnce(): void {
-  if (readLocal(STRANGER_DEFAULT_MIGRATED_KEY)) return;
-  if (readContactRequestPolicySetting() === "allow" && !readLocal(PUSH_PENDING_KEY)) dropLocal(KEY);
-  writeLocal(STRANGER_DEFAULT_MIGRATED_KEY, "1");
+  peopleAct("policy", { op: "dropMirrored" });
 }
 
 export function loadContactRequestPolicy(): ContactRequestPolicy {
-  return readContactRequestPolicySetting() ?? defaultStrangerPolicy();
+  return peopleAsk<ContactRequestPolicy>("policy", { q: "load", self: isChildSelfDetermined() });
 }
 
-function setLocal(p: ContactRequestPolicy): void {
+function notifyChanged(): void {
   try {
-    writeLocal(KEY, p);
     window.dispatchEvent(new Event(CONTACT_REQUEST_POLICY_CHANGED_EVENT));
   } catch {
     /* SSR / privater Modus */
   }
 }
 
+function setLocal(p: ContactRequestPolicy): void {
+  peopleAct("policy", { op: "set", p });
+  notifyChanged();
+}
+
 /**
  * Empfangsseite des Topfes. Beim ERSTEN Abgleich dieses Geräts (noch kein
  * Stempel) gewinnt die Sperre: stand sie auf einem der beiden Geräte, bleibt sie
  * stehen — die zwei Stände lagen bis hierher je Gerät, und keiner ist „neuer".
- * Danach gilt der zuletzt gesetzte Wert.
+ * Danach gilt der zuletzt gesetzte Wert (the core's rule).
  */
 export function internalApplyContactRequestPolicy(value: unknown): void {
-  if (value !== "allow" && value !== "block") return;
-  const everSynced = !!readLocal(CONTACT_REQUEST_POLICY_SYNC_AT_KEY);
-  const local = readContactRequestPolicySetting();
-  const next: ContactRequestPolicy = everSynced ? value : (local === "block" ? "block" : value);
-  if (next !== local) setLocal(next);
+  if (value === undefined) return;
+  if (peopleAct<boolean>("policy", { op: "apply", value: JSON.stringify(value) })) notifyChanged();
 }
 
 async function postPolicy(p: ContactRequestPolicy, id: UserIdentity): Promise<boolean> {
@@ -155,14 +165,13 @@ export async function pushContactRequestPolicyToServer(identity?: UserIdentity |
   const p = readContactRequestPolicySetting();
   if (!id || !p) return false;
   const ok = await postPolicy(p, id);
-  if (ok) dropLocal(PUSH_PENDING_KEY);
-  else writeLocal(PUSH_PENDING_KEY, "1");
+  peopleAct("policy", { op: "pushed", ok, mark: true });
   return ok;
 }
 
 /** Beim Start: hängt ein Versuch, noch einmal schicken. */
 export async function retryPendingContactRequestPolicyPush(): Promise<void> {
-  if (!readLocal(PUSH_PENDING_KEY)) return;
+  if (!peopleAsk<boolean>("policy", { q: "pending" })) return;
   await pushContactRequestPolicyToServer();
 }
 
@@ -178,7 +187,7 @@ export async function setContactRequestPolicy(
   const id = identity ?? loadIdentity();
   if (!id) return false;
   const ok = await postPolicy(p, id);
-  if (ok) dropLocal(PUSH_PENDING_KEY);
+  peopleAct("policy", { op: "pushed", ok, mark: false });
   return ok;
 }
 
@@ -198,22 +207,19 @@ export async function fetchContactRequestPolicy(
       headers: proofHeaders({ signature, timestamp, publicKeyJwk: id.publicKeyJwk }),
     });
     if (!res.ok) return null;
-    const data = await res.json();
-    const p: ContactRequestPolicy = data.accept === false ? "block" : "allow";
+    const data: unknown = await res.json();
     // Seit der Schalter reist (1685), ist der Server-Stand dieses Geräts nicht
     // mehr automatisch der neueste. Zwei Fälle, in denen der LOKALE Stand gilt und
-    // an den Server geht, statt vom Server überschrieben zu werden:
-    //  * ein Versuch, ihn zu schicken, hängt noch — sonst holte diese Zeile den
-    //    alten Stand zurück und verteilte ihn als neue Wahl an alle Geräte;
-    //  * lokal steht die Sperre, am Server nicht — im Zweifel bleibt der sichere
-    //    Zustand stehen, nicht der freiere (**P16**).
-    const local = readContactRequestPolicySetting();
-    if (local && local !== p && (readLocal(PUSH_PENDING_KEY) || local === "block")) {
+    // an den Server geht, statt vom Server überschrieben zu werden: ein Versuch,
+    // ihn zu schicken, hängt noch; lokal steht die Sperre, am Server nicht —
+    // im Zweifel bleibt der sichere Zustand stehen (**P16**). The rule is the core's.
+    const d = peopleAct<{ value: ContactRequestPolicy; push: boolean; changed: boolean }>("policy", { op: "fetched", data: JSON.stringify(data) });
+    if (d.push) {
       await pushContactRequestPolicyToServer(id);
-      return local;
+      return d.value;
     }
-    if (p !== local) setLocal(p);
-    return p;
+    if (d.changed) notifyChanged();
+    return d.value;
   } catch {
     return null;
   }

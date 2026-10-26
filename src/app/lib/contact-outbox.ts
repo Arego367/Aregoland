@@ -64,11 +64,18 @@
  * bis dahin liegt er ohne Anzeige. Das ist weniger, als die Tür kann, und
  * trotzdem mehr als vorher: nichts Falsches wird behauptet, und die Anfrage ist
  * nicht fort.
+ *
+ * 3882b: the store and its rules run in the core (card 4, `core/src/cards/
+ * people/outbox.rs`: dedup per job, the stamped deadline, the cap with ended
+ * jobs first, the wake gap, the told mark, a „no" pulling the deadline in);
+ * this file is the adapter. The three events stay here — the core answers
+ * what changed, what the cap pushed out and which jobs just ended.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
-import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
-import { SEVEN_DAYS_MS, tryingEnded } from "@/app/lib/delivery-pipeline";
+import { localKey } from "@/app/lib/local-store";
+import { SEVEN_DAYS_MS } from "@/app/lib/delivery-pipeline";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
 
 export interface ContactOutboxItem {
@@ -149,6 +156,9 @@ const KEY = localKey("aregoland_contact_outbox", {
 });
 export const CONTACT_OUTBOX_CHANGED = 'aregoland-contact-outbox-changed';
 
+// Declared here for the door list (card 0.78); the core names the key itself.
+void KEY;
+
 function emitChanged(): void {
   try {
     window.dispatchEvent(new CustomEvent(CONTACT_OUTBOX_CHANGED));
@@ -157,134 +167,64 @@ function emitChanged(): void {
   }
 }
 
-export function loadContactOutbox(): ContactOutboxItem[] {
-  try {
-    const raw = readLocal(KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr)
-      ? arr.filter(
-          (i): i is ContactOutboxItem =>
-            i && typeof i.targetDeviceId === 'string' && typeof i.kind === 'string',
-        )
-      : [];
-  } catch {
-    return [];
-  }
+/** What a writer of the core answers: the change event, and the jobs the cap pushed out. */
+export interface OutboxWritten {
+  changed: boolean;
+  dropped: string | null;
 }
 
-function save(items: ContactOutboxItem[]): void {
-  // Deckel. 1377f: was dabei herausfällt, wird gemeldet, nicht still verworfen.
-  //
-  // 1874: WER ZUERST GEHT, IST NICHT MEHR EINFACH DER ÄLTESTE. Seit ein
-  // beendeter Auftrag liegen bleibt, wächst der Speicher — und ein beendeter
-  // darf einen LAUFENDEN nicht hinausschieben: bei ihm ist das Versuchen schon
-  // vorbei, beim anderen läuft es noch. Also erst die beendeten (unter ihnen
-  // die ältesten), dann die ältesten laufenden. Die Reihenfolge der
-  // Verbleibenden bleibt die alte — der Speicher ist FIFO, und die
-  // Wiederholungs-Schleife läuft ihn der Reihe nach ab.
-  let verdraengt: ContactOutboxItem[] = [];
-  if (items.length > CONTACT_OUTBOX_MAX) {
-    const zuViel = items.length - CONTACT_OUTBOX_MAX;
-    const beendet = items.filter((i) => tryingEnded(i.triesUntil));
-    verdraengt = beendet.slice(0, zuViel);
-    if (verdraengt.length < zuViel) {
-      const rest = items.filter((i) => !verdraengt.includes(i));
-      verdraengt = [...verdraengt, ...rest.slice(0, zuViel - verdraengt.length)];
-    }
-    items = items.filter((i) => !verdraengt.includes(i));
-  }
-  try {
-    writeLocal(KEY, JSON.stringify(items));
-  } catch {
-    /* Quota — Best-Effort */
-  }
-  if (verdraengt.length) {
+/** The events a write causes, in the web's order: pushed out first, then changed. */
+export function outboxEvents(w: OutboxWritten): void {
+  if (w.dropped) {
     try {
-      window.dispatchEvent(new CustomEvent(CONTACT_OUTBOX_DROPPED, { detail: verdraengt }));
+      window.dispatchEvent(new CustomEvent(CONTACT_OUTBOX_DROPPED, { detail: JSON.parse(w.dropped) }));
     } catch {
       /* kein window (SSR/Test) */
     }
   }
+  if (w.changed) emitChanged();
 }
 
-/** Auftrag einreihen. Dedup pro (kind, targetDeviceId), damit eine erneut
- *  ausgelöste Anfrage keine Doppel-Einträge stapelt.
- *
- *  1377f: Steht derselbe Auftrag schon da, bleibt sein `queuedAt` (und
- *  `wokeAt`) stehen, und es geht KEIN Änderungs-Ereignis raus. Das Ereignis
- *  schickt ein `update_presence`, und dessen Antwort kann eine Wiederholung
- *  auslösen — feuerte jede Wiederholung wieder das Ereignis, liefe das im
- *  Kreis (gelesen vom Prüf-Helfer zu 1377f). Neue Felder (etwa der Schlüssel
- *  einer Empfehlung) werden trotzdem übernommen. */
-/** 3301 (H4d): one job per kind, target and asking identity (absent = the page). */
-function isJob(i: ContactOutboxItem, kind: ContactOutboxKind, targetDeviceId: string, fromIdentityId?: string): boolean {
-  return i.kind === kind && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? '') === (fromIdentityId ?? '');
+export function loadContactOutbox(): ContactOutboxItem[] {
+  return JSON.parse(peopleAsk<string>("outbox", { q: "list" })) as ContactOutboxItem[];
+}
+
+/** `Object.keys` of a job: a member set to `undefined` keeps its place. */
+export function jobKeys(item: object): string[] {
+  return Object.keys(item);
 }
 
 /** 3301 (H4d): the key a job is planned under — its target, for a profile's job `<target>@<identity>`. */
 export function contactOutboxJobKey(i: Pick<ContactOutboxItem, 'targetDeviceId' | 'fromIdentityId'>): string {
-  return i.fromIdentityId ? `${i.targetDeviceId}@${i.fromIdentityId}` : i.targetDeviceId;
+  return JSON.parse(peopleAsk<string>("outbox", { q: "jobKey", item: JSON.stringify(i) })) as string;
 }
 
+/** Auftrag einreihen. Dedup pro (kind, targetDeviceId, Identität); steht er
+ *  schon da, bleiben `queuedAt`, `wokeAt`, Frist und Hinweis-Stempel stehen
+ *  und es geht KEIN Änderungs-Ereignis raus (1377f: sonst liefe die
+ *  Wiederholung über `update_presence` im Kreis). Die Regel ist die des Kerns. */
 export function addContactOutbox(item: ContactOutboxItem): void {
-  const all = loadContactOutbox();
-  const existing = all.find((i) => isJob(i, item.kind, item.targetDeviceId, item.fromIdentityId));
-  const items = all.filter((i) => i !== existing);
-  // 1874: Die Frist wird beim ERSTEN Einreihen gestempelt und danach nie
-  // verlängert — genau wie `queuedAt`. Eine Frist, die ein zweites Einreihen
-  // hinausschöbe, liefe nie ab (**P16**), und jeder Wiederholungs-Versuch geht
-  // durch genau diese Funktion.
-  const merged: ContactOutboxItem = existing
-    ? {
-        ...existing,
-        ...item,
-        queuedAt: existing.queuedAt,
-        ...(existing.wokeAt ? { wokeAt: existing.wokeAt } : {}),
-        ...(existing.triesUntil !== undefined ? { triesUntil: existing.triesUntil } : {}),
-        ...(existing.toldAt !== undefined ? { toldAt: existing.toldAt } : {}),
-      }
-    : { ...item, triesUntil: item.triesUntil ?? (item.queuedAt || Date.now()) + CONTACT_OUTBOX_MAX_AGE_MS };
-  items.push(merged);
-  save(items);
-  if (!existing) emitChanged();
+  outboxEvents(peopleAct<OutboxWritten>("outbox", { op: "add", item: JSON.stringify(item), keys: jobKeys(item), now: Date.now() }));
 }
 
 /**
  * 1377f: Weckruf für diesen Auftrag fällig? Merkt sich den Zeitpunkt, wenn ja.
- *
- * 1874: Ein Auftrag, dessen Versuchen vorbei ist, weckt NIE wieder — und zwar
- * hier, an der einen Stelle, die den Weckruf freigibt, statt an jedem Aufrufer
- * (**S12**). Wecken ist Versuchen.
+ * 1874: Ein Auftrag, dessen Versuchen vorbei ist, weckt NIE wieder (**S12**).
  */
 export function claimContactOutboxWake(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now(), fromIdentityId?: string): boolean {
-  const items = loadContactOutbox();
-  const item = items.find((i) => isJob(i, kind, targetDeviceId, fromIdentityId));
-  if (item && tryingEnded(item.triesUntil, now)) return false;
-  if (!item) return true;
-  if (item.wokeAt && now - item.wokeAt < CONTACT_OUTBOX_WAKE_GAP_MS) return false;
-  item.wokeAt = now;
-  save(items);
-  return true;
+  const r = peopleAct<{ wake: boolean; dropped: string | null }>("outbox", { op: "wake", kind, target: targetDeviceId, from: fromIdentityId, now });
+  outboxEvents({ changed: false, dropped: r.dropped });
+  return r.wake;
 }
 
 /**
  * 1874: Die Aufträge, deren Versuchen GERADE geendet hat — für den einen
  * Hinweis. Sie bleiben liegen; vermerkt wird nur, dass es gesagt wurde.
- *
- * Hier stand `takeExpiredContactOutbox`, und das „take" war der Fehler: der
- * Auftrag flog heraus, der Hinweis war ein Toast, und eine Minute später gab es
- * beides nicht mehr (**P16**). Was jetzt endet, ist das Versuchen.
  */
 export function noteEndedContactOutbox(now = Date.now()): ContactOutboxItem[] {
-  const items = loadContactOutbox();
-  const beendet = items.filter((i) => tryingEnded(i.triesUntil, now) && i.toldAt === undefined);
-  if (beendet.length) {
-    for (const i of beendet) i.toldAt = now;
-    save(items);
-    emitChanged();
-  }
-  return beendet;
+  const r = peopleAct<{ ended: string } & OutboxWritten>("outbox", { op: "ended", now });
+  outboxEvents(r);
+  return JSON.parse(r.ended) as ContactOutboxItem[];
 }
 
 /**
@@ -294,82 +234,46 @@ export function noteEndedContactOutbox(now = Date.now()): ContactOutboxItem[] {
  * `set…Deadlines` im Baum und verlangt, dass das Nein ihn erreicht.
  *
  *  - **ohne `until`** — nur Bestands-Aufträge ohne Frist bekommen eine, ab jetzt
- *    (**S15**). Dort gibt es nichts mitzunehmen.
+ *    (**S15**).
  *  - **mit `until`** — jeder Auftrag an dieses Ziel wird darauf heruntergezogen,
- *    nie darüber hinaus (`Math.min`). Das ist der Weg einer Sperre: das Gerät
- *    weiss, dass nichts ankommt, und hört sofort auf (**S2**). Ohne `target`
+ *    nie darüber hinaus. Das ist der Weg einer Sperre (**S2**). Ohne `target`
  *    gilt es für alle.
  */
 export function setContactOutboxDeadlines(target?: string, until?: number, now = Date.now()): void {
-  const items = loadContactOutbox();
-  let geaendert = false;
-  for (const i of items) {
-    if (target && i.targetDeviceId !== target) continue;
-    const gewollt = until === undefined
-      ? (i.triesUntil === undefined ? now + CONTACT_OUTBOX_MAX_AGE_MS : i.triesUntil)
-      : Math.min(i.triesUntil ?? Number.POSITIVE_INFINITY, until);
-    if (gewollt === i.triesUntil || !Number.isFinite(gewollt)) continue;
-    i.triesUntil = gewollt;
-    geaendert = true;
-  }
-  if (geaendert) save(items);
+  outboxEvents(peopleAct<OutboxWritten>("outbox", { op: "deadlines", target, until: until === undefined ? undefined : Number.isFinite(until) ? until : String(until), now }));
 }
 
 /**
  * 2943 — Ein AUSDRÜCKLICHES erneutes Senden (der Mensch tippt) beginnt eine neue
- * Frist. So stand es seit 1874 im Kommentar beim Drain und in Card 4.36 („kann
- * jederzeit erneut gesendet werden"), gebaut war es nicht: `addContactOutbox`
- * behält Frist und Hinweis-Stempel bewusst bei, der Auftrag blieb abgelaufen,
- * der Knopf meldete Erfolg, und nichts ging je wieder hinaus. Wiederholungen aus
- * dem Drain rufen das NICHT — sonst liefe keine Frist je ab (**P16**).
+ * Frist. Wiederholungen aus dem Drain rufen das NICHT — sonst liefe keine Frist
+ * je ab (**P16**).
  */
 export function restartContactOutboxTries(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now(), fromIdentityId?: string): void {
-  const items = loadContactOutbox();
-  const item = items.find((i) => isJob(i, kind, targetDeviceId, fromIdentityId));
-  if (!item) return;
-  item.triesUntil = now + CONTACT_OUTBOX_MAX_AGE_MS;
-  delete item.toldAt;
-  delete item.ohneAuskunftAt;
-  delete item.wokeAt;
-  save(items);
-  emitChanged();
+  outboxEvents(peopleAct<OutboxWritten>("outbox", { op: "restart", kind, target: targetDeviceId, from: fromIdentityId, now }));
 }
 
 /** 1874: Die Aufträge, die noch versucht werden — alles, was nicht abgelaufen ist. */
 export function laufendeContactOutbox(now = Date.now()): ContactOutboxItem[] {
-  return loadContactOutbox().filter((i) => !tryingEnded(i.triesUntil, now));
+  return JSON.parse(peopleAsk<string>("outbox", { q: "running", now })) as ContactOutboxItem[];
 }
 
 /** 1377f: Die Häuser, die für Outbox-Ziele als Grund genannt sind
- *  (`watchSpaces` im `auth`/`update_presence`). */
+ *  (`watchSpaces` im `auth`/`update_presence`) — nur laufende Aufträge der Seite. */
 export function contactOutboxSpaces(): Record<string, string> {
-  const out: Record<string, string> = {};
-  // 1874: nur LAUFENDE Aufträge. Ein beendeter bleibt liegen, aber sein Ziel
-  // wird nicht mehr beobachtet — Beobachten ist Versuchen.
-  // 3301 (H4d): a profile's job is no reason of the page's line.
-  for (const i of laufendeContactOutbox()) if (!i.fromIdentityId && i.spaceId && !out[i.targetDeviceId]) out[i.targetDeviceId] = i.spaceId;
-  return out;
+  return JSON.parse(peopleAsk<string>("outbox", { q: "spaces", now: Date.now() })) as Record<string, string>;
 }
 
 export function removeContactOutbox(kind: ContactOutboxKind, targetDeviceId: string, fromIdentityId?: string): void {
-  const items = loadContactOutbox();
-  const next = items.filter((i) => !isJob(i, kind, targetDeviceId, fromIdentityId));
-  if (next.length !== items.length) {
-    save(next);
-    emitChanged();
-  }
+  outboxEvents(peopleAct<OutboxWritten>("outbox", { op: "remove", kind, target: targetDeviceId, from: fromIdentityId, now: Date.now() }));
 }
 
 /** Alle offenen Aufträge an ein bestimmtes Ziel — 3301 (H4d): of the page, or of one further identity. */
 export function getContactOutboxForTarget(targetDeviceId: string, fromIdentityId?: string): ContactOutboxItem[] {
-  return loadContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? '') === (fromIdentityId ?? ''));
+  return JSON.parse(peopleAsk<string>("outbox", { q: "forTarget", target: targetDeviceId, from: fromIdentityId })) as ContactOutboxItem[];
 }
 
-/** Eindeutige Ziel-IDs — für die Presence-Watch-Liste (`watchIds`), damit der
- *  Server den Weckruf schickt, sobald ein Outbox-Ziel online geht. */
+/** Eindeutige Ziel-IDs — für die Presence-Watch-Liste (`watchIds`); nur
+ *  laufende Aufträge der Seite (1874, 3301 H4d). */
 export function contactOutboxTargets(): string[] {
-  // 1874: dasselbe hier — wessen Versuchen vorbei ist, dessen Ziel steht nicht
-  // mehr in der Anwesenheits-Liste und löst keinen Weckruf mehr aus.
-  // 3301 (H4d): the page's line watches only the page's targets.
-  return [...new Set(laufendeContactOutbox().filter((i) => !i.fromIdentityId).map((i) => i.targetDeviceId))];
+  return peopleAsk<string[]>("outbox", { q: "targets", now: Date.now() });
 }

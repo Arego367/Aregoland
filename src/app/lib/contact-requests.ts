@@ -19,11 +19,16 @@
  *
  * Rein lokal, pro Gerät — kein device-sync, kein P2P. Storage-Key überlebt
  * Reload; `localStorage.clear()` beim Konto-Zurücksetzen räumt ihn mit.
+ *
+ * 3882b: the store, the declined marks and their rules run in the core (card
+ * 4, `core/src/cards/people/requests.rs`); this file is the adapter. The
+ * change event stays here.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 const KEY = localKey("aregoland_contact_requests", {
   travels: "sender",
@@ -80,17 +85,17 @@ export interface IncomingContactRequest {
   identityId?: string;
 }
 
+// Declared here for the door list (card 0.78); the core names the key itself.
+void KEY;
+
 /**
  * 3301 (H4d): the id a request stands under in the one list — the peer for the
  * page, `<peer>@<identityId>` for a profile (the same id as that profile's
  * conversation, `chats.ts` `identityChatId`).
  */
 export function contactRequestEntryId(req: Pick<IncomingContactRequest, "deviceId" | "identityId">): string {
-  return req.identityId ? `${req.deviceId}@${req.identityId}` : req.deviceId;
-}
-
-function sameRequest(r: IncomingContactRequest, deviceId: string, identityId?: string): boolean {
-  return r.deviceId === deviceId && (r.identityId ?? "") === (identityId ?? "");
+  const t = peopleAsk<string | null>("requests", { q: "entryId", req: JSON.stringify(req) });
+  return (t === null ? undefined : JSON.parse(t)) as string;
 }
 
 function emitChanged(): void {
@@ -98,22 +103,13 @@ function emitChanged(): void {
 }
 
 export function loadContactRequests(): IncomingContactRequest[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return JSON.parse(peopleAsk<string>("requests", { q: "list" })) as IncomingContactRequest[];
 }
 
 /** By the peer (the page's request) or by its entry id (`<peer>@<identityId>`, a profile's). */
 export function getContactRequest(deviceIdOrEntryId: string): IncomingContactRequest | undefined {
-  const at = deviceIdOrEntryId.indexOf("@");
-  const deviceId = at < 0 ? deviceIdOrEntryId : deviceIdOrEntryId.slice(0, at);
-  const identityId = at < 0 ? undefined : deviceIdOrEntryId.slice(at + 1);
-  return loadContactRequests().find((r) => sameRequest(r, deviceId, identityId));
+  const t = peopleAsk<string | null>("requests", { q: "get", id: deviceIdOrEntryId });
+  return t === null ? undefined : (JSON.parse(t) as IncomingContactRequest);
 }
 
 /**
@@ -121,18 +117,12 @@ export function getContactRequest(deviceIdOrEntryId: string): IncomingContactReq
  * werden zusammengefasst (jüngste gewinnt) — kein Duplikat in der Liste.
  */
 export function addContactRequest(req: IncomingContactRequest): void {
-  const filtered = loadContactRequests().filter((r) => !sameRequest(r, req.deviceId, req.identityId));
-  filtered.push(req);
-  writeLocal(KEY, JSON.stringify(filtered));
+  peopleAct("requests", { op: "add", req: JSON.stringify(req) });
   emitChanged();
 }
 
 export function removeContactRequest(deviceId: string, identityId?: string): void {
-  const before = loadContactRequests();
-  const after = before.filter((r) => !sameRequest(r, deviceId, identityId));
-  if (after.length === before.length) return;
-  writeLocal(KEY, JSON.stringify(after));
-  emitChanged();
+  if (peopleAct<boolean>("requests", { op: "remove", id: deviceId, identityId })) emitChanged();
 }
 
 // ── 1377f: abgelehnte Anfragen merken ──────────────────────────────────────
@@ -152,27 +142,15 @@ const DECLINED_KEY = localKey("aregoland_contact_requests_declined", {
 /** So lange, wie der Absender eine unbeantwortete Anfrage höchstens hält. */
 export const CONTACT_REQUEST_DECLINED_MS = 30 * 24 * 60 * 60 * 1000;
 
-function loadDeclined(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(DECLINED_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
+// Declared here for the door list (card 0.78); the core names the key itself.
+void DECLINED_KEY;
 
 /** Die Ablehnung einer Anfrage von `deviceId` merken. */
 export function markContactRequestDeclined(deviceId: string, now = Date.now()): void {
-  if (!deviceId) return;
-  const map = loadDeclined();
-  for (const [id, t] of Object.entries(map)) if (now - t > CONTACT_REQUEST_DECLINED_MS) delete map[id];
-  map[deviceId] = now;
-  writeLocal(DECLINED_KEY, JSON.stringify(map));
+  peopleAct("requests", { op: "decline", id: deviceId, now });
 }
 
 /** Wurde eine Anfrage von `deviceId` hier in den letzten 30 Tagen abgelehnt? */
 export function isContactRequestDeclined(deviceId: string, now = Date.now()): boolean {
-  const t = loadDeclined()[deviceId];
-  return typeof t === "number" && now - t <= CONTACT_REQUEST_DECLINED_MS;
+  return peopleAsk<boolean>("requests", { q: "declined", id: deviceId, now });
 }

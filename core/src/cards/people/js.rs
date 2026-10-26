@@ -172,3 +172,88 @@ pub fn parse(text: &str) -> Result<Jv, CoreError> {
 pub fn parse_stored(raw: &str) -> Option<Jv> {
     Jv::parse(raw)
 }
+
+// ── an object literal while it is built ─────────────────────────────────────
+
+/// `{...a, k: v, …}` while it is built: a member may hold `undefined`
+/// (`None`), which keeps its place but `JSON.stringify` leaves out.
+pub type Lit = crate::js::JsObject<Option<Jv>>;
+
+/// A caller's object as the adapter hands it: its JSON text and
+/// `Object.keys` (members set to `undefined` are only in the keys).
+pub fn lit_of(text: &str, keys: Option<&[String]>) -> Result<Lit, CoreError> {
+    let v = parse(text)?;
+    Ok(lit_from(&v, keys))
+}
+
+pub fn lit_from(v: &Jv, keys: Option<&[String]>) -> Lit {
+    let mut r = Lit::new();
+    if let (Jv::Obj(o), Some(keys)) = (v, keys) {
+        for k in keys {
+            r.set(k, o.get(k).cloned());
+        }
+    }
+    for (k, x) in v.spread().iter() {
+        if !r.contains(k) {
+            r.set(k, Some(x.clone()));
+        }
+    }
+    r
+}
+
+pub fn lit_get<'a>(r: &'a Lit, k: &str) -> Option<&'a Jv> {
+    r.get(k).and_then(Option::as_ref)
+}
+
+/// `{...a}` of a literal into another (undefined members included).
+pub fn lit_spread(into: &mut Lit, from: &Lit) {
+    for (k, v) in from.iter() {
+        into.set(k, v.clone());
+    }
+}
+
+/// The value JSON makes of it: undefined members left out.
+pub fn lit_jv(r: &Lit) -> Jv {
+    let mut o = crate::js::JsObject::new();
+    for (k, v) in r.iter() {
+        if let Some(v) = v {
+            o.set(k, v.clone());
+        }
+    }
+    Jv::Obj(o)
+}
+
+/// `Number(v)` of a parsed value (`undefined` is NaN).
+pub fn number(v: Option<&Jv>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Jv::Num(n)) => *n,
+        Some(x) => crate::js::js_number(&x.to_value()),
+    }
+}
+
+/// `typeof v === "number"` and its value.
+pub fn num_of(v: Option<&Jv>) -> Option<f64> {
+    match v {
+        Some(Jv::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+/// `a + b` where `b` is a number: a string concatenates, anything else adds.
+pub fn plus_num(a: Option<&Jv>, b: f64) -> Jv {
+    match a {
+        Some(Jv::Str(s)) => {
+            let mut out = s.clone();
+            out.extend(u16s(&crate::js::js_num(b)));
+            Jv::Str(out)
+        }
+        Some(Jv::Arr(_)) | Some(Jv::Obj(_)) => Jv::Str(u16s(&format!("{}{}", key_of(a), crate::js::js_num(b)))),
+        other => Jv::Num(number(other) + b),
+    }
+}
+
+/// A number as JavaScript holds it for JSON (NaN and ±Infinity become `null`).
+pub fn num_jv(n: f64) -> Jv {
+    Jv::Num(n)
+}

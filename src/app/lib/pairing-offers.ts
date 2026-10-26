@@ -33,11 +33,17 @@
  * showed the code or sent the request. A sibling device that receives it by
  * the multi-device fallback has no evidence and shows a request — visible,
  * resolvable, never a silent connection.
+ *
+ * 3882b: the evidence store and its rules run in the core (card 4,
+ * `core/src/cards/people/offers.rs`, the HMAC included); this file is the
+ * adapter. The random secret is drawn here (the platform's source) and
+ * whether an id is a further own identity (card 6) goes in with the question.
  */
 
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { CONTACT_OUTBOX_MAX_AGE_MS } from "@/app/lib/contact-outbox";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 const KEY = localKey("aregoland_pairing_offers", {
   stays: "secret",
@@ -52,71 +58,8 @@ const KEY = localKey("aregoland_pairing_offers", {
  */
 export const PAIRING_EVIDENCE_MS = CONTACT_OUTBOX_MAX_AGE_MS + 24 * 60 * 60 * 1000;
 
-/** Upper bounds — a screen that keeps showing a fresh code mints one every few minutes. */
-const MAX_ISSUED = 500;
-const MAX_REDEEMED = 200;
-const MAX_ASKED = 200;
-
-const SECRET_RE = /^[0-9a-f]{64}$/;
-const PROOF_DOMAIN = "aregoland-pairing-proof:v1|";
-
-interface IssuedOffer {
-  /** The secret sealed into one of my codes. */
-  k: string;
-  at: number;
-  /** Who proved it first. From then on it proves nobody else. */
-  peer?: string;
-}
-
-interface RedeemedKey {
-  issuer: string;
-  k: string;
-  at: number;
-}
-
-interface AskedContact {
-  target: string;
-  at: number;
-  /**
-   * 3301 (H4d): the own device id that asked — a profile asks as its own id,
-   * and only its pairing answer counts as asked for it. Absent on entries made
-   * before (the page asked).
-   */
-  by?: string;
-}
-
-interface OfferStore {
-  issued: IssuedOffer[];
-  redeemed: RedeemedKey[];
-  asked: AskedContact[];
-}
-
-function load(now: number): OfferStore {
-  let raw: unknown = null;
-  try { raw = JSON.parse(readLocal(KEY) ?? "null"); } catch { raw = null; }
-  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<OfferStore>;
-  const fresh = (at: unknown) => typeof at === "number" && now - at < PAIRING_EVIDENCE_MS;
-  return {
-    issued: (Array.isArray(r.issued) ? r.issued : []).filter(
-      (o): o is IssuedOffer => !!o && typeof o.k === "string" && SECRET_RE.test(o.k) && fresh(o.at),
-    ),
-    redeemed: (Array.isArray(r.redeemed) ? r.redeemed : []).filter(
-      (o): o is RedeemedKey => !!o && typeof o.issuer === "string" && !!o.issuer
-        && typeof o.k === "string" && SECRET_RE.test(o.k) && fresh(o.at),
-    ),
-    asked: (Array.isArray(r.asked) ? r.asked : []).filter(
-      (o): o is AskedContact => !!o && typeof o.target === "string" && !!o.target && fresh(o.at),
-    ),
-  };
-}
-
-function save(store: OfferStore): void {
-  writeLocal(KEY, JSON.stringify({
-    issued: store.issued.slice(-MAX_ISSUED),
-    redeemed: store.redeemed.slice(-MAX_REDEEMED),
-    asked: store.asked.slice(-MAX_ASKED),
-  }));
-}
+// Declared here for the door list (card 0.78); the core names the key itself.
+void KEY;
 
 function randomSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -125,45 +68,23 @@ function randomSecret(): string {
 
 /** A new secret for one of my codes — stored before the code goes out. */
 export function mintIssuedPairingKey(now = Date.now()): string {
-  const store = load(now);
-  const k = randomSecret();
-  store.issued.push({ k, at: now });
-  save(store);
-  return k;
+  return peopleAct<string>("offers", { op: "mint", secret: randomSecret(), now });
 }
 
-/** I redeemed a code of `issuer` and found this secret in it. */
+/** I redeemed a code of `issuer` and found this secret in it (checked in the core). */
 export function rememberRedeemedPairingKey(issuer: string, k: unknown, now = Date.now()): void {
-  if (!issuer || typeof k !== "string" || !SECRET_RE.test(k)) return;
-  const store = load(now);
-  store.redeemed = store.redeemed.filter((o) => o.issuer !== issuer);
-  store.redeemed.push({ issuer, k, at: now });
-  save(store);
+  if (k === undefined) return;
+  peopleAct("offers", { op: "remember", issuer: issuer ?? "", k: JSON.stringify(k), now });
 }
 
 /** The secret of the newest code of `issuer` I redeemed, or null. */
 export function redeemedPairingKeyFor(issuer: string, now = Date.now()): string | null {
-  if (!issuer) return null;
-  return load(now).redeemed.find((o) => o.issuer === issuer)?.k ?? null;
+  return peopleAsk<string | null>("offers", { q: "redeemedFor", issuer: issuer ?? "", now });
 }
 
 /** I sent a contact request to `target`. */
 export function noteAskedContact(target: string, now = Date.now(), by?: string): void {
-  if (!target) return;
-  const store = load(now);
-  store.asked = store.asked.filter((o) => !(o.target === target && (o.by ?? "") === (by ?? "")));
-  store.asked.push({ target, at: now, ...(by ? { by } : {}) });
-  save(store);
-}
-
-async function hmacHex(k: string, text: string): Promise<string> {
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) bytes[i] = parseInt(k.slice(i * 2, i * 2 + 2), 16);
-  const key = await crypto.subtle.importKey(
-    "raw", bytes as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-  );
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text) as BufferSource));
-  return Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
+  peopleAct("offers", { op: "asked", target: target ?? "", by, now });
 }
 
 /**
@@ -171,7 +92,7 @@ async function hmacHex(k: string, text: string): Promise<string> {
  * nothing for another sender and nothing towards another target.
  */
 export function pairingProof(k: string, senderId: string, targetId: string): Promise<string> {
-  return hmacHex(k, `${PROOF_DOMAIN}${senderId}|${targetId}`);
+  return Promise.resolve(peopleAsk<string>("offers", { q: "proof", k, sender: senderId, target: targetId }));
 }
 
 export type PairingEvidence =
@@ -183,40 +104,18 @@ export type PairingEvidence =
   | "none";
 
 /**
- * Why may `senderId` become my mutual contact? Never throws; any doubt is
- * `none` (S10).
- */
-/**
  * 3301 (H5): the pairing notes of a profile's put-away stand — its asked
  * contacts noted for the profile's id (`by`), its issued and redeemed codes
  * kept as they are (a code's proof names the id it was made for).
  */
 export function adoptAskedNotes(raw: unknown, byDeviceId: string): boolean {
-  if (!byDeviceId) return false;
-  const now = Date.now();
-  const mine = load(now);
-  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<OfferStore>;
-  const fresh = (at: unknown) => typeof at === "number" && now - at < PAIRING_EVIDENCE_MS;
-  for (const o of Array.isArray(r.asked) ? r.asked : []) {
-    if (o && typeof o.target === "string" && fresh(o.at) && !mine.asked.some((a) => a.target === o.target && a.by === byDeviceId)) {
-      mine.asked.push({ target: o.target, at: o.at, by: byDeviceId });
-    }
-  }
-  for (const o of Array.isArray(r.issued) ? r.issued : []) {
-    if (o && typeof o.k === "string" && SECRET_RE.test(o.k) && fresh(o.at) && !mine.issued.some((x) => x.k === o.k)) mine.issued.push(o);
-  }
-  for (const o of Array.isArray(r.redeemed) ? r.redeemed : []) {
-    if (o && typeof o.k === "string" && SECRET_RE.test(o.k) && fresh(o.at) && !mine.redeemed.some((x) => x.k === o.k)) mine.redeemed.push(o);
-  }
-  save(mine);
-  return true;
+  return peopleAct<boolean>("offers", { op: "adopt", raw: JSON.stringify(raw ?? null), by: byDeviceId ?? "", now: Date.now() });
 }
 
-/** 3301 (H4d): is `id` a further own identity of this device (not the page)? */
-function isFurtherOwnId(id: string): boolean {
-  return !!furtherIdentityOfDevice(id);
-}
-
+/**
+ * Why may `senderId` become my mutual contact? Never throws; any doubt is
+ * `none` (S10). 3301 (H4d): an ask counts only for the id it was made by.
+ */
 export async function judgePairing(
   senderId: string,
   myId: string,
@@ -224,21 +123,16 @@ export async function judgePairing(
   now = Date.now(),
 ): Promise<PairingEvidence> {
   if (!senderId || !myId) return "none";
-  const store = load(now);
-  if (typeof proof === "string" && /^[0-9a-f]{64}$/.test(proof)) {
-    for (const offer of store.issued) {
-      if (offer.peer && offer.peer !== senderId) continue;
-      let expected = "";
-      try { expected = await pairingProof(offer.k, senderId, myId); } catch { continue; }
-      if (expected !== proof) continue;
-      if (!offer.peer) {
-        offer.peer = senderId;
-        save(store);
-      }
-      return "code";
-    }
+  try {
+    return peopleAct<PairingEvidence>("offers", {
+      op: "judge",
+      sender: senderId,
+      my: myId,
+      proof: proof === undefined ? "null" : JSON.stringify(proof),
+      further: !!furtherIdentityOfDevice(myId),
+      now,
+    });
+  } catch {
+    return "none";
   }
-  // 3301 (H4d): asked BY the id the answer is for (an entry without `by` is the page's).
-  return store.asked.some((o) => o.target === senderId && (o.by === undefined ? !isFurtherOwnId(myId) : o.by === myId))
-    ? "asked" : "none";
 }

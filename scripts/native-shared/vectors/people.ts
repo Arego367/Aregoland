@@ -38,15 +38,17 @@
  */
 import { FIXED_NOW, installEnv } from './env';
 
-const MIN = 60_000;
-const DAY = 24 * 60 * MIN;
-const T0 = FIXED_NOW;
+export const MIN = 60_000;
+export const DAY = 24 * 60 * MIN;
+export const T0 = FIXED_NOW;
 
-type Step = Record<string, unknown> & { op: string };
-interface Scenario { name: string; steps: Step[] }
+export type Step = Record<string, unknown> & { op: string };
+export interface Scenario { name: string; steps: Step[] }
 
 let clock = T0;
-function installClock(): () => void {
+/** The clock of the step being played. */
+export const nowMs = (): number => clock;
+export function installClock(): () => void {
   const RealDate = Date;
   class ClockDate extends RealDate {
     constructor(...args: unknown[]) {
@@ -59,24 +61,24 @@ function installClock(): () => void {
   return () => { (globalThis as { Date: DateConstructor }).Date = RealDate; };
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
-const j = (v: unknown) => JSON.stringify(v);
+export const iso = (ms: number) => new Date(ms).toISOString();
+export const j = (v: unknown) => JSON.stringify(v);
 
 // Device ids: me, my second device, contacts (12 and 24 hex, the old AC form).
-const ME = 'a1a1a1a1a1a1a1a1a1a1a1a1';
-const SIS = 'b2b2b2b2b2b2b2b2b2b2b2b2';
-const C1 = 'c3c3c3c3c3c3';
-const C2 = 'd4d4d4d4d4d4d4d4d4d4d4d4';
-const C3 = 'AC-12-34';
-const C4 = 'e5e5e5e5e5e5';
-const PUB = { kty: 'EC', crv: 'P-256', x: 'xx', y: 'yy' };
+export const ME = 'a1a1a1a1a1a1a1a1a1a1a1a1';
+export const SIS = 'b2b2b2b2b2b2b2b2b2b2b2b2';
+export const C1 = 'c3c3c3c3c3c3';
+export const C2 = 'd4d4d4d4d4d4d4d4d4d4d4d4';
+export const C3 = 'AC-12-34';
+export const C4 = 'e5e5e5e5e5e5';
+export const PUB = { kty: 'EC', crv: 'P-256', x: 'xx', y: 'yy' };
 
 const contact = (deviceId: string, over: Record<string, unknown> = {}) => j({
   deviceId, displayName: `Name ${deviceId.slice(0, 4)}`, publicKeyJwk: PUB, addedAt: iso(T0), ...over,
 });
 
 /** The pieces every file's run shares: store, shelf, events, the full store. */
-interface Rig {
+export interface Rig {
   keys: readonly string[];
   store: typeof import('../../../src/app/lib/local-store');
   events: string[];
@@ -85,11 +87,11 @@ interface Rig {
   shelved(): Record<string, string | null>;
 }
 
-const text = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+export const text = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
 
 /** What the running op hands in, kept for a call that throws. */
-let given: unknown;
-function give<T>(v: T): T {
+export let given: unknown;
+export function give<T>(v: T): T {
   given = v;
   return v;
 }
@@ -98,10 +100,10 @@ function give<T>(v: T): T {
  * The store door's own events (`aregoland-local-store-changed`, `…-write-
  * changed`) are batched by timing; the record keeps this card's events only.
  */
-const LOCAL_STORE_EVENTS = 'aregoland-local-';
+export const LOCAL_STORE_EVENTS = 'aregoland-local-';
 
 /** `undefFront` / `undefBack` members set to `undefined` on a parsed object. */
-function withUndef(step: Step, base: unknown): unknown {
+export function withUndef(step: Step, base: unknown): unknown {
   if (!step.undefFront && !step.undefBack) return base;
   const front = Object.fromEntries(((step.undefFront as string[] | undefined) ?? []).map((k) => [k, undefined]));
   const out: Record<string, unknown> = { ...front, ...(base as object) };
@@ -109,13 +111,17 @@ function withUndef(step: Step, base: unknown): unknown {
   return out;
 }
 
-async function withRig<T>(seed: string, keys: readonly string[], body: (rig: Rig) => Promise<T>): Promise<T> {
+export async function withRig<T>(seed: string, keys: readonly string[], body: (rig: Rig) => Promise<T>): Promise<T> {
   const env = installEnv(seed);
   const restoreClock = installClock();
   const g = globalThis as Record<string, unknown>;
   const hadDispatch = Object.getOwnPropertyDescriptor(g, 'dispatchEvent');
   const events: string[] = [];
-  Object.defineProperty(g, 'dispatchEvent', { value: (e: Event) => { events.push(e.type); return true; }, configurable: true, writable: true });
+  Object.defineProperty(g, 'dispatchEvent', {
+    // A CustomEvent's detail is part of the record (`type detail-as-JSON`).
+    value: (e: Event) => { const d = (e as CustomEvent).detail; events.push(d === undefined || d === null ? e.type : `${e.type} ${JSON.stringify(d)}`); return true; },
+    configurable: true, writable: true,
+  });
   const realSet = Storage.prototype.setItem;
   const quietError = console.error;
   const quietWarn = console.warn;
@@ -153,7 +159,7 @@ async function withRig<T>(seed: string, keys: readonly string[], body: (rig: Rig
  * the step's inputs from other cards (`in`) and its answer. Throws are
  * recorded by name.
  */
-async function play(
+export async function play(
   rig: Rig,
   scenarios: Scenario[],
   common: (step: Step) => boolean | Promise<boolean>,
@@ -201,7 +207,7 @@ async function play(
 }
 
 /** The steps every file knows: raw store text, the full store, identity, roster. */
-function commonOps(rig: Rig, identity: () => Record<string, unknown>) {
+export function commonOps(rig: Rig, identity: () => Record<string, unknown>) {
   return (step: Step): boolean => {
     switch (step.op) {
       case 'raw':
@@ -221,15 +227,15 @@ function commonOps(rig: Rig, identity: () => Record<string, unknown>) {
   };
 }
 
-function problemsOf(doc: { scenarios: { steps: { op: string; ret: unknown }[] }[] }, name: string, need: [string, (s: { op: string; ret: unknown }) => boolean][]): string[] {
+export function problemsOf(doc: { scenarios: { steps: { op: string; ret: unknown }[] }[] }, name: string, need: [string, (s: { op: string; ret: unknown }) => boolean][]): string[] {
   const steps = doc.scenarios.flatMap((s) => s.steps);
   return need.filter(([, f]) => !steps.some(f)).map(([what]) => `${name}: ${what}`);
 }
 
-const throws = (s: { ret: unknown }) => typeof s.ret === 'object' && s.ret !== null && 'throws' in s.ret;
+export const throws = (s: { ret: unknown }) => typeof s.ret === 'object' && s.ret !== null && 'throws' in s.ret;
 
 /** The distributor's entries as JSON text (the file sorts object members, the store keeps their order). */
-const itemsAsText = (scs: Scenario[]): Scenario[] =>
+export const itemsAsText = (scs: Scenario[]): Scenario[] =>
   scs.map((sc) => ({ ...sc, steps: sc.steps.map((st) => (Array.isArray(st.items) ? { ...st, items: st.items.map((it) => (typeof it === 'string' ? it : j(it))) } : st)) }));
 
 // ── people-contacts.json ────────────────────────────────────────────────────
