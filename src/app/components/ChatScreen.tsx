@@ -2238,14 +2238,70 @@ export default function ChatScreen({
 
   // Beim Öffnen sofort unten an der neuesten Nachricht stehen (instant, kein
   // sichtbares Durchscrollen des Verlaufs) — erst danach sanft nachscrollen.
-  const didInitialScrollRef = useRef(false);
-  const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
-  const scrollToBottom = (behavior: ScrollBehavior = "smooth") =>
-    messagesEndRef.current?.scrollIntoView({ behavior });
+  // 3891: the history arrives async and images/videos/fonts grow the list after
+  // that scroll — the chat then opened short of the bottom. So the first moments
+  // after opening scroll instantly (a long smooth scroll is cut short by a
+  // late layout shift), and while the person has not scrolled away themselves,
+  // every later height change keeps the view at the bottom.
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const openedAtRef = useRef(Date.now());
+  const stickToBottomRef = useRef(true);
+  const programmaticScrollUntilRef = useRef(0);
   useEffect(() => {
-    scrollToBottom(didInitialScrollRef.current ? "smooth" : "auto");
-    didInitialScrollRef.current = true;
+    openedAtRef.current = Date.now();
+    stickToBottomRef.current = true;
+  }, [roomId]);
+  const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
+  const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
+    const area = scrollAreaRef.current;
+    stickToBottomRef.current = true;
+    if (behavior === "smooth" && area) {
+      // A jump of more than two screens is no follow-up but a landing — instant.
+      const distance = area.scrollHeight - area.scrollTop - area.clientHeight;
+      if (distance > area.clientHeight * 2) behavior = "auto";
+    }
+    if (behavior === "auto" && area) {
+      area.scrollTop = area.scrollHeight;
+      return;
+    }
+    programmaticScrollUntilRef.current = Date.now() + 800;
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  };
+  useEffect(() => {
+    scrollToBottom(Date.now() - openedAtRef.current < 1500 ? "auto" : "smooth");
   }, [messages, replyTo, editingMessageId]);
+  useEffect(() => {
+    const area = scrollAreaRef.current;
+    if (!area) return;
+    const follow = () => {
+      if (stickToBottomRef.current) area.scrollTop = area.scrollHeight;
+    };
+    const onScroll = () => {
+      // Our own smooth scroll passes through „not at the bottom" — that is no
+      // decision of the person to read further up.
+      if (Date.now() < programmaticScrollUntilRef.current) return;
+      stickToBottomRef.current = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
+    };
+    const resize = new ResizeObserver(follow);
+    resize.observe(area);
+    const observeChildren = () => {
+      for (const child of Array.from(area.children)) resize.observe(child);
+    };
+    observeChildren();
+    const mutation = new MutationObserver(observeChildren);
+    mutation.observe(area, { childList: true });
+    // load does not bubble — caught on the way down (images, video posters).
+    area.addEventListener("load", follow, true);
+    area.addEventListener("loadedmetadata", follow, true);
+    area.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+      area.removeEventListener("load", follow, true);
+      area.removeEventListener("loadedmetadata", follow, true);
+      area.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   // 1021s: DeepLink-Scroll — wenn von der Menschen-Suche aus eine Nachricht angetippt wurde
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
@@ -2256,6 +2312,7 @@ export default function ChatScreen({
     const tryScroll = () => {
       const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(deepLinkMessageId)}"]`);
       if (!el) return false;
+      stickToBottomRef.current = false;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setHighlightedMsgId(deepLinkMessageId);
       highlightTimeout = setTimeout(() => setHighlightedMsgId(null), 1800);
@@ -2278,6 +2335,7 @@ export default function ChatScreen({
     setTimeout(() => {
       const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`);
       if (!el) return;
+      stickToBottomRef.current = false;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setHighlightedMsgId(id);
       setTimeout(() => setHighlightedMsgId((h) => (h === id ? null : h)), 1800);
@@ -2962,7 +3020,7 @@ export default function ChatScreen({
       </LiveRegion>
 
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
+      <div ref={scrollAreaRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
         <div className="flex justify-center my-4">
           {/* deckend, nicht /80 — siehe Anruf-Pille: eine Hintergrund-Vorlage darf
               nicht durchscheinen, sonst stimmt der Auto-Kontrast nicht mehr. */}
