@@ -156,10 +156,29 @@ fi
 rm -f /tmp/native-android-release.json
 [[ -n "${RELEASE_ID}" ]] || fail "pre-release ${RELEASE_TAG} could not be read or created"
 
-curl -sk "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets" | jq -r '.[]? | .id' | while read -r aid; do
-  [[ -n "${aid}" ]] && curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
+# 3907 — upload first, then drop the older assets: a failed upload used to
+# leave the pre-release empty (#1583). Forgejo answered one upload with an
+# error after 11 s while the same file went through in 1 s before, so a
+# failed try is retried and its status and answer are logged.
+# An asset of the same name (a re-run on the same commit) goes before the upload.
+ASSETS_JSON="$(curl -sk "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets")"
+for aid in $(jq -r --arg n "${OUT_NAME}" '.[]? | select(.name == $n) | .id' <<<"${ASSETS_JSON}"); do
+  curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
 done
-URL="$(curl -sk -X POST "${AUTH[@]}" -F "attachment=@${OUT};type=application/vnd.android.package-archive" \
-  "${API}/releases/${RELEASE_ID}/assets?name=${OUT_NAME}" | jq -r '.browser_download_url // empty')"
+OLD_ASSETS="$(jq -r --arg n "${OUT_NAME}" '.[]? | select(.name != $n) | .id' <<<"${ASSETS_JSON}")"
+URL=""
+for attempt in 1 2 3; do
+  code="$(curl -sk -X POST "${AUTH[@]}" -o /tmp/native-android-upload.json -w '%{http_code}' \
+    -F "attachment=@${OUT};type=application/vnd.android.package-archive" \
+    "${API}/releases/${RELEASE_ID}/assets?name=${OUT_NAME}" || true)"
+  URL="$(jq -r '.browser_download_url // empty' /tmp/native-android-upload.json 2>/dev/null || true)"
+  [[ -n "${URL}" ]] && break
+  log "upload try ${attempt} of ${OUT_NAME}: HTTP ${code}, answer: $(head -c 300 /tmp/native-android-upload.json 2>/dev/null)"
+  sleep $((attempt * 10))
+done
+rm -f /tmp/native-android-upload.json
 [[ -n "${URL}" ]] || fail "upload of ${OUT_NAME} failed"
+for aid in ${OLD_ASSETS}; do
+  curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
+done
 log "published: ${URL}"
