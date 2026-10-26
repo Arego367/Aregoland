@@ -1,0 +1,1354 @@
+{
+  "about": "People: the person index — one person over all its devices (3882d)",
+  "scenarios": [
+    {
+      "name": "device lists",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584000000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3",
+                    "isMain": true
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  },
+                  {
+                    "deviceId": "a7a7a7a7a7a7"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584060000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":true},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3",
+                  "isMain": true
+                },
+                {
+                  "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                },
+                {
+                  "deviceId": "a7a7a7a7a7a7"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              },
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "a7a7a7a7a7a7",
+                    "isMain": true
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "a7a7a7a7a7a7"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584120000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":true},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":true},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":true},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":true},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                },
+                {
+                  "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            },
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "a7a7a7a7a7a7",
+                  "isMain": true
+                },
+                {
+                  "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                }
+              ],
+              "knownDeviceId": "a7a7a7a7a7a7"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              },
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                  },
+                  {
+                    "deviceId": "c8c8c8c8c8c8c8c8c8c8c8c8"
+                  }
+                ],
+                "knownDeviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584180000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                },
+                {
+                  "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            },
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                },
+                {
+                  "deviceId": "c8c8c8c8c8c8c8c8c8c8c8c8"
+                }
+              ],
+              "knownDeviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              },
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                  },
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  }
+                ],
+                "knownDeviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584240000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                },
+                {
+                  "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            },
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                },
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "knownDeviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [],
+                "devices": [
+                  null,
+                  {
+                    "deviceId": ""
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6",
+                    "isMain": "yes"
+                  },
+                  {
+                    "deviceId": "c3c3c3c3c3c3",
+                    "isMain": true
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              },
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "a7a7a7a7a7a7"
+                  }
+                ],
+                "knownDeviceId": ""
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584300000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":true},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [],
+              "devices": [
+                null,
+                {
+                  "deviceId": ""
+                },
+                {
+                  "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6",
+                  "isMain": "yes"
+                },
+                {
+                  "deviceId": "c3c3c3c3c3c3",
+                  "isMain": true
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            },
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "a7a7a7a7a7a7"
+                }
+              ],
+              "knownDeviceId": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "proven mode",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  },
+                  {
+                    "deviceId": "a7a7a7a7a7a7"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584000000,
+          "op": "fold",
+          "proven": true,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                },
+                {
+                  "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                },
+                {
+                  "deviceId": "a7a7a7a7a7a7"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "f6f6f6f6f6f6f6f6f6f6f6f6"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6",
+                    "isMain": true
+                  },
+                  {
+                    "deviceId": "a7a7a7a7a7a7"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584060000,
+          "op": "fold",
+          "proven": true,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":true}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":true}],\"main\":true},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [
+                "c3c3c3c3c3c3",
+                "f6f6f6f6f6f6f6f6f6f6f6f6"
+              ],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                },
+                {
+                  "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6",
+                  "isMain": true
+                },
+                {
+                  "deviceId": "a7a7a7a7a7a7"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "d4d4d4d4d4d4d4d4d4d4d4d4"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              },
+              {
+                "attestedIds": [
+                  "d4d4d4d4d4d4d4d4d4d4d4d4"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                  },
+                  {
+                    "deviceId": "c8c8c8c8c8c8c8c8c8c8c8c8"
+                  }
+                ],
+                "knownDeviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584120000,
+          "op": "fold",
+          "proven": true,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [
+                "c3c3c3c3c3c3",
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "devices": [
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                },
+                {
+                  "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            },
+            {
+              "attestedIds": [
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ],
+              "devices": [
+                {
+                  "deviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+                },
+                {
+                  "deviceId": "c8c8c8c8c8c8c8c8c8c8c8c8"
+                }
+              ],
+              "knownDeviceId": "d4d4d4d4d4d4d4d4d4d4d4d4"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3"
+                ],
+                "devices": [
+                  null,
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584180000,
+          "op": "fold",
+          "proven": true,
+          "ret": {
+            "throws": "TypeError"
+          },
+          "rosters": [
+            {
+              "attestedIds": [
+                "c3c3c3c3c3c3"
+              ],
+              "devices": [
+                null,
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3"
+                ],
+                "devices": [
+                  null,
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "now": 1792584240000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [
+                "c3c3c3c3c3c3"
+              ],
+              "devices": [
+                null,
+                {
+                  "deviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "knownDeviceId": "c3c3c3c3c3c3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "server groups and proven pairs",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [],
+            "verbund": [
+              [
+                "c3c3c3c3c3c3",
+                "f6f6f6f6f6f6f6f6f6f6f6f6"
+              ],
+              [
+                "a7a7a7a7a7a7",
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "e5e5e5e5e5e5"
+              ]
+            ]
+          },
+          "now": 1792584000000,
+          "op": "fold",
+          "proven": true,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "verbund": [
+            [
+              "c3c3c3c3c3c3",
+              "f6f6f6f6f6f6f6f6f6f6f6f6"
+            ],
+            [
+              "a7a7a7a7a7a7",
+              "c8c8c8c8c8c8c8c8c8c8c8c8",
+              "e5e5e5e5e5e5"
+            ]
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [
+              [
+                "d4d4d4d4d4d4d4d4d4d4d4d4",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ],
+              [
+                "f6f6f6f6f6f6f6f6f6f6f6f6",
+                "a7a7a7a7a7a7"
+              ]
+            ],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584060000,
+          "op": "fold",
+          "pairs": [
+            [
+              "d4d4d4d4d4d4d4d4d4d4d4d4",
+              "c8c8c8c8c8c8c8c8c8c8c8c8"
+            ],
+            [
+              "f6f6f6f6f6f6f6f6f6f6f6f6",
+              "a7a7a7a7a7a7"
+            ]
+          ],
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [
+              [
+                "f6f6f6f6f6f6f6f6f6f6f6f6",
+                "a7a7a7a7a7a7"
+              ]
+            ],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "a7a7a7a7a7a7",
+                  "c8c8c8c8c8c8c8c8c8c8c8c8"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "a7a7a7a7a7a7"
+                  },
+                  {
+                    "deviceId": "c8c8c8c8c8c8c8c8c8c8c8c8",
+                    "isMain": true
+                  }
+                ],
+                "knownDeviceId": "a7a7a7a7a7a7"
+              }
+            ],
+            "verbund": [
+              [
+                "c3c3c3c3c3c3",
+                "f6f6f6f6f6f6f6f6f6f6f6f6"
+              ]
+            ]
+          },
+          "now": 1792584120000,
+          "op": "fold",
+          "pairs": [
+            [
+              "f6f6f6f6f6f6f6f6f6f6f6f6",
+              "a7a7a7a7a7a7"
+            ]
+          ],
+          "proven": true,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false},{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":true},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":true},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "rosters": [
+            {
+              "attestedIds": [
+                "a7a7a7a7a7a7",
+                "c8c8c8c8c8c8c8c8c8c8c8c8"
+              ],
+              "devices": [
+                {
+                  "deviceId": "a7a7a7a7a7a7"
+                },
+                {
+                  "deviceId": "c8c8c8c8c8c8c8c8c8c8c8c8",
+                  "isMain": true
+                }
+              ],
+              "knownDeviceId": "a7a7a7a7a7a7"
+            }
+          ],
+          "verbund": [
+            [
+              "c3c3c3c3c3c3",
+              "f6f6f6f6f6f6f6f6f6f6f6f6"
+            ]
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": null
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [
+              [
+                "d4d4d4d4d4d4d4d4d4d4d4d4",
+                "d4d4d4d4d4d4d4d4d4d4d4d4"
+              ]
+            ],
+            "rosters": [],
+            "verbund": [
+              [
+                "c3c3c3c3c3c3"
+              ]
+            ]
+          },
+          "now": 1792584180000,
+          "op": "fold",
+          "pairs": [
+            [
+              "d4d4d4d4d4d4d4d4d4d4d4d4",
+              "d4d4d4d4d4d4d4d4d4d4d4d4"
+            ]
+          ],
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]",
+          "verbund": [
+            [
+              "c3c3c3c3c3c3"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "account keys",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}},{\"deviceId\":\"a7a7a7a7a7a7\",\"displayName\":\"K a7a7\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"\"},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"K c8c8\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true},\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}},{\"deviceId\":\"a7a7a7a7a7a7\",\"displayName\":\"K a7a7\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"\"},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"K c8c8\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true},\"accountKeyCert\":\"cert\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}},{\"deviceId\":\"a7a7a7a7a7a7\",\"displayName\":\"K a7a7\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"\"},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"K c8c8\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true},\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\"}"
+              ]
+            ],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584060000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}},{\"deviceId\":\"a7a7a7a7a7a7\",\"displayName\":\"K a7a7\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"\"},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"K c8c8\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true},\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584120000,
+          "op": "fold",
+          "proven": true,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}},{\"deviceId\":\"a7a7a7a7a7a7\",\"displayName\":\"K a7a7\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"\"},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"K c8c8\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true},\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "heads": {
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true}": "HEAD-A",
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}": "HEAD-A"
+          },
+          "in": {
+            "heads": [
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}",
+                "HEAD-A"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}",
+                "HEAD-A"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true}",
+                "HEAD-A"
+              ]
+            ],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584180000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}},{\"deviceId\":\"a7a7a7a7a7a7\",\"displayName\":\"K a7a7\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"},\"accountKeyCert\":\"\"},{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"displayName\":\"K c8c8\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true},\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "heads": {
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}": ""
+          },
+          "in": {
+            "heads": [
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}",
+                ""
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"}",
+                ""
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"bx\",\"y\":\"by\"}"
+              ],
+              [
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\",\"ext\":true}",
+                "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a2x\",\"y\":\"a2y\"}"
+              ]
+            ],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584240000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"x\":\"only-x\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"x\":\"only-x\"},\"accountKeyCert\":\"cert\"},null,7,{\"deviceId\":5,\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"c\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":\"text\",\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":\"text\",\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584300000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"x\":\"only-x\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"x\":\"only-x\"},\"accountKeyCert\":\"cert\"},null,7,{\"deviceId\":5,\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"c\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":\"text\",\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":\"text\",\"accountKeyCert\":\"cert\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"x\":\"only-x\"},\"accountKeyCert\":\"cert\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":{\"kty\":\"EC\",\"x\":\"only-x\"},\"accountKeyCert\":\"cert\"},null,7,{\"deviceId\":5,\"accountKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ax\",\"y\":\"ay\"},\"accountKeyCert\":\"c\"},{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"K e5e5\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":\"text\",\"accountKeyCert\":\"cert\"},{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"displayName\":\"K f6f6\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\",\"accountKeyJwk\":\"text\",\"accountKeyCert\":\"cert\"}]"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584360000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "{\"not\":\"a list\"}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584420000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"not\":\"a list\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "{\"not\":\"a list\"}"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584480000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "broken"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584540000,
+          "op": "raw",
+          "ret": null,
+          "value": "broken"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contacts": "broken"
+            }
+          },
+          "ask": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            "c3c3c3c3c3c3",
+            "d4d4d4d4d4d4d4d4d4d4d4d4",
+            "e5e5e5e5e5e5",
+            "f6f6f6f6f6f6f6f6f6f6f6f6",
+            "a7a7a7a7a7a7",
+            "c8c8c8c8c8c8c8c8c8c8c8c8",
+            "nobody"
+          ],
+          "events": [],
+          "in": {
+            "heads": [],
+            "pairs": [],
+            "rosters": [],
+            "verbund": []
+          },
+          "now": 1792584600000,
+          "op": "fold",
+          "proven": false,
+          "ret": "[{\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"person\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"devices\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"isMain\":false}],\"main\":false},{\"id\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"person\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"devices\":[{\"deviceId\":\"b2b2b2b2b2b2b2b2b2b2b2b2\",\"isMain\":false}],\"main\":false},{\"id\":\"c3c3c3c3c3c3\",\"person\":\"c3c3c3c3c3c3\",\"devices\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"isMain\":false}],\"main\":false},{\"id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"person\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"devices\":[{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"isMain\":false}],\"main\":false},{\"id\":\"e5e5e5e5e5e5\",\"person\":\"e5e5e5e5e5e5\",\"devices\":[{\"deviceId\":\"e5e5e5e5e5e5\",\"isMain\":false}],\"main\":false},{\"id\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"person\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"devices\":[{\"deviceId\":\"f6f6f6f6f6f6f6f6f6f6f6f6\",\"isMain\":false}],\"main\":false},{\"id\":\"a7a7a7a7a7a7\",\"person\":\"a7a7a7a7a7a7\",\"devices\":[{\"deviceId\":\"a7a7a7a7a7a7\",\"isMain\":false}],\"main\":false},{\"id\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"person\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"devices\":[{\"deviceId\":\"c8c8c8c8c8c8c8c8c8c8c8c8\",\"isMain\":false}],\"main\":false},{\"id\":\"nobody\",\"person\":\"nobody\",\"devices\":[{\"deviceId\":\"nobody\",\"isMain\":false}],\"main\":false}]"
+        }
+      ]
+    }
+  ]
+}

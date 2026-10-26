@@ -1,0 +1,15 @@
+--- a/core/src/cards/people/persons.rs
++++ b/core/src/cards/people/persons.rs
+@@ -236,9 +236,9 @@
+             let mut kept = Vec::new();
+             for d in devices {
+                 let id = prop(Some(&d), "deviceId")?;
+-                if attested.iter().any(|a| js::same(Some(a), id)) {
+-                    kept.push(d);
+-                }
++                // mutant 3882d: a claimed device counts as proven
++                let _ = (&attested, id);
++                kept.push(d);
+             }
+             lists.push((known, kept));
+         } else {

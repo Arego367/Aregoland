@@ -35,8 +35,11 @@
 //! side), [`marks`] (marked messages, muted chats), [`time`] (a received
 //! message's time and place) and [`read`] (the read marks).
 //!
-//! Not in the core yet (card 4's rest, 3882d): the relations and the purge,
-//! the Menschen lists.
+//! Part 4 (3882d): [`persons`] (the person index over all devices of one
+//! person, and what a person purge takes).
+//!
+//! Not in the core yet (card 4's rest, 3882x–z): the Menschen lists, the group
+//! members, the guardian relations card 4 owns.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -56,6 +59,7 @@ pub mod marks;
 pub mod notes;
 pub mod offers;
 pub mod outbox;
+pub mod persons;
 pub mod policy;
 pub mod read;
 pub mod requests;
@@ -90,6 +94,7 @@ pub enum PeopleAction {
     History(history::HistoryAction),
     Marks(marks::MarksAction),
     Read(read::ReadAction),
+    Persons(persons::PersonsAction),
 }
 
 #[derive(Debug, Clone)]
@@ -111,6 +116,7 @@ pub enum PeopleQuery {
     Marks(marks::MarksQuery),
     Time(time::TimeQuery),
     Read(read::ReadQuery),
+    Persons(persons::PersonsQuery),
 }
 
 impl ViewModel for People {
@@ -143,6 +149,7 @@ impl ViewModel for People {
             PeopleQuery::Marks(q) => marks::query(cx, q),
             PeopleQuery::Time(q) => time::query(q),
             PeopleQuery::Read(q) => read::query(cx, q),
+            PeopleQuery::Persons(q) => persons::query(cx, q),
         }
     }
 
@@ -163,6 +170,7 @@ impl ViewModel for People {
             PeopleAction::History(a) => history::act(cx, a)?,
             PeopleAction::Marks(a) => marks::act(cx, a)?,
             PeopleAction::Read(a) => read::act(cx, a)?,
+            PeopleAction::Persons(a) => persons::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -218,6 +226,13 @@ fn opt_strings(m: &mut Members, k: &str) -> Result<Option<Vec<String>>, String> 
         None => Ok(None),
         Some(l) => Ok(Some(l.into_iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| format!("`{k}` holds a non-string"))).collect::<Result<_, _>>()?)),
     }
+}
+
+/// What the person index is folded from — all as JSON text: `rosters`,
+/// `verbund` (lists of ids), `pairs` (`[a, b]`), `heads` (`[key text, head]`,
+/// once asked).
+fn fold_in(m: &mut Members) -> Result<persons::FoldIn, String> {
+    Ok(persons::FoldIn { rosters: m.string("rosters")?, verbund: m.string("verbund")?, pairs: m.string("pairs")?, heads: m.opt_string("heads")? })
 }
 
 /// A clock label the adapter computed: `labelAt` (the moment) and `label`.
@@ -339,6 +354,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("marks", "mute") => PeopleAction::Marks(marks::MarksAction::Mute { id: m.string("id")?, on: m.bool("on")? }),
         ("read", "mark") => PeopleAction::Read(read::ReadAction::Mark { id: m.string("id")?, now: num(&mut m, "now")? }),
         ("read", "apply") => PeopleAction::Read(read::ReadAction::Apply { mark: m.string("mark")? }),
+        ("persons", "kids") => PeopleAction::Persons(persons::PersonsAction::Kids { ids: opt_strings(&mut m, "ids")?.unwrap_or_default() }),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
     };
     m.done()?;
@@ -445,6 +461,9 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("read", "markOf") => PeopleQuery::Read(read::ReadQuery::MarkOf { id: m.string("id")? }),
         ("read", "after") => PeopleQuery::Read(read::ReadQuery::After { history: m.string("history")?, mark: m.string("mark")? }),
         ("read", "noneUnread") => PeopleQuery::Read(read::ReadQuery::NoneUnread {}),
+        ("persons", "index") => PeopleQuery::Persons(persons::PersonsQuery::Index { proven: m.bool("proven")?, input: fold_in(&mut m)? }),
+        ("persons", "targets") => PeopleQuery::Persons(persons::PersonsQuery::Targets { id: m.string("id")?, extra: opt_strings(&mut m, "extra")?.unwrap_or_default(), input: fold_in(&mut m)? }),
+        ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),
     };
     m.done()?;

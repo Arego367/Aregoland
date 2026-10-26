@@ -1,0 +1,12 @@
+--- a/core/src/cards/people/persons.rs
++++ b/core/src/cards/people/persons.rs
+@@ -328,7 +328,8 @@
+         .into_iter()
+         .map(|(_, mut members)| {
+             sort16(&mut members, |m| m.as_str());
+-            let person = members.iter().find(|m| main.contains(*m)).unwrap_or(&members[0]).clone();
++            // mutant 3882d: the main device no longer names the person
++            let person = members[0].clone();
+             (person, members)
+         })
+         .collect();

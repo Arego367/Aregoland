@@ -39,13 +39,12 @@
 import { removeContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { definePot, registerSyncPot, syncRemove } from "@/app/lib/sync-engine";
-import { deleteContactStatus, removePersistedChat, clearChatLocal, loadPersistedChats } from "@/app/lib/chats";
+import { deleteContactStatus, removePersistedChat, clearChatLocal } from "@/app/lib/chats";
 import { removeCallLogEntriesFor, clearCallsSeenFor, loadCallLog } from "@/app/lib/calls";
 import { removeContactCategories, removeContactCategoriesLocal } from "@/app/lib/contact-categories";
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { foldWire, gatherPersonInputs, type PersonGathered } from "@/app/lib/person-identity";
 import { deriveRoomId } from "@/app/auth/share";
-import { readLocal, writeLocal, dropLocal } from "@/app/lib/local-store";
-import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/child-settings-resend";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { dropCallGrantsForChildren } from "@/app/lib/contact-grants";
 import { forgetPeerDeviceNames } from "@/app/lib/peer-device-names";
 import { forgetDeviceLastSeen } from "@/app/lib/device-last-seen";
@@ -54,39 +53,17 @@ import { forgetDeviceLastSeen } from "@/app/lib/device-last-seen";
  * Die beiden Verwalter-Töpfe, die je Kind-Kennung ablegen und die bis 1589
  * NIRGENDS geräumt wurden — auch nicht beim Entfernen des Kindes. Sie sind
  * Nutzerdaten über einen Menschen, der nicht mehr da ist (**R6**), und sie
- * halten die alten Kennungen am Leben.
+ * halten die alten Kennungen am Leben: `aregoland_child_guardian_settings` und
+ * `aregoland_child_visible_spaces` (declared in `guardian-mirror.ts`).
  *
  * Bewusst hier und nicht in `guardian-children.ts`: Diese Datei ist der Ort,
  * an dem „ein Mensch ist weg" vollständig beantwortet wird. Wer einen weiteren
- * kind-bezogenen Topf anlegt, trägt ihn hier ein — dann räumen ihn beide Wege.
+ * kind-bezogenen Topf anlegt, trägt ihn ein — dann räumen ihn beide Wege.
+ * 3882d: the clearing runs in the core (card 4, `core/src/cards/people/persons.rs`,
+ * an emptied pot goes — a `{}` would look like data); the pots are named there.
  */
-const KIND_TOEPFE = [
-  CHILD_GUARDIAN_SETTINGS_KEY,
-  CHILD_VISIBLE_SPACES_KEY,
-] as const;
-
-/** Einen Eintrag je Kennung aus einem der Kind-Töpfe nehmen. */
-function toepfeRaeumen(ids: Iterable<string>): void {
-  for (const key of KIND_TOEPFE) {
-    let map: Record<string, unknown>;
-    try {
-      const raw = readLocal(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) continue;
-      map = parsed as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    let changed = false;
-    for (const id of ids) {
-      if (id in map) { delete map[id]; changed = true; }
-    }
-    if (!changed) continue;
-    // Leer heisst weg — sonst bleibt ein `{}` stehen und sieht aus wie Bestand.
-    if (Object.keys(map).length === 0) dropLocal(key);
-    else writeLocal(key, JSON.stringify(map));
-  }
+export function toepfeRaeumen(ids: Iterable<string>): void {
+  peopleAct("persons", { op: "kids", ids: [...ids] });
 }
 
 export interface PersonPurgeResult {
@@ -125,13 +102,7 @@ export function purgePersonLocally(
   // Zugehörigkeit. Der Preis: ein Gerät, das nur behauptet dazugehörte, bleibt
   // als eigener Eintrag stehen und lässt sich dort einzeln löschen — ein Rest
   // ist reparierbar, ein fremder gelöschter Verlauf nicht.
-  const index = buildPersonIndex({ provenOnly: true });
-  const targets = new Set<string>([
-    contactId,
-    ...index.devicesOf(contactId).map((d) => d.deviceId),
-    ...(opts.zusaetzlicheIds ?? []),
-  ]);
-  targets.delete("");
+  const targets = purgeTargets(contactId, opts.zusaetzlicheIds ?? [], gatherPersonInputs());
 
   for (const id of targets) {
     removeContact(id, "purge");
@@ -142,6 +113,17 @@ export function purgePersonLocally(
   forgetPersonData(targets, opts.meDeviceId ?? null);
 
   return { deviceIds: [...targets] };
+}
+
+/**
+ * The ids a purge takes: the named one, every device of the same person in the
+ * PROVEN index, the extra ones, never the empty id (3882d: the core's,
+ * `persons.rs`).
+ */
+export function purgeTargets(contactId: string, extra: readonly string[], gathered: PersonGathered): Set<string> {
+  return new Set(peopleAsk<string[]>("persons", {
+    q: "targets", id: contactId, extra: [...extra], ...foldWire(gathered),
+  }));
 }
 
 /**
@@ -176,23 +158,15 @@ function forgetPersonData(targets: ReadonlySet<string>, meDeviceId: string | nul
  */
 const POT_PERSON_REMOVED = definePot<PersonTrace>("person_removed");
 
-interface PersonTrace {
+export interface PersonTrace {
   id: string;
   at: string;
 }
 
-function personTraces(): PersonTrace[] {
-  const latest = new Map<string, number>();
-  const note = (id: string, at: number) => {
-    if (!id) return;
-    if (at > (latest.get(id) ?? -1)) latest.set(id, at);
-  };
-  for (const chat of loadPersistedChats()) {
-    if (chat.isGroup || chat.identityId) continue;
-    note(chat.id, chat.sortKey || 0);
-  }
-  for (const call of loadCallLog()) note(call.contactId, call.timestamp);
-  return [...latest].map(([id, at]) => ({ id, at: new Date(at).toISOString() }));
+export function personTraces(): PersonTrace[] {
+  // The 1:1 rows are the core's; the call log (its own card's store) is handed in.
+  const calls = loadCallLog().map((c) => ({ contactId: c.contactId, timestamp: c.timestamp }));
+  return JSON.parse(peopleAsk<string>("persons", { q: "traces", calls: JSON.stringify(calls) })) as PersonTrace[];
 }
 
 let personRemovedWired = false;

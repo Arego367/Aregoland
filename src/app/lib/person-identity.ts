@@ -36,7 +36,7 @@
  * seit 1559 muss auch der Anker aus dem ERST-KOPPELN seine Beglaubigung
  * mitbringen (QR/Kurzcode/Link/Anfrage/Sym-Pairing/contact_reverse —
  * `provenAccountAnchor`). Was hier gelesen wird, trägt darum seinen Beleg
- * ({@link readContactAccountKeys}).
+ * (the core reads only such keys, `persons.rs`).
  *
  * DASS ER DAMIT WIEDER IN DEN BEWEIS-MODUS DÜRFTE, IST HIER NICHT ENTSCHIEDEN.
  * 1559 hat die Wurzel geschlossen, nicht die Schranke verschoben; wer sie
@@ -69,64 +69,14 @@ import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
 import { provenKinshipPairs } from "@/app/lib/group-actor-proof";
 import { serverVerbundGroups } from "@/app/lib/signal/guardian-targets";
 import { accountKeyHeadCanonSync } from "@/app/lib/account-key-lineage";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
-/**
- * Kontakt-Store-Schlüssel (Spiegel von `CONTACTS_KEY` in {@link contacts}). Direkt
- * gelesen — so bleibt der Personen-Index ein reiner localStorage-Ableiter ohne den
- * schweren device-sync-Abhängigkeitsbaum von `contacts.ts` (leichtgewichtig testbar).
+/*
+ * The contacts' certified account keys (1559: only a key that carries its
+ * `accountKeyCert` counts — a bound anchor without its proof unites nothing,
+ * **S17**, **S15**) are read by the core, past the shelf, straight from the raw
+ * contact store, as this file did (`readContactAccountKeys`, 3882d).
  */
-const CONTACTS_STORE_KEY = "aregoland_contacts";
-
-/**
- * Kanonischer Vergleichs-String eines öffentlichen Konto-Schlüssels (nur die
- * fachlichen ECDSA-P-256-Felder, feste Reihenfolge) — spiegelt `canonicalPublicJwk`
- * in {@link account-key} (dieselbe TOFU-Bindungs-Form). Leer, wenn kein Schlüssel.
- */
-function accountKeyGroupKey(jwk: unknown): string {
-  const k = jwk as { kty?: string; crv?: string; x?: string; y?: string } | null;
-  if (!k || !k.x || !k.y) return "";
-  return JSON.stringify({ kty: k.kty, crv: k.crv, x: k.x, y: k.y });
-}
-
-/**
- * Kontakte mit BEWIESEN gebundenem Konto-Schlüssel aus dem localStorage lesen
- * (deviceId + Anker).
- *
- * 1559 — DIE TRAGENDE BEDINGUNG IST `accountKeyCert`. Ein Anker ohne seinen
- * Beleg wird hier nicht gelesen, und damit vereinigt er nichts. Bis 1559 zählte
- * jeder gebundene Anker, und gebunden wurde beim Erst-Koppeln ungeprüft aus dem
- * Share-Payload — ein Feld, das die Gegenseite frei setzt (**S17**): wer einen
- * fremden Konto-Schlüssel in seinen eigenen QR/Kurzcode/Link schrieb, wurde
- * unten mit dessen Eigentümerin zu EINER Person vereinigt (gemessen 1500o).
- *
- * Warum die reine ANWESENHEIT des Belegs genügt und nicht nachgerechnet wird:
- * Der Index ist synchron und läuft auf Heiß-Pfaden (Menschen-Liste); Krypto
- * kann er nicht. Er muss auch nicht — der Beleg kommt nur zusammen mit seiner
- * bestandenen Prüfung in den Speicher (`provenAccountAnchor` beim Koppeln,
- * `learnAccountKeyFromRoster` beim Geräte-Listen-Empfang), und
- * `withProvenAnchor` in {@link contacts} räumt jedes Paar ohne Beleg beim Lesen
- * wie beim Schreiben weg. Hier steht dieselbe Bedingung ein zweites Mal, weil
- * dieses Modul den Rohspeicher bewusst DIREKT liest und darum nicht darauf baut,
- * dass dort schon jemand aufgeräumt hat.
- *
- * **S15**: Bestandskontakte von vor 1559 tragen keinen Beleg — ihr Anker zählt
- * ab jetzt nicht mehr. Verloren ist damit nur, was 693 an ANZEIGE beitrug (eine
- * Person kurz doppelt); der nächste beglaubigte Geräte-Listen-Empfang bzw. ein
- * neues Koppeln bindet ihn belegt nach.
- */
-function readContactAccountKeys(): Array<{ deviceId: string; accountKeyJwk: unknown }> {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(CONTACTS_STORE_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((c): c is { deviceId: string; accountKeyJwk: unknown; accountKeyCert: string } =>
-        !!c && typeof c.deviceId === "string" && !!c.accountKeyJwk
-        && typeof c.accountKeyCert === "string" && c.accountKeyCert.length > 0)
-      .map((c) => ({ deviceId: c.deviceId, accountKeyJwk: c.accountKeyJwk }));
-  } catch {
-    return [];
-  }
-}
 
 /**
  * DIE SCHREIB-SEITE STEHT NICHT MEHR HIER (1606).
@@ -285,183 +235,69 @@ export interface ProvenPersonIndexOptions {
  * eine Stelle braucht, soll im Aufruf stehen und nicht in der Vorgabe.
  */
 export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
-  const provenOnly = opts.provenOnly === true;
-  const parent = new Map<string, string>();
-  const mainIds = new Set<string>();
+  return foldPersons({
+    provenOnly: opts.provenOnly === true,
+    ...gatherPersonInputs(),
+    headOf: (jwk) => accountKeyHeadCanonSync(jwk as JsonWebKey),
+  });
+}
 
-  const ensure = (x: string): void => {
-    if (parent.get(x) === undefined) parent.set(x, x);
+/** The other cards' answers the index is folded from (this session's memory and stores). */
+export function gatherPersonInputs(): PersonGathered {
+  return {
+    rosters: getAllContactRosters(),
+    verbund: serverVerbundGroups(),
+    pairs: provenKinshipPairs(),
   };
-  const find = (x: string): string => {
-    let root = x;
-    while (parent.get(root) !== undefined && parent.get(root) !== root) root = parent.get(root)!;
-    // Pfad-Verkürzung für spätere Abfragen.
-    let cur = x;
-    while (parent.get(cur) !== undefined && parent.get(cur) !== cur) {
-      const next = parent.get(cur)!;
-      parent.set(cur, root);
-      cur = next;
-    }
-    return root;
-  };
-  const union = (a: string, b: string): void => {
-    ensure(a); ensure(b);
-    const ra = find(a), rb = find(b);
-    if (ra === rb) return;
-    // Kleinere ID als Wurzel → deterministischer, stabiler Vertreter.
-    if (ra < rb) parent.set(rb, ra); else parent.set(ra, rb);
-  };
+}
 
-  // Die geteilten Kontakt-Geräte-Listen. Im Beweis-Modus bleibt von jeder Liste
-  // NUR ihr beglaubigter Teil übrig (1500): die Geräte, für die
-  // `verifyRosterAttestation` die vier Glieder durchgerechnet hat — die
-  // Kanal-Kennung steht selbst beglaubigt in der Liste, der Konto-Schlüssel
-  // unterschreibt eine kanonische Form, in der die Kanal-Kennung DRIN steht, und
-  // jedes aufgeführte Gerät hat denselben Konto-Schlüssel selbst beglaubigt.
-  //
-  // Bis 1500 blieb hier ALLES draußen (`provenOnly ? []`), weil eine Liste
-  // nichts belegen konnte. Das schnitt mit der Behauptung auch den ehrlichen
-  // Weg des Zweitgeräts ab — und der hing an nichts anderem: ein Zweitgerät,
-  // das nicht selbst Kontakt ist, kann seine eigene Liste beim Empfänger gar
-  // nicht zustellen (`isRosterPeer`, gemessen 1501d). Jetzt kommt es über den
-  // Beweis der Erstgeräte-Liste zurück, ohne dass irgendetwas Behauptetes
-  // mitkommt.
-  const stored = getAllContactRosters();
-  const rosters = provenOnly
-    ? stored
-        .filter((r) => r.attestedIds.length > 0)
-        .map((r) => ({ ...r, devices: r.devices.filter((d) => r.attestedIds.includes(d.deviceId)) }))
-    : stored;
+export type PersonGathered = Pick<PersonFoldInput, "rosters" | "verbund" | "pairs">;
 
-  // 691 (Hebel 2): Ein Gerät, das SELBST schon eine Liste über seinen eigenen
-  // authentifizierten Kanal geteilt hat ("attested" — es steht als knownDeviceId im
-  // Store), ist die maßgebliche Quelle dafür, welche Geschwister-Geräte zu ihm
-  // gehören. Eine FREMDE Liste darf ein solches Gerät nur dann mit sich
-  // zusammenführen, wenn dessen EIGENE Liste die Verbindung bestätigt. So kann ein
-  // Kontakt nicht das (echte, selbst-zertifizierte) Gerät einer fremden Person in
-  // seine Liste kopieren und sich damit app-weit mit ihr zusammenführen — dessen
-  // eigene Liste listet den Kontakt nicht, also greift das Veto. Geräte, die selbst
-  // noch NIE eine Liste geteilt haben (Zweitgeräte, die ich nicht direkt kenne),
-  // werden weiterhin über die einzelne Behauptung des einen Kontakts zusammengeführt
-  // (538o: "sobald nur EINES seine Liste geteilt hat").
-  //
-  // 1500: Im Beweis-Modus greift das Veto NICHT — dieselbe Begründung wie beim
-  // Konto-Schlüssel-Hebel und beim Gruppen-Beleg: eine geprüfte Unterschrift ist
-  // der stärkere Beweis, sie braucht die Bestätigung einer Behauptung nicht.
-  // Und sie braucht sie nicht nur nicht, das Veto SCHADETE dort: es verlangt
-  // `listedBy`, und ein Gerät, dessen eigene Liste gerade veraltet ist oder den
-  // Empfänger nie erreicht, fiele durch — also genau der ehrliche Zweitgerät-
-  // Fall, für den dieser Modus jetzt offen ist. Der Angriff, gegen den das Veto
-  // steht (ein fremdes Gerät in die eigene Liste kopieren), scheitert hier
-  // schon an Glied 4 der Beglaubigung.
-  const listedBy = new Map<string, Set<string>>(); // knownDeviceId → gelistete Geräte-IDs
-  if (!provenOnly) {
-    for (const r of rosters) {
-      if (!r.knownDeviceId) continue;
-      const ids = new Set<string>();
-      for (const d of r.devices) if (d?.deviceId) ids.add(d.deviceId);
-      listedBy.set(r.knownDeviceId, ids);
-    }
+/** What the index is folded from — the other cards' answers, gathered by {@link buildPersonIndex}. */
+export interface PersonFoldInput {
+  provenOnly: boolean;
+  /** The shared contact device lists with their attested part (`contact-device-rosters`). */
+  rosters: ReadonlyArray<{ knownDeviceId: string; devices: ReadonlyArray<{ deviceId: string; isMain?: boolean } | null | undefined>; attestedIds: readonly string[] }>;
+  /** The server's family groups (726, `signal/guardian-targets`). */
+  verbund: ReadonlyArray<readonly string[]>;
+  /** The proven same-account pairs (1477, `group-actor-proof`). */
+  pairs: ReadonlyArray<readonly [string, string]>;
+  /** The head of a bound account key's succession (1843, `account-key-lineage`). */
+  headOf: (jwk: unknown) => string;
+}
+
+/**
+ * The fold itself — since 3882d in the core (card 4, `core/src/cards/people/persons.rs`);
+ * this is its adapter and the vectors' seam. The rules, in the order they fold:
+ *
+ *  - the shared contact device lists — in the proven mode only their attested
+ *    part (1500), in the full mode with the veto of a device that spoke itself
+ *    against a foreign list claiming it (691);
+ *  - contacts bound to the same account key, by the head of its succession
+ *    (693/1843) — full mode only, and only a key that carries its certificate
+ *    (1559; the contacts are read past the shelf, as `readContactAccountKeys`
+ *    did);
+ *  - the server's family groups (726) and the proven same-account pairs (1477);
+ *  - the canonical person id: the group's main device, else its smallest id.
+ *
+ * The heads come from the lineage's memo, which only this side has: the core
+ * names the keys it needs (`{need}`), and the second call carries their heads.
+ */
+export function foldPersons(input: PersonFoldInput): PersonIndex {
+  const base = { proven: input.provenOnly, ...foldWire(input) };
+  let r = peopleAsk<FoldAnswer>("persons", { q: "index", ...base });
+  if ("need" in r) {
+    const heads = r.need.heads.map((k) => [k, input.headOf(JSON.parse(k))]);
+    r = peopleAsk<FoldAnswer>("persons", { q: "index", ...base, heads: JSON.stringify(heads) });
+    if ("need" in r) throw new Error("person index: the core asked twice");
   }
-  const confirms = (device: string, sibling: string): boolean =>
-    listedBy.get(device)?.has(sibling) === true;
-
-  for (const roster of rosters) {
-    const known = roster.knownDeviceId;
-    if (!known) continue;
-    ensure(known);
-    for (const d of roster.devices) {
-      const dev = d?.deviceId;
-      if (!dev) continue;
-      if (dev === known) { if (d.isMain === true) mainIds.add(dev); continue; }
-      // Fremde Behauptung über ein bereits selbst-sprechendes Gerät nur mit dessen
-      // eigener Bestätigung; sonst (Gerät hat nie gesprochen) einzeln vertrauen.
-      if (listedBy.has(dev) && !confirms(dev, known)) continue;
-      if (d.isMain === true) mainIds.add(dev);
-      union(known, dev);
-    }
-  }
-
-  // 693 (Konto-Schlüssel-Hebel, aus 691c): Kontakte, die an denselben gebundenen
-  // öffentlichen Konto-Schlüssel (635-TOFU) gebunden sind, zusammenführen —
-  // unabhängig vom Geräte-Listen-Abgleich und ohne das Hebel-2-Veto. Schließt die
-  // selbst-heilende Rest-Kante aus 691 sofort (Geräte kurz doppelt, bis der
-  // Roster-Abgleich nachzieht).
-  //
-  // ⚠️ BEHAUPTBAR — darum ab 1500 NUR noch im vollen Index, nicht mehr im
-  // Beweis-Modus. „Gleicher Anker ⇒ selbe Person" gilt nur, wenn der Anker bei
-  // beiden aus ihrem EIGENEN Munde kam, und der Anker wird an ZWEI Stellen
-  // gebunden:
-  //  - aus einer geteilten Geräte-Liste (`learnAccountKeyFromRoster`). Dieser
-  //    Weg ist seit 1500 an die Leitung gebunden — eine weitergereichte Liste
-  //    bindet nichts mehr (Hälfte β aus 1501d).
-  //  - beim ERST-KOPPELN, aus dem Share-Payload (QR, Kurzcode, Link,
-  //    Kontakt-Anfrage, Sym-Pairing, contact_reverse). Bis 1559 wurde dort der
-  //    GERÄTE-Schlüssel gegen die Kennung geprüft (`isKeySelfCertifying`), der
-  //    KONTO-Schlüssel dagegen ungeprüft übernommen — ein Feld, das der
-  //    Gegenüber frei setzt. Wer einen fremden Konto-Schlüssel in seinen eigenen
-  //    Code schrieb, wurde hier mit dessen Eigentümerin vereinigt (1500o).
-  //    Seit 1559 muss der Anker seine Beglaubigung mitbringen
-  //    (`provenAccountAnchor`), und `readContactAccountKeys` liest nur, was sie
-  //    trägt.
-  //
-  // WARUM DER HEBEL TROTZDEM HIER UNTEN STEHT UND NICHT IM BEWEIS-MODUS: Die
-  // Wurzel ist zu, die Schranke ist damit nicht verschoben. Sie zu verschieben
-  // öffnet Berechtigungen quer durch Aufgaben, Familie, Anrufe und Freigaben —
-  // das ist eine eigene Entscheidung mit eigener Messung (**A9**), keine
-  // Nebenwirkung. Für Anzeige und Zuordnung greift der Hebel unverändert.
-  if (!provenOnly) {
-    const byAccountKey = new Map<string, string[]>();
-    for (const c of readContactAccountKeys()) {
-      // 1843: nicht der gebundene Schlüssel selbst, sondern das EINE Ende seiner
-      // Nachfolge — sonst stünde eine Person nach einem Schlüssel-Wechsel doppelt
-      // da (alter Kontakt am abgelösten, neu gekoppelter am neuen). Nur Anzeige.
-      const key = accountKeyGroupKey(c.accountKeyJwk) ? accountKeyHeadCanonSync(c.accountKeyJwk as JsonWebKey) : "";
-      if (!key) continue;
-      const arr = byAccountKey.get(key);
-      if (arr) arr.push(c.deviceId); else byAccountKey.set(key, [c.deviceId]);
-    }
-    for (const ids of byAccountKey.values()) {
-      for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
-    }
-  }
-
-  // 726 (Familien-Verbund-Anker): server-autoritative Gruppen der Kind↔Verwalter-
-  // Beziehung direkt vereinigen — wie der Konto-Schlüssel-Hebel ohne Hebel-2-Veto.
-  // Die Gruppen stammen ausschließlich aus dem Antwort-Körper von
-  // `/call/guardian-targets` (nur für die berechtigte Beziehung, sonst 403), nicht
-  // aus fremdem P2P-Verkehr — und seit 1606 auch nicht mehr aus einem Setzer, dem
-  // ein Aufrufer eine fertige Gruppe reichen könnte.
-  for (const ids of serverVerbundGroups()) {
-    for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
-  }
-
-  // 1477 (belegte Zugehörigkeit): Paare, die ein GEPRÜFTER Konto-Beleg als
-  // dasselbe Konto ausgewiesen hat — der Weg für Menschen, die man nur aus einer
-  // Gruppe kennt und deren Geräte-Liste einen darum nie erreicht. Wie der
-  // Konto-Schlüssel-Hebel ohne Hebel-2-Veto: die Unterschrift ist der stärkere
-  // Beweis. Was hier eingetragen ist, hat die viergliedrige Kette bestanden —
-  // beide Geräte stehen selbst für dasselbe Konto ein, in beide Richtungen.
-  for (const [a, b] of provenKinshipPairs()) union(a, b);
-
-  // Gruppen materialisieren: Wurzel → alle Mitglieder.
-  const groups = new Map<string, string[]>();
-  for (const id of parent.keys()) {
-    const root = find(id);
-    const arr = groups.get(root);
-    if (arr) arr.push(id); else groups.set(root, [id]);
-  }
-
-  // Kanonische Personen-ID je Gruppe: Hauptgerät zuerst, sonst kleinste ID.
-  const canonical = new Map<string, string>();      // Mitglied-ID → Personen-ID
+  const canonical = new Map<string, string>();
   const membersByPerson = new Map<string, string[]>();
-  for (const members of groups.values()) {
-    const sorted = [...members].sort();
-    const personId = sorted.find((m) => mainIds.has(m)) ?? sorted[0];
-    membersByPerson.set(personId, sorted);
+  for (const [personId, members] of r.persons) {
+    membersByPerson.set(personId, members);
     for (const m of members) canonical.set(m, personId);
   }
-
+  const mainIds = new Set(r.main);
   return {
     personIdOf(deviceId) {
       return canonical.get(deviceId) ?? deviceId;
@@ -477,6 +313,14 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
     },
   };
 }
+
+/** The gathered inputs as they cross to the core: JSON text each. */
+export function foldWire(g: PersonGathered): { rosters: string; verbund: string; pairs: string } {
+  return { rosters: JSON.stringify(g.rosters), verbund: JSON.stringify(g.verbund), pairs: JSON.stringify(g.pairs) };
+}
+
+/** What the core's fold answers: the persons with their members, the main devices — or the keys it needs. */
+type FoldAnswer = { persons: [string, string[]][]; main: string[] } | { need: { heads: string[] } };
 
 /*
  * KEINE argumentlosen Einzelabfragen mehr (1561). Bis dahin standen hier

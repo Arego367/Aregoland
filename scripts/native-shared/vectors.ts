@@ -36,6 +36,7 @@ import * as passwords from './vectors/passwords';
 import * as people from './vectors/people';
 import * as peopleB from './vectors/people-b';
 import * as peopleC from './vectors/people-c';
+import * as peopleD from './vectors/people-d';
 import * as vaultCards from './vectors/vault-cards';
 import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
@@ -203,6 +204,9 @@ const FILES: VectorFile[] = [
   { file: 'people-chat-time.json', ...peopleC.chatTime },
   { file: 'people-chat-read.json', ...peopleC.chatRead },
   { file: 'people-chat-mirror.json', ...peopleC.chatMirror },
+  // 3882d: card 4 part 4 — the person index, what a person purge takes.
+  { file: 'people-person-index.json', ...peopleD.personIndex },
+  { file: 'people-person-purge.json', ...peopleD.personPurge },
   { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   { file: 'cloud-offload.json', ...cloudOffload },
   { file: 'media-holders.json', ...mediaHolders },
@@ -360,6 +364,8 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`people-chat-time.json\` | the time a received message shows and where it goes (3882c, card 4, 3522bz): the send time read, clamped to the own now, the message before it and the eight days, the burst of one sender placed in send order; the core (\`time.rs\`) must give the same |
 | \`people-chat-read.json\` | the read marks \`aregoland_chat_read\` (3882c, card 4 4.129): a mark written when something new was read, a mark from an own device lowering only what came after it (by id, else by time), never raising; the core (\`read.rs\`) must give the same |
 | \`people-chat-mirror.json\` | the chat mirror's record side (3882c, card 4): a mirrored message taken once by id and not mirrored on, what is new to a history, the snapshot of the newest 50 per room without inline bytes and with its identity tag; the core (\`history.rs\`) must give the same |
+| \`people-person-index.json\` | the person index (3882d, card 4 4.52): which device ids are ONE person, its canonical id and main devices — the shared device lists (in the proven mode only their attested part), the veto of a device that spoke itself, the contacts' certified account keys by the head of their succession (asked for), the server's family groups, the proven same-account pairs; odd lists and stored shapes; the core (\`core/src/cards/people/persons.rs\`) must give the same |
+| \`people-person-purge.json\` | what a person purge takes (3882d, card 4 4.119): the target ids (proven devices only, the extra ones, never the empty id), the two child pots cleared per id (prototype names, odd stored shapes, a refusing store), the traces the removal note's pot holds (1:1 rows and call log lines, the latest per person); the core (\`persons.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why
