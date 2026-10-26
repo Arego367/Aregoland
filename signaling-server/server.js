@@ -35008,6 +35008,10 @@ wss.on('connection', (ws, req) => {
       // 2912v: THIS line must hold the seat (as at the SFU token request) — an
       // unsigned `auth` with a participant's claimed id could speak as him.
       if (!call || !holdsCallSeat(call, session, ws)) return;
+      // 3887: only a sealed SDP passes — a plain one (it carries the device's
+      // IP addresses) is dropped, and none is ever passed on beside a sealed
+      // one. The legacy counter read zero over 28 days before this went.
+      if (!msg.sealedSdp || typeof msg.sealedSdp !== 'object') return;
       const payload = JSON.stringify({
         type: 'space_call_sdp',
         spaceId,
@@ -35015,17 +35019,14 @@ wss.on('connection', (ws, req) => {
         targetId,
         // 448bs: Der Server reicht den Aufbau-Zettel nur durch. `sealedSdp` ist
         // Ende-zu-Ende versiegelt (AES-GCM unter dem Call-Sender-Key des Absenders)
-        // — der Server kann SDP/IP NICHT lesen. `sdp` (Klartext) bleibt für
-        // Alt-Clients; nach dem Rollout senden alle nur noch `sealedSdp`.
-        // undefined-Felder fallen bei JSON.stringify automatisch weg.
-        sdp: msg.sdp,
+        // — der Server kann SDP/IP NICHT lesen.
         sealedSdp: msg.sealedSdp,
         sdpType: msg.sdpType, // 'offer' | 'answer'
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      // 3217ce: connecting stays with us; the plaintext legacy form apart.
-      hausRelay.count(msg.sdp ? 'call_signal_plain' : 'call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0);
+      // 3217ce: connecting stays with us.
+      hausRelay.count('call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0);
       // Aufgabe 25: Kopie an Knoten als Replay-Puffer.
       fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
@@ -35039,19 +35040,19 @@ wss.on('connection', (ws, req) => {
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
       if (!call || !holdsCallSeat(call, session, ws)) return; // 2912v, see space_call_sdp
+      if (!msg.sealedCandidate || typeof msg.sealedCandidate !== 'object') return; // 3887, see space_call_sdp
       const payload = JSON.stringify({
         type: 'space_call_ice',
         spaceId,
         fromId: session.device_id,
         targetId,
         // 448bs: nur durchreichen. `sealedCandidate` ist versiegelt (IP/Port für
-        // den Server unlesbar); `candidate` (Klartext) nur noch für Alt-Clients.
-        candidate: msg.candidate,
+        // den Server unlesbar).
         sealedCandidate: msg.sealedCandidate,
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      hausRelay.count(msg.candidate ? 'call_signal_plain' : 'call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0); // 3217ce
+      hausRelay.count('call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0); // 3217ce
       fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }

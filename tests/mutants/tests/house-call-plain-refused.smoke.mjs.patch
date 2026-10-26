@@ -1,0 +1,19 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -564,14 +564,14 @@
+     // to cross the server in plain text (the IP addresses), and the server no
+     // longer passes that on. Unreachable from the callers (both always hand
+     // the hooks); `buildCallE2EE` answers undefined only without an identity.
+-    if (!e2ee) {
++    if (false) { // mutant 3887: join without E2EE runs on
+       console.warn('[SpaceCallManager] join abgelehnt — ohne E2EE kein Haus-Anruf');
+       logCallDiag('Haus-Anruf ohne Schlüssel abgelehnt');
+       this.callbacks.onError({ code: 'no_e2ee' });
+       return;
+     }
+ 
+-    this.e2ee = e2ee;
++    this.e2ee = e2ee ?? null;
+     this.authProvider = authProvider ?? null;
+     this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
+     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });

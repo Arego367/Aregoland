@@ -6,7 +6,7 @@
 
 use aregoland_core::crypto::{hex_decode, P256Public};
 use aregoland_core::formats::p2p::parse_ek;
-use aregoland_core::formats::p2p_signal::{self as sig, HouseBody, HouseSignal, IdPayloadParts, RelayKind, RoomSignal, SdpKind};
+use aregoland_core::formats::p2p_signal::{self as sig, HouseSignal, IdPayloadParts, RelayKind, RoomSignal, SdpKind};
 use aregoland_core::jsv::jv::Jv;
 use serde_json::{json, Value};
 
@@ -175,31 +175,16 @@ fn house_frames_are_built_and_read_as_the_web_did() {
         let target = s(&f["targetId"]);
         let got = if f["type"] == "space_call_sdp" {
             let kind = SdpKind::from_name(s(&f["sdpType"])).unwrap();
-            match member_text(want, "sealedSdp") {
-                Some(sealed) => sig::house_sdp_frame(space, target, kind, &HouseBody::Sealed(&sealed)),
-                None => sig::house_sdp_frame(space, target, kind, &HouseBody::Plain(s(&f["sdp"]))),
-            }
+            sig::house_sdp_frame(space, target, kind, &member_text(want, "sealedSdp").unwrap())
         } else {
-            match member_text(want, "sealedCandidate") {
-                Some(sealed) => sig::house_ice_frame(space, target, &HouseBody::Sealed(&sealed)),
-                None => sig::house_ice_frame(space, target, &HouseBody::Plain(&member_text(want, "candidate").unwrap())),
-            }
+            sig::house_ice_frame(space, target, &member_text(want, "sealedCandidate").unwrap())
         };
         assert_eq!(got.unwrap(), want, "{label}");
     }
     for c in v["house"]["read"].as_array().unwrap() {
         let label = s(&c["label"]);
         let got = match sig::read_house_signal(s(&c["msg"])) {
-            HouseSignal::Sdp { from, kind, sealed, plain } => {
-                let mut o = json!({ "type": "sdp", "fromId": from, "sdpType": kind.name() });
-                if let Some(t) = sealed {
-                    o["sealed"] = parsed(&t);
-                }
-                if let Some(p) = plain {
-                    o["plain"] = json!(p);
-                }
-                o
-            }
+            HouseSignal::Sdp { from, kind, sealed } => json!({ "type": "sdp", "fromId": from, "sdpType": kind.name(), "sealed": parsed(&sealed) }),
             HouseSignal::Ice { from, sealed } => json!({ "type": "ice", "fromId": from, "sealed": parsed(&sealed) }),
             HouseSignal::Refused(reason) => json!({ "type": "refused", "reason": reason }),
         };

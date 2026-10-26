@@ -1265,44 +1265,41 @@ export class WireUnpacked {
 if (Symbol.dispose) WireUnpacked.prototype[Symbol.dispose] = WireUnpacked.prototype.free;
 
 /**
- * `houseIceFrame(spaceId, targetId, body)`: the sealed object or the plain
- * candidate, each as JSON text.
+ * `houseIceFrame(spaceId, targetId, sealed)`: the sealed object as JSON text
+ * — there is no plain candidate (3887).
  * @param {string | null | undefined} space
  * @param {string} target
- * @param {string | null} [sealed]
- * @param {string | null} [candidate]
+ * @param {string} sealed
  * @returns {string}
  */
-export function houseIceFrame(space, target, sealed, candidate) {
-    let deferred6_0;
-    let deferred6_1;
+export function houseIceFrame(space, target, sealed) {
+    let deferred5_0;
+    let deferred5_1;
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         var ptr0 = isLikeNone(space) ? 0 : passStringToWasm0(space, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         var len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(target, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len1 = WASM_VECTOR_LEN;
-        var ptr2 = isLikeNone(sealed) ? 0 : passStringToWasm0(sealed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-        var len2 = WASM_VECTOR_LEN;
-        var ptr3 = isLikeNone(candidate) ? 0 : passStringToWasm0(candidate, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-        var len3 = WASM_VECTOR_LEN;
-        wasm.houseIceFrame(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        const ptr2 = passStringToWasm0(sealed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.houseIceFrame(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
         var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
-        var ptr5 = r0;
-        var len5 = r1;
+        var ptr4 = r0;
+        var len4 = r1;
         if (r3) {
-            ptr5 = 0; len5 = 0;
+            ptr4 = 0; len4 = 0;
             throw takeObject(r2);
         }
-        deferred6_0 = ptr5;
-        deferred6_1 = len5;
-        return getStringFromWasm0(ptr5, len5);
+        deferred5_0 = ptr4;
+        deferred5_1 = len4;
+        return getStringFromWasm0(ptr4, len4);
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export4(deferred6_0, deferred6_1, 1);
+        wasm.__wbindgen_export4(deferred5_0, deferred5_1, 1);
     }
 }
 
@@ -1332,18 +1329,17 @@ export function houseReadSignal(text) {
 }
 
 /**
- * `houseSdpFrame(spaceId, targetId, sdpType, body)`: the sealed object as
- * JSON text, or the plain SDP.
+ * `houseSdpFrame(spaceId, targetId, sdpType, sealed)`: the sealed object as
+ * JSON text — there is no plain SDP (3887).
  * @param {string | null | undefined} space
  * @param {string} target
  * @param {string} kind
- * @param {string | null} [sealed]
- * @param {string | null} [plain]
+ * @param {string} sealed
  * @returns {string}
  */
-export function houseSdpFrame(space, target, kind, sealed, plain) {
-    let deferred7_0;
-    let deferred7_1;
+export function houseSdpFrame(space, target, kind, sealed) {
+    let deferred6_0;
+    let deferred6_1;
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         var ptr0 = isLikeNone(space) ? 0 : passStringToWasm0(space, wasm.__wbindgen_export, wasm.__wbindgen_export2);
@@ -1352,27 +1348,25 @@ export function houseSdpFrame(space, target, kind, sealed, plain) {
         const len1 = WASM_VECTOR_LEN;
         const ptr2 = passStringToWasm0(kind, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len2 = WASM_VECTOR_LEN;
-        var ptr3 = isLikeNone(sealed) ? 0 : passStringToWasm0(sealed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-        var len3 = WASM_VECTOR_LEN;
-        var ptr4 = isLikeNone(plain) ? 0 : passStringToWasm0(plain, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-        var len4 = WASM_VECTOR_LEN;
-        wasm.houseSdpFrame(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        const ptr3 = passStringToWasm0(sealed, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.houseSdpFrame(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
         var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
-        var ptr6 = r0;
-        var len6 = r1;
+        var ptr5 = r0;
+        var len5 = r1;
         if (r3) {
-            ptr6 = 0; len6 = 0;
+            ptr5 = 0; len5 = 0;
             throw takeObject(r2);
         }
-        deferred7_0 = ptr6;
-        deferred7_1 = len6;
-        return getStringFromWasm0(ptr6, len6);
+        deferred6_0 = ptr5;
+        deferred6_1 = len5;
+        return getStringFromWasm0(ptr5, len5);
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export4(deferred7_0, deferred7_1, 1);
+        wasm.__wbindgen_export4(deferred6_0, deferred6_1, 1);
     }
 }
 

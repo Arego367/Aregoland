@@ -357,17 +357,16 @@ export class SpaceCallManager {
    * Versiegelt einen Klartext (SDP oder ICE-Kandidat) mit unserem eigenen Call-
    * Sender-Key. Rückgabe:
    *   - SealedHouseSignal → versiegelt senden.
-   *   - 'plain'          → E2EE ist gar nicht aktiv (keine Hooks übergeben) —
-   *                        nur dann darf der Aufrufer Klartext senden.
-   *   - null             → E2EE ist aktiv, aber der eigene Key fehlt (noch)
-   *                        oder das Versiegeln schlug fehl. Fail-closed: der
-   *                        Aufrufer sendet das Signal dann NICHT — nie still
-   *                        Klartext über den Server, SDP/ICE tragen IP/Port.
+   *   - null             → der eigene Key fehlt (noch) oder das Versiegeln
+   *                        schlug fehl. Fail-closed: der Aufrufer sendet das
+   *                        Signal dann NICHT — nie Klartext über den Server,
+   *                        SDP/ICE tragen IP/Port (3887: einen Klartext-Weg
+   *                        gibt es nicht mehr, `join` verlangt E2EE).
    *                        Praktisch tot: `buildCallE2EE` erzeugt den eigenen
    *                        Key synchron vor dem Join (getOrCreateOwnSenderKey).
    */
-  private async sealOutgoing(plaintext: string): Promise<SealedHouseSignal | 'plain' | null> {
-    if (!this.e2ee) return 'plain';
+  private async sealOutgoing(plaintext: string): Promise<SealedHouseSignal | null> {
+    if (!this.e2ee) return null;
     const ownKey = await this.e2ee.loadOwnKey().catch(() => null);
     if (!ownKey) return null;
     try { return await sealHouseSignal(ownKey, plaintext); }
@@ -376,25 +375,23 @@ export class SpaceCallManager {
 
   /**
    * Entsiegelt ein eingehendes SDP/ICE. Rückgabe:
-   *   - { text }      → Klartext liegt vor (entsiegelt oder Alt-Client-Klartext).
+   *   - { text }      → entsiegelter Klartext.
    *   - 'buffer'      → versiegelt, aber Sender-Key des Absenders fehlt noch →
    *                     der Aufrufer puffert und versucht es beim Key-Wechsel erneut.
    *                     3005j: ebenso, wenn der vorhandene Key es NICHT öffnet —
    *                     beim Wieder-Beitritt überholt das Angebot den rotierten
    *                     (bzw. pro Beitritt frischen) Key des Absenders; verworfen
    *                     kam die Verbindung nie zustande.
-   *   - null          → nichts Brauchbares (verwerfen).
+   *   - null          → nichts Brauchbares (verwerfen). 3887: ein Klartext-SDP
+   *                     kommt gar nicht erst hierher — der Kern weist ihn ab, ein
+   *                     vom Server eingeschobener Klartext stuft den Anruf nie herab.
    */
-  private async resolveIncoming(fromId: string, sealed: unknown, plain: unknown): Promise<{ text: string } | 'buffer' | null> {
-    if (sealed && typeof sealed === 'object') {
-      const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(fromId).catch(() => null) : null;
-      if (!peerKey) return 'buffer';
-      try { return { text: await openHouseSignal(peerKey, sealed) }; }
-      catch { return 'buffer'; } // 3005j: Key veraltet — der neue ist unterwegs
-    }
-    // Abwärtskompatibel / degradiert (E2EE aus): unversiegelter Klartext.
-    if (typeof plain === 'string') return { text: plain };
-    return null;
+  private async resolveIncoming(fromId: string, sealed: unknown): Promise<{ text: string } | 'buffer' | null> {
+    if (!sealed || typeof sealed !== 'object' || !this.e2ee) return null;
+    const peerKey = await this.e2ee.loadPeerKey(fromId).catch(() => null);
+    if (!peerKey) return 'buffer';
+    try { return { text: await openHouseSignal(peerKey, sealed) }; }
+    catch { return 'buffer'; } // 3005j: Key veraltet — der neue ist unterwegs
   }
 
   /** 448bs: einen versiegelten SDP/ICE-Block puffern, bis der Sender-Key da ist. */
@@ -546,7 +543,8 @@ export class SpaceCallManager {
    * @param spaceId  Space-ID
    * @param deviceId  Eigene Arego-ID
    * @param mediaType  'audio' oder 'video'
-   * @param e2ee  Hooks fuer die Sender-Key-Verteilung (synth. Channel call:<spaceId>)
+   * @param e2ee  Hooks fuer die Sender-Key-Verteilung (synth. Channel call:<spaceId>);
+   *              ohne sie kein Beitritt (3887, fail-closed)
    * @param authProvider  202g: liefert den Eigentums-Nachweis für die WS-auth
    *                      (Mitglieds-Gate). Wird pro Socket-Öffnung frisch geholt.
    */
@@ -562,8 +560,18 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
       return;
     }
+    // 3887: a house call without E2EE does not start — its SDP/ICE would have
+    // to cross the server in plain text (the IP addresses), and the server no
+    // longer passes that on. Unreachable from the callers (both always hand
+    // the hooks); `buildCallE2EE` answers undefined only without an identity.
+    if (!e2ee) {
+      console.warn('[SpaceCallManager] join abgelehnt — ohne E2EE kein Haus-Anruf');
+      logCallDiag('Haus-Anruf ohne Schlüssel abgelehnt');
+      this.callbacks.onError({ code: 'no_e2ee' });
+      return;
+    }
 
-    this.e2ee = e2ee ?? null;
+    this.e2ee = e2ee;
     this.authProvider = authProvider ?? null;
     this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
@@ -1049,7 +1057,7 @@ export class SpaceCallManager {
       this.meshPeers.delete(peerId);
       return;
     }
-    this.wsSend(houseSdpFrame(this.spaceId, peerId, 'offer', sealedSdp === 'plain' ? { plain: offer.sdp ?? '' } : sealedSdp));
+    this.wsSend(houseSdpFrame(this.spaceId, peerId, 'offer', sealedSdp));
   }
 
   private async handleSdp(msg: any) {
@@ -1058,9 +1066,9 @@ export class SpaceCallManager {
     if (read.type !== 'sdp') return;
     const { fromId, sdpType } = read;
 
-    // 448bs: SDP entsiegeln (oder Alt-Client-Klartext). Fehlt der Sender-Key des
+    // 448bs: SDP entsiegeln. Fehlt der Sender-Key des
     // Absenders noch, puffern und beim nächsten Key-Wechsel erneut versuchen.
-    const resolved = await this.resolveIncoming(fromId, read.sealed, read.plain);
+    const resolved = await this.resolveIncoming(fromId, read.sealed);
     if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
     if (!resolved) return;
     const sdp = resolved.text;
@@ -1146,7 +1154,7 @@ export class SpaceCallManager {
         this.meshPeers.delete(fromId);
         return;
       }
-      this.wsSend(houseSdpFrame(this.spaceId, fromId, 'answer', sealedSdp === 'plain' ? { plain: answer.sdp ?? '' } : sealedSdp));
+      this.wsSend(houseSdpFrame(this.spaceId, fromId, 'answer', sealedSdp));
 
       this.emitParticipants();
     } else if (sdpType === 'answer') {
@@ -1193,7 +1201,7 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Renegotiation-Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
-    this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'answer', sealedSdp === 'plain' ? { plain: answer.sdp ?? '' } : sealedSdp));
+    this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'answer', sealedSdp));
     this.pruneEndedRemoteScreen(peer);
     if (rolledBack) await this.sendMeshOffer(peer);
   }
@@ -1227,20 +1235,19 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
-    this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealedSdp === 'plain' ? { plain: offer.sdp ?? '' } : sealedSdp));
+    this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealedSdp));
   }
 
   private async handleIce(msg: any) {
     // N2 P2P step: read by the core (`p2p-signal.ts`). Only a sealed candidate
-    // is taken — a plain one never was (`resolveIncoming` reads a plain body
-    // as text only), card 0.134.6 „Findings".
+    // is taken — a plain one never was, a plain SDP neither since 3887.
     const read = readHouseSignal(msg);
     if (read.type !== 'ice') return;
     const { fromId } = read;
 
     // 448bs: ICE-Kandidat entsiegeln; fehlt der Sender-Key des Absenders,
     // puffern und beim Key-Wechsel erneut versuchen.
-    const resolved = await this.resolveIncoming(fromId, read.sealed, undefined);
+    const resolved = await this.resolveIncoming(fromId, read.sealed);
     if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
     if (!resolved) return;
     let candidate: RTCIceCandidateInit;
@@ -1298,7 +1305,7 @@ export class SpaceCallManager {
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) {
         // 448bs: ICE-Kandidat versiegeln — er trägt IP/Port, die der Server nicht
-        // sehen soll. Fehlt der eigene Key bei aktivem E2EE, wird der Kandidat
+        // sehen soll. Fehlt der eigene Key, wird der Kandidat
         // verworfen (fail-closed) statt Klartext gesendet.
         void (async () => {
           const sealedCandidate = await this.sealOutgoing(JSON.stringify(candidate.toJSON()));
@@ -1306,7 +1313,7 @@ export class SpaceCallManager {
             console.warn('[SpaceCallManager] ICE-Kandidat nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
             return;
           }
-          this.wsSend(houseIceFrame(this.spaceId, deviceId, sealedCandidate === 'plain' ? { plain: candidate.toJSON() } : sealedCandidate));
+          this.wsSend(houseIceFrame(this.spaceId, deviceId, sealedCandidate));
         })();
       }
     };

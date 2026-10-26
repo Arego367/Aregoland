@@ -1,0 +1,20 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -35011,7 +35011,8 @@
+       // 3887: only a sealed SDP passes — a plain one (it carries the device's
+       // IP addresses) is dropped, and none is ever passed on beside a sealed
+       // one. The legacy counter read zero over 28 days before this went.
+-      if (!msg.sealedSdp || typeof msg.sealedSdp !== 'object') return;
++      // mutant 3887: a plain SDP is relayed again
++      if (!msg.sealedSdp && typeof msg.sdp !== 'string') return;
+       const payload = JSON.stringify({
+         type: 'space_call_sdp',
+         spaceId,
+@@ -35020,6 +35021,7 @@
+         // 448bs: Der Server reicht den Aufbau-Zettel nur durch. `sealedSdp` ist
+         // Ende-zu-Ende versiegelt (AES-GCM unter dem Call-Sender-Key des Absenders)
+         // — der Server kann SDP/IP NICHT lesen.
++        sdp: msg.sdp,
+         sealedSdp: msg.sealedSdp,
+         sdpType: msg.sdpType, // 'offer' | 'answer'
+       });

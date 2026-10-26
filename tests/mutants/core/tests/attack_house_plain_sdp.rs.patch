@@ -1,0 +1,13 @@
+--- a/core/src/formats/p2p_signal.rs
++++ b/core/src/formats/p2p_signal.rs
+@@ -398,6 +398,10 @@
+     }
+     let Some(kind) = str_of(m.get("sdpType")).as_deref().and_then(SdpKind::from_name) else { return refused("sdp type") };
+     if !is_object_like(m.get("sealedSdp")) {
++        // mutant 3887: a plain SDP the server slips in is read as if sealed
++        if let Some(sdp) = str_of(m.get("sdp")) {
++            return HouseSignal::Sdp { from, kind, sealed: sdp };
++        }
+         return refused("sdp without sealed body");
+     }
+     HouseSignal::Sdp { from, kind, sealed: m.get("sealedSdp").expect("checked").text() }

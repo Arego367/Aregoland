@@ -252,21 +252,20 @@ async function houseCall() {
 
   const frames = [
     { label: 'sealed offer', frame: S.houseSdpFrame('space-1', 'AL-B', 'offer', good) },
-    { label: 'plain answer (no E2EE)', frame: S.houseSdpFrame('space-1', 'AL-B', 'answer', { plain: SDP }) },
     { label: 'no space id', frame: S.houseSdpFrame(null, 'AL-B', 'offer', good) },
     { label: 'sealed candidate', frame: S.houseIceFrame('space-1', 'AL-C', seal[1].sealed) },
-    { label: 'plain candidate (no E2EE)', frame: S.houseIceFrame('space-1', 'AL-C', { plain: CANDIDATE }) },
   ].map(({ label, frame }) => ({ label, text: JSON.stringify(frame) }));
 
   const sdp = { type: 'space_call_sdp', spaceId: 'space-1', fromId: 'AL-B', sdpType: 'offer' };
   const reads: Array<[string, unknown]> = [
     ['sealed offer', { ...sdp, sealedSdp: good }],
     ['sealed answer', { ...sdp, sdpType: 'answer', sealedSdp: good }],
-    ['plain SDP (a call without E2EE)', { ...sdp, sdp: SDP }],
-    ['sealed wins over plain', { ...sdp, sealedSdp: good, sdp: SDP }],
+    ['plain SDP is never taken (3887)', { ...sdp, sdp: SDP }],
+    ['plain answer is never taken (3887)', { ...sdp, sdpType: 'answer', sdp: SDP }],
+    ['sealed beside plain: only the sealed is read', { ...sdp, sealedSdp: good, sdp: SDP }],
     ['a sealed list is taken to be opened', { ...sdp, sealedSdp: [1] }],
-    ['sealed null falls to plain', { ...sdp, sealedSdp: null, sdp: SDP }],
-    ['sealed a string falls to plain', { ...sdp, sealedSdp: 'x', sdp: SDP }],
+    ['sealed null beside plain is refused', { ...sdp, sealedSdp: null, sdp: SDP }],
+    ['sealed a string beside plain is refused', { ...sdp, sealedSdp: 'x', sdp: SDP }],
     ['neither', { ...sdp }],
     ['plain SDP a number', { ...sdp, sdp: 5 }],
     ['sdp type pranswer', { ...sdp, sdpType: 'pranswer', sealedSdp: good }],

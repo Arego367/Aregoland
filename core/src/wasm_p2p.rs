@@ -16,7 +16,7 @@ use wasm_bindgen::prelude::*;
 use crate::crypto::{P256Public, P256Secret};
 use crate::formats::p2p::{self, SessionKey};
 use crate::formats::p2p_receive::{self as rx, LineFrame, LineState};
-use crate::formats::p2p_signal::{self as sig, HouseBody, HouseSignal, IdPayloadParts, RelayKind, RoomSignal, SdpKind};
+use crate::formats::p2p_signal::{self as sig, HouseSignal, IdPayloadParts, RelayKind, RoomSignal, SdpKind};
 use crate::jsv::jv::Jv;
 use crate::wire;
 
@@ -257,26 +257,18 @@ pub fn house_signal_open(key: &[u8], sealed: &str) -> Result<String, JsError> {
     sig::open_house_signal(key, sealed).map_err(err)
 }
 
-fn house_body<'a>(sealed: &'a Option<String>, plain: &'a Option<String>) -> Result<HouseBody<'a>, JsError> {
-    match (sealed, plain) {
-        (Some(s), None) => Ok(HouseBody::Sealed(s)),
-        (None, Some(p)) => Ok(HouseBody::Plain(p)),
-        _ => Err(JsError::new("house signal body")),
-    }
-}
-
-/// `houseSdpFrame(spaceId, targetId, sdpType, body)`: the sealed object as
-/// JSON text, or the plain SDP.
+/// `houseSdpFrame(spaceId, targetId, sdpType, sealed)`: the sealed object as
+/// JSON text — there is no plain SDP (3887).
 #[wasm_bindgen(js_name = houseSdpFrame)]
-pub fn house_sdp_frame(space: Option<String>, target: &str, kind: &str, sealed: Option<String>, plain: Option<String>) -> Result<String, JsError> {
-    sig::house_sdp_frame(space.as_deref(), target, sdp_kind(kind)?, &house_body(&sealed, &plain)?).map_err(err)
+pub fn house_sdp_frame(space: Option<String>, target: &str, kind: &str, sealed: &str) -> Result<String, JsError> {
+    sig::house_sdp_frame(space.as_deref(), target, sdp_kind(kind)?, sealed).map_err(err)
 }
 
-/// `houseIceFrame(spaceId, targetId, body)`: the sealed object or the plain
-/// candidate, each as JSON text.
+/// `houseIceFrame(spaceId, targetId, sealed)`: the sealed object as JSON text
+/// — there is no plain candidate (3887).
 #[wasm_bindgen(js_name = houseIceFrame)]
-pub fn house_ice_frame(space: Option<String>, target: &str, sealed: Option<String>, candidate: Option<String>) -> Result<String, JsError> {
-    sig::house_ice_frame(space.as_deref(), target, &house_body(&sealed, &candidate)?).map_err(err)
+pub fn house_ice_frame(space: Option<String>, target: &str, sealed: &str) -> Result<String, JsError> {
+    sig::house_ice_frame(space.as_deref(), target, sealed).map_err(err)
 }
 
 /// `readHouseSignal(msg)`, the frame as JSON text: the read as JSON text in
@@ -285,16 +277,11 @@ pub fn house_ice_frame(space: Option<String>, target: &str, sealed: Option<Strin
 pub fn house_read_signal(text: &str) -> String {
     let mut o = Jv::obj();
     match sig::read_house_signal(text) {
-        HouseSignal::Sdp { from, kind, sealed, plain } => {
+        HouseSignal::Sdp { from, kind, sealed } => {
             o.set("type", Jv::s("sdp"));
             o.set("fromId", Jv::s(&from));
             o.set("sdpType", Jv::s(kind.name()));
-            if let Some(t) = sealed {
-                o.set("sealed", Jv::parse(&t).expect("the core wrote it"));
-            }
-            if let Some(p) = plain {
-                o.set("plain", Jv::s(&p));
-            }
+            o.set("sealed", Jv::parse(&sealed).expect("the core wrote it"));
         }
         HouseSignal::Ice { from, sealed } => {
             o.set("type", Jv::s("ice"));

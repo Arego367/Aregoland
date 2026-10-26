@@ -4,7 +4,7 @@
 
 use aregoland_core::crypto::{b64, b64_decode, P256Secret};
 use aregoland_core::formats::p2p::ek_jwk;
-use aregoland_core::formats::p2p_signal::{self as sig, HouseBody, HouseSignal, IdPayloadParts, RoomSignal, SdpKind};
+use aregoland_core::formats::p2p_signal::{self as sig, HouseSignal, IdPayloadParts, RoomSignal, SdpKind};
 use serde_json::{json, Value};
 
 fn parsed(text: &str) -> Value {
@@ -40,7 +40,7 @@ fn an_ek_off_the_curve_is_refused() {
 fn ids_and_payloads_cannot_break_out_of_their_string() {
     // A target id or payload carrying JSON syntax stays one string member.
     let hostile = r#"x","type":"space_call_kick","targetId":"AL-VICTIM"#;
-    let f = sig::house_sdp_frame(Some(hostile), hostile, SdpKind::Offer, &HouseBody::Plain(hostile)).unwrap();
+    let f = sig::house_sdp_frame(Some(hostile), hostile, SdpKind::Offer, r#"{"v":1,"iv":"","ct":""}"#).unwrap();
     let v = parsed(&f);
     assert_eq!(v["type"], "space_call_sdp");
     assert_eq!(v["targetId"], hostile);
@@ -48,8 +48,9 @@ fn ids_and_payloads_cannot_break_out_of_their_string() {
     assert_eq!(parsed(&r)["type"], "id_relay");
     assert_eq!(parsed(&r)["payload"], hostile);
     // A sealed body or a candidate must be a JSON object, never raw text.
-    assert!(sig::house_ice_frame(None, "AL-B", &HouseBody::Sealed(r#"{"v":1},"type":"x"#)).is_err());
-    assert!(sig::house_ice_frame(None, "AL-B", &HouseBody::Plain("1")).is_err());
+    assert!(sig::house_ice_frame(None, "AL-B", r#"{"v":1},"type":"x"#).is_err());
+    assert!(sig::house_ice_frame(None, "AL-B", "1").is_err());
+    assert!(sig::house_sdp_frame(None, "AL-B", SdpKind::Offer, hostile).is_err());
     assert!(sig::ice_frame(r#"{"candidate":"c"}, "type":"offer"#).is_err());
     assert!(sig::sdp_frame(SdpKind::Answer, hostile, &format!("{}, \"x\":1", ek_text()), true).is_err());
 }
@@ -107,7 +108,7 @@ fn a_house_signal_opens_only_under_its_senders_key() {
     assert_eq!(sig::open_house_signal(&alice, &sealed).unwrap(), "v=0 alice");
     // The server relabels Alice's offer as Bob's: Bob's key does not open it.
     let relabelled = json!({ "type": "space_call_sdp", "fromId": "AL-BOB", "sdpType": "offer", "sealedSdp": parsed(&sealed) }).to_string();
-    let HouseSignal::Sdp { sealed: Some(body), .. } = sig::read_house_signal(&relabelled) else { panic!("not read") };
+    let HouseSignal::Sdp { sealed: body, .. } = sig::read_house_signal(&relabelled) else { panic!("not read") };
     assert!(sig::open_house_signal(&bob, &body).is_err());
     // Changed bytes, a swapped IV, a cut tag do not open.
     let v = parsed(&sealed);

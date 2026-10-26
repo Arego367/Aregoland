@@ -176,28 +176,27 @@ export async function openHouseSignal(keyBytes: Uint8Array, sealed: unknown): Pr
   return coreNow().houseSignalOpen(keyBytes, text(sealed));
 }
 
-/** `space_call_sdp` to one member: sealed, or plain where the call runs without E2EE. */
-export function houseSdpFrame(spaceId: string | null, targetId: string, sdpType: 'offer' | 'answer', body: SealedHouseSignal | { plain: string }): Record<string, unknown> {
-  const plain = 'plain' in body;
-  return JSON.parse(coreNow().houseSdpFrame(spaceId, targetId, sdpType, plain ? null : text(body), plain ? body.plain : null));
+/** `space_call_sdp` to one member, sealed — there is no plain one (3887). */
+export function houseSdpFrame(spaceId: string | null, targetId: string, sdpType: 'offer' | 'answer', sealed: SealedHouseSignal): Record<string, unknown> {
+  return JSON.parse(coreNow().houseSdpFrame(spaceId, targetId, sdpType, text(sealed)));
 }
 
-/** `space_call_ice` to one member: sealed, or plain where the call runs without E2EE. */
-export function houseIceFrame(spaceId: string | null, targetId: string, body: SealedHouseSignal | { plain: RTCIceCandidateInit }): Record<string, unknown> {
-  const plain = 'plain' in body;
-  return JSON.parse(coreNow().houseIceFrame(spaceId, targetId, plain ? null : text(body), plain ? text(body.plain) : null));
+/** `space_call_ice` to one member, sealed — there is no plain one (3887). */
+export function houseIceFrame(spaceId: string | null, targetId: string, sealed: SealedHouseSignal): Record<string, unknown> {
+  return JSON.parse(coreNow().houseIceFrame(spaceId, targetId, text(sealed)));
 }
 
 /** A member's SDP or ICE as the house call reads it. */
 export type HouseSignal =
-  | { type: 'sdp'; fromId: string; sdpType: 'offer' | 'answer'; sealed?: unknown; plain?: string }
+  | { type: 'sdp'; fromId: string; sdpType: 'offer' | 'answer'; sealed: unknown }
   | { type: 'ice'; fromId: string; sealed: unknown }
   | { type: 'refused'; reason: string };
 
 /**
  * `space_call_sdp` / `space_call_ice` read. A sealed body is any object (it
- * is opened with the sender's key); a plain SDP is a string (a call without
- * E2EE). A plain candidate is never taken (the web never did, `resolveIncoming`).
+ * is opened with the sender's key). A plain SDP or candidate is refused
+ * (3887): one the server slipped in would take an E2EE call's setup out of
+ * its seal.
  */
 export function readHouseSignal(msg: unknown): HouseSignal {
   return JSON.parse(coreNow().houseReadSignal(text(msg)));

@@ -38,11 +38,6 @@
     },
     {
       "kind": "house",
-      "label": "house plain answer",
-      "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-core\",\"targetId\":\"AL-B\",\"sdpType\":\"answer\",\"sdp\":\"v=0\\r\\no=- 1 2 IN IP4 127.0.0.1\\r\\ns=Kern\\r\\nt=0 0\\r\\n\"}"
-    },
-    {
-      "kind": "house",
       "label": "house sealed candidate",
       "text": "{\"type\":\"space_call_ice\",\"spaceId\":null,\"targetId\":\"AL-C\",\"sealedCandidate\":{\"v\":1,\"iv\":\"mIFUahLdRq4+Izzq\",\"ct\":\"WFEzjjenmzFiVQmOfdyId0MG54JzpoHhFXXW0v9T6sV7Ij//+MVyKn6KV5SXkpG+SxBjawPEdTICvMPIZ7U=\"}}"
     },

@@ -97,8 +97,15 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
       onSfuJoined: () => { sfuJoined++; },
     } as any);
 
+    // 3887: no house call without E2EE hooks — keys that seal, nothing more.
+    const e2ee = {
+      loadOwnKey: async () => new Uint8Array(32).fill(1),
+      loadPeerKey: async () => new Uint8Array(32).fill(1),
+      distribute: async () => {}, rotateAndDistribute: async () => {},
+      subscribeKeyChanges: () => () => {},
+    };
     const me = participants[0];
-    void mgr.join('space-1', me, 'audio');
+    void mgr.join('space-1', me, 'audio', e2ee as any);
     let ws: any = null;
     await until(() => { ws = (mgr as any).ws; return ws instanceof MockWS; });
     ws.readyState = 1;

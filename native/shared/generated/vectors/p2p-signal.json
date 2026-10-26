@@ -177,20 +177,12 @@
         "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"targetId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
       },
       {
-        "label": "plain answer (no E2EE)",
-        "text": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"targetId\":\"AL-B\",\"sdpType\":\"answer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
-      },
-      {
         "label": "no space id",
         "text": "{\"type\":\"space_call_sdp\",\"spaceId\":null,\"targetId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"}}"
       },
       {
         "label": "sealed candidate",
         "text": "{\"type\":\"space_call_ice\",\"spaceId\":\"space-1\",\"targetId\":\"AL-C\",\"sealedCandidate\":{\"v\":1,\"iv\":\"4xMEzae4ifdsIT/A\",\"ct\":\"jRx5I7fxQ/XaYg38GMgMggau/ZxIx8+Mag+wn1yPN2CwwOAlomLT3Upyxxo6TwhPx07sbwUJDXYevyEAaWR6GqCxvrv5Ha8rZ1Oe8BBn7FQh34laAJTdavjPse0lf/xcbypr4gVSzHXUt8vDiAHnK9bVFrPzh+ZVTpJzRFj9wmPRBiuln+eGwYhBuEBhtxiTnVndVM2oDMIaVq6pr+DaxvgKwSLGSHfAoDC64ppkEBfEv55f3Aeuh6mraOA=\"}}"
-      },
-      {
-        "label": "plain candidate (no E2EE)",
-        "text": "{\"type\":\"space_call_ice\",\"spaceId\":\"space-1\",\"targetId\":\"AL-C\",\"candidate\":{\"candidate\":\"candidate:842163049 1 udp 1677729535 203.0.113.7 46154 typ srflx raddr 0.0.0.0 rport 0 generation 0\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"Zb1q\"}}"
       }
     ],
     "keyHex": "82a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f5193857",
@@ -325,13 +317,19 @@
       },
       {
         "got": {
-          "fromId": "AL-B",
-          "plain": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
-          "sdpType": "offer",
-          "type": "sdp"
+          "reason": "sdp without sealed body",
+          "type": "refused"
         },
-        "label": "plain SDP (a call without E2EE)",
+        "label": "plain SDP is never taken (3887)",
         "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
+      },
+      {
+        "got": {
+          "reason": "sdp without sealed body",
+          "type": "refused"
+        },
+        "label": "plain answer is never taken (3887)",
+        "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"answer\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
       },
       {
         "got": {
@@ -344,7 +342,7 @@
           },
           "type": "sdp"
         },
-        "label": "sealed wins over plain",
+        "label": "sealed beside plain: only the sealed is read",
         "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":{\"v\":1,\"iv\":\"uMed8UHjt7eaYb7a\",\"ct\":\"t6KOI+OrMVzgJEhpYm32kfEr/pCymqbBqM68iBN/7sup1U1Li51RyAFFoWWGpsnnhpDoJvX8hcJBhhFC7FKBEzT184TMu/6/Fgei0M0twJMyl3xEsfico0BjAijFPIE=\"},\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
       },
       {
@@ -361,27 +359,23 @@
       },
       {
         "got": {
-          "fromId": "AL-B",
-          "plain": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
-          "sdpType": "offer",
-          "type": "sdp"
+          "reason": "sdp without sealed body",
+          "type": "refused"
         },
-        "label": "sealed null falls to plain",
+        "label": "sealed null beside plain is refused",
         "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":null,\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
       },
       {
         "got": {
-          "fromId": "AL-B",
-          "plain": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
-          "sdpType": "offer",
-          "type": "sdp"
+          "reason": "sdp without sealed body",
+          "type": "refused"
         },
-        "label": "sealed a string falls to plain",
+        "label": "sealed a string beside plain is refused",
         "msg": "{\"type\":\"space_call_sdp\",\"spaceId\":\"space-1\",\"fromId\":\"AL-B\",\"sdpType\":\"offer\",\"sealedSdp\":\"x\",\"sdp\":\"v=0\\r\\no=- 4611731400430051336 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\na=group:BUNDLE 0\\r\\n\"}"
       },
       {
         "got": {
-          "reason": "sdp without body",
+          "reason": "sdp without sealed body",
           "type": "refused"
         },
         "label": "neither",
@@ -389,7 +383,7 @@
       },
       {
         "got": {
-          "reason": "sdp without body",
+          "reason": "sdp without sealed body",
           "type": "refused"
         },
         "label": "plain SDP a number",

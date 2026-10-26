@@ -10,8 +10,8 @@
 //!             {"type":"reoffer"}   {"type":"id_relay"|"call_relay","payload":<sealed frame>}
 //! intro       the identity payload + capabilities, bundle, name rule, MLS key packages
 //! call        {"_t":"call","action","callType","sdp","candidate","restart","reason","nonce"}
-//! house       {"type":"space_call_sdp","spaceId","targetId","sdpType","sealedSdp"|"sdp"}
-//!             {"type":"space_call_ice","spaceId","targetId","sealedCandidate"|"candidate"}
+//! house       {"type":"space_call_sdp","spaceId","targetId","sdpType","sealedSdp"}
+//!             {"type":"space_call_ice","spaceId","targetId","sealedCandidate"}
 //!             sealed = {"v":1,"iv":b64(12),"ct":b64(AES-256-GCM ct‖tag)} under the sender's call key
 //! ```
 //!
@@ -337,60 +337,50 @@ pub fn open_house_signal(key: &[u8], sealed: &str) -> crypto::Result<String> {
     Ok(String::from_utf8_lossy(body).into_owned())
 }
 
-/// What a house call SDP/ICE frame carries: sealed (the object's JSON text),
-/// or plain where the call runs without E2EE.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HouseBody<'a> {
-    Sealed(&'a str),
-    Plain(&'a str),
-}
-
-fn house_body(sealed_key: &str, plain_key: &str, body: &HouseBody, plain_is_json: bool) -> crypto::Result<String> {
-    Ok(match body {
-        HouseBody::Sealed(s) => format!("\"{sealed_key}\":{}", parse_obj(s).ok_or(CryptoError::Input("sealed signal is no JSON object"))?.text()),
-        HouseBody::Plain(p) if plain_is_json => format!("\"{plain_key}\":{}", parse_obj(p).ok_or(CryptoError::Input("candidate is no JSON object"))?.text()),
-        HouseBody::Plain(p) => format!("\"{plain_key}\":{}", js(p)),
-    })
+/// A house call frame's sealed body (the object's JSON text) as a member.
+/// There is no plain body (3887): SDP and ICE carry the device's addresses.
+fn sealed_member(key: &str, sealed: &str) -> crypto::Result<String> {
+    Ok(format!("\"{key}\":{}", parse_obj(sealed).ok_or(CryptoError::Input("sealed signal is no JSON object"))?.text()))
 }
 
 fn space_id(id: Option<&str>) -> String {
     id.map(js).unwrap_or_else(|| "null".into())
 }
 
-/// `space_call_sdp` to one member.
-pub fn house_sdp_frame(space: Option<&str>, target: &str, kind: SdpKind, body: &HouseBody) -> crypto::Result<String> {
+/// `space_call_sdp` to one member, sealed.
+pub fn house_sdp_frame(space: Option<&str>, target: &str, kind: SdpKind, sealed: &str) -> crypto::Result<String> {
     Ok(format!(
         "{{\"type\":\"space_call_sdp\",\"spaceId\":{},\"targetId\":{},\"sdpType\":\"{}\",{}}}",
         space_id(space),
         js(target),
         kind.name(),
-        house_body("sealedSdp", "sdp", body, false)?
+        sealed_member("sealedSdp", sealed)?
     ))
 }
 
-/// `space_call_ice` to one member; a plain candidate is its JSON text.
-pub fn house_ice_frame(space: Option<&str>, target: &str, body: &HouseBody) -> crypto::Result<String> {
+/// `space_call_ice` to one member, sealed.
+pub fn house_ice_frame(space: Option<&str>, target: &str, sealed: &str) -> crypto::Result<String> {
     Ok(format!(
         "{{\"type\":\"space_call_ice\",\"spaceId\":{},\"targetId\":{},{}}}",
         space_id(space),
         js(target),
-        house_body("sealedCandidate", "candidate", body, true)?
+        sealed_member("sealedCandidate", sealed)?
     ))
 }
 
 /// A member's SDP or ICE as the house call reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HouseSignal {
-    /// `sealed` is the object's JSON text, opened with the sender's key;
-    /// `plain` an SDP of a call without E2EE.
-    Sdp { from: String, kind: SdpKind, sealed: Option<String>, plain: Option<String> },
+    /// `sealed` is the object's JSON text, opened with the sender's key.
+    Sdp { from: String, kind: SdpKind, sealed: String },
     Ice { from: String, sealed: String },
     Refused(String),
 }
 
 /// `space_call_sdp` / `space_call_ice` read (their JSON text). A sealed body
-/// is any object or list (it is opened with the sender's key); a plain SDP is
-/// a string; a plain candidate is never taken (the web never did).
+/// is any object or list (it is opened with the sender's key). A plain SDP or
+/// candidate is refused (3887): one the server slipped into an E2EE call would
+/// take its setup — the device's addresses — out of the seal.
 pub fn read_house_signal(text: &str) -> HouseSignal {
     let refused = |r: &str| HouseSignal::Refused(r.into());
     let Some(m) = parse_obj(text) else { return refused("not an object") };
@@ -407,11 +397,8 @@ pub fn read_house_signal(text: &str) -> HouseSignal {
         return HouseSignal::Ice { from, sealed: m.get("sealedCandidate").expect("checked").text() };
     }
     let Some(kind) = str_of(m.get("sdpType")).as_deref().and_then(SdpKind::from_name) else { return refused("sdp type") };
-    if is_object_like(m.get("sealedSdp")) {
-        return HouseSignal::Sdp { from, kind, sealed: Some(m.get("sealedSdp").expect("checked").text()), plain: None };
+    if !is_object_like(m.get("sealedSdp")) {
+        return refused("sdp without sealed body");
     }
-    match str_of(m.get("sdp")) {
-        Some(sdp) => HouseSignal::Sdp { from, kind, sealed: None, plain: Some(sdp) },
-        None => refused("sdp without body"),
-    }
+    HouseSignal::Sdp { from, kind, sealed: m.get("sealedSdp").expect("checked").text() }
 }

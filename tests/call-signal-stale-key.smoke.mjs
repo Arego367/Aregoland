@@ -41,7 +41,7 @@ const handled = [];
 b.queueSdp = (msg) => { handled.push(msg); };
 
 const offer = { type: 'space_call_sdp', fromId: 'A', sdpType: 'offer', sealedSdp: sealed };
-const first = await b.resolveIncoming('A', offer.sealedSdp, undefined);
+const first = await b.resolveIncoming('A', offer.sealedSdp);
 ok(first === 'buffer', 'stale key: the offer is buffered, not dropped [core]');
 if (first === 'buffer') b.bufferSealedSignal(offer);
 
@@ -49,12 +49,12 @@ if (first === 'buffer') b.bufferSealedSignal(offer);
 peerKey = newKey;
 b.flushPendingSealedSignals();
 ok(handled.length === 1 && handled[0] === offer, 'key change: the buffered offer is handled [core]');
-const second = await b.resolveIncoming('A', offer.sealedSdp, undefined);
+const second = await b.resolveIncoming('A', offer.sealedSdp);
 ok(second && second.text === 'v=0 offer-sdp', 'with the new key the offer opens');
 
 // No key at all: buffered as before.
 peerKey = null;
-ok(await b.resolveIncoming('A', offer.sealedSdp, undefined) === 'buffer', 'no key yet: buffered as before');
+ok(await b.resolveIncoming('A', offer.sealedSdp) === 'buffer', 'no key yet: buffered as before');
 
 // A signal no key opens dies at the first flush after its time.
 handled.length = 0;
@@ -62,9 +62,8 @@ b.pendingSealedSignals = [{ msg: offer, at: Date.now() - SEALED_SIGNAL_MAX_AGE_M
 b.flushPendingSealedSignals();
 ok(handled.length === 0 && b.pendingSealedSignals.length === 0, 'too old: dropped at the flush');
 
-// Plain text (E2EE off) passes unchanged.
-const plain = await b.resolveIncoming('A', undefined, 'v=0 plain');
-ok(plain && plain.text === 'v=0 plain', 'plain text still passes');
+// 3887: there is no plain text any more — nothing sealed, nothing taken.
+ok(await b.resolveIncoming('A', undefined) === null, 'no sealed body: dropped');
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);

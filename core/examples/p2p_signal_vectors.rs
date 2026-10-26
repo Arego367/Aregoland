@@ -11,7 +11,7 @@
 
 use aregoland_core::crypto::{self, hex, P256Secret};
 use aregoland_core::formats::p2p::ek_jwk;
-use aregoland_core::formats::p2p_signal::{self as sig, HouseBody, RelayKind, SdpKind};
+use aregoland_core::formats::p2p_signal::{self as sig, RelayKind, SdpKind};
 use serde_json::{json, Value};
 
 const OUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native/shared/generated/vectors/p2p-signal-core.json");
@@ -34,9 +34,8 @@ fn main() {
         ("reoffer", "room", sig::reoffer_frame()),
         ("id relay", "room", sig::relay_frame(RelayKind::Id, r#"{"t":"id","ct":"AAAA"}"#)),
         ("call relay", "room", sig::relay_frame(RelayKind::Call, r#"{"t":"olm","b":"AQID"}"#)),
-        ("house sealed offer", "house", sig::house_sdp_frame(Some("space-core"), "AL-B", SdpKind::Offer, &HouseBody::Sealed(&sealed_sdp)).unwrap()),
-        ("house plain answer", "house", sig::house_sdp_frame(Some("space-core"), "AL-B", SdpKind::Answer, &HouseBody::Plain(SDP)).unwrap()),
-        ("house sealed candidate", "house", sig::house_ice_frame(None, "AL-C", &HouseBody::Sealed(&sealed_sdp)).unwrap()),
+        ("house sealed offer", "house", sig::house_sdp_frame(Some("space-core"), "AL-B", SdpKind::Offer, &sealed_sdp).unwrap()),
+        ("house sealed candidate", "house", sig::house_ice_frame(None, "AL-C", &sealed_sdp).unwrap()),
         ("call offer", "call", sig::call_signal_text(r#"{"_t":"call","action":"offer","callType":"video","sdp":"v=0","nonce":"core-1"}"#).unwrap()),
         ("call hangup", "call", sig::call_signal_text(r#"{"_t":"call","action":"hangup","callType":"audio","reason":"rejected","nonce":"core-2"}"#).unwrap()),
     ];

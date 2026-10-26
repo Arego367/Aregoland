@@ -115,8 +115,15 @@ test('aktiver Call ueberlebt WS-Abbruch und tritt automatisch wieder bei', async
       return { authSent, joinSent };
     };
 
+    // 3887: no house call without E2EE hooks — keys that seal, nothing more.
+    const e2ee = {
+      loadOwnKey: async () => new Uint8Array(32).fill(1),
+      loadPeerKey: async () => new Uint8Array(32).fill(1),
+      distribute: async () => {}, rotateAndDistribute: async () => {},
+      subscribeKeyChanges: () => () => {},
+    };
     // join() resolved erst nach `space_call_joined` — daher nicht awaiten.
-    void mgr.join('space-1', 'AC-ME', 'audio');
+    void mgr.join('space-1', 'AC-ME', 'audio', e2ee as any);
 
     const ws1 = await waitMgrSocket(null);
     const h1 = await driveToActive(ws1);
@@ -216,7 +223,14 @@ test('Leitung zu vor dem Beitritt: join scheitert statt auf joining zu hängen',
       onMutedByModerator: () => {},
       onScreenShareChange: () => {},
     });
-    const joined = mgr.join('space-1', 'AC-ME', 'audio');
+    // 3887: no house call without E2EE hooks — keys that seal, nothing more.
+    const e2ee = {
+      loadOwnKey: async () => new Uint8Array(32).fill(1),
+      loadPeerKey: async () => new Uint8Array(32).fill(1),
+      distribute: async () => {}, rotateAndDistribute: async () => {},
+      subscribeKeyChanges: () => () => {},
+    };
+    const joined = mgr.join('space-1', 'AC-ME', 'audio', e2ee as any);
 
     let ws: any = null;
     for (let i = 0; i < 150 && !ws; i++) {
@@ -289,7 +303,14 @@ test('Leitung geht nie auf: zweiter Versuch, dann scheitert der Beitritt', async
       onScreenShareChange: () => {},
     });
     (mgr as any).lineOpenTimeoutMs = 300;
-    const joined = mgr.join('space-1', 'AC-ME', 'audio');
+    // 3887: no house call without E2EE hooks — keys that seal, nothing more.
+    const e2ee = {
+      loadOwnKey: async () => new Uint8Array(32).fill(1),
+      loadPeerKey: async () => new Uint8Array(32).fill(1),
+      distribute: async () => {}, rotateAndDistribute: async () => {},
+      subscribeKeyChanges: () => () => {},
+    };
+    const joined = mgr.join('space-1', 'AC-ME', 'audio', e2ee as any);
 
     // Only the manager's own lines count — the app's inbox listener opens
     // sockets of its own on the same mock (448cf).

@@ -46,9 +46,9 @@ export const appcore_query: (a: number, b: number, c: number, d: number, e: numb
 export const appcore_read: (a: number, b: number, c: number) => void;
 export const appcore_subscribe: (a: number, b: number) => number;
 export const appcore_unsubscribe: (a: number, b: number) => void;
-export const houseIceFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const houseIceFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const houseReadSignal: (a: number, b: number, c: number) => void;
-export const houseSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+export const houseSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
 export const houseSignalOpen: (a: number, b: number, c: number, d: number, e: number) => void;
 export const houseSignalSeal: (a: number, b: number, c: number, d: number, e: number) => void;
 export const olmaccount_createInboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

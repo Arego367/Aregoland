@@ -181,10 +181,10 @@ export class WireUnpacked {
 }
 
 /**
- * `houseIceFrame(spaceId, targetId, body)`: the sealed object or the plain
- * candidate, each as JSON text.
+ * `houseIceFrame(spaceId, targetId, sealed)`: the sealed object as JSON text
+ * — there is no plain candidate (3887).
  */
-export function houseIceFrame(space: string | null | undefined, target: string, sealed?: string | null, candidate?: string | null): string;
+export function houseIceFrame(space: string | null | undefined, target: string, sealed: string): string;
 
 /**
  * `readHouseSignal(msg)`, the frame as JSON text: the read as JSON text in
@@ -193,10 +193,10 @@ export function houseIceFrame(space: string | null | undefined, target: string, 
 export function houseReadSignal(text: string): string;
 
 /**
- * `houseSdpFrame(spaceId, targetId, sdpType, body)`: the sealed object as
- * JSON text, or the plain SDP.
+ * `houseSdpFrame(spaceId, targetId, sdpType, sealed)`: the sealed object as
+ * JSON text — there is no plain SDP (3887).
  */
-export function houseSdpFrame(space: string | null | undefined, target: string, kind: string, sealed?: string | null, plain?: string | null): string;
+export function houseSdpFrame(space: string | null | undefined, target: string, kind: string, sealed: string): string;
 
 /**
  * `openHouseSignal(key, sealed)`, the sealed object as JSON text.
@@ -375,9 +375,9 @@ export interface InitOutput {
     readonly appcore_read: (a: number, b: number, c: number) => void;
     readonly appcore_subscribe: (a: number, b: number) => number;
     readonly appcore_unsubscribe: (a: number, b: number) => void;
-    readonly houseIceFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly houseIceFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly houseReadSignal: (a: number, b: number, c: number) => void;
-    readonly houseSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly houseSdpFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly houseSignalOpen: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly houseSignalSeal: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly olmaccount_createInboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

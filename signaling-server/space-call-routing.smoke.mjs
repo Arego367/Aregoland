@@ -9,7 +9,7 @@
 //     beim Beitritt zweier Nutzer.
 //  3. Scoped Knoten (channel-spezifisch) erhält KEINEN space-call-Verkehr —
 //     Calls sind pro Space, nicht pro Channel.
-//  4. `space_call_sdp`, `space_call_ice` werden direkt an Ziel ausgeliefert UND
+//  4. `space_call_sdp`, `space_call_ice` (nur versiegelt, 3887) werden direkt an Ziel ausgeliefert UND
 //     als Kopie an den Haus-weiten Knoten.
 //  5. `space_call_leave` löst Knoten-Kopie aus.
 //  6. `mode` ist immer `mesh` — auch bei 5 Teilnehmern (kein SFU-Switch mehr).
@@ -314,27 +314,56 @@ async function run() {
   // — 4. SDP/ICE: direkt an Ziel + Kopie an Knoten. —
   hausLog.length = 0;
   userBLog.length = 0;
+  // 3887: only sealed bodies pass; a plain SDP/candidate (the device's
+  // addresses) is never passed on — not alone, not beside a sealed one.
+  const SEALED = { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'AAAA' };
+  const PLAIN_SDP = 'v=0\r\no=test 203.0.113.9';
+  const PLAIN_ICE = 'candidate:1 1 udp 1 1.2.3.4 1234 typ host';
   userA.send(JSON.stringify({
     type: 'space_call_sdp', spaceId: SPACE_ID, targetId: ID_B,
-    sdp: 'v=0\r\no=test', sdpType: 'offer',
+    sealedSdp: SEALED, sdp: PLAIN_SDP, sdpType: 'offer',
   }));
   await new Promise(r => setTimeout(r, 150));
   const sdpAtB = userBLog.find(m => m.type === 'space_call_sdp' && m.fromId === ID_A);
   assertTrue(!!sdpAtB, 'user B got SDP direct relay');
+  assertEq(JSON.stringify(sdpAtB?.sealedSdp), JSON.stringify(SEALED), 'the sealed SDP passes as sent');
+  assertTrue(sdpAtB && !('sdp' in sdpAtB), '3887: no plain SDP is passed on beside the sealed one');
   const sdpAtHaus = hausLog.find(m => m.type === 'space_call_sdp' && m.spaceId === SPACE_ID);
   assertTrue(!!sdpAtHaus, 'haus-weit node got SDP copy');
+  assertTrue(sdpAtHaus && !('sdp' in sdpAtHaus), '3887: the node copy carries no plain SDP either');
+
+  hausLog.length = 0;
+  userBLog.length = 0;
+  userA.send(JSON.stringify({
+    type: 'space_call_sdp', spaceId: SPACE_ID, targetId: ID_B,
+    sdp: PLAIN_SDP, sdpType: 'answer',
+  }));
+  await new Promise(r => setTimeout(r, 150));
+  assertTrue(!userBLog.some(m => m.type === 'space_call_sdp'), '3887: a plain SDP is dropped, not relayed');
+  assertTrue(!hausLog.some(m => m.type === 'space_call_sdp'), '3887: nor copied to a node');
 
   hausLog.length = 0;
   userBLog.length = 0;
   userA.send(JSON.stringify({
     type: 'space_call_ice', spaceId: SPACE_ID, targetId: ID_B,
-    candidate: 'candidate:1 1 udp 1 1.2.3.4 1234 typ host',
+    sealedCandidate: SEALED, candidate: PLAIN_ICE,
   }));
   await new Promise(r => setTimeout(r, 150));
   const iceAtB = userBLog.find(m => m.type === 'space_call_ice' && m.fromId === ID_A);
   assertTrue(!!iceAtB, 'user B got ICE direct relay');
+  assertTrue(iceAtB && !('candidate' in iceAtB), '3887: no plain candidate is passed on beside the sealed one');
   const iceAtHaus = hausLog.find(m => m.type === 'space_call_ice' && m.spaceId === SPACE_ID);
   assertTrue(!!iceAtHaus, 'haus-weit node got ICE copy');
+
+  hausLog.length = 0;
+  userBLog.length = 0;
+  userA.send(JSON.stringify({
+    type: 'space_call_ice', spaceId: SPACE_ID, targetId: ID_B,
+    candidate: PLAIN_ICE,
+  }));
+  await new Promise(r => setTimeout(r, 150));
+  assertTrue(!userBLog.some(m => m.type === 'space_call_ice'), '3887: a plain candidate is dropped, not relayed');
+  assertTrue(!hausLog.some(m => m.type === 'space_call_ice'), '3887: nor copied to a node');
 
   // — 5. Leave: Knoten erhält participant_left-Kopie. —
   hausLog.length = 0;
