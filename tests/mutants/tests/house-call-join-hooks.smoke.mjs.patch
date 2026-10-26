@@ -1,5 +1,5 @@
 --- a/src/app/lib/testmode/catalog.ts
 +++ b/src/app/lib/testmode/catalog.ts
-@@ -3572,1 +3572,1 @@
+@@ -3447,1 +3447,1 @@
 -        void m.join(founded.id, identity.deviceId, 'audio', houseCallE2EE(founded.id, identity.deviceId),
 +        void m.join(founded.id, identity.deviceId, 'audio', undefined, // mutant 3888: the scenario joins without hooks

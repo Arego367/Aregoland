@@ -1,11 +1,14 @@
---- a/src/app/lib/testmode/scenarios.ts
-+++ b/src/app/lib/testmode/scenarios.ts
-@@ -198,7 +198,7 @@
-   const entries = Object.entries(touched);
-   const runnable = runnableScenarios(catalog, caps, {}, (id) => lastRun(id)?.at, now);
-   const ran = new Set(runnable.map((s) => s.id));
--  const out: QueueEntry[] = orderRound(runnable, touched, lastRun, pageLoadedAt).map((s) => {
-+  const out: QueueEntry[] = runnable.map((s) => { /* mutant 3815: the catalog's order, not the device's */
-     const lift = liftOf(s, entries, lastRun(s.id), pageLoadedAt);
-     return lift ? { id: s.id, st: 'vorn', s: lift.section, t: lift.at } : { id: s.id, st: 'reihe' };
-   });
+# 3642bl: the code under test runs in the core's test module (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/testmode/rules.rs b/core/src/testmode/rules.rs
+--- a/core/src/testmode/rules.rs
++++ b/core/src/testmode/rules.rs
+@@ -253,7 +253,8 @@
+         .collect();
+     let ran = runnable(&cands, caps, &[], now);
+     let rows: Vec<(Vec<U16>, Option<LastRun>)> = ran.iter().map(|&i| (catalog[i].sections.clone(), catalog[i].last)).collect();
+-    let mut out: Vec<(usize, QueueState)> = order_round(&rows, touched, page_loaded_at)
++    let _ = &rows;
++    let mut out: Vec<(usize, QueueState)> = (0..ran.len()) // mutant 3815: the catalog's order, not the device's
+         .into_iter()
+         .map(|k| {
+             let i = ran[k];
