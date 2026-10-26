@@ -119,6 +119,9 @@ console.warn = (...args) => {
 };
 
 const { internalSaveSpaceRecord } = await import("../src/app/lib/space-cloud-index-sync.ts");
+// 3835cq: the house index is the core"s (cards module); in the app the house
+// cloud screen opens only once it stands.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { putVaultEntry } = await import("../src/app/lib/space-download-vault.ts");
 const {
   listLibraryItems, countLibraryEntitlements, refreshLibrary, refreshLibraryThrottled,

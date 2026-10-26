@@ -1,0 +1,13 @@
+--- a/core/src/cards/cloud/house_index.rs
++++ b/core/src/cards/cloud/house_index.rs
+@@ -170,9 +170,7 @@
+         }
+         match at {
+             Some(i) => {
+-                if !same(all[i].prop("spaceId")?, record.prop("spaceId")?) {
+-                    return Ok(false);
+-                }
++                // mutant 3835cq: a record overwrites one of the same id from another house
+                 if ts(all[i].prop("updatedAt")?) >= ts(record.prop("updatedAt")?) {
+                     return Ok(false);
+                 }

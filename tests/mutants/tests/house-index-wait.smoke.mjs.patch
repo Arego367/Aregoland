@@ -1,0 +1,12 @@
+--- a/src/app/lib/space-cloud-index-sync.ts
++++ b/src/app/lib/space-cloud-index-sync.ts
+@@ -1124,8 +1124,7 @@
+   envelope: SpaceCloudIndexEnvelope,
+ ): Promise<void> {
+   if (!message || !message.space_id) return;
+-  // 3835cq: the index is the core's — a message at start waits for the cards module.
+-  if (!cardsReady()) await whenCards();
++  // mutant 3835cq: an index message asks the core without waiting for it
+   const spaceId = envelope?.spaceId ?? '';
+   const sender = envelope?.senderDeviceId ?? '';
+   // Das Haus steht im Umschlag. Die Nachricht darf es nur wiederholen — weicht

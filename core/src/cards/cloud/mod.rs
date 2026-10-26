@@ -53,6 +53,7 @@ pub mod transfer;
 pub mod desktop_relay;
 pub mod cross_owner;
 pub mod cross_owner_outbox;
+pub mod house_index;
 pub mod house_proofs;
 pub mod backup_rules;
 pub mod capture;
@@ -369,7 +370,7 @@ impl<'de> Deserialize<'de> for CloudAction {
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
             "queue" => queue_op(v).map(CloudAction::Queue),
             "capture" => capture_op(v).map(CloudAction::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs") => Ok(CloudAction::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs" | "houseIndex") => Ok(CloudAction::Providers(providers::part(p), v)),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -384,7 +385,7 @@ impl<'de> Deserialize<'de> for CloudQuery {
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
             "queue" => queue_q(v).map(CloudQuery::Queue),
             "capture" => capture_q(v).map(CloudQuery::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs") => Ok(CloudQuery::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs" | "houseIndex") => Ok(CloudQuery::Providers(providers::part(p), v)),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)

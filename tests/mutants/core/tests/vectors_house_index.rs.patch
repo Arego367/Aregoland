@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_index.rs
++++ b/core/src/cards/cloud/house_index.rs
+@@ -42,7 +42,7 @@
+ /// How far ahead of the own clock a re-stamp may follow an old stamp.
+ const STAMP_FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
+ const MAX_DELETIONS: usize = 500;
+-const DELETION_RETENTION_MS: f64 = 180.0 * 24.0 * 60.0 * 60.0 * 1000.0;
++const DELETION_RETENTION_MS: f64 = 182.0 * 24.0 * 60.0 * 60.0 * 1000.0; // mutant 3835cq: the archive keeps 182 days
+ /// Characters a snapshot message may carry (before base64 and envelope).
+ const SNAPSHOT_BUDGET: usize = 300_000;
+ /// Kinds that name a creator.

@@ -49,6 +49,7 @@ import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '
 import { evaluateRoomCloudAccess, evaluateRoomAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
 import { readSpaceRecords, spaceChainFolderId, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord, type SpaceIndexDownloadRecord } from '@/app/lib/space-cloud-index-sync';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -866,6 +867,8 @@ export async function applyIncomingSpaceCloudRelay(
   msg: SpaceCloudRelayMessage,
   envelope: SpaceCloudRelayEnvelope,
 ): Promise<void> {
+  // 3835cq: the house index the bridge reads is the core's — wait for the cards module.
+  if (!cardsReady()) await whenCards();
   const me = myDeviceId(envelope?.spaceId ?? '');
   const senderDeviceId = (envelope?.senderDeviceId ?? '').trim();
   if (!senderDeviceId || senderDeviceId === me) return;

@@ -56,6 +56,9 @@ const FIRST = '2026-01-01T00:00:00.000Z';
 store.set('aregoland_identity', JSON.stringify({ deviceId: ME, keyType: 'jwk', displayName: 'Ich', createdAt: FIRST }));
 
 const api = await import('../src/app/lib/space-cloud-api.ts');
+// 3835cq: the house index is the core's (cards module); in the app the house
+// cloud screen opens only once it stands.
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const SK = null;
 
 const FILES = 'aregoland_space_index_files';

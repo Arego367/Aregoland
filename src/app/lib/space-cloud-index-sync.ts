@@ -48,7 +48,7 @@
  *  - Jeder Datensatz muss auf dasselbe Haus lauten (`recordFitsSpace`).
  *  - Kein Schreiben überschreibt und keine Löschung entfernt einen lokal
  *    liegenden Eintrag eines ANDEREN Hauses.
- *  - Lösch-Notizen tragen das Haus im Schlüssel ({@link tombKey}).
+ *  - Lösch-Notizen tragen das Haus im Schlüssel (`<house>:<id>`, the core's since 3835cq).
  *
  * SCHREIB-RECHTE (1051b): innerhalb des Hauses entscheidet nicht mehr der blosse
  * Zeitstempel. Jeder eingehende Datensatz braucht den unterschriebenen
@@ -66,30 +66,21 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
 import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
-import {
-  markTombstone,
-  clearTombstone,
-  isResurrection,
-  exportTombstones,
-  type TombstoneBundle,
-} from "@/app/lib/device-sync-tombstones";
+import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import {
   createSpaceIndexDeleteProof,
-  verifySpaceIndexDeleteProof,
   type SpaceIndexDeleteProof,
 } from "@/app/lib/space-cloud-index-delete-signature";
 import {
   createSpaceIndexWriteProof,
-  verifySpaceIndexWriteProof,
   createSpaceIndexCreateProof,
-  verifySpaceIndexCreateProof,
-  CREATE_PROOF_CUTOFF_MS,
   SELF_CREATED_KINDS,
   type SpaceIndexWriteProof,
   type SpaceIndexCreateProof,
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
-import { writeLocal, readLocalList, type LocalKey, localKey } from "@/app/lib/local-store";
+import { type LocalKey, localKey } from "@/app/lib/local-store";
+import { actCard, cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -332,40 +323,32 @@ const STORE: Record<SpaceIndexKind, StoreMeta> = {
 };
 
 export const SPACE_INDEX_KINDS = Object.keys(STORE) as SpaceIndexKind[];
-const ALL_POTS = SPACE_INDEX_KINDS.map((k) => STORE[k].pot);
-const KNOWN_KINDS = new Set<string>(SPACE_INDEX_KINDS);
+// 3835cq: the stores, their deletion notes and the rules are the core's
+// (`core/src/cards/cloud/house_index.rs`, part `houseIndex`, card 10 10.53);
+// the core names the keys itself — declared here for the door list.
+void STORE;
+
+/** The core's part for the house index (a question). */
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseIndex: q });
+/** A question with its closed answer while the cards module loads (condition 1). */
+const askOr = <T>(q: Record<string, unknown>, whileLoading: T): T =>
+  queryCardOr<T, T>(CoreCard.Cloud, { houseIndex: q }, whileLoading);
+/** An action; the events its writes fired go out here, in order. */
+function act<T>(a: Record<string, unknown>): T {
+  const done = actCard<{ out: T; events: string[] }>(CoreCard.Cloud, { houseIndex: a });
+  for (const name of done.events) dispatch(name);
+  return done.out;
+}
+const text = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
 
 /**
- * 1051a: Schlüssel einer Lösch-Notiz — mit dem HAUS davor. Die Töpfe sind
- * hausübergreifend (ein Gerät hält alle seine Häuser in denselben `spaceidx_*`),
- * und eine Notiz wird auch für einen hier UNBEKANNTEN Eintrag gesetzt (das ist
- * ihr Zweck: sie soll ihn vorbeugend abweisen). Ohne das Haus im Schlüssel
- * verdeckte eine berechtigte Löschung in Haus A einen später eintreffenden
- * Eintrag aus Haus B, dessen Id sie nur zu nennen brauchte.
- *
- * Bestand: vor 1051a geschriebene Notizen tragen die blosse Id. Sie werden
- * weiter GELESEN (sonst käme eine längst gelöschte Datei über einen alten
- * Schnappschuss zurück — der 257b-Bug), aber nicht mehr geschrieben.
- */
-function tombKey(spaceId: string, id: string): string {
-  return `${spaceId}:${id}`;
-}
-
-/** Verdeckt eine Lösch-Notiz diesen Eintrag? Neue (haus-gebundene) + Bestands-Form. */
-function isIndexResurrection(pot: string, spaceId: string, id: string, recordTsMs: number): boolean {
-  return isResurrection(pot, tombKey(spaceId, id), recordTsMs) || isResurrection(pot, id, recordTsMs);
-}
-
-/**
- * 944a: True nur für die hier im Code festgelegten Record-Arten. Die Art aus dem
- * Paket wählt den Speicher-Topf aus — ohne diese Schranke benennte der Absender
- * den Topf selbst (`STORE['__proto__']` liefert das Prototyp-Objekt, `STORE[x]`
- * einer unbekannten Art `undefined`, beides mit Müll-Schreibvorgängen bzw.
- * einem stillen Abbruch der ganzen Nachricht als Folge). `Set.has` statt
- * Objekt-Zugriff, damit `__proto__`/`constructor` nicht durchrutschen.
+ * 1051a: a deletion note's key carries the HOUSE (`<house>:<id>`); notes of
+ * the old form (the bare id) are still read, no longer written. 944a: only
+ * the kinds fixed here choose a pot (`Set.has`, so `__proto__` does not slip
+ * through). Both are the core's (3835cq).
  */
 function isKnownKind(kind: unknown): kind is SpaceIndexKind {
-  return typeof kind === 'string' && KNOWN_KINDS.has(kind);
+  return ask<boolean>({ q: 'knownKind', kind: text(kind) });
 }
 
 // ── Transport-Nutzlast (reist über den Haus-Sync-Envelope) ───────────────────
@@ -443,10 +426,9 @@ function nowIso(): string { return new Date().toISOString(); }
  * den jeder Empfänger verwarf.
  */
 export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
-  const now = Date.now();
-  const prev = obj.updatedAt ? Date.parse(obj.updatedAt) : NaN;
-  const at = Number.isFinite(prev) ? Math.max(now, Math.min(prev + 1, now + STAMP_FUTURE_TOLERANCE_MS)) : now;
-  return { ...withoutWriteProof(obj), updatedAt: new Date(at).toISOString() };
+  // The new stamp is the core's (2949r: up to 5 minutes after an old stamp ahead).
+  const updatedAt = ask<string>({ q: 'stampAt', updatedAt: text(obj.updatedAt) });
+  return { ...withoutWriteProof(obj), updatedAt };
 }
 
 /** Derselbe Datensatz ohne `writeProof`. */
@@ -455,24 +437,6 @@ function withoutWriteProof<T>(obj: T): T {
   const copy = { ...obj } as T & { writeProof?: unknown };
   delete copy.writeProof;
   return copy;
-}
-
-/** How far ahead of the own clock a re-stamp may follow an old stamp. */
-const STAMP_FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
-
-/** Vergleicht zwei `updatedAt`-Werte. Fehlend → epoch (= verliert immer). */
-function ts(updatedAt?: string): number {
-  return updatedAt ? Date.parse(updatedAt) || 0 : 0;
-}
-
-function safeRead<T>(key: string): T[] {
-  // Through the shelf, like the writes (`writeLocal`): a list that could only be
-  // shelved (storage full) is still what this device holds.
-  return readLocalList<T>(key);
-}
-
-function safeWrite(key: LocalKey, list: unknown): void {
-  writeLocal(key, JSON.stringify(list));
 }
 
 function dispatch(name: string): void {
@@ -488,62 +452,40 @@ export function readSpaceRecords<T extends SpaceIndexRecord = SpaceIndexRecord>(
   kind: SpaceIndexKind,
   spaceId: string,
 ): T[] {
-  return safeRead<T>(STORE[kind].key).filter((r) => r.spaceId === spaceId);
+  // Through the shelf (a list that could only be shelved is still what this
+  // device holds); nothing while the cards module loads.
+  return JSON.parse(askOr<string>({ q: 'read', kind, spaceId }, '[]'));
 }
 
-/** Ein einzelner Record nach id, oder undefined. */
+/** Ein einzelner Record nach id, oder undefined (while loading: undefined). */
 export function readSpaceRecord<T extends SpaceIndexRecord = SpaceIndexRecord>(
   kind: SpaceIndexKind,
   id: string,
 ): T | undefined {
-  return safeRead<T>(STORE[kind].key).find((r) => r.id === id);
+  const found = askOr<string | null>({ q: 'readOne', kind, id: text(id) }, null);
+  return found === null ? undefined : JSON.parse(found);
 }
 
 /**
  * 3764j: the folder whose storage chain a house folder writes and reads with —
  * its top ancestor (card 10.5: only top folders carry a chain, subfolders
  * inherit it; the server resolved it so until A6b). An unknown folder, or one
- * whose parents run in a circle, answers with the last folder reached.
+ * whose parents run in a circle, answers with the last folder reached — and,
+ * while the cards module loads, with the folder itself.
  */
 export function spaceChainFolderId(spaceId: string, folderId: string): string {
-  const parents = new Map<string, string | null>();
-  for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parents.set(f.id, f.parentFolderId ?? null);
-  let cur = folderId;
-  const seen = new Set<string>([cur]);
-  for (;;) {
-    const parent = parents.get(cur);
-    if (!parent || seen.has(parent)) return cur;
-    seen.add(parent);
-    cur = parent;
-  }
+  return askOr<string>({ q: 'chainFolder', spaceId, folderId }, folderId);
 }
 
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
-/** True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. */
+/**
+ * True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. Last write
+ * wins; 1051a: a record never overwrites one of the same id from another
+ * house, and a deletion note covers it (the core's, 3835cq).
+ */
 export function internalSaveSpaceRecord(kind: SpaceIndexKind, record: SpaceIndexRecord): boolean {
-  const meta = STORE[kind];
-  if (isIndexResurrection(meta.pot, record.spaceId, record.id, ts(record.updatedAt))) return false;
-  const all = safeRead<SpaceIndexRecord>(meta.key);
-  const idx = all.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    // 1051a: Die Töpfe sind hausübergreifend und nach `id` geschlüsselt — ein
-    // Datensatz überschreibt darum NIE einen gleichnamigen aus einem anderen
-    // Haus. Sonst böge ein Mitglied von Haus A Name und Speicher-Ort einer Datei
-    // aus Haus B um, ohne je in B gewesen zu sein (die Id genügte). Record-Ids
-    // sind hausübergreifend eindeutig; ein legitimer Wechsel des Hauses an einer
-    // bestehenden Id gibt es nicht.
-    if (all[idx].spaceId !== record.spaceId) return false;
-    if (ts(all[idx].updatedAt) >= ts(record.updatedAt)) return false;
-    all[idx] = record;
-  } else {
-    all.push(record);
-  }
-  clearTombstone(meta.pot, tombKey(record.spaceId, record.id));
-  clearTombstone(meta.pot, record.id);
-  safeWrite(meta.key, all);
-  dispatch(meta.notify);
-  return true;
+  return act<boolean>({ op: 'save', kind, record: text(record) });
 }
 
 /**
@@ -557,16 +499,7 @@ export function internalRemoveSpaceRecord(
   id: string,
   deletedAtMs = Date.now(),
 ): boolean {
-  const meta = STORE[kind];
-  const all = safeRead<SpaceIndexRecord>(meta.key);
-  const local = all.find((r) => r.id === id);
-  if (local && local.spaceId !== spaceId) return false;
-  markTombstone(meta.pot, tombKey(spaceId, id), deletedAtMs);
-  const filtered = all.filter((r) => r.id !== id);
-  if (filtered.length === all.length) return false;
-  safeWrite(meta.key, filtered);
-  dispatch(meta.notify);
-  return true;
+  return act<boolean>({ op: 'remove', kind, spaceId, id, at: deletedAtMs });
 }
 
 // ── Empfänger-Auflösung + Broadcast über die Haus-Sync ────────────────────────
@@ -695,13 +628,8 @@ function attachWriteProof(
   record: SpaceIndexRecord,
   proof: SpaceIndexWriteProof,
 ): void {
-  const meta = STORE[kind];
-  const all = safeRead<SpaceIndexRecord>(meta.key);
-  const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
-  if (idx < 0 || all[idx].updatedAt !== record.updatedAt) return;
-  if (all[idx].writeProof) return;   // 1051e: einen vorhandenen nie ersetzen
-  all[idx] = { ...all[idx], writeProof: proof };
-  safeWrite(meta.key, all);
+  // 1051e: einen vorhandenen nie ersetzen (the core's).
+  act({ op: 'attachWriteProof', kind, record: text(record), proof: text(proof) });
 }
 
 /**
@@ -714,13 +642,12 @@ async function withOwnCreateProof(kind: SpaceIndexKind, record: SpaceIndexRecord
   if (record.createProof || !SELF_CREATED_KINDS.includes(kind)) return record;
   const createProof = await createSpaceIndexCreateProof({ kind, record });
   if (!createProof) return record;
-  const meta = STORE[kind];
-  const all = safeRead<SpaceIndexRecord>(meta.key);
-  const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
-  if (idx < 0 || all[idx].updatedAt !== record.updatedAt || all[idx].writeProof || all[idx].createProof) return record;
-  all[idx] = { ...all[idx], createProof };
-  safeWrite(meta.key, all);
-  return { ...record, createProof };
+  return attachCreateProof(kind, record, createProof);
+}
+
+/** The creation proof on the stored copy (same `updatedAt`, no proof on it yet) and the returned one. */
+function attachCreateProof(kind: SpaceIndexKind, record: SpaceIndexRecord, createProof: SpaceIndexCreateProof): SpaceIndexRecord {
+  return JSON.parse(act<string>({ op: 'attachCreateProof', kind, record: text(record), proof: text(createProof) }));
 }
 
 // ── Alt-Bestand nachzeichnen (1051e) ─────────────────────────────────────────
@@ -758,21 +685,6 @@ const BACKFILL_CHUNK = 25;
 /** Obergrenze je Haus-Öffnen. Was übrig bleibt, kommt beim nächsten Mal dran. */
 const BACKFILL_MAX_PER_RUN = 500;
 
-/**
- * Habe ICH diesen Datensatz gemacht — belegt aus dem Datensatz selbst, nicht
- * geraten? Ein fremder wird NIE unterschrieben: sonst beglaubigte der
- * Überbringer fremden Inhalt und die Grenze aus 1051b stünde wieder offen.
- */
-function isOwnAuthored(kind: SpaceIndexKind, rec: SpaceIndexRecord, me: string): boolean {
-  if (kind === 'fileDeleteRequest') {
-    // Der Antragsteller ist der Urheber — aber nur, solange der Antrag offen
-    // ist. Sobald entschieden wurde, stammt der Stand vom Verwalter, nicht mehr
-    // von ihm (und das Empfangs-Gate liesse ihn ohnehin nicht durch).
-    const req = rec as SpaceIndexFileDeleteRequestRecord;
-    return req.requestedByDeviceId === me && req.status === 'pending';
-  }
-  return (rec as { createdByDeviceId?: unknown }).createdByDeviceId === me;
-}
 
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -812,15 +724,21 @@ export async function backfillOwnWriteProofs(spaceId: string): Promise<number> {
 
 const backfillRunning = new Set<string>();
 
+/**
+ * The own records of a kind still without a proof, not covered by a deletion
+ * note. ICH habe ihn gemacht — belegt aus dem Datensatz selbst, nicht geraten
+ * (bei einem Lösch-Antrag: mein noch offener); ein fremder wird NIE
+ * unterschrieben (the core's, 3835cq).
+ */
+function backfillTodo(kind: SpaceIndexKind, spaceId: string, me: string): SpaceIndexRecord[] {
+  return JSON.parse(ask<string>({ q: 'backfillTodo', kind, spaceId, me }));
+}
+
 async function runBackfill(spaceId: string, me: string): Promise<number> {
+  if (!cardsReady()) await whenCards();
   let done = 0;
   for (const kind of AUTHORED_KINDS) {
-    const meta = STORE[kind];
-    const todo = readSpaceRecords(kind, spaceId).filter((rec) =>
-      !rec.writeProof
-      && isOwnAuthored(kind, rec, me)
-      && !isIndexResurrection(meta.pot, spaceId, rec.id, ts(rec.updatedAt)));
-    for (const rec of todo) {
+    for (const rec of backfillTodo(kind, spaceId, me)) {
       if (done >= BACKFILL_MAX_PER_RUN) return done;
       if (done > 0 && done % BACKFILL_CHUNK === 0) await yieldToUi();
       // 3005c: still unsigned, so the creation proof can go in before the
@@ -849,47 +767,22 @@ const DELETIONS_KEY = localKey("aregoland_space_index_deletions", {
   travels: "space",
   how: "Das Archiv der Lösch-Nachweise fährt im Schnappschuss des Haus-Abgleichs mit.",
 });
+void DELETIONS_KEY;
 
 /**
- * Obergrenze des Archivs (neueste zuerst) — wie beim Entzugs-Archiv der
- * Raum-Rechte (898). Länger als die 180 Tage der Lösch-Notizen muss ein Nachweis
- * nicht überleben: danach kann kein so alter Datensatz mehr auftauchen. Läuft
- * ein sehr betriebsames Haus über den Deckel, fällt der ÄLTESTE Nachweis aus dem
- * Archiv — die Löschung selbst bleibt lokal bestehen (Lösch-Notiz), nur das
- * Weiterreichen an ein lange offline gewesenes Gerät entfällt.
+ * Nachweis ins Archiv legen (neueste zuerst, je Eintrag nur der jüngste).
+ * Obergrenze 500 — wie beim Entzugs-Archiv der Raum-Rechte (898) —, länger als
+ * die 180 Tage der Lösch-Notizen überlebt keiner (the core's, 3835cq). Läuft
+ * ein sehr betriebsames Haus über den Deckel, fällt der ÄLTESTE Nachweis aus
+ * dem Archiv — die Löschung selbst bleibt lokal bestehen.
  */
-const MAX_DELETIONS = 500;
-/**
- * `storeDeletionProof` sweeps in the same call it writes. A test that passes a fixed
- * calendar date as the deletion time therefore turns red on its own once that
- * date is DELETION_RETENTION_MS old — deletion times in tests hang on the run's clock
- * (`Date.now()`). A fixed `updatedAt` on entries without a deletion proof does
- * not age and may stay.
- */
-const DELETION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
-
-function readDeletions(): SpaceIndexDeleteProof[] {
-  return safeRead<SpaceIndexDeleteProof>(DELETIONS_KEY);
-}
-
-/** Nachweis ins Archiv legen (neueste zuerst, je Eintrag nur der jüngste). */
 function storeDeletionProof(proof: SpaceIndexDeleteProof): void {
-  const at = Date.parse(proof.deleted_at) || 0;
-  const sameRecord = (p: SpaceIndexDeleteProof) =>
-    p.space_id === proof.space_id && p.record_kind === proof.record_kind && p.record_id === proof.record_id;
-  const existing = readDeletions();
-  if (existing.some((p) => sameRecord(p) && (Date.parse(p.deleted_at) || 0) >= at)) return;
-  const cutoff = Date.now() - DELETION_RETENTION_MS;
-  const kept = [proof, ...existing.filter((p) => !sameRecord(p))]
-    .filter((p) => (Date.parse(p.deleted_at) || 0) >= cutoff)
-    .sort((a, b) => (Date.parse(b.deleted_at) || 0) - (Date.parse(a.deleted_at) || 0))
-    .slice(0, MAX_DELETIONS);
-  safeWrite(DELETIONS_KEY, kept);
+  act({ op: 'storeDeletion', proof: text(proof) });
 }
 
 /** Die archivierten Lösch-Nachweise eines Hauses (für den Schnappschuss). */
 function deletionsForSpace(spaceId: string): SpaceIndexDeleteProof[] {
-  return readDeletions().filter((p) => p.space_id === spaceId);
+  return JSON.parse(ask<string>({ q: 'deletions', spaceId }));
 }
 
 /**
@@ -908,6 +801,7 @@ export async function removeAndBroadcastSpaceRecord(
   spaceId: string,
   id: string,
 ): Promise<void> {
+  if (!cardsReady()) await whenCards();
   const deletedAt = nowIso();
   const at = Date.parse(deletedAt) || Date.now();
   // Den Bereich VOR dem Entfernen auflösen — danach ist der Eintrag weg und die
@@ -938,86 +832,21 @@ export async function removeAndBroadcastSpaceRecord(
 // ── Schnappschuss (Catch-up beim Haus-Öffnen / Beitritt) ──────────────────────
 
 /**
- * Byte-Budget je Schnappschuss-Nachricht (roh, vor Base64 + Envelope). Der
- * Haus-Sync nimmt höchstens 1 MiB Body an (`SPACE_SYNC_MAX_BODY_BYTES`) — ein
- * ungeteilter Schnappschuss eines großen Hauses reißt das Limit und geht STILL
- * verloren. Mit den Lösch-Nachweisen (je ~1 KB) gilt das erst recht, darum wie
- * bei den Raum-Rechten (898) in mehrere Nachrichten geteilt.
- */
-const SNAPSHOT_BUDGET_BYTES = 300_000;
-
-function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
-  const out: T[][] = [];
-  let cur: T[] = [];
-  let size = 0;
-  for (const item of items) {
-    const s = JSON.stringify(item)?.length ?? 0;
-    if (cur.length > 0 && size + s > budget) { out.push(cur); cur = []; size = 0; }
-    cur.push(item);
-    size += s;
-  }
-  if (cur.length > 0) out.push(cur);
-  return out;
-}
-
-/**
- * Pro-Haus-Schnappschuss als Folge von Nachrichten: erst die unterschriebenen
- * Lösch-Nachweise, dann die Datensätze (je Record-Art gestückelt). Jede
- * Teil-Nachricht ist für sich gültig und mergebar — die Reihenfolge ist
- * unerheblich, weil beide Seiten den Zeit-Anker vergleichen (Lösch-Notiz gegen
- * `updatedAt`). Die unsignierten Lösch-Notizen hängen an der ERSTEN Nachricht
- * und sind reine Rücksicht auf Geräte vor 944b.
+ * Pro-Haus-Schnappschuss als Folge von Nachrichten (the core's, 3835cq): erst
+ * die unterschriebenen Lösch-Nachweise, dann die Datensätze je Record-Art,
+ * gestückelt zu höchstens 300 000 Zeichen je Nachricht (der Haus-Sync nimmt
+ * höchstens 1 MiB Body an — ein ungeteilter Schnappschuss eines großen Hauses
+ * ginge STILL verloren). Jede Teil-Nachricht ist für sich gültig und
+ * mergebar. Die unsignierten Lösch-Notizen dieses Hauses (Bestands-Form, nur
+ * für Geräte vor 944b) hängen an der ERSTEN Nachricht.
  */
 function buildSpaceSnapshots(spaceId: string): SpaceCloudIndexSnapshotMessage[] {
-  const head = { kind: 'space-cloud-index' as const, op: 'snapshot' as const, space_id: spaceId };
-  const out: SpaceCloudIndexSnapshotMessage[] = [];
-  for (const deletions of chunkBySize(deletionsForSpace(spaceId), SNAPSHOT_BUDGET_BYTES)) {
-    out.push({ ...head, records: {}, tombstones: {}, deletions, ts: nowIso() });
-  }
-  for (const kind of SPACE_INDEX_KINDS) {
-    const items = readSpaceRecords(kind, spaceId);
-    if (items.length === 0) continue;
-    for (const chunk of chunkBySize(items, SNAPSHOT_BUDGET_BYTES)) {
-      const records: SpaceIndexSnapshotRecords = {};
-      records[kind] = chunk;
-      out.push({ ...head, records, tombstones: {}, deletions: [], ts: nowIso() });
-    }
-  }
-  if (out.length === 0) out.push({ ...head, records: {}, tombstones: {}, deletions: [], ts: nowIso() });
-  out[0].tombstones = legacyTombstonesForSpace(spaceId);
-  return out;
-}
-
-/**
- * Die Lösch-Notizen DIESES Hauses in der Bestands-Form (blosse Id) — allein für
- * Geräte vor 944b, die noch aus dem Bündel lernen. Hier nimmt sie niemand mehr
- * an (944b), und seit 1051a tragen sie das Haus im Schlüssel: es wird für die
- * Wire wieder abgestreift, und die Notizen der ANDEREN Häuser bleiben draußen —
- * bisher reiste ihre Record-Id an jedes Mitglied jedes Hauses mit.
- */
-function legacyTombstonesForSpace(spaceId: string): TombstoneBundle {
-  const prefix = `${spaceId}:`;
-  const out: TombstoneBundle = {};
-  for (const [pot, set] of Object.entries(exportTombstones(ALL_POTS))) {
-    for (const [key, at] of Object.entries(set)) {
-      if (!key.startsWith(prefix)) continue;
-      (out[pot] ??= {})[key.slice(prefix.length)] = at;
-    }
-  }
-  return out;
+  return JSON.parse(ask<string>({ q: 'snapshots', spaceId }));
 }
 
 /** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (kein Re-Broadcast). */
 function pruneTombstoned(): void {
-  for (const kind of SPACE_INDEX_KINDS) {
-    const meta = STORE[kind];
-    const all = safeRead<SpaceIndexRecord>(meta.key);
-    const keep = all.filter((r) => !isIndexResurrection(meta.pot, r.spaceId, r.id, ts(r.updatedAt)));
-    if (keep.length !== all.length) {
-      safeWrite(meta.key, keep);
-      dispatch(meta.notify);
-    }
-  }
+  act({ op: 'prune' });
 }
 
 /**
@@ -1060,41 +889,60 @@ async function applyVerifiedDeletion(
   spaceId: string,
   now: number,
 ): Promise<boolean> {
-  if (!proof || typeof proof !== 'object') return false;
-  if (!isKnownKind(proof.record_kind)) return false;
-  if (!(await verifySpaceIndexDeleteProof(proof, { spaceId, now }))) return false;
-  // 1051a: Haus-Grenze VOR der Rechte-Frage. Der Nachweis nennt nur eine Id, und
-  // die Töpfe sind hausübergreifend — liegt hier ein Eintrag dieser Id aus einem
-  // anderen Haus, geht ihn diese Löschung nichts an. Sonst räumte ein Mitglied
-  // von Haus A (wo es löschen darf) einen Eintrag aus Haus B ab.
-  const localBefore = readSpaceRecord(proof.record_kind, proof.record_id);
-  if (localBefore && localBefore.spaceId !== spaceId) return false;
-  const at = Date.parse(proof.deleted_at) || now;
+  const target = await deletionTarget(proof, spaceId, now);
+  if (!target) return false;
   // Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul.
   const { mayDeviceDeleteIndexRecord } = await import("@/app/lib/space-room-cloud");
   const allowed = mayDeviceDeleteIndexRecord({
     spaceId,
-    kind: proof.record_kind,
-    recordId: proof.record_id,
-    claimedRoomId: proof.room_id,
-    signerDeviceId: proof.signer_id,
-    at,
+    kind: target.proof.record_kind,
+    recordId: target.proof.record_id,
+    claimedRoomId: target.proof.room_id,
+    signerDeviceId: target.proof.signer_id,
+    at: target.at,
     // Der Empfangs-Zeitpunkt, NICHT der aus dem Nachweis: `deleted_at` schreibt
     // der Löschende selbst. Ohne dieses zweite „Jetzt" datierte ein
     // Ex-Bevollmächtigter jede Löschung in sein altes Vollmacht-Fenster zurück.
     now,
   });
   if (!allowed) return false;
-  // Gegenrichtung zum Replay-Schutz: liegt bei uns ein NEUERER Datensatz (der
-  // Eintrag wurde nach der Löschung neu angelegt), darf ein — echt signierter,
-  // aber alter — Nachweis ihn nicht abräumen.
-  // 2949r: the tombstone never lies ahead of the receive time — `deleted_at` may
-  // sit up to the proof's tolerance in the future, and a tombstone there refused
-  // every later legitimate write of the record as a "resurrection".
-  const tombAt = Math.min(at, now);
-  if (localBefore && ts(localBefore.updatedAt) > tombAt) return true;
-  internalRemoveSpaceRecord(proof.record_kind, spaceId, proof.record_id, tombAt);
-  storeDeletionProof(proof);
+  return applyAllowedDeletion(target, spaceId, now);
+}
+
+/** A deletion that holds and concerns this house — before its rights are asked. */
+interface DeletionTarget {
+  proof: SpaceIndexDeleteProof;
+  /** Its time anchor (`deleted_at`, else the receive time). */
+  at: number;
+  /** The record this device held before (read once, before the rights). */
+  localBefore: SpaceIndexRecord | undefined;
+}
+
+/**
+ * The check half of a deletion (the core's): the proof is an object of a
+ * known kind, its signature holds, and no record of this id from ANOTHER
+ * house lies here (1051a — the house boundary before the rights question).
+ */
+async function deletionTarget(
+  proof: SpaceIndexDeleteProof | undefined,
+  spaceId: string,
+  now: number,
+): Promise<DeletionTarget | null> {
+  if (!cardsReady()) await whenCards();
+  const t = ask<{ at: number; localBefore: string | null } | null>({ q: 'deletionTarget', proof: text(proof), spaceId, now });
+  if (!t) return null;
+  return { proof: proof as SpaceIndexDeleteProof, at: t.at, localBefore: t.localBefore === null ? undefined : JSON.parse(t.localBefore) };
+}
+
+/**
+ * The apply half, once the signer may delete there (the core's): a NEWER
+ * record held here stays (a genuine but old proof does not clear it), and the
+ * note never lies ahead of the receive time (2949r).
+ */
+function applyAllowedDeletion(target: DeletionTarget, spaceId: string, now: number): boolean {
+  const { proof, at, localBefore } = target;
+  // `kept`: a newer record held here stays — nothing removed, nothing to sweep.
+  if (act<'kept' | 'removed'>({ op: 'applyDeletion', proof: text(proof), at, localBefore: text(localBefore), spaceId, now }) === 'kept') return true;
   if (proof.record_kind === 'download') {
     // Keys, grants and the bound copy of a download another device deleted
     // (dynamic import: space-downloads imports this module).
@@ -1141,7 +989,8 @@ function sameDeferred(a: DeferredWrite, kind: SpaceIndexKind, spaceId: string, i
 function deferWrite(entry: DeferredWrite): void {
   const idx = deferredWrites.findIndex((d) => sameDeferred(d, entry.kind, entry.spaceId, entry.record.id));
   if (idx >= 0) {
-    if (ts(deferredWrites[idx].record.updatedAt) >= entry.at) return;
+    // `at` is the record's own stamp (`updatedAt`), settled or not.
+    if (deferredWrites[idx].at >= entry.at) return;
     deferredWrites.splice(idx, 1);
   }
   deferredWrites.push(entry);
@@ -1177,49 +1026,32 @@ async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' |
   });
 }
 
-/** Record kinds that name a creator (`createdByDeviceId`). */
-const CREATOR_KINDS: readonly SpaceIndexKind[] = ['folder', 'file', 'fileVersion', 'download'];
+/**
+ * 3005c — who really created an incoming record (the core's, 3835cq). The
+ * write proof only says who wrote it LAST; the creator it names is the
+ * writer's own claim. The claim stands when the signer IS the claimed
+ * creator, a copy here (or, for a version, its file here) already names the
+ * same creator, the creator's own creation proof in the record holds, or the
+ * record was created before the creation-proof cutoff (stock and devices
+ * that run the 7-days-late live app create without a proof). Otherwise the
+ * record is CREDITED TO THE SIGNER instead of refused (refusing hid such a
+ * file for good, 2949ag); the rewritten copy loses both proofs.
+ */
 
 /**
- * 3005c — who really created an incoming record. The write proof only says who
- * wrote it LAST; the creator it names is the writer's own claim. The claim
- * stands when
- *  - the signer IS the claimed creator, or
- *  - a copy here (or, for a version, its file here) already names the same
- *    creator — then it is settled, and the creator rule in
- *    `mayDeviceWriteIndexRecord` guards changes to it, or
- *  - the creator's own creation proof in the record holds, or
- *  - the record was created before {@link CREATE_PROOF_CUTOFF_MS} (stock and
- *    devices that run the 7-days-late live app create without a proof).
- * Otherwise the record is CREDITED TO THE SIGNER instead of refused: refusing
- * hid such a file on every fresh device for good (2949ag), while the signer is
- * the one person the record provably comes from. The rewritten copy loses both
- * proofs (they no longer fit); this device then does not forward it, the other
- * members still hold and forward the original.
+ * The check half of an incoming record: its write proof holds, and its
+ * creator is settled ({@link settleIncomingCreator}) — before its rights are asked.
  */
-async function settleIncomingCreator(
+async function incomingWrite(
   kind: SpaceIndexKind,
   record: SpaceIndexRecord,
   spaceId: string,
-  signer: string,
-): Promise<SpaceIndexRecord> {
-  if (!CREATOR_KINDS.includes(kind)) return record;
-  const claimed = (record as { createdByDeviceId?: unknown }).createdByDeviceId;
-  if (typeof claimed !== 'string' || !claimed || claimed === signer) return record;
-  const creatorOf = (r: SpaceIndexRecord | undefined) =>
-    r && r.spaceId === spaceId ? (r as { createdByDeviceId?: unknown }).createdByDeviceId : undefined;
-  if (creatorOf(readSpaceRecord(kind, record.id)) === claimed) return record;
-  if (kind === 'fileVersion') {
-    const fileId = (record as SpaceIndexFileVersionRecord).fileId;
-    if (typeof fileId === 'string' && creatorOf(readSpaceRecord('file', fileId)) === claimed) return record;
-  }
-  if (await verifySpaceIndexCreateProof(record, { spaceId, kind })) return record;
-  const createdAt = Date.parse(String((record as { createdAt?: unknown }).createdAt ?? ''));
-  if (Number.isFinite(createdAt) && createdAt < CREATE_PROOF_CUTOFF_MS) return record;
-  const bare = { ...record, createdByDeviceId: signer } as SpaceIndexRecord & { createdByDeviceId: string };
-  delete bare.writeProof;
-  delete bare.createProof;
-  return bare;
+  now: number,
+): Promise<DeferredWrite | null> {
+  if (!cardsReady()) await whenCards();
+  const got = ask<{ signerId: string; record: string; at: number } | null>({ q: 'incoming', kind, record: text(record) ?? 'null', spaceId, now });
+  if (!got) return null;
+  return { spaceId, kind, record: JSON.parse(got.record), signerId: got.signerId, at: got.at, since: now };
 }
 
 /**
@@ -1233,12 +1065,8 @@ async function applyIncomingRecord(
   spaceId: string,
   now: number,
 ): Promise<boolean> {
-  const proof = await verifySpaceIndexWriteProof(record, { spaceId, kind, now });
-  if (!proof) return false;
-  const settled = await settleIncomingCreator(kind, record, spaceId, proof.signer_id);
-  const entry: DeferredWrite = {
-    spaceId, kind, record: settled, signerId: proof.signer_id, at: ts(record.updatedAt), since: now,
-  };
+  const entry = await incomingWrite(kind, record, spaceId, now);
+  if (!entry) return false;
   const verdict = await decideWrite(entry, now);
   if (verdict === 'unresolved') { deferWrite(entry); return false; }
   if (verdict !== 'allow') return false;
@@ -1281,16 +1109,9 @@ export interface SpaceCloudIndexEnvelope {
  * passen, sonst nennte der Absender sein Haus selbst.
  */
 function recordFitsSpace(kind: SpaceIndexKind, rec: unknown, spaceId: string): rec is SpaceIndexRecord {
-  if (!rec || typeof rec !== 'object') return false;
-  const base = rec as SpaceIndexBase;
-  if (typeof base.id !== 'string' || !base.id) return false;
-  if (base.spaceId !== spaceId) return false;
-  // Die Aufbewahrungs-Einstellungen SIND das Haus: ihre Id ist die Haus-Id.
-  // Ohne diese Prüfung legte ein Mitglied von Haus A einen `settings`-Datensatz
-  // mit der Id von Haus B an — gelesen wird er über `readSpaceRecord('settings',
-  // spaceId)` nach Id, nicht nach Haus, und griffe damit in B.
-  if (kind === 'settings' && base.id !== spaceId) return false;
-  return true;
+  // An object with an id, of this house; the settings ARE the house — their
+  // id must be the house's (else a member of A wrote B's settings). The core's.
+  return ask<boolean>({ q: 'fits', kind, record: text(rec), spaceId });
 }
 
 /**
@@ -1312,6 +1133,8 @@ export async function applyIncomingSpaceCloudIndex(
   envelope: SpaceCloudIndexEnvelope,
 ): Promise<void> {
   if (!message || !message.space_id) return;
+  // 3835cq: the index is the core's — a message at start waits for the cards module.
+  if (!cardsReady()) await whenCards();
   const spaceId = envelope?.spaceId ?? '';
   const sender = envelope?.senderDeviceId ?? '';
   // Das Haus steht im Umschlag. Die Nachricht darf es nur wiederholen — weicht
@@ -1379,3 +1202,29 @@ export async function applyIncomingSpaceCloudIndex(
     }
   }
 }
+
+// ── 3835cq: the rules, one call each ─────────────────────────────────────────
+//
+// The vectors (`scripts/native-shared/vectors/house-index.ts`) drive these
+// calls and the receive path above; since 3835cq each is one call into the
+// core. The orchestration around them — the rights questions
+// (`space-room-cloud.ts`), the roster, the sends, the deferred writes of this
+// session, the events — is the web's.
+
+export const spaceIndexRules = {
+  read: (kind: SpaceIndexKind, spaceId: string): SpaceIndexRecord[] => readSpaceRecords(kind, spaceId),
+  readOne: (kind: SpaceIndexKind, id: string): SpaceIndexRecord | undefined => readSpaceRecord(kind, id),
+  save: (kind: SpaceIndexKind, record: SpaceIndexRecord): boolean => internalSaveSpaceRecord(kind, record),
+  remove: (kind: SpaceIndexKind, spaceId: string, id: string, at?: number): boolean => internalRemoveSpaceRecord(kind, spaceId, id, at),
+  chainFolder: (spaceId: string, folderId: string): string => spaceChainFolderId(spaceId, folderId),
+  stamp: <T extends { updatedAt?: string }>(record: T): T => stampUpdatedAt(record),
+  fits: (kind: SpaceIndexKind, record: unknown, spaceId: string): boolean => recordFitsSpace(kind, record, spaceId),
+  knownKind: (kind: unknown): boolean => isKnownKind(kind),
+  attachWriteProof: (kind: SpaceIndexKind, record: SpaceIndexRecord, proof: SpaceIndexWriteProof): void => attachWriteProof(kind, record, proof),
+  attachCreateProof: (kind: SpaceIndexKind, record: SpaceIndexRecord, proof: SpaceIndexCreateProof): SpaceIndexRecord => attachCreateProof(kind, record, proof),
+  backfillTodo: (kind: SpaceIndexKind, spaceId: string, me: string): SpaceIndexRecord[] => backfillTodo(kind, spaceId, me),
+  storeDeletion: (proof: SpaceIndexDeleteProof): void => storeDeletionProof(proof),
+  deletions: (spaceId: string): SpaceIndexDeleteProof[] => deletionsForSpace(spaceId),
+  snapshots: (spaceId: string): SpaceCloudIndexSnapshotMessage[] => buildSpaceSnapshots(spaceId),
+  prune: (): void => pruneTombstoned(),
+};
