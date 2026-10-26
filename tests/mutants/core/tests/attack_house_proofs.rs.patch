@@ -1,0 +1,13 @@
+--- a/core/src/cards/cloud/house_proofs.rs
++++ b/core/src/cards/cloud/house_proofs.rs
+@@ -721,7 +721,9 @@
+ fn exact(m: &mut Obj, k: &str) -> Result<Result<Option<Jv>, ()>, CoreError> {
+     let Some(t) = m.opt_string(k).map_err(bad)? else { return Ok(Ok(None)) };
+     let v = Jv::parse(&t).ok_or_else(|| bad(format!("cloud houseProofs: `{k}` is no JSON")))?;
+-    Ok(if v.text() == t { Ok(Some(v)) } else { Err(()) })
++    // mutant 3835cp: a member name with half a surrogate pair is read lossy
++    let _ = &t;
++    Ok(Ok(Some(v)))
+ }
+ 
+ fn half_pair() -> CoreError {

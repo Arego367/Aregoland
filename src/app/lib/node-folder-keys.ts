@@ -24,6 +24,7 @@ import { houseNodeReaders, houseNodeReadersOf, sendToNodeOverOlm } from "@/app/l
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { bytesToBase64, base64ToBytes } from "@/app/lib/mls/group-store";
 import { loadFolderSharePolicy, signedFolderSharePolicyFor } from "@/app/lib/space-cloud-folder-share-policy";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 const PER_MESSAGE = 50;
 const KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
@@ -36,6 +37,8 @@ export async function shareFolderKeysToNodes(spaceId: string, myDeviceId: string
   if (!space) return 0;
   const nodes = houseNodeReaders(space);
   if (!nodes.length) return 0;
+  // 3835cp: the house's folder policies are the core's — wait for its cards module.
+  if (!cardsReady()) await whenCards();
   const { loadAllFolderKeyGenerationsForSpace } = await import("@/app/lib/space-cloud-folder-key-cache");
   const gens = (await loadAllFolderKeyGenerationsForSpace(spaceId)).map((g) => ({
     ...g,

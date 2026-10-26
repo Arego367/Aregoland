@@ -126,6 +126,9 @@ const { generateFolderKey } = await import('../src/app/lib/space-cloud-folder-ke
 const { cacheFolderKey } = await import('../src/app/lib/space-cloud-folder-key-cache.ts');
 const { internalSaveSpaceRecord } = await import('../src/app/lib/space-cloud-index-sync.ts');
 const { saveFolderSharePolicy } = await import('../src/app/lib/space-cloud-folder-share-policy.ts');
+// 3835cp: the folder marker is the core's (cards module); in the app the
+// house cloud screen opens only once it stands.
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 
 let passed = 0;
 let failed = 0;

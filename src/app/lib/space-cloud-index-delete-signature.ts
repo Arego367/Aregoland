@@ -33,20 +33,16 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { askHouseProofs, houseProofText } from "@/app/lib/space-cloud-index-write-signature";
 
 import type { SpaceIndexKind } from "@/app/lib/space-cloud-index-sync";
 
-/**
- * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT — wie beim
- * Rechte-Nachweis (`space-room-rights-signature.ts`). Ein signiertes
- * `deleted_at` lässt sich nicht kappen (das bräche die Signatur), darum wird ein
- * zu weit vorausdatierter Nachweis VERWORFEN: sonst setzte er eine Lösch-Notiz
- * weit in die Zukunft, die jede spätere echte Wieder-Anlage dauerhaft als
- * „Wiederbelebung" abwiese.
- */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+// 3835cp: the canonical form and the check (shape, binding, the 5-minute
+// limit on a `deleted_at` from the future, the account key chain) run in the
+// core (`core/src/cards/cloud/house_proofs.rs`, card 10 10.52).
 
 /**
  * Selbst-tragender Nachweis über GENAU eine Löschung im Wolke-Index eines
@@ -86,7 +82,7 @@ export interface SpaceIndexDeleteProof {
 export function spaceIndexDeleteCanonical(
   p: Pick<SpaceIndexDeleteProof, "space_id" | "record_kind" | "record_id" | "room_id" | "signer_id" | "deleted_at">,
 ): string {
-  return `space-cloud-index-del|${p.space_id}|${p.record_kind}|${p.record_id}|${p.room_id ?? ''}|${p.signer_id}|${p.deleted_at}`;
+  return askHouseProofs({ q: 'deleteCanonical', proof: houseProofText(p) });
 }
 
 /**
@@ -110,11 +106,13 @@ export async function createSpaceIndexDeleteProof(args: {
   deletedAt: string;
   allowTouch?: boolean;
 }): Promise<SpaceIndexDeleteProof | null> {
+  if (!cardsReady()) await whenCards();
   const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
-  if (!args.spaceId || !args.kind || !args.recordId) return null;
-  if (!args.deletedAt || !Number.isFinite(Date.parse(args.deletedAt))) return null;
+  if (!askHouseProofs<boolean>({
+    q: 'deleteDraftOk', spaceId: args.spaceId ?? '', kind: args.kind ?? '', recordId: args.recordId ?? '', deletedAt: args.deletedAt ?? '',
+  })) return null;
   const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
@@ -153,26 +151,10 @@ export async function verifySpaceIndexDeleteProof(
     now?: number;
   },
 ): Promise<boolean> {
-  const p = proof;
-  if (!p || typeof p !== 'object' || p.v !== 1) return false;
-  if (p.space_id !== expected.spaceId) return false;
-  if (typeof p.record_kind !== 'string' || !p.record_kind) return false;
-  if (typeof p.record_id !== 'string' || !p.record_id) return false;
-  if (expected.kind && p.record_kind !== expected.kind) return false;
-  if (expected.recordId && p.record_id !== expected.recordId) return false;
-  if (p.room_id !== null && (typeof p.room_id !== 'string' || !p.room_id)) return false;
-  if (typeof p.signer_id !== 'string' || !p.signer_id) return false;
-  if (typeof p.deleted_at !== 'string') return false;
-  const at = Date.parse(p.deleted_at);
-  if (!Number.isFinite(at)) return false;
+  if (!cardsReady()) await whenCards();
   const now = typeof expected.now === 'number' ? expected.now : Date.now();
-  if (at > now + FUTURE_TOLERANCE_MS) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: p.signer_id,
-    identityPublicKeyJwk: p.signer_identity_public_key_jwk,
-    accountKeyJwk: p.signer_account_key_jwk,
-    accountKeyCert: p.signer_account_key_cert,
-    payload: spaceIndexDeleteCanonical(p),
-    accountSignature: p.account_signature,
+  return askHouseProofs<boolean>({
+    q: 'verifyDelete', proof: houseProofText(proof), spaceId: expected.spaceId,
+    kind: expected.kind || null, recordId: expected.recordId || null, now,
   });
 }

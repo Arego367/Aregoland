@@ -35,8 +35,13 @@
  * Verteilung über die Haus-Sync ist Schritt 2 (`space-cloud-delegation-sync.ts`),
  * die Anbindung an die Endpunkte Schritt 3, die Gründer-Oberfläche Schritt 4.
  */
-import { signData, verifyAnyIdentitySignature, type SigningKey } from '@/app/auth/crypto';
-import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
+import { signData, type SigningKey } from '@/app/auth/crypto';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { askHouseProofs, houseProofText } from '@/app/lib/space-cloud-index-write-signature';
+
+// 3835cp: the canonical form, the grant's body (ttl, caps), its check and the
+// usable window run in the core (`core/src/cards/cloud/house_proofs.rs`, card
+// 10 10.52). The founder's device key signs here.
 
 /**
  * Capability-Konstante. `manage` ist v1 ein Superset: deckt Löschen
@@ -53,7 +58,6 @@ export const CAP_MANAGE = 'manage';
  */
 export const DEFAULT_TTL_DAYS = 30;
 
-const DAY_MS = 86_400_000;
 
 /**
  * Selbst-tragender, vom Gründer signierter Berechtigungs-Nachweis. Der Empfänger
@@ -85,8 +89,7 @@ export interface DelegationGrant {
 export function grantCanonical(
   grant: Pick<DelegationGrant, 'space_id' | 'grantee_device_id' | 'capabilities' | 'issued_at' | 'expires_at'>,
 ): string {
-  const capsCsv = [...grant.capabilities].sort().join(',');
-  return `space-cloud-delegation|${grant.space_id}|${grant.grantee_device_id}|${capsCsv}|${grant.issued_at}|${grant.expires_at}`;
+  return askHouseProofs({ q: 'grantCanonical', grant: houseProofText(grant) });
 }
 
 /**
@@ -105,21 +108,15 @@ export async function createDelegationGrant(args: {
   founderPublicKeyJwk: JsonWebKey;
   now?: number;
 }): Promise<DelegationGrant> {
-  const {
-    spaceId, granteeDeviceId, capabilities, signingKey, founderDeviceId, founderPublicKeyJwk,
-  } = args;
-  const ttlDays = args.ttlDays && args.ttlDays > 0 ? args.ttlDays : DEFAULT_TTL_DAYS;
-  const issued_at = typeof args.now === 'number' ? args.now : Date.now();
-  const expires_at = issued_at + ttlDays * DAY_MS;
-  const caps = capabilities.length > 0 ? capabilities : [CAP_MANAGE];
-  const base = {
-    space_id: spaceId,
-    grantee_device_id: granteeDeviceId,
-    capabilities: caps,
-    issued_at,
-    expires_at,
-  };
-  const signature = await signData(signingKey, grantCanonical(base));
+  if (!cardsReady()) await whenCards();
+  const { spaceId, granteeDeviceId, capabilities, signingKey, founderDeviceId, founderPublicKeyJwk } = args;
+  const draft = askHouseProofs<{ body: string; canonical: string }>({
+    q: 'grantDraft', spaceId, grantee: granteeDeviceId, caps: capabilities,
+    ttlDays: typeof args.ttlDays === 'number' ? args.ttlDays : null,
+    now: typeof args.now === 'number' ? args.now : Date.now(),
+  });
+  const base = JSON.parse(draft.body) as Pick<DelegationGrant, 'space_id' | 'grantee_device_id' | 'capabilities' | 'issued_at' | 'expires_at'>;
+  const signature = await signData(signingKey, draft.canonical);
   return {
     v: 1,
     ...base,
@@ -128,9 +125,6 @@ export async function createDelegationGrant(args: {
     signature,
   };
 }
-
-/** Kleiner Toleranz-Spielraum gegen Uhren-Differenz beim Ausstellen (1 Minute). */
-const CLOCK_SKEW_MS = 60_000;
 
 /**
  * Echtheitsprüfung (1320, S17): ein Grant zählt nur, wenn ihn der Gründer des
@@ -151,15 +145,14 @@ export async function verifyDelegationGrant(
    */
   expectedFounder: string | null | undefined | ((deviceId: string) => boolean),
 ): Promise<boolean> {
+  if (!cardsReady()) await whenCards();
   if (!grant || grant.v !== 1 || !expectedFounder) return false;
+  // The expected founder is this device's knowledge (an id, or a check over
+  // the founder's devices, 3510ab): asked here, the rest in the core.
   const founderFits = typeof expectedFounder === 'function'
     ? expectedFounder(grant.founder_id)
     : grant.founder_id === expectedFounder;
-  if (!founderFits) return false;
-  if (!Array.isArray(grant.capabilities)) return false;
-  if (typeof grant.signature !== 'string' || !grant.signature) return false;
-  if (!(await isKeySelfCertifying(grant.founder_id, grant.founder_public_key_jwk))) return false;
-  return verifyAnyIdentitySignature(grant.founder_public_key_jwk, grant.signature, grantCanonical(grant));
+  return askHouseProofs<boolean>({ q: 'verifyGrant', grant: houseProofText(grant), founderFits: !!founderFits });
 }
 
 /**
@@ -174,12 +167,5 @@ export function isGrantUsable(
   requiredCap: string,
   now: number = Date.now(),
 ): boolean {
-  if (!grant || grant.v !== 1) return false;
-  if (grant.space_id !== spaceId) return false;
-  if (grant.grantee_device_id !== granteeDeviceId) return false;
-  if (!Array.isArray(grant.capabilities) || !grant.capabilities.includes(requiredCap)) return false;
-  if (!(typeof grant.issued_at === 'number') || !(typeof grant.expires_at === 'number')) return false;
-  if (now < grant.issued_at - CLOCK_SKEW_MS) return false;
-  if (now >= grant.expires_at) return false;
-  return true;
+  return askHouseProofs<boolean>({ q: 'grantUsable', grant: houseProofText(grant), spaceId, grantee: granteeDeviceId, cap: requiredCap, now });
 }

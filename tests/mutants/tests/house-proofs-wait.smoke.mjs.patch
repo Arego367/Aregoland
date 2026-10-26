@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-folder-share-policy.ts
++++ b/src/app/lib/space-cloud-folder-share-policy.ts
+@@ -192,7 +192,7 @@
+   policy: SignedFolderSharePolicy | null | undefined,
+   expected: { spaceId: string; founderId: string | undefined; now?: number },
+ ): Promise<boolean> {
+-  if (!cardsReady()) await whenCards();
++  // mutant 3835cp: the policy check asks the core without waiting for it
+   const now = typeof expected.now === 'number' ? expected.now : Date.now();
+   return askHouseProofs<boolean>({
+     q: 'shareVerify', policy: houseProofText(policy), spaceId: expected.spaceId, founderId: expected.founderId ?? null, now,

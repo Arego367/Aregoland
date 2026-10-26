@@ -36,8 +36,10 @@
 
 import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { writeLocal, readLocal, dropLocal, localKeyFamily, listLocalKeys, type LocalKey } from "@/app/lib/local-store";
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { localKeyFamily } from "@/app/lib/local-store";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { actCard, cardsReady, whenCards, CoreCard } from '@/app/lib/core/app-core';
+import { askHouseProofs, houseProofText } from "@/app/lib/space-cloud-index-write-signature";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 
 import { loadSpaces, saveSpaces } from "@/app/lib/spaces-domain";
@@ -63,32 +65,21 @@ const folderShareKey = localKeyFamily(FOLDER_SHARE_PREFIX, {
   stays: "unserved",
   why: "Die Ordner-Freigabe-Auswahl des Gründers reist zu keinem seiner anderen Geräte.",
 });
+// 3835cp: the core keeps the marker (`core/src/cards/cloud/house_proofs.rs`,
+// card 10 10.52) and names the key itself; declared here for the door list.
+void folderShareKey;
 
-function storageKey(spaceId: string, folderId: string): LocalKey {
-  return folderShareKey(`${spaceId}:${folderId}`);
+/** The house's signed policies as card 6 keeps them, as the core reads them. */
+function spacePolicies(spaceId: string): string | null {
+  return houseProofText(loadSpaces().find((s) => s.id === spaceId)?.folderSharePolicies ?? []);
 }
 
 /** Liest den Freigabe-Merker eines Ordners (oder `null`, wenn keiner da ist). */
 export function loadFolderSharePolicy(spaceId: string, folderId: string): FolderSharePolicy | null {
-  try {
-    // Through the shelf like the write: a marker that could only be shelved
-    // (storage full) still counts on this device.
-    const raw = readLocal(storageKey(spaceId, folderId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<FolderSharePolicy>;
-    if (parsed.mode !== 'all' && parsed.mode !== 'restricted') return null;
-    return {
-      mode: parsed.mode,
-      roles: Array.isArray(parsed.roles) ? parsed.roles.filter((r) => typeof r === 'string') : [],
-      memberDeviceIds: Array.isArray(parsed.memberDeviceIds)
-        ? parsed.memberDeviceIds.filter((m) => typeof m === 'string')
-        : [],
-      keyId: typeof parsed.keyId === 'string' ? parsed.keyId : '',
-      setAt: typeof parsed.setAt === 'string' ? parsed.setAt : '',
-    };
-  } catch {
-    return null;
-  }
+  // Through the shelf like the write: a marker that could only be shelved
+  // (storage full) still counts on this device.
+  const text = askHouseProofs<string | null>({ q: 'marker', spaceId, folderId });
+  return text === null ? null : JSON.parse(text);
 }
 
 /** Speichert den Freigabe-Merker eines Ordners. `false` = only shelved in
@@ -99,7 +90,7 @@ export function saveFolderSharePolicy(
   folderId: string,
   policy: FolderSharePolicy,
 ): boolean {
-  const ok = writeLocal(storageKey(spaceId, folderId), JSON.stringify(policy));
+  const ok = actCard<boolean>(CoreCard.Cloud, { houseProofs: { op: 'saveMarker', spaceId, folderId, policy: JSON.stringify(policy) } });
   // 2957: the founder's device signs the choice for the whole house.
   void publishFolderSharePolicy(spaceId, folderId).catch(() => {});
   return ok;
@@ -108,7 +99,7 @@ export function saveFolderSharePolicy(
 /** Entfernt den Freigabe-Merker (z. B. wenn der Ordner gelöscht wird) — auch
  *  eine nur zurückgelegte Kopie. */
 export function clearFolderSharePolicy(spaceId: string, folderId: string): void {
-  dropLocal(storageKey(spaceId, folderId));
+  actCard(CoreCard.Cloud, { houseProofs: { op: 'clearMarker', spaceId, folderId } });
   // 2957: lifting a restriction must reach the signed policy too — otherwise
   // the house kept refusing to forward the (now open) folder key.
   void publishFolderSharePolicy(spaceId, folderId).catch(() => {});
@@ -118,11 +109,9 @@ export function clearFolderSharePolicy(spaceId: string, folderId: string): void 
 
 /** Most signed policies kept per house (restrictions are kept first). */
 export const MAX_SIGNED_FOLDER_POLICIES = 500;
-const MAX_POLICY_ROLES = 64;
-const MAX_POLICY_MEMBERS = 1000;
-const MAX_POLICY_ID_CHARS = 200;
-/** Same clock-skew tolerance as the other founder-signed house data. */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+// 3835cp: the limits (64 roles, 1000 members, ids of up to 200 characters),
+// the canonical lists, the 5-minute clock-skew limit and every check are the
+// core's.
 
 /**
  * Founder-signed restriction of ONE folder of the house cloud. `mode: 'all'`
@@ -145,24 +134,11 @@ export interface SignedFolderSharePolicy {
   account_signature: string;
 }
 
-/** Sorted, duplicate-free list of short non-empty strings; `null` = unusable. */
-function canonicalIdList(value: unknown, max: number): string[] | null {
-  if (!Array.isArray(value) || value.length > max) return null;
-  const out = new Set<string>();
-  for (const v of value) {
-    if (typeof v !== 'string' || !v || v.length > MAX_POLICY_ID_CHARS) return null;
-    out.add(v);
-  }
-  return [...out].sort();
-}
-
 /** The signed string. JSON form, so a role name with `|` or `,` cannot shift fields. */
 export function folderSharePolicyCanonical(
   p: Pick<SignedFolderSharePolicy, 'space_id' | 'folder_id' | 'founder_id' | 'issued_at' | 'mode' | 'roles' | 'member_device_ids'>,
 ): string {
-  return `space-folder-share|${JSON.stringify([
-    p.space_id, p.folder_id, p.founder_id, p.issued_at, p.mode, p.roles, p.member_device_ids,
-  ])}`;
+  return askHouseProofs({ q: 'shareCanonical', policy: houseProofText(p) });
 }
 
 /**
@@ -181,33 +157,25 @@ export async function createSignedFolderSharePolicy(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<SignedFolderSharePolicy | null> {
+  if (!cardsReady()) await whenCards();
   const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId || !args.folderId || args.folderId.length > MAX_POLICY_ID_CHARS) return null;
+  if (!args.spaceId || !args.folderId) return null;
   // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
   const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
   if (identity.deviceId !== args.founderId && !viaSibling) return null;
-  if (args.mode !== 'all' && args.mode !== 'restricted') return null;
-  const roles = args.mode === 'restricted' ? canonicalIdList(args.roles ?? [], MAX_POLICY_ROLES) : [];
-  const members = args.mode === 'restricted' ? canonicalIdList(args.memberDeviceIds ?? [], MAX_POLICY_MEMBERS) : [];
-  if (!roles || !members) return null;
+  const draft = askHouseProofs<{ body: string; canonical: string } | null>({
+    q: 'shareDraft', spaceId: args.spaceId, folderId: args.folderId, founderId: args.founderId, mode: String(args.mode),
+    roles: houseProofText(args.roles ?? []), members: houseProofText(args.memberDeviceIds ?? []),
+    previous: typeof args.previousIssuedAt === 'number' ? args.previousIssuedAt : null,
+    now: typeof args.issuedAt === 'number' ? args.issuedAt : Date.now(),
+  });
+  if (!draft) return null;
   const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
-  const now = typeof args.issuedAt === 'number' ? args.issuedAt : Date.now();
-  const prev = typeof args.previousIssuedAt === 'number' && Number.isFinite(args.previousIssuedAt)
-    ? args.previousIssuedAt
-    : 0;
-  const base = {
-    space_id: args.spaceId,
-    folder_id: args.folderId,
-    founder_id: args.founderId,
-    issued_at: Math.max(now, prev + 1),
-    mode: args.mode,
-    roles,
-    member_device_ids: members,
-  };
-  const account_signature = await signWithAccountKey(folderSharePolicyCanonical(base), identity.deviceId);
+  const base = JSON.parse(draft.body) as Omit<SignedFolderSharePolicy, 'v' | 'founder_identity_public_key_jwk' | 'founder_account_key_jwk' | 'founder_account_key_cert' | 'account_signature'>;
+  const account_signature = await signWithAccountKey(draft.canonical, identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
@@ -224,52 +192,13 @@ export async function verifySignedFolderSharePolicy(
   policy: SignedFolderSharePolicy | null | undefined,
   expected: { spaceId: string; founderId: string | undefined; now?: number },
 ): Promise<boolean> {
-  const p = policy;
-  if (!p || typeof p !== 'object' || p.v !== 1) return false;
-  if (!expected.spaceId || !expected.founderId) return false;
-  if (p.space_id !== expected.spaceId || p.founder_id !== expected.founderId) return false;
-  if (typeof p.folder_id !== 'string' || !p.folder_id || p.folder_id.length > MAX_POLICY_ID_CHARS) return false;
-  if (p.mode !== 'all' && p.mode !== 'restricted') return false;
-  const roles = canonicalIdList(p.roles, MAX_POLICY_ROLES);
-  const members = canonicalIdList(p.member_device_ids, MAX_POLICY_MEMBERS);
-  if (!roles || !members) return false;
-  // Only the canonical form verifies (no second spelling of the same statement).
-  if (roles.join('\u0000') !== p.roles.join('\u0000')) return false;
-  if (members.join('\u0000') !== p.member_device_ids.join('\u0000')) return false;
-  if (p.mode === 'all' && (roles.length || members.length)) return false;
-  if (typeof p.issued_at !== 'number' || !Number.isFinite(p.issued_at)) return false;
+  if (!cardsReady()) await whenCards();
   const now = typeof expected.now === 'number' ? expected.now : Date.now();
-  if (p.issued_at > now + FUTURE_TOLERANCE_MS) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: p.founder_id,
-    identityPublicKeyJwk: p.founder_identity_public_key_jwk,
-    accountKeyJwk: p.founder_account_key_jwk,
-    accountKeyCert: p.founder_account_key_cert,
-    payload: folderSharePolicyCanonical(p),
-    accountSignature: p.account_signature,
+  return askHouseProofs<boolean>({
+    q: 'shareVerify', policy: houseProofText(policy), spaceId: expected.spaceId, founderId: expected.founderId ?? null, now,
   });
 }
 
-function policyShapeOk(p: unknown, spaceId: string): p is SignedFolderSharePolicy {
-  const x = p as SignedFolderSharePolicy | null;
-  return !!x && typeof x === 'object' && x.v === 1 && x.space_id === spaceId
-    && typeof x.folder_id === 'string' && !!x.folder_id
-    && typeof x.issued_at === 'number' && Number.isFinite(x.issued_at)
-    && (x.mode === 'all' || x.mode === 'restricted')
-    && Array.isArray(x.roles) && Array.isArray(x.member_device_ids);
-}
-
-/** Restrictions first (losing one to the cap would open a folder), then newest. */
-function capPolicies(list: SignedFolderSharePolicy[]): SignedFolderSharePolicy[] {
-  return list
-    .sort((a, b) => {
-      const ar = a.mode === 'restricted' ? 0 : 1;
-      const br = b.mode === 'restricted' ? 0 : 1;
-      if (ar !== br) return ar - br;
-      return b.issued_at - a.issued_at;
-    })
-    .slice(0, MAX_SIGNED_FOLDER_POLICIES);
-}
 
 /**
  * Receive gate (async, before the write): the incoming policies that may
@@ -285,24 +214,17 @@ export async function verifyIncomingFolderSharePolicies(args: {
   incoming: unknown;
   now?: number;
 }): Promise<SignedFolderSharePolicy[]> {
-  if (!args.founderId || !Array.isArray(args.incoming)) return [];
-  const floor = new Map<string, number>();
-  if (Array.isArray(args.local)) {
-    for (const p of args.local) {
-      if (!policyShapeOk(p, args.spaceId)) continue;
-      floor.set(p.folder_id, Math.max(floor.get(p.folder_id) ?? -Infinity, p.issued_at));
-    }
-  }
-  const candidates = new Map<string, SignedFolderSharePolicy>();
-  for (const p of args.incoming.slice(0, MAX_SIGNED_FOLDER_POLICIES * 2)) {
-    if (!policyShapeOk(p, args.spaceId)) continue;
-    const f = floor.get(p.folder_id);
-    if (f !== undefined && p.issued_at <= f) continue;
-    const prev = candidates.get(p.folder_id);
-    if (!prev || p.issued_at > prev.issued_at) candidates.set(p.folder_id, p);
-  }
+  if (!cardsReady()) await whenCards();
+  // The core picks what the incoming list may add (newer than the local
+  // floor, newest per folder, capped); each is then checked here for a
+  // retired key and in the core for its signature.
+  const at = askHouseProofs<number[]>({
+    q: 'shareCandidates', spaceId: args.spaceId, founderId: args.founderId ?? null,
+    local: houseProofText(args.local), incoming: houseProofText(args.incoming),
+  });
+  const candidates = at.map((i) => (args.incoming as SignedFolderSharePolicy[])[i]);
   const out: SignedFolderSharePolicy[] = [];
-  for (const p of capPolicies([...candidates.values()])) {
+  for (const p of candidates) {
     // 3510ce: never one signed with a retired account key (founder-record-currency.ts).
     if (await signedWithRetiredKey(p)) continue;
     if (await verifySignedFolderSharePolicy(p, { spaceId: args.spaceId, founderId: args.founderId, now: args.now })) {
@@ -322,35 +244,17 @@ export function combineFolderSharePolicies(
   accepted: readonly SignedFolderSharePolicy[],
   spaceId: string,
 ): SignedFolderSharePolicy[] {
-  const best = new Map<string, SignedFolderSharePolicy>();
-  const take = (p: unknown) => {
-    if (!policyShapeOk(p, spaceId)) return;
-    const prev = best.get(p.folder_id);
-    if (!prev || p.issued_at > prev.issued_at) best.set(p.folder_id, p);
-  };
-  if (Array.isArray(local)) for (const p of local) take(p);
-  for (const p of accepted) take(p);
-  return capPolicies([...best.values()]);
+  const all = [...(Array.isArray(local) ? local : []), ...accepted] as SignedFolderSharePolicy[];
+  return askHouseProofs<number[]>({
+    q: 'shareCombine', local: houseProofText(local), accepted: houseProofText(accepted), spaceId,
+  }).map((i) => all[i]);
 }
 
 /** The signed policy of a folder as this device holds it (newest), or null. */
 export function signedFolderSharePolicyFor(spaceId: string, folderId: string): SignedFolderSharePolicy | null {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  let best: SignedFolderSharePolicy | null = null;
-  for (const p of space?.folderSharePolicies ?? []) {
-    if (!policyShapeOk(p, spaceId) || p.folder_id !== folderId) continue;
-    if (!best || p.issued_at > best.issued_at) best = p;
-  }
-  return best;
-}
-
-function restrictionAllows(
-  roles: readonly string[],
-  memberDeviceIds: readonly string[],
-  requesterId: string,
-  requesterRoles: readonly string[],
-): boolean {
-  return memberDeviceIds.includes(requesterId) || roles.some((r) => requesterRoles.includes(r));
+  const list = loadSpaces().find((s) => s.id === spaceId)?.folderSharePolicies ?? [];
+  const at = askHouseProofs<number | null>({ q: 'shareNewest', list: houseProofText(list), spaceId, folderId });
+  return at === null ? null : (list as SignedFolderSharePolicy[])[at];
 }
 
 /**
@@ -358,8 +262,7 @@ function restrictionAllows(
  * signed house policy? (Join redistribution forwards no restricted folder.)
  */
 export function folderRestrictedForForwarding(spaceId: string, folderId: string): boolean {
-  if (loadFolderSharePolicy(spaceId, folderId)?.mode === 'restricted') return true;
-  return signedFolderSharePolicyFor(spaceId, folderId)?.mode === 'restricted';
+  return askHouseProofs<boolean>({ q: 'shareRestricted', spaceId, folderId, list: spacePolicies(spaceId) });
 }
 
 /**
@@ -373,17 +276,9 @@ export function folderKeyForwardAllowed(
   requesterId: string,
   requesterRoles: readonly string[],
 ): boolean {
-  const marker = loadFolderSharePolicy(spaceId, folderId);
-  if (marker?.mode === 'restricted'
-    && !restrictionAllows(marker.roles, marker.memberDeviceIds, requesterId, requesterRoles)) {
-    return false;
-  }
-  const signed = signedFolderSharePolicyFor(spaceId, folderId);
-  if (signed?.mode === 'restricted'
-    && !restrictionAllows(signed.roles, signed.member_device_ids, requesterId, requesterRoles)) {
-    return false;
-  }
-  return true;
+  return askHouseProofs<boolean>({
+    q: 'shareForward', spaceId, folderId, list: spacePolicies(spaceId), requester: requesterId, roles: [...requesterRoles],
+  });
 }
 
 const publishing = new Map<string, Promise<SignedFolderSharePolicy | null>>();
@@ -412,22 +307,19 @@ async function publishOnce(spaceId: string, folderId: string): Promise<SignedFol
   // 3510aw: any founder device publishes, signed as the founder (founder-signing.ts).
   if (!space?.founderId || !isFounderDevice(space, { deviceId: me })) return null;
   const founderId = space.founderId;
-  const marker = loadFolderSharePolicy(spaceId, folderId);
-  const mode: 'all' | 'restricted' = marker?.mode === 'restricted' ? 'restricted' : 'all';
-  const roles = mode === 'restricted' ? canonicalIdList(marker!.roles, MAX_POLICY_ROLES) : [];
-  const members = mode === 'restricted' ? canonicalIdList(marker!.memberDeviceIds, MAX_POLICY_MEMBERS) : [];
-  if (!roles || !members) return null;
-  const current = signedFolderSharePolicyFor(spaceId, folderId);
-  if (!current && mode === 'all') return null; // nothing restricted, nothing to lift
-  if (current && current.founder_id === founderId && current.mode === mode
-    && current.roles.join('\u0000') === roles.join('\u0000')
-    && current.member_device_ids.join('\u0000') === members.join('\u0000')
-    // 3510cd: …and still signed with a living account key.
-    && !(await signedWithRetiredKey(current))) {
-    return current;
-  }
+  if (!cardsReady()) await whenCards();
+  // The core reads the marker and the house's newest policy and says what to
+  // publish: nothing, the current one (if it says the same), or a new one.
+  const list = (space.folderSharePolicies ?? []) as SignedFolderSharePolicy[];
+  const plan = askHouseProofs<{
+    action: 'none' | 'same' | 'sign'; current?: number | null; mode: 'all' | 'restricted'; roles: string[]; members: string[];
+  }>({ q: 'publishPlan', spaceId, folderId, founderId, list: houseProofText(list) });
+  if (plan.action === 'none') return null;
+  const current = typeof plan.current === 'number' ? list[plan.current] : null;
+  // 3510cd: …and still signed with a living account key.
+  if (plan.action === 'same' && current && !(await signedWithRetiredKey(current))) return current;
   const signed = await createSignedFolderSharePolicy({
-    spaceId, folderId, founderId, mode, roles, memberDeviceIds: members,
+    spaceId, folderId, founderId, mode: plan.mode, roles: plan.roles, memberDeviceIds: plan.members,
     previousIssuedAt: current?.issued_at, allowTouch: false,
   });
   if (!signed) return null;
@@ -481,10 +373,8 @@ export async function publishFolderSharePoliciesForSpace(spaceId: string): Promi
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || !isFounderDevice(space, { deviceId: me })) return; // 3510aw
-  const prefix = `${FOLDER_SHARE_PREFIX}${spaceId}:`;
-  for (const key of listLocalKeys(prefix)) {
-    const folderId = key.slice(prefix.length);
-    if (!folderId || loadFolderSharePolicy(spaceId, folderId)?.mode !== 'restricted') continue;
+  if (!cardsReady()) await whenCards();
+  for (const folderId of askHouseProofs<string[]>({ q: 'restrictedMarkers', spaceId })) {
     try { await publishFolderSharePolicy(spaceId, folderId); } catch { /* next round */ }
   }
 }

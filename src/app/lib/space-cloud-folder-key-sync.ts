@@ -62,6 +62,7 @@ import {
   folderKeyForwardAllowed,
   publishFolderSharePoliciesForSpace,
 } from '@/app/lib/space-cloud-folder-share-policy';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { isFounderSender } from "@/app/lib/founder-acting";
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Ordner-Schlüssel gecacht wurde —
@@ -290,6 +291,8 @@ export async function redistributeFolderKeysToMember(args: {
 }): Promise<RedistributeToMemberResult> {
   const { spaceId, newMemberDeviceId, founderDeviceId } = args;
   const result: RedistributeToMemberResult = { folderIds: [], skippedRestricted: [], skippedNoKey: false, sendFailed: false };
+  // 3835cp: the house's folder policies are the core's — wait for its cards module.
+  if (!cardsReady()) await whenCards();
   if (!newMemberDeviceId || newMemberDeviceId === founderDeviceId) return result;
 
   // 2957: the founder's device signs restrictions it still holds only as a
@@ -459,6 +462,8 @@ async function respondToFolderKeyRequest(
   myDeviceId: string,
 ): Promise<void> {
   if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
+  // 3835cp: the house's folder policies are the core's — wait for its cards module.
+  if (!cardsReady()) await whenCards();
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
   const requester = (space.members ?? []).find(m => memberHasDevice(m, requesterId));

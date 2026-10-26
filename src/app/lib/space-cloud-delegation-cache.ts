@@ -19,6 +19,7 @@
 
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { isGrantUsable, verifyDelegationGrant } from '@/app/lib/space-cloud-delegation';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { isFounderSender } from "@/app/lib/founder-acting";
 
@@ -126,6 +127,8 @@ export async function loadUsableDelegation(
   requiredCap: string,
   now: number = Date.now(),
 ): Promise<DelegationGrant | null> {
+  // 3835cp: the grant's window is the core's — wait for its cards module.
+  if (!cardsReady()) await whenCards();
   const grant = await loadDelegation(spaceId, myDeviceId);
   if (!grant || !isGrantUsable(grant, spaceId, myDeviceId, requiredCap, now)) return null;
   const space = loadSpaces().find((s) => s.id === spaceId);

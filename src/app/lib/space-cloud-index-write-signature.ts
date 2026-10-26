@@ -38,19 +38,23 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 import type { SpaceIndexKind, SpaceIndexRecord } from "@/app/lib/space-cloud-index-sync";
 
-/**
- * Toleranz gegen Uhren-Versatz für ein `updatedAt` aus der ZUKUNFT — wie beim
- * Lösch-Nachweis. Ein vorausdatierter Datensatz gewinnt sonst dauerhaft jeden
- * LWW-Vergleich (niemand kann ihn mehr überschreiben) und hebelt jede spätere
- * berechtigte Löschung aus (die Lösch-Notiz wäre älter als der Eintrag). Kappen
- * geht nicht — das bräche die Unterschrift —, also wird er verworfen.
- */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+// 3835cp: the canonical forms and every check run in the core
+// (`core/src/cards/cloud/house_proofs.rs`, part `houseProofs`, card 10 10.52):
+// the record's shape, the binding to house/kind/id, the 5-minute limit on an
+// `updatedAt` from the FUTURE (a predated record would win every LWW compare
+// for good) and the whole account key chain. Signing stays here, where the
+// account key lives.
+
+/** The core's part for the house cloud's signed forms. */
+export const askHouseProofs = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseProofs: q });
+/** A value as the core reads it: JSON text (`undefined` = absent). */
+export const houseProofText = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
 
 /** Feldname des Nachweises IM Datensatz — aus der kanonischen Form ausgenommen. */
 export const WRITE_PROOF_FIELD = "writeProof";
@@ -105,7 +109,8 @@ export function spaceIndexWriteCanonical(
   p: Pick<SpaceIndexWriteProof, "space_id" | "record_kind" | "record_id" | "signer_id">,
   record: SpaceIndexRecord,
 ): string {
-  return `space-cloud-index-write|${p.space_id}|${p.record_kind}|${p.record_id}|${p.signer_id}|${canonicalValue(record)}`;
+  const base = { space_id: p.space_id, record_kind: p.record_kind, record_id: p.record_id, signer_id: p.signer_id };
+  return askHouseProofs({ q: 'writeCanonical', base: houseProofText(base), record: houseProofText(record) });
 }
 
 /**
@@ -128,12 +133,12 @@ export async function createSpaceIndexWriteProof(args: {
   record: SpaceIndexRecord;
   allowTouch?: boolean;
 }): Promise<SpaceIndexWriteProof | null> {
+  if (!cardsReady()) await whenCards();
   const identity = hausIdentity(args.record.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   const rec = args.record;
-  if (!rec?.spaceId || !rec.id || !args.kind) return null;
-  if (!rec.updatedAt || !Number.isFinite(Date.parse(rec.updatedAt))) return null;
+  if (!askHouseProofs<boolean>({ q: 'writeDraftOk', record: houseProofText(rec), kind: args.kind ?? '' })) return null;
   const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
@@ -142,7 +147,11 @@ export async function createSpaceIndexWriteProof(args: {
     record_id: rec.id,
     signer_id: identity.deviceId,
   };
-  const account_signature = await signWithAccountKey(spaceIndexWriteCanonical(base, rec), identity.deviceId);
+  // A record the core cannot carry whole (half a surrogate pair in a member
+  // name) is not signed — it stays local like any unsigned record.
+  let canonical: string;
+  try { canonical = spaceIndexWriteCanonical(base, rec); } catch { return null; }
+  const account_signature = await signWithAccountKey(canonical, identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
@@ -170,28 +179,13 @@ export async function verifySpaceIndexWriteProof(
     now?: number;
   },
 ): Promise<SpaceIndexWriteProof | null> {
+  if (!cardsReady()) await whenCards();
   const rec = record as (SpaceIndexRecord & { writeProof?: SpaceIndexWriteProof }) | null | undefined;
-  if (!rec || typeof rec !== "object") return null;
-  const p = rec.writeProof;
-  if (!p || typeof p !== "object" || p.v !== 1) return null;
-  if (p.space_id !== expected.spaceId || rec.spaceId !== expected.spaceId) return null;
-  if (p.record_kind !== expected.kind) return null;
-  if (typeof p.record_id !== "string" || p.record_id !== rec.id) return null;
-  if (typeof p.signer_id !== "string" || !p.signer_id) return null;
-  if (typeof rec.updatedAt !== "string") return null;
-  const at = Date.parse(rec.updatedAt);
-  if (!Number.isFinite(at)) return null;
   const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (at > now + FUTURE_TOLERANCE_MS) return null;
-  const okChain = await verifyStoredAccountKeyChain({
-    senderDeviceId: p.signer_id,
-    identityPublicKeyJwk: p.signer_identity_public_key_jwk,
-    accountKeyJwk: p.signer_account_key_jwk,
-    accountKeyCert: p.signer_account_key_cert,
-    payload: spaceIndexWriteCanonical(p, rec),
-    accountSignature: p.account_signature,
+  const held = askHouseProofs<string | null>({
+    q: 'verifyWrite', record: houseProofText(rec), spaceId: expected.spaceId, kind: expected.kind, now,
   });
-  return okChain ? p : null;
+  return held === null ? null : (rec as { writeProof: SpaceIndexWriteProof }).writeProof;
 }
 
 // ── Creation proof (3005c) ───────────────────────────────────────────────────
@@ -255,7 +249,7 @@ export function spaceIndexCreateCanonical(args: {
   createdBy: string;
   createdAt: string;
 }): string {
-  return `space-cloud-create|v1|${JSON.stringify([args.spaceId, args.kind, args.recordId, args.createdBy, args.createdAt])}`;
+  return askHouseProofs({ q: 'createCanonical', ...args });
 }
 
 /**
@@ -267,14 +261,13 @@ export async function createSpaceIndexCreateProof(args: {
   kind: SpaceIndexKind;
   record: SpaceIndexRecord;
 }): Promise<SpaceIndexCreateProof | null> {
-  if (!SELF_CREATED_KINDS.includes(args.kind)) return null;
+  if (!cardsReady()) await whenCards();
   const identity = hausIdentity(args.record.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   const rec = args.record as SpaceIndexRecord & { createdByDeviceId?: unknown; createdAt?: unknown };
-  if (!rec?.spaceId || !rec.id) return null;
-  if (rec.createdByDeviceId !== identity.deviceId) return null;
-  if (typeof rec.createdAt !== "string" || !rec.createdAt) return null;
+  if (!askHouseProofs<boolean>({ q: 'createDraftOk', record: houseProofText(rec), kind: args.kind, me: identity.deviceId })) return null;
+  if (typeof rec.createdAt !== "string") return null;
   const cert = await ensureAccountKeyCert({ allowTouch: false }, identity.deviceId);
   if (!cert) return null;
   const account_signature = await signWithAccountKey(spaceIndexCreateCanonical({
@@ -306,29 +299,6 @@ export async function verifySpaceIndexCreateProof(
   record: SpaceIndexRecord | null | undefined,
   expected: { spaceId: string; kind: SpaceIndexKind },
 ): Promise<boolean> {
-  const rec = record as (SpaceIndexRecord & {
-    createProof?: SpaceIndexCreateProof; createdByDeviceId?: unknown; createdAt?: unknown; fileId?: unknown;
-  }) | null | undefined;
-  if (!rec || typeof rec !== "object" || rec.spaceId !== expected.spaceId) return false;
-  const p = rec.createProof;
-  if (!p || typeof p !== "object" || p.v !== 1) return false;
-  const createdBy = rec.createdByDeviceId;
-  if (typeof createdBy !== "string" || !createdBy) return false;
-  if (typeof p.record_id !== "string" || typeof p.created_at !== "string") return false;
-  if (expected.kind === "fileVersion") {
-    if (p.record_kind !== "file" || typeof rec.fileId !== "string" || p.record_id !== rec.fileId) return false;
-  } else {
-    if (!SELF_CREATED_KINDS.includes(expected.kind)) return false;
-    if (p.record_kind !== expected.kind || p.record_id !== rec.id || p.created_at !== rec.createdAt) return false;
-  }
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: createdBy,
-    identityPublicKeyJwk: p.signer_identity_public_key_jwk,
-    accountKeyJwk: p.signer_account_key_jwk,
-    accountKeyCert: p.signer_account_key_cert,
-    payload: spaceIndexCreateCanonical({
-      spaceId: expected.spaceId, kind: p.record_kind, recordId: p.record_id, createdBy, createdAt: p.created_at,
-    }),
-    accountSignature: p.account_signature,
-  });
+  if (!cardsReady()) await whenCards();
+  return askHouseProofs<boolean>({ q: 'verifyCreate', record: houseProofText(record), spaceId: expected.spaceId, kind: expected.kind });
 }

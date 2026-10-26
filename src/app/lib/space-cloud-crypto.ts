@@ -65,6 +65,7 @@ import {
 import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { folderRestrictedForForwarding } from '@/app/lib/space-cloud-folder-share-policy';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { readSpaceRecords, type SpaceIndexFolderRecord } from '@/app/lib/space-cloud-index-sync';
 
 const MAGIC = new Uint8Array([0x53, 0x43, 0x76, 0x31]); // "SCv1"
@@ -474,6 +475,8 @@ export async function resolveUploadEncryption(args: {
   // Schlüssel und war für alle lesbar. Ist ein Ordner der Kette eingeschränkt
   // (Merker oder unterschriebene Haus-Regel), gewinnt der nächste davon.
   const chain = spaceFolderChain(spaceId, folderId);
+  // 3835cp: the house's folder policies are the core's — wait for its cards module.
+  if (!cardsReady()) await whenCards();
   const restricted = chain.find((f) => folderRestrictedForForwarding(spaceId, f));
   let existing = restricted ? await loadLatestFolderKey(spaceId, restricted) : null;
   if (restricted && !existing) throw new Error('space_cloud_folder_key_missing');

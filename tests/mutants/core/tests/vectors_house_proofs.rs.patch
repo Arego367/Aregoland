@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_proofs.rs
++++ b/core/src/cards/cloud/house_proofs.rs
+@@ -173,7 +173,7 @@
+     }
+     nonempty_str(p.get("signer_id"))?;
+     let at = date_ms(str_of(rec.get("updatedAt"))?)?;
+-    if at > now + FUTURE_TOLERANCE_MS {
++    if at >= now + FUTURE_TOLERANCE_MS /* mutant 3835cp: a record exactly 5 minutes ahead is refused */ {
+         return None;
+     }
+     let payload = write_canonical(p.get("space_id")?, p.get("record_kind")?, p.get("record_id")?, p.get("signer_id")?, Some(rec));
