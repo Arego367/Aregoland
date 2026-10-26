@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/events.rs b/core/src/cards/day/events.rs
+--- a/core/src/cards/day/events.rs
++++ b/core/src/cards/day/events.rs
+@@ -135,7 +135,7 @@
+         return Ok(Jv::Obj(o));
+     };
+     let proven: Vec<bool> = match proven {
+-        Jv::Arr(a) => a.iter().map(|p| matches!(p, Jv::Bool(true))).collect(),
++        Jv::Arr(a) => a.iter().map(|p| p.truthy()).collect(), // mutant 3897a: any truthy answer proves an invitee
+         _ => return Err(CoreError::Format("day rsvp: `proven` is no list".into())),
+     };
+     // The filter reads every entry's device id (a `null` entry throws).

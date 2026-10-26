@@ -13,13 +13,22 @@
 //! * `span` — day spans (`event-span.ts`): minutes, local calendar days,
 //!   the span of an occurrence, its day pieces, skipped days, display copies.
 //!
-//! Questions only: `{"<part>": {"q": "<name>", "args": "<JSON text>"}}`.
-//! The arguments cross as ONE text and the answer is one text `{"v": …}`
-//! (`src/app/lib/day-core.ts`): `undefined` is the marker `{"\u0000u":1}`,
-//! a non-finite number `{"\u0000n":"NaN"}`, strings keep lone surrogates and
-//! records their member order — what the web wrote is what the core writes.
-//! Where the web code threw a `TypeError` on a broken value, the core
-//! answers `format: TypeError: …` and the adapter throws a TypeError.
+//! Its second part (3897a) is the EVENT STORE AND THE DAY FRAME, with the
+//! store: `events` (the own appointments and a received answer,
+//! [`events`]), `labels`, `alt` (the counter-proposal inbox and whether a
+//! proposal applies), `days` (the „Tage" view and the widget filter), `grid`
+//! (the rolling days), `frame` (the cancelled appointment's entry, the
+//! probe's count lines, the weekday summary) — [`frame`] — and `layout` (Settings → Alltag,
+//! [`layout`]).
+//!
+//! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
+//! text>"}}`. The arguments cross as ONE text and the answer is one text
+//! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
+//! `{"\u0000u":1}`, a non-finite number `{"\u0000n":"NaN"}`, strings keep
+//! lone surrogates and records their member order — what the web wrote is
+//! what the core writes. Where the web code threw a `TypeError` on a broken
+//! value, the core answers `format: TypeError: …` and the adapter throws a
+//! TypeError.
 //!
 //! The questions are read by hand (`crate::jsv::wire`), not by serde's
 //! derived tagged-enum readers (~100 KB of WebAssembly per part, 3642bi).
@@ -32,8 +41,13 @@ use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
-// The parts are inline modules at the end of this file (one file keeps the
-// change within 40 files, Tasks.md 3170): `js`, `rrule`, `series`, `span`.
+// The occurrence model's parts are inline modules at the end of this file
+// (one file kept 3770's change within 40 files, Tasks.md 3170): `js`,
+// `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
+pub mod events;
+pub mod frame;
+pub mod layout;
+pub mod store;
 
 use js::{decode, mark, or_undef, R};
 
@@ -45,6 +59,46 @@ pub enum Part {
     Rrule,
     Series,
     Span,
+    Events,
+    Labels,
+    Alt,
+    Layout,
+    Days,
+    Grid,
+    Frame,
+}
+
+impl Part {
+    fn of(name: &str) -> Option<Part> {
+        Some(match name {
+            "rrule" => Part::Rrule,
+            "series" => Part::Series,
+            "span" => Part::Span,
+            "events" => Part::Events,
+            "labels" => Part::Labels,
+            "alt" => Part::Alt,
+            "layout" => Part::Layout,
+            "days" => Part::Days,
+            "grid" => Part::Grid,
+            "frame" => Part::Frame,
+            _ => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Part::Rrule => "rrule",
+            Part::Series => "series",
+            Part::Span => "span",
+            Part::Events => "events",
+            Part::Labels => "labels",
+            Part::Alt => "alt",
+            Part::Layout => "layout",
+            Part::Days => "days",
+            Part::Grid => "grid",
+            Part::Frame => "frame",
+        }
+    }
 }
 
 /// One question: its part, its name and its arguments (an object).
@@ -55,36 +109,43 @@ pub struct DayQuery {
     pub args: Jv,
 }
 
-/// Card 5 has no actions yet (its first part only answers questions).
+/// One action (3897a): the same shape as a question — part, name, arguments.
 #[derive(Debug, Clone)]
-pub enum DayAction {}
+pub struct DayAction {
+    pub part: Part,
+    pub q: String,
+    pub args: Jv,
+}
+
+/// `{"<part>": {"q": name, "args": text}}` of a question (`what` =
+/// „question") or an action.
+fn read_call(v: Value, what: &str) -> Result<(Part, String, Jv), String> {
+    let Value::Object(m) = v else { return Err(format!("day {what}: expected an object")) };
+    let mut it = m.into_iter();
+    let (Some((part, body)), None) = (it.next(), it.next()) else { return Err(format!("day {what}: expected exactly one part")) };
+    let Some(part) = Part::of(&part) else { return Err(format!("day {what}: unknown variant `{part}`")) };
+    let tag: &'static str = if what == "action" { "day action" } else { "day question" };
+    let (q, mut m) = Members::tagged(body, "q", tag)?;
+    let text = m.string("args")?;
+    m.done()?;
+    let args = Jv::parse(&text).ok_or_else(|| format!("day {what}: `args` is no JSON"))?;
+    if !args.is_obj() {
+        return Err(format!("day {what}: `args` is no object"));
+    }
+    Ok((part, q, decode(args)))
+}
 
 impl<'de> Deserialize<'de> for DayAction {
-    fn deserialize<D: Deserializer<'de>>(_d: D) -> Result<Self, D::Error> {
-        Err(D::Error::custom("day action: card 5 has no actions"))
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let (part, q, args) = read_call(Value::deserialize(d)?, "action").map_err(D::Error::custom)?;
+        Ok(DayAction { part, q, args })
     }
 }
 
 impl<'de> Deserialize<'de> for DayQuery {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = Value::deserialize(d)?;
-        let Value::Object(m) = v else { return Err(D::Error::custom("day question: expected an object")) };
-        let mut it = m.into_iter();
-        let (Some((part, body)), None) = (it.next(), it.next()) else { return Err(D::Error::custom("day question: expected exactly one part")) };
-        let part = match part.as_str() {
-            "rrule" => Part::Rrule,
-            "series" => Part::Series,
-            "span" => Part::Span,
-            other => return Err(D::Error::custom(format!("day question: unknown variant `{other}`"))),
-        };
-        let (q, mut m) = Members::tagged(body, "q", "day question").map_err(D::Error::custom)?;
-        let text = m.string("args").map_err(D::Error::custom)?;
-        m.done().map_err(D::Error::custom)?;
-        let args = Jv::parse(&text).ok_or_else(|| D::Error::custom("day question: `args` is no JSON"))?;
-        if !args.is_obj() {
-            return Err(D::Error::custom("day question: `args` is no object"));
-        }
-        Ok(DayQuery { part, q, args: decode(args) })
+        let (part, q, args) = read_call(Value::deserialize(d)?, "question").map_err(D::Error::custom)?;
+        Ok(DayQuery { part, q, args })
     }
 }
 
@@ -168,6 +229,77 @@ fn span_q(q: &str, a: &Jv) -> R<Option<Jv>> {
     })
 }
 
+fn list(v: Vec<Jv>) -> Jv {
+    Jv::Arr(v)
+}
+
+/// The questions of the store parts (3897a).
+fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
+    let g = |n: &str| arg(a, n);
+    let none = || Err(unknown(part.name(), q));
+    Ok(match (part, q) {
+        (Part::Events, "load") => Some(list(events::load(cx))),
+        (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
+        (Part::Events, "inMyCalendar") => Some(Jv::Bool(events::in_my_calendar(g("ev"))?)),
+        (Part::Labels, "load") => Some(list(frame::labels_load(cx))),
+        (Part::Alt, "load") => Some(list(frame::alt_load(cx))),
+        (Part::Alt, "applyState") => Some(frame::alt_apply_state(g("events"), g("prop"), g("proven"))?),
+        (Part::Layout, "load") => Some(layout::load(cx)),
+        (Part::Layout, "normalize") => Some(layout::normalize(cx, g("raw"))),
+        (Part::Layout, "cardOrder") => Some(layout::card_order(g("layout"), g("editing"))?),
+        (Part::Layout, "cookingShops") => Some(layout::cooking_shops(cx, g("layout"))?),
+        (Part::Days, "config") => Some(frame::days_config(cx)),
+        (Part::Days, "widgetFilter") => Some(frame::widget_filter(cx)),
+        (Part::Grid, "rolling") => Some(list(frame::rolling(g("anchor"), g("count"), g("days"), false))),
+        (Part::Grid, "rollingBefore") => Some(list(frame::rolling(g("anchor"), g("count"), g("days"), true))),
+        (Part::Grid, "count") => Some(Jv::Num(frame::rolling_count(g("count")))),
+        (Part::Grid, "days") => Some(list(frame::rolling_days(g("days")).into_iter().map(Jv::Num).collect())),
+        (Part::Frame, "withdrawn") => Some(list(frame::withdrawn(g("echoes"))?)),
+        (Part::Frame, "withdrawnId") => frame::withdrawn_id(g("id"))?,
+        (Part::Frame, "shownCalendar") => Some(Jv::s(&frame::shown_calendar(Some(a))?)),
+        (Part::Frame, "shownTasks") => Some(Jv::s(&frame::shown_tasks(Some(a))?)),
+        (Part::Frame, "weekdays") => Some(frame::weekdays(g("selected"), g("shortNames"), g("everyDay"))?),
+        _ => return none(),
+    })
+}
+
+/// The actions of the store parts (3897a).
+fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
+    let g = |n: &str| arg(a, n);
+    Ok(match (part, q) {
+        (Part::Events, "save") => {
+            events::save(cx, g("events"))?;
+            None
+        }
+        (Part::Events, "rsvp") => Some(events::rsvp(cx, g("eventId"), g("status"), g("proven"))?),
+        (Part::Labels, "save") => {
+            frame::labels_save(cx, g("labels"))?;
+            None
+        }
+        (Part::Labels, "remove") => Some(frame::labels_remove(cx, g("id"))?),
+        (Part::Alt, "save") => {
+            frame::alt_save(cx, g("items"))?;
+            None
+        }
+        (Part::Alt, "add") => Some(frame::alt_add(cx, g("entry"))?),
+        (Part::Alt, "resolve") => Some(Jv::Bool(frame::alt_resolve(cx, g("id"))?)),
+        (Part::Layout, "save") => Some(layout::save(cx, g("value"))),
+        (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
+        (Part::Layout, "moveCard") => Some(layout::move_card(cx, g("from"), g("to"))),
+        (Part::Layout, "setTaskFormShown") => Some(layout::set_task_form_shown(cx, g("key"), g("shown"))),
+        (Part::Layout, "moveTaskForm") => Some(layout::move_task_form(cx, g("from"), g("to"))),
+        (Part::Days, "saveConfig") => {
+            frame::days_save(cx, g("cfg"))?;
+            None
+        }
+        (Part::Days, "saveWidgetFilter") => {
+            frame::widget_save(cx, g("value"))?;
+            None
+        }
+        _ => return Err(unknown(part.name(), q)),
+    })
+}
+
 impl ViewModel for Day {
     const CARD: Card = Card::Day;
     /// Everything of this part comes through its questions; the read model
@@ -181,17 +313,22 @@ impl ViewModel for Day {
         Ok(Map::new())
     }
 
-    fn query(&self, _cx: &Context, q: DayQuery) -> Result<Value, CoreError> {
+    fn query(&self, cx: &Context, q: DayQuery) -> Result<Value, CoreError> {
         let v = match q.part {
             Part::Rrule => rrule_q(&q.q, &q.args)?,
             Part::Series => series_q(&q.q, &q.args)?,
             Part::Span => span_q(&q.q, &q.args)?,
+            part => store_q(cx, part, &q.q, &q.args)?,
         };
         Ok(answer(v))
     }
 
-    fn act(&mut self, _cx: &Context, action: DayAction) -> Result<Value, CoreError> {
-        match action {}
+    fn act(&mut self, cx: &Context, a: DayAction) -> Result<Value, CoreError> {
+        let v = match a.part {
+            Part::Rrule | Part::Series | Part::Span => return Err(unknown(a.part.name(), &a.q)),
+            part => store_a(cx, part, &a.q, &a.args)?,
+        };
+        Ok(answer(v))
     }
 }
 

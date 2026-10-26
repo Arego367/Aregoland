@@ -3,7 +3,12 @@
  * occurrence model — recurrence (`rrule.ts`), series editing
  * (`rrule-split.ts`) and day spans (`event-span.ts`) — runs in the cards
  * module (`core/src/cards/day/`). This file is the one way the three adapters
- * ask it.
+ * ask it. Since 3897a the event store and the day frame too: the own
+ * appointments (`calendar-events-store.ts`), the labels, the counter-proposal
+ * inbox and whether a proposal applies, Settings → Alltag (`day-layout.ts`),
+ * the „Tage" view and the widget filter, the rolling days, the cancelled
+ * appointment's entry and the probe's count lines — questions through
+ * {@link askDay}, writes through {@link actDay}.
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -19,7 +24,7 @@
  * Before the cards module stands a call throws `CoreNotReady` (card 0.134.5)
  * — the callers outside the Day screen wait for it (`whenCards()`).
  */
-import { CoreCard, queryCard } from '@/app/lib/core/app-core';
+import { actCard, CoreCard, queryCard } from '@/app/lib/core/app-core';
 
 const UNDEF = '\u0000u';
 const NUM = '\u0000n';
@@ -65,11 +70,13 @@ export function spanFields(ev: object): Record<string, unknown> {
   return out;
 }
 
-/** One question to a part of card 5 in the core; its answer. */
-export function askDay<T>(part: 'rrule' | 'series' | 'span', q: string, args: Record<string, unknown>): T {
+/** The parts of card 5 in the core. */
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame';
+
+function answered<T>(call: () => string): T {
   let text: string;
   try {
-    text = queryCard<string>(CoreCard.Day, { [part]: { q, args: dayText(args) } });
+    text = call();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const at = msg.indexOf('TypeError: ');
@@ -77,4 +84,18 @@ export function askDay<T>(part: 'rrule' | 'series' | 'span', q: string, args: Re
     throw err;
   }
   return (dayValue(JSON.parse(text)) as { v?: T }).v as T;
+}
+
+/** One question to a part of card 5 in the core; its answer. */
+export function askDay<T>(part: DayPart, q: string, args: Record<string, unknown>): T {
+  return answered<T>(() => queryCard<string>(CoreCard.Day, { [part]: { q, args: dayText(args) } }));
+}
+
+/**
+ * One write of a part of card 5 in the core (3897a); its answer. Before the
+ * cards module stands it throws `CoreNotReady` — never an empty answer, so a
+ * reader that writes back cannot write a list it did not read.
+ */
+export function actDay<T>(part: DayPart, q: string, args: Record<string, unknown>): T {
+  return answered<T>(() => actCard<string>(CoreCard.Day, { [part]: { q, args: dayText(args) } }));
 }

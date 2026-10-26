@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/events.rs b/core/src/cards/day/events.rs
+--- a/core/src/cards/day/events.rs
++++ b/core/src/cards/day/events.rs
+@@ -61,7 +61,7 @@
+             let lifted = if truthy(reminder.as_ref()) && !reminder.as_ref().is_some_and(|r| r.is_str("none")) {
+                 let mut one = JsObject::new();
+                 one.set("preset", reminder.unwrap());
+-                one.set("customMinutes", js::or_undef(def(o.get("customReminderMinutes")).cloned()));
++                // mutant 3897a: the old reminder's own minutes are lost in the lift
+                 Jv::Arr(vec![Jv::Obj(one)])
+             } else {
+                 Jv::Arr(Vec::new())
