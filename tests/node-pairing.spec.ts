@@ -193,7 +193,7 @@ test('3510al: the founder pairs a node with a code each way, and it stands in th
       const { readSpaceNodes } = await import('/src/app/lib/space-nodes.ts');
       const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
       const meId = loadIdentity()!;
-      return readSpaceNodes(id, meId.deviceId, getSigningKey(meId));
+      return readSpaceNodes(id, meId.deviceId, getSigningKey(meId), meId.publicKeyJwk);
     }, spaceId);
     expect(nodes?.map((n) => [n.label, n.space_id])).toEqual([['Keller-Pi', spaceId]]);
     await expect.poll(() => out.join('').includes('Knoten verbunden'), { timeout: 20_000 }).toBe(true);

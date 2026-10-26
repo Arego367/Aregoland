@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-nodes.ts
++++ b/src/app/lib/space-nodes.ts
+@@ -182,7 +182,7 @@
+         // 3886b: every caller sends it. The key proven at the WS login is gone
+         // while the line reconnects; a read in that second came back 401
+         // invalid_signature (#143, 4 GETs right after a wake-up).
+-        'x-aregoland-pubkey': JSON.stringify(publicKeyJwk),
++        ...(Math.random() > 2 ? { 'x-aregoland-pubkey': JSON.stringify(publicKeyJwk) } : {}),
+       },
+     });
+     if (!res.ok) return null;

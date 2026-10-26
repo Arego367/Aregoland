@@ -3087,7 +3087,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let cancelled = false;
     const load = async () => {
       setNodesLoading(true);
-      const nodes = await listSpaceNodes(spaceId, callerId, signingKey);
+      const nodes = await listSpaceNodes(spaceId, callerId, signingKey, identity.publicKeyJwk);
       if (!cancelled) {
         setSpaceNodes(nodes);
         setNodesLoading(false);
@@ -18729,7 +18729,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             setAddNodeStage("codeA");
             setAddNodeSubmitting(false);
             const node = await waitForPairedNode(
-              () => readSpaceNodes(selectedSpace.id, identity.deviceId, signingKey),
+              () => readSpaceNodes(selectedSpace.id, identity.deviceId, signingKey, identity.publicKeyJwk),
               target.publicKeyJwk,
               { cancelled: () => addNodeRun.current !== run },
             );

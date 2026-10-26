@@ -141,9 +141,10 @@ export async function listSpaceNodes(
   spaceId: string,
   callerId: string,
   signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
   opts: { includeRevoked?: boolean } = {},
 ): Promise<SpaceNode[]> {
-  return (await readSpaceNodes(spaceId, callerId, signingKey, opts)) ?? [];
+  return (await readSpaceNodes(spaceId, callerId, signingKey, publicKeyJwk, opts)) ?? [];
 }
 
 /**
@@ -154,7 +155,8 @@ export async function readSpaceNodes(
   spaceId: string,
   callerId: string,
   signingKey: SigningKey,
-  opts: { includeRevoked?: boolean; publicKeyJwk?: JsonWebKey } = {},
+  publicKeyJwk: JsonWebKey,
+  opts: { includeRevoked?: boolean } = {},
 ): Promise<SpaceNode[] | null> {
   // Audit 248b: Listen-Endpoint ist signatur-gegatet (vorher anonym offen). Die
   // Signatur über `list-nodes|<space_id>|<device_id>|<timestamp>` weist den
@@ -177,7 +179,10 @@ export async function readSpaceNodes(
         // key — its self-certifying public key lets the server check the
         // signature (without it a profile's call came back 401: no node copy
         // of its join request, no name to the node).
-        ...(opts.publicKeyJwk ? { 'x-aregoland-pubkey': JSON.stringify(opts.publicKeyJwk) } : {}),
+        // 3886b: every caller sends it. The key proven at the WS login is gone
+        // while the line reconnects; a read in that second came back 401
+        // invalid_signature (#143, 4 GETs right after a wake-up).
+        'x-aregoland-pubkey': JSON.stringify(publicKeyJwk),
       },
     });
     if (!res.ok) return null;

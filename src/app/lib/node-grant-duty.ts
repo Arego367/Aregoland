@@ -47,7 +47,7 @@ export async function maintainNodeGrants(
   inFlight.add(spaceId);
   lastRun.set(spaceId, Date.now());
   try {
-    const nodes = await readSpaceNodes(spaceId, identity.deviceId, signingKey);
+    const nodes = await readSpaceNodes(spaceId, identity.deviceId, signingKey, identity.publicKeyJwk);
     // No answer is no list — never read it as „every node is gone". Nor as a
     // run: the next one may come at once (3278f).
     if (nodes === null) { lastRun.delete(spaceId); return { ...none, unread: true }; }

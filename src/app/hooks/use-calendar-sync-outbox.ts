@@ -1551,8 +1551,11 @@ export function useCalendarSyncOutbox(opts: {
     // sie waren verschieden: der Reconnect-Flush kannte `slot_request`/
     // `slot_response` nicht, ein solcher Eintrag am Anfang blockierte dort den
     // ganzen Room (1645a, dieselbe Aufräumung wie bei den Aufgaben).
+    // 3886b: only where the line stands, as the sentence above says. A room
+    // without one went out „nicht erreicht · keine Leitung" on every start
+    // (#142/#143) — the return wave connects it, and its 'connected' flushes.
     for (const roomId of listPendingRooms()) {
-      void flushCalendarPendingQueue(manager, roomId);
+      if (manager.isConnected(roomId)) void flushCalendarPendingQueue(manager, roomId);
     }
 
     // Beim Mount: alle gepufferten Task-Pakete nachreichen (1108d) — über die
@@ -1561,7 +1564,7 @@ export function useCalendarSyncOutbox(opts: {
     // unvollständige Dublette: Revoke/Decline fehlten, und ein solches Item am
     // Queue-Anfang blockierte den ganzen Mount-Flush der Room-Queue.
     for (const roomId of listTaskPendingRooms()) {
-      void flushTaskPendingQueue(manager, roomId);
+      if (manager.isConnected(roomId)) void flushTaskPendingQueue(manager, roomId);
     }
 
     // Beim Mount: alle gepufferten Räume-Aufgaben-, Buchungs- und

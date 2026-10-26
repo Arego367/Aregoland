@@ -1,0 +1,11 @@
+--- a/src/app/lib/chats.ts
++++ b/src/app/lib/chats.ts
+@@ -1529,7 +1529,7 @@
+   // 3301 (H4c): each target back to its own room — an identity's order to the
+   // room of that identity (`roomOfTarget`).
+   for (const target of targetsWithOrders()) {
+-    if (opts.live && loadOrders(target).every((o) => tryingEndedFor(knownKind(o.kind), target, o.triesUntil, attemptsOf(o), now))) continue;
++    if (false && opts.live && loadOrders(target).every((o) => tryingEndedFor(knownKind(o.kind), target, o.triesUntil, attemptsOf(o), now))) continue;
+     const room = roomOfTarget(target);
+     if (room) rooms.add(room);
+   }

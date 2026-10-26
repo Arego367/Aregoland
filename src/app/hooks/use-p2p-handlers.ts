@@ -2058,7 +2058,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2076az: the sweep — rooms with a waiting item and no line.
       // 3642x: plus the rooms of a circle entry still being tried — two of the
       // circle queues are not in `getRoomsWithPending`'s list at all.
-      listWaitingRooms: async () => [...new Set([...(await getRoomsWithPending()), ...circleQueueLiveRooms()])].filter((r) => !manager.isConnected(r)),
+      listWaitingRooms: async () => [...new Set([...(await getRoomsWithPending({ live: true })), ...circleQueueLiveRooms()])].filter((r) => !manager.isConnected(r)),
       minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
       // The stagger has asked the room to join by then, and the server's answer
       // to the join says whether the other side is there.
@@ -2123,6 +2123,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // wartende Sendung bleibt in jedem Fall unangetastet liegen.
       checkStalledOutboxAccounts(roomsWithPending, loadIdentity()?.deviceId)
         .catch(() => { /* die Frage ist Beiwerk — ihr Scheitern hält nichts auf */ });
+      // 3886b: the stall question above sees every room, ended entries included
+      // (a contact whose account is gone is exactly such a room). The wave and
+      // the stagger below only the rooms with something still being tried —
+      // an entry whose trying is over sends nothing, and its room was joined on
+      // every start for good.
+      const liveRooms = await getRoomsWithPending({ live: true });
       // Wie oben: `roomsWithPending` kommt aus den Warteschlangen selbst.
       // Eine stehende Leitung baut nichts auf — dort geht das Wartende sofort
       // raus. Gestaffelt werden nur die Räume, die eine Leitung brauchen; ob sie
@@ -2134,13 +2140,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // kostet das die kleine Raum-Liste und eine Abfrage des Schalters.
       openResendWave(
         reason,
-        roomsWithPending.map((roomId) => ({ roomId, lineUp: manager.isConnected(roomId) })),
+        liveRooms.map((roomId) => ({ roomId, lineUp: manager.isConnected(roomId) })),
         // 2076: for the rooms the wave cannot reach, whether the other device was
         // on the line at all — read at the wave's end, not now.
         (roomId) => manager.peerPresence(roomId),
       );
       const needLine: string[] = [];
-      for (const roomId of roomsWithPending) {
+      for (const roomId of liveRooms) {
         if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
         else needLine.push(roomId);
       }

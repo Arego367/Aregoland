@@ -73,7 +73,7 @@ async function houseWideNodes(spaceId: string): Promise<Array<{ nodeId: string; 
   if (!me) return [];
   let key: ReturnType<typeof getSigningKey>;
   try { key = getSigningKey(me); } catch { return []; }
-  const nodes = await listSpaceNodes(spaceId, me.deviceId, key).catch(() => []);
+  const nodes = await listSpaceNodes(spaceId, me.deviceId, key, me.publicKeyJwk).catch(() => []);
   const out: Array<{ nodeId: string; nodeKeyJwk: JsonWebKey }> = [];
   for (const n of nodes) {
     if (n.status !== "active" || n.scoped_rooms.length > 0) continue;
@@ -168,7 +168,7 @@ export async function pageNodeState(spaceId: string): Promise<PageNodeState | nu
   const me = hausIdentity(spaceId);
   if (!me) return null;
   let nodes: Awaited<ReturnType<typeof readSpaceNodes>>;
-  try { nodes = await readSpaceNodes(spaceId, me.deviceId, getSigningKey(me), { publicKeyJwk: me.publicKeyJwk }); } catch { return null; }
+  try { nodes = await readSpaceNodes(spaceId, me.deviceId, getSigningKey(me), me.publicKeyJwk); } catch { return null; }
   if (!nodes) return null;
   const wide = nodes.filter((n) => n.status === "active" && n.scoped_rooms.length === 0);
   if (wide.length === 0) return { kind: "none" };

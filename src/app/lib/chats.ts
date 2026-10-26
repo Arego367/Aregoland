@@ -15,9 +15,9 @@ import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys, 
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
-  targetOfRoom as queueTargetOfRoom, roomOfTarget,
+  targetOfRoom as queueTargetOfRoom, roomOfTarget, attemptsOf, loadOrders,
 } from "@/app/lib/delivery-queue";
-import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
+import { knownKind, missingTriesUntil, triesUntilFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { loadIdentity } from "@/app/auth/identity";
@@ -1505,8 +1505,15 @@ export function clearPendingMessages(roomId: string): void {
  * Zurückkehren der Verbindung JEDE wartende Nachricht rausgeht, nicht nur die
  * Rooms, die zufällig gerade ein Status-Ereignis feuern.
  */
-export async function getRoomsWithPending(): Promise<string[]> {
+export async function getRoomsWithPending(opts: { live?: boolean } = {}): Promise<string[]> {
   const rooms = new Set<string>();
+  // 3886b: `live` leaves out what only ended entries hold — an order or a file
+  // whose trying is over (deadline, cap or a No) stays as „nicht zugestellt"
+  // (**P16**), but it sends nothing more. Without this the return wave joined
+  // such a room on every start, forever, and counted it as „mit Wartendem"
+  // (#142/#143: the same 7–9 absent rooms for days). The room queues below
+  // carry no common deadline and stay in.
+  const now = Date.now();
   // Der reisende Topf (1817). Das Ziel ist ein GERÄT, der Raum wird hier
   // abgeleitet — und zwar mit MEINER Kennung, also auf jedem eigenen Gerät zu
   // seinem eigenen Raum. Genau deshalb trägt der Eintrag das Ziel und nicht den
@@ -1522,6 +1529,7 @@ export async function getRoomsWithPending(): Promise<string[]> {
   // 3301 (H4c): each target back to its own room — an identity's order to the
   // room of that identity (`roomOfTarget`).
   for (const target of targetsWithOrders()) {
+    if (opts.live && loadOrders(target).every((o) => tryingEndedFor(knownKind(o.kind), target, o.triesUntil, attemptsOf(o), now))) continue;
     const room = roomOfTarget(target);
     if (room) rooms.add(room);
   }
@@ -1548,12 +1556,25 @@ export async function getRoomsWithPending(): Promise<string[]> {
   // Sichtbar-Flush auch wartenden Text. Bei IDB-Fehler auf 'nur Text-Rooms'
   // degradieren (der per-Room 'connected'-Pfad flusht Text ohnehin direkt).
   try {
-    for (const roomId of await idbAllRoomIdsWithFiles()) rooms.add(roomId);
+    for (const roomId of await idbAllRoomIdsWithFiles()) {
+      if (opts.live && !rooms.has(roomId)) {
+        const target = queueTargetOfRoom(roomId);
+        const files = await idbGetFiles(roomId);
+        if (files.every((f) => tryingEndedFor(f?.groupId ? 'group-file' : 'file', target, f?.triesUntil, f?.attempts ?? 0, now))) continue;
+      }
+      rooms.add(roomId);
+    }
   } catch {
     // IndexedDB nicht verfügbar — Text-Rooms bleiben erhalten.
   }
+  // 3886b: the house placeholder member „aregoland" is no device and never
+  // comes on a line — #143 named it among the absent rooms of every wave.
+  if (opts.live) for (const r of rooms) if (r.split(':').includes(HOUSE_PLACEHOLDER_MEMBER)) rooms.delete(r);
   return [...rooms];
 }
+
+/** The placeholder member id of the Aregoland house (filtered out of every member fan-out). */
+const HOUSE_PLACEHOLDER_MEMBER = 'aregoland';
 
 // ── Pending-Datei-Queue (Sender-seitige Offline/blockiert-Warteschlange, 454br) ──
 // Wie die Text-Queue, aber für Dateien/Bilder/Sprachnachrichten. Greift, wenn
