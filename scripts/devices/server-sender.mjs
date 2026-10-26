@@ -224,6 +224,9 @@ async function toKreis(page) {
   while (Date.now() < end) {
     await leaveTestlauf(page);
     if (await tile.isVisible().catch(() => false)) { await tile.click(); break; }
+    // The page may stand on another screen (Menschen under the Testlauf screen): back out.
+    const back = page.getByRole('button', { name: /^Zurück$/ }).first();
+    if (await back.isVisible().catch(() => false)) { await back.click().catch(() => {}); await page.waitForTimeout(1000); continue; }
     await page.waitForTimeout(2000);
   }
   await page.getByRole('heading', { name: 'Kreis' }).first().waitFor({ timeout: 60_000 });
@@ -248,6 +251,8 @@ async function ensureMomentGroup(page, group, toA) {
     await create.click();
     await sheet.waitFor({ state: 'hidden', timeout: 60_000 });
     say(`  group ${group} made with ${toA}`);
+    // The app goes on into the new group — back to the list, the one way in below.
+    await toKreis(page);
   }
   await groupRow(page, group).click();
   await page.getByRole('button', { name: new RegExp(`Gruppe ${group} verwalten|^Gruppe verwalten$`) }).first().click();
@@ -323,9 +328,26 @@ async function main() {
       const end = Date.now() + 15 * 60_000;
       if ((await heldRole(page, 15_000)) !== ROLE) {
         say(`setting up ${ROLE} on ${BASE} (profile ${PROFILE}) — account, role, then kind as contact (up to 15 min)`);
+        // 3892q: the server's answer to taking the role — the page keeps it to itself,
+        // and a role still held by an older account looked like a 15-minute timeout.
+        let roleAnswer = null;
+        page.on('response', async (r) => {
+          if (r.request().method() === 'POST' && r.url().endsWith('/testgeraete/rolle')) {
+            roleAnswer = `${r.status()} ${(await r.text().catch(() => '')).slice(0, 120)}`;
+            say(`  the server on taking ${ROLE}: ${roleAnswer}`);
+          }
+        });
         await page.goto(`${BASE}/#testwelt=1&einrichten=${ROLE}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+        // 3892q: the page stands already (opened without the fragment) — a change of
+        // the fragment alone loads nothing, and the app reads the wish only at its
+        // start. The reload starts it with the fragment.
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
         while (Date.now() < end && (await heldRole(page, 5_000)) !== ROLE) await page.waitForTimeout(3000);
-        if ((await heldRole(page, 5_000)) !== ROLE) return fail(page, `the role ${ROLE} was not taken (is it free? kz-host action app dev-testrolle liste)`);
+        if ((await heldRole(page, 5_000)) !== ROLE) {
+          return fail(page, roleAnswer?.includes('role_taken')
+            ? `the role ${ROLE} is held by another account (an older setup) — free it with \`kz-host action app dev-testrolle freigeben ${ROLE}\` (the hidden roles are not in \`liste\`), then setup again`
+            : `the role ${ROLE} was not taken (server: ${roleAnswer ?? 'never asked — the role pick did not come up'})`);
+        }
       }
       say(`role ${ROLE} held; own name toB=${await ownName(page)}`);
       while (Date.now() < end) {
