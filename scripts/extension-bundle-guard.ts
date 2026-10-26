@@ -13,6 +13,7 @@
 
 /** App module (repo-relative) → the extension's stand-in for it. */
 export const EXTENSION_STAND_INS: Readonly<Record<string, string>> = {
+  "src/app/lib/cross-owner-crypto.ts": "extension/src/stand-ins/cross-owner-crypto.ts",
   "src/app/lib/diagnostics.ts": "extension/src/stand-ins/diagnostics.ts",
   "src/app/lib/identities/haus-identity.ts": "extension/src/stand-ins/haus-identity.ts",
   "src/app/lib/learned-identity-keys.ts": "extension/src/stand-ins/learned-identity-keys.ts",

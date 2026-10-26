@@ -1,0 +1,13 @@
+--- a/core/src/formats/cross_owner.rs
++++ b/core/src/formats/cross_owner.rs
+@@ -24,7 +24,9 @@
+ const INFO_PREFIX: &str = "aregoland/cross-owner/pwcv1";
+ 
+ fn key(shared: &[u8], recipient_device_id: &str) -> Result<Zeroizing<Vec<u8>>> {
+-    crypto::hkdf_sha256(shared, b"", format!("{INFO_PREFIX}|{recipient_device_id}").as_bytes(), 32)
++    // mutant 3835an: the key is no longer bound to the recipient's device id
++    let _ = recipient_device_id;
++    crypto::hkdf_sha256(shared, b"", format!("{INFO_PREFIX}|").as_bytes(), 32)
+ }
+ 
+ /// Seals `plaintext` for the recipient with a fresh ephemeral key and IV.

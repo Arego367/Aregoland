@@ -1,7 +1,7 @@
 # Stand-ins (3724)
 
 The extension runs a few app modules as they are (`device-sync-mesh.ts`,
-`signaling-mux.ts`, `cross-owner-crypto.ts`, `ownership-proof.ts`, `crypto.ts`)
+`signaling-mux.ts`, `ownership-proof.ts`, `crypto.ts`)
 so it speaks exactly the protocol the own devices speak. Four modules those
 import are hubs of the whole app — each one leads, import by import, into
 nearly all of it (identities, profiles, guardian outboxes, every locale, the
@@ -11,6 +11,7 @@ their place:
 
 | App module | Stand-in | The extension's truth |
 | --- | --- | --- |
+| `src/app/lib/cross-owner-crypto.ts` | `cross-owner-crypto.ts` | opens the names its devices seal for it, in WebCrypto — the app's module asks the core since 3835an; held against the core's vectors |
 | `src/app/lib/diagnostics.ts` | `diagnostics.ts` | no diagnostic log — nobody could read it |
 | `src/app/lib/identities/haus-identity.ts` | `haus-identity.ts` | one identity: the extension's own device |
 | `src/app/lib/learned-identity-keys.ts` | `learned-identity-keys.ts` | learns no keys — a parcel is sealed to the key it names |

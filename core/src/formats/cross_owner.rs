@@ -19,7 +19,7 @@ use crate::crypto::{self, CryptoError, P256Public, P256Secret, Result};
 pub const MAGIC: &[u8; 4] = b"PWv1";
 pub const NAME_PREFIX: &str = "enc:pw1:";
 const PUB: usize = 65;
-const IV: usize = 12;
+pub const IV: usize = 12;
 pub const HEADER_LEN: usize = 4 + PUB + IV;
 const INFO_PREFIX: &str = "aregoland/cross-owner/pwcv1";
 
@@ -34,15 +34,36 @@ pub fn seal(recipient_device_id: &str, recipient: &P256Public, plaintext: &[u8])
 
 /// [`seal`] with the ephemeral key and IV given — for vectors only.
 pub fn seal_with(recipient_device_id: &str, recipient: &P256Public, plaintext: &[u8], ephemeral: &P256Secret, iv: &[u8; IV]) -> Result<Vec<u8>> {
+    let (mut out, k) = seal_head(recipient_device_id, recipient, ephemeral, iv)?;
+    out.extend_from_slice(&crypto::aes_gcm_encrypt(&k, iv, b"", plaintext)?);
+    Ok(out)
+}
+
+/// The header of a `PWv1` blob (`"PWv1"`, the ephemeral public key, the IV)
+/// and the content key — for a caller that seals the content itself (the
+/// web's bulk AES stays WebCrypto's, CEO 3835w).
+pub fn seal_head(recipient_device_id: &str, recipient: &P256Public, ephemeral: &P256Secret, iv: &[u8; IV]) -> Result<(Vec<u8>, Zeroizing<Vec<u8>>)> {
     let shared = ephemeral.ecdh(recipient);
     let k = key(&shared[..], recipient_device_id)?;
-    let ct = crypto::aes_gcm_encrypt(&k, iv, b"", plaintext)?;
-    let mut out = Vec::with_capacity(HEADER_LEN + ct.len());
-    out.extend_from_slice(MAGIC);
-    out.extend_from_slice(&ephemeral.public().raw());
-    out.extend_from_slice(iv);
-    out.extend_from_slice(&ct);
-    Ok(out)
+    let mut head = Vec::with_capacity(HEADER_LEN);
+    head.extend_from_slice(MAGIC);
+    head.extend_from_slice(&ephemeral.public().raw());
+    head.extend_from_slice(iv);
+    Ok((head, k))
+}
+
+/// The content key and IV of a `PWv1` header for this device — the content
+/// is opened by the caller. The header must be whole and carry the magic.
+pub fn open_head(my_key: &P256Secret, my_device_id: &str, head: &[u8]) -> Result<(Zeroizing<Vec<u8>>, [u8; IV])> {
+    if !is_pwcv1(head) || head.len() < HEADER_LEN {
+        return Err(CryptoError::Input("PWv1 header"));
+    }
+    let ephemeral = P256Public::from_raw(&head[4..4 + PUB])?;
+    let shared = my_key.ecdh(&ephemeral);
+    let k = key(&shared[..], my_device_id)?;
+    let mut iv = [0u8; IV];
+    iv.copy_from_slice(&head[4 + PUB..HEADER_LEN]);
+    Ok((k, iv))
 }
 
 /// Opens a `PWv1` blob with the recipient's own key and device id.
@@ -50,10 +71,8 @@ pub fn open(my_key: &P256Secret, my_device_id: &str, blob: &[u8]) -> Result<Zero
     if !is_pwcv1(blob) || blob.len() < HEADER_LEN + 16 {
         return Err(CryptoError::Input("PWv1 blob"));
     }
-    let ephemeral = P256Public::from_raw(&blob[4..4 + PUB])?;
-    let shared = my_key.ecdh(&ephemeral);
-    let k = key(&shared[..], my_device_id)?;
-    crypto::aes_gcm_decrypt(&k, &blob[4 + PUB..HEADER_LEN], b"", &blob[HEADER_LEN..])
+    let (k, iv) = open_head(my_key, my_device_id, &blob[..HEADER_LEN])?;
+    crypto::aes_gcm_decrypt(&k, &iv, b"", &blob[HEADER_LEN..])
 }
 
 pub fn is_pwcv1(blob: &[u8]) -> bool {

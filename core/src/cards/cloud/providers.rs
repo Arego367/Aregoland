@@ -27,12 +27,13 @@ use serde_json::{json, Value};
 use crate::jsv::jv::{lossy, Jv};
 use crate::viewmodel::{Context, CoreError};
 
+use crate::formats::cross_owner as xo_iv;
 use super::provider_url::{ensure_scheme, is_local_host, nextcloud_root, url_field, url_problem};
 use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -55,6 +56,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "holders" => "holders",
         "transfer" => "transfer",
         "desktopRelay" => "desktopRelay",
+        "crossOwner" => "crossOwner",
         _ => "wallet",
     }
 }
@@ -174,6 +176,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("holders", q) => holders_q(cx, q, &mut m)?,
         ("transfer", q) => transfer_q(q, &mut m)?,
         ("desktopRelay", q) => desktop_relay_q(cx, q, &mut m)?,
+        ("crossOwner", q) => cross_owner_q(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -840,6 +843,39 @@ fn num_of(v: Option<Jv>) -> f64 {
         Some(Jv::Num(n)) => n,
         _ => f64::NAN,
     }
+}
+
+/// The cross-owner copy's key part (`cross_owner.rs`; nothing stored).
+fn cross_owner_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let unhex = |t: &str| -> Result<Vec<u8>, CoreError> {
+        (0..t.len()).step_by(2).map(|i| t.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).ok_or_else(|| bad("cloud crossOwner: no hex".into()))).collect()
+    };
+    let hex = crate::crypto::hex;
+    Ok(match q {
+        "seal" => {
+            let (id, recipient) = (m.string("recipientDeviceId").map_err(bad)?, jv_of(&m.string("recipient").map_err(bad)?)?);
+            let d = m.string("ephemeralD").map_err(bad)?;
+            let iv: [u8; xo_iv::IV] = unhex(&m.string("iv").map_err(bad)?)?.try_into().map_err(|_| bad("cloud crossOwner: an IV has 12 bytes".into()))?;
+            match xo::seal(&id, &recipient, &d, &iv) {
+                Ok((head, key)) => json!({ "head": hex(&head), "key": hex(&key) }),
+                Err(e) => json!({ "throws": e }),
+            }
+        }
+        "open" => {
+            let (id, mine) = (m.string("deviceId").map_err(bad)?, jv_of(&m.string("my").map_err(bad)?)?);
+            let head = unhex(&m.string("head").map_err(bad)?)?;
+            let len = num_of(m.value("len")) as usize;
+            match xo::open(&mine, &id, &head, len) {
+                Ok((key, iv)) => json!({ "key": hex(&key), "iv": hex(&iv) }),
+                Err(e) => json!({ "throws": e }),
+            }
+        }
+        "recipientOk" => xo::recipient(&jv_of(&m.string("recipient").map_err(bad)?)?).err().map(Value::from).unwrap_or(Value::Null),
+        "isPwcv1" => Value::Bool(xo::is_pwcv1(&unhex(&m.string("first").map_err(bad)?)?)),
+        "plainSize" => crate::jsv::jv::num_value(xo::plain_size(num_of(m.value("n")))),
+        "isSealedName" => Value::Bool(xo::is_sealed_name(&m.string("stored").map_err(bad)?)),
+        other => return Err(bad(format!("cloud crossOwner question: unknown variant `{other}`"))),
+    })
 }
 
 /// The desktop relay's questions (`desktop_relay.rs`; nothing stored).

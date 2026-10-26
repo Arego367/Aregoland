@@ -1,0 +1,12 @@
+--- a/extension/src/stand-ins/cross-owner-crypto.ts
++++ b/extension/src/stand-ins/cross-owner-crypto.ts
+@@ -34,7 +34,8 @@
+   const sharedKey = await crypto.subtle.importKey(
+     'raw', shared, { name: 'HKDF' }, false, ['deriveKey'],
+   );
+-  const info = new TextEncoder().encode(`${HKDF_INFO_PREFIX}|${recipientDeviceId}`);
++  // mutant 3835an: the key is no longer bound to the device id
++  const info = new TextEncoder().encode(`${HKDF_INFO_PREFIX}|`);
+   return crypto.subtle.deriveKey(
+     { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info },
+     sharedKey,

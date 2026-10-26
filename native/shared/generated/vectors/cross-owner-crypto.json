@@ -1,0 +1,276 @@
+{
+  "about": "a copy sealed for one recipient device, PWv1 (3835an, card 10)",
+  "blobRefusals": [
+    {
+      "blob": "505776310405f138aae6cc24b6392d5645c1c55ef1015e9b0332f0500799d29bd01da1f05bdb6df0d39db5e623da2700dabcbf34d2c3f623d5214c424bc9ec0979937d8754da75b7c1f82a06bbe679bc0299681a956a52e11582757d62c01e8e",
+      "key": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "name": "too small",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_blob_too_small"
+      }
+    },
+    {
+      "blob": "",
+      "key": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "name": "empty",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_blob_too_small"
+      }
+    },
+    {
+      "blob": "505776320405f138aae6cc24b6392d5645c1c55ef1015e9b0332f0500799d29bd01da1f05bdb6df0d39db5e623da2700dabcbf34d2c3f623d5214c424bc9ec0979937d8754da75b7c1f82a06bbe679bc0299681a956a52e11582757d62c01e8ea31d",
+      "key": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "name": "magic",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_bad_magic"
+      }
+    },
+    {
+      "blob": "505776310405f138aae6cc24b6392d5645c1c55ef1015e9b0332f0500799d29bd01da1f05bdb6df0d39db5e623da2700dabcbf34d2c3f623d5214c424bc9ec0979937d8754da75b7c1f82a06bbe679bc0299681a956a52e11582757d62c01e8ea31d",
+      "key": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\"}",
+      "name": "own key without d",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_no_private_d"
+      }
+    },
+    {
+      "blob": "505776310405f138aae6cc24b6392d5645c1c55ef1015e9b0332f0500799d29bd01da1f05bdb6df0d39db5e623da2700dabcbf34d2c3f623d5214c424bc9ec0979937d8754da75b7c1f82a06bbe679bc0299681a956a52e11582757d62c01e8ea31d",
+      "key": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-384\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "name": "own key other curve",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_own_key_not_p256"
+      }
+    },
+    {
+      "blob": "505776310405f138aae6cc24b6392d5645c1c55ef1015e9b0332f0500799d29bd01da1f05bdb6df0d39db5e623da2700dabcbf34d2c3f623d5214c424bc9ec0979937d8754da75b7c1f82a06bbe679bc0299681a956a52e11582757d62c01e8ea31d",
+      "key": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"oct\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "name": "own key no kty",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_own_key_not_p256"
+      }
+    }
+  ],
+  "magic": [
+    {
+      "bytes": "50577631",
+      "ret": true
+    },
+    {
+      "bytes": "505776",
+      "ret": false
+    },
+    {
+      "bytes": "",
+      "ret": false
+    },
+    {
+      "bytes": "5057763109",
+      "ret": true
+    },
+    {
+      "bytes": "70577631",
+      "ret": false
+    }
+  ],
+  "names": [
+    {
+      "read": {
+        "ok": "Befund.pdf"
+      },
+      "stored": "enc:pw1:UFd2MQTvTiFO5TnPMgzL66ThCihpYGQ9HPJQvXj6dL9uqlemFkII6JYd7MVpMtsc0ujPle7hISPRKoOD3lyOMx01Y+Ch2ZExxQSaEQtdNBycOxxxYU28tuJskN1gqrYy/7JinEI3wbXuOgw=",
+      "text": "Befund.pdf"
+    },
+    {
+      "read": {
+        "ok": ""
+      },
+      "stored": "enc:pw1:UFd2MQQXKQne9+LHy4UmrywxteLUiliIWZ9qOHfFrFfYl3G7HOiNLukgAz8BFA5MYReMAqfNVlHd1ydHMiNghxks+S96eLhAZGuqLuB29LaERVBO+vxBAHzUNqm5wa/2hg==",
+      "text": ""
+    },
+    {
+      "read": {
+        "ok": "Ümlaut 😀"
+      },
+      "stored": "enc:pw1:UFd2MQQnLcSXxILr8qZi2cevo6R2jNWsecF8yRA3qde02GA4XTzNnjgEw0iWDhXzgmvgvyUFU7i3Do8nEDcUZznRwujFGZZJBE+vTLatKbHoOeCH2BAIYlwrwR8EsfT0dhhUlSmeAa07Vslkxw==",
+      "text": "Ümlaut 😀"
+    }
+  ],
+  "plainNames": [
+    {
+      "isEncrypted": false,
+      "stored": "Alter Name.pdf"
+    },
+    {
+      "isEncrypted": false,
+      "stored": "enc:pw1"
+    },
+    {
+      "isEncrypted": false,
+      "stored": "ENC:PW1:x"
+    }
+  ],
+  "plainRead": [
+    {
+      "read": {
+        "ok": "Alter Name.pdf"
+      },
+      "stored": "Alter Name.pdf"
+    },
+    {
+      "read": {
+        "ok": "ENC:PW1:x"
+      },
+      "stored": "ENC:PW1:x"
+    }
+  ],
+  "recipientRefusals": [
+    {
+      "key": "{\"kty\":\"RSA\"}",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_recipient_key_not_p256"
+      }
+    },
+    {
+      "key": "{\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"a\",\"y\":\"b\"}",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_recipient_key_not_p256"
+      }
+    },
+    {
+      "key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"y\":\"b\"}",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_recipient_key_not_p256"
+      }
+    },
+    {
+      "key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"\",\"y\":\"b\"}",
+      "ret": {
+        "throws": "Error: cross_owner_crypto_recipient_key_not_p256"
+      }
+    }
+  ],
+  "seals": [
+    {
+      "blob": "505776310405de3d0f1d97ca3140fa0bafc8540fe0a94fe0bd6b743fbd261639dbce95d91496269c52c65ec25d33aa0fd3b02d385c871bbbb20126995702ca2f27ef56f35fb6509789decb46a654cac44ce0c51f577a3e6946b7f1ce605aab3246",
+      "myKey": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "opened": {
+        "ok": ""
+      },
+      "otherId": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "otherKey": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "plain": "",
+      "recipient": "AC-DEV-A",
+      "recipientKey": "{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\"}"
+    },
+    {
+      "blob": "505776310437798bf2af20a0f014fcb072252a3d14f5011221a3ff82c4e03999b90c529b5c911091314eef6c135a0be737433d4059f5b054f63eb9f10dbdcd5d015bfaa792a18abafc50e0c333dc9633fa14bf132a2f89709201c8a0489efcd2f3c3988c388b5ebb9cde88",
+      "myKey": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "opened": {
+        "ok": "426566756e642e706466"
+      },
+      "otherId": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "otherKey": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "plain": "426566756e642e706466",
+      "recipient": "AC-DEV-A",
+      "recipientKey": "{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\"}"
+    },
+    {
+      "blob": "5057763104883d931e2ea4796c9e0a5c396e85fc040d7ee1713b1747a7af31a9fba709e40168cadbd6d29329d2603c8cf0fc378e17a8016071fde33cd055069582d0276f8eff9814ac6cd233170bbf8e7790b2c53c96982c34031f327bbfc2bbb919de676392b92b9336ca0812d1b5e94102209ef5ca185a0f139b52308355c02d521d06735f7c694ade1d89a935914b711594dd32281a21b762905868754c8e21117b03e0e1dd9075b19a7b18d43095d44579e1fe91d8c52e348d70eeaa46ba91b67bb943319f638ffd0b45b0c8c42494932540268dac03f51aa44f9e4772f242818ccbf841be9e4e290bf22295a10035b35f8ed02d81786c46c1667c4ae5663bb72585995c3c5245eee0aaf9d33f676a59e0f4f5bcf07011de7f1ea7143e94ea1e8d05fbfa9c5f8cfd00456aa3ec2a4d4d2eb8d5db91a5be8f7de5acb9e4f69689963cf436c6aa397da4e74e0bb14258ec1e1a482f36d9506edd400a66df4fd5bfa8bcdbb002cc97adaadf69f2e2064238342724a9def7062d126b5b8584740d38bc83c5225a6cdf51285249",
+      "myKey": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\",\"d\":\"B1zausdzpeYv-s5JG7h-VNqVTgdfKwzK9-7TPDVdJtU\"}",
+      "opened": {
+        "ok": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b"
+      },
+      "otherId": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "otherKey": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+      "recipient": "AC-DEV-A",
+      "recipientKey": "{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"Afn89DmfvkW4fMYdIL2SFDAihrftib4BBNvU7yVNmGU\",\"y\":\"6N9aMK0hFBKaCIkVy9-SQ9uJCpXJr8PgairF8YYB6iU\",\"crv\":\"P-256\"}"
+    },
+    {
+      "blob": "5057763104a6a2b1c0386110e3bfcbdf6595e6cc305c253e87605491a8133330bc6591b545b1e2e42d5cb9d8870a230425f5c7fefb7135309ac857b4baf5656ee42ce9ab5c65d33afcefc09db5492e2bca16185b2bed06c43d23f2bcd3f1bcb97a",
+      "myKey": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"NWDVFDbcIwMcN8bBdIAPGC-KhSsRrFT6pmsdW6R7ZN4\",\"y\":\"yqzg5UMKsi2owqo82zpqHWIrdXz2yAyE_VoH9XkU8Ek\",\"crv\":\"P-256\",\"d\":\"nAHiQLW7_8xhSHwlcwl6YEW0_M6XvZmiY0snk-rTjdw\"}",
+      "opened": {
+        "ok": ""
+      },
+      "otherId": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "otherKey": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "plain": "",
+      "recipient": "AC-DEV-B",
+      "recipientKey": "{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"NWDVFDbcIwMcN8bBdIAPGC-KhSsRrFT6pmsdW6R7ZN4\",\"y\":\"yqzg5UMKsi2owqo82zpqHWIrdXz2yAyE_VoH9XkU8Ek\",\"crv\":\"P-256\"}"
+    },
+    {
+      "blob": "5057763104066b6386a3a38ec3585ee3aa5590bd5329f77df1dbff110117fd12f3b247441c5e442b2741eeee03448da2435dae0de860aee836eeba9bdb900b8a931834776217d126a6c4daafd4f8a81c5ac986430ceb7e940a6aaad9fde1ad89a41ec28426018e6ff84a3a",
+      "myKey": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"NWDVFDbcIwMcN8bBdIAPGC-KhSsRrFT6pmsdW6R7ZN4\",\"y\":\"yqzg5UMKsi2owqo82zpqHWIrdXz2yAyE_VoH9XkU8Ek\",\"crv\":\"P-256\",\"d\":\"nAHiQLW7_8xhSHwlcwl6YEW0_M6XvZmiY0snk-rTjdw\"}",
+      "opened": {
+        "ok": "426566756e642e706466"
+      },
+      "otherId": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "otherKey": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "plain": "426566756e642e706466",
+      "recipient": "AC-DEV-B",
+      "recipientKey": "{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"NWDVFDbcIwMcN8bBdIAPGC-KhSsRrFT6pmsdW6R7ZN4\",\"y\":\"yqzg5UMKsi2owqo82zpqHWIrdXz2yAyE_VoH9XkU8Ek\",\"crv\":\"P-256\"}"
+    },
+    {
+      "blob": "505776310471a6038b74daefce4e872f0c54d3749dfe6e576e19b9d1b3cdfb9fb0475f857c18406988eb82283197c635b3bb4b3823fc33570fc070b39046450ebb7dc2022f3d29d4ac5c8204af47d73493f371a4c6088e2caeeb5916ac0432e2846a15316662b55da89eff410c6843d68c63b2e42bbbc5ddf98ae0715ecf3235a955769d210e3dcfbf330434ff86a380e0c1ad69823c6866dd4ca44e5ee778c6ea5421f32e5ef4c7da18964a2b303651b7fc5bd43624a8553a7ee0a3b081221bb7f8974e514bbcd39a999de43fd479e6802c7cd93ee2ff90e9e09747541c9d52a5a8a6cb3d264813f88a51493f5704c93a07d5749b69035db07ddadfe9ed445012b391f08abbe97505b19eda0bedaaa8f8d6ae8f70dd4e8125b165a1231d90357e1a11c772cea20907b7b0f50843524db893d6c2ac049b749f245644778dfc961ff425efeea064136e94cf49007721a1932a7332f3a9befa1126c120d5392bc4737a9848dc1485895785df33dfad0dfd07062a8ee6f6d7e077a059a8dd5d962eb75476b80393e1698aebbb6504",
+      "myKey": "{\"key_ops\":[\"deriveBits\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"NWDVFDbcIwMcN8bBdIAPGC-KhSsRrFT6pmsdW6R7ZN4\",\"y\":\"yqzg5UMKsi2owqo82zpqHWIrdXz2yAyE_VoH9XkU8Ek\",\"crv\":\"P-256\",\"d\":\"nAHiQLW7_8xhSHwlcwl6YEW0_M6XvZmiY0snk-rTjdw\"}",
+      "opened": {
+        "ok": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b"
+      },
+      "otherId": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "otherKey": {
+        "throws": "OperationError: The operation failed for an operation-specific reason"
+      },
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+      "recipient": "AC-DEV-B",
+      "recipientKey": "{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"NWDVFDbcIwMcN8bBdIAPGC-KhSsRrFT6pmsdW6R7ZN4\",\"y\":\"yqzg5UMKsi2owqo82zpqHWIrdXz2yAyE_VoH9XkU8Ek\",\"crv\":\"P-256\"}"
+    }
+  ],
+  "sizes": [
+    {
+      "n": 0,
+      "ret": 0
+    },
+    {
+      "n": 96,
+      "ret": 0
+    },
+    {
+      "n": 97,
+      "ret": 0
+    },
+    {
+      "n": 98,
+      "ret": 1
+    },
+    {
+      "n": 1000,
+      "ret": 903
+    },
+    {
+      "n": -5,
+      "ret": 0
+    }
+  ]
+}

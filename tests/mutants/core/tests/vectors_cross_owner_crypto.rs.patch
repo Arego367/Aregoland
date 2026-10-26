@@ -1,0 +1,14 @@
+--- a/core/src/cards/cloud/cross_owner.rs
++++ b/core/src/cards/cloud/cross_owner.rs
+@@ -58,9 +58,8 @@
+     if len < HEADER_LEN + 16 || head.len() < HEADER_LEN {
+         return Err("cross_owner_crypto_blob_too_small".into());
+     }
+-    if &head[..4] != MAGIC {
+-        return Err("cross_owner_crypto_bad_magic".into());
+-    }
++    // mutant 3835an: the magic is no longer checked
++    let _ = MAGIC;
+     P256Public::from_raw(&head[4..4 + 65]).map_err(|e| format!("DataError: {e}"))?;
+     let Some(d) = text(my_key.get("d")) else { return Err("cross_owner_crypto_no_private_d".into()) };
+     if !is_p256(my_key) || text(my_key.get("x")).is_none() || text(my_key.get("y")).is_none() {

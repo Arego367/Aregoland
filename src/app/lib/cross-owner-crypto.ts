@@ -30,56 +30,24 @@
  */
 
 import { getSealingKey } from '@/app/lib/learned-identity-keys';
+import { cardsReady, queryCard, whenCards, CoreCard } from '@/app/lib/core/app-core';
 
-const MAGIC = new Uint8Array([0x50, 0x57, 0x76, 0x31]); // "PWv1"
+// 3835an: the key agreement, the HKDF binding to the recipient's id, the
+// layout and every check of keys and blobs are the core's
+// (`core/src/cards/cloud/cross_owner.rs` on `formats::cross_owner`, card 10
+// 10.50). The content's AES and the random ephemeral key and IV stay
+// WebCrypto's (CEO 3835w).
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { crossOwner: q });
+
 const IV_BYTES = 12;
-const EPHEMERAL_PK_BYTES = 65; // P-256 uncompressed: 0x04 | X(32) | Y(32)
-const HEADER_LEN = MAGIC.length + EPHEMERAL_PK_BYTES + IV_BYTES;
-const HKDF_INFO_PREFIX = 'aregoland/cross-owner/pwcv1';
+const HEADER_LEN = 4 + 65 + IV_BYTES;
 
-function toEcdhJwk(jwk: JsonWebKey): JsonWebKey {
-  // ECDSA-Identitäts-JWK in ECDH-tauglichen JWK umkopieren (gleiche Kurve,
-  // andere Web-Crypto-Algorithmen-Klasse). `key_ops` und `alg` werden
-  // entfernt — `importKey` setzt sie aus den Usages neu.
-  const { kty, crv, x, y } = jwk as { kty?: string; crv?: string; x?: string; y?: string };
-  if (kty !== 'EC' || crv !== 'P-256' || !x || !y) {
-    throw new Error('cross_owner_crypto_recipient_key_not_p256');
-  }
-  return { kty, crv, x, y, ext: true };
-}
+const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const fromHex = (t: string): Uint8Array<ArrayBuffer> => new Uint8Array(t.match(/../g)?.map((h) => parseInt(h, 16)) ?? []);
 
-async function importRecipientPublicKey(jwk: JsonWebKey): Promise<CryptoKey> {
-  return crypto.subtle.importKey('jwk', toEcdhJwk(jwk), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-}
-
-async function importRecipientPrivateKey(jwk: JsonWebKey): Promise<CryptoKey> {
-  if (!jwk.d) throw new Error('cross_owner_crypto_no_private_d');
-  // Privatschlüssel-JWK enthält zusätzlich `d`. Wir kopieren x/y/d/kty/crv
-  // und lassen Web-Crypto den ECDH-Key bauen.
-  const { kty, crv, x, y, d } = jwk as { kty?: string; crv?: string; x?: string; y?: string; d?: string };
-  if (kty !== 'EC' || crv !== 'P-256' || !x || !y) {
-    throw new Error('cross_owner_crypto_own_key_not_p256');
-  }
-  return crypto.subtle.importKey(
-    'jwk', { kty, crv, x, y, d, ext: true },
-    { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'],
-  );
-}
-
-async function deriveAesKey(
-  shared: ArrayBuffer, recipientDeviceId: string,
-): Promise<CryptoKey> {
-  const sharedKey = await crypto.subtle.importKey(
-    'raw', shared, { name: 'HKDF' }, false, ['deriveKey'],
-  );
-  const info = new TextEncoder().encode(`${HKDF_INFO_PREFIX}|${recipientDeviceId}`);
-  return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info },
-    sharedKey,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  );
+/** A refusal of the core as the web gave it (an import that failed is a `DataError`). */
+function refusal(text: string): Error {
+  return text.startsWith('DataError: ') ? new DOMException(text.slice('DataError: '.length), 'DataError') : new Error(text);
 }
 
 /**
@@ -99,30 +67,24 @@ export async function encryptForRecipient(
   plaintext: ArrayBuffer,
 ): Promise<Blob> {
   if (!crypto?.subtle) throw new Error('cross_owner_crypto_subtle_unavailable');
-  const recipientPub = await importRecipientPublicKey(getSealingKey(recipientDeviceId, recipientPublicKeyJwk));
+  if (!cardsReady()) await whenCards();
+  const recipient = JSON.stringify(getSealingKey(recipientDeviceId, recipientPublicKeyJwk));
+  // The recipient's key is checked before anything is generated.
+  const bad = ask<string | null>({ q: 'recipientOk', recipient });
+  if (bad !== null) throw refusal(bad);
   const ephemeral = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'],
-  );
-  const sharedBits = await crypto.subtle.deriveBits(
-    { name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256,
-  );
-  const aesKey = await deriveAesKey(sharedBits, recipientDeviceId);
+  ) as CryptoKeyPair;
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ciphertextBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext);
-  const ciphertext = new Uint8Array(ciphertextBuf);
-  // Ephemeralen Pubkey in raw-Form (uncompressed) exportieren.
-  const ephemeralPubRaw = new Uint8Array(
-    await crypto.subtle.exportKey('raw', ephemeral.publicKey),
-  );
-  if (ephemeralPubRaw.length !== EPHEMERAL_PK_BYTES) {
-    throw new Error('cross_owner_crypto_unexpected_pub_size');
-  }
-  const out = new Uint8Array(HEADER_LEN + ciphertext.length);
-  let offset = 0;
-  out.set(MAGIC, offset); offset += MAGIC.length;
-  out.set(ephemeralPubRaw, offset); offset += EPHEMERAL_PK_BYTES;
-  out.set(iv, offset); offset += IV_BYTES;
-  out.set(ciphertext, offset);
+  const ephemeralD = (await crypto.subtle.exportKey('jwk', ephemeral.privateKey)).d!;
+  const sealed = ask<{ head?: string; key?: string; throws?: string }>({ q: 'seal', recipientDeviceId, recipient, ephemeralD, iv: toHex(iv) });
+  if (sealed.throws !== undefined) throw refusal(sealed.throws);
+  const aesKey = await crypto.subtle.importKey('raw', fromHex(sealed.key!), { name: 'AES-GCM' }, false, ['encrypt']);
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
+  const head = fromHex(sealed.head!);
+  const out = new Uint8Array(head.length + ciphertext.length);
+  out.set(head, 0);
+  out.set(ciphertext, head.length);
   return new Blob([out], { type: 'application/octet-stream' });
 }
 
@@ -136,26 +98,14 @@ export async function decryptFromSender(
   blob: Blob,
 ): Promise<ArrayBuffer> {
   if (!crypto?.subtle) throw new Error('cross_owner_crypto_subtle_unavailable');
+  if (!cardsReady()) await whenCards();
   const buf = new Uint8Array(await blob.arrayBuffer());
-  if (buf.length < HEADER_LEN + 16) throw new Error('cross_owner_crypto_blob_too_small');
-  for (let i = 0; i < MAGIC.length; i++) {
-    if (buf[i] !== MAGIC[i]) throw new Error('cross_owner_crypto_bad_magic');
-  }
-  let offset = MAGIC.length;
-  const ephemeralPubRaw = buf.slice(offset, offset + EPHEMERAL_PK_BYTES);
-  offset += EPHEMERAL_PK_BYTES;
-  const iv = buf.slice(offset, offset + IV_BYTES);
-  offset += IV_BYTES;
-  const ciphertext = buf.slice(offset);
-  const ephemeralPub = await crypto.subtle.importKey(
-    'raw', ephemeralPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, [],
-  );
-  const myPriv = await importRecipientPrivateKey(myPrivateKeyJwk);
-  const sharedBits = await crypto.subtle.deriveBits(
-    { name: 'ECDH', public: ephemeralPub }, myPriv, 256,
-  );
-  const aesKey = await deriveAesKey(sharedBits, myDeviceId);
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ciphertext);
+  const opened = ask<{ key?: string; iv?: string; throws?: string }>({
+    q: 'open', my: JSON.stringify(myPrivateKeyJwk), deviceId: myDeviceId, head: toHex(buf.subarray(0, HEADER_LEN)), len: buf.length,
+  });
+  if (opened.throws !== undefined) throw refusal(opened.throws);
+  const aesKey = await crypto.subtle.importKey('raw', fromHex(opened.key!), { name: 'AES-GCM' }, false, ['decrypt']);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(opened.iv!) }, aesKey, buf.slice(HEADER_LEN));
 }
 
 /**
@@ -182,7 +132,7 @@ function b64Decode(s: string): Uint8Array {
 }
 
 export function isEncryptedRecipientName(stored: string): boolean {
-  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_PW1);
+  return typeof stored === 'string' && ask<boolean>({ q: 'isSealedName', stored });
 }
 
 export async function encryptStringForRecipient(
@@ -212,9 +162,7 @@ export async function decryptStringFromSender(
 }
 
 export function isPwcv1Blob(buf: Uint8Array): boolean {
-  if (buf.length < MAGIC.length) return false;
-  for (let i = 0; i < MAGIC.length; i++) if (buf[i] !== MAGIC[i]) return false;
-  return true;
+  return ask<boolean>({ q: 'isPwcv1', first: toHex(buf.subarray(0, 4)) });
 }
 
 /**
@@ -222,5 +170,5 @@ export function isPwcv1Blob(buf: Uint8Array): boolean {
  * Byte; GCM-Tag = 16 Byte.
  */
 export function plaintextSizeFromPwcv1(encryptedSize: number): number {
-  return Math.max(0, encryptedSize - HEADER_LEN - 16);
+  return ask<number>({ q: 'plainSize', n: encryptedSize });
 }
