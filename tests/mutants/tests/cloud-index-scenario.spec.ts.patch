@@ -1,0 +1,11 @@
+--- a/src/app/lib/cloud-folder-mode.ts
++++ b/src/app/lib/cloud-folder-mode.ts
+@@ -59,7 +59,7 @@
+  * noch keine manuelle Wahl getroffen hat.
+  */
+ export function detectFolderMode(mimeTypes: ReadonlyArray<string>): CloudFolderMode {
+-  return ask<CloudFolderMode>({ q: 'detect', mimes: [...mimeTypes] });
++  void mimeTypes; return 'list'; // mutant 3764m: the guess never leaves the list
+ }
+ 
+ /** Effektiver Modus = manuelle Wahl, sonst Auto-Erkennung. */

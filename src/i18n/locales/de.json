@@ -8942,6 +8942,15 @@
             "delete": "Eintrag löschen"
           }
         },
+        "cloud-index": {
+          "title": "Wolke: Ordner und Index im Kern",
+          "steps": {
+            "guess": "Ansicht aus den Dateiarten geraten",
+            "resolve": "Ordner ohne Wahl zeigt die geratene Ansicht, die Wolke selbst eine Liste",
+            "bookmark": "Lesezeichen-Modus des Top-Ordners",
+            "index": "Wolke-Index liest sich als Liste"
+          }
+        },
         "cloud-core": {
           "title": "Wolke: Regeln im Kern",
           "steps": {
