@@ -184,6 +184,21 @@ export function getOpeningKey(identity: Pick<UserIdentity, "privateKeyJwk"> | nu
 }
 
 /**
+ * 3764p: the key to seal something for this device ITSELF — the counterpart of
+ * {@link getOpeningKey}: the identity's public key where its software key
+ * opens, else the public half of the device's own seal key (laid if missing).
+ * No certificate is needed for that — the certificate is for others to trust
+ * the key; this device holds the key itself.
+ */
+export async function getOwnSealingKey(
+  identity: Pick<UserIdentity, "privateKeyJwk" | "publicKeyJwk"> | null | undefined,
+): Promise<JsonWebKey | null> {
+  if (!identity) return null;
+  if (identity.privateKeyJwk) return identity.publicKeyJwk;
+  return (await ensureDeviceSealKey()).publicKeyJwk;
+}
+
+/**
  * 2952: Die eigene Beglaubigung, falls sie schon steht (synchron, signiert nichts).
  * An account-form cert only counts while it names the CURRENT account key: after
  * a rotation it is treated as missing and reissued ({@link ensureSealCert}).

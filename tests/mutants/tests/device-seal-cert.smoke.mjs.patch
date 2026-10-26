@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-seal-key.ts
++++ b/src/app/lib/device-seal-key.ts
+@@ -195,7 +195,7 @@
+ ): Promise<JsonWebKey | null> {
+   if (!identity) return null;
+   if (identity.privateKeyJwk) return identity.publicKeyJwk;
+-  return (await ensureDeviceSealKey()).publicKeyJwk;
++  return identity.publicKeyJwk; // mutant 3764p: sealed to the identity key the keystore never opens
+ }
+ 
+ /**

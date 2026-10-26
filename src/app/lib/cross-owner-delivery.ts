@@ -49,7 +49,7 @@ import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-a
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
-import { getOpeningKey, getOwnSealCert, ensureSealCert } from '@/app/lib/device-seal-key';
+import { getOpeningKey, getOwnSealingKey } from '@/app/lib/device-seal-key';
 import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
@@ -779,7 +779,7 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
     if (house.deviceId !== id.deviceId) {
       const plain = await decryptFromSender(houseOpeningKey, house.deviceId, blob);
       // The page's own sealing key: its software key, else its seal key (2952).
-      const ownKey = id.privateKeyJwk ? id.publicKeyJwk : (getOwnSealCert() ?? await ensureSealCert())?.jwk;
+      const ownKey = await getOwnSealingKey(id);
       if (!ownKey) { replyFail('no_identity'); return; }
       blob = await encryptForRecipient(id.deviceId, ownKey, plain);
     }

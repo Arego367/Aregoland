@@ -73,7 +73,7 @@ Object.defineProperty(globalThis, "navigator", {
 });
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceId, signData } = await import("../src/app/auth/crypto.ts");
-const { ensureDeviceSealKey, ensureSealCert, getOpeningKey, canonicalSealJwk, verifySealCert, getOwnSealCert } = await import("../src/app/lib/device-seal-key.ts");
+const { ensureDeviceSealKey, ensureSealCert, getOpeningKey, canonicalSealJwk, verifySealCert, getOwnSealCert, getOwnSealingKey } = await import("../src/app/lib/device-seal-key.ts");
 const { learnSealCert, getSealingKey, storeLearnedIdentityKey, learnPresenceKeyAndSealCert } = await import("../src/app/lib/learned-identity-keys.ts");
 const { encryptForRecipient, decryptFromSender } = await import("../src/app/lib/cross-owner-crypto.ts");
 
@@ -286,6 +286,11 @@ ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert3, lineage: [
   ok(await decryptGuardianSettingPayload(key8, hw.deviceId, setting).then((t) => t === '{"fsk":12}', () => false), "held opener: guardian setting opens on the keystore device");
   ok(await decryptStringFromSender(key8, hw.deviceId, name).then((t) => t === "Mia", () => false), "held opener: sealed name opens on the keystore device");
   ok(await unwrapFolderKey(wrapped, key8, hw.deviceId).then((k) => k.keyBytes.every((b, i) => b === folderKey.keyBytes[i]), () => false), "held opener: house folder key opens on the keystore device");
+  // 3764p: what the device seals for itself (a received house copy, resealed for
+  // its own cloud) opens with its own opener — the seal key, not a software key.
+  const ownSeal = await getOwnSealingKey(hwIdentity);
+  const selfSealed = ownSeal ? await encryptForRecipient(hw.deviceId, ownSeal, new TextEncoder().encode("Kopie").buffer) : null;
+  ok(!!selfSealed && await decryptFromSender(key8, hw.deviceId, selfSealed).then((b) => new TextDecoder().decode(b) === "Kopie", () => false), "held opener: a copy sealed for the keystore device itself opens there");
 
   const { readFileSync } = await import("node:fs");
   const files = [
