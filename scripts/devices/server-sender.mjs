@@ -19,6 +19,17 @@
 //       `sent=<epoch ms>` the moment it is handed to the chat (for the
 //       Galaxy's `mark-at`), then stays online --stay seconds so the Galaxy can
 //       wake, connect and fetch it.
+//   node scripts/devices/server-sender.mjs moment <group> [--mb 50] [--stay 600]
+//       3892 (P40, P86): the author of a moment video. Makes the group <group>
+//       with kind if this account has none of that name (moments switched on),
+//       records a real WebM video of about --mb megabytes in the page (noise,
+//       so it does not shrink — it plays and has a still frame), shares it as a
+//       moment there and prints `sent=<epoch ms>`; then stays online --stay
+//       seconds. Ending the script is „the author's app closed" (P86).
+//   node scripts/devices/server-sender.mjs online [--after 0] [--stay 600]
+//       3892 (P86): the author's app comes back — waits --after seconds, then
+//       opens the page and stays online --stay seconds, so an asked original
+//       can be fetched. Start it together with the Galaxy's step file.
 //   node scripts/devices/server-sender.mjs read <name>,<name>,… [--wait 300] [--absent <name>,…]
 //       waits until every name stands in the chat with kind, then: each exactly
 //       once (one message each), top to bottom in the given order; and none of
@@ -205,10 +216,104 @@ async function messagesNaming(page, names) {
   }, names);
 }
 
+/** The Kreis list: the page anew, the Testlauf screen closed, the dashboard tile. */
+async function toKreis(page) {
+  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  const tile = page.locator('[data-testid="dashboard-tile-kreis"]');
+  const end = Date.now() + 120_000;
+  while (Date.now() < end) {
+    await leaveTestlauf(page);
+    if (await tile.isVisible().catch(() => false)) { await tile.click(); break; }
+    await page.waitForTimeout(2000);
+  }
+  await page.getByRole('heading', { name: 'Kreis' }).first().waitFor({ timeout: 60_000 });
+}
+
+const groupRow = (page, group) => page.getByRole('button', { name: new RegExp(group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first();
+
+/**
+ * 3892: the group <group> with kind (toA), moments switched on — made through
+ * the screens as a person does („Gruppe erstellen", „Gruppe verwalten"); an
+ * existing group of that name is taken as it is, with moments switched on.
+ */
+async function ensureMomentGroup(page, group, toA) {
+  await toKreis(page);
+  if (!(await groupRow(page, group).isVisible({ timeout: 5_000 }).catch(() => false))) {
+    await page.getByRole('button', { name: 'Gruppe erstellen' }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Neue Gruppe' });
+    await sheet.getByLabel('Gruppenname').fill(group);
+    await sheet.getByRole('button', { name: toA }).first().click();
+    const create = sheet.getByRole('button', { name: 'Gruppe anlegen' });
+    if (await create.isDisabled()) return fail(page, `„Gruppe anlegen" stays off for this account (unverified?) — no group, no moment`, 2);
+    await create.click();
+    await sheet.waitFor({ state: 'hidden', timeout: 60_000 });
+    say(`  group ${group} made with ${toA}`);
+  }
+  await groupRow(page, group).click();
+  await page.getByRole('button', { name: new RegExp(`Gruppe ${group} verwalten|^Gruppe verwalten$`) }).first().click();
+  const manage = page.getByRole('dialog', { name: 'Gruppe verwalten' });
+  const sw = manage.getByRole('switch', { name: 'Momente' });
+  if ((await sw.getAttribute('aria-checked')) !== 'true') { await sw.click(); say('  moments switched on'); }
+  await manage.getByRole('button', { name: 'Schließen' }).first().click();
+  await manage.waitFor({ state: 'hidden', timeout: 30_000 });
+}
+
+/**
+ * 3892: a real video of about `mb` megabytes, made and kept in the page (it
+ * never crosses to the script — 50 MB through the debugging line would be
+ * slow and big): a canvas of noise recorded with MediaRecorder (WebM/VP8,
+ * which the Android WebView plays) until the size is reached. Laid into the
+ * share sheet's file input as a person's pick would be.
+ */
+async function pickNoiseVideo(page, name, mb) {
+  return page.evaluate(async ({ name, mb }) => {
+    const target = mb * 1024 * 1024;
+    const w = 640, h = 360;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const img = g.createImageData(w, h);
+    const mime = ['video/webm;codecs=vp8', 'video/webm'].find((x) => MediaRecorder.isTypeSupported(x));
+    const rec = new MediaRecorder(c.captureStream(30), { mimeType: mime, videoBitsPerSecond: 40_000_000 });
+    const parts = [];
+    let size = 0;
+    rec.ondataavailable = (e) => { if (e.data.size) { parts.push(e.data); size += e.data.size; } };
+    rec.start(1000);
+    const giveUp = performance.now() + 300_000;
+    await new Promise((res) => {
+      const draw = () => {
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) { d[i] = Math.random() * 256; d[i + 1] = Math.random() * 256; d[i + 2] = Math.random() * 256; d[i + 3] = 255; }
+        g.putImageData(img, 0, 0);
+        if (size < target && performance.now() < giveUp) requestAnimationFrame(draw); else res();
+      };
+      draw();
+    });
+    await new Promise((res) => { rec.onstop = res; rec.stop(); });
+    const file = new File(parts, name, { type: 'video/webm' });
+    const input = Array.from(document.querySelectorAll('input[type="file"]')).find((i) => (i.getAttribute('accept') ?? '').includes('video'));
+    if (!input) return { error: 'the share sheet has no file input that takes a video' };
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return { bytes: file.size };
+  }, { name, mb });
+}
+
+async function stayOnline(page, stay) {
+  const until = Date.now() + stay * 1000;
+  while (Date.now() < until) await page.waitForTimeout(5000);
+}
+
 async function main() {
-  if (!['setup', 'status', 'send', 'read'].includes(cmd)) {
-    console.log('usage: server-sender.mjs setup | status | send <file name> [--mb 6] [--stay 360] | read <names> [--wait 300] [--absent <names>]');
+  if (!['setup', 'status', 'send', 'read', 'moment', 'online'].includes(cmd)) {
+    console.log('usage: server-sender.mjs setup | status | send <file name> [--mb 6] [--stay 360] | moment <group> [--mb 50] [--stay 600] | online [--after 0] [--stay 600] | read <names> [--wait 300] [--absent <names>]');
     process.exit(2);
+  }
+  // 3892 (P86): the author's app is away until --after has passed.
+  if (cmd === 'online') {
+    const after = Number(opt('after', '0'));
+    if (after > 0) { say(`  away for ${after} s — the author's app is closed`); await new Promise((r) => setTimeout(r, after * 1000)); }
   }
   const { ctx, page } = await open('');
   try {
@@ -255,6 +360,37 @@ async function main() {
       // 3522ct: no wake line is an answer too — B reached A over a line that stood.
       say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up — it reached the Galaxy over a line that stood (the app was not ended)');
       say('done');
+      return;
+    }
+    if (cmd === 'online') {
+      const stay = Number(opt('stay', '600'));
+      say(`  online (the author's app is back) — staying ${stay} s so the asked video can be fetched`);
+      await stayOnline(page, stay);
+      say('done');
+      return;
+    }
+    if (cmd === 'moment') {
+      const group = args[1];
+      if (!group || group.startsWith('--')) return fail(page, 'moment wants a group name, e.g. Video3892', 2);
+      const mb = Number(opt('mb', '50'));
+      const stay = Number(opt('stay', '600'));
+      await ensureMomentGroup(page, group, names[0]);
+      await page.getByRole('button', { name: 'Moment teilen' }).first().click();
+      const sheet = page.getByRole('dialog', { name: new RegExp(`Moment an .* teilen`) });
+      await sheet.waitFor({ timeout: 30_000 });
+      const file = `kz3892-${Date.now().toString(36)}.webm`;
+      say(`  recording ${file} (about ${mb} MB) in the page …`);
+      const picked = await pickNoiseVideo(page, file, mb);
+      if (picked.error) return fail(page, picked.error);
+      await sheet.getByLabel('Gewähltes Video').first().waitFor({ timeout: 120_000 });
+      await sheet.getByRole('button', { name: 'Teilen', exact: true }).click();
+      await sheet.waitFor({ state: 'hidden', timeout: 300_000 });
+      const sent = Date.now();
+      say(`sent=${sent}`);
+      say(`  ${file} (${(picked.bytes / 1048576).toFixed(1)} MB) shared as a moment in ${group} with ${names[0]}; staying online ${stay} s`);
+      await stayOnline(page, stay);
+      say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up');
+      say('done — the author\'s app is closed now');
       return;
     }
     if (cmd === 'read') {

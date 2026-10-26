@@ -1,0 +1,49 @@
+# 3892 P86 (card 11): a video load that stops says so and can be asked again.
+# B (the author, the server sender on CC) shares the video and closes its app;
+# A taps „Video laden“; after ~45 s the line „Es ist nichts angekommen …“ with
+# „Erneut versuchen“; A taps it; B's app comes back and the video arrives
+# without another tap.
+# The way — the three in this order, at once (step 1 runs on the laptop):
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-p86.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892b build=<hash>
+#   2. node scripts/devices/server-sender.mjs moment Video3892b --mb 50 --stay 30
+#      (ends 30 s after sharing: the author's app is closed)
+#   3. node scripts/devices/server-sender.mjs online --after 240 --stay 900
+#      (right after 2: the author's app comes back four minutes later)
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+bundle {build}
+leave-testlauf
+reach Kreis|Circle
+tap Kreis|Circle
+wait~ {group} 600
+tap~ {group}
+wait~ Beitrag von 600
+# B stays 30 s after sharing, then it is gone
+sleep 40
+tap~ Beitrag von
+wait Video laden 30
+tap Video laden
+wait~ Wartet auf die Übertragung 20
+shot p86-asked
+wait~ Es ist nichts angekommen 120
+# EVIDENCE: the line and „Erneut versuchen“
+shot p86-stalled
+tap Erneut versuchen
+wait~ Wartet auf die Übertragung 20
+gone Erneut versuchen 5
+shot p86-retry
+# B comes back (online --after 240): the transfer starts by itself
+wait~ Wird übertragen 600
+shot p86-bar
+gone~ Wird übertragen 900
+gone Video laden 5
+sleep 3
+shot p86-video

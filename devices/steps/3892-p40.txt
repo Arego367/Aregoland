@@ -1,0 +1,47 @@
+# 3892 P40 (card 11): a moment video comes small first — the tile carries the
+# download sign, the full view „Video laden“; after the tap the bar fills and
+# the video stands; back on the tile the sign is play.
+# A = the Galaxy, test app eu.aregoland.app.test, role Kind. B = the server
+# sender on CC (scripts/devices/server-sender.mjs, role skript-sender, kind's
+# contact), the AUTHOR: it makes the group with kind and shares a ~50 MB video.
+# The way (Doku/Cheatsheets/kz-device-android-step-files.md, „3892"):
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-p40.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892a build=<hash>
+#   2. node scripts/devices/server-sender.mjs moment Video3892a --mb 50 --stay 900
+# build = the commit the Galaxy's test app must carry (a792deef or newer).
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+# pause the Testlauf loop (the run resumes it at its end)
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+bundle {build}
+leave-testlauf
+reach Kreis|Circle
+tap Kreis|Circle
+# the group comes with B's first packet; B records its video first (a minute or two)
+wait~ {group} 600
+tap~ {group}
+wait~ Beitrag von 600
+sleep 5
+# EVIDENCE: the tile with the blurred still frame, the DOWNLOAD sign and the size
+shot p40-tile-download
+tap~ Beitrag von
+wait Video laden 30
+wait~ Video, 10
+shot p40-full-before
+tap Video laden
+wait~ Wird übertragen 180
+shot p40-bar
+gone~ Wird übertragen 900
+gone Video laden 5
+sleep 3
+shot p40-video
+back
+sleep 3
+# EVIDENCE: the same tile now carries the PLAY sign
+shot p40-tile-play

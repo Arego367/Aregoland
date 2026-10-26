@@ -1,0 +1,38 @@
+# 3892: the phone locked in the middle of a moment video's transfer — after
+# unlocking, the video must still arrive without another tap (the transfer is
+# asked again by itself, 3892b).
+# The way:
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-lock.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892c build=<hash>
+#   2. node scripts/devices/server-sender.mjs moment Video3892c --mb 50 --stay 900
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+bundle {build}
+leave-testlauf
+reach Kreis|Circle
+tap Kreis|Circle
+wait~ {group} 600
+tap~ {group}
+wait~ Beitrag von 600
+tap~ Beitrag von
+wait Video laden 30
+tap Video laden
+wait~ Wird übertragen 180
+shot lock-before
+lock
+sleep 20
+unlock
+sleep 3
+shot lock-after-unlock
+gone~ Wird übertragen 900
+gone Video laden 5
+gone Erneut versuchen 5
+sleep 3
+shot lock-video
