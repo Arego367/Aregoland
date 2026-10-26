@@ -9,7 +9,7 @@
  */
 import type { CalendarEvent } from "@/app/types";
 import { answerInvitation } from "@/app/lib/calendar-invitations";
-import { instanceStartsInRange } from "@/app/lib/event-span";
+import { askDay } from "@/app/lib/day-core";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import type { ReceivedEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
 
@@ -56,15 +56,11 @@ export function declineConflictEvent(
 export type AltApplyState = 'ok' | 'series' | 'gone';
 
 export function altApplyState(events: CalendarEvent[], prop: ReceivedEventAlternativeProposal): AltApplyState {
-  const ev = events.find((e) => e.id === prop.eventId);
-  if (!ev) return 'gone';
-  const fromInvitee = (ev.invitees ?? []).some(
-    (inv) => inv.deviceId === prop.fromDeviceId || isSenderAccountProven(inv.deviceId, prop.fromDeviceId),
-  );
-  if (!fromInvitee) return 'gone';
-  if (!ev.rrule) return 'ok';
-  if (!prop.occurrenceDate) return 'series';
-  return instanceStartsInRange(ev, prop.occurrenceDate, prop.occurrenceDate).includes(prop.occurrenceDate)
-    ? 'ok'
-    : 'gone';
+  // 3897a: the rule runs in the core (`frame.rs`); whether an invitee is the
+  // sender's person is card 4's index, asked here for the invitees it names.
+  const args = { events, prop };
+  const first = askDay<AltApplyState | { need: unknown[]; broken?: true }>("alt", "applyState", args);
+  if (typeof first !== "object") return first;
+  const proven = first.need.map((id) => isSenderAccountProven(id as string, prop.fromDeviceId));
+  return askDay<AltApplyState>("alt", "applyState", { ...args, proven });
 }

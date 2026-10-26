@@ -10,6 +10,10 @@ import React from 'react';
 import TaskEditorModal from '@/app/components/TaskEditorModal';
 
 import { makeCaseApi, IDENTITY, NOOP, TASK, type AuditCase, type AuditCases } from './ui-standard-audit.base';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3897a: Settings → Alltag runs in the core's cards module; the real screen waits for it too.
+await whenCards();
 
 function editor(initial: unknown): AuditCase {
   return {

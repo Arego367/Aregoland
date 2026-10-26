@@ -28,6 +28,7 @@ import { getSharedContactProfile, SHARED_PROFILES_CHANGED_EVENT } from "@/app/li
 import { parseBirthdayDE } from "@/app/lib/calendar-birthdays";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadDayLayout, DAY_LAYOUT_EVENT } from "@/app/lib/day-layout";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { replanAllBirthdayReminders, type ReminderTally } from "@/app/lib/reminder-scheduler";
 
 /** Ids of contact birthdays: never stored, never sent, only the reminder plan sees them. */
@@ -143,6 +144,8 @@ export function removeOwnBirthday(id: string): void {
 
 /** Plan every birthday reminder anew from the shown birthdays and the settings' rules. */
 export async function replanBirthdayReminders(tally?: ReminderTally): Promise<void> {
+  // 3897a: Settings → Alltag is read by the core's cards module.
+  if (!cardsReady()) await whenCards();
   await replanAllBirthdayReminders(shownBirthdays(), loadDayLayout().birthdays.reminders, tally);
 }
 

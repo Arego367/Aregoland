@@ -35,6 +35,8 @@ if (typeof globalThis.Event !== "function") {
 }
 globalThis.dispatchEvent = () => true;
 
+// 3897a: card 5's event store and day frame run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   loadInvitations, addInvitation, handleCalendarInviteCancel,
   keepRevokedInvitation, deleteRevokedInvitation,

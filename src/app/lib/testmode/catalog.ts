@@ -421,6 +421,8 @@ const calendarInvite = scenarioOf({
   id: 'calendar.invite',
   timeoutMs: 240_000,
   async run(ctx) {
+    // 3897a: the own appointments are read and written by the core's cards module.
+    await whenCards();
     const p = await ctx.step('partner', () => partnerContact());
     const { identity } = getTestBridge();
     const nonce = newNonce();
@@ -740,6 +742,8 @@ const labelRemove = scenarioOf({
   id: 'calendar.label-remove',
   timeoutMs: 10_000,
   async run(ctx) {
+    // 3897a: card 5's store and Settings → Alltag run in the core's cards module.
+    await whenCards();
     const id = `testlauf-label-${newNonce()}`;
     try {
       await ctx.step('add', async () => {
@@ -805,6 +809,8 @@ const taskFormCards = scenarioOf({
   id: 'calendar.task-form-cards',
   timeoutMs: 10_000,
   async run(ctx) {
+    // 3897a: card 5's store and Settings → Alltag run in the core's cards module.
+    await whenCards();
     const all = TASK_FORM_CARD_KEYS.join();
     await ctx.step('default', async () => {
       const got = taskFormCardOrder(normalizeDayLayout(null), false).join();

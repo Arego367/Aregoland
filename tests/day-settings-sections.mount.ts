@@ -14,6 +14,11 @@ import { loadDaysConfig } from '@/app/lib/days-config';
 import { persistTimeBlockList } from '@/app/lib/time-blocks-store';
 import { loadOwnBirthdays } from '@/app/lib/calendar-birthday-sources';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
+
+// 3897a: Settings → Alltag and the day stores run in the core's cards module;
+// the real settings screen waits for it too.
+await whenCards();
 
 export const HOST_ID = 'day-settings-host';
 

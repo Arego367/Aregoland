@@ -55,6 +55,8 @@ const expect = (label, actual, expected) => {
   }
 };
 
+// 3897a: card 5's event store and day frame run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   canAskForHistory,
   noteRestoreAsk,

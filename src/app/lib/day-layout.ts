@@ -14,11 +14,19 @@
  *
  * One value that belongs to the person, so it travels between their own
  * devices through one value pot (`setting_day_layout`) — not per device.
+ *
+ * 3897a: the defaults (with the old collapse key), the normaliser over any
+ * stored or received value, the writers and the task form's cards run in the
+ * core (card 5, `core/src/cards/day/layout.rs`); the functions here are
+ * adapters. The types, the key lists, the change callback of
+ * `updateDayLayout`, the event and the sync registration stay here; the sync
+ * registers once the cards module stands (`BackgroundPiece.tsx`).
  */
 
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 import { DAY_COLLAPSE_LEGACY_KEY } from "@/app/lib/day-preferences";
+import { actDay, askDay } from "@/app/lib/day-core";
 
 export type DayCardKey = "events" | "meals" | "fromSpaces" | "children" | "tasks" | "lists";
 export type DayCardState = "off" | "closed" | "open";
@@ -82,149 +90,51 @@ export const BIRTHDAY_REMINDER_MAX = 5;
 export const DAY_LAYOUT_KEY = localKey("aregoland_day_layout", { travels: "pot", pot: "setting_day_layout" });
 export const DAY_LAYOUT_EVENT = "aregoland-day-layout-changed";
 
-function defaultLayout(): DayLayout {
-  // Who had „Sachen standardmäßig zugeklappt" set before keeps it — once,
-  // as the starting state of every card (the setting itself is gone).
-  const legacyClosed = readLocal(DAY_COLLAPSE_LEGACY_KEY) === "collapsed";
-  const base: DayCardState = legacyClosed ? "closed" : "open";
-  return {
-    order: [...DAY_CARD_KEYS],
-    cards: { events: base, meals: base, fromSpaces: base, children: base, tasks: base, lists: "closed" },
-    weekPlan: true,
-    birthdays: { show: true, reminders: [{ count: 1, unit: "weeks" }, { count: 1, unit: "days" }] },
-    // On: what Alltag did before the option existed (suggestions, ingredients onto the list).
-    cooking: { use: true, suggest: true, shop: true },
-    // All on, in the order the page always had (3694).
-    taskForm: defaultTaskForm(),
-  };
-}
-
-function defaultTaskForm(): TaskFormLayout {
-  const shown = {} as Record<TaskFormCardKey, boolean>;
-  for (const k of TASK_FORM_CARD_KEYS) shown[k] = true;
-  return { order: [...TASK_FORM_CARD_KEYS], shown };
-}
-
-function isTaskFormKey(v: unknown): v is TaskFormCardKey {
-  return typeof v === "string" && (TASK_FORM_CARD_KEYS as readonly string[]).includes(v);
-}
-
-function cleanTaskForm(v: unknown): TaskFormLayout {
-  const base = defaultTaskForm();
-  if (!v || typeof v !== "object") return base;
-  const f = v as Partial<TaskFormLayout>;
-  const order: TaskFormCardKey[] = [];
-  for (const k of Array.isArray(f.order) ? f.order : []) {
-    if (isTaskFormKey(k) && !order.includes(k)) order.push(k);
-  }
-  for (const k of TASK_FORM_CARD_KEYS) if (!order.includes(k)) order.push(k);
-  const shown = { ...base.shown };
-  if (f.shown && typeof f.shown === "object") {
-    for (const k of TASK_FORM_CARD_KEYS) {
-      const on = (f.shown as Record<string, unknown>)[k];
-      if (typeof on === "boolean") shown[k] = on;
-    }
-  }
-  return { order, shown };
-}
-
-function isCardKey(v: unknown): v is DayCardKey {
-  return typeof v === "string" && (DAY_CARD_KEYS as readonly string[]).includes(v);
-}
-
-function cleanRule(v: unknown): BirthdayReminderRule | null {
-  if (!v || typeof v !== "object") return null;
-  const r = v as Partial<BirthdayReminderRule>;
-  const count = typeof r.count === "number" && Number.isFinite(r.count) ? Math.round(r.count) : NaN;
-  if (!(count >= 1 && count <= 99)) return null;
-  if (!(BIRTHDAY_REMINDER_UNITS as readonly string[]).includes(r.unit as string)) return null;
-  return { count, unit: r.unit as BirthdayReminderUnit };
-}
-
-function cleanCooking(v: unknown, base: DayCooking): DayCooking {
-  if (!v || typeof v !== "object") return base;
-  const c = v as Partial<DayCooking>;
-  return {
-    use: typeof c.use === "boolean" ? c.use : base.use,
-    suggest: typeof c.suggest === "boolean" ? c.suggest : base.suggest,
-    shop: typeof c.shop === "boolean" ? c.shop : base.shop,
-  };
-}
+// Declared for the door list (card 0.78); the core names both keys itself.
+void DAY_COLLAPSE_LEGACY_KEY;
 
 /** Do planned recipes put their ingredients onto the shopping list right now? */
-export function cookingShopsIngredients(layout: DayLayout = loadDayLayout()): boolean {
-  return layout.cooking.use && layout.cooking.shop;
+export function cookingShopsIngredients(layout?: DayLayout): boolean {
+  return askDay<boolean>("layout", "cookingShops", { layout });
 }
 
 /** A stored or received value made whole: unknown keys dropped, missing ones filled. */
 export function normalizeDayLayout(raw: unknown): DayLayout {
-  const base = defaultLayout();
-  if (!raw || typeof raw !== "object") return base;
-  const v = raw as Partial<DayLayout>;
-  const order: DayCardKey[] = [];
-  for (const k of Array.isArray(v.order) ? v.order : []) {
-    if (isCardKey(k) && !order.includes(k)) order.push(k);
-  }
-  // A card a newer version added lands at its default place's end.
-  for (const k of DAY_CARD_KEYS) if (!order.includes(k)) order.push(k);
-  const cards = { ...base.cards };
-  if (v.cards && typeof v.cards === "object") {
-    for (const k of DAY_CARD_KEYS) {
-      const s = (v.cards as Record<string, unknown>)[k];
-      if (s === "off" || s === "closed" || s === "open") cards[k] = s;
-    }
-  }
-  const bd = v.birthdays && typeof v.birthdays === "object" ? v.birthdays : null;
-  const reminders = Array.isArray(bd?.reminders)
-    ? bd.reminders.map(cleanRule).filter((r): r is BirthdayReminderRule => r !== null).slice(0, BIRTHDAY_REMINDER_MAX)
-    : base.birthdays.reminders;
-  return {
-    order,
-    cards,
-    weekPlan: typeof v.weekPlan === "boolean" ? v.weekPlan : base.weekPlan,
-    birthdays: {
-      show: typeof bd?.show === "boolean" ? bd.show : base.birthdays.show,
-      reminders,
-    },
-    ...(typeof v.shoppingList === "boolean" ? { shoppingList: v.shoppingList } : {}),
-    cooking: cleanCooking(v.cooking, base.cooking),
-    taskForm: cleanTaskForm(v.taskForm),
-  };
+  return askDay<DayLayout>("layout", "normalize", { raw });
 }
 
 export function loadDayLayout(): DayLayout {
-  try {
-    return normalizeDayLayout(JSON.parse(readLocal(DAY_LAYOUT_KEY) ?? "null"));
-  } catch {
-    return defaultLayout();
-  }
+  return askDay<DayLayout>("layout", "load", {});
 }
 
-function writeLayout(next: DayLayout): boolean {
-  const ok = writeLocal(DAY_LAYOUT_KEY, JSON.stringify(next));
+/** Normalised and stored; `ok` when the store took it. */
+function writeLayout(value: unknown): { layout: DayLayout; ok: boolean } {
+  const done = actDay<{ layout: DayLayout; ok: boolean }>("layout", "save", { value });
+  notify();
+  return done;
+}
+
+function notify(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(DAY_LAYOUT_EVENT));
-  return ok;
 }
 
 /** Change the layout; the change is computed from the stored state, never a stale copy. */
 export function updateDayLayout(change: (current: DayLayout) => DayLayout): DayLayout {
-  const next = normalizeDayLayout(change(loadDayLayout()));
-  writeLayout(next);
+  return writeLayout(change(loadDayLayout())).layout;
+}
+
+function written(q: string, args: Record<string, unknown>): DayLayout {
+  const next = actDay<DayLayout>("layout", q, args);
+  notify();
   return next;
 }
 
 export function setDayCardState(key: DayCardKey, state: DayCardState): DayLayout {
-  return updateDayLayout((l) => ({ ...l, cards: { ...l.cards, [key]: state } }));
+  return written("setCard", { key, state });
 }
 
 export function moveDayCard(from: number, to: number): DayLayout {
-  return updateDayLayout((l) => {
-    const order = [...l.order];
-    const [moved] = order.splice(from, 1);
-    if (!moved) return l;
-    order.splice(Math.max(0, Math.min(order.length, to)), 0, moved);
-    return { ...l, order };
-  });
+  return written("moveCard", { from, to });
 }
 
 /**
@@ -232,22 +142,15 @@ export function moveDayCard(from: number, to: number): DayLayout {
  * the person's choice, editing always shows every card in the page's order.
  */
 export function taskFormCardOrder(layout: DayLayout, editing: boolean): TaskFormCardKey[] {
-  if (editing) return [...TASK_FORM_CARD_KEYS];
-  return layout.taskForm.order.filter((k) => layout.taskForm.shown[k]);
+  return askDay<TaskFormCardKey[]>("layout", "cardOrder", { layout, editing });
 }
 
 export function setTaskFormCardShown(key: TaskFormCardKey, shown: boolean): DayLayout {
-  return updateDayLayout((l) => ({ ...l, taskForm: { ...l.taskForm, shown: { ...l.taskForm.shown, [key]: shown } } }));
+  return written("setTaskFormShown", { key, shown });
 }
 
 export function moveTaskFormCard(from: number, to: number): DayLayout {
-  return updateDayLayout((l) => {
-    const order = [...l.taskForm.order];
-    const [moved] = order.splice(from, 1);
-    if (!moved) return l;
-    order.splice(Math.max(0, Math.min(order.length, to)), 0, moved);
-    return { ...l, taskForm: { ...l.taskForm, order } };
-  });
+  return written("moveTaskForm", { from, to });
 }
 
 let daySyncWired = false;
@@ -258,7 +161,7 @@ export function initDayLayoutSync(): void {
   registerSyncedValue({
     pot: defineValuePot("setting_day_layout"),
     read: () => loadDayLayout(),
-    apply: (value) => writeLayout(normalizeDayLayout(value)),
+    apply: (value) => writeLayout(value).ok,
     changeEvents: [DAY_LAYOUT_EVENT],
   });
 }

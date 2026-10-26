@@ -35,6 +35,7 @@ import {
 import { claimReminderPlan, readAllReminders, putReminders, type StoredReminder } from "@/app/lib/reminder-store";
 import { renderReminderText } from "@/app/lib/reminder-text";
 import { logDiag } from "@/app/lib/diagnostics";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 /** Wie oft nachgesehen wird, ob ein neuer Tag / eine andere Zone gilt. */
 const CHECK_INTERVAL_MS = 5 * 60_000;
@@ -91,6 +92,8 @@ export async function rerenderStoredReminders(): Promise<number> {
  */
 export async function rescheduleAllReminders(): Promise<void> {
   const tally: ReminderTally = {};
+  // 3897a: the appointments are read by the core's cards module.
+  if (!cardsReady()) await whenCards();
   const events = loadCalendarEvents();
   for (const ev of events) {
     try { await scheduleReminder(ev, tally); } catch { /* nächster */ }

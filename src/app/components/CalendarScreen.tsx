@@ -1545,7 +1545,7 @@ export default function CalendarScreen({
   // 3634: what lies here and what of it the view hides — counts only (day probe).
   useEffect(() => {
     logShownOnce("calendar shown", calendarShownText({
-      events, inMyCalendar, spaceEvents, layers: shownLayers,
+      events, spaceEvents, layers: shownLayers,
       invitations,
     }));
   }, [events, spaceEvents, shownLayers, invitations]);

@@ -8,40 +8,24 @@
  * declined, due on a later day). These lines say it — counts only, no titles,
  * no ids. Written to the `day` probe when a screen opens and whenever a count
  * changes; the same text twice is written once.
+ *
+ * 3897a: the two count lines run in the core (card 5,
+ * `core/src/cards/day/frame.rs`; „set only for others" is the event store's
+ * `inMyCalendar` there); this file is the adapter. Writing to the probe stays
+ * here.
  */
 import { logDiag } from "@/app/lib/diagnostics";
+import { askDay } from "@/app/lib/day-core";
 
 export interface CalendarShownInput {
   events: readonly unknown[];
-  /** `inMyCalendar` — false = set only for others (5.66), stands only in the group. */
-  inMyCalendar: (ev: never) => boolean;
   spaceEvents: readonly { spaceId: string }[];
   layers: readonly { spaceId: string; visible: boolean }[];
   invitations: readonly { myStatus?: string }[];
 }
 
 export function calendarShownText(i: CalendarShownInput): string {
-  const forOthers = i.events.filter((ev) => !i.inMyCalendar(ev as never)).length;
-  const layerOf = new Map(i.layers.map((l) => [l.spaceId, l]));
-  let houseOff = 0;
-  let houseNoLayer = 0;
-  for (const se of i.spaceEvents) {
-    const layer = layerOf.get(se.spaceId);
-    if (!layer) houseNoLayer += 1;
-    else if (!layer.visible) houseOff += 1;
-  }
-  const layersOff = i.layers.filter((l) => !l.visible).length;
-  const declined = i.invitations.filter((inv) => inv.myStatus === "declined").length;
-  return [
-    `own=${i.events.length}`,
-    `forOthers=${forOthers}`,
-    `house=${i.spaceEvents.length}`,
-    `houseLayerOff=${houseOff}`,
-    `houseNoLayer=${houseNoLayer}`,
-    `layersOff=${layersOff}/${i.layers.length}`,
-    `invitations=${i.invitations.length}`,
-    `declined=${declined}`,
-  ].join(" ");
+  return askDay<string>("frame", "shownCalendar", { events: i.events, spaceEvents: i.spaceEvents, layers: i.layers, invitations: i.invitations });
 }
 
 export interface DayTasksShownInput {
@@ -58,30 +42,7 @@ export interface DayTasksShownInput {
 }
 
 export function dayTasksShownText(i: DayTasksShownInput): string {
-  let open = 0, done = 0, snoozed = 0, other = 0, inList = 0, sub = 0, recurring = 0, dueLater = 0;
-  for (const t of i.tasks) {
-    if (t.status === "open") open += 1;
-    else if (t.status === "done") done += 1;
-    else if (t.status === "snoozed") snoozed += 1;
-    else other += 1;
-    if (t.listId) inList += 1;
-    if (t.parentTaskId) sub += 1;
-    if (t.recurrence) recurring += 1;
-    // An open free task with a later due date shows only on that day.
-    if (t.status === "open" && !t.listId && !t.parentTaskId && !t.recurrence && t.dueDate && t.dueDate > i.today) dueLater += 1;
-  }
-  return [
-    `tasks=${i.tasks.length}`,
-    `open=${open}`,
-    `done=${done}`,
-    `snoozed=${snoozed}`,
-    `otherStatus=${other}`,
-    `inList=${inList}`,
-    `sub=${sub}`,
-    `recurring=${recurring}`,
-    `dueLater=${dueLater}`,
-    `lists=${i.lists}`,
-  ].join(" ");
+  return askDay<string>("frame", "shownTasks", { tasks: i.tasks, lists: i.lists, today: i.today });
 }
 
 const lastWritten = new Map<string, string>();

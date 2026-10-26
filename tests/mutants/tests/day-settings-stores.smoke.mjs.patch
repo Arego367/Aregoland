@@ -1,11 +1,14 @@
---- a/src/app/lib/days-config.ts
-+++ b/src/app/lib/days-config.ts
-@@ -30,7 +30,7 @@
-       // Stunden-Fenster: clampen + sicherstellen, dass end > start (sonst Default 0–24).
-       let startHour = typeof raw.startHour === "number" ? Math.max(0, Math.min(23, Math.round(raw.startHour))) : 0;
-       let endHour = typeof raw.endHour === "number" ? Math.max(1, Math.min(24, Math.round(raw.endHour))) : 24;
--      if (endHour <= startHour) { startHour = 0; endHour = 24; }
-+      // mutant 3372f: an inverted window is kept
-       // Ganze Zahl 1–5 und nur echte Wochentage 0–6, je einmal (2944b #24) —
-       // ein fremder oder kaputter Stand ließe sonst die Tage-Ansicht leer laufen.
-       const count = Number.isFinite(raw.count) ? Math.max(1, Math.min(5, Math.round(raw.count))) : DEFAULT_DAYS_CONFIG.count;
+--- a/core/src/cards/day/frame.rs
++++ b/core/src/cards/day/frame.rs
+@@ -238,10 +238,7 @@
+     }
+     let mut start = num(raw.get("startHour")).map_or(0.0, |x| clamp_round(x, 0.0, 23.0));
+     let mut end = num(raw.get("endHour")).map_or(24.0, |x| clamp_round(x, 1.0, 24.0));
+-    if end <= start {
+-        start = 0.0;
+-        end = 24.0;
+-    }
++    // mutant 3372f: an inverted window is kept
+     let count = if count.is_finite() { clamp_round(count, 1.0, 5.0) } else { 3.0 };
+     let mut picked: Vec<f64> = Vec::new();
+     for d in days {

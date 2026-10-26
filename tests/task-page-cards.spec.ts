@@ -21,6 +21,8 @@ async function mount(page: Page, fall: 'neu' | 'gruen', before?: string): Promis
   await page.goto('/');
   await page.evaluate(
     async ({ modul, id, change }) => {
+      // 3897a: Settings → Alltag runs in the core's cards module.
+      await (await import('/src/app/lib/core/app-core.ts')).whenCards();
       const layout = await import('/src/app/lib/day-layout.ts');
       if (change === 'noDescription') layout.setTaskFormCardShown('description', false);
       if (change === 'colorFirst') layout.moveTaskFormCard(layout.loadDayLayout().taskForm.order.indexOf('color'), 0);

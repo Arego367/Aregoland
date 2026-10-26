@@ -5,10 +5,15 @@
  * Empfangene Gegenvorschläge/Ablehnungen leben in einer Inbox. Der Organizer
  * eines konfliktbehafteten Termins sieht sie im Konflikt-Modal und entscheidet,
  * ob er den Vorschlag übernimmt (verschiebt) oder ignoriert.
+ *
+ * 3897a: the inbox — read past the shelf, add with merge, resolve — runs in
+ * the core (card 5, `core/src/cards/day/frame.rs`); this file is the adapter.
+ * The change event stays here.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 const INBOX_KEY = localKey("aregoland_calendar_alt_proposals_inbox", {
   stays: "unserved",
   why: "Gegenvorschläge kommen nur auf dem EINEN Ziel-Gerät an; nichts spiegelt sie zu meinen anderen Geräten.",
@@ -39,37 +44,29 @@ function notifyChange() {
   }
 }
 
+// Declared here for the door list (card 0.78); the core names the key itself.
+void INBOX_KEY;
+
 export function loadAlternativeProposals(): ReceivedEventAlternativeProposal[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(INBOX_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Read past the shelf (`localStorage.getItem`), as before: a refused write is not read back.
+  return askDay<ReceivedEventAlternativeProposal[]>("alt", "load", {});
 }
 
 export function saveAlternativeProposals(items: ReceivedEventAlternativeProposal[]) {
-  writeLocal(INBOX_KEY, JSON.stringify(items));
+  actDay("alt", "save", { items });
   notifyChange();
 }
 
 export function addEventAlternativeProposal(
   entry: Omit<ReceivedEventAlternativeProposal, "resolved">,
 ): ReceivedEventAlternativeProposal {
-  const items = loadAlternativeProposals();
-  const idx = items.findIndex((i) => i.proposalId === entry.proposalId);
-  const record: ReceivedEventAlternativeProposal = { ...entry, resolved: false };
-  if (idx >= 0) items[idx] = { ...items[idx], ...record };
-  else items.push(record);
-  saveAlternativeProposals(items);
+  const record = actDay<ReceivedEventAlternativeProposal>("alt", "add", { entry });
+  notifyChange();
   return record;
 }
 
 export function resolveAlternativeProposal(proposalId: string) {
-  const items = loadAlternativeProposals();
-  const idx = items.findIndex((i) => i.proposalId === proposalId);
-  if (idx >= 0) {
-    items[idx].resolved = true;
-    saveAlternativeProposals(items);
-  }
+  if (actDay<boolean>("alt", "resolve", { id: proposalId })) notifyChange();
 }
 
 export function subscribeAltProposalsChanged(cb: () => void): () => void {

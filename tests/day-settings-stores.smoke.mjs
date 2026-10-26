@@ -31,6 +31,8 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 
 // --- days-config ---
+// 3897a: card 5's event store and day frame run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const dc = await import("../src/app/lib/days-config.ts");
 const K = "aregoland_calendar_days_config";
 ok(J(dc.loadDaysConfig()) === J(dc.DEFAULT_DAYS_CONFIG), "nothing stored → default (3 days, all weekdays, 0–24)");

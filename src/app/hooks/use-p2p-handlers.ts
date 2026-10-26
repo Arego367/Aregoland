@@ -2516,7 +2516,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // 901c: Die gemeinsamen Termine zurück. Gleiche Schranke wie beim Verlauf —
     // nur auf eine eigene, offene Anfrage hin, und nur vom gefragten Kontakt.
-    manager.onCalendarResyncOffer((roomId, offer) => {
+    manager.onCalendarResyncOffer(async (roomId, offer) => {
+      // 3897a: the own appointments are written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -2560,7 +2562,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 1740: the answer is bound to the line, not to the id it claims — and it
     // is receipted only once it is recorded, so an answer that matches nothing
     // stays queued with its sender instead of vanishing here.
-    manager.onCalendarRsvp((roomId, rsvp) => {
+    manager.onCalendarRsvp(async (roomId, rsvp) => {
+      // 3897a: the appointment is written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId, me.deviceId));
@@ -2606,9 +2610,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // gereicht (`applyReceivedProposalResponse`) — und quittiert wird ihr Urteil.
     // 2944c #5/#6: an die Leitung gebunden (der gefragte Verwalter aus der
     // eigenen Outbox) und mit der Termin-Kennung des Verwalters.
-    manager.onCalendarProposalResponse((roomId, rawResponse) => {
+    manager.onCalendarProposalResponse(async (roomId, rawResponse) => {
       const response = parseCalendarProposalResponse(rawResponse);
       if (!response) return neverFiled(DAY_MALFORMED_WHY);
+      // 3897a: an approved answer can lay an own appointment (the core's cards module).
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       return applyReceivedProposalResponse({
@@ -2626,9 +2632,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // manager itself (`p2p-manager.ts`), no handler here.
 
     // 1975: der Gegenvorschlag liegt danach in der Konflikt-Liste — das Urteil.
-    manager.onEventAlternativeProposal((roomId, rawAlt) => {
+    manager.onEventAlternativeProposal(async (roomId, rawAlt) => {
       const alt = parseEventAlternativeProposal(rawAlt);
       if (!alt) return neverFiled(DAY_MALFORMED_WHY);
+      // 3897a: the inbox is written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 2944c #19: der Absender des Gegenvorschlags ist an der Leitung belegt.

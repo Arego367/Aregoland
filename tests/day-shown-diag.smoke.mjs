@@ -12,7 +12,9 @@
 //   M4  the same text is written once; a changed count is written again
 //
 // Counter-check: `else if (!layer.visible) houseOff += 1;` → `houseOff += 0`
-//   -> M1 turns red.
+//   -> M1 turns red. Since 3897a the count lines run in the core (card 5,
+//   `core/src/cards/day/frame.rs`); „set only for others" is the event
+//   store's `organizerAttending: false` there.
 //
 // Runs as:  npx tsx tests/day-shown-diag.smoke.mjs
 
@@ -27,6 +29,7 @@ globalThis.localStorage = {
 };
 globalThis.window = globalThis;
 
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { calendarShownText, dayTasksShownText, logShownOnce } = await import("../src/app/lib/day-shown-diag.ts");
 const diag = await import("../src/app/lib/diagnostics.ts");
 
@@ -34,8 +37,7 @@ let fails = 0;
 const check = (name, ok, got) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `  got: ${got}`}`); if (!ok) fails += 1; };
 
 const cal = calendarShownText({
-  events: [{ id: "a", forOthers: false }, { id: "b", forOthers: true }],
-  inMyCalendar: (ev) => !ev.forOthers,
+  events: [{ id: "a" }, { id: "b", organizerAttending: false }],
   spaceEvents: [{ spaceId: "h1" }, { spaceId: "h1" }, { spaceId: "h2" }, { spaceId: "h3" }],
   layers: [{ spaceId: "h1", visible: false }, { spaceId: "h2", visible: true }],
   invitations: [{ myStatus: "declined" }, { myStatus: "accepted" }],

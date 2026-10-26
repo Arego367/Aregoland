@@ -274,6 +274,8 @@ test('C5 while the cards module is missing, Alltag shows only its loading state'
   // An appointment today, stored the way the app stores it: Alltag shows it
   // once its days can be computed (card 5 in the cards module).
   await page.evaluate(async () => {
+    // 3897a: the event store itself runs in the cards module — seeded once it stands.
+    await (await import('/src/app/lib/core/app-core.ts')).whenCards();
     const store = await import('/src/app/lib/calendar-events-store.ts');
     const { todayLocal } = await import('/src/app/lib/calendar-grid.ts');
     const events = store.loadCalendarEvents();

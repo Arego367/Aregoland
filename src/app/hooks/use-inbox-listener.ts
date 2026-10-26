@@ -23,6 +23,7 @@ import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
 import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
 import { initSendingLedgerSync } from "@/app/lib/sending-ledger";
 import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
+import { whenCards } from "@/app/lib/core/app-core";
 import { sweepCirclePendingAtStart } from "@/app/lib/circle-pending-sweep";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { migrateLegacyTextQueue } from "@/app/lib/chats";
@@ -347,10 +348,14 @@ export function useInboxListener(args: InboxListenerArgs) {
         const kreis = sweepCirclePendingAtStart();
         if (kreis.removed + kreis.stamped > 0) console.info(`[3460] Kreis-Warteschlangen: ${kreis.removed} weg, ${kreis.stamped} mit Frist`);
       } catch { /* das Aufräumen darf nichts aufhalten */ }
-      try {
-        const gefegt = sweepSendingLedgerAtStart();
-        if (gefegt.removed + gefegt.folded > 0) console.info(`[1834] Sendungs-Buch: ${gefegt.removed} weg, ${gefegt.folded} zusammengelegt`);
-      } catch { /* das Aufräumen darf nichts aufhalten */ }
+      // 3897a: the ledger keeps what an appointment still shows — the
+      // appointments come from the core's cards module, so it waits for it.
+      void whenCards().then(() => {
+        try {
+          const gefegt = sweepSendingLedgerAtStart();
+          if (gefegt.removed + gefegt.folded > 0) console.info(`[1834] Sendungs-Buch: ${gefegt.removed} weg, ${gefegt.folded} zusammengelegt`);
+        } catch { /* das Aufräumen darf nichts aufhalten */ }
+      }, () => undefined);
     }, 15_000);
     // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —
     // was zu niemandem mehr gehört, mit dem wir verbunden sind, fällt weg

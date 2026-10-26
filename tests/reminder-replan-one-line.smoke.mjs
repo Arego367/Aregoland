@@ -39,6 +39,8 @@ globalThis.dispatchEvent = () => true;
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// 3897a: card 5's event store and day frame run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { setProbeEnabled, clearProbe, getProbeText } = await import("../src/app/lib/diagnostics.ts");
 const { saveCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
 const { rescheduleAllReminders } = await import("../src/app/lib/reminder-replan.ts");

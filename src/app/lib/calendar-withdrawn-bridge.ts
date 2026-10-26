@@ -6,35 +6,21 @@
  * display-only entry with its own id prefix, merged into the calendar's day map
  * and recognised by the views at that prefix. It is never stored as an event and
  * never takes part in anything an event does — no reminder, no conflict, no drag.
+ *
+ * 3897a: the entry and its id run in the core (card 5,
+ * `core/src/cards/day/frame.rs`); this file is the adapter.
  */
 
 import type { DisplayEvent } from "@/app/lib/event-span";
-import type { EventEcho, ShownEcho } from "@/app/lib/withdrawal-echo";
-
-const WITHDRAWN_EVENT_PREFIX = "withdrawn-event:";
-
-export function isWithdrawnEventId(id: string): boolean {
-  return id.startsWith(WITHDRAWN_EVENT_PREFIX);
-}
+import type { ShownEcho } from "@/app/lib/withdrawal-echo";
+import { askDay } from "@/app/lib/day-core";
 
 /** The appointment id behind a Nachklang entry; `null` for any other entry. */
 export function parseWithdrawnEventId(id: string): string | null {
-  return isWithdrawnEventId(id) ? id.slice(WITHDRAWN_EVENT_PREFIX.length) || null : null;
+  return askDay<string | null>("frame", "withdrawnId", { id });
 }
 
 /** One display entry per cancelled appointment still on its way. */
 export function withdrawnCalendarEntries(echoes: readonly ShownEcho[]): DisplayEvent[] {
-  return echoes
-    .filter((e): e is ShownEcho<EventEcho> => e.object === "event")
-    .map((e) => ({
-      id: `${WITHDRAWN_EVENT_PREFIX}${e.id}`,
-      title: e.title,
-      date: e.date,
-      startTime: e.startTime,
-      duration: e.duration,
-      customDurationMinutes: e.customDurationMinutes,
-      reminder: "none",
-      color: "",
-      withdrawal: e.state,
-    }));
+  return askDay<DisplayEvent[]>("frame", "withdrawn", { echoes });
 }

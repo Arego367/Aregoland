@@ -11,7 +11,19 @@
  * setDate/setMonth/setFullYear). That is DST-safe for date-only values in
  * zones whose transitions happen away from midnight (e.g. Europe/Berlin at
  * 02:00↔03:00): adding one calendar day never skips or duplicates a date.
+ *
+ * 3897a: the rolling days of „Tage" (count, weekdays, the next and previous
+ * days) run in the core (card 5, `core/src/cards/day/frame.rs`); those
+ * functions are adapters, and the anchor's clock time is laid on each day.
+ * **Stays here, and why:** the Date helpers (`localDate`, `toDateStr`,
+ * `todayLocal`, `parseDate`, `pickerStart`, `weekdayMon`), the month grid and
+ * the year view — the shared date picker and the screens and stores of other
+ * cards (Profil, Kreis, absences, budgets) use them, also before the cards
+ * module stands, and they hand back the platform's `Date` in the device's
+ * zone; the core's own local-date arithmetic is the occurrence model's
+ * (`span`).
  */
+import { askDay } from "@/app/lib/day-core";
 
 /**
  * A local-midnight Date for a calendar date (month 0-based). Goes through
@@ -92,19 +104,22 @@ export const ROLLING_MAX_COUNT = 31;
  * would otherwise run fractional or until its safety stop.
  */
 export function rollingCount(count: unknown): number {
-  const n = typeof count === "number" ? count : Number(count);
-  if (!Number.isFinite(n)) return 1;
-  return Math.min(ROLLING_MAX_COUNT, Math.max(1, Math.floor(n)));
+  return askDay<number>("grid", "count", { count });
 }
 
 /** Selected weekdays made safe: whole numbers 0..6 (Mon=0), no duplicates, sorted. */
 export function rollingDays(days: unknown): number[] {
-  if (!Array.isArray(days)) return [];
-  const out = new Set<number>();
-  for (const d of days) {
-    if (typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 6) out.add(d);
-  }
-  return Array.from(out).sort((a, b) => a - b);
+  return askDay<number[]>("grid", "days", { days });
+}
+
+/** The core's days back as Dates, each with the anchor's clock time. */
+function onAnchor(anchor: Date, days: string[]): Date[] {
+  return days.map((day) => {
+    const [y, m, d] = day.split("-").map(Number);
+    const out = new Date(anchor);
+    out.setFullYear(y, m - 1, d);
+    return out;
+  });
 }
 
 /** Compute the N next selected-weekday dates starting from `anchor`.
@@ -113,36 +128,14 @@ export function rollingDays(days: unknown): number[] {
  *  weekday is deselected (the filter UI is hidden there and would otherwise
  *  silently jump to a different day). */
 export function computeRollingDates(anchor: Date, count: number, selectedDays: number[]): Date[] {
-  count = rollingCount(count);
-  selectedDays = rollingDays(selectedDays);
-  if (selectedDays.length === 0) return [];
-  const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
-  const dates: Date[] = [];
-  const d = new Date(anchor);
-  // If anchor day itself is not selected, still start searching from anchor
-  for (let safety = 0; dates.length < count && safety < 400; safety++) {
-    if (set.has(weekdayMon(d))) dates.push(new Date(d));
-    d.setDate(d.getDate() + 1);
-  }
-  return dates;
+  return onAnchor(anchor, askDay<string[]>("grid", "rolling", { anchor: toDateStr(anchor), count, days: selectedDays }));
 }
 
 /** Compute N previous selected-weekday dates ending before `anchor` (reverse).
  *  In single-day mode (count <= 1) the weekday filter is neutralized (see
  *  computeRollingDates) so prev-navigation steps to the actual previous day. */
 export function computeRollingDatesBefore(anchor: Date, count: number, selectedDays: number[]): Date[] {
-  count = rollingCount(count);
-  selectedDays = rollingDays(selectedDays);
-  if (selectedDays.length === 0) return [];
-  const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
-  const dates: Date[] = [];
-  const d = new Date(anchor);
-  d.setDate(d.getDate() - 1); // start before anchor
-  for (let safety = 0; dates.length < count && safety < 400; safety++) {
-    if (set.has(weekdayMon(d))) dates.push(new Date(d));
-    d.setDate(d.getDate() - 1);
-  }
-  return dates.reverse();
+  return onAnchor(anchor, askDay<string[]>("grid", "rollingBefore", { anchor: toDateStr(anchor), count, days: selectedDays }));
 }
 
 // ── Year view of the date picker (3300b) ────────────────────────────────────

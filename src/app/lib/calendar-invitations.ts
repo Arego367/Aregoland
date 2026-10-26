@@ -13,6 +13,7 @@ import {
   POT_INVITATION,
 } from "@/app/lib/calendar-sync";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
+import { whenCards } from "@/app/lib/core/app-core";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -1170,6 +1171,8 @@ export function registerCalendarContactRebuilders(manager: P2PManager): void {
     // 3301 (H5c): as the own identity of this pair room (a profile's room: the profile).
     const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
+    // 3897a: the own appointments come from the core's cards module.
+    await whenCards();
     const ev = loadCalendarEvents().find((e) => e.id === domKey);
     if (!ev) return "gone";
     // Bestand aus der Zeit, in der „Privat" die Zustellung zurückhielt (1389):

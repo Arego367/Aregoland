@@ -15,9 +15,14 @@
  * Persistiert pro Gerät in localStorage. Änderungen feuern
  * `aregoland-day-preferences-changed`, damit Settings und die Widget-Spiegelung
  * synchron bleiben, ohne über `storage` zu warten.
+ *
+ * 3897a: reading (past the shelf) and writing the widget filter run in the core
+ * (card 5, `core/src/cards/day/frame.rs`); this file is the adapter. The
+ * guard for a page without storage and the event stay here.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 
 /** Only read once, as the starting state of the Alltag cards (`day-layout.ts`). */
 export const DAY_COLLAPSE_LEGACY_KEY = localKey("aregoland_day_collapse_default", {
@@ -48,23 +53,12 @@ export const DEFAULT_DAY_WIDGET_FILTER: DayWidgetFilter = {
 
 export function loadDayWidgetFilter(): DayWidgetFilter {
   if (typeof localStorage === "undefined") return DEFAULT_DAY_WIDGET_FILTER;
-  try {
-    const raw = localStorage.getItem(DAY_WIDGET_FILTER_KEY);
-    if (!raw) return DEFAULT_DAY_WIDGET_FILTER;
-    const parsed = JSON.parse(raw) as Partial<DayWidgetFilter>;
-    return {
-      events: parsed.events !== false,
-      tasks: parsed.tasks !== false,
-      lists: parsed.lists !== false,
-    };
-  } catch {
-    return DEFAULT_DAY_WIDGET_FILTER;
-  }
+  return askDay<DayWidgetFilter>("days", "widgetFilter", {});
 }
 
 export function saveDayWidgetFilter(value: DayWidgetFilter): void {
   if (typeof localStorage === "undefined") return;
-  writeLocal(DAY_WIDGET_FILTER_KEY, JSON.stringify(value));
+  actDay("days", "saveWidgetFilter", { value });
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(DAY_PREFERENCES_EVENT));
   }

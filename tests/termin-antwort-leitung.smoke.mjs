@@ -75,6 +75,8 @@ if (typeof globalThis.Event !== "function") {
   globalThis.Event = class Event { constructor(type) { this.type = type; } };
 }
 
+// 3897a: card 5's event store and day frame run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { applyReceivedRsvp, loadCalendarEvents, CALENDAR_EVENTS_KEY } = await import("../src/app/lib/calendar-events-store.ts");
 const { isSenderAccountBound, isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
 const { DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
@@ -211,7 +213,8 @@ console.log("\n── Z7 ──");
   const HOOK = "src/app/hooks/use-p2p-handlers.ts";
   const handler = cut(HOOK, { callArg: "manager.onCalendarRsvp" });
   ok(!!handler.node, "precondition: the handler is there");
-  const real = await importsFor(HOOK, ["getPeerIdFromRoomId", "notYetFiled", "NO_IDENTITY_WHY", "applyReceivedRsvp"]);
+  // 3897a: the handler waits for the cards module (the store runs there) — async now.
+  const real = await importsFor(HOOK, ["getPeerIdFromRoomId", "notYetFiled", "NO_IDENTITY_WHY", "applyReceivedRsvp", "whenCards"]);
   const log = [];
   let identity = { deviceId: "M1", displayName: "Ich" };
   const scope = { ...real, loadIdentity: () => identity, ownIdentityForRoom: () => identity, applyReceivedRsvp: spy("applyReceivedRsvp", real.applyReceivedRsvp, log) };
@@ -220,17 +223,17 @@ console.log("\n── Z7 ──");
   const passed = () => log.filter((e) => e.name === "applyReceivedRsvp" && e.call).map((e) => e.args[1]);
 
   seed();
-  const honest = run ? run.value(room(A1), answer(A1, "accepted")) : null;
+  const honest = run ? await run.value(room(A1), answer(A1, "accepted")) : null;
   ok(honest?.filed === "yes" && statusOf(A1) === "accepted",
      `counter-probe: Anna's own line is filed and the verdict comes back (${honest?.filed}, ${statusOf(A1)})`);
   seed(); run?.reset();
-  const forged = run ? run.value(room("E1"), answer(A1, "declined")) : null;
+  const forged = run ? await run.value(room("E1"), answer(A1, "declined")) : null;
   ok(statusOf(A1) === "pending", `Emil's line claiming Anna does not change Anna's entry (${statusOf(A1)})`);
   ok(forged?.filed === "not-yet", `…and the handler returns the store's \`not-yet\` (${forged?.filed})`);
   ok(passed().length === 1 && passed()[0] === "E1",
      `…because the store is handed the peer of THIS line, not an id from the packet (${passed().join(", ")})`);
   seed(); run?.reset(); identity = null;
-  const noMe = run ? run.value(room(A1), answer(A1, "accepted")) : null;
+  const noMe = run ? await run.value(room(A1), answer(A1, "accepted")) : null;
   ok(noMe?.filed === "not-yet" && passed().length === 0 && statusOf(A1) === "pending",
      `without an identity nothing is applied and nothing receipted (${noMe?.filed})`);
 }

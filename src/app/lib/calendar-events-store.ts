@@ -2,6 +2,16 @@
  * Calendar Events store — shared localStorage access used by CalendarScreen
  * and by App.tsx (to mutate when an RSVP arrives via P2P while the calendar
  * screen isn't mounted).
+ *
+ * 3897a: the loaders, the writer and the store half of a received RSVP run in
+ * the core (card 5, `core/src/cards/day/events.rs`); this file is the adapter.
+ * The change event, the distribution to the own devices, the line proof of the
+ * answering device (card 4) and the receipt verdicts stay here, and so does
+ * the child's proposal answer — an orchestration over the proposal outbox and
+ * the invitations, which move with card 5's invitations (part 6). Before the
+ * cards module stands every call throws `CoreNotReady`: a background caller
+ * waits for `whenCards()`, and nothing reads „no appointments" while the
+ * module loads.
  */
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
@@ -11,7 +21,7 @@ import { broadcastEventUpsert, stampUpdatedAt } from "@/app/lib/calendar-sync";
 // Datei in einem Import-Kreis (über `calendar-invitations.ts`). Der Grund steht
 // im Kopf von `calendar-keys.ts` (1685q).
 import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 import type { CalendarRsvpMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { FILED, neverFiled, notYetFiled, SENDER_UNPROVEN_WHY, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
@@ -28,30 +38,15 @@ export const CALENDAR_EVENTS_KEY = CAL_EVENTS_KEY;
  * receive paths here read through it (2944b #8). Through `readLocal`, so a
  * state the storage refused and the shelf caught is the state that is read:
  * a read-modify-write on the raw storage would write the older one back.
+ * The old single reminder is lifted into `reminders`; an unreadable store is
+ * `[]` (the core, `events.rs`).
  */
 export function loadCalendarEvents(): CalendarEvent[] {
-  try {
-    const raw = readLocal(CALENDAR_EVENTS_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    const events: CalendarEvent[] = Array.isArray(parsed) ? parsed : [];
-    // Migrate legacy single-reminder field into the reminders array
-    for (const ev of events) {
-      if (!ev.reminders) {
-        if (ev.reminder && ev.reminder !== "none") {
-          ev.reminders = [{ preset: ev.reminder, customMinutes: ev.customReminderMinutes }];
-        } else {
-          ev.reminders = [];
-        }
-      }
-    }
-    return events;
-  } catch {
-    return [];
-  }
+  return askDay<CalendarEvent[]>("events", "load", {});
 }
 
 export function saveCalendarEvents(events: CalendarEvent[]) {
-  writeLocal(CALENDAR_EVENTS_KEY, JSON.stringify(events));
+  actDay("events", "save", { events });
 }
 
 /**
@@ -62,6 +57,8 @@ export function saveCalendarEvents(events: CalendarEvent[]) {
  * dabei bin, dann soll es nur in der Gruppe sichtbar sein").
  */
 export function inMyCalendar(ev: CalendarEvent): boolean {
+  // The core's rule (`events.rs` `in_my_calendar`); this twin is asked per
+  // appointment inside the views' render loops, held equal by the vectors.
   return ev.organizerAttending !== false;
 }
 
@@ -72,14 +69,7 @@ export function inMyCalendar(ev: CalendarEvent): boolean {
  * appointment by its own few.
  */
 export function loadCalendarEventsStrict(): CalendarEvent[] | null {
-  const raw = readLocal(CALENDAR_EVENTS_KEY);
-  if (!raw) return [];
-  try {
-    if (!Array.isArray(JSON.parse(raw))) return null;
-  } catch {
-    return null;
-  }
-  return loadCalendarEvents();
+  return askDay<CalendarEvent[] | null>("events", "strict", {});
 }
 
 function notifyChange() {
@@ -120,27 +110,29 @@ export function applyReceivedRsvp(
   if (!transportPeerId || !isSenderAccountProven(rsvp.responderDeviceId, transportPeerId)) {
     return notYetFiled(SENDER_UNPROVEN_WHY);
   }
-  const events = loadCalendarEvents();
-  const idx = events.findIndex((e) => e.id === rsvp.eventId);
-  if (idx < 0) return notYetFiled(RSVP_NO_EVENT_WHY);
-  const ev = events[idx];
-  const answering = (ev.invitees ?? []).filter((i) => isSenderAccountProven(i.deviceId, transportPeerId));
-  if (answering.length === 0) return notYetFiled(RSVP_NO_INVITEE_WHY);
+  // The core finds the event and names its invitees; which of them the line
+  // proves is card 4's index, asked here (only proven siblings count).
+  const args = { eventId: rsvp.eventId, status: rsvp.status };
+  let done = actDay<RsvpAnswer>("events", "rsvp", args);
+  if (typeof done === "object" && "need" in done) {
+    const proven = done.need.map((id) => isSenderAccountProven(id as string, transportPeerId));
+    done = actDay<RsvpAnswer>("events", "rsvp", { ...args, proven });
+  }
+  if (done === "noEvent") return notYetFiled(RSVP_NO_EVENT_WHY);
+  if (done === "noInvitee") return notYetFiled(RSVP_NO_INVITEE_WHY);
   // A resent answer that is already recorded is filed — but not written and
   // broadcast again.
-  if (answering.every((i) => i.status === rsvp.status)) return FILED;
-  const hit = new Set(answering);
-  ev.invitees = (ev.invitees ?? []).map((inv) => (hit.has(inv) ? { ...inv, status: rsvp.status } : inv));
-  // Last-Write-Wins-Anker für Multi-Device-Sync (1079) stempeln, damit andere
-  // Geräte das aktualisierte Event als „neuer" erkennen.
-  ev.updatedAt = new Date().toISOString();
-  events[idx] = ev;
-  saveCalendarEvents(events);
+  if (done === "same" || typeof done !== "object" || !("ev" in done)) return FILED;
+  // The core wrote it with the last-write-wins stamp of the multi-device sync
+  // (1079), so other devices see the updated event as „newer".
   notifyChange();
   // Update an verknüpfte Geräte verteilen — RSVP-Empfang nur auf einem Gerät.
-  broadcastEventUpsert(ev, 'update');
+  broadcastEventUpsert(done.ev, 'update');
   return FILED;
 }
+
+/** The core's answer to a received RSVP (`events.rs` `rsvp`). */
+type RsvpAnswer = "noEvent" | "noInvitee" | "same" | { need: unknown[] } | { ev: CalendarEvent };
 
 const RSVP_NO_EVENT_WHY =
   "Zu dieser Termin-Antwort liegt hier kein Termin. Er kann gelöscht sein — oder dieses Gerät hat ihn noch nicht. Ein späterer Anlauf kann also anders ausgehen.";

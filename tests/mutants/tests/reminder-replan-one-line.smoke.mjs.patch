@@ -1,7 +1,7 @@
 --- a/src/app/lib/reminder-replan.ts
 +++ b/src/app/lib/reminder-replan.ts
-@@ -93,7 +93,7 @@
-   const tally: ReminderTally = {};
+@@ -96,7 +96,7 @@
+   if (!cardsReady()) await whenCards();
    const events = loadCalendarEvents();
    for (const ev of events) {
 -    try { await scheduleReminder(ev, tally); } catch { /* nächster */ }

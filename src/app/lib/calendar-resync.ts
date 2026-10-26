@@ -41,6 +41,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import type { CalendarInviteMessage } from "@/app/lib/p2p-manager";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
+import { whenCards } from "@/app/lib/core/app-core";
 import { loadInvitations, addInvitation, buildCalendarInviteMessage } from "@/app/lib/calendar-invitations";
 import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
@@ -424,6 +425,8 @@ export async function deliverCalendarResync(input: {
 }): Promise<ResyncDelivery> {
   const order = loadCalendarResync(input.roomId);
   if (!order) return "nothing";
+  // 3897a: the own appointments come from the core's cards module.
+  await whenCards();
   const packets = chunkCalendarResync(
     buildCalendarResync({
       peerId: input.peerId,
