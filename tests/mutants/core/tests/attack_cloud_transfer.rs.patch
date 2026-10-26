@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/transfer.rs
++++ b/core/src/cards/cloud/transfer.rs
+@@ -115,7 +115,8 @@
+             Some(Jv::Num(n)) if n.fract() == 0.0 && *n >= 1.0 && *n <= hashes.len() as f64 => Some(&hashes[*n as usize - 1]),
+             _ => None,
+         };
+-        !hash.is_some_and(|h| p.get("sha256").is_some_and(|s| s.is_str(h)))
++        // mutant 3835ao: a part beyond the plan no longer makes the session stale
++        hash.is_some_and(|h| !p.get("sha256").is_some_and(|s| s.is_str(h)))
+     });
+     if stale {
+         clear(cx, id);

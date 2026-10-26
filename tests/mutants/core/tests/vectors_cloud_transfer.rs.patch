@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/transfer.rs
++++ b/core/src/cards/cloud/transfer.rs
+@@ -47,7 +47,8 @@
+     let cs = chunk_size.max(1.0);
+     let (mut start, mut index) = (0.0, 0);
+     while start < size {
+-        out.push((index, start, (start + cs).min(size) - 1.0));
++        // mutant 3835ao: the end is no longer inclusive
++        out.push((index, start, (start + cs).min(size)));
+         index += 1;
+         start += cs;
+     }

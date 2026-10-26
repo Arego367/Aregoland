@@ -1,0 +1,768 @@
+{
+  "about": "the resumable direct transfer, seen from outside (3835ao, card 10)",
+  "body": "0102030405060708090a",
+  "downs": [
+    {
+      "calls": [
+        "range k 0-3",
+        "range k 4-7",
+        "range k 8-9"
+      ],
+      "name": "range",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [
+        "range k 0-3"
+      ],
+      "name": "range, provider ignores it",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [
+        "getWhole k"
+      ],
+      "name": "range, size not above a chunk",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [
+        "getWhole k"
+      ],
+      "name": "range, no size",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [
+        "getWhole k"
+      ],
+      "name": "whole",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [
+        "getWhole k"
+      ],
+      "name": "integrity ok",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [
+        "getWhole k"
+      ],
+      "name": "integrity broken",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "throws": "Error: cloud_transfer_integrity_mismatch: c848e1013f9f04a9d63fa43ce7fd4af035152c7c669a4a404b67107cee5f2e4e != abc"
+      }
+    },
+    {
+      "calls": [
+        "range k 0-3",
+        "range k 4-7",
+        "range k 8-9"
+      ],
+      "name": "range and integrity",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "\"0102030405060708090a\""
+      }
+    },
+    {
+      "calls": [],
+      "name": "aborted",
+      "progress": [],
+      "ret": {
+        "throws": "AbortError: Aborted"
+      }
+    }
+  ],
+  "hashes": [
+    "9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a",
+    "55e5509f8052998294266ee5b50cb592938191fb5d67f73cac2e60b0276b1bdd",
+    "34a6225b83a638ed08f01ecdbf30cf0be3478ffdd36be92295fee92c5585d57c"
+  ],
+  "plans": [
+    {
+      "chunkSize": 4,
+      "ret": "[]",
+      "size": 0
+    },
+    {
+      "chunkSize": 4,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":0}]",
+      "size": 1
+    },
+    {
+      "chunkSize": 4,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":3}]",
+      "size": 4
+    },
+    {
+      "chunkSize": 4,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":3},{\"index\":1,\"start\":4,\"end\":4}]",
+      "size": 5
+    },
+    {
+      "chunkSize": 3,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":2},{\"index\":1,\"start\":3,\"end\":5},{\"index\":2,\"start\":6,\"end\":8},{\"index\":3,\"start\":9,\"end\":9}]",
+      "size": 10
+    },
+    {
+      "chunkSize": 0,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":0},{\"index\":1,\"start\":1,\"end\":1},{\"index\":2,\"start\":2,\"end\":2},{\"index\":3,\"start\":3,\"end\":3},{\"index\":4,\"start\":4,\"end\":4},{\"index\":5,\"start\":5,\"end\":5},{\"index\":6,\"start\":6,\"end\":6},{\"index\":7,\"start\":7,\"end\":7},{\"index\":8,\"start\":8,\"end\":8},{\"index\":9,\"start\":9,\"end\":9}]",
+      "size": 10
+    },
+    {
+      "chunkSize": -2,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":0},{\"index\":1,\"start\":1,\"end\":1},{\"index\":2,\"start\":2,\"end\":2},{\"index\":3,\"start\":3,\"end\":3},{\"index\":4,\"start\":4,\"end\":4},{\"index\":5,\"start\":5,\"end\":5},{\"index\":6,\"start\":6,\"end\":6},{\"index\":7,\"start\":7,\"end\":7},{\"index\":8,\"start\":8,\"end\":8},{\"index\":9,\"start\":9,\"end\":9}]",
+      "size": 10
+    },
+    {
+      "chunkSize": 2.5,
+      "ret": "[{\"index\":0,\"start\":0,\"end\":1.5},{\"index\":1,\"start\":2.5,\"end\":4},{\"index\":2,\"start\":5,\"end\":6}]",
+      "size": 7
+    },
+    {
+      "chunkSize": 4,
+      "ret": "[]",
+      "size": -1
+    }
+  ],
+  "runs": [
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "putWhole k 0102030405060708090a application/octet-stream -"
+      ],
+      "name": "whole, small",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "putWhole k 0102030405060708090a application/octet-stream -"
+      ],
+      "name": "whole, no multipart",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "putWhole k  application/octet-stream -"
+      ],
+      "name": "whole, empty",
+      "progress": [
+        [
+          0,
+          0
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "multipart, fresh",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "create k image/jpeg -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "multipart, own transfer id",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "part k old 2 05060708",
+        "part k old 3 090a",
+        "complete k old [{\"partNumber\":1,\"etag\":\"e1-old\"},{\"partNumber\":2,\"etag\":\"e2-old\"},{\"partNumber\":3,\"etag\":\"e3-old\"}] -"
+      ],
+      "name": "resumed",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"a\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"},{\"partNumber\":2,\"etag\":\"b\",\"sha256\":\"55e5509f8052998294266ee5b50cb592938191fb5d67f73cac2e60b0276b1bdd\"},{\"partNumber\":3,\"etag\":\"c\",\"sha256\":\"34a6225b83a638ed08f01ecdbf30cf0be3478ffdd36be92295fee92c5585d57c\"}],\"updatedAt\":1}",
+      "calls": [
+        "complete k old [{\"partNumber\":1,\"etag\":\"a\"},{\"partNumber\":2,\"etag\":\"b\"},{\"partNumber\":3,\"etag\":\"c\"}] -"
+      ],
+      "name": "resumed, all parts up",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":11,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "progress for another size",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":5,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "progress for another chunk size",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "progress without session",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "kaputt",
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "progress broken",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1\",\"sha256\":\"not-the-hash\"}],\"updatedAt\":1}",
+      "calls": [
+        "abort k old",
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "stale part",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":9,\"etag\":\"e9\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "abort k old",
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "part beyond the plan",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "part k old 2 05060708",
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "dead session at a part",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"a\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"},{\"partNumber\":2,\"etag\":\"b\",\"sha256\":\"55e5509f8052998294266ee5b50cb592938191fb5d67f73cac2e60b0276b1bdd\"},{\"partNumber\":3,\"etag\":\"c\",\"sha256\":\"34a6225b83a638ed08f01ecdbf30cf0be3478ffdd36be92295fee92c5585d57c\"}],\"updatedAt\":1}",
+      "calls": [
+        "complete k old [{\"partNumber\":1,\"etag\":\"a\"},{\"partNumber\":2,\"etag\":\"b\"},{\"partNumber\":3,\"etag\":\"c\"}] -",
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] -"
+      ],
+      "name": "dead session at the end",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"up1\",\"parts\":[],\"updatedAt\":1792584000000}",
+      "before": null,
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304"
+      ],
+      "name": "404 on a fresh session",
+      "progress": [],
+      "ret": {
+        "throws": "Error: status 404"
+      }
+    },
+    {
+      "after": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"up1\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-up1\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1792584000000}",
+      "before": null,
+      "calls": [
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708"
+      ],
+      "name": "part fails",
+      "progress": [
+        [
+          4,
+          10
+        ]
+      ],
+      "ret": {
+        "throws": "Error: status 500"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "exists k"
+      ],
+      "name": "conditional, already there",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":true}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "exists k",
+        "putWhole k 0102030405060708090a application/octet-stream cond"
+      ],
+      "name": "conditional, exists check fails",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":false}"
+      }
+    },
+    {
+      "after": null,
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [
+        "exists k",
+        "putWhole k 0102030405060708090a application/octet-stream cond"
+      ],
+      "name": "conditional, another device first at the put",
+      "progress": [
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":true}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "exists k",
+        "create k application/octet-stream -> up1",
+        "part k up1 1 01020304",
+        "part k up1 2 05060708",
+        "part k up1 3 090a",
+        "complete k up1 [{\"partNumber\":1,\"etag\":\"e1-up1\"},{\"partNumber\":2,\"etag\":\"e2-up1\"},{\"partNumber\":3,\"etag\":\"e3-up1\"}] cond",
+        "abort k up1"
+      ],
+      "name": "conditional, another device first at the end",
+      "progress": [
+        [
+          4,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ],
+      "ret": {
+        "ok": "{\"deduped\":true}"
+      }
+    },
+    {
+      "after": null,
+      "before": null,
+      "calls": [
+        "putWhole k 0102030405060708090a application/octet-stream -"
+      ],
+      "name": "put fails",
+      "progress": [],
+      "ret": {
+        "throws": "Error: status 500"
+      }
+    },
+    {
+      "after": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "before": "{\"v\":1,\"key\":\"k\",\"size\":10,\"chunkSize\":4,\"uploadId\":\"old\",\"parts\":[{\"partNumber\":1,\"etag\":\"e1-old\",\"sha256\":\"9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a\"}],\"updatedAt\":1}",
+      "calls": [],
+      "name": "aborted",
+      "progress": [
+        [
+          4,
+          10
+        ]
+      ],
+      "ret": {
+        "throws": "AbortError: Aborted"
+      }
+    }
+  ]
+}

@@ -39,7 +39,16 @@ import {
   type TransferPass,
 } from '@/app/lib/transfer-gate';
 import type { MultipartSession, StorageAdapter } from '@/app/lib/cloud-storage-adapter';
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
+import { actCard, cardsReady, queryCard, whenCards, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835ao: the plan, the whole-or-parts choice, whether stored progress is
+// resumed, stale or for another file, which parts are already up, the
+// progress store itself, the range choice and the integrity check are the
+// core's (`core/src/cards/cloud/transfer.rs`, card 10 10.47). The bytes, their
+// hashes, the adapter calls, the gate and the throttle stay here.
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { transfer: q });
+const act = <T>(a: Record<string, unknown>): T => actCard<T>(CoreCard.Cloud, { transfer: a });
 
 /**
  * Bedingter Schreibvorgang abgewiesen, weil das Objekt schon existiert (HTTP 412).
@@ -67,37 +76,14 @@ interface UploadProgress {
   updatedAt: number;
 }
 
-const progressKeyOf = localKeyFamily(PROGRESS_PREFIX, {
+/** The progress' keys — written by the core alone (its door is this declaration). */
+export const CLOUD_TRANSFER_PROGRESS_KEY = localKeyFamily(PROGRESS_PREFIX, {
   stays: "transport",
   why: "Fortschritt eines geteilten Hochladens, um es auf diesem Gerät fortzusetzen.",
 });
 
-function progressKey(transferId: string): LocalKey {
-  return progressKeyOf(transferId);
-}
-
-function readProgress(transferId: string): UploadProgress | null {
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(progressKey(transferId));
-    return raw ? (JSON.parse(raw) as UploadProgress) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeProgress(transferId: string, p: UploadProgress): void {
-  if (typeof localStorage === 'undefined') return;
-  writeLocal(progressKey(transferId), JSON.stringify(p));
-}
-
 function clearProgress(transferId: string): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.removeItem(progressKey(transferId));
-  } catch {
-    /* ignorieren */
-  }
+  act({ op: 'clear', id: transferId });
 }
 
 // ── Hilfen ──────────────────────────────────────────────────────────────────────
@@ -120,16 +106,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 /** Zerlegt eine Größe in [start,end]-Stücke (end inklusive). Exportiert für Tests. */
 export function planChunks(size: number, chunkSize: number): Array<{ index: number; start: number; end: number }> {
-  const out: Array<{ index: number; start: number; end: number }> = [];
-  if (size <= 0) return out;
-  const cs = Math.max(1, chunkSize);
-  let index = 0;
-  for (let start = 0; start < size; start += cs) {
-    const end = Math.min(start + cs, size) - 1;
-    out.push({ index, start, end });
-    index += 1;
-  }
-  return out;
+  return ask<Array<{ index: number; start: number; end: number }>>({ q: 'plan', size, chunkSize }).map(({ index, start, end }) => ({ index, start, end }));
 }
 
 // ── Optionen ──────────────────────────────────────────────────────────────────
@@ -204,6 +181,7 @@ export async function uploadFile(
   // Durch die gemeinsame Schleuse (894): sie ordnet den Vorrang und hält das
   // app-weite Tempo. Der Rahmen gibt den Platz auch bei Abbruch/Fehler frei —
   // der Rumpf hat mehrere Ausgänge (dedupe, 412, Abbruch).
+  if (!cardsReady()) await whenCards();
   return throughTransferGate(opts.kind ?? 'cloud', 'send', (pass) =>
     uploadThroughGate(pass, adapter, key, data, opts),
   );
@@ -218,7 +196,7 @@ async function uploadThroughGate(
 ): Promise<UploadResult> {
   const body = toBytes(data);
   const size = body.length;
-  const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
+  const chunkSize = ask<number>({ q: 'chunkSize', asked: opts.chunkSize ?? null });
   const transferId = opts.transferId ?? key;
   const contentType = opts.contentType ?? 'application/octet-stream';
   const bucket = opts.tokenBucket ?? createTokenBucket(opts.rateBytesPerSec ?? 0);
@@ -238,8 +216,8 @@ async function uploadThroughGate(
   }
 
   // Voll-PUT-Weg: kleine Dateien ODER Adapter ohne Multipart.
-  if (!adapter.capabilities.resumableUpload || size <= chunkSize ||
-      !adapter.createMultipart || !adapter.uploadPart || !adapter.completeMultipart) {
+  const multipart = !!(adapter.createMultipart && adapter.uploadPart && adapter.completeMultipart);
+  if (ask<boolean>({ q: 'whole', resumable: !!adapter.capabilities.resumableUpload, multipart, size, chunkSize })) {
     checkAbort();
     await pass.bytes(size);
     await bucket.take(size);
@@ -267,40 +245,33 @@ async function uploadThroughGate(
   const freshSession = async (): Promise<{ session: MultipartSession; progress: UploadProgress }> => {
     checkAbort();
     const created = await adapter.createMultipart!(key, contentType, signal);
-    const fresh: UploadProgress = { v: 1, key, size, chunkSize, uploadId: created.uploadId, parts: [], updatedAt: Date.now() };
-    writeProgress(transferId, fresh);
+    const fresh = JSON.parse(act<string>({ op: 'begin', id: transferId, key, size, chunkSize, uploadId: created.uploadId })) as UploadProgress;
     return { session: created, progress: fresh };
   };
   // 2949h: an old session the person can never finish is dropped, not retried
-  // forever — locally and (best effort) at the provider.
+  // forever — locally (the core cleared it already) and, best effort, at the provider.
   const dropSession = async (old: MultipartSession): Promise<void> => {
-    clearProgress(transferId);
     try { await adapter.abortMultipart?.(key, old); } catch { /* best effort */ }
   };
 
-  let progress = readProgress(transferId);
-  // Vorhandenen Fortschritt nur übernehmen, wenn er zur aktuellen Quelle passt.
+  // Vorhandenen Fortschritt nur übernehmen, wenn er zur aktuellen Quelle passt;
+  // ein geänderter Teil (2949h) heißt: alte Sitzung weg, von vorn — der Kern entscheidet.
+  const stored = act<{ act: 'resume' | 'stale' | 'fresh'; progress?: string }>({ op: 'resume', id: transferId, size, chunkSize, hashes });
+  let progress: UploadProgress;
   let session: MultipartSession;
   let resumed = false;
-  if (progress && progress.size === size && progress.chunkSize === chunkSize && progress.uploadId) {
-    session = { uploadId: progress.uploadId, parts: progress.parts.map((p) => ({ partNumber: p.partNumber, etag: p.etag })) };
+  if (stored.act === 'fresh') {
+    ({ session, progress } = await freshSession());
+  } else {
+    const old = JSON.parse(stored.progress!) as UploadProgress;
+    session = { uploadId: old.uploadId, parts: old.parts.map((p) => ({ partNumber: p.partNumber, etag: p.etag })) };
+    progress = old;
     resumed = true;
-    // 2949h: one changed part means the source is not the one the session was
-    // started for (e.g. encrypted again with a new file key — then EVERY part
-    // differs). Mixing its old parts with new ones is never right: start over,
-    // as the header promises, instead of re-uploading into the stale session.
-    const stale = progress.parts.some((p) => {
-      const h = hashes[p.partNumber - 1];
-      return h === undefined || h !== p.sha256;
-    });
-    if (stale) {
+    if (stored.act === 'stale') {
       await dropSession(session);
       ({ session, progress } = await freshSession());
       resumed = false;
     }
-  } else {
-    if (progress) clearProgress(transferId); // veralteter/inkompatibler Stand
-    ({ session, progress } = await freshSession());
   }
 
   // 2949h: the provider may have ended the session meanwhile (aborted, expired
@@ -311,14 +282,13 @@ async function uploadThroughGate(
     resumed && typeof e === 'object' && e !== null && (e as { status?: number }).status === 404;
 
   const sendParts = async (): Promise<void> => {
-    const doneByPart = new Map(progress!.parts.map((p) => [p.partNumber, p]));
+    const skip = ask<boolean[]>({ q: 'skip', progress: JSON.stringify(progress), hashes });
     let uploaded = 0;
     for (const chunk of plan) {
       const partNumber = chunk.index + 1; // S3-Teile sind 1-basiert
       const slice = body.subarray(chunk.start, chunk.end + 1);
       const sha = hashes[chunk.index];
-      const existing = doneByPart.get(partNumber);
-      if (existing && existing.sha256 === sha) {
+      if (skip[chunk.index]) {
         uploaded += slice.length; // schon hochgeladen, exakt gleicher Inhalt
         opts.onProgress?.(uploaded, size);
         continue;
@@ -328,12 +298,9 @@ async function uploadThroughGate(
       await bucket.take(slice.length);
       checkAbort();
       const { etag } = await adapter.uploadPart!(key, session, partNumber, slice, signal);
-      const part = { partNumber, etag, sha256: sha };
       // Teil im Session- UND Fortschritts-Stand ablegen (idempotent: gleicher Teil ersetzt).
       session.parts = session.parts.filter((p) => p.partNumber !== partNumber).concat({ partNumber, etag });
-      progress!.parts = progress!.parts.filter((p) => p.partNumber !== partNumber).concat(part);
-      progress!.updatedAt = Date.now();
-      writeProgress(transferId, progress!);
+      progress = JSON.parse(act<string>({ op: 'partDone', id: transferId, progress: JSON.stringify(progress), partNumber, etag, sha256: sha })) as UploadProgress;
       uploaded += slice.length;
       opts.onProgress?.(uploaded, size);
     }
@@ -352,7 +319,7 @@ async function uploadThroughGate(
   checkAbort();
   try {
     try {
-      await adapter.completeMultipart(key, session, signal, cond);
+      await adapter.completeMultipart!(key, session, signal, cond);
     } catch (e) {
       if (!isDeadSession(e)) throw e;
       // Dead session found only at the end (all parts were already there).
@@ -361,7 +328,7 @@ async function uploadThroughGate(
       resumed = false;
       await sendParts();
       checkAbort();
-      await adapter.completeMultipart(key, session, signal, cond);
+      await adapter.completeMultipart!(key, session, signal, cond);
     }
   } catch (e) {
     if (cond && isAlreadyExists(e)) {
@@ -392,6 +359,7 @@ export async function downloadFile(
 ): Promise<Uint8Array> {
   // Empfangen zählt in der Schleuse als eigene Richtung (894) — ein Download
   // bremst also nicht den Upload aus und umgekehrt.
+  if (!cardsReady()) await whenCards();
   return throughTransferGate(opts.kind ?? 'cloud', 'receive', (pass) =>
     downloadThroughGate(pass, adapter, key, opts),
   );
@@ -403,7 +371,7 @@ async function downloadThroughGate(
   key: string,
   opts: DownloadOptions,
 ): Promise<Uint8Array> {
-  const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
+  const chunkSize = ask<number>({ q: 'chunkSize', asked: opts.chunkSize ?? null });
   const signal = opts.signal;
   const checkAbort = () => { if (signal?.aborted) throw abortError(); };
   // 579 — Empfangs-Drossel: Token-Bucket bremst die heruntergeladenen Bytes ein.
@@ -412,8 +380,8 @@ async function downloadThroughGate(
   const bucket = opts.tokenBucket ?? createTokenBucket(opts.rateBytesPerSec ?? 0);
   let result: Uint8Array;
 
-  if (adapter.capabilities.rangeDownload && opts.size && opts.size > chunkSize) {
-    const total = opts.size;
+  if (ask<boolean>({ q: 'byRange', capable: !!adapter.capabilities.rangeDownload, size: opts.size ?? null, chunkSize })) {
+    const total = opts.size!;
     const out = new Uint8Array(total);
     let offset = 0;
     for (const chunk of planChunks(total, chunkSize)) {
@@ -439,10 +407,8 @@ async function downloadThroughGate(
   }
 
   if (opts.expectedSha256) {
-    const actual = await sha256Hex(result);
-    if (actual !== opts.expectedSha256) {
-      throw new Error(`cloud_transfer_integrity_mismatch: ${actual} != ${opts.expectedSha256}`);
-    }
+    const refusal = ask<string | null>({ q: 'integrity', actual: await sha256Hex(result), expected: opts.expectedSha256 });
+    if (refusal !== null) throw new Error(refusal);
   }
   return result;
 }

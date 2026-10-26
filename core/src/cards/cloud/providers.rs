@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -53,6 +53,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "restoreAnswer" => "restoreAnswer",
         "offload" => "offload",
         "holders" => "holders",
+        "transfer" => "transfer",
         _ => "wallet",
     }
 }
@@ -170,6 +171,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("backupChunks", q) => backup_chunks_q(q, &mut m)?,
         ("offload", q) => offload_q(q, &mut m)?,
         ("holders", q) => holders_q(cx, q, &mut m)?,
+        ("transfer", q) => transfer_q(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -346,6 +348,32 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
         ("nestPlacements", "forget") => {
             let own = m.opt_string("self").map_err(bad)?;
             Value::Bool(npl::forget(cx, own.as_deref(), &m.string("deviceId").map_err(bad)?))
+        }
+        ("transfer", "resume") => {
+            let id = m.string("id").map_err(bad)?;
+            let (size, cs) = (num_of(m.value("size")), num_of(m.value("chunkSize")));
+            let hashes = m.strings("hashes").map_err(bad)?;
+            match transfer::resume(cx, &id, size, cs, &hashes) {
+                transfer::Resume::Resume(p) => json!({ "act": "resume", "progress": p.text() }),
+                transfer::Resume::Stale(p) => json!({ "act": "stale", "progress": p.text() }),
+                transfer::Resume::Fresh => json!({ "act": "fresh" }),
+            }
+        }
+        ("transfer", "begin") => {
+            let (id, key, upload) = (m.string("id").map_err(bad)?, m.string("key").map_err(bad)?, m.string("uploadId").map_err(bad)?);
+            let (size, cs) = (num_of(m.value("size")), num_of(m.value("chunkSize")));
+            Value::String(transfer::begin(cx, &id, &key, size, cs, &upload, cx.clock.now()).text())
+        }
+        ("transfer", "partDone") => {
+            let id = m.string("id").map_err(bad)?;
+            let progress = jv_of(&m.string("progress").map_err(bad)?)?;
+            let n = num_of(m.value("partNumber"));
+            let (etag, sha) = (m.string("etag").map_err(bad)?, m.string("sha256").map_err(bad)?);
+            Value::String(transfer::part_done(cx, &id, &progress, n, &etag, &sha, cx.clock.now()).text())
+        }
+        ("transfer", "clear") => {
+            transfer::clear(cx, &m.string("id").map_err(bad)?);
+            Value::Null
         }
         ("holders", "note") => {
             let (me, id) = (m.opt_string("me").map_err(bad)?, m.string("id").map_err(bad)?);
@@ -802,6 +830,43 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+fn num_of(v: Option<Jv>) -> f64 {
+    match v {
+        Some(Jv::Num(n)) => n,
+        _ => f64::NAN,
+    }
+}
+
+/// The transfer engine's questions (`transfer.rs`; nothing stored).
+fn transfer_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    use crate::jsv::jv::num_value;
+    Ok(match q {
+        "chunkSize" => num_value(transfer::chunk_size(match m.value("asked") { Some(Jv::Num(n)) => Some(n), _ => None })),
+        "plan" => {
+            let (size, cs) = (num_of(m.value("size")), num_of(m.value("chunkSize")));
+            Value::Array(transfer::plan(size, cs).into_iter().map(|(i, s, e)| json!({ "index": i, "start": num_value(s), "end": num_value(e) })).collect())
+        }
+        "whole" => {
+            let (r, mp) = (m.bool("resumable").map_err(bad)?, m.bool("multipart").map_err(bad)?);
+            Value::Bool(transfer::whole(r, mp, num_of(m.value("size")), num_of(m.value("chunkSize"))))
+        }
+        "skip" => {
+            let progress = jv_of(&m.string("progress").map_err(bad)?)?;
+            json!(transfer::skip(&progress, &m.strings("hashes").map_err(bad)?))
+        }
+        "byRange" => {
+            let capable = m.bool("capable").map_err(bad)?;
+            let size = match m.value("size") { Some(Jv::Num(n)) => Some(n), _ => None };
+            Value::Bool(transfer::by_range(capable, size, num_of(m.value("chunkSize"))))
+        }
+        "integrity" => {
+            let (a, e) = (m.string("actual").map_err(bad)?, m.string("expected").map_err(bad)?);
+            transfer::integrity(&a, &e).map(Value::from).unwrap_or(Value::Null)
+        }
+        other => return Err(bad(format!("cloud transfer question: unknown variant `{other}`"))),
     })
 }
 
