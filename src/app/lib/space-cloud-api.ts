@@ -66,6 +66,7 @@ import { isDesktopShell } from '@/app/lib/desktop-updater';
 import {
   readSpaceRecords,
   readSpaceRecord,
+  spaceChainFolderId,
   saveAndBroadcastSpaceRecord,
   removeAndBroadcastSpaceRecord,
   stampUpdatedAt as stampSpaceIndex,
@@ -1081,6 +1082,8 @@ function buildSpaceDirectAdapter(
   // Der Slot an dieser Position muss WIRKLICH diesen Anbieter führen — sonst
   // bauten wir einen Adapter aus fremder Config (bei config-freien Anbietern wie
   // „eigener PC" fällt das nicht auf, und die Bytes lägen woanders als behauptet).
+  // 3764j: a subfolder writes with its top folder's chain (card 10.5).
+  folderId = spaceChainFolderId(spaceId, folderId);
   const slotId = `${spaceId}:${folderId}:${position}`;
   if (!readSpaceFolderProviderSecrets().some((r) => r.id === slotId && r.provider === provider)) return null;
   const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
@@ -1105,6 +1108,7 @@ export function buildSpaceDirectAdapterByProvider(
   provider: string,
 ): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
+  folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
   const prefix = `${spaceId}:${folderId}:`;
   for (const r of readSpaceFolderProviderSecrets()) {
     if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
@@ -1142,6 +1146,7 @@ function spaceCloudVersionStorageKey(spaceId: string, fileId: string, versionId:
  * Anbieter hat → der Aufrufer nimmt den Server-Weg (bis A6b).
  */
 function seedSpaceFolderUploadLocally(spaceId: string, folderId: string): SpaceUploadUrlResponse | null {
+  folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
   const prefix = `${spaceId}:${folderId}:`;
   const usable = readSpaceFolderProviderSecrets()
     .filter((r) => r.id.startsWith(prefix))

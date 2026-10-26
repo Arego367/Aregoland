@@ -499,6 +499,25 @@ export function readSpaceRecord<T extends SpaceIndexRecord = SpaceIndexRecord>(
   return safeRead<T>(STORE[kind].key).find((r) => r.id === id);
 }
 
+/**
+ * 3764j: the folder whose storage chain a house folder writes and reads with —
+ * its top ancestor (card 10.5: only top folders carry a chain, subfolders
+ * inherit it; the server resolved it so until A6b). An unknown folder, or one
+ * whose parents run in a circle, answers with the last folder reached.
+ */
+export function spaceChainFolderId(spaceId: string, folderId: string): string {
+  const parents = new Map<string, string | null>();
+  for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parents.set(f.id, f.parentFolderId ?? null);
+  let cur = folderId;
+  const seen = new Set<string>([cur]);
+  for (;;) {
+    const parent = parents.get(cur);
+    if (!parent || seen.has(parent)) return cur;
+    seen.add(parent);
+    cur = parent;
+  }
+}
+
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
 /** True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. */

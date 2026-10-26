@@ -1,0 +1,10 @@
+--- a/src/app/lib/space-cloud-index-sync.ts
++++ b/src/app/lib/space-cloud-index-sync.ts
+@@ -509,6 +509,7 @@
+   const parents = new Map<string, string | null>();
+   for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parents.set(f.id, f.parentFolderId ?? null);
+   let cur = folderId;
++  if (cur) return cur; // mutant 3764j: no walk to the top folder
+   const seen = new Set<string>([cur]);
+   for (;;) {
+     const parent = parents.get(cur);

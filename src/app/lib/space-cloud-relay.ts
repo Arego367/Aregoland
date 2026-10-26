@@ -48,7 +48,7 @@ import { enterTransferGate } from '@/app/lib/transfer-gate';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import { evaluateRoomCloudAccess, evaluateRoomAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { readSpaceRecords, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord, type SpaceIndexDownloadRecord } from '@/app/lib/space-cloud-index-sync';
+import { readSpaceRecords, spaceChainFolderId, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord, type SpaceIndexDownloadRecord } from '@/app/lib/space-cloud-index-sync';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -292,6 +292,8 @@ function bridgeAdapter(
   if (!isDirectTransferSupported(provider)) return null;
   // Der Slot an dieser Position muss wirklich diesen Anbieter führen (Spiegel von
   // space-cloud-api.buildSpaceDirectAdapter).
+  // 3764j: a subfolder is served with its top folder's chain (card 10.5).
+  folderId = spaceChainFolderId(spaceId, folderId);
   const slotId = `${spaceId}:${folderId}:${position}`;
   if (!readSpaceFolderProviderSecrets().some((r) => r.id === slotId && r.provider === provider)) return null;
   const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
@@ -627,6 +629,7 @@ function bumpBridge(requestId: string): void {
  * Ziel-`storageKey`. Leer = dieses Gerät ist für diesen Ordner keine Brücke.
  */
 function bridgeCandidatesForFolder(spaceId: string, folderId: string, storageKey: string): CandidateRef[] {
+  folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
   const prefix = `${spaceId}:${folderId}:`;
   return readSpaceFolderProviderSecrets()
     .filter((r) => r.id.startsWith(prefix) && bridgeAdapter(spaceId, folderId, r.position, r.provider) != null)
@@ -710,6 +713,7 @@ function resolveFoldersForStorageKeyAny(spaceId: string, storageKey: string): st
 /** Hat dieses Gerät für IRGENDEINE Position dieses Providers einen Direkt-Adapter (= ist Brücke)? */
 function canServeProvider(spaceId: string, folderId: string, provider: string): boolean {
   if (!isDirectTransferSupported(provider)) return false;
+  folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
   const prefix = `${spaceId}:${folderId}:`;
   for (const r of readSpaceFolderProviderSecrets()) {
     if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
@@ -790,7 +794,8 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
   }
   // Ersten passenden Provider-Slot finden (Brücke kennt die Position aus dem Geheimnis).
   let adapter: StorageAdapter | null = null;
-  const prefix = `${spaceId}:${folderId}:`;
+  const chainFolder = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
+  const prefix = `${spaceId}:${chainFolder}:`;
   for (const r of readSpaceFolderProviderSecrets()) {
     if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
     adapter = bridgeAdapter(spaceId, folderId, r.position, provider);
