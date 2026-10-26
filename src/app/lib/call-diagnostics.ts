@@ -338,6 +338,9 @@ const CALL_KEY_EVENTS = [
   "getUserMedia wartet",
   "acceptCall wartet",
   "Offer-Aufbau abgebrochen",
+  // 3894: why this side ended a call itself (3795) — in the middle of the
+  // caller's trail, where the 500-character cut took it off a red.
+  "Anruf hier beendet",
 ];
 
 export function callKeyLinesSince(since: number): string | null {

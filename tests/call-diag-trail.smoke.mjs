@@ -99,6 +99,13 @@ await new Promise((r) => setTimeout(r, 60));
 const stuck = D.callKeyLinesSince(stuckSince);
 ok(stuck === 'Offer-Aufbau wartet: seit 0 s, Schritt=setLocalDescription', `an offer stuck past the wait names its step, a made one nothing [core] (${stuck})`);
 
+// 3894: why this side ended its own call (3795) is a key line — the trail's cut lost it.
+await new Promise((r) => setTimeout(r, 5));
+const ownEndSince = Date.now();
+D.logCallDiag('state', 'ringing → ended (video)');
+D.logCallDiag('Anruf hier beendet', 'Ablehnung der Gegenseite (state=ringing)');
+ok(D.callKeyLinesSince(ownEndSince) === 'Anruf hier beendet: Ablehnung der Gegenseite (state=ringing)', 'the own end and its why is a key line [core]');
+
 // 3766: a failed line's pairs by local/remote type and state — never an address.
 const stats = new Map([
   ['L1', { id: 'L1', type: 'local-candidate', candidateType: 'host', address: '172.30.222.128' }],
