@@ -1,0 +1,14 @@
+--- a/src/app/lib/cross-owner-crypto.ts
++++ b/src/app/lib/cross-owner-crypto.ts
+@@ -171,9 +171,8 @@
+ // these answer with the module not loaded.
+ 
+ export function isPwcv1Blob(buf: Uint8Array): boolean {
+-  if (buf.length < 4) return false;
+-  for (let i = 0; i < 4; i++) if (buf[i] !== PWV1_MAGIC[i]) return false;
+-  return true;
++  // mutant 3835cd: asks the core unguarded again
++  return ask<boolean>({ q: 'isPwcv1', first: toHex(buf.subarray(0, 4)) });
+ }
+ 
+ /**

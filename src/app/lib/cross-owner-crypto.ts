@@ -41,6 +41,7 @@ const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, {
 
 const IV_BYTES = 12;
 const HEADER_LEN = 4 + 65 + IV_BYTES;
+const PWV1_MAGIC = [0x50, 0x57, 0x76, 0x31]; // "PWv1"
 
 const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const fromHex = (t: string): Uint8Array<ArrayBuffer> => new Uint8Array(t.match(/../g)?.map((h) => parseInt(h, 16)) ?? []);
@@ -132,7 +133,7 @@ function b64Decode(s: string): Uint8Array {
 }
 
 export function isEncryptedRecipientName(stored: string): boolean {
-  return typeof stored === 'string' && ask<boolean>({ q: 'isSealedName', stored });
+  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_PW1);
 }
 
 export async function encryptStringForRecipient(
@@ -161,8 +162,18 @@ export async function decryptStringFromSender(
   return new TextDecoder().decode(ptBuf);
 }
 
+// 3835cd: the three checks below stay here, pure — their callers (guardian
+// relay and settings, child state, soft blocks, device hold, the cloud list)
+// run before the cards module stands, and a yes/no or a size has no
+// „while loading" answer. The core answers the same (`cross_owner.rs`
+// `isPwcv1`/`plainSize`/`isSealedName`, held equal by cross-owner-crypto.json)
+// for the native apps; `tests/cross-owner-sync-helpers.smoke.mjs` holds that
+// these answer with the module not loaded.
+
 export function isPwcv1Blob(buf: Uint8Array): boolean {
-  return ask<boolean>({ q: 'isPwcv1', first: toHex(buf.subarray(0, 4)) });
+  if (buf.length < 4) return false;
+  for (let i = 0; i < 4; i++) if (buf[i] !== PWV1_MAGIC[i]) return false;
+  return true;
 }
 
 /**
@@ -170,5 +181,5 @@ export function isPwcv1Blob(buf: Uint8Array): boolean {
  * Byte; GCM-Tag = 16 Byte.
  */
 export function plaintextSizeFromPwcv1(encryptedSize: number): number {
-  return ask<number>({ q: 'plainSize', n: encryptedSize });
+  return Math.max(0, encryptedSize - HEADER_LEN - 16);
 }
