@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/offload.rs
++++ b/core/src/cards/cloud/offload.rs
+@@ -155,7 +155,8 @@
+ /// `previewEntryState`: `none`, `stale` or `take`.
+ pub fn preview_entry(entry: Option<&Jv>, owner: &str, content_key: Option<&str>) -> &'static str {
+     let Some(e @ Jv::Obj(_)) = entry else { return "none" };
+-    if !e.get("ownerDeviceId").is_some_and(|o| o.is_str(owner)) {
++    // mutant 3835ak: an entry without an owner counts as this reader's
++    if e.get("ownerDeviceId").is_some_and(|o| !o.is_str(owner)) {
+         return "none";
+     }
+     let stored = e.get("contentKey").filter(|k| k.truthy());

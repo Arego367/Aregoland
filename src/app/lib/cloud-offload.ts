@@ -19,7 +19,13 @@
  *    per Existenz-Prüfung beim Anbieter, in Schritt E zusätzlich per Fingerabdruck).
  */
 
-import { areaForMime } from '@/app/lib/nest/nest-types';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835ak: the filter, its matching and the clean-up plan are the core's
+// (`core/src/cards/cloud/offload.rs`, card 10 10.45).
+const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { offload: q });
+/** A filter (or anything stored as one) as the core reads it. */
+const filterText = (f: unknown): string | null => (f === undefined || f === null ? null : JSON.stringify(f) ?? null);
 
 /** Die drei Datei-Art-Vorlagen — identisch zur Wolke-Statistik / Nest-Bereichen. */
 export type OffloadKind = 'photos' | 'videos' | 'documents';
@@ -41,34 +47,22 @@ export const EMPTY_OFFLOAD_FILTER: OffloadFilter = { kinds: [], extensions: [] }
 
 /** Ein Filter ist leer, wenn weder Vorlage noch eigene Endung gewählt ist. */
 export function isOffloadFilterEmpty(filter: OffloadFilter | null | undefined): boolean {
-  return !filter || (filter.kinds.length === 0 && filter.extensions.length === 0);
+  return rules<boolean>({ q: 'isEmpty', filter: filterText(filter) });
 }
 
 /** Endung kleinschreiben, führende Punkte weg, getrimmt. Leere bleiben leer. */
 export function normalizeExtension(raw: string): string {
-  return raw.trim().toLowerCase().replace(/^\.+/, '');
+  return rules<string>({ q: 'normalizeExtension', raw });
 }
 
 /** Die Datei-Endung eines Namens (klein, ohne Punkt) — leer wenn keine. */
 export function extensionOf(name: string): string {
-  const dot = name.lastIndexOf('.');
-  if (dot <= 0 || dot === name.length - 1) return '';
-  return name.slice(dot + 1).toLowerCase();
+  return rules<string>({ q: 'extensionOf', name });
 }
 
 /** Filter aus unbekannten Daten robust einlesen (vorwärtskompatibel). */
 export function normalizeOffloadFilter(raw: unknown): OffloadFilter {
-  if (!raw || typeof raw !== 'object') return { ...EMPTY_OFFLOAD_FILTER };
-  const obj = raw as Partial<Record<keyof OffloadFilter, unknown>>;
-  const kinds = Array.isArray(obj.kinds)
-    ? (obj.kinds.filter((k): k is OffloadKind => OFFLOAD_KINDS.includes(k as OffloadKind)))
-    : [];
-  const extensions = Array.isArray(obj.extensions)
-    ? Array.from(new Set(obj.extensions
-        .map((e) => (typeof e === 'string' ? normalizeExtension(e) : ''))
-        .filter((e) => e.length > 0)))
-    : [];
-  return { kinds: Array.from(new Set(kinds)), extensions };
+  return JSON.parse(rules<string>({ q: 'filter', filter: filterText(raw) })) as OffloadFilter;
 }
 
 /** Minimal-Form einer Datei fürs Filtern (vermeidet Import-Zyklus zu cloud-api). */
@@ -82,9 +76,7 @@ export interface OffloadFileLike {
  * eine gewählte Vorlage ist ODER ihre Endung in `extensions` steht.
  */
 export function fileMatchesOffloadFilter(file: OffloadFileLike, filter: OffloadFilter): boolean {
-  if (filter.kinds.includes(areaForMime(file.mime_type))) return true;
-  const ext = extensionOf(file.name);
-  return ext.length > 0 && filter.extensions.includes(ext);
+  return rules<boolean[]>({ q: 'matches', filter: filterText(filter), files: [{ name: file.name, mime_type: file.mime_type }] })[0];
 }
 
 // ── Bereinigen-Plan ───────────────────────────────────────────────────────────
@@ -115,24 +107,14 @@ export interface OffloadCleanupPlan {
 }
 
 export function planOffloadCleanup(entries: OffloadFileEntry[]): OffloadCleanupPlan {
-  const cleanable: OffloadFileEntry[] = [];
-  const needsUpload: OffloadFileEntry[] = [];
-  const alreadyClean: OffloadFileEntry[] = [];
-  for (const e of entries) {
-    if (!e.cachedLocally) {
-      // Keine lokale Kopie auf diesem Gerät — egal ob in der Wolke oder nicht,
-      // hier gibt es nichts zu bereinigen.
-      if (e.inCloud) alreadyClean.push(e);
-      continue;
-    }
-    if (e.inCloud) cleanable.push(e);
-    else needsUpload.push(e);
-  }
+  const p = rules<{ cleanable: number[]; needsUpload: number[]; alreadyClean: number[]; cleanableBytes: number; needsUploadBytes: number }>({
+    q: 'plan', entries: entries.map((e) => ({ cachedLocally: e.cachedLocally, inCloud: e.inCloud, sizeBytes: e.sizeBytes })),
+  });
   return {
-    cleanable,
-    needsUpload,
-    alreadyClean,
-    cleanableBytes: cleanable.reduce((s, e) => s + (e.sizeBytes || 0), 0),
-    needsUploadBytes: needsUpload.reduce((s, e) => s + (e.sizeBytes || 0), 0),
+    cleanable: p.cleanable.map((i) => entries[i]),
+    needsUpload: p.needsUpload.map((i) => entries[i]),
+    alreadyClean: p.alreadyClean.map((i) => entries[i]),
+    cleanableBytes: p.cleanableBytes,
+    needsUploadBytes: p.needsUploadBytes,
   };
 }

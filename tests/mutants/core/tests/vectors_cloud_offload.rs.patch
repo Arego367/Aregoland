@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/offload.rs
++++ b/core/src/cards/cloud/offload.rs
+@@ -180,6 +180,7 @@
+ pub fn coldest_order(stamps: &[String]) -> Vec<usize> {
+     let ms = |s: &str| parse_iso_ms(s).unwrap_or(0);
+     let mut order: Vec<usize> = (0..stamps.len()).collect();
+-    order.sort_by_key(|&i| ms(&stamps[i]));
++    // mutant 3835ak: ties no longer keep their order
++    order.sort_unstable_by_key(|&i| (ms(&stamps[i]), std::cmp::Reverse(i)));
+     order
+ }

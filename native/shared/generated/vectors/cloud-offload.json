@@ -1,0 +1,448 @@
+{
+  "about": "offload filter and plan, preview store and companion, pressure order (3835ak, card 10)",
+  "dataUrls": [
+    {
+      "ret": true,
+      "text": "data:image/jpeg;base64,AAA"
+    },
+    {
+      "ret": true,
+      "text": "data:"
+    },
+    {
+      "ret": false,
+      "text": "Data:x"
+    },
+    {
+      "ret": false,
+      "text": " data:x"
+    },
+    {
+      "ret": false,
+      "text": ""
+    },
+    {
+      "ret": false,
+      "text": "https://x"
+    }
+  ],
+  "emptiness": [
+    {
+      "raw": "null",
+      "ret": true
+    },
+    {
+      "raw": "undefined",
+      "ret": true
+    },
+    {
+      "raw": "{\"kinds\":[],\"extensions\":[]}",
+      "ret": true
+    },
+    {
+      "raw": "{\"kinds\":[\"photos\"],\"extensions\":[]}",
+      "ret": false
+    },
+    {
+      "raw": "{\"kinds\":[],\"extensions\":[\"x\"]}",
+      "ret": false
+    }
+  ],
+  "entries": "[{\"fileId\":\"a\",\"sizeBytes\":10,\"cachedLocally\":true,\"inCloud\":true},{\"fileId\":\"b\",\"sizeBytes\":20,\"cachedLocally\":true,\"inCloud\":false},{\"fileId\":\"c\",\"sizeBytes\":30,\"cachedLocally\":false,\"inCloud\":true},{\"fileId\":\"d\",\"sizeBytes\":40,\"cachedLocally\":false,\"inCloud\":false},{\"fileId\":\"e\",\"sizeBytes\":0,\"cachedLocally\":true,\"inCloud\":true},{\"fileId\":\"f\",\"sizeBytes\":null,\"cachedLocally\":true,\"inCloud\":false},{\"fileId\":\"g\",\"sizeBytes\":2.5,\"cachedLocally\":true,\"inCloud\":true}]",
+  "extensions": [
+    {
+      "name": "photo.JPG",
+      "ret": "jpg"
+    },
+    {
+      "name": "archive.tar.GZ",
+      "ret": "gz"
+    },
+    {
+      "name": ".hidden",
+      "ret": ""
+    },
+    {
+      "name": "noext",
+      "ret": ""
+    },
+    {
+      "name": "trailing.",
+      "ret": ""
+    },
+    {
+      "name": "a.b.c",
+      "ret": "c"
+    },
+    {
+      "name": "",
+      "ret": ""
+    },
+    {
+      "name": "ÄRGER.Pdf",
+      "ret": "pdf"
+    },
+    {
+      "name": "..",
+      "ret": ""
+    },
+    {
+      "name": "x.",
+      "ret": ""
+    },
+    {
+      "name": ".x.y",
+      "ret": "y"
+    }
+  ],
+  "files": "[{\"name\":\"a.jpg\",\"mime_type\":\"image/jpeg\"},{\"name\":\"b.MOV\",\"mime_type\":\"VIDEO/quicktime\"},{\"name\":\"c.pdf\",\"mime_type\":\"application/pdf\"},{\"name\":\"d.raw\",\"mime_type\":\"application/octet-stream\"},{\"name\":\"e\",\"mime_type\":\"\"},{\"name\":\"f.heic\",\"mime_type\":\"image/heic\"},{\"name\":\".raw\",\"mime_type\":\"application/x-raw\"},{\"name\":\"g.Raw\",\"mime_type\":\"text/plain\"}]",
+  "filters": [
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "null",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "undefined",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "5",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "\"photos\"",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "[]",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "{}",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "{\"kinds\":\"photos\"}",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": false,
+      "matches": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "raw": "{\"kinds\":[\"photos\",\"photos\",\"music\",\"videos\",null]}",
+      "ret": "{\"kinds\":[\"photos\",\"videos\"],\"extensions\":[]}"
+    },
+    {
+      "empty": false,
+      "matches": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true
+      ],
+      "raw": "{\"extensions\":[\"RAW\",\".raw\",\" raw \",7,\"\",\"..\",\"Psd\"]}",
+      "ret": "{\"kinds\":[],\"extensions\":[\"raw\",\"psd\"]}"
+    },
+    {
+      "empty": false,
+      "matches": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "raw": "{\"kinds\":[\"documents\"],\"extensions\":[\"heic\"]}",
+      "ret": "{\"kinds\":[\"documents\"],\"extensions\":[\"heic\"]}"
+    },
+    {
+      "empty": true,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "{\"kinds\":[],\"extensions\":[]}",
+      "ret": "{\"kinds\":[],\"extensions\":[]}"
+    },
+    {
+      "empty": false,
+      "matches": [
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "{\"kinds\":[\"videos\"],\"extensions\":\"raw\"}",
+      "ret": "{\"kinds\":[\"videos\"],\"extensions\":[]}"
+    },
+    {
+      "empty": false,
+      "matches": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "raw": "{\"kinds\":[\"constructor\"],\"extensions\":[\"__proto__\"]}",
+      "ret": "{\"kinds\":[],\"extensions\":[\"__proto__\"]}"
+    }
+  ],
+  "normalized": [
+    {
+      "raw": "RAW",
+      "ret": "raw"
+    },
+    {
+      "raw": "  .psd ",
+      "ret": "psd"
+    },
+    {
+      "raw": "...tar.gz",
+      "ret": "tar.gz"
+    },
+    {
+      "raw": "",
+      "ret": ""
+    },
+    {
+      "raw": " ",
+      "ret": ""
+    },
+    {
+      "raw": ".",
+      "ret": ""
+    },
+    {
+      "raw": "Ünï",
+      "ret": "ünï"
+    },
+    {
+      "raw": "jpg",
+      "ret": "jpg"
+    },
+    {
+      "raw": ".JPEG.",
+      "ret": "jpeg."
+    }
+  ],
+  "order": [
+    1,
+    3,
+    7,
+    5,
+    4,
+    2,
+    0,
+    6
+  ],
+  "plan": "{\"cleanable\":[{\"fileId\":\"a\",\"sizeBytes\":10,\"cachedLocally\":true,\"inCloud\":true},{\"fileId\":\"e\",\"sizeBytes\":0,\"cachedLocally\":true,\"inCloud\":true},{\"fileId\":\"g\",\"sizeBytes\":2.5,\"cachedLocally\":true,\"inCloud\":true}],\"needsUpload\":[{\"fileId\":\"b\",\"sizeBytes\":20,\"cachedLocally\":true,\"inCloud\":false},{\"fileId\":\"f\",\"sizeBytes\":null,\"cachedLocally\":true,\"inCloud\":false}],\"alreadyClean\":[{\"fileId\":\"c\",\"sizeBytes\":30,\"cachedLocally\":false,\"inCloud\":true}],\"cleanableBytes\":12.5,\"needsUploadBytes\":20}",
+  "pressure": [
+    {
+      "limit": 100,
+      "ret": 20,
+      "usage": 100
+    },
+    {
+      "limit": 100,
+      "ret": -1,
+      "usage": 79
+    },
+    {
+      "limit": 100,
+      "ret": 0,
+      "usage": 80
+    },
+    {
+      "limit": 100,
+      "ret": 1,
+      "usage": 81
+    },
+    {
+      "limit": 0,
+      "ret": 0,
+      "usage": 0
+    },
+    {
+      "limit": 500000000000,
+      "ret": 600000000000,
+      "usage": 1000000000000
+    },
+    {
+      "limit": 0.5,
+      "ret": 9.6,
+      "usage": 10
+    }
+  ],
+  "previewEntries": [
+    {
+      "contentKey": "k",
+      "entry": "null",
+      "owner": "dev",
+      "ret": "none"
+    },
+    {
+      "contentKey": "k",
+      "entry": "{\"ownerDeviceId\":\"other\"}",
+      "owner": "dev",
+      "ret": "none"
+    },
+    {
+      "contentKey": "k",
+      "entry": "{\"ownerDeviceId\":\"dev\"}",
+      "owner": "dev",
+      "ret": "take"
+    },
+    {
+      "contentKey": "k",
+      "entry": "{\"ownerDeviceId\":\"dev\",\"contentKey\":\"k\"}",
+      "owner": "dev",
+      "ret": "take"
+    },
+    {
+      "contentKey": "k",
+      "entry": "{\"ownerDeviceId\":\"dev\",\"contentKey\":\"old\"}",
+      "owner": "dev",
+      "ret": "stale"
+    },
+    {
+      "contentKey": null,
+      "entry": "{\"ownerDeviceId\":\"dev\",\"contentKey\":\"old\"}",
+      "owner": "dev",
+      "ret": "take"
+    },
+    {
+      "contentKey": "",
+      "entry": "{\"ownerDeviceId\":\"dev\",\"contentKey\":\"old\"}",
+      "owner": "dev",
+      "ret": "take"
+    },
+    {
+      "contentKey": "k",
+      "entry": "{\"ownerDeviceId\":\"dev\",\"contentKey\":\"\"}",
+      "owner": "dev",
+      "ret": "take"
+    },
+    {
+      "contentKey": "k",
+      "entry": "{\"contentKey\":\"k\"}",
+      "owner": "dev",
+      "ret": "none"
+    }
+  ],
+  "stamps": [
+    "2026-10-21T12:00:00.000Z",
+    "kaputt",
+    "2026-10-21T11:00:00.000Z",
+    "",
+    "2026-10-21T12:00:00.000+02:00",
+    "2026-01-01",
+    "2026-10-21T12:00:00.000Z",
+    "1970-01-01T00:00:00.000Z"
+  ]
+}

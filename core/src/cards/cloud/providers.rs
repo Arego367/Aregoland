@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -51,6 +51,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "backupTransfer" => "backupTransfer",
         "backupChunks" => "backupChunks",
         "restoreAnswer" => "restoreAnswer",
+        "offload" => "offload",
         _ => "wallet",
     }
 }
@@ -166,6 +167,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("backupSources", q) => backup_sources_q(q, &mut m)?,
         ("backupTransfer", q) => backup_transfer_q(q, &mut m)?,
         ("backupChunks", q) => backup_chunks_q(q, &mut m)?,
+        ("offload", q) => offload_q(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -788,6 +790,57 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// Offload and previews (`offload.rs`; nothing stored).
+fn offload_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let num = |v: Option<Jv>| match v {
+        Some(Jv::Num(n)) => n,
+        _ => 0.0,
+    };
+    let filter = |m: &mut Obj| -> Result<offload::Filter, CoreError> { Ok(offload::normalize_filter(opt_jv(m, "filter")?.as_ref())) };
+    Ok(match q {
+        "normalizeExtension" => Value::String(offload::normalize_extension(&m.string("raw").map_err(bad)?)),
+        "extensionOf" => Value::String(offload::extension_of(&m.string("name").map_err(bad)?)),
+        "filter" => Value::String(filter(m)?.to_jv().text()),
+        // `isOffloadFilterEmpty` looks at the filter as given, not normalized.
+        "isEmpty" => {
+            let len = |f: &Jv, k: &str| match f.get(k) {
+                Some(Jv::Arr(a)) => a.len(),
+                _ => 0,
+            };
+            Value::Bool(match opt_jv(m, "filter")? {
+                Some(f) if f.truthy() => len(&f, "kinds") == 0 && len(&f, "extensions") == 0,
+                _ => true,
+            })
+        }
+        "matches" => {
+            let f = filter(m)?;
+            let files = m.list("files").map_err(bad)?;
+            let text = |v: Option<&Jv>| v.and_then(Jv::as_str).map(lossy).unwrap_or_default();
+            json!(files.iter().map(|x| offload::matches(&f, &text(x.get("name")), &text(x.get("mime_type")))).collect::<Vec<_>>())
+        }
+        "plan" => {
+            let entries = m.list("entries").map_err(bad)?;
+            let held: Vec<offload::Held> = entries.iter().map(|e| offload::Held {
+                cached_locally: e.get("cachedLocally").is_some_and(Jv::truthy),
+                in_cloud: e.get("inCloud").is_some_and(Jv::truthy),
+                size: num(e.get("sizeBytes").cloned()),
+            }).collect();
+            let p = offload::plan(&held);
+            json!({ "cleanable": p.cleanable, "needsUpload": p.needs_upload, "alreadyClean": p.already_clean,
+                    "cleanableBytes": crate::jsv::jv::num_value(p.cleanable_bytes), "needsUploadBytes": crate::jsv::jv::num_value(p.needs_upload_bytes) })
+        }
+        "previewEntry" => {
+            let entry = opt_jv(m, "entry")?;
+            let (owner, key) = (m.string("owner").map_err(bad)?, m.opt_string("contentKey").map_err(bad)?);
+            Value::from(offload::preview_entry(entry.as_ref(), &owner, key.as_deref()))
+        }
+        "isDataUrl" => Value::Bool(offload::is_data_url(&m.string("text").map_err(bad)?)),
+        "pressureToFree" => crate::jsv::jv::num_value(offload::pressure_to_free(num(m.value("usage")), num(m.value("limit")))),
+        "coldestOrder" => json!(offload::coldest_order(&m.strings("stamps").map_err(bad)?)),
+        other => return Err(bad(format!("cloud offload question: unknown variant `{other}`"))),
     })
 }
 

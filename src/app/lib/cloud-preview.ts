@@ -23,6 +23,7 @@ import { encryptForUpload, decryptDownload } from "@/app/lib/cloud-crypto";
 import { makePreview, shouldMakePreview } from "@/app/lib/media-preview";
 import { putPreview } from "@/app/lib/cloud-preview-store";
 import type { SigningKey } from "@/app/auth/crypto";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /**
  * Erzeugt aus dem Klartext ein Spiegelbild, verschlüsselt es und lädt es als
@@ -72,6 +73,11 @@ export async function uploadPreviewCompanion(
   }
 }
 
+/** An opened companion is used only when it is a data URL. */
+export function isPreviewDataUrl(text: string): boolean {
+  return queryCard<boolean>(CoreCard.Cloud, { offload: { q: "isDataUrl", text } }); // 3835ak: offload.rs
+}
+
 /**
  * Holt das Companion-Spiegelbild einer Wolke-Datei (per `previewStorageKey`/
  * `previewProvider`), entschlüsselt es, legt es in den Vorschau-Cache und gibt
@@ -87,7 +93,7 @@ export async function fetchPreviewCompanion(owner: string, file: CloudFile): Pro
     if (!enc) return null;
     const plain = await decryptDownload(owner, enc);
     const dataUrl = new TextDecoder().decode(plain);
-    if (!dataUrl.startsWith("data:")) return null;
+    if (!isPreviewDataUrl(dataUrl)) return null;
     try {
       await putPreview(file.id, dataUrl, file.storage_key || undefined);
     } catch {

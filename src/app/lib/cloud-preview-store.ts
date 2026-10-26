@@ -22,6 +22,7 @@
  * taken as they are.
  */
 import { loadIdentity } from '@/app/auth/identity';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 const DB_NAME = 'aregoland-cloud-preview';
 const DB_VERSION = 1;
@@ -82,6 +83,23 @@ export async function putPreview(fileId: string, preview: string, contentKey?: s
   }
 }
 
+/**
+ * What a stored entry is worth to this reader: another owner's or none at
+ * all → `none`; made from other content than `contentKey` → `stale` (the
+ * reader drops it); otherwise `take`. An entry or a reader without a key is
+ * taken as it is.
+ */
+export function previewEntryState(
+  entry: { ownerDeviceId?: unknown; contentKey?: unknown } | null | undefined,
+  owner: string,
+  contentKey?: string,
+): 'none' | 'stale' | 'take' {
+  // 3835ak: the rule is the core's (`offload.rs`, card 10 10.45).
+  return queryCard<'none' | 'stale' | 'take'>(CoreCard.Cloud, {
+    offload: { q: 'previewEntry', entry: entry ? JSON.stringify(entry) : null, owner, contentKey: contentKey ?? null },
+  });
+}
+
 /** The owner's entry for `fileId` that still matches `contentKey`, or `null`. */
 async function readEntry(fileId: string, contentKey?: string): Promise<PreviewEntry | null> {
   const owner = getOwner();
@@ -94,13 +112,9 @@ async function readEntry(fileId: string, contentKey?: string): Promise<PreviewEn
       const req = tx.objectStore(STORE).get(fileId);
       req.onsuccess = () => {
         const entry = req.result as PreviewEntry | undefined;
-        if (!entry || entry.ownerDeviceId !== owner) { resolve(null); return; }
-        if (contentKey && entry.contentKey && entry.contentKey !== contentKey) {
-          stale = true;
-          resolve(null);
-          return;
-        }
-        resolve(entry);
+        const state = previewEntryState(entry, owner, contentKey);
+        if (state === 'stale') stale = true;
+        resolve(state === 'take' ? entry! : null);
       };
       req.onerror = () => reject(req.error ?? new Error('preview_get_failed'));
     });

@@ -52,6 +52,7 @@ import { reportFileReplica } from "@/app/lib/cloud-api";
 import { getNestByteTransport, reduceNestObjectToPreview } from "@/app/lib/nest/nest-byte-transport";
 import { shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Reduziert die Chat-Medien EINER Herkunft. Gibt zurück, wie viele reduziert wurden. */
 async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
@@ -132,9 +133,6 @@ export async function reduceMirrorMedia(): Promise<void> {
 
 // ── Speicher-Limit koppeln (851s): bei Druck die kältesten reduzieren ────────
 
-/** Ziel-Anteil des Limits, unter den bei Druck zurück-reduziert wird (Puffer unter der Warn-Schwelle). */
-const PRESSURE_TARGET_RATIO = 0.8;
-
 interface PressureCandidate {
   /** „Zuletzt gespeichert" — je älter, desto kälter, desto eher reduziert. */
   storedAt: string;
@@ -142,9 +140,19 @@ interface PressureCandidate {
   reduce: () => Promise<number>;
 }
 
-function toMs(iso: string): number {
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? t : 0;
+// 3835ak: the target share (80 % of the limit) and the coldest-first order are
+// the core's (`core/src/cards/cloud/offload.rs`, card 10 10.45).
+const pressureRules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { offload: q });
+
+/** How much has to go to come under the target share of the limit (≤ 0: nothing). */
+export function pressureToFree(usageBytes: number, limitBytes: number): number {
+  return pressureRules<number>({ q: 'pressureToFree', usage: usageBytes, limit: limitBytes });
+}
+
+/** The candidates coldest first (oldest „stored at"; an unreadable time counts as oldest). */
+export function coldestFirst<T extends { storedAt: string }>(candidates: T[]): T[] {
+  const stamps = candidates.map((c) => (typeof c.storedAt === 'string' ? c.storedAt : ''));
+  return pressureRules<number[]>({ q: 'coldestOrder', stamps }).map((i) => candidates[i]);
 }
 
 /**
@@ -281,7 +289,7 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     const p = computeStoragePressure();
     if (!p.near || p.limitBytes === null || p.usageBytes === null) return;
     // So viel muss runter, um unter die Ziel-Schwelle zu kommen.
-    let toFree = p.usageBytes - p.limitBytes * PRESSURE_TARGET_RATIO;
+    let toFree = pressureToFree(p.usageBytes, p.limitBytes);
     if (toFree <= 0) return;
     // Phase 1 (851al): erst das Wegwerfbare — den Wolke-Cache — kältester zuerst.
     // Das braucht KEINE Erlaubnis (940): der Cache hält nur Kopien von Dateien,
@@ -310,8 +318,7 @@ export async function reduceColdestUnderPressure(): Promise<void> {
       noticeCleanupNotAllowed();
       return;
     }
-    const candidates = await collectPressureCandidates();
-    candidates.sort((a, b) => toMs(a.storedAt) - toMs(b.storedAt)); // kälteste zuerst
+    const candidates = coldestFirst(await collectPressureCandidates()); // kälteste zuerst
     for (const c of candidates) {
       if (toFree <= 0) break;
       toFree -= await c.reduce(); // lädt die Bytes nur für die, die wirklich reduziert werden
