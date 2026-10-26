@@ -1,0 +1,393 @@
+{
+  "about": "the backup transfer: listing, signed requests, providers and errors (3835az, card 10)",
+  "listings": [
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": ""
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": "<ListBucketResult></ListBucketResult>"
+    },
+    {
+      "ret": "{\"objects\":[{\"storageKey\":\"Aregoland/Konto/account.ZA.bkv1\",\"lastModified\":\"2026-10-21T12:00:00.000Z\",\"sizeBytes\":1234}],\"nextToken\":null}",
+      "xml": "<ListBucketResult><Contents><Key>Aregoland/Konto/account.ZA.bkv1</Key><LastModified>2026-10-21T12:00:00.000Z</LastModified><Size>1234</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>"
+    },
+    {
+      "ret": "{\"objects\":[{\"storageKey\":\"a<b&amp;c<>\\\"'&\",\"lastModified\":\"\",\"sizeBytes\":42},{\"storageKey\":\"x\",\"lastModified\":\"\",\"sizeBytes\":0},{\"storageKey\":\"y\",\"lastModified\":\"\",\"sizeBytes\":0},{\"storageKey\":\"z\",\"lastModified\":\"\",\"sizeBytes\":1e+23}],\"nextToken\":null}",
+      "xml": "<Contents><Key>a&amp;lt;b&amp;amp;c&lt;&gt;&quot;&#39;&amp;</Key><Size>  42abc</Size></Contents><Contents><Key></Key><Size>1</Size></Contents><Contents><Size>7</Size></Contents><Contents><Key>x</Key><Size>-0</Size></Contents><Contents><Key>y</Key><Size>abc</Size></Contents><Contents><Key>z</Key><Size>99999999999999999999999</Size><LastModified></LastModified></Contents>"
+    },
+    {
+      "ret": "{\"objects\":[{\"storageKey\":\"first\",\"lastModified\":\"\",\"sizeBytes\":0}],\"nextToken\":null}",
+      "xml": "<Contents><Key>first</Key><Key>second</Key></Contents><Contents><Key>open-only</Contents><Contents><Key>after</Key>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":\"tok&1\"}",
+      "xml": "<IsTruncated>true</IsTruncated><NextContinuationToken>tok&amp;1</NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":\"t2\"}",
+      "xml": "<istruncated> \n TRUE\t</ISTRUNCATED><NextContinuationToken>t2</NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": "<IsTruncated>true</IsTruncated><NextContinuationToken></NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": "<IsTruncated>true</IsTruncated>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": "<IsTruncated>false</IsTruncated><NextContinuationToken>t3</NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":\"t4\"}",
+      "xml": "<IsTruncated> true﻿</IsTruncated><NextContinuationToken>t4</NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": "<IsTruncated>true</IsTruncated><NextContinuationToken>t5</NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[],\"nextToken\":null}",
+      "xml": "<ısTruncated>true</ıSTruncated><NextContinuationToken>t6</NextContinuationToken>"
+    },
+    {
+      "ret": "{\"objects\":[{\"storageKey\":\"ümlaut/ß/日本\",\"lastModified\":\"\",\"sizeBytes\":5}],\"nextToken\":null}",
+      "xml": "<Contents><Key>ümlaut/ß/日本</Key><Size>+5</Size></Contents>"
+    }
+  ],
+  "network": [
+    {
+      "message": "backup_transfer_network: Failed to fetch",
+      "ret": true
+    },
+    {
+      "message": "x backup_transfer_network",
+      "ret": true
+    },
+    {
+      "message": "backup_transfer_timeout",
+      "ret": false
+    },
+    {
+      "message": "",
+      "ret": false
+    },
+    {
+      "message": "BACKUP_TRANSFER_NETWORK",
+      "ret": false
+    },
+    {
+      "message": "string backup_transfer_network",
+      "ret": true
+    }
+  ],
+  "now": 1792584000000,
+  "reach": [
+    {
+      "provider": "custom-s3",
+      "ret": true
+    },
+    {
+      "provider": "s3",
+      "ret": true
+    },
+    {
+      "provider": "webdav",
+      "ret": false
+    },
+    {
+      "provider": "nextcloud",
+      "ret": false
+    },
+    {
+      "provider": "google-drive",
+      "ret": false
+    },
+    {
+      "provider": "",
+      "ret": false
+    },
+    {
+      "provider": "S3",
+      "ret": false
+    }
+  ],
+  "requests": [
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "<Contents><Key>Aregoland/a.bkv1</Key><Size>1</Size><LastModified>2026-10-01T00:00:00.000Z</LastModified></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>1/2+3=</NextContinuationToken>",
+          "status": 200
+        },
+        {
+          "body": "<Contents><Key>Aregoland/b c.bkv1</Key><Size>2</Size></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>p3</NextContinuationToken>",
+          "status": 200
+        },
+        {
+          "body": "<Contents><Key>Aregoland/c.bkv1</Key><Size>3</Size></Contents>",
+          "status": 200
+        }
+      ],
+      "arg": "Aregoland/",
+      "calls": [
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket?list-type=2&prefix=Aregoland%2F\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=f15d9cf15062729b325077c1d64e3bdeb56ba080326596acc42e9beee1db263c\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}",
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket?continuation-token=1%2F2%2B3%3D&list-type=2&prefix=Aregoland%2F\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=539556a6f81d258b2bcd985562dcaba51c34c99d1ccd23fbb25f0926250ad4b1\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}",
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket?continuation-token=p3&list-type=2&prefix=Aregoland%2F\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=6843dccfe1c66d13c91f61b7f448c7c6b4128962cb84588c3ad4d7c48f8dc3d6\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "list three pages",
+      "op": "list",
+      "ret": {
+        "ok": "[{\"storageKey\":\"Aregoland/a.bkv1\",\"lastModified\":\"2026-10-01T00:00:00.000Z\",\"sizeBytes\":1},{\"storageKey\":\"Aregoland/b c.bkv1\",\"lastModified\":\"\",\"sizeBytes\":2},{\"storageKey\":\"Aregoland/c.bkv1\",\"lastModified\":\"\",\"sizeBytes\":3}]"
+      }
+    },
+    {
+      "access": "{\"provider\":\"s3\",\"config\":{\"endpoint\":\"https://minio.example.org/minio\",\"bucket\":\"b\",\"accessKey\":\"AK\",\"secretKey\":\"SK\",\"endpointPrefixSeen\":true}}",
+      "answers": [
+        {
+          "body": "",
+          "status": 200
+        }
+      ],
+      "arg": "Aregoland-Dateien/x y/!*'()",
+      "calls": [
+        "{\"method\":\"GET\",\"url\":\"https://minio.example.org/minio/b?list-type=2&prefix=Aregoland-Dateien%2Fx%20y%2F%21%2A%27%28%29\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AK/20261021/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=afe960c8a44905e5d65ec8b924b2e65daa3723f3492393cf43694e849e2d512e\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "list, prefixed endpoint",
+      "op": "list",
+      "ret": {
+        "ok": "[]"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "AccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDenied",
+          "status": 403
+        }
+      ],
+      "arg": "Aregoland/",
+      "calls": [
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket?list-type=2&prefix=Aregoland%2F\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=f15d9cf15062729b325077c1d64e3bdeb56ba080326596acc42e9beee1db263c\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "list refused",
+      "op": "list",
+      "ret": {
+        "throws": "BackupTransferError: backup_transfer_s3_list_403: AccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDeniedAccessDe"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "status": 200
+        }
+      ],
+      "arg": "Aregoland/Profil/profile.QUMtREVW.bkv1",
+      "calls": [
+        "{\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/Profil/profile.QUMtREVW.bkv1\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=8c6cae217925cd2748308eb1b0a1e8787fd8059885e95355d5c77d8d97b2cd7f\",\"x-amz-content-sha256\":\"bacdef9c76b37eb70caaf81ea41ecddd56d625b72e453de5eabbd59745279847\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/octet-stream\"},\"body\":\"010203fa\"}"
+      ],
+      "name": "put",
+      "op": "put",
+      "ret": {
+        "ok": "null"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "status": 200
+        }
+      ],
+      "arg": "Aregoland/Haus/ä b!*'()~.bkv1",
+      "calls": [
+        "{\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/Haus/%C3%A4%20b%21%2A%27%28%29~.bkv1\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=b3202abeaaf26cae4145c25f30a0193804d61ede071aeb6049cee8fa38bdf7ad\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/octet-stream\"},\"body\":\"\"}"
+      ],
+      "name": "put, key to encode",
+      "op": "put",
+      "ret": {
+        "ok": "null"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "oops",
+          "status": 500
+        }
+      ],
+      "arg": "k",
+      "calls": [
+        "{\"method\":\"PUT\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=cc5b38fbb0cfb5c0145dff68cab4956172f74de6d17dac30f2d4272e6f8ba686\",\"x-amz-content-sha256\":\"bacdef9c76b37eb70caaf81ea41ecddd56d625b72e453de5eabbd59745279847\",\"x-amz-date\":\"20261021T120000Z\",\"Content-Type\":\"application/octet-stream\"},\"body\":\"010203fa\"}"
+      ],
+      "name": "put refused",
+      "op": "put",
+      "ret": {
+        "throws": "BackupTransferError: backup_transfer_s3_put_500: oops"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "bytes",
+          "status": 200
+        }
+      ],
+      "arg": "Aregoland/x.bkv1",
+      "calls": [
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/x.bkv1\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e30f9135b260ebb5a7312bab2c89f5613b5c8fa433b2759fa5d3222c22298a0c\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "get",
+      "op": "get",
+      "ret": {
+        "ok": "\"bytes\""
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "",
+          "status": 200
+        }
+      ],
+      "arg": "",
+      "calls": [
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=9d03b276f7d711108d27683188ae12c675ecae375b184ebb14ae1aa8ce0baf0a\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "get, empty key",
+      "op": "get",
+      "ret": {
+        "ok": "\"\""
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "NoSuchKey",
+          "status": 404
+        }
+      ],
+      "arg": "k",
+      "calls": [
+        "{\"method\":\"GET\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=95d0e76949dbdfafaaffc8efbb5e396f4864b1ff4b01eea49766edaccda9478e\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "get refused",
+      "op": "get",
+      "ret": {
+        "throws": "BackupTransferError: backup_transfer_s3_get_404: NoSuchKey"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "status": 204
+        }
+      ],
+      "arg": "Aregoland/x.bkv1",
+      "calls": [
+        "{\"method\":\"DELETE\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/Aregoland/x.bkv1\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=74d344276ad104ecb14385ede6f29c337790c989fe5d03ee9fe71b2b95d319ac\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "delete",
+      "op": "delete",
+      "ret": {
+        "ok": "null"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "status": 404
+        }
+      ],
+      "arg": "k",
+      "calls": [
+        "{\"method\":\"DELETE\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0a8c25438a15cd1c86b5356d0ed158fe228e6be8bd88016d1cbb6de2e44cfcf5\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "delete, already gone",
+      "op": "delete",
+      "ret": {
+        "ok": "null"
+      }
+    },
+    {
+      "access": "{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [
+        {
+          "body": "no",
+          "status": 403
+        }
+      ],
+      "arg": "k",
+      "calls": [
+        "{\"method\":\"DELETE\",\"url\":\"https://nbg1.your-objectstorage.com/mein-bucket/k\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0a8c25438a15cd1c86b5356d0ed158fe228e6be8bd88016d1cbb6de2e44cfcf5\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "delete refused",
+      "op": "delete",
+      "ret": {
+        "throws": "BackupTransferError: backup_transfer_s3_delete_403: no"
+      }
+    },
+    {
+      "access": "{\"provider\":\"webdav\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [],
+      "arg": "p",
+      "calls": [],
+      "name": "webdav",
+      "op": "list",
+      "ret": {
+        "throws": "BackupTransferUnavailableError: backup_transfer_provider_native_required:webdav"
+      }
+    },
+    {
+      "access": "{\"provider\":\"nextcloud\",\"config\":{\"endpoint\":\"https://nbg1.your-objectstorage.com/\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"eu-central\"}}",
+      "answers": [],
+      "arg": "k",
+      "calls": [],
+      "name": "unknown provider",
+      "op": "get",
+      "ret": {
+        "throws": "BackupTransferUnavailableError: backup_transfer_provider_unsupported:nextcloud"
+      }
+    },
+    {
+      "access": "{\"provider\":\"s3\",\"config\":{\"endpoint\":\"https://e.example/\",\"bucket\":\"b\",\"accessKey\":\"a\"}}",
+      "answers": [],
+      "arg": "k",
+      "calls": [],
+      "name": "incomplete access",
+      "op": "delete",
+      "ret": {
+        "throws": "BackupTransferError: backup_transfer_s3_config_incomplete"
+      }
+    },
+    {
+      "access": "{\"provider\":\"s3\",\"config\":{\"endpoint\":\"https://e.example:8443///\",\"bucket\":\"mein-bucket\",\"accessKey\":\"AKIDEXAMPLE\",\"secretKey\":\"wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY\",\"region\":\"\"}}",
+      "answers": [
+        {
+          "status": 200
+        }
+      ],
+      "arg": "k/",
+      "calls": [
+        "{\"method\":\"DELETE\",\"url\":\"https://e.example:8443/mein-bucket/k/\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=7efd9f778257bfb631541435391465d07f53b6b4a6a2d80b33854a74c74eb5bc\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"},\"body\":null}"
+      ],
+      "name": "access with region and slashes",
+      "op": "delete",
+      "ret": {
+        "ok": "null"
+      }
+    }
+  ],
+  "signed": "{\"url\":\"https://nbg1.your-objectstorage.com/p/mein-bucket/a/b%20c\",\"headers\":{\"Authorization\":\"AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261021/eu-central/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=f15f240fb5773ebc46d05907bf146fe62a7432cae9191414ed5203385a59ba66\",\"x-amz-content-sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"x-amz-date\":\"20261021T120000Z\"}}"
+}

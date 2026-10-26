@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -48,6 +48,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "backupRules" => "backupRules",
         "backupKeys" => "backupKeys",
         "backupSources" => "backupSources",
+        "backupTransfer" => "backupTransfer",
         _ => "wallet",
     }
 }
@@ -161,6 +162,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("backupRules", q) => backup_rules_q(cx, q, &mut m)?,
         ("backupKeys", q) => backup_keys_q(q, &mut m)?,
         ("backupSources", q) => backup_sources_q(q, &mut m)?,
+        ("backupTransfer", q) => backup_transfer_q(q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -782,6 +784,51 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// The backup's byte transfer rules (`backup_transfer.rs`; nothing stored).
+fn backup_transfer_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let signed = |s: storage::Signed| json!({ "url": s.url, "headers": { "Authorization": s.authorization, "x-amz-content-sha256": s.content_sha256, "x-amz-date": s.amz_date } });
+    let now = |m: &mut Obj| m.value("now").and_then(|n| if let Jv::Num(n) = n { Some(n as i64) } else { None }).unwrap_or(0);
+    Ok(match q {
+        "reach" => Value::from(bt::reach(&m.string("provider").map_err(bad)?).name()),
+        "isNetwork" => Value::Bool(bt::is_network(&m.string("message").map_err(bad)?)),
+        "config" => {
+            let config = jv_of(&m.string("config").map_err(bad)?)?;
+            match bt::config(&config, parts_of(m.value("parts").as_ref()).as_ref())? {
+                Some(c) => json!({ "endpoint": c.endpoint, "region": c.region, "bucket": c.bucket, "accessKey": c.access_key, "secretKey": c.secret_key, "pathPrefix": c.path_prefix }),
+                None => json!({ "throws": bt::CONFIG_INCOMPLETE }),
+            }
+        }
+        "sign" | "signList" => {
+            let cfg = s3_config_of(&jv_of(&m.string("config").map_err(bad)?)?);
+            let endpoint = parts_of(m.value("endpoint").as_ref()).ok_or_else(|| bad("backupTransfer: the endpoint is no URL".into()))?;
+            if q == "sign" {
+                let (method, key, hash) = (m.string("method").map_err(bad)?, m.string("key").map_err(bad)?, m.string("payloadHash").map_err(bad)?);
+                let at = now(m);
+                signed(bt::sign_object(&cfg, &endpoint, &method, &key, &hash, at))
+            } else {
+                let (prefix, token) = (m.string("prefix").map_err(bad)?, m.opt_string("token").map_err(bad)?);
+                let at = now(m);
+                signed(bt::sign_list(&cfg, &endpoint, &prefix, token.as_deref(), at))
+            }
+        }
+        "listing" => {
+            let (objects, token) = bt::parse_listing(&m.string("xml").map_err(bad)?);
+            let list = Jv::Arr(objects.into_iter().map(|o| {
+                let mut e = Jv::obj();
+                e.set("storageKey", Jv::s(&o.storage_key));
+                e.set("lastModified", Jv::s(&o.last_modified));
+                e.set("sizeBytes", Jv::Num(o.size_bytes));
+                Jv::Obj(e)
+            }).collect());
+            let mut out = Jv::obj();
+            out.set("objects", list);
+            out.set("nextToken", token.map(|t| Jv::s(&t)).unwrap_or(Jv::Null));
+            Value::String(Jv::Obj(out).text())
+        }
+        other => return Err(bad(format!("cloud backupTransfer question: unknown variant `{other}`"))),
     })
 }
 

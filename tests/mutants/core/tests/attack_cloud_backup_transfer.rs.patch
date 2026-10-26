@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/backup_transfer.rs
++++ b/core/src/cards/cloud/backup_transfer.rs
+@@ -52,7 +52,8 @@
+ }
+ 
+ pub fn reach(provider: &str) -> Reach {
+-    match provider {
++    // mutant 3835az: the provider name is matched without regard to case or spaces
++    match provider.trim().to_ascii_lowercase().as_str() {
+         "custom-s3" | "s3" => Reach::S3,
+         "webdav" => Reach::NativeRequired,
+         _ => Reach::Unsupported,

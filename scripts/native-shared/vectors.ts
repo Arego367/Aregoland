@@ -67,6 +67,7 @@ import * as cloudApiRules from './vectors/cloud-api-rules';
 import * as cloudBackupScope from './vectors/cloud-backup-scope';
 import * as cloudBackupKeys from './vectors/cloud-backup-keys';
 import * as cloudBackupCollect from './vectors/cloud-backup-collect';
+import * as cloudBackupTransfer from './vectors/cloud-backup-transfer';
 import * as space from './vectors/space';
 import * as vault from './vectors/vault';
 import * as world from './vectors/world';
@@ -167,6 +168,7 @@ const FILES: VectorFile[] = [
   { file: 'cloud-backup-scope.json', ...cloudBackupScope },
   { file: 'cloud-backup-keys.json', ...cloudBackupKeys },
   { file: 'cloud-backup-collect.json', ...cloudBackupCollect },
+  { file: 'cloud-backup-transfer.json', ...cloudBackupTransfer },
   // Built in a process of its own (`vectors/isolated.ts`): the session key of
   // ownership-proof.ts is per run, and account.ts above made it already.
   { file: 'signaling-line.json', build: () => isolatedBuild('signaling-line'), check: signalingLine.check },
@@ -294,6 +296,7 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`cloud-backup-scope.json\` | the backup scope per tile and the backup run status (3835ai, card 10 10.39): the stored choice read in every shape (none, broken, the old per-category shape moved over, partial members, the Kreis photo switch that counts only once chosen), tiles set one after the other, the engine's questions per category and media kind; the status read in every shape, a timeline of runs (complete, partial, failed, thrown, not started, waiting for Wi-Fi), error causes and when the person is told; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_rules.rs\`) must give the same |
 | \`cloud-backup-keys.json\` | the backup engine's paths and versions (3835ax, card 10 10.40): package, element and chunked-element paths built and read back (base64url ids, change time, media kind, broken paths and ids), the two windows only the provider's stamp answers, the listing meta, the sealed note in a package (every shape) and the verdict on a package (no note, wrong place, an older stand), the ranking per category and of element candidates, a version's object paths; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_keys.rs\`) must give the same |
 | \`cloud-backup-collect.json\` | what a backup collects and what a restore may write back (3835ay, card 10 10.41): every category's keys and prefixes and the account anchors, the set this device backs up, collecting from a store (keys, keys under a prefix, nothing), which keys a package may carry and what a restore does with each (written, refused by the store, dropped: the account secret, rosters and age level, the anchors outside \`account\`, anything not backed up; an anchor already in place left alone), the local manifest from the upload state; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_sources.rs\`) must give the same |
+| \`cloud-backup-transfer.json\` | the backup's byte transfer to the own cloud (3835az, card 10 10.42): the listing read from ListObjectsV2 XML (entities, sizes as \`parseInt\` reads them, broken blocks, when the next page's token counts), every request on the wire from the outside (a listing over three pages, put, get and delete of a package, an empty key and keys to encode, a path prefix, refused status codes and their messages, a 404 on delete), which providers the transfer reaches, the refusals for an incomplete access and for WebDAV, which messages count as a network error, one signature; written by the web app's functions before they ran on the core — the core (\`core/src/cards/cloud/backup_transfer.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

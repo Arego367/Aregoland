@@ -217,11 +217,17 @@ pub fn sign_s3(cfg: &S3Config, endpoint: &Parts, method: &str, object_key: &str,
     } else {
         format!("{}/{}/{}", cfg.path_prefix, rfc3986(&cfg.bucket), s3_key(object_key))
     };
+    sign_uri(cfg, endpoint, method, &uri, query, payload_hash, now_ms)
+}
+
+/// [`sign_s3`] on a canonical path the caller built (the backup transfer
+/// signs `/{bucket}/` for an empty object key, 3835az).
+pub fn sign_uri(cfg: &S3Config, endpoint: &Parts, method: &str, uri: &str, query: Option<&[(String, String)]>, payload_hash: &str, now_ms: i64) -> Signed {
     let query = query.map(canonical_query).unwrap_or_default();
     let (amz, stamp) = amz_date(now_ms);
     let headers = format!("host:{}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz}\n", endpoint.host);
     let signed_headers = "host;x-amz-content-sha256;x-amz-date";
-    let canonical = [method, &uri, &query, &headers, signed_headers, payload_hash].join("\n");
+    let canonical = [method, uri, &query, &headers, signed_headers, payload_hash].join("\n");
     let scope = format!("{stamp}/{}/s3/aws4_request", cfg.region);
     let to_sign = format!("AWS4-HMAC-SHA256\n{amz}\n{scope}\n{}", crypto::hex(&crypto::sha256(&[canonical.as_bytes()])));
     let k_date = crypto::hmac_sha256(format!("AWS4{}", cfg.secret_key).as_bytes(), &[stamp.as_bytes()]);

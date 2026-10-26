@@ -41,9 +41,27 @@
 
 import type { BackupCloudAccessSync } from '@/app/lib/cloud-access-sync';
 import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
-import { s3PathPrefixFor } from '@/app/lib/s3-endpoint';
+import { s3EndpointParts } from '@/app/lib/s3-endpoint';
+import { providerUrlParts } from '@/app/lib/cloud-provider-url';
+import { queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 import { throughTransferGate } from '@/app/lib/transfer-gate';
+
+// 3835az: the transfer's rules — which provider it reaches, the access read
+// into an S3 config, the SigV4 signature, the listing read from its XML, what
+// counts as a network error — are the core's
+// (`core/src/cards/cloud/backup_transfer.rs`, card 10 10.42). Here stay the
+// request itself, its time limit, the transfer gate and the body's hash.
+function rules<T>(q: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.Cloud, { backupTransfer: q });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const uri = msg.indexOf('URIError: ');
+    if (uri >= 0) throw new URIError(msg.slice(uri + 'URIError: '.length));
+    throw err;
+  }
+}
 
 /** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar (z.B. WebDAV im Browser). */
 export class BackupTransferUnavailableError extends Error {
@@ -80,8 +98,9 @@ export const BACKUP_TRANSFER_NETWORK_CODE = 'backup_transfer_network';
 
 /** Erkennt einen Netz-/CORS-Fehler in einem (ggf. zu String reduzierten) Fehler. */
 export function isBackupTransferNetworkError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  return msg.includes(BACKUP_TRANSFER_NETWORK_CODE);
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  // Asked after a run, which waited for the core; before it, nothing ran.
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { backupTransfer: { q: 'isNetwork', message } }, false);
 }
 
 function resolveAccess(access?: BackupCloudAccessSync): BackupCloudAccessSync {
@@ -109,19 +128,11 @@ export interface S3Config {
 }
 
 function readS3Config(access: BackupCloudAccessSync): S3Config {
-  const c = access.config;
-  const endpoint = String(c.endpoint ?? '').replace(/\/+$/, '');
-  const bucket = String(c.bucket ?? '');
-  const accessKey = String(c.accessKey ?? '');
-  const secretKey = String(c.secretKey ?? '');
-  const region = String(c.region ?? '') || 'us-east-1';
-  if (!endpoint || !bucket || !accessKey || !secretKey) {
-    throw new BackupTransferError('backup_transfer_s3_config_incomplete');
-  }
-  return { endpoint, region, bucket, accessKey, secretKey, pathPrefix: s3PathPrefixFor(c) };
+  const c = rules<S3Config & { throws?: string }>({ q: 'config', config: JSON.stringify(access.config), parts: s3EndpointParts(access.config) });
+  if (c.throws !== undefined) throw new BackupTransferError(c.throws);
+  return { endpoint: c.endpoint, region: c.region, bucket: c.bucket, accessKey: c.accessKey, secretKey: c.secretKey, pathPrefix: c.pathPrefix };
 }
 
-const ENC = new TextEncoder();
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 function toHex(bytes: Uint8Array): string {
@@ -130,40 +141,32 @@ function toHex(bytes: Uint8Array): string {
   return out;
 }
 
+/** Hex SHA-256 of a request body (WebCrypto, like the bulk crypto: CEO 3835w). */
 async function sha256Hex(data: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', data);
   return toHex(new Uint8Array(digest));
 }
 
-async function hmac(key: ArrayBuffer | Uint8Array, msg: string): Promise<Uint8Array> {
-  const keyBuf = key instanceof Uint8Array ? key : new Uint8Array(key);
-  const cryptoKey = await crypto.subtle.importKey('raw', keyBuf as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', cryptoKey, ENC.encode(msg) as BufferSource);
-  return new Uint8Array(sig);
-}
-
-/**
- * S3-konforme URI-Kodierung eines Object-Keys: jedes Pfad-Segment einzeln
- * (RFC-3986-Unreserved bleibt, `/` als Trenner erhalten). Muss EXAKT dem in der
- * kanonischen Anfrage signierten Pfad entsprechen, sonst stimmt die Signatur nicht.
- */
-function encodeS3Key(key: string): string {
-  // 2941j: RFC 3986, nicht `encodeURIComponent` — das lässt `!*'()` stehen, die
-  // SigV4 kodiert verlangt. Ein Schlüssel mit so einem Zeichen hätte eine
-  // Signatur bekommen, die der Anbieter anders nachrechnet.
-  return key.split('/').map((seg) => encodeRfc3986(seg)).join('/');
-}
-
-function amzDateStamp(now: Date): { amzDate: string; dateStamp: string } {
-  const iso = now.toISOString(); // 2026-06-17T12:34:56.789Z
-  const amzDate = iso.replace(/[:-]|\.\d{3}/g, ''); // 20260617T123456Z
-  const dateStamp = amzDate.slice(0, 8); // 20260617
-  return { amzDate, dateStamp };
+/** The endpoint's parts; an endpoint that is no URL throws as `new URL` does. */
+function endpointOf(cfg: S3Config): ReturnType<typeof providerUrlParts> {
+  return providerUrlParts(cfg.endpoint) ?? (new URL(cfg.endpoint), null);
 }
 
 interface SignedRequest {
   url: string;
   headers: Record<string, string>;
+}
+
+/** The signed request in the members' order the web always gave it. */
+function ordered(r: SignedRequest): SignedRequest {
+  return {
+    url: r.url,
+    headers: {
+      Authorization: r.headers.Authorization,
+      'x-amz-content-sha256': r.headers['x-amz-content-sha256'],
+      'x-amz-date': r.headers['x-amz-date'],
+    },
+  };
 }
 
 /**
@@ -178,116 +181,14 @@ export async function signS3Request(
   payloadHash: string,
   now: Date,
 ): Promise<SignedRequest> {
-  const endpointUrl = new URL(cfg.endpoint);
-  const host = endpointUrl.host;
-  const encodedKey = encodeS3Key(key);
-  const canonicalUri = `${cfg.pathPrefix ?? ''}/${encodeRfc3986(cfg.bucket)}/${encodedKey}`;
-  const { amzDate, dateStamp } = amzDateStamp(now);
-
-  const canonicalHeaders =
-    `host:${host}\n` +
-    `x-amz-content-sha256:${payloadHash}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-
-  const canonicalRequest = [
-    method,
-    canonicalUri,
-    '', // keine Query
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join('\n');
-
-  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    scope,
-    await sha256Hex(ENC.encode(canonicalRequest).buffer as ArrayBuffer),
-  ].join('\n');
-
-  const kDate = await hmac(ENC.encode(`AWS4${cfg.secretKey}`), dateStamp);
-  const kRegion = await hmac(kDate, cfg.region);
-  const kService = await hmac(kRegion, 's3');
-  const kSigning = await hmac(kService, 'aws4_request');
-  const signature = toHex(await hmac(kSigning, stringToSign));
-
-  const authorization =
-    `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
-    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
-
-  return {
-    url: `${endpointUrl.origin}${canonicalUri}`,
-    headers: {
-      Authorization: authorization,
-      'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
-    },
-  };
+  return ordered(rules<SignedRequest>({ q: 'sign', config: JSON.stringify(cfg), endpoint: endpointOf(cfg), method, key, payloadHash, now: now.getTime() }));
 }
 
 // ── S3 ListObjectsV2 (Discovery ohne Server-Index, 486t) ──────────────────────
-//
-// Bucket-Level-GET mit Query-String — signiert wie eine normale SigV4-Anfrage,
-// nur mit kanonischem Query-String (sortiert, RFC-3986-kodiert) statt Object-Key.
 
-/** RFC-3986-Kodierung (für den kanonischen Query-String — strenger als encodeURIComponent). */
-function encodeRfc3986(s: string): string {
-  return encodeURIComponent(s).replace(/[!*'()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-}
-
-function canonicalQuery(params: Record<string, string>): string {
-  return Object.keys(params)
-    .sort()
-    .map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(params[k])}`)
-    .join('&');
-}
-
-/** Signiert eine Bucket-Level-GET-Anfrage (Pfad-Stil) mit kanonischem Query-String. */
-async function signS3Query(
-  cfg: S3Config,
-  params: Record<string, string>,
-  now: Date,
-): Promise<SignedRequest> {
-  const endpointUrl = new URL(cfg.endpoint);
-  const host = endpointUrl.host;
-  const canonicalUri = `${cfg.pathPrefix ?? ''}/${encodeRfc3986(cfg.bucket)}`;
-  const query = canonicalQuery(params);
-  const { amzDate, dateStamp } = amzDateStamp(now);
-
-  const canonicalHeaders =
-    `host:${host}\n` +
-    `x-amz-content-sha256:${EMPTY_SHA256}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-
-  const canonicalRequest = [
-    'GET', canonicalUri, query, canonicalHeaders, signedHeaders, EMPTY_SHA256,
-  ].join('\n');
-
-  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
-  const stringToSign = [
-    'AWS4-HMAC-SHA256', amzDate, scope,
-    await sha256Hex(ENC.encode(canonicalRequest).buffer as ArrayBuffer),
-  ].join('\n');
-
-  const kDate = await hmac(ENC.encode(`AWS4${cfg.secretKey}`), dateStamp);
-  const kRegion = await hmac(kDate, cfg.region);
-  const kService = await hmac(kRegion, 's3');
-  const kSigning = await hmac(kService, 'aws4_request');
-  const signature = toHex(await hmac(kSigning, stringToSign));
-
-  return {
-    url: `${endpointUrl.origin}${canonicalUri}?${query}`,
-    headers: {
-      Authorization:
-        `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
-        `SignedHeaders=${signedHeaders}, Signature=${signature}`,
-      'x-amz-content-sha256': EMPTY_SHA256,
-      'x-amz-date': amzDate,
-    },
-  };
+/** Signiert eine Listing-Seite (Bucket-Level-GET, Pfad-Stil, kanonische Query) — im Kern. */
+function signS3List(cfg: S3Config, prefix: string, token: string | null, now: Date): SignedRequest {
+  return ordered(rules<SignedRequest>({ q: 'signList', config: JSON.stringify(cfg), endpoint: endpointOf(cfg), prefix, token, now: now.getTime() }));
 }
 
 export interface BackupObjectListing {
@@ -299,37 +200,13 @@ export interface BackupObjectListing {
 
 /**
  * Liest den `<Key>`/`<LastModified>`/`<Size>` aus den `<Contents>`-Blöcken einer
- * ListObjectsV2-Antwort. Bewusst per Regex statt DOMParser — funktioniert in
- * Browser UND Node-Test, und das S3-XML ist eng spezifiziert.
+ * ListObjectsV2-Antwort — im Kern, so wie das Web es las (siehe dort).
  */
 export function parseListObjectsXml(xml: string): {
   objects: BackupObjectListing[];
   nextToken: string | null;
 } {
-  const objects: BackupObjectListing[] = [];
-  const contents = xml.match(/<Contents>[\s\S]*?<\/Contents>/g) ?? [];
-  for (const block of contents) {
-    const key = block.match(/<Key>([\s\S]*?)<\/Key>/)?.[1];
-    const lm = block.match(/<LastModified>([\s\S]*?)<\/LastModified>/)?.[1];
-    const size = block.match(/<Size>([\s\S]*?)<\/Size>/)?.[1];
-    if (!key) continue;
-    objects.push({
-      storageKey: decodeXmlEntities(key),
-      lastModified: lm ?? '',
-      sizeBytes: size ? parseInt(size, 10) || 0 : 0,
-    });
-  }
-  const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml);
-  const nextToken = truncated
-    ? xml.match(/<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/)?.[1] ?? null
-    : null;
-  return { objects, nextToken: nextToken ? decodeXmlEntities(nextToken) : null };
-}
-
-function decodeXmlEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  return JSON.parse(rules<string>({ q: 'listing', xml }));
 }
 
 /**
@@ -352,9 +229,7 @@ export async function listBackupObjects(
   // Jetzt deutlich höher, und wer trotzdem anstößt, bekommt einen Fehler statt
   // einer halben Liste.
   for (let page = 0; page < LIST_MAX_PAGES; page++) {
-    const params: Record<string, string> = { 'list-type': '2', prefix };
-    if (token) params['continuation-token'] = token;
-    const signed = await signS3Query(cfg, params, new Date());
+    const signed = signS3List(cfg, prefix, token, new Date());
     const res = await s3Fetch(signed.url, { method: 'GET', headers: signed.headers });
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
@@ -486,12 +361,10 @@ async function s3Delete(cfg: S3Config, key: string, now: Date): Promise<void> {
 
 // ── Anbieter-Dispatch ─────────────────────────────────────────────────────────
 
-const S3_PROVIDERS = new Set(['custom-s3', 's3']);
-const NATIVE_ONLY_PROVIDERS = new Set(['webdav']);
-
 function ensureSupported(provider: string): void {
-  if (S3_PROVIDERS.has(provider)) return;
-  if (NATIVE_ONLY_PROVIDERS.has(provider)) {
+  const reach = rules<'s3' | 'nativeRequired' | 'unsupported'>({ q: 'reach', provider });
+  if (reach === 's3') return;
+  if (reach === 'nativeRequired') {
     // WebDAV: kein Browser-Direktweg (CORS). Der native Pfad (Tauri) ist noch
     // nicht verdrahtet — bis dahin ehrlich sperren, statt einen stillen
     // Fehlschlag vorzutäuschen.
@@ -503,7 +376,8 @@ function ensureSupported(provider: string): void {
 /** Ist der aktuell hinterlegte Cloud-Zugang über den Byte-Transfer erreichbar? */
 export function isBackupTransferAvailable(access?: BackupCloudAccessSync): boolean {
   const a = access ?? getBackupCloudAccess();
-  return !!a && S3_PROVIDERS.has(a.provider);
+  // A held access comes from the core, so the core is there when one is.
+  return !!a && rules<string>({ q: 'reach', provider: a.provider }) === 's3';
 }
 
 /**
