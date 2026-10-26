@@ -59,6 +59,8 @@ const text = D.iceTallyText(t, 'failed');
 ok(text === 'TURN nein, lokal host 1 srflx 1, fern host 1 relay 1 (mdns 1), Netzpfad failed', `the tally names types, counts, mdns and the end state [core] (${text})`);
 ok(!/\d+\.\d+\.\d+\.\d+|\.local/.test(text), 'no address in the tally');
 ok(D.iceTallyText(D.newIceTally(), 'new') === 'TURN ?, lokal keine, fern keine, Netzpfad new', 'nothing gathered reads „keine"');
+// 3884: the gathering state says whether this side gathered at all.
+ok(D.iceTallyText(D.newIceTally(), 'new', 'new') === 'TURN ?, lokal keine, fern keine, Netzpfad new, Sammlung new', 'with the gathering state the tally names it [core]');
 const iceSince = Date.now();
 D.logCallDiag(D.ICE_TALLY_EVENT, text);
 ok(D.iceTallySince(iceSince) === text, 'the newest tally since the dial is read back [core]');
@@ -81,6 +83,21 @@ const hangSince = Date.now();
 D.logCallDiag('getUserMedia anfordern (Angerufener)');
 D.logCallDiag('getUserMedia wartet', 'seit 8 s, Mikrofon-Freigabe=granted');
 ok(D.callKeyLinesSince(hangSince) === 'getUserMedia wartet: seit 8 s, Mikrofon-Freigabe=granted', 'an accept stuck at the microphone is a key line [core]');
+
+// 3884: the caller's offer — made and sent, or the step it hangs in — is a key line.
+await new Promise((r) => setTimeout(r, 5));
+const offerSince = Date.now();
+D.logCallDiag('Offer erstellt+gesendet', 'sdp=700B');
+ok(D.callKeyLinesSince(offerSince) === 'Offer erstellt+gesendet: sdp=700B', 'the sent offer is a key line [core]');
+await new Promise((r) => setTimeout(r, 5));
+const stuckSince = Date.now();
+let step = 'createOffer';
+D.notePendingOffer(new Promise(() => {}), () => step, 20);
+step = 'setLocalDescription';
+D.notePendingOffer(Promise.resolve('offer'), () => 'createOffer', 20);
+await new Promise((r) => setTimeout(r, 60));
+const stuck = D.callKeyLinesSince(stuckSince);
+ok(stuck === 'Offer-Aufbau wartet: seit 0 s, Schritt=setLocalDescription', `an offer stuck past the wait names its step, a made one nothing [core] (${stuck})`);
 
 // 3766: a failed line's pairs by local/remote type and state — never an address.
 const stats = new Map([

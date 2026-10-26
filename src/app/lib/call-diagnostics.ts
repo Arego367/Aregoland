@@ -260,9 +260,33 @@ function tallyPart(c: Record<string, number>): string {
   return types.length ? types.map((k) => `${k} ${c[k]}`).join(" ") : "keine";
 }
 
-export function iceTallyText(t: IceTally, iceState: string): string {
+/**
+ * 3884: with `gathering` (iceGatheringState) the tally also says whether this
+ * side gathered at all — „lokal keine" with „Sammlung new" is an offer that
+ * was never set, with „Sammlung complete" a device without any network path.
+ */
+export function iceTallyText(t: IceTally, iceState: string, gathering?: string): string {
   const turn = t.turn === null ? "?" : t.turn ? "ja" : "nein";
-  return `TURN ${turn}, lokal ${tallyPart(t.local)}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}`;
+  return `TURN ${turn}, lokal ${tallyPart(t.local)}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}${gathering ? `, Sammlung ${gathering}` : ""}`;
+}
+
+/** 3884 — how long the caller's offer may stay unmade before the trail names it. */
+export const OFFER_PENDING_NOTE_MS = 8000;
+
+/**
+ * 3884 — the caller's side of „getUserMedia wartet": an offer that is not made
+ * and set after `waitMs` writes one line with the step it hangs in
+ * (`createOffer`/`setLocalDescription`). grosseltern (Mac) once rang kind2 for
+ * 60 s with its connection built and not one local candidate, and kind2 saw no
+ * call signal at all — the cut trail could not say whether the offer was ever made.
+ */
+export function notePendingOffer(pending: Promise<unknown>, step: () => string, waitMs: number = OFFER_PENDING_NOTE_MS): void {
+  let settled = false;
+  const done = () => { settled = true; clearTimeout(timer); };
+  pending.then(done, done);
+  const timer = setTimeout(() => {
+    if (!settled) logCallDiag("Offer-Aufbau wartet", `seit ${Math.round(waitMs / 1000)} s, Schritt=${step()}`);
+  }, waitMs);
 }
 
 /**
@@ -299,6 +323,9 @@ const CALL_KEY_EVENTS = [
   "acceptCall IGNORIERT",
   "acceptCall abgebrochen",
   "Answer erstellt+gesendet",
+  // 3884: the caller's offer went out — or the step it hangs in.
+  "Offer erstellt+gesendet",
+  "Offer-Aufbau wartet",
   "Angenommen (Angerufener",
   "Verbindungsaufbau-Timeout",
   // 3766h: a setup 'failed' handed to the watchdog instead of hanging up.

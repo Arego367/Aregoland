@@ -36,7 +36,7 @@
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
-import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, pairTallyText, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
+import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, notePendingOffer, pairTallyText, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import {
   CallMachine,
@@ -377,8 +377,16 @@ export class CallManager {
       });
 
       // 4. SDP Offer erstellen und senden
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
+      // 3884: an offer still unmade after 8 s names its step in the trail.
+      let offerStep = 'createOffer';
+      const making = (async () => {
+        const made = await pc.createOffer();
+        offerStep = 'setLocalDescription';
+        await pc.setLocalDescription(made);
+        return made;
+      })();
+      notePendingOffer(making, () => offerStep);
+      const offer = await making;
       // cleanup() closed this pc; never enqueue an offer for a dead call.
       if (cancelled()) {
         logCallDiag('startCall abgebrochen', 'aufgelegt während Offer-Erstellung');
@@ -914,7 +922,7 @@ export class CallManager {
     // (CallOverlay tut dasselbe beim Unmount — idempotent). No-Op auf Web/Desktop.
     nativeSetCallAudioMode(false, false);
     this.media.cleanup();
-    if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState));
+    if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState, this.pc.iceGatheringState));
     this.iceTally = newIceTally();
     this.pc?.close();
     this.pc = null;
