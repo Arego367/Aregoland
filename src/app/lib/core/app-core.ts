@@ -70,10 +70,21 @@ export const CARDS_MODULE_CARDS: ReadonlySet<CoreCard> = new Set<CoreCard>([Core
 /** Card 0's parts that live in the cards module (named by their key). */
 const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports']);
 
+/**
+ * Card 2's parts that live in the START module (card 0.134.5, 3642 card 2
+ * part 2): the identity is read at boot and by the first screen. Card 2's
+ * other parts (and its read model) are in the cards module.
+ */
+const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity']);
+
+function namesPart(payload: unknown, parts: ReadonlySet<string>): boolean {
+  return !!payload && typeof payload === 'object' && Object.keys(payload).some((k) => parts.has(k));
+}
+
 function inCardsModule(card: CoreCard, payload?: unknown): boolean {
+  if (card === CoreCard.Account) return !namesPart(payload, START_MODULE_ACCOUNT_PARTS);
   if (CARDS_MODULE_CARDS.has(card)) return true;
-  if (card !== CoreCard.App || !payload || typeof payload !== 'object') return false;
-  return Object.keys(payload).some((k) => CARDS_MODULE_APP_PARTS.has(k));
+  return card === CoreCard.App && namesPart(payload, CARDS_MODULE_APP_PARTS);
 }
 
 let core: AppCoreHandle | null = null;

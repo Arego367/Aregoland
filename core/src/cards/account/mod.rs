@@ -1,9 +1,14 @@
 //! Card 2, the account (`Doku/2 Account Module.md`), in the core (N2, 3642o).
-//! One view model with one part per area; this step moved the device pairing
-//! guards (`pairing`) and the recovery vault's fingerprint (`recovery`). The
-//! identity, the device key and the account state the start reads stay on
-//! the web for now — they would have to go into the start module, which is a
-//! decision on card 0.134.5.
+//! One view model with one part per area: the device pairing guards
+//! (`pairing`) and the recovery vault's fingerprint (`recovery`, both 3642o),
+//! the stored identity with the main-device election (`identity`, 3642 part 2).
+//!
+//! **Two modules (card 0.134.5).** The identity is read at boot and by the
+//! first screen, so `identity` is in the START module; the pairing guards and
+//! the vault fingerprint are in the cards module. Card 2 is registered in both
+//! WebAssembly builds, each with its own parts (as card 0); native builds
+//! carry one `Account` with all of them. The web routes a payload that names
+//! `identity` to the start module (`app-core.ts`).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"pairing": {"op": "remember", …}}`, `{"recovery": {"q": "fingerprint",
@@ -15,28 +20,43 @@ use serde_json::Value;
 
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod identity;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pairing;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod recovery;
 
 #[derive(Debug, Default)]
 pub struct Account {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     pub pairing: pairing::Pairing,
 }
 
+/// The read model: the pairing screens' state. The identity has none — its
+/// record carries the device key and is answered only to `load`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRead {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     pub pairing: pairing::PairingRead,
 }
 
 #[derive(Debug, Clone)]
 pub enum AccountAction {
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Identity(identity::Action),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
 
 #[derive(Debug, Clone)]
 pub enum AccountQuery {
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Identity(identity::Query),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Recovery(recovery::Query),
 }
 
@@ -54,6 +74,9 @@ impl<'de> Deserialize<'de> for AccountAction {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let (k, inner) = part(Value::deserialize(d)?, "account action").map_err(serde::de::Error::custom)?;
         match k.as_str() {
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "identity" => identity::Action::from_value(inner).map(AccountAction::Identity),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
         }
@@ -65,7 +88,11 @@ impl<'de> Deserialize<'de> for AccountQuery {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let (k, inner) = part(Value::deserialize(d)?, "account question").map_err(serde::de::Error::custom)?;
         match k.as_str() {
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "identity" => identity::Query::from_value(inner).map(AccountQuery::Identity),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "recovery" => recovery::Query::from_value(inner).map(AccountQuery::Recovery),
             other => Err(format!("account question: unknown part `{other}`")),
         }
@@ -80,22 +107,37 @@ impl ViewModel for Account {
     type Query = AccountQuery;
     type Done = Value;
 
+    #[allow(unused_variables)]
     fn read(&self, cx: &Context) -> Result<AccountRead, CoreError> {
-        Ok(AccountRead { pairing: self.pairing.read(cx) })
+        Ok(AccountRead {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            pairing: self.pairing.read(cx),
+        })
     }
 
     fn query(&self, cx: &Context, q: AccountQuery) -> Result<Value, CoreError> {
         match q {
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AccountQuery::Identity(q) => identity::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Recovery(q) => recovery::query(cx, q),
         }
     }
 
     fn act(&mut self, cx: &Context, action: AccountAction) -> Result<Value, CoreError> {
-        let done = match action {
-            AccountAction::Pairing(a) => self.pairing.act(cx, a)?,
+        let (done, changed) = match action {
+            // `load` runs from every render: the notice goes out only when
+            // something was written.
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AccountAction::Identity(a) => identity::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };
-        cx.changes.changed(Card::Account);
+        if changed {
+            cx.changes.changed(Card::Account);
+        }
         Ok(done)
     }
 }

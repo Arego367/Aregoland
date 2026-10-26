@@ -32,6 +32,10 @@ import { test, expect, type Page } from '@playwright/test';
  *   C13 card 13 (3750, 3642z): the vault opened while the module is refused
  *       shows its loading state — no list, no empty vault, no entry — and
  *       the entries once the module stands.
+ *   C2a (3642, card 2 part 2) card 2's identity is in the START module: with
+ *       the cards module missing, the app starts on its first screen and the
+ *       identity, its guardians and the main-device choice read — while card
+ *       2's pairing part (cards module) is not there yet.
  */
 
 const TOLD = 'Ein Teil der App lädt noch nicht';
@@ -296,4 +300,24 @@ test('C5 while the cards module is missing, Alltag shows only its loading state'
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
   await expect(page.getByRole('tab', { name: 'Alltag', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
   await expect(page.getByText('Kartenprobe', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('C2a the identity reads without the cards module', async ({ page }) => {
+  await openAt18(page);
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => r.abort());
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-discover"]', { state: 'visible' });
+  const seen = await page.evaluate(async () => {
+    const id = await import('/src/app/auth/identity.ts');
+    const core = await import('/src/app/lib/core/app-core.ts');
+    const identity = id.loadIdentity();
+    let pairing = 'answered';
+    try {
+      core.queryCard(core.CoreCard.Account, { pairing: { q: 'pick', typed: 'ABCDEF' } });
+    } catch (err) {
+      pairing = (err as Error).name;
+    }
+    return { name: identity?.displayName, main: identity?.isMainDevice, guardians: id.getVerwalter(), elected: id.getElectedMainDeviceId(), cards: core.cardsReady(), pairing };
+  });
+  expect(seen).toEqual({ name: 'Karten Tester', main: true, guardians: [], elected: null, cards: false, pairing: 'CoreNotReady' });
 });

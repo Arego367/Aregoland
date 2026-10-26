@@ -23,14 +23,50 @@ import { deviceKindLabel, detectDeviceKind } from "@/app/lib/device-profile";
 // `getOwnDeviceName` von hier — der Zyklus identity ↔ guardian-anchors waere
 // sonst geschlossen (1628, gleiche Lage wie beim Vertrauens-Zwischenspeicher
 // weiter unten). Gelesen wird trotzdem an genau EINER Stelle.
-import { isGuardianAnchored } from "@/app/lib/guardian-anchors-read";
+import { getGuardianAnchorIds } from "@/app/lib/guardian-anchors-read";
 import { noteClaimedGuardians, clearDroppedGuardians } from "@/app/lib/guardian-drop-note";
+
+/**
+ * 3642 (card 2, second part; card 0.134.5): the stored identity record and
+ * its rules — reading and healing it, building and storing a new one, the
+ * staged link, the guardian fields, the display name, the main-device
+ * election, the AL-ID mirror, the own device name and the anchor's local
+ * half — run in the core (`core/src/cards/account/identity.rs`), in its
+ * START module: the identity is read at boot and by the first screen. These
+ * two are the only ways in; the reasons live with the rules there.
+ */
+function actIdentity<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { identity: action });
+}
+function askIdentity<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { identity: question });
+}
+
+/** A new record as the core builds it (member order, name rules, `createdAt`). */
+interface NewRecord {
+  kind: 'software' | 'android';
+  deviceId: string;
+  /** The typed name, or with `fromProfile` the joined account's profile name (961). */
+  name?: unknown;
+  fromProfile?: boolean;
+  publicKeyJwk: string;
+  privateKeyJwk?: string;
+  keystoreAlias?: string;
+  securityLevel?: string;
+  unlockRequired?: boolean;
+}
+
+/** Build the record, store it, and say so loudly when the store refused (1445). */
+function storeNewIdentityOrThrow(record: NewRecord): UserIdentity {
+  const { text, stored } = actIdentity<{ text: string; stored: boolean }>({ op: "create", ...record });
+  if (!stored) throw new Error("identity_storage_full");
+  return JSON.parse(text) as UserIdentity;
+}
 
 export const IDENTITY_STORAGE_KEY = localKey("aregoland_identity", {
   stays: "secret",
   why: "Enthält das Schlüsselpaar dieses Geräts; der Anzeigename darin reist gesondert über den Topf own_profile.",
 });
-const STORAGE_KEY = IDENTITY_STORAGE_KEY;
 
 export const DEVICE_TRUSTED_KEY = localKey("aregoland_device_trusted", {
   travels: "server",
@@ -342,8 +378,10 @@ const PENDING_ATTESTATION_KEY = localKey("aregoland_pending_attestation", {
  * next attempt for the same account anchor reuses this identity instead of
  * minting yet another one (the server treats a repeated link of the same device
  * under the same anchor as idempotent).
+ * 3642: read and written by the core's identity part (declared here: the
+ * core's keys are generated from these declarations).
  */
-const STAGED_LINK_IDENTITY_KEY = localKey("aregoland_identity_link_staged", {
+export const STAGED_LINK_IDENTITY_KEY = localKey("aregoland_identity_link_staged", {
   stays: "secret",
   why: "Enthält das Schlüsselpaar eines Geräts, dessen Verknüpfung mit dem Konto noch nicht bestätigt ist.",
 });
@@ -408,22 +446,8 @@ async function generateCollisionFreeSoftwareIdentity(): Promise<{
   throw new Error('id_collision_unreachable');
 }
 
-/**
- * 961: Der Anzeigename eines Kontos ohne eingegebenen Namen ist LEER — nie die
- * Geräte-ID. Früher fiel er auf `deviceId` zurück; die Kennung wanderte damit in
- * den gespeicherten Blob, reiste als `senderName`/`authorName` über die Leitung
- * mit und landete beim Empfänger in der Oberfläche (Forgejo #23/#59/#70/#98).
- * Ein `senderName || senderDeviceId`-Fallback greift bei so einem Wert gar nicht
- * erst — er sieht ja einen „Namen". Die Kennung gehört nie in die Oberfläche
- * (439k/711).
- *
- * Leer ist die ehrliche Form: „kein Name gesetzt". Alle Anzeige-Kaskaden kennen
- * diesen Zustand längst (`ownKnownDisplayName`, `resolveGroupSenderName`,
- * `share.ts`) und fallen von dort auf die lesbare AL-ID bzw. „Unbekannt" zurück.
- * Ein Platzhalter-Text als gespeicherter Name wäre falsch: er ließe sich nicht
- * mehr von einem echten Namen unterscheiden und würde genauso mitreisen.
- */
-const NO_DISPLAY_NAME = '';
+// 961: an account without a typed name has the EMPTY name — never the device
+// id; the rule and its reason live in the core (`chosen_name`, identity.rs).
 
 /** Erstellt eine neue Identität, speichert sie lokal und gibt sie zurück. */
 /**
@@ -439,7 +463,7 @@ const NO_DISPLAY_NAME = '';
  * Am Verhalten der Aufrufer ändert sich damit nichts.
  */
 function storeIdentityOrThrow(value: string): void {
-  if (!writeLocal(STORAGE_KEY, value)) {
+  if (!actIdentity<boolean>({ op: "store", text: value })) {
     throw new Error("identity_storage_full");
   }
 }
@@ -456,39 +480,31 @@ export async function createIdentity(
   // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
   const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
 
-  const identity: UserIdentity = {
+  // The name is trimmed, an empty one stays empty (961) — in the core.
+  const identity = storeNewIdentityOrThrow({
+    kind: 'software',
     deviceId,
-    displayName: displayName.trim() || NO_DISPLAY_NAME,
-    publicKeyJwk,
-    privateKeyJwk,
-    createdAt: new Date().toISOString(),
-    keyMaterial: 'software',
-    keyType: 'jwk',
-  };
-
-  storeIdentityOrThrow(JSON.stringify(identity));
+    name: displayName,
+    publicKeyJwk: JSON.stringify(publicKeyJwk),
+    privateKeyJwk: JSON.stringify(privateKeyJwk),
+  });
   initFsk();
   return identity;
 }
 
 async function createIdentityAndroidKeystore(displayName: string): Promise<UserIdentity> {
-  const trimmed = displayName.trim();
   const cred = await createAndroidKeystoreCredential();
   const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
-  const identity: UserIdentity = {
+  // The level is stored lower case; `hardwareUnlockRequired` only when reported.
+  const identity = storeNewIdentityOrThrow({
+    kind: 'android',
     deviceId,
-    displayName: trimmed || NO_DISPLAY_NAME,
-    publicKeyJwk: cred.publicKeyJwk,
+    name: displayName,
+    publicKeyJwk: JSON.stringify(cred.publicKeyJwk),
     keystoreAlias: cred.keystoreAlias,
-    hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
-    ...(cred.unlockedDeviceRequired !== undefined
-      ? { hardwareUnlockRequired: cred.unlockedDeviceRequired }
-      : {}),
-    createdAt: new Date().toISOString(),
-    keyMaterial: 'hardware-android',
-    keyType: 'android-keystore',
-  };
-  storeIdentityOrThrow(JSON.stringify(identity));
+    securityLevel: cred.securityLevel,
+    unlockRequired: cred.unlockedDeviceRequired,
+  });
   // 589e: die volle Cert-Kette als JSON puffern — wird beim ersten /eudi/register
   // als `attestation_chain` nachgereicht und dort voll verifiziert.
   if (cred.attestationChain && cred.attestationChain.length) {
@@ -527,47 +543,18 @@ function dropPendingAttestation(): void {
   dropLocal(PENDING_ATTESTATION_KEY);
 }
 
-/** Lädt die lokal gespeicherte Identität, oder null wenn keine vorhanden. */
+/**
+ * Lädt die lokal gespeicherte Identität, oder null wenn keine vorhanden.
+ *
+ * 3642: read in the core — the old `aregolandId` lifted onto `deviceId` (376),
+ * a blob without a device id treated as unreadable (2942, the boot holds it,
+ * {@link quarantineUnreadableIdentity}), a device id as the name taken out
+ * once (961), and `isMainDevice` computed from the election (717, overriding
+ * any stored value). The record comes back as its text, member order and all.
+ */
 export function loadIdentity(): UserIdentity | null {
-  const raw = readLocal(STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as UserIdentity & { aregolandId?: string };
-    // Aufgabe 376: Bestands-Blobs trugen das Feld `aregolandId` — einmalig auf
-    // `deviceId` heben, damit verknüpfte Geräte ihre ID nicht verlieren.
-    if (parsed && !parsed.deviceId && typeof parsed.aregolandId === 'string') {
-      parsed.deviceId = parsed.aregolandId;
-      delete parsed.aregolandId;
-      writeLocal(STORAGE_KEY, JSON.stringify(parsed));
-    }
-    // 2942: A blob without a device ID is no identity — it is a stub (an older
-    // blind writer put `is_child`/`guardians` into an empty key) or something
-    // else entirely (`"null"`, a number). Treated as unreadable, so the boot
-    // holds it ({@link quarantineUnreadableIdentity}) instead of running on it.
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.deviceId !== 'string' || !parsed.deviceId) {
-      return null;
-    }
-    // 961: Bestands-Konten, die vor dieser Änderung ohne Namen angelegt wurden,
-    // tragen die Geräte-ID als Anzeigenamen im Blob — und senden sie von dort
-    // aus weiter (jeder `authorName`/`senderName` liest genau dieses Feld). Die
-    // Kennung hier einmalig herausnehmen, sonst würde nur ein NEUES Konto vom
-    // Fix profitieren. Danach ist der Wert leer und die Bedingung greift nie
-    // wieder — es bleibt bei einem einzigen Schreibvorgang.
-    if (parsed && typeof parsed.displayName === 'string' && isDeviceId(parsed.displayName)) {
-      parsed.displayName = NO_DISPLAY_NAME;
-      writeLocal(STORAGE_KEY, JSON.stringify(parsed));
-    }
-    // 717 (Welle B): Hauptgerät ist eine automatische Wahl, kein gespeichertes
-    // Flag — hier berechnen, damit alle Verbraucher (Sender-Keys, MLS, Spaces)
-    // ohne Änderung weiterlaufen. Überschreibt bewusst jeden Alt-Wert im Blob.
-    if (parsed) {
-      const elected = getElectedMainDeviceId();
-      parsed.isMainDevice = elected === null ? true : elected === parsed.deviceId;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
+  const text = actIdentity<string | null>({ op: "load" });
+  return text === null ? null : (JSON.parse(text) as UserIdentity);
 }
 
 /**
@@ -660,8 +647,7 @@ export function normalizeAlId(raw: unknown): string | null {
 
 /** Lädt die lokal gespiegelte eigene AL-ID, oder null wenn noch keine bekannt. */
 export function loadAlId(): string | null {
-  const v = readLocal(AL_ID_KEY);
-  return v && v.trim() ? v : null;
+  return askIdentity<string | null>({ q: "alId" });
 }
 
 /**
@@ -670,9 +656,7 @@ export function loadAlId(): string | null {
  * `aregoland-al-id-updated`, damit Profil/QR-Anzeige live nachziehen.
  */
 export function saveAlId(alId: unknown): void {
-  if (typeof alId !== 'string' || !alId.trim()) return;
-  if (readLocal(AL_ID_KEY) === alId) return;
-  writeLocal(AL_ID_KEY, alId);
+  if (!actIdentity<boolean>({ op: "saveAlId", value: alId })) return;
   window.dispatchEvent(new CustomEvent('aregoland-al-id-updated', { detail: { alId } }));
 }
 
@@ -1026,25 +1010,13 @@ export async function redeemAlIdVoucherOnServer(
 // there and twice inline in settings tabs). 2942's fail-closed flag for a
 // refused child status (`isChildStatusUnsaved`) lives there as well.
 
-/**
- * 2942: The stored identity as a plain object for the child fields below, or
- * `null` when there is none. Read through {@link readLocal}, so a write the
- * full store refused but the shelf caught still counts — the child lock must
- * not fall open because the store is full.
- */
-function readIdentityRecord(): Record<string, any> | null {
-  const raw = readLocal(STORAGE_KEY);
-  if (!raw) return null;
-  const id = JSON.parse(raw);
-  return id && typeof id === 'object' ? id : null;
-}
+// 3642: the child fields below are read and written in the core, through the
+// store door that sees a write the full store refused but the shelf caught —
+// the child lock must not fall open because the store is full (2942).
 
 /** Gibt die Verwalter-IDs des Kind-Kontos zurück */
 export function getVerwalter(): string[] {
-  try {
-    const id = readIdentityRecord();
-    return Array.isArray(id?.guardians) ? id.guardians : [];
-  } catch { return []; }
+  return JSON.parse(askIdentity<string>({ q: "guardians" })) as string[];
 }
 
 /**
@@ -1064,10 +1036,7 @@ export function getVerwalter(): string[] {
  * dasselbe Muster wie bei den Verwalter-Vorgaben (`guardian-locks.ts`).
  */
 export function hasConfirmedVerwalter(): boolean {
-  try {
-    const id = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
-    return id.guardian_confirmed !== false;
-  } catch { return true; }
+  return askIdentity<boolean>({ q: "confirmed" });
 }
 
 /**
@@ -1090,10 +1059,7 @@ export function hasConfirmedVerwalter(): boolean {
  * `aregoland-profile-updated`, und die gehaltenen Einladungen werden neu gefragt.
  */
 export function isVerwalterConfirmedByServer(): boolean {
-  try {
-    const id = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
-    return id.guardian_confirmed === true;
-  } catch { return false; }
+  return askIdentity<boolean>({ q: "confirmedByServer" });
 }
 
 /**
@@ -1103,13 +1069,8 @@ export function isVerwalterConfirmedByServer(): boolean {
  */
 export function setVerwalterConfirmed(confirmed: boolean): void {
   try {
-    // 2942: no identity, no write — `?? '{}'` built a stub identity without
-    // keys here (between a wipe and its reload, or before the first creation).
-    const id = readIdentityRecord();
-    if (!id) return;
-    if (id.guardian_confirmed === confirmed) return;
-    id.guardian_confirmed = confirmed;
-    writeLocal(STORAGE_KEY, JSON.stringify(id));
+    // 2942: no identity, no write (no stub identity without keys) — in the core.
+    if (!actIdentity<boolean>({ op: "setConfirmed", value: confirmed })) return;
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('aregoland-profile-updated'));
     }
@@ -1134,11 +1095,7 @@ export function setVerwalterConfirmed(confirmed: boolean): void {
  */
 export function wasEverVerwalter(deviceId: string): boolean {
   if (!deviceId) return false;
-  try {
-    const id = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
-    const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
-    return seen.includes(deviceId) || (Array.isArray(id.guardians) && id.guardians.includes(deviceId));
-  } catch { return false; }
+  return askIdentity<boolean>({ q: "wasEver", id: deviceId });
 }
 
 /**
@@ -1156,35 +1113,18 @@ export function wasEverVerwalter(deviceId: string): boolean {
  * (see `isChildStatusUnsaved` in child-lock.ts) and `false` comes back.
  */
 export function setKindStatus(parentId: string): boolean {
-  try {
-    const id = readIdentityRecord();
-    if (!id) return false;
-    id.is_child = true;
-    const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
-    if (!guardians.includes(parentId) && guardians.length < 2) {
-      guardians.push(parentId);
-      // The stored `guardian_confirmed` answered for the account BEFORE this
-      // guardian: an account that was no child got `false` in every `auth_ok`.
-      // Kept, it hid the house tile of a child freshly linked to a confirmed
-      // guardian until the next login. Unknown until the server says it again.
-      delete id.guardian_confirmed;
-    }
-    id.guardians = guardians;
-    // 1375h: Gedächtnis mitschreiben — siehe {@link wasEverVerwalter}. Hier, weil
-    // das die EINE Stelle ist, an der eine Verwalterschaft entsteht; ein zweiter
-    // Weg daneben liefe irgendwann auseinander.
-    const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
-    if (parentId && !seen.includes(parentId)) seen.push(parentId);
-    id.guardians_seen = seen;
-    if (writeLocal(STORAGE_KEY, JSON.stringify(id))) return true;
+  // 3642: the record's rules (two guardians at most, `guardian_confirmed`
+  // forgotten for a new one, the 1375h memory) run in the core.
+  const outcome = actIdentity<"stored" | "refused" | "unreadable" | "none">({ op: "setKind", id: parentId });
+  if (outcome === "stored") return true;
+  if (outcome === "refused") {
     setChildStatusUnsaved(true);
     console.error('setKindStatus: child status not stored — the child lock holds for this session anyway.');
-    return false;
-  } catch {
+  } else if (outcome === "unreadable") {
     // Unreadable identity: nothing to write into. Fail closed for the session.
     setChildStatusUnsaved(true);
-    return false;
   }
+  return false;
 }
 
 /**
@@ -1195,14 +1135,9 @@ export function setKindStatus(parentId: string): boolean {
  */
 export function removeVerwalter(parentId: string): void {
   try {
-    // 2942: no identity, no write (no stub identity without keys).
-    const id = readIdentityRecord();
-    if (!id) return;
-    const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
-    id.guardians = guardians.filter((g) => g !== parentId);
-    id.is_child = id.guardians.length > 0;
+    // 2942: no identity, no write (no stub identity without keys) — in the core.
     // The session-only child flag ends only with a STORED "no guardian left".
-    if (writeLocal(STORAGE_KEY, JSON.stringify(id)) && !id.is_child) setChildStatusUnsaved(false);
+    if (actIdentity<boolean>({ op: "removeGuardian", id: parentId })) setChildStatusUnsaved(false);
   } catch {}
 }
 
@@ -1373,9 +1308,10 @@ export function generateEudiHashCandidate(): string {
 
 /** Registriert einen EUDI-Hash fuer das aktuelle Konto und synchronisiert mit Server. */
 export async function registerEudiHash(hash: string): Promise<void> {
-  const normalized = hash.trim();
-  if (!normalized) return;
-  const stored = writeLocal(EUDI_HASH_KEY, normalized);
+  // 3642: trimmed and stored locally in the core; nothing for an empty hash.
+  const anchored = actIdentity<{ hash: string; stored: boolean } | null>({ op: "anchor", hash });
+  if (!anchored) return;
+  const { hash: normalized, stored } = anchored;
   // Hash auch im FSK-Status speichern
   const fsk = loadFsk();
   if (fsk) {
@@ -1450,7 +1386,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
 
 /** Gibt den gespeicherten EUDI-Hash zurueck, oder null. */
 export function getEudiHash(): string | null {
-  return readLocal(EUDI_HASH_KEY);
+  return askIdentity<string | null>({ q: "eudiHash" });
 }
 
 /**
@@ -1681,7 +1617,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
     };
   } catch {
     // Server nicht erreichbar → lokale Suche (Demo-Modus, Single-Device-Annahme)
-    const localHash = readLocal(EUDI_HASH_KEY);
+    const localHash = getEudiHash();
     const identity = loadIdentity();
     if (localHash === normalized && identity) {
       const fsk = loadFsk();
@@ -1728,17 +1664,16 @@ export const OWN_DEVICE_NAME_KEY = localKey("aregoland_own_device_name", {
 /** Menschen-lesbarer Name DIESES Geräts (für die Sync-Änderungs-Historie u.a.). */
 export function getOwnDeviceName(): string {
   try {
-    const stored = readLocal(OWN_DEVICE_NAME_KEY);
-    if (stored && stored.trim()) return stored.trim();
+    const stored = askIdentity<string | null>({ q: "deviceName" });
+    if (stored) return stored;
   } catch { /* Fallback unten */ }
   return defaultDeviceName();
 }
 
 /** Eigenen Geräte-Namen lokal spiegeln (beim Verknüpfen/Umbenennen). */
 export function setOwnDeviceName(name: string): void {
-  const clean = (name ?? '').trim();
-  if (!clean) return;
-  writeLocal(OWN_DEVICE_NAME_KEY, clean);
+  // Trimmed; an empty name changes nothing (in the core).
+  actIdentity({ op: "setDeviceName", name: name ?? null });
 }
 
 /**
@@ -1757,15 +1692,9 @@ export function setOwnDeviceName(name: string): void {
  * Name nie versehentlich zurück auf die Geräte-ID fällt.
  */
 export function setOwnDisplayName(name: string): void {
-  const clean = (name ?? '').trim();
-  if (!clean) return;
-  try {
-    const raw = readLocal(STORAGE_KEY);
-    if (!raw) return;
-    const stored = JSON.parse(raw) as Record<string, unknown>;
-    stored.displayName = clean;
-    writeLocal(STORAGE_KEY, JSON.stringify(stored));
-  } catch { /* defekter Speicher / Quota — der Name bleibt änderbar in Mein Konto */ }
+  // 3642: in the core; a broken record changes nothing — the name stays
+  // changeable in Mein Konto.
+  actIdentity({ op: "setName", name: name ?? null });
 }
 
 /**
@@ -1774,14 +1703,8 @@ export function setOwnDisplayName(name: string): void {
  * QR-Teilen-Text und im eigenen Profil-Teilen. Frisch gelesen, nur dieses Feld.
  */
 export function clearOwnDisplayName(): void {
-  try {
-    const raw = readLocal(STORAGE_KEY);
-    if (!raw) return;
-    const stored = JSON.parse(raw) as Record<string, unknown>;
-    if (stored.displayName === NO_DISPLAY_NAME) return;
-    stored.displayName = NO_DISPLAY_NAME;
-    writeLocal(STORAGE_KEY, JSON.stringify(stored));
-  } catch { /* defekter Speicher — nichts zu tun */ }
+  // 3642: in the core (the empty name); a broken record — nothing to do.
+  actIdentity({ op: "clearName" });
 }
 
 /**
@@ -1833,15 +1756,16 @@ export function clearOwnDisplayName(): void {
  * dieselbe Rechnung, die 834 an jeder anderen Stelle schon getroffen hat.
  */
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
-  writeLocal(EUDI_HASH_KEY, hash);
-  if (existing.isChild && existing.guardianIds.length) {
-    const stored = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
-    stored.is_child = true;
-    const bezeugt = existing.guardianIds.filter((g) => isGuardianAnchored(g));
-    if (bezeugt.length) stored.guardians = bezeugt;
-    else if (!Array.isArray(stored.guardians)) stored.guardians = [];
-    writeLocal(STORAGE_KEY, JSON.stringify(stored));
-  }
+  // 3642: the anchor and the child status in the core — only the claimed
+  // guardians anchored here (`isGuardianAnchored`) are taken; the anchors'
+  // ids are this module's input, their rule stays in guardian-anchors-read.
+  actIdentity({
+    op: "recovered",
+    hash,
+    isChild: !!existing.isChild,
+    guardianIds: existing.guardianIds,
+    anchors: getGuardianAnchorIds(),
+  });
   // 1725 (Karte 0.1.91): der zweite Eingang in denselben Zustand — was hier
   // mangels Anker nicht übernommen wurde, erfährt das Kind auf der Karte
   // „Deine Familie" (`guardian-drop-note.ts`).
@@ -1868,15 +1792,7 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
   //    ließe eine fremde Alt-Kennung als „Name" stehen.
   //  • Der Server-Wert selbst kann eine Alt-Kennung sein (Verzeichnis-Eintrag
   //    von vor 961) — die darf nicht in den frisch geheilten Blob zurück.
-  if (
-    existing.profile?.displayName &&
-    !isDeviceId(existing.profile.displayName) &&
-    (!identity.displayName || isDeviceId(identity.displayName))
-  ) {
-    const stored = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
-    stored.displayName = existing.profile.displayName;
-    writeLocal(STORAGE_KEY, JSON.stringify(stored));
-  }
+  actIdentity({ op: "recoveredName", profileName: existing.profile?.displayName, identityName: identity.displayName });
 }
 
 /**
@@ -1926,9 +1842,9 @@ export async function addThisDeviceToEudi(
   // sie gespeichert — sie wird erst nach dem Ja des Servers ersetzt (2942c).
   const previous = loadIdentity();
   // 961: Ein Verzeichnis-Eintrag von vor dieser Änderung kann die Geräte-ID als
-  // „Namen" führen — das neue Gerät darf sie nicht übernehmen.
-  const rawProfileName = existing.profile?.displayName?.trim();
-  const displayName = rawProfileName && !isDeviceId(rawProfileName) ? rawProfileName : '';
+  // „Namen" führen — das neue Gerät darf sie nicht übernehmen (im Kern:
+  // `fromProfile`).
+  const profileName = existing.profile?.displayName;
 
   let identity: UserIdentity;
   let attestationChain: string[] | null = null;
@@ -1943,38 +1859,36 @@ export async function addThisDeviceToEudi(
   } else if (shouldUseAndroidKeystore()) {
     const cred = await createAndroidKeystoreCredential();
     const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
-    identity = {
+    identity = JSON.parse(askIdentity<string>({
+      q: "make",
+      kind: 'android',
       deviceId,
-      displayName: displayName || NO_DISPLAY_NAME,
-      publicKeyJwk: cred.publicKeyJwk,
+      name: profileName,
+      fromProfile: true,
+      publicKeyJwk: JSON.stringify(cred.publicKeyJwk),
       keystoreAlias: cred.keystoreAlias,
-      hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
-      ...(cred.unlockedDeviceRequired !== undefined
-        ? { hardwareUnlockRequired: cred.unlockedDeviceRequired }
-        : {}),
-      createdAt: new Date().toISOString(),
-      keyMaterial: 'hardware-android',
-      keyType: 'android-keystore',
-    };
+      securityLevel: cred.securityLevel,
+      unlockRequired: cred.unlockedDeviceRequired,
+    })) as UserIdentity;
     attestationChain = cred.attestationChain;
   } else {
     // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
     const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
-    identity = {
+    identity = JSON.parse(askIdentity<string>({
+      q: "make",
+      kind: 'software',
       deviceId,
-      displayName: displayName || NO_DISPLAY_NAME,
-      publicKeyJwk,
-      privateKeyJwk,
-      createdAt: new Date().toISOString(),
-      keyMaterial: 'software',
-      keyType: 'jwk',
-    };
+      name: profileName,
+      fromProfile: true,
+      publicKeyJwk: JSON.stringify(publicKeyJwk),
+      privateKeyJwk: JSON.stringify(privateKeyJwk),
+    })) as UserIdentity;
   }
 
   // 2942c: stage, do not store yet. Without a staged copy a link the server
   // accepted right before the app died would leave this device without the
   // key it was linked with.
-  if (!staged && !writeLocal(STAGED_LINK_IDENTITY_KEY, JSON.stringify({ hash: normalized, identity, attestationChain }))) {
+  if (!staged && !actIdentity<boolean>({ op: "stage", hash: normalized, text: JSON.stringify(identity), chain: attestationChain })) {
     if (identity.keyType === 'android-keystore' && identity.keystoreAlias) {
       nativeDeleteHardwareKey(identity.keystoreAlias);
     }
@@ -1984,7 +1898,7 @@ export async function addThisDeviceToEudi(
   // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
   // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
   // 2943: den bisherigen Namen merken — scheitert die Verknüpfung, kommt er zurück.
-  const previousDeviceName = readLocal(OWN_DEVICE_NAME_KEY);
+  const previousDeviceName = askIdentity<string | null>({ q: "deviceNameRaw" });
   setOwnDeviceName(deviceName ?? defaultDeviceName());
   // Der gespeicherte Identitäts-Blob bleibt bis zum Ja des Servers unberührt
   // (2942c). Vorher stand die frische Identität schon vor dem /identity/link im
@@ -2036,7 +1950,7 @@ export async function addThisDeviceToEudi(
     // Erst jetzt ersetzen. Scheitert das Schreiben (voller Speicher), bleibt die
     // gestaffelte Identität liegen und der nächste Versuch nimmt sie wieder.
     storeIdentityOrThrow(JSON.stringify(identity));
-    dropLocal(STAGED_LINK_IDENTITY_KEY);
+    actIdentity({ op: "dropStaged" });
     applyRecoverState(normalized, existing, identity);
     // 2958iv: the identity this device stood under before is gone now. Its own
     // entries in the device list and the nest choices would otherwise travel to
@@ -2069,15 +1983,14 @@ export async function addThisDeviceToEudi(
     // Der gespeicherte Blob ist unverändert (die vorherige Identität — oder nach
     // dem Konto-Wechsel-Wipe gar keine, 1951b); hier gibt es nichts zurückzulegen.
     // 2943: nur der Gerätename, der oben schon gesetzt wurde, kommt zurück.
-    if (previousDeviceName) writeLocal(OWN_DEVICE_NAME_KEY, previousDeviceName);
-    else dropLocal(OWN_DEVICE_NAME_KEY);
+    actIdentity({ op: "restoreDeviceName", raw: previousDeviceName });
     if ((err as Error)?.message === 'device_held_for_guardian') {
       const { markOwnDeviceHeld } = await import('@/app/lib/device-hold');
       markOwnDeviceHeld();
     }
     if (answered) {
       // Der Server hat abgelehnt — die gestaffelte Identität ist wertlos.
-      dropLocal(STAGED_LINK_IDENTITY_KEY);
+      actIdentity({ op: "dropStaged" });
       // Aufgabe 316d: den frisch erzeugten Hardware-Schlüssel nicht verwaisen
       // lassen. Der Android-Keystore-Schlüssel lässt sich gezielt über seinen
       // Alias löschen. Ohne Antwort (Netz weg, Unterschrift abgebrochen) bleibt
@@ -2110,19 +2023,10 @@ async function forgetReplacedDevice(deviceId: string, nextDeviceId: string): Pro
   } catch { /* next start prunes against the registry */ }
 }
 
-/** The staged link as it lies, whatever its anchor; a broken record is dropped. */
+/** The staged link as it lies, whatever its anchor; a broken record is dropped (in the core). */
 function readStagedLink(): { hash: string; identity: UserIdentity; attestationChain: string[] | null } | null {
-  const raw = readLocal(STAGED_LINK_IDENTITY_KEY);
-  if (!raw) return null;
-  let parsed: { hash?: unknown; identity?: UserIdentity; attestationChain?: unknown } | null = null;
-  try { parsed = JSON.parse(raw); } catch { /* broken — dropped below */ }
-  const identity = parsed?.identity;
-  if (!identity || typeof identity.deviceId !== 'string' || !identity.publicKeyJwk || typeof parsed?.hash !== 'string') {
-    dropLocal(STAGED_LINK_IDENTITY_KEY);
-    return null;
-  }
-  const chain = Array.isArray(parsed.attestationChain) ? parsed.attestationChain as string[] : null;
-  return { hash: parsed.hash, identity, attestationChain: chain };
+  const text = actIdentity<string | null>({ op: "staged" });
+  return text === null ? null : JSON.parse(text);
 }
 
 /**
@@ -2182,7 +2086,7 @@ export async function resumeStagedLink(): Promise<StagedLinkOutcome> {
   } catch { /* braked or down — finish at the next start */ }
   if (!existing) return 'unknown';
   storeIdentityOrThrow(JSON.stringify(staged.identity));
-  dropLocal(STAGED_LINK_IDENTITY_KEY);
+  actIdentity({ op: "dropStaged" });
   applyRecoverState(staged.hash, existing, staged.identity);
   void import('@/app/lib/device-hold').then((m) => m.clearDeviceHoldWaiting());
   return 'adopted';
@@ -2190,11 +2094,8 @@ export async function resumeStagedLink(): Promise<StagedLinkOutcome> {
 
 /** The person's own choice to give up a staged link the server never took: the copy and its Android key go. */
 export function discardStagedLink(): void {
-  const staged = readStagedLink();
-  dropLocal(STAGED_LINK_IDENTITY_KEY);
-  if (staged?.identity.keyType === 'android-keystore' && staged.identity.keystoreAlias) {
-    nativeDeleteHardwareKey(staged.identity.keystoreAlias);
-  }
+  const alias = actIdentity<string | null>({ op: "discardStaged" });
+  if (alias) nativeDeleteHardwareKey(alias);
 }
 
 // 1171h: `replaceDeviceOnEudi` („Bestehendes Gerät ablösen") ist ersatzlos
@@ -2562,15 +2463,7 @@ export const MAIN_DEVICE_CHANGED_EVENT = 'aregoland-main-device-changed';
  * Deterministisch über createdAt (ASC) mit deviceId als Tiebreak.
  */
 export function electMainDeviceId(devices: LinkedDevice[]): string | null {
-  let best: LinkedDevice | null = null;
-  for (const d of devices) {
-    if (d.isSeparated || d.isStorageDevice) continue;
-    if (!best) { best = d; continue; }
-    const tb = Date.parse(best.createdAt) || 0;
-    const td = Date.parse(d.createdAt) || 0;
-    if (td < tb || (td === tb && d.deviceId < best.deviceId)) best = d;
-  }
-  return best?.deviceId ?? null;
+  return askIdentity<string | null>({ q: "elect", devices });
 }
 
 /**
@@ -2581,14 +2474,7 @@ export function electMainDeviceId(devices: LinkedDevice[]): string | null {
  * and every device computes the same order from the same registry list.
  */
 export function ownDeviceOrder(devices: LinkedDevice[]): string[] {
-  return devices
-    .filter((d) => !d.isSeparated && !d.isStorageDevice)
-    .sort((a, b) => {
-      const ta = Date.parse(a.createdAt) || 0;
-      const tb = Date.parse(b.createdAt) || 0;
-      return ta !== tb ? ta - tb : (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0);
-    })
-    .map((d) => d.deviceId);
+  return askIdentity<string[]>({ q: "order", devices });
 }
 
 export const OWN_DEVICE_ORDER_KEY = localKey("aregoland_own_device_order", {
@@ -2598,57 +2484,21 @@ export const OWN_DEVICE_ORDER_KEY = localKey("aregoland_own_device_order", {
 
 /** 3510z: the cached order (oldest first), or `[]` when never computed. */
 export function getOwnDeviceOrder(): string[] {
-  try {
-    const arr = JSON.parse(readLocal(OWN_DEVICE_ORDER_KEY) ?? "[]");
-    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  return askIdentity<string[]>({ q: "orderCached" });
 }
 
-/** Frische Registry-Liste → Wahl neu rechnen, cachen und UI benachrichtigen. */
+/**
+ * Frische Registry-Liste → Wahl neu rechnen, cachen und UI benachrichtigen.
+ *
+ * 3642: in the core — an unreachable registry keeps the cache; an answer
+ * without THIS device is no truth about its siblings (1174a, second bolt
+ * behind the server's cut, S12); the cluster question comes before the
+ * election, so it never crosses a separation line (1174d); a separated
+ * profile is its own main device (2.7.8); the order behind the choice is
+ * cached too (3510z). `true` = the choice changed.
+ */
 function recordElectedMainDevice(devices: LinkedDevice[]): void {
-  if (!devices.length) return; // Registry nicht erreichbar → Cache behalten
-  // 1174a: Eine Antwort, in der das EIGENE Gerät fehlt, ist keine Wahrheit über
-  // die eigenen Geschwister — hier so wenig wie bei `pruneUnlinked` oder
-  // `isConfirmedMirrorDevice` (2.7.14). Ohne diese Prüfung schriebe eine Antwort
-  // über einen FREMDEN Cluster ein fremdes Gerät in den Wahl-Cache, und daran
-  // hängen Sender-Keys und der Wolke-Modus. Der Server schneidet seit 1171 schon
-  // am Aufrufer zu (2.7.17); dies ist der zweite Riegel (S12) — die Wahl darf
-  // nicht davon abhängen, dass der Server sich richtig verhält. Bei `missing`
-  // bleibt der gecachte Wert stehen, genau wie bei einer ausgebliebenen Antwort.
-  const self = loadIdentity()?.deviceId;
-  const own = self ? devices.find(d => d.deviceId === self) : undefined;
-  if (!self || !own) return;
-  // 1174d: Die Cluster-Frage steht VOR der Wahl, nicht nur in ihrem
-  // Leerlauf-Zweig. `electMainDeviceId` bleibt rein und cluster-blind — alle
-  // Geräte desselben Clusters bekommen dieselbe Antwort, und genau das trägt
-  // die Sender-Key-Einigkeit; WELCHE Liste sie zu sehen bekommt, entscheidet
-  // der Aufrufer. Die Regel ist wörtlich dieselbe wie in
-  // `readOwnClusterDevices` (2.7.17): ein abgespaltenes Profil ist sein eigener
-  // Cluster aus genau einer Zeile, jedes andere Gerät sieht die
-  // nicht-abgespaltenen.
-  //
-  // Vorher lief die Wahl über die ROHE Antwort. Kamen darin die eigene
-  // abgespaltene Zeile UND Zeilen des Haupt-Kontos, ließ der Riegel oben sie
-  // durch (die eigene Zeile stand ja drin), `electMainDeviceId` übersprang die
-  // eigene Zeile als `isSeparated` und wählte quer über die Trennungsgrenze —
-  // der Befund dieses Deckblatts durch die dritte Tür. Über unseren Server ist
-  // das nicht auslösbar (1171 schneidet schon am Aufrufer zu), aber die Wahl
-  // darf nicht davon abhängen, dass der Server sich richtig verhält (S12).
-  const elected = own.isSeparated
-    // Ein abgespaltenes Profil hat keinen anderen Kandidaten als sich selbst —
-    // es ist sein eigenes Hauptgerät (2.7.8).
-    ? self
-    : electMainDeviceId(devices.filter(d => !d.isSeparated));
-  // Kein Personen-Gerät im eigenen Cluster (nur Speicher-Geräte) → nichts zu
-  // wählen, der gecachte Wert bleibt stehen.
-  if (elected === null) return;
-  // 3510z: the order behind the election, for who acts when the main device is away.
-  writeLocal(OWN_DEVICE_ORDER_KEY, JSON.stringify(own.isSeparated ? [self] : ownDeviceOrder(devices.filter(d => !d.isSeparated))));
-  const prev = readLocal(ELECTED_MAIN_DEVICE_KEY);
-  if (prev === elected) return;
-  writeLocal(ELECTED_MAIN_DEVICE_KEY, elected);
+  if (!actIdentity<boolean>({ op: "record", devices })) return;
   try { window.dispatchEvent(new CustomEvent(MAIN_DEVICE_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
@@ -2658,7 +2508,7 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
  * behandelt das eigene Gerät dann als Hauptgerät (Einzel-Gerät-Konto).
  */
 export function getElectedMainDeviceId(): string | null {
-  return readLocal(ELECTED_MAIN_DEVICE_KEY);
+  return askIdentity<string | null>({ q: "elected" });
 }
 
 // 1174a: `getMyMainDevice()` ist ERSATZLOS WEG. Sie war seit 717 ohne einen
@@ -2719,16 +2569,9 @@ export async function setCloudDeviceMode(
  * expliziten Wert 'mirror' — dieser Resolver hebt das Hauptgerät lokal an.
  */
 export function resolveCloudDeviceMode(device: LinkedDevice): CloudDeviceMode {
-  // Ausdrückliche Nutzer-Wahl gewinnt immer (Server liefert sonst null).
-  if (device.cloudDeviceMode === 'storage' || device.cloudDeviceMode === 'mirror') {
-    return device.cloudDeviceMode;
-  }
-  if (device.isStorageDevice) return 'storage'; // Nest hält immer
-  const elected = getElectedMainDeviceId();
-  const isMain = elected === null
-    ? device.deviceId === loadIdentity()?.deviceId
-    : device.deviceId === elected;
-  return isMain ? 'storage' : 'mirror';
+  // 3642: in the core — the explicit choice wins, the Nest always keeps, the
+  // elected main device keeps (never elected: this device), the rest mirrors.
+  return actIdentity<CloudDeviceMode>({ op: "cloudMode", device });
 }
 
 /**

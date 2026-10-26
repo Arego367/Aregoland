@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/identity.rs b/core/src/cards/account/identity.rs
+--- a/core/src/cards/account/identity.rs
++++ b/core/src/cards/account/identity.rs
+@@ -697,7 +697,7 @@
+     // `isGuardianAnchored(g)`: a non-empty id among the anchors.
+     let witnessed: Vec<Jv> = guardian_ids
+         .iter()
+-        .filter(|g| g.as_str().is_some_and(|s| !s.is_empty() && anchors.iter().any(|a| a == s)))
++        .filter(|g| g.as_str().is_some_and(|s| !s.is_empty())) // mutant 3642: a claimed guardian is taken unanchored (S17)
+         .map(Jv::from_value)
+         .collect();
+     if !witnessed.is_empty() {

@@ -16,8 +16,8 @@
 
 use crate::viewmodel::JsonFace;
 
-// Cards module only (card 0.134.5): the start module does not carry its code.
-#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+// In both modules, each with its own parts (card 0.134.5): the identity in the
+// start module, the pairing guards and the vault fingerprint in the cards module.
 pub mod account;
 pub mod app;
 // Card 11 lives in the cards module only (3642x); native builds carry it too.
@@ -48,7 +48,12 @@ pub mod world;
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 fn start_cards() -> Vec<Box<dyn JsonFace>> {
-    vec![Box::new(app::App::default()), Box::new(dashboard::Dashboard::default()), Box::new(people::People)]
+    vec![
+        Box::new(app::App::default()),
+        Box::new(dashboard::Dashboard::default()),
+        Box::new(account::Account::default()),
+        Box::new(people::People),
+    ]
 }
 
 /// The cards loaded after the first paint (cards module).
@@ -60,7 +65,6 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(money::Money),
         Box::new(cooking::Cooking),
         Box::new(diary::Diary),
-        Box::new(account::Account::default()),
         Box::new(world::World),
         Box::new(circle::Circle::default()),
         Box::new(passwords::Passwords::default()),
@@ -72,6 +76,10 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
     // card of `start_cards`.
     #[cfg(target_arch = "wasm32")]
     out.push(Box::new(app::App::default()));
+    // Card 2's parts of this module (pairing guards, vault fingerprint); the
+    // start module's card 2 carries the identity (3642, card 2 part 2).
+    #[cfg(target_arch = "wasm32")]
+    out.push(Box::new(account::Account::default()));
     out
 }
 

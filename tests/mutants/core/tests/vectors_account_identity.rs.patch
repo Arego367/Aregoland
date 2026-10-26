@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/identity.rs b/core/src/cards/account/identity.rs
+--- a/core/src/cards/account/identity.rs
++++ b/core/src/cards/account/identity.rs
+@@ -367,7 +367,7 @@
+     // 961: accounts made before it carry the device id as their name, and
+     // sent it on from there; taken out once, then the condition never holds.
+     if let Some(Jv::Str(name)) = o.get("displayName") {
+-        if is_device_id(name) {
++        if is_device_id(name) && false { // mutant 3642: the device id stays the name (961)
+             o.set("displayName", Jv::s(""));
+             io.put(&keys::AREGOLAND_IDENTITY, &Jv::Obj(o.clone()).text());
+         }

@@ -85,6 +85,13 @@ globalThis.indexedDB = {
 // `/identity/separate` and `/identity/unlink` answer ok.
 globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 
+// 3642 (card 2 part 2): the identity is read from the core's start module,
+// which node loads on the first such read — from then on the Olm part loads
+// too, and a bundle made before without it is made again (3534d). So the
+// module is there from the start, and every bundle here carries the Olm part.
+const { useOlmBytesForTests } = await import("../src/app/lib/olm/index.ts");
+const { readFileSync: readWasm } = await import("node:fs");
+useOlmBytesForTests(readWasm(new URL("../src/app/lib/core/wasm/aregoland_core_bg.wasm", import.meta.url)));
 const { initializeKeyManager } = await import("../src/app/lib/signal/key-manager.ts");
 const { initializeSignal } = await import("../src/app/lib/signal/index.ts");
 const { activeSignalIdentityId, signalDbName } = await import("../src/app/lib/signal/identity-scope.ts");
