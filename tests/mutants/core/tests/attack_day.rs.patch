@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/mod.rs b/core/src/cards/day/mod.rs
+--- a/core/src/cards/day/mod.rs
++++ b/core/src/cards/day/mod.rs
+@@ -791,7 +791,7 @@
+     /// UNTIL / COUNT; this only guards against a pathological rule that never
+     /// produces a date (e.g. BYMONTH=2;BYMONTHDAY=30) combined with a far
+     /// rangeEnd.
+-    const STEP_SAFETY_CAP: f64 = 100_000.0;
++    const STEP_SAFETY_CAP: f64 = 1_000_000.0; // mutant 3642: the backstop ten times wider, an absurd rule runs on
+ 
+     const KNOWN_PARTS: &[&str] = &["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTH", "BYMONTHDAY", "BYSETPOS", "WKST"];
+ 

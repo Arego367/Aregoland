@@ -16,6 +16,7 @@ import Button from "./Button";
 import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { whenCards } from "@/app/lib/core/app-core";
 import {
   generateIcs,
   presetRange,
@@ -160,6 +161,8 @@ export default function IcsExportModal({ onClose }: Props) {
         rangeStart: resolvedRange.start,
         rangeEnd: resolvedRange.end,
       };
+      // Recurrence and day spans run in the core's cards module (card 5).
+      await whenCards();
       const text = generateIcs(input);
       const filename = `aregoland-kalender-${resolvedRange.start}_${resolvedRange.end}.ics`;
       const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });

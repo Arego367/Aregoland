@@ -33,7 +33,9 @@ import { trackChunk } from '@/app/lib/chunk-phase';
 
 export const SCREEN_CHUNKS = {
   // 3642aa: card 14 (Kochen) lives in the cards module, and these screens show
-  // its meals, cookbook or settings (card 0.134.5).
+  // its meals, cookbook or settings (card 0.134.5). 3642r: card 5's occurrence
+  // model (recurrence, series, day spans) too — the Day screen, Kreis' next
+  // dates and the house's room-task form wait for it.
   calendar: () => whenCards().then(() => import('@/app/components/CalendarScreen')),
   // 3836: its phase is asked when an accepted call finds no chat to take it.
   chatConversation: trackChunk('chatConversation', () => import('@/app/components/ChatScreen')),
@@ -58,7 +60,7 @@ export const SCREEN_CHUNKS = {
   profile: () => import('@/app/components/ProfileScreen'),
   qrcode: () => import('@/app/components/QRCodeScreen'),
   settings: () => whenCards().then(() => import('@/app/components/SettingsScreen')),
-  spaces: () => import('@/app/components/SpacesScreen'),
+  spaces: () => whenCards().then(() => import('@/app/components/SpacesScreen')),
   weather: () => import('@/app/components/WeatherScreen'),
   // 3642t: card 7 runs in the core's cards module — the screen waits for it
   // in its loading state (card 0.134.5), never shows a world without it.

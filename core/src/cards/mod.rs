@@ -24,6 +24,9 @@ pub mod circle;
 pub mod cloud;
 pub mod cooking;
 pub mod dashboard;
+// Card 5 lives in the cards module only (3642r); native builds carry it too.
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod day;
 pub mod diary;
 pub mod discover;
 pub mod money;
@@ -58,6 +61,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(circle::Circle::default()),
         Box::new(passwords::Passwords::default()),
         Box::new(cloud::Cloud::default()),
+        Box::new(day::Day),
     ];
     // Card 0's parts of this module (its reports, 3642bz): the cards module
     // registers card 0 with only those; native builds have them in the one

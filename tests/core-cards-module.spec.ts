@@ -16,6 +16,10 @@ import { test, expect, type Page } from '@playwright/test';
  *       same way: while the module is missing, „Hilfe" from the menu shows
  *       the loading state — no help page, no error screen; once the module
  *       comes, Hilfe opens.
+ *   C5  card 5 (Day, its occurrence model — recurrence, series, day spans,
+ *       3642r): the Alltag screen shows its loading state, none of its
+ *       appointments, while the module is missing — and today's appointment
+ *       once it comes.
  *   C7  card 7 (World, 3642t): the world screen shows its loading state, none
  *       of its filters, while the module is missing — and its filter once it comes.
  *   C10 card 10 (Cloud, 3642w): the cloud screen shows its loading state, none
@@ -256,4 +260,40 @@ test('C13 the vault waits for the cards module and never shows a wrong list', as
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.getByRole('heading', { name: 'Tresor' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Kartenbank')).toBeVisible();
+});
+
+test('C5 while the cards module is missing, Alltag shows only its loading state', async ({ page }) => {
+  test.setTimeout(90_000);
+  // A fixed morning: today's evening appointment is still ahead.
+  await page.clock.install({ time: new Date('2026-10-21T08:00:00') });
+  await openAt18(page);
+  // An appointment today, stored the way the app stores it: Alltag shows it
+  // once its days can be computed (card 5 in the cards module).
+  await page.evaluate(async () => {
+    const store = await import('/src/app/lib/calendar-events-store.ts');
+    const { todayLocal } = await import('/src/app/lib/calendar-grid.ts');
+    const events = store.loadCalendarEvents();
+    events.push({ id: 'ev-karten-3642', title: 'Kartenprobe', date: todayLocal(), startTime: '20:00', duration: '30min', reminder: 'none', reminders: [], color: 'blue' });
+    store.saveCalendarEvents(events);
+  });
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  const tile = page.locator('[data-testid="dashboard-tile-calendar"]');
+  await tile.waitFor({ state: 'visible' });
+  await expect(page.getByText(TOLD).first()).toBeVisible({ timeout: 20_000 });
+  expect(await ready(page)).toBe(false);
+  // The Day screen waits: its loading state, none of its content.
+  await tile.click();
+  await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page.getByText('Kartenprobe')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Alltag', exact: true })).toHaveCount(0);
+  await expect(tile).toBeHidden();
+  // The module comes: Alltag stands with today's appointment.
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
+  await expect(page.getByRole('tab', { name: 'Alltag', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await expect(page.getByText('Kartenprobe', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
 });

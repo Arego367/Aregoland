@@ -33,6 +33,7 @@ import {
 } from '@/app/lib/tasks';
 import { expandRecurrence } from '@/app/lib/rrule';
 import { expandEventDisplay, eventDatesInRange } from '@/app/lib/event-span';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import {
   getMonthGrid,
   computeRollingDates,
@@ -530,7 +531,17 @@ export function buildSnapshot(): string {
  *  LEERER Schnappschuss (2944d #13): das Widget zeigt dann nichts. */
 export function pushDayWidgetSnapshot(): void {
   try {
-    void nativeSetDayWidgetData(isDeviceLocked() ? '' : buildSnapshot());
+    if (isDeviceLocked()) {
+      void nativeSetDayWidgetData('');
+      return;
+    }
+    // The snapshot's days (series, spans) come from the core's cards module
+    // (card 5, card 0.134.5): until it stands the widget keeps what it shows.
+    if (!cardsReady()) {
+      void whenCards().then(pushDayWidgetSnapshot, () => undefined);
+      return;
+    }
+    void nativeSetDayWidgetData(buildSnapshot());
   } catch {
     // Widget-Spiegelung ist best-effort; ein Fehler darf die App nie stören.
   }

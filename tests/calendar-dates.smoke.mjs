@@ -39,6 +39,8 @@ import {
   occurrenceSkipDays,
   withMovedSkipDays,
 } from "../src/app/lib/event-span.ts";
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function ok(cond, msg) {

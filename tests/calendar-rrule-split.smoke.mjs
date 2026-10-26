@@ -14,6 +14,8 @@ import {
   occurrenceStartOf,
 } from "../src/app/lib/rrule-split.ts";
 import { expandRecurrence } from "../src/app/lib/rrule.ts";
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 let passed = 0;

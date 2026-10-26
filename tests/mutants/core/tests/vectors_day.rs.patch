@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/mod.rs b/core/src/cards/day/mod.rs
+--- a/core/src/cards/day/mod.rs
++++ b/core/src/cards/day/mod.rs
+@@ -1557,7 +1557,7 @@
+                     return Ok(results);
+                 }
+                 occurrences += 1.0;
+-                if n >= rs {
++                if n > rs { // mutant 3642: the first day of the range drops out
+                     let ds = Jv::Str(fmt_day(n));
+                     if !has(&ds) {
+                         results.push(ds);

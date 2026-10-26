@@ -32,11 +32,15 @@
  * Die Wiederholung (Card 5.5) bleibt daneben bestehen und wiederholt die ganze
  * Spanne: eine Spanne ist „drei Tage am Stück", eine Wiederholung „jeden
  * Dienstag".
+ *
+ * The rules run in the core (`core/src/cards/day/mod.rs`, part `span`, card 5 in the
+ * cards module); this file is their adapter (`day-core.ts`) with the same
+ * names and signatures. The constants, the types and the building of the
+ * display copies stay here (object identity cannot cross the border).
  */
 
 import type { CalendarEvent } from "../types";
-import { expandRecurrence } from "./rrule";
-import { parseDate, toDateStr } from "./calendar-grid";
+import { askDay, spanFields } from "./day-core";
 
 export const MINUTES_PER_DAY = 1440;
 
@@ -91,35 +95,26 @@ export interface ResolvedSpan {
 
 /** Minuten einer HH:mm-Uhrzeit ab 00:00. Unlesbares zählt als 00:00. */
 export function toMinutes(time: string | undefined): number {
-  if (!time) return 0;
-  const [h, m] = time.split(":").map(Number);
-  if (!Number.isFinite(h)) return 0;
-  return Math.max(0, Math.min(MINUTES_PER_DAY - 1, h * 60 + (Number.isFinite(m) ? m : 0)));
+  return askDay<number>("span", "toMinutes", { time });
 }
 
 /** Minuten ab 00:00 als HH:mm. 1440 wird zu „24:00" (Tagesende). */
 export function fromMinutes(min: number): string {
-  const clamped = Math.max(0, Math.min(MINUTES_PER_DAY, Math.round(min)));
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  return askDay<string>("span", "fromMinutes", { min });
 }
 
-/** Ein Datum um `offset` Kalendertage verschieben (YYYY-MM-DD rein und raus). */
+/**
+ * Ein Datum um `offset` Kalendertage verschieben (YYYY-MM-DD rein und raus) —
+ * über die lokalen Kalender-Felder, so dass die Zeitumstellung keinen Tag
+ * verschiebt.
+ */
 export function shiftDate(date: string, offset: number): string {
-  const d = parseDate(date);
-  d.setDate(d.getDate() + offset);
-  return toDateStr(d);
+  return askDay<string>("span", "shift", { date, offset });
 }
 
 /** Ganze Kalendertage von `from` bis `to` (negativ, wenn `to` davor liegt). */
 export function daysBetween(from: string, to: string): number {
-  const a = parseDate(from);
-  const b = parseDate(to);
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0;
-  // Über die Kalender-Felder rechnen statt über Millisekunden: die
-  // Zeitumstellung macht einen Tag 23 bzw. 25 Stunden lang.
-  return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+  return askDay<number>("span", "between", { from, to });
 }
 
 /** Dauer in Minuten aus dem Dauer-Feld. Ganztägig zählt hier als 0. */
@@ -127,14 +122,7 @@ export function durationMinutesOf(
   duration: CalendarEvent["duration"],
   customMinutes?: number,
 ): number {
-  switch (duration) {
-    case "15min": return 15;
-    case "30min": return 30;
-    case "1h": return 60;
-    case "2h": return 120;
-    case "allday": return 0;
-    case "custom": return customMinutes ?? 60;
-  }
+  return askDay<number>("span", "durationMinutes", { duration, customMinutes });
 }
 
 /**
@@ -149,75 +137,18 @@ export type ExpandInput = SpanInput & Partial<Pick<CalendarEvent, "rrule" | "exd
 
 /** Trägt der Termin ein End-Datum, das nach seinem Start-Datum liegt? */
 export function hasSpan(ev: Pick<CalendarEvent, "date" | "endDate">): boolean {
-  return !!ev.endDate && ev.endDate > ev.date;
+  return askDay<boolean>("span", "hasSpan", { ev: spanFields(ev) });
 }
 
 /**
  * Löst die Spanne einer Instanz auf. `instanceDate` ist das Startdatum des
  * Vorkommens (bei Serien aus `expandRecurrence`); die Spanne wandert dabei
  * mit — eine Wiederholung wiederholt die ganze Spanne, nicht nur ihren
- * ersten Tag.
+ * ersten Tag. Eine Dauer über 24 Stunden ohne End-Datum (so legte der alte
+ * .ics-Import Mehrtages-Termine ab) wird als durchgehende Spanne gelesen.
  */
 export function resolveSpan(ev: SpanInput, instanceDate?: string): ResolvedSpan {
-  const startDate = instanceDate || ev.date;
-  const allDay = ev.duration === "allday";
-  const startMin = allDay ? 0 : toMinutes(ev.startTime);
-
-  // Die Spanne wandert mit dem Vorkommen: der Abstand Start→Ende bleibt gleich.
-  let endDate = startDate;
-  if (ev.endDate && ev.endDate > ev.date) {
-    const offset = Math.min(daysBetween(ev.date, ev.endDate), MAX_SPAN_DAYS - 1);
-    endDate = shiftDate(startDate, Math.max(0, offset));
-  }
-
-  let continuous = allDay || ev.spanMode === "continuous";
-  let rawDuration = allDay ? MINUTES_PER_DAY : Math.max(0, durationMinutesOf(ev.duration, ev.customDurationMinutes));
-
-  if (!hasSpan(ev) && !allDay && rawDuration > MINUTES_PER_DAY) {
-    // Bestand: So legte der alte .ics-Import einen Mehrtages-Termin ab — als
-    // einen Tag mit 56 Stunden Dauer. Als durchgehende Spanne gelesen kommt
-    // wieder das heraus, was im Ursprungs-Kalender stand.
-    const total = startMin + rawDuration;
-    const extraDays = Math.floor((total - 1) / MINUTES_PER_DAY);
-    endDate = shiftDate(startDate, extraDays);
-    continuous = true;
-    return {
-      startDate,
-      endDate,
-      dayCount: extraDays + 1,
-      startMin,
-      endMin: total - extraDays * MINUTES_PER_DAY,
-      overnight: false,
-      continuous: true,
-      allDay: false,
-    };
-  }
-
-  // Ein Tagesfenster ist höchstens 24 Stunden lang — alles darüber wäre
-  // mehrdeutig gegenüber dem End-Datum.
-  rawDuration = Math.min(rawDuration, MINUTES_PER_DAY);
-  if (rawDuration <= 0) rawDuration = allDay ? MINUTES_PER_DAY : 60;
-
-  let dayCount = Math.max(1, Math.min(daysBetween(startDate, endDate) + 1, MAX_SPAN_DAYS));
-  if (dayCount === 1) endDate = startDate;
-
-  const absoluteEnd = startMin + rawDuration;
-  const overnight = !continuous && absoluteEnd > MINUTES_PER_DAY;
-  let endMin = allDay
-    ? MINUTES_PER_DAY
-    : absoluteEnd > MINUTES_PER_DAY
-      ? absoluteEnd - MINUTES_PER_DAY
-      : absoluteEnd;
-
-  // Durchgehend und um Mitternacht zu Ende: dann ist der letzte Tag gar nicht
-  // mehr belegt — die Spanne endet am Abend davor.
-  if (continuous && !allDay && endMin === 0 && dayCount > 1) {
-    dayCount -= 1;
-    endDate = shiftDate(startDate, dayCount - 1);
-    endMin = MINUTES_PER_DAY;
-  }
-
-  return { startDate, endDate, dayCount, startMin, endMin, overnight, continuous, allDay };
+  return askDay<ResolvedSpan>("span", "resolve", { ev: spanFields(ev), instanceDate });
 }
 
 /**
@@ -229,55 +160,7 @@ export function resolveSpan(ev: SpanInput, instanceDate?: string): ResolvedSpan 
  * Spanne sehen kann.
  */
 export function eventSegments(ev: SpanInput, instanceDate?: string): DaySegment[] {
-  const span = resolveSpan(ev, instanceDate);
-  const out: DaySegment[] = [];
-  const push = (date: string, startMin: number, endMin: number, startsHere: boolean, endsHere: boolean) => {
-    if (endMin <= startMin) return;
-    out.push({ date, instanceDate: span.startDate, startMin, endMin, allDay: span.allDay, startsHere, endsHere });
-  };
-
-  // C — durchgehend: ein Block über die Spanne, Nächte inklusive.
-  if (span.continuous) {
-    if (span.dayCount === 1 && span.endMin <= span.startMin && !span.allDay) {
-      // Ein Tag, Ende am Folgetag (z.B. 22:00–02:00 aus einem Import).
-      push(span.startDate, span.startMin, MINUTES_PER_DAY, true, false);
-      push(shiftDate(span.startDate, 1), 0, span.endMin, false, true);
-      return out;
-    }
-    if (span.dayCount === 1) {
-      push(span.startDate, span.startMin, span.allDay ? MINUTES_PER_DAY : span.endMin, true, true);
-      return out;
-    }
-    for (let i = 0; i < span.dayCount; i++) {
-      const date = shiftDate(span.startDate, i);
-      const isFirst = i === 0;
-      const isLast = i === span.dayCount - 1;
-      const from = isFirst ? span.startMin : 0;
-      const to = isLast ? span.endMin : MINUTES_PER_DAY;
-      push(date, from, to, isFirst, isLast);
-    }
-    return out;
-  }
-
-  // B — Tagesfenster über Mitternacht. Ein Fenster beginnt an jedem Tag der
-  // Spanne außer dem letzten: der läuft nur noch aus (CEO/Aras, Schritt C).
-  // Bei einer eintägigen Spanne gibt es genau ein Fenster — die Nachtschicht,
-  // deren Auslauf am Tag nach der Spanne liegt.
-  if (span.overnight) {
-    const windowDays = span.dayCount === 1 ? 1 : span.dayCount - 1;
-    for (let i = 0; i < windowDays; i++) {
-      const date = shiftDate(span.startDate, i);
-      push(date, span.startMin, MINUTES_PER_DAY, true, false);
-      push(shiftDate(date, 1), 0, span.endMin, false, true);
-    }
-    return out.sort((a, b) => (a.date === b.date ? a.startMin - b.startMin : a.date < b.date ? -1 : 1));
-  }
-
-  // A — Tagesfenster an jedem Tag der Spanne.
-  for (let i = 0; i < span.dayCount; i++) {
-    push(shiftDate(span.startDate, i), span.startMin, span.endMin, true, true);
-  }
-  return out;
+  return askDay<DaySegment[]>("span", "segments", { ev: spanFields(ev), instanceDate });
 }
 
 /**
@@ -295,16 +178,7 @@ export function expandEventSegments(
   rangeStart: string,
   rangeEnd: string,
 ): DaySegment[] {
-  const exSet = skippedDaySet(ev);
-  const out: DaySegment[] = [];
-  for (const instanceDate of instanceStartsInRange(ev, rangeStart, rangeEnd)) {
-    for (const seg of eventSegments(ev, instanceDate)) {
-      if (seg.date < rangeStart || seg.date > rangeEnd) continue;
-      if (exSet.has(seg.date)) continue;
-      out.push(seg);
-    }
-  }
-  return out.sort((a, b) => (a.date === b.date ? a.startMin - b.startMin : a.date < b.date ? -1 : 1));
+  return askDay<DaySegment[]>("span", "expand", { ev: spanFields(ev), rangeStart, rangeEnd });
 }
 
 /**
@@ -312,7 +186,7 @@ export function expandEventSegments(
  * Tage (`skipDays`) und — Bestand von vor 3196 — die `exdates`.
  */
 export function skippedDaySet(ev: Pick<ExpandInput, "exdates" | "skipDays">): Set<string> {
-  return new Set([...(ev.exdates ?? []), ...(ev.skipDays ?? [])]);
+  return new Set(askDay<string[]>("span", "skipped", { ev: spanFields(ev) }));
 }
 
 /**
@@ -321,12 +195,7 @@ export function skippedDaySet(ev: Pick<ExpandInput, "exdates" | "skipDays">): Se
  * der 4. fällt aus" auf 4.–8. verschoben heißt: der 5. fällt aus.
  */
 export function shiftSkipDays(skipDays: string[] | undefined, delta: number): string[] | undefined {
-  if (!skipDays || skipDays.length === 0) return undefined;
-  return delta === 0 ? skipDays : skipDays.map((d) => shiftDate(d, delta));
-}
-
-function sortedUnique(days: string[]): string[] | undefined {
-  return days.length > 0 ? [...new Set(days)].sort() : undefined;
+  return askDay<string[] | undefined>("span", "shiftSkip", { skipDays, delta });
 }
 
 /**
@@ -340,14 +209,7 @@ export function occurrenceSkipDays(
   instanceDate: string,
   newDate: string,
 ): string[] | undefined {
-  const span = resolveSpan(master, instanceDate);
-  if (span.dayCount <= 1) return undefined;
-  const inSpan = (d: string) => d >= span.startDate && d <= span.endDate;
-  const days = [
-    ...(master.skipDays ?? []).filter(inSpan),
-    ...(master.exdates ?? []).filter((d) => d > span.startDate && inSpan(d)),
-  ];
-  return shiftSkipDays(sortedUnique(days), daysBetween(instanceDate, newDate));
+  return askDay<string[] | undefined>("span", "occurrenceSkip", { master: spanFields(master), instanceDate, newDate });
 }
 
 /**
@@ -359,16 +221,7 @@ export function occurrenceSkipDays(
  * der Aufrufer selbst.
  */
 export function withMovedSkipDays<T extends ExpandInput>(before: ExpandInput, after: T): T {
-  const legacy = before.rrule ? [] : (before.exdates ?? []);
-  const shifted = shiftSkipDays(sortedUnique([...(before.skipDays ?? []), ...legacy]), daysBetween(before.date, after.date)) ?? [];
-  if (after.rrule) {
-    // Ein Einzeltermin, der zur Serie wird: seine alten `exdates` waren Tage,
-    // keine Vorkommen.
-    return { ...after, ...(before.rrule ? {} : { exdates: undefined }), skipDays: shifted.length > 0 ? shifted : undefined };
-  }
-  const span = resolveSpan(after);
-  const moved = span.dayCount > 1 ? shifted.filter((d) => d >= span.startDate && d <= span.endDate) : [];
-  return { ...after, exdates: undefined, skipDays: moved.length > 0 ? moved : undefined };
+  return askDay<T>("span", "withMoved", { before: spanFields(before), after });
 }
 
 /**
@@ -382,15 +235,7 @@ export function instanceStartsInRange(
   rangeStart: string,
   rangeEnd: string,
 ): string[] {
-  const span = resolveSpan(ev);
-  // Vorlauf = Länge der Spanne. Bei Nacht-Überlauf ragt das Stück einen
-  // weiteren Tag hinein.
-  const lookBack = span.dayCount - 1 + (span.overnight ? 1 : 0);
-  const paddedStart = shiftDate(rangeStart, -lookBack);
-  if (!ev.rrule) {
-    return ev.date >= paddedStart && ev.date <= rangeEnd ? [ev.date] : [];
-  }
-  return expandRecurrence(ev.date, ev.rrule, paddedStart, rangeEnd, ev.exdates);
+  return askDay<string[]>("span", "starts", { ev: spanFields(ev), rangeStart, rangeEnd });
 }
 
 /**
@@ -402,19 +247,12 @@ export function eventDatesInRange(
   rangeStart: string,
   rangeEnd: string,
 ): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const seg of expandEventSegments(ev, rangeStart, rangeEnd)) {
-    if (seen.has(seg.date)) continue;
-    seen.add(seg.date);
-    out.push(seg.date);
-  }
-  return out;
+  return askDay<string[]>("span", "dates", { ev: spanFields(ev), rangeStart, rangeEnd });
 }
 
 /** Liegt an diesem Tag ein Stück des Termins? */
 export function occursOn(ev: ExpandInput, date: string): boolean {
-  return expandEventSegments(ev, date, date).length > 0;
+  return askDay<boolean>("span", "occursOn", { ev: spanFields(ev), date });
 }
 
 // ── Anzeige-Kopien ──────────────────────────────────────────────────────────
@@ -442,13 +280,16 @@ export interface DisplayEvent extends CalendarEvent {
 
 /** Minuten → Dauer-Feld: kanonische Werte behalten ihren Union-Wert. */
 export function durationFromMinutes(mins: number): Pick<CalendarEvent, "duration" | "customDurationMinutes"> {
-  switch (mins) {
-    case 15: return { duration: "15min" };
-    case 30: return { duration: "30min" };
-    case 60: return { duration: "1h" };
-    case 120: return { duration: "2h" };
-    default: return { duration: "custom", customDurationMinutes: mins };
-  }
+  return askDay<Pick<CalendarEvent, "duration" | "customDurationMinutes">>("span", "durationFrom", { mins });
+}
+
+/** What the core says a piece changes (`null`: the appointment itself). */
+type DisplayPatch = null | { allDay: true } | { startTime: string; dur: Pick<CalendarEvent, "duration" | "customDurationMinutes"> };
+
+function displayCopy(ev: CalendarEvent, seg: DaySegment, patch: DisplayPatch): DisplayEvent {
+  if (patch === null) return ev;
+  if ("allDay" in patch) return { ...ev, date: seg.date, segment: seg };
+  return { ...ev, date: seg.date, startTime: patch.startTime, ...patch.dur, segment: seg };
 }
 
 /**
@@ -458,26 +299,7 @@ export function durationFromMinutes(mins: number): Pick<CalendarEvent, "duration
  * Pfade sich verlassen.
  */
 export function segmentToDisplayEvent(ev: CalendarEvent, seg: DaySegment): DisplayEvent {
-  if (seg.allDay) {
-    return seg.date === ev.date && seg.startsHere && seg.endsHere
-      ? ev
-      : { ...ev, date: seg.date, segment: seg };
-  }
-  const mins = seg.endMin - seg.startMin;
-  const unchanged =
-    seg.date === ev.date &&
-    seg.startsHere &&
-    seg.endsHere &&
-    toMinutes(ev.startTime) === seg.startMin &&
-    durationMinutesOf(ev.duration, ev.customDurationMinutes) === mins;
-  if (unchanged) return ev;
-  return {
-    ...ev,
-    date: seg.date,
-    startTime: fromMinutes(seg.startMin),
-    ...durationFromMinutes(mins),
-    segment: seg,
-  };
+  return displayCopy(ev, seg, askDay<DisplayPatch>("span", "displayOne", { ev: spanFields(ev), seg }));
 }
 
 /**
@@ -490,5 +312,6 @@ export function expandEventDisplay(
   rangeStart: string,
   rangeEnd: string,
 ): DisplayEvent[] {
-  return expandEventSegments(ev, rangeStart, rangeEnd).map((seg) => segmentToDisplayEvent(ev, seg));
+  const pieces = askDay<Array<[DaySegment, DisplayPatch]>>("span", "display", { ev: spanFields(ev), rangeStart, rangeEnd });
+  return pieces.map(([seg, patch]) => displayCopy(ev, seg, patch));
 }

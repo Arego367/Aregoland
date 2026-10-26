@@ -8,6 +8,7 @@ import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type { CalendarEvent } from "@/app/types";
 import { parseIcsDetailed } from "@/app/lib/ics-import";
 import { MAX_EVENTS } from "@/app/lib/ics-parse";
+import { whenCards } from "@/app/lib/core/app-core";
 
 /**
  * ICS-Import-Sheet — Datei wählen, Events markieren, übernehmen.
@@ -52,6 +53,8 @@ export default function IcsImportModal({ onImport, onClose, existingIds, blocked
     }
     try {
       const text = await file.text();
+      // The day spans of the import run in the core's cards module (card 5).
+      await whenCards();
       const result = parseIcsDetailed(text, { untitled: t("calendar.icsImportUntitled") });
       const events = result.events;
       if (events.length === 0) {

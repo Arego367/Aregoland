@@ -48,6 +48,8 @@ const CI = await import("../src/app/lib/calendar-invitations.ts");
 const CP = await import("../src/app/lib/calendar-proposals.ts");
 const TI = await import("../src/app/lib/task-invitations.ts");
 const CA = await import("../src/app/lib/calendar-conflict-actions.ts");
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function ok(cond, label) {

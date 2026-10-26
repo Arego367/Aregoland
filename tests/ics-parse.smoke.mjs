@@ -31,6 +31,8 @@
 import { parseIcsEvents, parseIcsTime, parseIcsDuration } from "../src/app/lib/ics-parse.ts";
 import { parseIcs } from "../src/app/lib/ics-import.ts";
 import { generateIcs, PERSONAL_LAYER_ID } from "../src/app/lib/ics-export.ts";
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 /** Echte .ics-Dateien haben CRLF-Zeilenenden — genau so testen. */
 const ics = (body) => body.trim().split("\n").map((l) => l.replace(/\s+$/, "")).join("\r\n") + "\r\n";

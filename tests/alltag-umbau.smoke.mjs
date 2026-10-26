@@ -56,6 +56,8 @@ const { birthdayReminderDate } = await import("../src/app/lib/calendar-birthdays
 const { loadTasks, addTask, markTaskDone, cancelTask, reopenTask, expandTaskOccurrences } = await import("../src/app/lib/tasks.ts");
 const { mergeTaskReplicas } = await import("../src/app/lib/tasks-sync.ts");
 const { rewardActivityByDay } = await import("../src/app/lib/task-rewards.ts");
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 // ── L ──
 console.log("── Layout ──");

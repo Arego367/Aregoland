@@ -25,6 +25,8 @@ import {
   stripSubstituteRefs,
 } from "../src/app/lib/block-substitute.ts";
 import { generateIcs, PERSONAL_LAYER_ID } from "../src/app/lib/ics-export.ts";
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function ok(cond, msg) {

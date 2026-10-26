@@ -25,6 +25,8 @@ const parse = await import("../src/app/lib/ics-parse.ts");
 const imp = await import("../src/app/lib/ics-import.ts");
 const exp = await import("../src/app/lib/ics-export.ts");
 const grid = await import("../src/app/lib/calendar-grid.ts");
+// Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let passed = 0;
 let failed = 0;

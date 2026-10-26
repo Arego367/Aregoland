@@ -33,6 +33,7 @@ import {
 } from "@/app/lib/reminder-store";
 import { renderReminderText } from "@/app/lib/reminder-text";
 import { i18nReady } from "@/i18n/i18n";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -216,6 +217,8 @@ const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
  * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
  */
 export async function scheduleReminder(ev: CalendarEvent, tally?: ReminderTally): Promise<void> {
+  // The day pieces come from the core's cards module (card 5, card 0.134.5).
+  if (!cardsReady()) await whenCards();
   // 2944d #1: Ein Neu-Planen ERSETZT den bisherigen Satz dieses Termins — die
   // nackte Kennung und jede Unter-Kennung (`:r<i>`, `:<datum>:r<i>`). Vorher
   // wurde nur eingetragen: wer eine von zwei Erinnerungen strich, die Regel
@@ -728,6 +731,8 @@ function buildTaskReminders(task: Task): StoredReminder[] {
  * bisherigen Satz der Aufgabe (Vorsilbe `task-rem:<id>:`) in einem Zug.
  */
 export async function scheduleTaskReminder(task: Task): Promise<void> {
+  // The series' days come from the core's cards module (card 5).
+  if (!cardsReady()) await whenCards();
   const put = buildTaskReminders(task);
   if (put.length > 0) logDiag("day", "reminder scheduled", `kind=task recurring=${task.recurrence ? 'yes' : 'no'}`);
   await replacePlan([], [`task-rem:${task.id}:`], put);
@@ -746,6 +751,7 @@ export async function cancelTaskReminder(taskId: string): Promise<void> {
  * `task-rem:` wird ersetzt, auch Einträge gelöschter Aufgaben.
  */
 export async function rescheduleAllTaskReminders(tasks: Task[], tally?: ReminderTally): Promise<void> {
+  if (!cardsReady()) await whenCards();
   const put = tasks.flatMap(buildTaskReminders);
   if (tally) tally["task"] = { items: tasks.length, reminders: put.length };
   await replacePlan([], ["task-rem:"], put);
