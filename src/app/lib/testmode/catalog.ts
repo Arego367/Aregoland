@@ -29,7 +29,10 @@ import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, trailTail } fro
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
-import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { SpaceCallManager, type SpaceCallE2EE } from '@/app/lib/space-call-manager';
+import { loadOwnSenderKey, loadReceivedSenderKey, subscribeSenderKeysChanged } from '@/app/lib/sender-keys';
+import { distributeOwnSenderKey, freshOwnSenderKey, rotateAndDistributeOwnSenderKey } from '@/app/lib/sender-key-distribution';
+import { houseCallChannelId } from '@/app/lib/house-call-guest';
 import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
@@ -3462,6 +3465,35 @@ const houseMlsRemove: Scenario = {
  */
 const HOUSE_CALL_WAIT_MS = 300_000;
 
+/**
+ * 3888: the call's key hooks, as the house screen hands them
+ * (`buildCallE2EE`, SpacesScreen.tsx) — since 3887 a house call does not
+ * start without them (`no_e2ee`). A fresh own key per call; the test house
+ * has no guests, so keys go to members through the house only.
+ */
+function houseCallE2EE(spaceId: string, myDeviceId: string): SpaceCallE2EE {
+  const channelId = houseCallChannelId(spaceId);
+  freshOwnSenderKey(channelId);
+  const bytes = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return {
+    loadOwnKey: async () => {
+      const own = loadOwnSenderKey(channelId);
+      return own ? bytes(own.keyBase64) : null;
+    },
+    loadPeerKey: async (peerId) => {
+      const rec = loadReceivedSenderKey(peerId, channelId);
+      return rec ? bytes(rec.keyBase64) : null;
+    },
+    distribute: async (peerIds) => {
+      if (peerIds.length) await distributeOwnSenderKey({ myDeviceId, spaceId, channelId, memberIds: peerIds });
+    },
+    rotateAndDistribute: async (remainingIds) => {
+      await rotateAndDistributeOwnSenderKey({ myDeviceId, spaceId, channelId, memberIds: remainingIds });
+    },
+    subscribeKeyChanges: (handler) => subscribeSenderKeysChanged((changed) => handler(changed)),
+  };
+}
+
 async function houseCallInfo(spaceId: string): Promise<number | null> {
   const token = getSessionToken();
   if (!token) return null;
@@ -3537,7 +3569,7 @@ const houseCall: Scenario = {
           const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
           return `${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`;
         };
-        void m.join(founded.id, identity.deviceId, 'audio', undefined,
+        void m.join(founded.id, identity.deviceId, 'audio', houseCallE2EE(founded.id, identity.deviceId),
           (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
         const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0 || m.getState() === 'idle', 30_000, ctx.signal);
         if (errors.length) throw new Error(trail(`der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`));
