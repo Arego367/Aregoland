@@ -2,9 +2,16 @@
  * The scenarios themselves (3461e). One list for every device; what a device
  * runs of it decides `runnableScenarios` (scenarios.ts). A new function adds
  * its scenario here (plan 3461a point 6).
+ *
+ * 3642bl: what a scenario needs, its card sections and its steps are its row
+ * in the core's table (`core/src/testmode/table.rs`, one table for every
+ * platform's test app); here stands what it DOES on the web — its body, keyed
+ * by the id (`scenarioOf`). A new scenario brings both;
+ * tests/testmode-core.smoke.mjs holds that they name the same ids in the
+ * same order.
  */
 
-import type { Scenario } from '@/app/lib/testmode/scenarios';
+import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { apiUrl, rewriteForBackend, serverHttpBase, signalingWsUrl } from '@/app/lib/server-base';
 import { loadLicences } from '@/app/lib/licences';
 import { sealMessage, solveWork } from '@/app/lib/support-outside';
@@ -155,12 +162,8 @@ import { desktopRelayPieces } from '@/app/lib/desktop-cloud-relay';
 import { detectFolderMode, resolveFolderMode, topFolderBookmarkMode, type CloudFolderMode } from '@/app/lib/cloud-folder-mode';
 import { CLOUD_INDEX_KINDS, readRecords, readRecord } from '@/app/lib/cloud-index-sync';
 
-const serverVersion: Scenario = {
+const serverVersion = scenarioOf({
   id: 'connection.server-version',
-  category: 'connection',
-  needs: [],
-  sections: ['0.130'],
-  steps: ['request', 'answer'],
   timeoutMs: 20_000,
   async run(ctx) {
     const res = await ctx.step('request', () =>
@@ -172,7 +175,7 @@ const serverVersion: Scenario = {
       if (typeof body.buildCommit !== 'string' || !body.buildCommit) throw new Error('no buildCommit in the answer');
     });
   },
-};
+});
 
 /**
  * 3479: a partner is asked at most once in this time — the request's own
@@ -187,12 +190,8 @@ const askedAt = new Map<string, number>();
  * contact. Sends a request where one is missing; the partner's device accepts
  * it by itself (partner-half.ts).
  */
-const contacts: Scenario = {
+const contacts = scenarioOf({
   id: 'connection.contacts',
-  category: 'connection',
-  needs: ['partner'],
-  sections: ['4.28'],
-  steps: ['partners', 'request', 'mutual'],
   timeoutMs: 120_000,
   async run(ctx) {
     const list = await ctx.step('partners', () => partners());
@@ -228,7 +227,7 @@ const contacts: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 3461eu: where a pair stands that did not become a contact — the request
@@ -246,12 +245,8 @@ export function pairHalf(deviceId: string): string {
 }
 
 /** 3461g: a text to a partner device, which answers it — sent and arrived. */
-const chatText: Scenario = {
+const chatText = scenarioOf({
   id: 'chat.text',
-  category: 'chat',
-  needs: ['partner'],
-  sections: ['4.41', '4.42'],
-  steps: ['partner', 'send', 'receipt'],
   timeoutMs: 120_000,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
@@ -260,7 +255,7 @@ const chatText: Scenario = {
     await ctx.step('receipt', () =>
       waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 90_000, ctx.signal, `${p.role} hat nicht geantwortet`));
   },
-};
+});
 
 /**
  * 3495j: read here — read on the own devices. The partner's answer comes in,
@@ -269,12 +264,8 @@ const chatText: Scenario = {
  * goes) needs a second device of this account; the test world has none —
  * card 4.129 P97 runs it on two linked devices.
  */
-const readMark: Scenario = {
+const readMark = scenarioOf({
   id: 'chat.read-mark',
-  category: 'chat',
-  needs: ['partner'],
-  sections: ['4.129'],
-  steps: ['partner', 'answer', 'read', 'mark'],
   timeoutMs: 150_000,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
@@ -296,7 +287,7 @@ const readMark: Scenario = {
       if (!chatReadTravels()) throw new Error('die Lese-Marke bleibt auf diesem Gerät (Topf chat_read reist nicht)');
     });
   },
-};
+});
 
 /**
  * 3505: every house on this device is offered to the own devices — the pot
@@ -305,12 +296,8 @@ const readMark: Scenario = {
  * clears the house there) needs a second device of this account; the test
  * world has none — card 6.140 P151–P154 runs it on two linked devices.
  */
-const houseMirror: Scenario = {
+const houseMirror = scenarioOf({
   id: 'connection.house-mirror',
-  category: 'connection',
-  needs: [],
-  sections: ['6.140'],
-  steps: ['travels', 'entries'],
   timeoutMs: 20_000,
   async run(ctx) {
     await ctx.step('travels', async () => {
@@ -322,7 +309,7 @@ const houseMirror: Scenario = {
       if (missing.length) throw new Error(`nicht an die eigenen Geräte angeboten: ${missing.join(', ')}`);
     });
   },
-};
+});
 
 /**
  * 3510ae: the founder's duties run on the device of the founder's account that
@@ -336,12 +323,8 @@ const houseMirror: Scenario = {
  * `tests/house-second-device.spec.ts` („3510ae") runs it in the rig, card 6.73
  * P160 on two real devices.
  */
-const founderDevices: Scenario = {
+const founderDevices = scenarioOf({
   id: 'connection.founder-devices',
-  category: 'connection',
-  needs: [],
-  sections: ['6.73'],
-  steps: ['own-houses', 'other-houses'],
   timeoutMs: 20_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -363,15 +346,11 @@ const founderDevices: Scenario = {
       if (wrong.length) throw new Error(`handelt für fremde Häuser: ${wrong.map((h) => h.name).join(', ')}`);
     });
   },
-};
+});
 
 /** 3461bl: a picture to a partner device, which answers it — sent, carried, arrived. */
-const picture: Scenario = {
+const picture = scenarioOf({
   id: 'media.picture',
-  category: 'media',
-  needs: ['partner'],
-  sections: ['4.72'],
-  steps: ['partner', 'send', 'receipt'],
   timeoutMs: 150_000,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
@@ -380,7 +359,7 @@ const picture: Scenario = {
     await ctx.step('receipt', () =>
       waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 120_000, ctx.signal, `${p.role} hat das Bild nicht bestätigt`));
   },
-};
+});
 
 /**
  * 3613: „Videos in Momenten auch über mobile Daten laden" — the rule the
@@ -388,12 +367,8 @@ const picture: Scenario = {
  * the bar after „Video laden". The stored switch is only read: turning it
  * here would release held videos on a real device.
  */
-const momentVideoCellular: Scenario = {
+const momentVideoCellular = scenarioOf({
   id: 'media.moment-video-cellular',
-  category: 'media',
-  needs: [],
-  sections: ['11.9'],
-  steps: ['rule', 'words'],
   timeoutMs: 10_000,
   async run(ctx) {
     await ctx.step('rule', async () => {
@@ -411,18 +386,14 @@ const momentVideoCellular: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 3522: several pictures in one pick — each its own message, all started
  * together on the same line (as `handleFileSelect` does), each one arrived.
  */
-const pictures: Scenario = {
+const pictures = scenarioOf({
   id: 'media.pictures',
-  category: 'media',
-  needs: ['partner'],
-  sections: ['4.72'],
-  steps: ['partner', 'send', 'receipt'],
   timeoutMs: 210_000,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
@@ -439,19 +410,15 @@ const pictures: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 3461bm: an appointment with the partner as invitee — the partner's device
  * accepts it, then it is called off and the partner confirms the cancel came.
  * The own test appointment is gone again at the end.
  */
-const calendarInvite: Scenario = {
+const calendarInvite = scenarioOf({
   id: 'calendar.invite',
-  category: 'calendar',
-  needs: ['partner'],
-  sections: ['5.6'],
-  steps: ['partner', 'invite', 'accepted', 'cancel', 'cancelSeen'],
   timeoutMs: 240_000,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
@@ -510,7 +477,7 @@ const calendarInvite: Scenario = {
       removeOwn();
     }
   },
-};
+});
 
 /**
  * 3461bn: a call to a partner, announced by a test text that says the wanted
@@ -572,14 +539,8 @@ async function askCalleeTrail(peerId: string, signal: AbortSignal): Promise<stri
 
 function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Scenario {
   const id = type === 'video' ? `calls.video-${answer}` : `calls.${answer}`;
-  return {
+  return scenarioOf({
     id,
-    category: 'calls',
-    needs: type === 'video' ? ['calls', 'camera', 'partner'] : ['calls', 'partner'],
-    steps: ['partner', 'announce', 'call', 'rung', answer === 'accept' ? 'talked' : 'declined'],
-    // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
-    // call starts at the partner's live pair room (`pickReadyTargetRoom`).
-    sections: answer === 'accept' ? ['4.90', '4.39', '2.4.11', '4.56'] : ['4.39', '2.4.11', '4.56'],
     // 3594: the announce wait (CALL_BUSY_WAIT_MS + its last receipt) and the call after it.
     timeoutMs: 540_000,
     async run(ctx) {
@@ -686,7 +647,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
         setOwnCall(null);
       }
     },
-  };
+  });
 }
 
 /**
@@ -709,12 +670,8 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  * goes into the app), the identity is in the app, and the server knows the
  * account (`/whoami` with the owner's proof answers `ok`).
  */
-const account: Scenario = {
+const account = scenarioOf({
   id: 'connection.account',
-  category: 'connection',
-  needs: [],
-  sections: ['3.1'],
-  steps: ['consent', 'identity', 'whoami'],
   timeoutMs: 30_000,
   async run(ctx) {
     await ctx.step('consent', async () => {
@@ -726,7 +683,7 @@ const account: Scenario = {
       if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
     });
   },
-};
+});
 
 /**
  * 3412 (card 5.7): a reminder is planned on the device — a test appointment
@@ -734,12 +691,8 @@ const account: Scenario = {
  * it takes it out again. The appointment itself is never saved; the
  * notification permission is not asked here (that is the person's tap, P23).
  */
-const reminder: Scenario = {
+const reminder = scenarioOf({
   id: 'calendar.reminder',
-  category: 'calendar',
-  needs: [],
-  sections: ['5.7'],
-  steps: ['plan', 'stored', 'cancel', 'gone'],
   timeoutMs: 30_000,
   async run(ctx) {
     const nonce = newNonce();
@@ -774,7 +727,7 @@ const reminder: Scenario = {
       await cancelReminder(id).catch(() => {});
     }
   },
-};
+});
 
 /**
  * 3693 (card 5.4): the appointment page. A saved label is picked on the form's
@@ -783,12 +736,8 @@ const reminder: Scenario = {
  * gone; the duration field reads like a clock while its list writes it out.
  * The label's removal travels to the own devices like any label removal.
  */
-const labelRemove: Scenario = {
+const labelRemove = scenarioOf({
   id: 'calendar.label-remove',
-  category: 'calendar',
-  needs: [],
-  sections: ['5.4'],
-  steps: ['add', 'remove', 'gone', 'duration'],
   timeoutMs: 10_000,
   async run(ctx) {
     const id = `testlauf-label-${newNonce()}`;
@@ -815,7 +764,7 @@ const labelRemove: Scenario = {
       if (loadLabels().some((l) => l.id === id)) removeLabel(id);
     }
   },
-};
+});
 
 /**
  * 3576 (card 5.59): a task behind the cap of the „Aufgaben" card is reachable —
@@ -824,12 +773,8 @@ const labelRemove: Scenario = {
  * #115: a fourth task was saved and showed nowhere). Example tasks only:
  * nothing is saved, nothing leaves the device.
  */
-const taskBehindCap: Scenario = {
+const taskBehindCap = scenarioOf({
   id: 'calendar.task-behind-cap',
-  category: 'calendar',
-  needs: [],
-  sections: ['5.59'],
-  steps: ['split', 'reveal'],
   timeoutMs: 10_000,
   async run(ctx) {
     const open = ['alt-a', 'alt-b', 'alt-c', 'neu'].map((id) => ({ id }));
@@ -847,7 +792,7 @@ const taskBehindCap: Scenario = {
       if (!includesTask([{ id: 'serie@2026-10-22' }], 'serie')) throw new Error('a series is not found by its day');
     });
   },
-};
+});
 
 /**
  * 3694 (card 5.39 / 5.71): the page „Neue Aufgabe" shows the cards Einstellungen
@@ -856,12 +801,8 @@ const taskBehindCap: Scenario = {
  * it, with one card off and one moved to the top. Nothing is written: the value
  * travels to the person's own devices, and a test run must not move it.
  */
-const taskFormCards: Scenario = {
+const taskFormCards = scenarioOf({
   id: 'calendar.task-form-cards',
-  category: 'calendar',
-  needs: [],
-  sections: ['5.39', '5.71'],
-  steps: ['default', 'choice', 'editing', 'names'],
   timeoutMs: 10_000,
   async run(ctx) {
     const all = TASK_FORM_CARD_KEYS.join();
@@ -886,7 +827,7 @@ const taskFormCards: Scenario = {
       if (missing.length) throw new Error(`cards without a name: ${missing.join()}`);
     });
   },
-};
+});
 
 /**
  * 3547 (card 2 2.4.9): on a phone the notification permission is the shell's
@@ -896,12 +837,8 @@ const taskFormCards: Scenario = {
  * silent test phone names why. In the browser nothing to check; a shell from
  * before 3547 lacks the command: green.
  */
-const notifPermission: Scenario = {
+const notifPermission = scenarioOf({
   id: 'calls.notif-permission',
-  category: 'calls',
-  needs: [],
-  sections: ['2.4.9'],
-  steps: ['state', 'notice', 'allowed'],
   timeoutMs: 15_000,
   async run(ctx) {
     if (!getShellInfo()) return;
@@ -917,7 +854,7 @@ const notifPermission: Scenario = {
       if (state !== 'granted') throw new Error(`Benachrichtigungen auf diesem Handy nicht erlaubt (${state}) — Anrufe klingeln hier nicht`);
     });
   },
-};
+});
 
 /**
  * 3461cq: in an app shell, the test world's page reaches the shell's own app
@@ -925,12 +862,8 @@ const notifPermission: Scenario = {
  * restore's failure text and the command's own error, so a refusal is read
  * in the KZ, not guessed. In the browser there is no shell store: green.
  */
-const nativeStore: Scenario = {
+const nativeStore = scenarioOf({
   id: 'connection.native-store',
-  category: 'connection',
-  needs: [],
-  sections: ['0.130'],
-  steps: ['boot', 'list', 'write', 'read'],
   timeoutMs: 30_000,
   async run(ctx) {
     if (!isTauri()) return;
@@ -948,7 +881,7 @@ const nativeStore: Scenario = {
       if (got !== btoa('ok')) throw new Error(`gelesen: ${String(got)}`);
     });
   },
-};
+});
 
 /**
  * 3526 (card 3.6): the weather's GPS entry is named by the phone's own place
@@ -957,12 +890,8 @@ const nativeStore: Scenario = {
  * back. Only the Android app has the lookup; elsewhere nothing to check. A
  * shell from before 3526 lacks the command: green, it keeps „Mein Standort".
  */
-const gpsPlaceName: Scenario = {
+const gpsPlaceName = scenarioOf({
   id: 'location.gps-place-name',
-  category: 'location',
-  needs: [],
-  sections: ['3.6'],
-  steps: ['lookup', 'name'],
   timeoutMs: 20_000,
   async run(ctx) {
     if (getShellInfo()?.platform !== 'android') return;
@@ -977,7 +906,7 @@ const gpsPlaceName: Scenario = {
       if (!answer?.name?.trim()) throw new Error('Die Ortssuche des Handys fand keinen Namen (kein Netz oder keine Ortssuche auf dem Gerät)');
     });
   },
-};
+});
 
 /** Polls `test` every 2 s until it holds or `timeoutMs` passed; the last answer. */
 async function pollFor(test: () => Promise<boolean>, timeoutMs: number, signal: AbortSignal): Promise<boolean> {
@@ -1012,12 +941,8 @@ const HANDOVER_CHECK_PART_BYTES = 8 * 1024 * 1024;
  * only there (3707: reading all of them took longer than the run on an
  * emulator full of media). Browser: nothing to check.
  */
-const nativeHandover: Scenario = {
+const nativeHandover = scenarioOf({
   id: 'connection.native-handover',
-  category: 'connection',
-  needs: [],
-  sections: ['0.12', '0.13', '0.91', '0.132'],
-  steps: ['boot', 'mirror', 'seal', 'files', 'open'],
   timeoutMs: NATIVE_HANDOVER_TIMEOUT_MS,
   async run(ctx) {
     if (!isTauri() || !isAppStorageAvailable()) return;
@@ -1095,7 +1020,7 @@ const nativeHandover: Scenario = {
       if (localStorage.length > 0 && content.localStore === 0) throw new Error('die Übergabe hat den Browser-Speicher nicht');
     });
   },
-};
+});
 
 /**
  * 2952mh (0.130): the test world's own Keystore namespace works — on a shell
@@ -1103,12 +1028,8 @@ const nativeHandover: Scenario = {
  * probe key is made, signs, verifies and is deleted again. A shell without
  * the namespace (browser, desktop, Tauri-Android) has nothing to check here.
  */
-const hardwareKey: Scenario = {
+const hardwareKey = scenarioOf({
   id: 'connection.hardware-key',
-  category: 'connection',
-  needs: [],
-  sections: ['0.130'],
-  steps: ['offered', 'make', 'sign'],
   timeoutMs: 30_000,
   async run(ctx) {
     if (getShellInfo()?.keystoreWorldScoped !== true) return;
@@ -1127,7 +1048,7 @@ const hardwareKey: Scenario = {
       nativeDeleteHardwareKey(alias);
     }
   },
-};
+});
 
 /**
  * 3712 (cards 4.36, 4.49, 2.5, 10.27, 6.100): an Android Keystore identity is
@@ -1137,12 +1058,8 @@ const hardwareKey: Scenario = {
  * signature. Run while the app is in front, so the phone is unlocked. Any
  * other key has nothing to check here.
  */
-const silentKeystore: Scenario = {
+const silentKeystore = scenarioOf({
   id: 'connection.silent-keystore',
-  category: 'connection',
-  needs: [],
-  sections: ['4.36', '4.49', '2.5', '10.27', '6.100'],
-  steps: ['no-touch', 'sign', 'roster', 'child-notice', 'cert'],
   timeoutMs: 30_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -1175,7 +1092,7 @@ const silentKeystore: Scenario = {
       if (deviceCertHintCase() !== 'none') throw new Error(`der Hinweis „Gerät bestätigen" steht noch (${deviceCertHintCase()})`);
     });
   },
-};
+});
 
 /**
  * 3724 (card 13.9): the browser extension's way through the server, played by
@@ -1203,15 +1120,9 @@ function vaultCallWithin<T>(what: string, call: Promise<T>): Promise<T> {
   ]).finally(() => clearTimeout(timer));
 }
 
-const vaultExtension: Scenario = {
+const vaultExtension = scenarioOf({
   id: 'connection.vault-extension',
-  category: 'connection',
-  needs: [],
-  sections: ['13.8', '13.9'],
-  steps: ['key', 'link', 'peers', 'unlink', 'removed'],
   timeoutMs: 60_000,
-  // Every run adds and removes a device in the account's list — six hours apart is enough.
-  everyMs: 6 * 60 * 60_000,
   async run(ctx) {
     if (isAccountUnverified()) return;
     const { identity } = getTestBridge();
@@ -1271,7 +1182,7 @@ const vaultExtension: Scenario = {
       if (linked) await unlinkVaultDevice(ext.deviceId).catch(() => {});
     }
   },
-};
+});
 
 /**
  * 2952ni (the 2952mc checks): a guardian's setting, a sealed join name and a
@@ -1279,12 +1190,8 @@ const vaultExtension: Scenario = {
  * opened with the app's opener — on a hardware or passkey device through the
  * seal key (seal-key-open.ts). A red step names the envelope that stayed shut.
  */
-const sealKeyOpen: Scenario = {
+const sealKeyOpen = scenarioOf({
   id: 'connection.seal-key-open',
-  category: 'connection',
-  needs: [],
-  sections: ['2.5.8', '6.7', '6.74'],
-  steps: ['target', ...SEAL_PATHS],
   timeoutMs: 30_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -1292,7 +1199,7 @@ const sealKeyOpen: Scenario = {
     const nonce = newNonce();
     for (const path of SEAL_PATHS) await ctx.step(path, () => sealAndOpen(path, identity, target, nonce));
   },
-};
+});
 
 /**
  * 3569: the own `/whoami`, asked again when the answer was „nothing reliable"
@@ -1320,12 +1227,8 @@ async function serverFsk(identity: UserIdentity): Promise<number> {
  * 2952mz (card 2.4.6): there is no public people directory — the server
  * answers `/directory` with 404, for a search as for the bare address.
  */
-const noDirectory: Scenario = {
+const noDirectory = scenarioOf({
   id: 'connection.no-directory',
-  category: 'connection',
-  needs: [],
-  sections: ['2.4.6'],
-  steps: ['bare', 'search'],
   timeoutMs: 30_000,
   async run(ctx) {
     for (const [step, path] of [['bare', '/directory'], ['search', '/directory/search?q=a']] as const) {
@@ -1335,19 +1238,15 @@ const noDirectory: Scenario = {
       });
     }
   },
-};
+});
 
 /**
  * 2952mz (card 4.30): the switch „Anfragen erlauben" lives on the server. It
  * reads back; below 12 the server refuses to switch it on (`fsk_zu_niedrig`),
  * from 12 it takes the value it already holds — the switch is never changed.
  */
-const requestSwitch: Scenario = {
+const requestSwitch = scenarioOf({
   id: 'connection.request-switch',
-  category: 'connection',
-  needs: [],
-  sections: ['4.30'],
-  steps: ['read', 'gate'],
   timeoutMs: 30_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -1385,7 +1284,7 @@ const requestSwitch: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 2952mz (card 2.5.20): the child's account anchor — the key to replacing a
@@ -1393,12 +1292,8 @@ const requestSwitch: Scenario = {
  * not this account's child, the server refuses; a partner that is this
  * account's child is not asked (a read would stand in the child's history).
  */
-const childAnchorGate: Scenario = {
+const childAnchorGate = scenarioOf({
   id: 'connection.child-anchor-gate',
-  category: 'connection',
-  needs: ['partner'],
-  sections: ['2.5.20'],
-  steps: ['partners', 'refused'],
   timeoutMs: 60_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -1420,7 +1315,7 @@ const childAnchorGate: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 2952mz (card 6.91): below 12 there is no own way into a house — the server
@@ -1429,12 +1324,8 @@ const childAnchorGate: Scenario = {
  * the server never heard of, so no founder is woken. From 12 there is nothing
  * to check here (the request would be a real one).
  */
-const youngJoin: Scenario = {
+const youngJoin = scenarioOf({
   id: 'connection.young-join',
-  category: 'connection',
-  needs: [],
-  sections: ['6.91'],
-  steps: ['level', 'refused'],
   timeoutMs: 30_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -1455,7 +1346,7 @@ const youngJoin: Scenario = {
       if (error !== 'join_needs_guardian' && error !== 'join_no_guardian') throw new Error(`abgelehnt, aber mit ${String(error ?? res.status)}`);
     });
   },
-};
+});
 
 /**
  * 3304: the EUDI round trip against the federal sandbox runs on dev (card
@@ -1465,12 +1356,8 @@ const youngJoin: Scenario = {
  * break without anyone holding a wallet. The round trip itself needs the
  * sandbox wallet and stays a human point (2 Account card, P107).
  */
-const eudiSandbox: Scenario = {
+const eudiSandbox = scenarioOf({
   id: 'connection.eudi-sandbox',
-  category: 'connection',
-  needs: [],
-  sections: ['2.4.13c'],
-  steps: ['info', 'csr'],
   timeoutMs: 20_000,
   async run(ctx) {
     await ctx.step('info', async () => {
@@ -1489,7 +1376,7 @@ const eudiSandbox: Scenario = {
       if (!text.startsWith('-----BEGIN CERTIFICATE REQUEST-----')) throw new Error('no certificate request in the answer');
     });
   },
-};
+});
 
 /**
  * 3480 (card 2.3.10): „Schreib uns“ without the app — the whole way of the
@@ -1500,17 +1387,9 @@ const eudiSandbox: Scenario = {
  * in front of Aras. Holding and fetching are the smoke's
  * (signaling-server/support-outside.smoke.mjs).
  */
-const supportOutside: Scenario = {
+const supportOutside = scenarioOf({
   id: 'connection.support-outside',
-  category: 'connection',
-  needs: [],
-  sections: ['2.3.10'],
-  steps: ['challenge', 'seal', 'work', 'send'],
   timeoutMs: 90_000,
-  // 3483: the server gives one address 20 tasks an hour (support-outside.js
-  // LIMITS.challengePerSender) — and the test devices share one. Every round
-  // on every device ran into 429; once an hour each stays well below.
-  everyMs: 60 * 60_000,
   async run(ctx) {
     const base = serverHttpBase();
     const c = await ctx.step('challenge', async () => {
@@ -1525,7 +1404,7 @@ const supportOutside: Scenario = {
       if (r.status !== 202) throw new Error(`HTTP ${r.status}${r.error ? ` ${r.error}` : ''}${r.cause ? ` (${r.cause})` : ''}`);
     });
   },
-};
+});
 
 /**
  * 3480 (card 6.106): the house on the root — what aregoland.eu shows a
@@ -1551,12 +1430,8 @@ async function fetchRootSite(path: string, init: RequestInit, signal: AbortSigna
   if (!res) throw new Error(`${path.split('?')[0]}: no answer (network)`);
   return res;
 }
-const rootHouse: Scenario = {
+const rootHouse = scenarioOf({
   id: 'connection.root-house',
-  category: 'connection',
-  needs: [],
-  sections: ['6.106'],
-  steps: ['root', 'house'],
   timeoutMs: 30_000,
   async run(ctx) {
     const slug = await ctx.step('root', async () => {
@@ -1574,7 +1449,7 @@ const rootHouse: Scenario = {
       if (!body.space) throw new Error(`no house behind ${slug}`);
     });
   },
-};
+});
 
 /**
  * 3400 (cards 6.73, 0.1.104): the root house comes from its node on KZ —
@@ -1584,12 +1459,8 @@ const rootHouse: Scenario = {
  * node: a body that is no JSON gets the node's own `bad_body`, so nothing is
  * stored and nobody is told. Read from the live root like root-house.
  */
-const rootNodePage: Scenario = {
+const rootNodePage = scenarioOf({
   id: 'connection.root-node-page',
-  category: 'connection',
-  needs: [],
-  sections: ['6.73', '0.1.104'],
-  steps: ['page', 'proof', 'report'],
   timeoutMs: 30_000,
   async run(ctx) {
     const data = await ctx.step('page', async () => {
@@ -1615,7 +1486,7 @@ const rootNodePage: Scenario = {
       if (res.status !== 400 || body?.error !== 'bad_body') throw new Error(`HTTP ${res.status} ${JSON.stringify(body)} — not the node's report door`);
     });
   },
-};
+});
 
 /**
  * 3791 (card 6.54): subscribing to a house's calendar — the subscriber's half.
@@ -1626,12 +1497,8 @@ const rootNodePage: Scenario = {
  * its „Termine" block is off, the node's own `not_found`. And our server's old
  * address answers 410: nothing of a house's calendar lies with us any more.
  */
-const rootNodeCalendar: Scenario = {
+const rootNodeCalendar = scenarioOf({
   id: 'connection.root-node-calendar',
-  category: 'connection',
-  needs: [],
-  sections: ['6.54', '6.73'],
-  steps: ['node', 'old-gone'],
   timeoutMs: 30_000,
   async run(ctx) {
     await ctx.step('node', async () => {
@@ -1649,7 +1516,7 @@ const rootNodeCalendar: Scenario = {
       if (res.status !== 410) throw new Error(`HTTP ${res.status} — our old calendar address still answers`);
     });
   },
-};
+});
 
 /**
  * 3510al (card 6.73): pairing a house node — the app's half. A phone has no
@@ -1689,12 +1556,8 @@ async function registerNodeCode(key: { jwk: JsonWebKey; deviceId: string }, toke
   }
   throw new Error('no free code after five tries');
 }
-const nodePairingCode: Scenario = {
+const nodePairingCode = scenarioOf({
   id: 'connection.node-pairing-code',
-  category: 'connection',
-  needs: [],
-  sections: ['6.73'],
-  steps: ['register', 'redeem', 'foreign-key'],
   timeoutMs: 40_000,
   async run(ctx) {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -1712,7 +1575,7 @@ const nodePairingCode: Scenario = {
       if (r.kind !== 'mismatch') throw new Error(`a code under another key answered ${r.kind}, not mismatch`);
     });
   },
-};
+});
 
 /**
  * 3500 (card 0.1.2): the accent as this device paints it. applyTheme() must
@@ -1755,12 +1618,8 @@ function contrastRatio(a: readonly number[], b: readonly number[]): number {
  * arrow it presses the arrow and keeps the press, without one it answers false
  * (the app leaves). The key press itself is the checklist's part.
  */
-const deviceBack: Scenario = {
+const deviceBack = scenarioOf({
   id: 'connection.device-back',
-  category: 'connection',
-  needs: [],
-  sections: ['0.91'],
-  steps: ['router', 'arrow', 'leave'],
   timeoutMs: 10_000,
   async run(ctx) {
     const router = await ctx.step('router', async () => {
@@ -1797,7 +1656,7 @@ const deviceBack: Scenario = {
       if (r.answer !== false) throw new Error(`a surface without a way back answered ${String(r.answer)} — the app would never leave`);
     });
   },
-};
+});
 
 /**
  * 3527 (card 9.9): the price view in Geld — what the tiles show is derived
@@ -1805,12 +1664,8 @@ const deviceBack: Scenario = {
  * device's language and number format. Example only: nothing is bought,
  * nothing leaves the device.
  */
-const moneyPrices: Scenario = {
+const moneyPrices = scenarioOf({
   id: 'connection.money-prices',
-  category: 'connection',
-  needs: [],
-  sections: ['9.9', '0.1.16'],
-  steps: ['plans', 'button'],
   timeoutMs: 10_000,
   async run(ctx) {
     await ctx.step('plans', async () => {
@@ -1826,7 +1681,7 @@ const moneyPrices: Scenario = {
       if (label.startsWith('money.') || !label.includes(formatEuro(plan.cents)) || !label.includes('12')) throw new Error(`buy button: ${label}`);
     });
   },
-};
+});
 
 /**
  * 3730d (card 9, 9.3/9.4): the Geld area's transfer code, which runs in the
@@ -1835,12 +1690,8 @@ const moneyPrices: Scenario = {
  * transfer, CRLF, an amount) reads as foreign, and a text that is no code
  * reads as none. Nothing is sent, nothing stored.
  */
-const moneyGiroCode: Scenario = {
+const moneyGiroCode = scenarioOf({
   id: 'connection.money-girocode',
-  category: 'connection',
-  needs: [],
-  sections: ['9.*', '9.3', '9.4'],
-  steps: ['build', 'own', 'foreign', 'none'],
   timeoutMs: 15_000,
   async run(ctx) {
     // Card 9 lives in the core's cards module (card 0.134.5).
@@ -1869,7 +1720,7 @@ const moneyGiroCode: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 385j (card 8.8/8.11): this device's choice of Entdecken categories. A hidden
@@ -1877,15 +1728,8 @@ const moneyGiroCode: Scenario = {
  * Entdecken updates at once, and the device's own choice is put back after.
  * Nothing leaves the device.
  */
-const discoverCategories: Scenario = {
+const discoverCategories = scenarioOf({
   id: 'connection.discover-categories',
-  category: 'connection',
-  needs: [],
-  // 3729d: the whole card — its rules run in the core's cards module (card
-  // 0.134.5), so the run waits for that module and also asks the screen's
-  // gate: this device's level decides whether Entdecken shows anything.
-  sections: ['8', '8.8', '8.11', '8.*'],
-  steps: ['gate', 'stored', 'live'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -1924,7 +1768,7 @@ const discoverCategories: Scenario = {
       else saveDiscoverCategoryPrefs(before);
     }
   },
-};
+});
 
 /**
  * 3733d (card 3, whole card): the start page's stored choices run in the
@@ -1936,12 +1780,8 @@ const discoverCategories: Scenario = {
  * to the start page, nowhere else. Everything is put back as it was; nothing
  * leaves the device.
  */
-const dashboard: Scenario = {
+const dashboard = scenarioOf({
   id: 'connection.dashboard',
-  category: 'connection',
-  needs: [],
-  sections: ['3', '3.3', '3.*'],
-  steps: ['tiles', 'columns', 'start', 'names'],
   timeoutMs: 10_000,
   async run(ctx) {
     const device = loadIdentity()?.deviceId ?? '';
@@ -2008,7 +1848,7 @@ const dashboard: Scenario = {
       else saveStartScreen(startBefore);
     }
   },
-};
+});
 
 /**
  * 3732d (card 12): the diary as this device's core keeps it (cards module,
@@ -2028,12 +1868,8 @@ function madeUpEntry(id: string, date: string, mood: DiaryMood | null, updatedAt
   return { id, date, text: id, mood, photos: [], voices: [], createdAt: updatedAt, updatedAt };
 }
 
-const diary: Scenario = {
+const diary = scenarioOf({
   id: 'connection.diary',
-  category: 'connection',
-  needs: [],
-  sections: ['12', '12.2', '12.5', '12.6', '12.7', '12.9', '12.*'],
-  steps: ['write', 'read', 'lookback', 'mood', 'questions', 'delete'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2110,7 +1946,7 @@ const diary: Scenario = {
       if (id) await deleteDiaryEntry(id).catch(() => false);
     }
   },
-};
+});
 
 /**
  * 3750d (card 13, also 3828l): the vault as this device's core keeps it
@@ -2125,12 +1961,8 @@ const diary: Scenario = {
  */
 const RFC6238_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // "12345678901234567890"
 
-const vault: Scenario = {
+const vault = scenarioOf({
   id: 'connection.vault',
-  category: 'connection',
-  needs: [],
-  sections: ['13.1', '13.2', '13.3', '13.4', '13.5', '13.10', '13.12', '13.13'],
-  steps: ['write', 'read', 'code', 'link', 'generate', 'edit', 'card', 'delete'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2205,7 +2037,7 @@ const vault: Scenario = {
       if (id) removePasswordEntry(id);
     }
   },
-};
+});
 
 /**
  * 3747e (card 2): the pairing guards and the vault fingerprint as this device's
@@ -2221,12 +2053,8 @@ function testIdentity(id: string): VaultIdentity {
   return { id, profile_root: `root-${id}`, account_secret: `secret-${id}`, recovery_jwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'd' }, nickname: id, created_at: '2020-01-01T00:00:00.000Z', hidden: false };
 }
 
-const pairingGuards: Scenario = {
+const pairingGuards = scenarioOf({
   id: 'connection.pairing-guards',
-  category: 'connection',
-  needs: [],
-  sections: ['2.7.2', '2.7.19', '2.6.4a'],
-  steps: ['code', 'ack', 'device-code', 'inbox', 'fingerprint'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2296,7 +2124,7 @@ const pairingGuards: Scenario = {
       if (later !== none) throw new Error('the time of deposit changes the fingerprint');
     });
   },
-};
+});
 
 /**
  * 3731d (card 14): Kochen as this device's core keeps it (cards module,
@@ -2307,12 +2135,8 @@ const pairingGuards: Scenario = {
  * „Essen" each. The recipe and the meal it writes are gone at the end; between
  * own devices they travel and their deletes follow, as any recipe's do.
  */
-const cooking: Scenario = {
+const cooking = scenarioOf({
   id: 'connection.cooking',
-  category: 'connection',
-  needs: [],
-  sections: ['14.*', '14.1', '14.2'],
-  steps: ['recipe', 'plan', 'rename', 'settings', 'share', 'delete'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2378,7 +2202,7 @@ const cooking: Scenario = {
       if (recipeId) removeRecipe(recipeId);
     }
   },
-};
+});
 
 /**
  * 3830c (card 11): the Kreis's part on this device's core (cards module,
@@ -2389,14 +2213,8 @@ const cooking: Scenario = {
  * not live. Nothing of the person's is written: the one „Neu" it notes is
  * taken at the end.
  */
-const circleCore: Scenario = {
+const circleCore = scenarioOf({
   id: 'connection.circle-core',
-  category: 'connection',
-  needs: [],
-  // 3749e: also '11.*' — a sheet touching card 11 as a whole is covered only by a
-  // scenario that names the whole card (3461dk); this one runs the card's core part.
-  sections: ['11.1', '11.51', '11.53', '11.*'],
-  steps: ['tile', 'news', 'queues'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2428,7 +2246,7 @@ const circleCore: Scenario = {
       if (circleQueueLive(`testlauf-${nonce}:testlauf`)) throw new Error('a made-up room counts as waiting');
     });
   },
-};
+});
 
 /**
  * 3835 (card 10): the cloud's rules on this device's core (cards module,
@@ -2441,14 +2259,8 @@ const circleCore: Scenario = {
  * transfer and the desktop relay cut files the same way everywhere. Pure:
  * nothing of the person's is read or written (a stand-in store is used).
  */
-const cloudCore: Scenario = {
+const cloudCore = scenarioOf({
   id: 'connection.cloud-core',
-  category: 'connection',
-  needs: [],
-  // '10.*': a sheet touching card 10 as a whole is covered only by a scenario
-  // that names the whole card (3461dk); this one runs the card's core parts.
-  sections: ['10.*', '10.41', '10.42', '10.43', '10.44', '10.45', '10.47', '10.48'],
-  steps: ['restore', 'listing', 'parts', 'offload', 'answer', 'cut'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2506,7 +2318,7 @@ const cloudCore: Scenario = {
       if (pieces.length !== 1 || !pieces[0].last) throw new Error('an empty file is no single piece');
     });
   },
-};
+});
 
 /**
  * 3764 (card 10.29): the cloud index and the folder control on this device's
@@ -2516,12 +2328,8 @@ const cloudCore: Scenario = {
  * one record per id. Read-only: nothing of the person's is written (a folder's
  * deletion note would be final).
  */
-const cloudIndex: Scenario = {
+const cloudIndex = scenarioOf({
   id: 'connection.cloud-index',
-  category: 'connection',
-  needs: [],
-  sections: ['10.*', '10.29', '10.6', '10.1'],
-  steps: ['guess', 'resolve', 'bookmark', 'index'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -2564,7 +2372,7 @@ const cloudIndex: Scenario = {
       }
     });
   },
-};
+});
 
 /**
  * 3636: toggle and menu buttons keep their names on Android (0.3, 0.1.33).
@@ -2575,12 +2383,8 @@ const cloudIndex: Scenario = {
  * chat line — and then reads every such button on the screen that is open.
  * What TalkBack speaks stays the checklist's part (P93).
  */
-const buttonNames: Scenario = {
+const buttonNames = scenarioOf({
   id: 'connection.button-names',
-  category: 'connection',
-  needs: [],
-  sections: ['0.3', '0.1.33'],
-  steps: ['menu', 'toggle', 'screen'],
   timeoutMs: 10_000,
   async run(ctx) {
     // The name from the content, as the accessibility tree reads it: an
@@ -2635,7 +2439,7 @@ const buttonNames: Scenario = {
       if (bad.length) throw new Error(bad.slice(0, 4).map((x) => `${x.b.tagName.toLowerCase()}: ${x.wrong}`).join('; '));
     });
   },
-};
+});
 
 /**
  * 3576au: a finger opens a selection field on tap, not on touch-down (0.1.32,
@@ -2645,12 +2449,8 @@ const buttonNames: Scenario = {
  * a finger that starts to scroll (down, cancel), of a tap (down, up, click) and
  * of a mouse press, and reads whether it stood open after each.
  */
-const selectTouch: Scenario = {
+const selectTouch = scenarioOf({
   id: 'connection.select-touch',
-  category: 'connection',
-  needs: [],
-  sections: ['0.1.32', '0.1.33'],
-  steps: ['scroll', 'tap', 'mouse'],
   timeoutMs: 10_000,
   async run(ctx) {
     const probe = document.createElement('div');
@@ -2701,7 +2501,7 @@ const selectTouch: Scenario = {
       probe.remove();
     }
   },
-};
+});
 
 /**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
@@ -2711,12 +2511,8 @@ const selectTouch: Scenario = {
  * (2.4.2 light/dark, put back afterwards); the app lock's rules answer from the
  * core (2.8) without switching anything on.
  */
-const appCore: Scenario = {
+const appCore = scenarioOf({
   id: 'connection.app-core',
-  category: 'connection',
-  needs: [],
-  sections: ['0.134', '2.8', '2.4.2'],
-  steps: ['core', 'age', 'look', 'lock'],
   timeoutMs: 45_000,
   async run(ctx) {
     await ctx.step('core', async () => {
@@ -2753,7 +2549,7 @@ const appCore: Scenario = {
       if (JSON.stringify(again) !== JSON.stringify(auto)) throw new Error(`auto-lock ${JSON.stringify(auto)} read back ${JSON.stringify(again)}`);
     });
   },
-};
+});
 
 /**
  * 3722f (card 2.3.6): the diagnostics as this device's core answers them —
@@ -2764,12 +2560,8 @@ const appCore: Scenario = {
  * itself is the smoke's (diagnostics-auto-send). The one line it leaves is
  * marked `testlauf` in the `connection` probe.
  */
-const diagnostics: Scenario = {
+const diagnostics = scenarioOf({
   id: 'connection.diagnostics',
-  category: 'connection',
-  needs: [],
-  sections: ['2.3.6'],
-  steps: ['switch', 'line', 'text', 'mask', 'auto'],
   timeoutMs: 20_000,
   async run(ctx) {
     const probe = 'connection';
@@ -2820,7 +2612,7 @@ const diagnostics: Scenario = {
       if (isDiagnosticsAutoSendOn() !== before) throw new Error('„Automatisch senden" did not come back as it was');
     });
   },
-};
+});
 
 /**
  * 3723e (card 2.3): Hilfe's requests on this device's engine — the support
@@ -2831,12 +2623,8 @@ const diagnostics: Scenario = {
  * check refuses an oversized file. All on made-up requests in memory: nothing
  * is stored, nothing is sent.
  */
-const helpRequests: Scenario = {
+const helpRequests = scenarioOf({
   id: 'connection.help-requests',
-  category: 'connection',
-  needs: [],
-  sections: ['2.3'],
-  steps: ['core', 'list', 'merge', 'status', 'files'],
   timeoutMs: 45_000,
   async run(ctx) {
     await ctx.step('core', async () => {
@@ -2877,14 +2665,10 @@ const helpRequests: Scenario = {
       if (checkSupportFiles([{ type: 'image/jpeg', size: 11 * 1024 * 1024 }]) === null) throw new Error('an 11 MB file is let through');
     });
   },
-};
+});
 
-const accentPainted: Scenario = {
+const accentPainted = scenarioOf({
   id: 'connection.accent-painted',
-  category: 'connection',
-  needs: [],
-  sections: ['0.1.2'],
-  steps: ['table', 'paint', 'contrast'],
   timeoutMs: 10_000,
   async run(ctx) {
     await ctx.step('table', async () => {
@@ -2930,7 +2714,7 @@ const accentPainted: Scenario = {
       if (short.length) throw new Error(`${loadTheme().accent} under 4.5: ${short.join('; ')}`);
     });
   },
-};
+});
 
 /**
  * 3482 (card 2.3.7): the privacy policy, both versions. In the app: the
@@ -2949,12 +2733,8 @@ const accentPainted: Scenario = {
  */
 const PRIVACY_PAGE_WAIT_MS = 15_000;
 export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g'] as const;
-const privacyPage: Scenario = {
+const privacyPage = scenarioOf({
   id: 'connection.privacy-page',
-  category: 'connection',
-  needs: [],
-  sections: ['2.3.7'],
-  steps: ['app', 'page', 'wording'],
   timeoutMs: 30_000,
   async run(ctx) {
     const de = await ctx.step('app', async () => {
@@ -2992,7 +2772,7 @@ const privacyPage: Scenario = {
       if (off.length) throw new Error(`the page does not carry ${off.join(', ')} word for word`);
     });
   },
-};
+});
 
 /** 2955iu: sends an `auth` on `ws` and reads `proven` from its `auth_ok`. */
 function authOn(ws: WebSocket, proof: Record<string, unknown>): Promise<boolean> {
@@ -3022,12 +2802,8 @@ function authOn(ws: WebSocket, proof: Record<string, unknown>): Promise<boolean>
  * closed at the end; the inbox line stays as it is — the server keeps a
  * device's identity while one proven line of it is open.
  */
-const lineProof: Scenario = {
+const lineProof = scenarioOf({
   id: 'connection.line-proof',
-  category: 'connection',
-  needs: [],
-  sections: ['4.121', '0.74'],
-  steps: ['inbox', 'replay', 'second', 'whoami', 'bare'],
   timeoutMs: 60_000,
   async run(ctx) {
     await ctx.step('inbox', async () => {
@@ -3066,7 +2842,7 @@ const lineProof: Scenario = {
       if (told.length) throw new Error(`die Frage ohne Nachweis bekam ${told.join(', ')}`);
     });
   },
-};
+});
 
 /**
  * The failed `send` of a self wake-up, in words (3633: `not_pushed` is the push
@@ -3088,12 +2864,8 @@ async function wakeRefusal(reason: string | undefined): Promise<string> {
  * page (native shell event or service worker). The app is open, so neither
  * shows a system notification; the arrival listener keeps the toast away.
  */
-const wakeSelf: Scenario = {
+const wakeSelf = scenarioOf({
   id: 'connection.wake-self',
-  category: 'connection',
-  needs: ['push'],
-  sections: ['2.4.48', '2.4.10', '4.68'],
-  steps: ['enabled', 'send', 'arrived'],
   timeoutMs: 90_000,
   async run(ctx) {
     await ctx.step('enabled', async () => {
@@ -3116,7 +2888,7 @@ const wakeSelf: Scenario = {
       off();
     }
   },
-};
+});
 
 /**
  * 3407an (card 4.125): Google does not read the kind of a wake-up. The Android
@@ -3126,12 +2898,8 @@ const wakeSelf: Scenario = {
  * Other devices wake over web push (encrypted for the push service anyway) or
  * APNs, whose kind the page never sees — they skip.
  */
-const wakeSealed: Scenario = {
+const wakeSealed = scenarioOf({
   id: 'connection.wake-sealed',
-  category: 'connection',
-  needs: ['push'],
-  sections: ['4.125'],
-  steps: ['key', 'send', 'arrived'],
   timeoutMs: 90_000,
   async run(ctx) {
     const shell = getShellInfo();
@@ -3160,7 +2928,7 @@ const wakeSealed: Scenario = {
       off();
     }
   },
-};
+});
 
 /**
  * 3407an (card 4.117): a wake-up to someone else tells the sender nothing.
@@ -3180,14 +2948,9 @@ const wakeSealed: Scenario = {
  * HTTP line stood still (the iPhone's did, on every scenario at once).
  */
 const WAKE_STRANGER_WAIT_MS = 15_000;
-const wakeStranger: Scenario = {
+const wakeStranger = scenarioOf({
   id: 'connection.wake-stranger',
-  category: 'connection',
-  needs: [],
-  sections: ['4.117'],
-  steps: ['target', 'send', 'answer'],
   timeoutMs: 100_000,
-  everyMs: 30 * 60_000,
   async run(ctx) {
     const { identity } = getTestBridge();
     const target = await ctx.step('target', async () => {
@@ -3235,7 +2998,7 @@ const wakeStranger: Scenario = {
       if (body.ok !== true || told.length) throw new Error(`die Antwort verrät mehr als ok: ${JSON.stringify(body)}`);
     });
   },
-};
+});
 
 /**
  * 2955iu (card 2.4.13): the level this device shows is the one the server
@@ -3244,12 +3007,8 @@ const wakeStranger: Scenario = {
  * supervised child at 0/6 gets `guardian_sets_fsk` — the guardian's door, as
  * it should.
  */
-const fskLevel: Scenario = {
+const fskLevel = scenarioOf({
   id: 'connection.fsk-level',
-  category: 'connection',
-  needs: [],
-  sections: ['2.4.13'],
-  steps: ['server', 'device', 'choose', 'kept'],
   timeoutMs: 30_000,
   async run(ctx) {
     const { identity } = getTestBridge();
@@ -3277,19 +3036,15 @@ const fskLevel: Scenario = {
       if (t.fsk !== level) throw new Error(`die Stufe ging von ${level} auf ${t.fsk}`);
     });
   },
-};
+});
 
 /**
  * 2955iu (card 4.73): every partner that is a contact is reachable — it has
  * its chat (the start connections read only the chats), and the pair room of
  * the two stands connected.
  */
-const pairRooms: Scenario = {
+const pairRooms = scenarioOf({
   id: 'connection.pair-rooms',
-  category: 'connection',
-  needs: ['partner'],
-  sections: ['4.73'],
-  steps: ['partners', 'chats', 'rooms'],
   timeoutMs: 120_000,
   async run(ctx) {
     const list = await ctx.step('partners', async () => {
@@ -3315,7 +3070,7 @@ const pairRooms: Scenario = {
       }
     });
   },
-};
+});
 
 const VIRTUAL_WORLD_KEY = localKey('aregoland_testwelt_szenario_konten', {
   stays: 'secret',
@@ -3347,12 +3102,8 @@ async function virtualWorld(ctx: { role: string; step<T>(name: string, fn: () =>
  */
 
 /** 4.57: the server resolves the child's devices for its guardian, and for nobody else. */
-const guardianTargets: Scenario = {
+const guardianTargets = scenarioOf({
   id: 'connection.guardian-targets',
-  category: 'connection',
-  needs: [],
-  sections: ['4.57'],
-  steps: ['world', 'guardian', 'stranger'],
   timeoutMs: 60_000,
   async run(ctx) {
     const w = await virtualWorld(ctx);
@@ -3364,15 +3115,11 @@ const guardianTargets: Scenario = {
       w.close();
     }
   },
-};
+});
 
 /** 4.26: the guardian's signed insert at the child is taken, nobody else's. */
-const guardianApprove: Scenario = {
+const guardianApprove = scenarioOf({
   id: 'connection.guardian-approve',
-  category: 'connection',
-  needs: [],
-  sections: ['4.26'],
-  steps: ['world', 'guardian', 'stranger'],
   timeoutMs: 60_000,
   async run(ctx) {
     const w = await virtualWorld(ctx);
@@ -3384,19 +3131,15 @@ const guardianApprove: Scenario = {
       w.close();
     }
   },
-};
+});
 
 /**
  * 6.22: the standing house's founder sends the public heartbeat and the house
  * stands active in the directory; another signer is refused; the FSK sign of
  * life of a house without an approval comes back `not_approved`.
  */
-const houseHeartbeat: Scenario = {
+const houseHeartbeat = scenarioOf({
   id: 'connection.house-heartbeat',
-  category: 'connection',
-  needs: [],
-  sections: ['6.22'],
-  steps: ['world', 'heartbeat', 'stranger', 'fsk'],
   timeoutMs: 60_000,
   async run(ctx) {
     const w = await virtualWorld(ctx);
@@ -3409,7 +3152,7 @@ const houseHeartbeat: Scenario = {
       w.close();
     }
   },
-};
+});
 
 /**
  * 3511 (Aras): one of our devices at 18 founds a house, a parent comes in and
@@ -3501,12 +3244,8 @@ async function closeTestHouse(identity: UserIdentity, space: Space, w: OnlineWor
  * link) and the paste from a web page — the WebView's own DOMParser, which
  * differs between the shells. Nothing leaves the device.
  */
-const housePageText: Scenario = {
+const housePageText = scenarioOf({
   id: 'house.page-text',
-  category: 'house',
-  needs: [],
-  sections: ['0.1.102', '0.1.28', '0.1.25'],
-  steps: ['write', 'page', 'paste'],
   timeoutMs: 20_000,
   async run(ctx) {
     const text = await ctx.step('write', async () => {
@@ -3528,7 +3267,7 @@ const housePageText: Scenario = {
       if (n !== '## Titel\n\n- eins\n\n**fett**') throw new Error(`Einfügen: ${JSON.stringify(n)}`);
     });
   },
-};
+});
 
 /**
  * 3645c (card 6.27): the MLS group of a large house on this device's engine —
@@ -3545,12 +3284,8 @@ const housePageText: Scenario = {
  * engine runs the group's crypto and the removal locks out.
  */
 const MLS_ENGINE_WAIT_MS = 20_000;
-const houseMlsRemove: Scenario = {
+const houseMlsRemove = scenarioOf({
   id: 'house.mls-remove',
-  category: 'house',
-  needs: [],
-  sections: ['6.27'],
-  steps: ['group', 'remove', 'lockedOut', 'stays'],
   timeoutMs: 60_000,
   async run(ctx) {
     // 3811: nothing runs between steps — an iPhone whose web view stood
@@ -3587,7 +3322,7 @@ const houseMlsRemove: Scenario = {
       if (read !== text) throw new Error(`das bleibende Gerät liest die nächste Nachricht nicht (${read === null ? 'nichts' : 'anderer Text'})`);
     });
   },
-};
+});
 
 /**
  * 3278k (card 6.25): the house call on the device's own engine, against the
@@ -3652,14 +3387,9 @@ async function houseCallInfo(spaceId: string): Promise<number | null> {
   }
 }
 
-const houseCall: Scenario = {
+const houseCall = scenarioOf({
   id: 'house.call',
-  category: 'house',
-  needs: ['calls'],
-  sections: ['6.25'],
-  steps: ['found', 'free', 'join', 'seated', 'leave', 'close'],
   timeoutMs: 420_000,
-  everyMs: 60 * 60_000,
   async run(ctx) {
     if (ctx.role !== VIRTUAL_HOST_ROLE) return;
     const { identity, calls } = getTestBridge();
@@ -3747,16 +3477,11 @@ const houseCall: Scenario = {
       if (open) await closeHouse(identity, open).catch(() => {});
     }
   },
-};
+});
 
-const houseFamily: Scenario = {
+const houseFamily = scenarioOf({
   id: 'house.family',
-  category: 'house',
-  needs: ['partner'],
-  sections: ['6.7', '6.14', '6.53', '6.87', '6.91', '6.98'],
-  steps: ['world', 'found', 'invite', 'parent', 'stranger', 'parentIn', 'childAlone', 'consent', 'childIn', 'adult', 'adultIn', 'leave', 'close'],
   timeoutMs: 600_000,
-  everyMs: 60 * 60_000,
   async run(ctx) {
     const w = await virtualWorld(ctx);
     if (!w) return;
@@ -3857,7 +3582,7 @@ const houseFamily: Scenario = {
       w.close();
     }
   },
-};
+});
 
 /**
  * 3640m (card 2.3.11): the „Lizenzen" page's list. The device loads the
@@ -3890,12 +3615,8 @@ async function serverMovedOn(listCommit: string, bundleCommit: string): Promise<
   }
 }
 
-const licencesList: Scenario = {
+const licencesList = scenarioOf({
   id: 'connection.licences',
-  category: 'connection',
-  needs: [],
-  sections: ['2.3.11'],
-  steps: ['local', 'list', 'whole'],
   timeoutMs: 30_000,
   async run(ctx) {
     await ctx.step('local', async () => {
@@ -3915,7 +3636,7 @@ const licencesList: Scenario = {
       if (gaps.length) throw new Error(`no licence text for ${gaps.slice(0, 5).map((r) => r.name).join(', ')}`);
     });
   },
-};
+});
 
 /**
  * 3748e (card 7): the world as this device's core keeps it (cards module,
@@ -3925,12 +3646,8 @@ const licencesList: Scenario = {
  * gives it back; an item is marked seen and unmarked. Everything it writes is
  * gone at the end — it is written on this device only and sent to no other.
  */
-const world: Scenario = {
+const world = scenarioOf({
   id: 'connection.world',
-  category: 'connection',
-  needs: [],
-  sections: ['7', '7.16', '7.17', '7.18', '7.19', '7.22', '7.23', '7.*'],
-  steps: ['filter', 'override', 'ceiling', 'list', 'seen', 'remove'],
   timeoutMs: 20_000,
   async run(ctx) {
     await whenCards();
@@ -3991,7 +3708,7 @@ const world: Scenario = {
       if (listFilters().some((f) => f.id === filterId)) removeFilter(filterId);
     }
   },
-};
+});
 
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,

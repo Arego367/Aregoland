@@ -102,6 +102,37 @@ function bedienungIndexPlugin(): Plugin {
 }
 
 /**
+ * 3642bl (card 0.130): the test mode's rules run in the core's test module
+ * (`aregoland_testmode`), loaded by `src/app/lib/testmode/testmode-core.ts`.
+ * A store bundle's graph still holds the test mode's files (the dead dynamic
+ * imports behind `TEST_APP` are resolved before tree-shaking drops them), and
+ * a `new URL(…wasm, import.meta.url)` emits its asset at transform time,
+ * whether the code that names it survives or not — the .wasm would ship. So in
+ * a store build the loader is a stand-in without the glue and without the
+ * .wasm; nothing calls it there (the test mode never starts).
+ * `scripts/check-store-bundle.mjs` counts the module's name as a test chunk.
+ */
+function testModuleStoreStubPlugin(testApp: boolean): Plugin {
+  const stub = [
+    "const none = () => { throw new Error('this bundle carries no test module'); };",
+    'export class TestCoreNotReady extends Error {}',
+    "export const loadTestCore = () => Promise.reject(new Error('this bundle carries no test module'));",
+    'export const num = none;',
+    'export const askTestCore = none;',
+    'export const testCoreTable = none;',
+  ].join('\n');
+  return {
+    name: 'aregoland-testmode-core-store-stub',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      if (testApp || !/\/src\/app\/lib\/testmode\/testmode-core\.ts$/.test(id)) return null;
+      return { code: stub, map: null };
+    },
+  };
+}
+
+/**
  * Vite plugin: die Sprachdateien fürs Nachladen vorbereiten (Card 0.30).
  *
  * Zwei Dinge, die zusammengehören, weil beide dieselbe Quelle lesen:
@@ -1601,6 +1632,10 @@ export default defineConfig(({ command }) => ({
           // 3642by: the cards module's loader and glue are their own chunk,
           // loaded after the first paint (card 0.134.5).
           if (id.includes('/src/app/lib/core/cards-core') || id.includes('/src/app/lib/core/wasm/aregoland_cards')) return 'aregoland-cards';
+          // 3642bl: the test module's loader and glue (card 0.130) — their own
+          // chunk in the test app's bundle, never the start chunk. A store
+          // bundle has neither (testModuleStoreStubPlugin), and no such chunk.
+          if (testAppFor(command) && (id.includes('/src/app/lib/testmode/testmode-core') || id.includes('/src/app/lib/core/wasm/aregoland_testmode'))) return 'testmode-core';
           if (id.includes('/src/app/lib/olm/') || id.includes('/src/app/lib/core/')) return 'aregoland-core';
           return unterbauChunk(id, getModuleInfo) ?? hintergrundChunk(id, getModuleInfo);
         },
@@ -1686,6 +1721,7 @@ export default defineConfig(({ command }) => ({
     licencesPlugin(),
     bedienungIndexPlugin(),
     i18nLocalesPlugin(testAppFor(command)),
+    testModuleStoreStubPlugin(testAppFor(command)),
     react(),
     tailwindcss(),
     VitePWA({

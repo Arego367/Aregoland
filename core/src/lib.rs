@@ -36,15 +36,23 @@ pub mod device_accent;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mls;
 
-#[cfg(target_arch = "wasm32")]
+// The app model's face (`AppCore`) in the start and the cards module; the
+// test module (feature `test-module`, 3642bl) carries no card and has its own
+// face (`testmode::TestCore`).
+#[cfg(all(target_arch = "wasm32", not(feature = "test-module")))]
 pub mod wasm;
 // The 1:1 sessions only in the start module (card 0.134.5).
-#[cfg(all(target_arch = "wasm32", not(feature = "cards-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module")))]
 pub mod wasm_olm;
 // The P2P line's frames, also only in the start module: the first P2P line
 // opens at start, before the cards module stands (card 0.134.5).
-#[cfg(all(target_arch = "wasm32", not(feature = "cards-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module")))]
 pub mod wasm_p2p;
 // Card 10's byte face only in the cards module (3835k).
 #[cfg(all(target_arch = "wasm32", feature = "cards-module"))]
 pub mod wasm_cloud;
+
+// The test mode's rules (card 0.130, 3642bl) — only in a test build, on every
+// target: the web's third module `aregoland_testmode`, a native test app.
+#[cfg(feature = "test-module")]
+pub mod testmode;

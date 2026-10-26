@@ -1,0 +1,12 @@
+diff --git a/core/src/testmode/text.rs b/core/src/testmode/text.rs
+--- a/core/src/testmode/text.rs
++++ b/core/src/testmode/text.rs
+@@ -157,7 +157,7 @@
+     };
+     let mid = u16s(" — Angerufener: ");
+     let room = max - start.len() as f64 - mid.len() as f64;
+-    let callee_room = (callee.len() as f64).min((room * 0.6).floor());
++    let callee_room = (callee.len() as f64).min((room * 0.5).floor()); // mutant 3642bl: the callee gets half the room
+     cat(&[&start, &tail(caller, room - callee_room), &mid, &head(callee, callee_room)])
+ }
+ 

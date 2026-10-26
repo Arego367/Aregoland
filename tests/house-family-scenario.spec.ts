@@ -163,6 +163,8 @@ test('3511: founder device and partner device go through the test house', async 
     const dom = await import('/src/app/lib/spaces-domain.ts');
     const api = await import('/src/app/lib/spaces-api.ts');
     const tt = await import('/src/app/lib/testmode/test-text.ts');
+    // 3642bl: the test texts run in the core's test module, which the test mode's start loads.
+    await (await import('/src/app/lib/testmode/testmode-core.ts')).loadTestCore();
     const me = loadIdentity()!;
     const tmpl = dom.getTemplate('community');
     const sp = await ha.newHouseRecord({
@@ -185,6 +187,7 @@ test('3511: founder device and partner device go through the test house', async 
   const knocked = await b.page.evaluate(async ({ founderId, code, spaceId }) => {
     const hp = await import('/src/app/lib/testmode/house-partner.ts');
     const api = await import('/src/app/lib/spaces-api.ts');
+    await (await import('/src/app/lib/testmode/testmode-core.ts')).loadTestCore();
     let err: string | null = null;
     await hp.joinOnInvite(founderId, 'famjoin1', code).catch((e) => { err = String(e); });
     return { err, marked: api.loadPendingRequests().some((r) => r.space_id === spaceId) };

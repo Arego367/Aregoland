@@ -9,9 +9,18 @@
  *
  * `run` reports its steps through `ctx.step`, so a red result says which step
  * failed, not only that something did (plan point 5).
+ *
+ * 3642bl: the scenario table (id, category, needs, sections, steps,
+ * `everyMs`) and the rules of the selection and the round's order are the
+ * core's (`core/src/testmode/`, the test module) — one for every platform's
+ * test app. A scenario here is the core's row with this platform's body
+ * (`scenarioOf`); the functions below are adapters. `CATEGORIES` stays as the
+ * type's vocabulary (the core's read model carries the same list,
+ * `vectors/testmode.json` holds them equal).
  */
 
 import type { Capability } from '@/app/lib/testmode/capabilities';
+import { askTestCore, loadTestCore, num, testCoreTable, type TestCoreRow } from '@/app/lib/testmode/testmode-core';
 
 /** Order of the categories in a round. */
 export const CATEGORIES = [
@@ -63,6 +72,43 @@ export interface Scenario {
   run(ctx: ScenarioContext): Promise<void>;
 }
 
+/** What a platform's catalog gives of a scenario: its id (the core's row) and what it does. */
+export interface ScenarioBody {
+  id: string;
+  /** Upper bound for one run; the runner's default when missing. */
+  timeoutMs?: number;
+  run(ctx: ScenarioContext): Promise<void>;
+}
+
+function rowOf(id: string): TestCoreRow {
+  const row = testCoreTable().scenarios.find((r) => r.id === id);
+  if (!row) throw new Error(`test mode: scenario ${id} has no row in the core's table (core/src/testmode/table.rs)`);
+  return row;
+}
+
+/**
+ * A scenario: the core's row for `body.id` with this platform's body. The row
+ * is read on first touch (no call into the core while modules load); the run
+ * awaits the test module first, so a scenario run by itself (a spec) finds it.
+ */
+export function scenarioOf(body: ScenarioBody): Scenario {
+  let row: TestCoreRow | null = null;
+  const meta = () => (row ??= rowOf(body.id));
+  return {
+    id: body.id,
+    get category() { return meta().category as Category; },
+    get needs() { return meta().needs as Capability[]; },
+    get steps() { return meta().steps; },
+    get sections() { return meta().sections; },
+    get everyMs() { return meta().everyMs; },
+    ...(body.timeoutMs !== undefined ? { timeoutMs: body.timeoutMs } : {}),
+    async run(ctx) {
+      await loadTestCore();
+      return body.run(ctx);
+    },
+  };
+}
+
 /** What the server says about the catalog: scenarios switched off for now. */
 export interface ScenarioPlan {
   disabled?: readonly string[];
@@ -81,17 +127,18 @@ export function runnableScenarios(
   lastAt: (id: string) => number | undefined = () => undefined,
   now = Date.now(),
 ): Scenario[] {
-  const off = new Set(plan.disabled ?? []);
-  const rank = (c: Category) => CATEGORIES.indexOf(c);
-  const due = (s: Scenario) => {
+  const list = catalog.map((s) => {
     const at = s.everyMs ? lastAt(s.id) : undefined;
-    return at === undefined || now - at >= s.everyMs!;
-  };
-  return catalog
-    .map((s, i) => ({ s, i }))
-    .filter(({ s }) => !off.has(s.id) && s.needs.every((n) => caps.has(n)) && due(s))
-    .sort((a, b) => rank(a.s.category) - rank(b.s.category) || a.i - b.i)
-    .map(({ s }) => s);
+    return {
+      id: s.id,
+      category: s.category,
+      needs: [...s.needs],
+      ...(s.everyMs !== undefined ? { everyMs: num(s.everyMs) } : {}),
+      ...(at !== undefined ? { lastAt: num(at) } : {}),
+    };
+  });
+  const picked = askTestCore<number[]>({ q: 'runnable', list, caps: [...caps], disabled: [...(plan.disabled ?? [])], now: num(now) });
+  return picked.map((i) => catalog[i]);
 }
 
 /** When a scenario last ran here, and when the code that ran it was loaded (3550). */
@@ -102,11 +149,7 @@ export interface LastRun {
 
 /** Does a touched card section (`6.73`, a whole card `6.*`) cover a scenario's section? */
 export function sectionTouched(touched: string, section: string): boolean {
-  if (touched.endsWith('.*')) {
-    const card = touched.slice(0, -2);
-    return section === card || section.startsWith(`${card}.`);
-  }
-  return section === touched || section.startsWith(`${touched}.`);
+  return askTestCore({ q: 'sectionTouched', touched, section });
 }
 
 /**
@@ -128,17 +171,13 @@ export function orderRound(
   lastRun: (id: string) => LastRun | undefined,
   pageLoadedAt: number,
 ): Scenario[] {
-  const entries = Object.entries(touched);
-  const rows = list.map((s, i) => {
+  const rows = list.map((s) => {
     const last = lastRun(s.id);
-    return { s, i, due: liftOf(s, entries, last, pageLoadedAt)?.at ?? null, at: last?.at ?? -1 };
+    return { sections: [...s.sections], ...(last ? { last: { at: num(last.at), loadedAt: num(last.loadedAt) } } : {}) };
   });
-  rows.sort((a, b) => {
-    if ((a.due === null) !== (b.due === null)) return a.due === null ? 1 : -1;
-    if (a.due !== null && b.due !== null && a.due !== b.due) return a.due - b.due;
-    return a.at - b.at || a.i - b.i;
-  });
-  return rows.map((r) => r.s);
+  const entries = Object.entries(touched).map(([t, at]) => [t, num(at)]);
+  const order = askTestCore<number[]>({ q: 'orderRound', list: rows, touched: entries, pageLoadedAt: num(pageLoadedAt) });
+  return order.map((i) => list[i]);
 }
 
 /**
@@ -152,13 +191,13 @@ export function liftOf(
   last: LastRun | undefined,
   pageLoadedAt: number,
 ): { section: string; at: number } | null {
-  let lift: { section: string; at: number } | null = null;
-  for (const [t, at] of entries) {
-    if (at > pageLoadedAt || (last && last.loadedAt >= at)) continue;
-    if (!s.sections.some((sec) => sectionTouched(t, sec))) continue;
-    if (lift === null || at < lift.at) lift = { section: t, at };
-  }
-  return lift;
+  return askTestCore({
+    q: 'liftOf',
+    sections: [...s.sections],
+    touched: entries.map(([t, at]) => [t, num(at)]),
+    ...(last ? { last: { at: num(last.at), loadedAt: num(last.loadedAt) } } : {}),
+    pageLoadedAt: num(pageLoadedAt),
+  });
 }
 
 /** Where a scenario stands in the device's queue (3815). */
@@ -195,22 +234,17 @@ export function roundQueue(
   pageLoadedAt: number,
   now = Date.now(),
 ): QueueEntry[] {
-  const entries = Object.entries(touched);
-  const runnable = runnableScenarios(catalog, caps, {}, (id) => lastRun(id)?.at, now);
-  const ran = new Set(runnable.map((s) => s.id));
-  const out: QueueEntry[] = orderRound(runnable, touched, lastRun, pageLoadedAt).map((s) => {
-    const lift = liftOf(s, entries, lastRun(s.id), pageLoadedAt);
-    return lift ? { id: s.id, st: 'vorn', s: lift.section, t: lift.at } : { id: s.id, st: 'reihe' };
+  const rows = catalog.map((s) => {
+    const last = lastRun(s.id);
+    return {
+      id: s.id,
+      category: s.category,
+      needs: [...s.needs],
+      sections: [...s.sections],
+      ...(s.everyMs !== undefined ? { everyMs: num(s.everyMs) } : {}),
+      ...(last ? { last: { at: num(last.at), loadedAt: num(last.loadedAt) } } : {}),
+    };
   });
-  const able = catalog.filter((s) => !ran.has(s.id) && s.needs.every((n) => caps.has(n)));
-  out.push(
-    ...able
-      .map((s) => ({ id: s.id, st: 'pause' as const, due: (lastRun(s.id)?.at ?? now) + (s.everyMs ?? 0) }))
-      .sort((a, b) => a.due - b.due),
-  );
-  for (const s of catalog) {
-    const missing = s.needs.filter((n) => !caps.has(n));
-    if (missing.length) out.push({ id: s.id, st: 'nicht', needs: [...missing] });
-  }
-  return out;
+  const entries = Object.entries(touched).map(([t, at]) => [t, num(at)]);
+  return askTestCore({ q: 'roundQueue', catalog: rows, caps: [...caps], touched: entries, pageLoadedAt: num(pageLoadedAt), now: num(now) });
 }

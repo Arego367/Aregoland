@@ -25,7 +25,8 @@ import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitation
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
-import { readHouseInviteText, trailText, TRAIL_PREFIX } from '@/app/lib/testmode/test-text';
+import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
+import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { clearClosedTestHouses, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
@@ -44,13 +45,26 @@ const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: numb
  */
 type Waiting = { since: number; last: number };
 const waitingCallers = new Map<string, Waiting>();
-/** A waiting partner that did not ask again for this long has given up. */
+/**
+ * A waiting partner that did not ask again for this long has given up — the
+ * core's rule (`core/src/testmode/rules.rs`); named here for the timers, the
+ * core's read model carries the same (`vectors/testmode.json`).
+ */
 export const WAITING_TTL_MS = 90_000;
 
-/** 3594: `from` was answered busy at `now` — it keeps its place in the line. */
+/** The line as the core reads it: `[peer, since, last]` in the Map's order. */
+function lineOf(waiting: Iterable<[string, Waiting]>): (string | number)[][] {
+  return [...waiting].map(([peer, w]) => [peer, num(w.since), num(w.last)]);
+}
+
+/**
+ * 3594: `from` was answered busy at `now` — it keeps its place in the line
+ * (the core's rule; the Map is rewritten in the core's order).
+ */
 export function noteWaiting(waiting: Map<string, Waiting>, from: string, now: number): void {
-  for (const [peer, w] of waiting) if (now - w.last > WAITING_TTL_MS) waiting.delete(peer);
-  waiting.set(from, { since: waiting.get(from)?.since ?? now, last: now });
+  const line = askTestCore<[string, number, number][]>({ q: 'noteWaiting', line: lineOf(waiting), from, now: num(now) });
+  waiting.clear();
+  for (const [peer, since, last] of line) waiting.set(peer, { since, last });
 }
 
 /**
@@ -135,8 +149,7 @@ export function leaveChatWith(peer: string, calls: { openChat(): string | null; 
  * of several devices need not be the device that announced the call.
  */
 export function callerDevice(roomId: string | undefined, myId: string): string | null {
-  if (!roomId || !roomId.includes(':')) return null;
-  return roomId.split(':').find((p) => p !== myId) ?? null;
+  return askTestCore({ q: 'callerDevice', roomId, myId });
 }
 
 /**
@@ -330,13 +343,15 @@ export function servingPartnerCall(): boolean {
 }
 
 /**
- * Must the announcement of `from` be answered „busy“? Yes while the page is
- * in the background (3489), while a partner's call taken here still runs (3489),
- * while this device calls, while another partner's call is due here, while a partner answered busy before
- * still waits its turn (3594), while this device itself waits its turn and came first (3595), and while it
- * waits for the answer to its own announcement — except when that went to `from` itself:
- * both announced at once, then the lower device id calls first and the other
- * takes the call.
+ * Must the announcement of `from` be answered „busy“? The core's rule
+ * (`core/src/testmode/rules.rs` `call_busy`, with its reasons: 3489, 3594,
+ * 3595, 3642ca): yes while the page is in the background, the run is paused,
+ * a partner's call taken here still runs, this device calls, another
+ * partner's call is due here, a partner answered busy before still waits its
+ * turn and came first, this device itself waits its turn and came first, or
+ * it waits for the answer to its own announcement — except when that went to
+ * `from` itself: both announced at once, then the lower device id calls first
+ * and the other takes the call.
  */
 export function callBusy(o: {
   own: OwnCall;
@@ -360,19 +375,25 @@ export function callBusy(o: {
    */
   paused?: boolean;
 }): boolean {
-  if (o.hidden || o.paused || o.serving || o.own === 'calling') return true;
-  for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
-  const list = [...(o.waiting ?? [])];
-  const mine = list.find(([peer]) => peer === o.from)?.[1].since ?? o.now;
-  for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine) return true;
-  if (o.own === 'waiting' && o.target !== o.from) return (o.ownSince ?? o.now) <= mine;
-  if (o.own !== 'announcing' && o.own !== 'waiting') return false;
-  return o.target !== o.from || o.myId < o.from;
+  return askTestCore({
+    q: 'callBusy',
+    own: o.own,
+    target: o.target,
+    myId: o.myId,
+    from: o.from,
+    armed: [...o.armed].map(([peer, a]) => [peer, num(a.until)]),
+    now: num(o.now),
+    hidden: o.hidden,
+    serving: o.serving,
+    waiting: o.waiting == null ? o.waiting : lineOf(o.waiting),
+    ownSince: o.ownSince === undefined || o.ownSince === null ? o.ownSince : num(o.ownSince),
+    paused: o.paused,
+  });
 }
 
 /** The receipt that says „busy, ask again later“. */
 export function busyNonce(nonce: string): string {
-  return `${nonce}b`;
+  return askTestCore({ q: 'busyNonce', nonce });
 }
 
 /**
@@ -381,7 +402,7 @@ export function busyNonce(nonce: string): string {
  * Galaxy for 15 min, and safari-mac read only „kind besetzt 14×“).
  */
 export function pausedNonce(nonce: string): string {
-  return `${nonce}p`;
+  return askTestCore({ q: 'pausedNonce', nonce });
 }
 
 const answered = new Set<string>();
@@ -416,10 +437,7 @@ export const ANNOUNCE_FRESH_MS = 90_000;
  * or leave it — answered already, or its caller moved on.
  */
 export function announceAction(o: { nonce: string; at: number | undefined; mine: Set<string>; now: number }): 'answer' | 'rearm' | 'skip' {
-  const fresh = o.at !== undefined && o.now - o.at <= ANNOUNCE_FRESH_MS;
-  if (o.mine.has(receiptText(o.nonce))) return fresh ? 'rearm' : 'skip';
-  if (o.mine.has(receiptText(busyNonce(o.nonce))) || !fresh) return 'skip';
-  return 'answer';
+  return askTestCore({ q: 'announceAction', nonce: o.nonce, ...(o.at !== undefined ? { at: num(o.at) } : {}), mine: [...o.mine], now: num(o.now) });
 }
 
 async function partnerIds(deviceId?: string): Promise<Set<string>> {
@@ -451,7 +469,7 @@ async function answerTexts(): Promise<void> {
       // once the house stands here, or by a trail line saying why not.
       const inv = readHouseInviteText(m.text);
       if (inv) {
-        if (answered.has(inv.nonce) || mine.has(receiptText(inv.nonce)) || [...mine].some((x) => x.startsWith(`${TRAIL_PREFIX} ${inv.nonce} `))) continue;
+        if (answered.has(inv.nonce) || mine.has(receiptText(inv.nonce)) || [...mine].some((x) => readTrailText(x, inv.nonce) !== null)) continue;
         answered.add(inv.nonce);
         await joinOnInvite(peer, inv.nonce, inv.code).catch(() => answered.delete(inv.nonce));
         continue;

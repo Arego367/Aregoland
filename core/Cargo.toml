@@ -17,6 +17,14 @@ crate-type = ["cdylib", "rlib"]
 # loaded after the first paint). Native builds carry every card and ignore it.
 [features]
 cards-module = []
+# The test mode's rules (card 0.130, 3642bl): a third WebAssembly module,
+# `aregoland_testmode`, that only the test app's bundle loads — never a store
+# bundle (Aras 3653a, `scripts/check-store-bundle.mjs`). It carries no card:
+# only `testmode` (the test texts, the scenario table and selection, the
+# partner half's decisions). Native builds link it only with this feature too,
+# so a native store app never carries it; `cargo test` turns it on through the
+# dev-dependency on this crate below.
+test-module = []
 
 [dependencies]
 # Pinned exactly: a new vodozemac is a new review of what the app ships.
@@ -76,6 +84,12 @@ webpki-roots = "=1.0.11"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "time", "sync", "macros"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "__rustls-tls"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
+
+# The crate itself with the test module, for its own tests only (3642bl):
+# dev-dependencies never reach a build, so `cargo build` and the WebAssembly
+# builds stay without `test-module`, while `cargo test` checks it.
+[dev-dependencies]
+aregoland-core = { path = ".", features = ["test-module"] }
 
 # Test tools only (the net driver's tests, 3642l): certificate chains and a
 # local TLS server. Nothing of it enters the app.

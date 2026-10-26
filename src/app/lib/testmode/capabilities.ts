@@ -9,7 +9,14 @@
  * This file is the pure half: it turns measured facts (`DeviceProbe`) into the
  * set of capabilities. Measuring stands in `device-probe.ts`, so the rule can
  * be checked without a browser (tests/testmode-core.smoke.mjs).
+ *
+ * 3642bl: the rule is the core's (`core/src/testmode/rules.rs`, the test
+ * module), the same a native test app runs; these are adapters.
+ * `CAPABILITIES` stays as the type's vocabulary (the core's read model
+ * carries the same list, `vectors/testmode.json` holds them equal).
  */
+
+import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 
 export const CAPABILITIES = [
   'camera',
@@ -36,15 +43,15 @@ export interface DeviceProbe {
 }
 
 export function capabilitiesFrom(p: DeviceProbe): Set<Capability> {
-  const caps = new Set<Capability>();
-  if (p.videoInputs > 0) caps.add('camera');
-  if (p.audioInputs > 0) caps.add('microphone');
-  if (p.geolocation) caps.add('location');
-  // A call needs the peer connection and something to speak into.
-  if (p.webrtc && p.audioInputs > 0) caps.add('calls');
-  if (p.wakeWhenClosed) caps.add('push');
-  if (p.systemNotifications) caps.add('notifications');
-  return caps;
+  const probe = {
+    videoInputs: num(p.videoInputs),
+    audioInputs: num(p.audioInputs),
+    geolocation: p.geolocation,
+    webrtc: p.webrtc,
+    wakeWhenClosed: p.wakeWhenClosed,
+    systemNotifications: p.systemNotifications,
+  };
+  return new Set(askTestCore<Capability[]>({ q: 'capabilities', probe }));
 }
 
 /**
@@ -54,8 +61,5 @@ export function capabilitiesFrom(p: DeviceProbe): Set<Capability> {
  * anyway, so the fetch error shows red instead of hiding behind „absent".
  */
 export function withPartner(caps: ReadonlySet<Capability>, partnerCount: number | null): Set<Capability> {
-  const next = new Set(caps);
-  if (partnerCount === 0) next.delete('partner');
-  else next.add('partner');
-  return next;
+  return new Set(askTestCore<Capability[]>({ q: 'withPartner', caps: [...caps], partnerCount: partnerCount === null ? null : num(partnerCount) }));
 }

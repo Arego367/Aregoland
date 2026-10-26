@@ -19,6 +19,7 @@ import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/tes
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
 import { reportQueue, reportResult } from '@/app/lib/testmode/report';
+import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partners } from '@/app/lib/testmode/peer';
 import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
@@ -248,6 +249,11 @@ export async function startTestRun(role: string): Promise<void> {
   if (state.running && state.role === role) return;
   setStartStage('probe');
   try {
+    // 3642bl: the run's rules are the core's test module — loaded at the test
+    // mode's start; asked again here, so a start whose load failed tries once
+    // more, and a module that still does not come names itself in the start
+    // watch's red.
+    await loadTestCore();
     const first = await probeDevice();
     unanswered = first.unanswered;
     const caps = capabilitiesFrom(first.probe);

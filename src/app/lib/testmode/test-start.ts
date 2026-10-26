@@ -14,8 +14,14 @@ import { initTestWorld, isTestWorld } from '@/app/lib/testmode/test-world';
 import { isTestMode, noteArrival, testCallsSilent, TEST_MODE_EVENT } from '@/app/lib/testmode/test-mode-state';
 import { startSetupDrive, wishFromHash } from '@/app/lib/testmode/setup-drive';
 import { hasChosenLanguage, setLanguage } from '@/i18n/i18n';
+import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 
 export async function startTestMode(): Promise<void> {
+  // 3642bl: the test mode's rules run in the core's test module (only this
+  // bundle carries it) — loaded before anything of the test mode asks them.
+  // A failed load does not hold the start: the first question tries again and
+  // a run that cannot ask says so (TestCoreNotReady in its start watch).
+  await loadTestCore().catch((err: unknown) => console.warn('[testmode] the test module did not load', err));
   setTestHooks({
     isTestMode,
     onTestModeChange: (fn) => {

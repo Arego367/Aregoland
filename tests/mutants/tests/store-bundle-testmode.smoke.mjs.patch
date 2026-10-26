@@ -1,0 +1,12 @@
+diff --git a/scripts/check-store-bundle.mjs b/scripts/check-store-bundle.mjs
+--- a/scripts/check-store-bundle.mjs
++++ b/scripts/check-store-bundle.mjs
+@@ -38,7 +38,7 @@
+  * module (3642bl, card 0.130): its .wasm is an asset `aregoland_testmode_bg-<hash>.wasm`,
+  * a binary no marker reads, so its name alone must count.
+  */
+-export const TEST_CHUNK = /(^|\/)(TestMode|TestRun|TestRole|TestProfiles|test-start|test-mode-state|testmode|aregoland_testmode)[^/]*$/i;
++export const TEST_CHUNK = /(^|\/)(TestMode|TestRun|TestRole|TestProfiles|test-start|test-mode-state|testmode)[^/]*$/i; // mutant 3642bl: the test module by its name not known
+ 
+ /**
+  * Files whose text the markers read. 3642bl: the .wasm modules too — the test

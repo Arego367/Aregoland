@@ -56,13 +56,25 @@ export const CORE_CARDS_MODULE_MEASURED = 1_644_640; // card 5 Day's occurrence 
 export const CORE_CARDS_MODULE_MARGIN = 16 * 1024;
 export const CORE_CARDS_MODULE_BUDGET = CORE_CARDS_MODULE_MEASURED + CORE_CARDS_MODULE_MARGIN;
 
+/**
+ * The test module (card 0.130, 3642bl: cargo feature `test-module`, the test
+ * mode's rules, no card) is loaded only by the test app's bundle — never by a
+ * store bundle — so its size costs no person anything; it has a wall anyway,
+ * so it does not grow unnoticed (something pulling a card or the 1:1 sessions
+ * into it would show here first). Raised by what a change that moves more of
+ * the test mode in measured.
+ */
+export const CORE_TESTMODE_MODULE_MEASURED = 181_363; // texts, table, selection and queue, partner half (3642bl), 26.10.2026
+export const CORE_TESTMODE_MODULE_MARGIN = 16 * 1024;
+export const CORE_TESTMODE_MODULE_BUDGET = CORE_TESTMODE_MODULE_MEASURED + CORE_TESTMODE_MODULE_MARGIN;
+
 export function checkCoreWasm(folder = dir) {
   const manifest = JSON.parse(readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8'));
   const findings = [];
   const names = Object.keys(manifest.files ?? {});
   if (!names.some((n) => n.endsWith('.wasm'))) findings.push('MANIFEST.json names no .wasm');
-  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm']) {
-    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (both modules of the split, card 0.134.5)`);
+  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm', 'aregoland_testmode_bg.wasm']) {
+    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (the modules of the split, card 0.134.5, and the test module, 0.130)`);
   }
   for (const name of names) {
     let bytes;
@@ -77,6 +89,9 @@ export function checkCoreWasm(folder = dir) {
     }
     if (name === 'aregoland_cards_bg.wasm' && bytes.length > CORE_CARDS_MODULE_BUDGET) {
       findings.push(`${name}: ${bytes.length} bytes — over the cards-module budget ${CORE_CARDS_MODULE_BUDGET} (card 0.134.5, 3642bz)`);
+    }
+    if (name === 'aregoland_testmode_bg.wasm' && bytes.length > CORE_TESTMODE_MODULE_BUDGET) {
+      findings.push(`${name}: ${bytes.length} bytes — over the test-module budget ${CORE_TESTMODE_MODULE_BUDGET} (card 0.130, 3642bl)`);
     }
     const got = createHash('sha256').update(bytes).digest('hex');
     if (got !== manifest.files[name]) findings.push(`${name}: sha256 ${got} ≠ manifest ${manifest.files[name]}`);

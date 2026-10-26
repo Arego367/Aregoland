@@ -1,11 +1,13 @@
---- a/src/app/lib/testmode/partner-half.ts
-+++ b/src/app/lib/testmode/partner-half.ts
-@@ -352,7 +352,7 @@
-   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
-   const list = [...(o.waiting ?? [])];
-   const mine = list.find(([peer]) => peer === o.from)?.[1].since ?? o.now;
--  for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine) return true;
-+  for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine && false) return true; // mutant 3594: no line, the random retry decides
-   if (o.own === 'waiting' && o.target !== o.from) return (o.ownSince ?? o.now) <= mine;
-   if (o.own !== 'announcing' && o.own !== 'waiting') return false;
-   return o.target !== o.from || o.myId < o.from;
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/testmode/rules.rs b/core/src/testmode/rules.rs
+--- a/core/src/testmode/rules.rs
++++ b/core/src/testmode/rules.rs
+@@ -263,7 +263,7 @@
+         return true;
+     }
+     let mine = o.waiting.iter().find(|(peer, _)| *peer == o.from).map_or(o.now, |(_, w)| w.since);
+-    if o.waiting.iter().any(|(peer, w)| *peer != o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine) {
++    if o.waiting.iter().any(|(peer, w)| *peer != o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine && false) { // mutant 3594: no line, the random retry decides
+         return true;
+     }
+     if o.own == Some(OwnCall::Waiting) && o.target.as_ref() != Some(&o.from) {

@@ -2,7 +2,15 @@
  * The one form of a test text between test devices (3461g):
  * `[Testlauf] <scenario> <nonce>`, answered by `[Testlauf-Quittung] <nonce>`.
  * Pure — held by tests/testmode-peer.smoke.mjs.
+ *
+ * 3642bl: the forms are the core's (`core/src/testmode/text.rs`, the test
+ * module) — a native test app writes and reads exactly the same, or its
+ * partner on the web never answers. These are adapters; the prefixes stay
+ * here as the forms' names (the core's read model carries the same,
+ * `vectors/testmode.json` holds them equal).
  */
+
+import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 
 export const TEST_PREFIX = '[Testlauf]';
 export const RECEIPT_PREFIX = '[Testlauf-Quittung]';
@@ -16,17 +24,16 @@ export function newNonce(): string {
 }
 
 export function testText(scenario: string, nonce: string): string {
-  return `${TEST_PREFIX} ${scenario} ${nonce}`;
+  return askTestCore({ q: 'testText', scenario, nonce });
 }
 
-/** A test text's scenario and nonce, or null. */
+/** A test text's scenario and nonce, or null — only the whole (trimmed) message in the exact form. */
 export function readTestText(text: string): { scenario: string; nonce: string } | null {
-  const m = /^\[Testlauf\] ([a-z]+\.[a-z0-9-]+) ([a-z0-9]{4,16})$/.exec(text.trim());
-  return m ? { scenario: m[1], nonce: m[2] } : null;
+  return askTestCore({ q: 'readTestText', text });
 }
 
 export function receiptText(nonce: string): string {
-  return `${RECEIPT_PREFIX} ${nonce}`;
+  return askTestCore({ q: 'receiptText', nonce });
 }
 
 /**
@@ -36,13 +43,12 @@ export function receiptText(nonce: string): string {
 export const TRAIL_PREFIX = '[Testlauf-Spur]';
 
 export function trailText(nonce: string, text: string): string {
-  return `${TRAIL_PREFIX} ${nonce} ${text}`;
+  return askTestCore({ q: 'trailText', nonce, text });
 }
 
 /** What the partner saw, from its answer to `nonce`, or null. */
 export function readTrailText(text: string, nonce: string): string | null {
-  const head = `${TRAIL_PREFIX} ${nonce} `;
-  return text.startsWith(head) ? text.slice(head.length) : null;
+  return askTestCore({ q: 'readTrailText', text, nonce });
 }
 
 /**
@@ -52,14 +58,7 @@ export function readTrailText(text: string, nonce: string): string | null {
  * says why nobody took the call. The callee gets up to 60 % of the room left.
  */
 export function callErrorText(failed: string, caller: string, callee: string | null, max: number): string {
-  const tail = (t: string, room: number) => (t.length <= room ? t : `…${t.slice(t.length - Math.max(0, room - 1))}`);
-  const head = (t: string, room: number) => (t.length <= room ? t : `${t.slice(0, Math.max(0, room - 1))}…`);
-  const start = `${failed} — Anrufer: `;
-  if (callee === null) return start + tail(caller, max - start.length);
-  const mid = ' — Angerufener: ';
-  const room = max - start.length - mid.length;
-  const calleeRoom = Math.min(callee.length, Math.floor(room * 0.6));
-  return start + tail(caller, room - calleeRoom) + mid + head(callee, calleeRoom);
+  return askTestCore({ q: 'callErrorText', failed, caller, callee, max: num(max) });
 }
 
 /** 3592: why a call announcement waited, counted per try. */
@@ -83,23 +82,17 @@ export interface AnnounceWaits {
  * the busy side instead of „the partner or this device“.
  */
 export function announceGaveUpText(role: string, minutes: number, w: AnnounceWaits): string {
-  // 3603: only silence, nobody busy — the announcement never came through.
-  if (w.unanswered && !w.partnerBusy && !w.armedHere && !w.inCallHere && !w.hiddenHere) {
-    return `${role} hat den Anruf-Hinweis ${minutes} min lang nicht bestätigt (${w.unanswered}× gefragt, je 60 s gewartet)`;
-  }
-  return `${role} oder dieses Gerät war ${minutes} min lang selbst im Anruf oder im Hintergrund`
-    + ` (${role} besetzt ${w.partnerBusy}×${w.partnerPaused ? `, davon ${role} angehalten ${w.partnerPaused}×` : ''}; hier: Anruf erwartet ${w.armedHere}×, im Anruf ${w.inCallHere}×, im Hintergrund ${w.hiddenHere}×)`
-    + (w.unanswered ? `; ${role} unbeantwortet ${w.unanswered}×` : '');
+  const waits = { partnerBusy: num(w.partnerBusy), partnerPaused: num(w.partnerPaused), armedHere: num(w.armedHere), inCallHere: num(w.inCallHere), hiddenHere: num(w.hiddenHere), unanswered: num(w.unanswered) };
+  return askTestCore({ q: 'announceGaveUpText', role, minutes: num(minutes), waits });
 }
 
 /** The file name a test picture carries: `testlauf-<scenario>-<nonce>.png` (3461bl). */
 export function testFileName(scenario: string, nonce: string): string {
-  return `testlauf-${scenario}-${nonce}.png`;
+  return askTestCore({ q: 'testFileName', scenario, nonce });
 }
 
 export function readTestFileName(name: string | undefined): { scenario: string; nonce: string } | null {
-  const m = /^testlauf-([a-z]+\.[a-z0-9-]+)-([a-z0-9]{4,16})\.png$/.exec(name ?? '');
-  return m ? { scenario: m[1], nonce: m[2] } : null;
+  return askTestCore({ q: 'readTestFileName', name });
 }
 
 /** A 1×1 PNG — the test picture; no camera, no person in it. */
@@ -114,19 +107,18 @@ export const TEST_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 export const HOUSE_INVITE_PREFIX = '[Testlauf-Haus]';
 
 export function houseInviteText(nonce: string, code: string): string {
-  return `${HOUSE_INVITE_PREFIX} ${nonce} ${code}`;
+  return askTestCore({ q: 'houseInviteText', nonce, code });
 }
 
 export function readHouseInviteText(text: string): { nonce: string; code: string } | null {
-  const m = /^\[Testlauf-Haus\] ([a-z0-9]{4,16}) ([A-Z2-9]{4,8}|QR[A-Z2-9]{26})$/.exec(text.trim());
-  return m ? { nonce: m[1], code: m[2] } : null;
+  return askTestCore({ q: 'readHouseInviteText', text });
 }
 
 /** The name of a test house — the partner half leaves and clears only houses named so. */
 export function testHouseName(nonce: string): string {
-  return `Testlauf-Haus ${nonce}`;
+  return askTestCore({ q: 'testHouseName', nonce });
 }
 
 export function isTestHouseName(name: string | undefined): boolean {
-  return /^Testlauf-Haus [a-z0-9]{4,16}$/.test(name ?? '');
+  return askTestCore({ q: 'isTestHouseName', name });
 }

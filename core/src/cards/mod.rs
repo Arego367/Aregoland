@@ -9,6 +9,10 @@
 //! first paint. A card goes into the start module only by a decision on card
 //! 0.134.5 (the start budget in `scripts/check-core-wasm.mjs`). Native builds
 //! carry both lists in one model.
+//!
+//! The test module (cargo feature `test-module`, 3642bl) is a third
+//! WebAssembly build of this crate: it carries no card — only the test mode's
+//! rules (`crate::testmode`) — so neither list is in it.
 
 use crate::viewmodel::JsonFace;
 
@@ -42,7 +46,7 @@ pub mod passwords;
 pub mod world;
 
 /// The cards the first screen needs (start module).
-#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 fn start_cards() -> Vec<Box<dyn JsonFace>> {
     vec![Box::new(app::App::default()), Box::new(dashboard::Dashboard::default()), Box::new(people::People)]
 }
@@ -75,7 +79,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
 pub fn all() -> Vec<Box<dyn JsonFace>> {
     #[allow(unused_mut)]
     let mut out: Vec<Box<dyn JsonFace>> = Vec::new();
-    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     out.extend(start_cards());
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     out.extend(later_cards());

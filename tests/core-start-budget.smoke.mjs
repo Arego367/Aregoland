@@ -12,13 +12,15 @@
 //   B3  a module at the budget is none
 //   B4  the cards module one byte over ITS budget is a finding (3642bz)
 //   B5  at its budget none
+//   B6  the test module one byte over ITS budget is a finding (3642bl)
+//   B7  at its budget none
 //
 // Runs as:  npx tsx tests/core-start-budget.smoke.mjs
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkCoreWasm, CORE_CARDS_MODULE_BUDGET, CORE_START_MODULE_BUDGET } from "../scripts/check-core-wasm.mjs";
+import { checkCoreWasm, CORE_CARDS_MODULE_BUDGET, CORE_START_MODULE_BUDGET, CORE_TESTMODE_MODULE_BUDGET } from "../scripts/check-core-wasm.mjs";
 
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`  ok  ${m}`); else { failed++; console.error(`  XX  ${m}`); } };
@@ -48,6 +50,15 @@ rmSync(cardsOver, { recursive: true, force: true });
 const cardsAt = folderWith(CORE_CARDS_MODULE_BUDGET, "aregoland_cards_bg.wasm");
 ok(checkCoreWasm(cardsAt).length === 0, "B5 at its budget nothing is found");
 rmSync(cardsAt, { recursive: true, force: true });
+
+// 3642bl: the test module (card 0.130) has its own number too.
+const testOver = folderWith(CORE_TESTMODE_MODULE_BUDGET + 1, "aregoland_testmode_bg.wasm");
+const tf = checkCoreWasm(testOver);
+ok(tf.length === 1 && tf[0].includes(String(CORE_TESTMODE_MODULE_BUDGET)), "B6 the test module one byte over its budget stops the build");
+rmSync(testOver, { recursive: true, force: true });
+const testAt = folderWith(CORE_TESTMODE_MODULE_BUDGET, "aregoland_testmode_bg.wasm");
+ok(checkCoreWasm(testAt).length === 0, "B7 at its budget nothing is found");
+rmSync(testAt, { recursive: true, force: true });
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\ncore-start-budget: all checks passed");

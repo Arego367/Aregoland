@@ -33,10 +33,20 @@ const MARKERS = [
   { name: "the shell's world question (get_world)", test: (s) => s.includes("get_world") },
 ];
 
-/** Chunk names rollup gives the test mode's modules. */
-const TEST_CHUNK = /(^|\/)(TestMode|TestRun|TestRole|TestProfiles|test-start|test-mode-state|testmode)[^/]*$/i;
+/**
+ * Chunk names rollup gives the test mode's modules — and the core's test
+ * module (3642bl, card 0.130): its .wasm is an asset `aregoland_testmode_bg-<hash>.wasm`,
+ * a binary no marker reads, so its name alone must count.
+ */
+export const TEST_CHUNK = /(^|\/)(TestMode|TestRun|TestRole|TestProfiles|test-start|test-mode-state|testmode|aregoland_testmode)[^/]*$/i;
 
-const TEXT = /\.(js|mjs|css|html|json|webmanifest|txt|map)$/i;
+/**
+ * Files whose text the markers read. 3642bl: the .wasm modules too — the test
+ * texts' form (`[Testlauf]`) lives in the core's test module since the test
+ * mode's rules run there, and a module's strings are plain bytes in it; no
+ * start or cards module carries any marker.
+ */
+const TEXT = /\.(js|mjs|css|html|json|webmanifest|txt|map|wasm)$/i;
 
 function files(dir) {
   const out = [];

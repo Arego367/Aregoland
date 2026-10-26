@@ -9,6 +9,10 @@
 //   * 3550: the round turns — a scenario whose card section a change touched
 //     since it last ran (on code loaded after the change) goes first, the
 //     rest follow longest-unrun first.
+//   * 3642bl: the scenario table is the core's (core/src/testmode/table.rs) and
+//     the bodies are the web's (catalog.ts): both name the same ids in the
+//     same order, every row's metadata reads through, and the vocabularies
+//     the web names for its types are the core's.
 //
 // Runs as:  npx tsx tests/testmode-core.smoke.mjs
 
@@ -147,6 +151,32 @@ console.log('\n— 3550: the turning order —');
   ok(ids(orderRound(list, { '4.30': 500 }, (id) => (id === 'b' ? { at: 600, loadedAt: 50 } : runs[id]), 1000)) === 'b,a,c,d', 'run after the change but on older code → still ahead');
   ok(ids(orderRound(list, { '4.30': 1500 }, last, 1000)) === 'a,c,b,d', 'a change this page does not have yet lifts nothing');
   ok(sectionTouched('6.73', '6.73.2') && !sectionTouched('6.7', '6.73') && sectionTouched('0.*', '0.1.104') && !sectionTouched('6.*', '60.1'), 'section match: exact, below, whole card — never a prefix of a number');
+}
+
+console.log("\n— 3642bl: the core's table and the web's bodies —");
+{
+  const { SCENARIO_CATALOG } = await import('../src/app/lib/testmode/catalog.ts');
+  const { testCoreTable } = await import('../src/app/lib/testmode/testmode-core.ts');
+  const { CATEGORIES } = await import('../src/app/lib/testmode/scenarios.ts');
+  const { CAPABILITIES } = await import('../src/app/lib/testmode/capabilities.ts');
+  const { TEST_PREFIX, RECEIPT_PREFIX, TRAIL_PREFIX, HOUSE_INVITE_PREFIX } = await import('../src/app/lib/testmode/test-text.ts');
+  const { WAITING_TTL_MS, ANNOUNCE_FRESH_MS } = await import('../src/app/lib/testmode/partner-half.ts');
+  const table = testCoreTable();
+  const coreIds = table.scenarios.map((r) => r.id);
+  const webIds = SCENARIO_CATALOG.map((s) => s.id);
+  const onlyCore = coreIds.filter((id) => !webIds.includes(id));
+  const onlyWeb = webIds.filter((id) => !coreIds.includes(id));
+  ok(!onlyCore.length && !onlyWeb.length, `the core's table and the web's bodies name the same ids [core]${onlyCore.length ? ` — no body: ${onlyCore.join(', ')}` : ''}${onlyWeb.length ? ` — no row: ${onlyWeb.join(', ')}` : ''}`);
+  ok(coreIds.join(',') === webIds.join(','), 'in the same order (the catalog order within a category) [core]');
+  ok(new Set(coreIds).size === coreIds.length, 'no id twice');
+  const broken = SCENARIO_CATALOG.filter((s) => {
+    try { return !CATEGORIES.includes(s.category) || !s.steps.length || !s.sections.length || !s.needs.every((n) => CAPABILITIES.includes(n)); } catch { return true; }
+  });
+  ok(!broken.length, `every scenario reads its row: a known category, steps, sections, known needs${broken.length ? ` — not: ${broken.map((s) => s.id).join(', ')}` : ''}`);
+  ok(table.categories.join(',') === CATEGORIES.join(',') && table.capabilities.join(',') === CAPABILITIES.join(','), 'the categories and capabilities the web names for its types are the core\'s');
+  ok(table.prefixes.test === TEST_PREFIX && table.prefixes.receipt === RECEIPT_PREFIX && table.prefixes.trail === TRAIL_PREFIX && table.prefixes.houseInvite === HOUSE_INVITE_PREFIX, 'the test texts\' prefixes the web names are the core\'s');
+  ok(table.waitingTtlMs === WAITING_TTL_MS, 'the busy line\'s patience the web\'s timers name is the core\'s');
+  ok(table.announceFreshMs === ANNOUNCE_FRESH_MS, 'how long an announcement stays fresh, as the web names it, is the core\'s (3775)');
 }
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

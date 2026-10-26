@@ -1,0 +1,134 @@
+//! The scenario table of the test mode (3461e, card 0.130): every scenario
+//! all test devices carry, with what it needs, the card sections whose
+//! function it runs and its steps. One table for every platform's test app —
+//! the KZ keeps results under the id, the test-run screen shows „Schritt n
+//! von m" from the steps (each step's text is
+//! `testmode.scenario.<id>.steps.<step>`), and the round's order lifts a
+//! scenario whose section a change touched (3550). What a scenario DOES stays
+//! with each platform (the web's bodies are `testmode/catalog.ts`, keyed by
+//! the id); `tests/testmode-core.smoke.mjs` holds that both name the same ids
+//! in the same order. A new function brings its row here and its body there
+//! (plan 3461a point 6).
+//!
+//! * `needs`: the capabilities a device must have (`rules::CAPABILITIES`).
+//! * `sections`: the card sections it runs (3461aa).
+//! * `every_ms`: at most one run in this time on a device (3483) — for a
+//!   scenario that spends a pot the server keeps per address, which all test
+//!   devices behind one connection share; `None`: every round.
+//!
+//! The list order is the catalog order within a category.
+
+/// One scenario's row.
+#[derive(Debug, Clone, Copy)]
+pub struct Row {
+    /// `<category>.<name>` — the KZ keeps results under it.
+    pub id: &'static str,
+    pub category: &'static str,
+    pub needs: &'static [&'static str],
+    pub sections: &'static [&'static str],
+    pub steps: &'static [&'static str],
+    pub every_ms: Option<f64>,
+}
+
+const MINUTE: f64 = 60_000.0;
+const HOUR: f64 = 60.0 * MINUTE;
+
+const fn row(
+    id: &'static str,
+    category: &'static str,
+    needs: &'static [&'static str],
+    sections: &'static [&'static str],
+    steps: &'static [&'static str],
+    every_ms: Option<f64>,
+) -> Row {
+    Row { id, category, needs, sections, steps, every_ms }
+}
+
+/// Every scenario, in catalog order.
+pub const SCENARIOS: &[Row] = &[
+    row("connection.server-version", "connection", &[], &["0.130"], &["request", "answer"], None),
+    row("connection.licences", "connection", &[], &["2.3.11"], &["local", "list", "whole"], None),
+    row("connection.account", "connection", &[], &["3.1"], &["consent", "identity", "whoami"], None),
+    row("connection.line-proof", "connection", &[], &["4.121", "0.74"], &["inbox", "replay", "second", "whoami", "bare"], None),
+    row("connection.fsk-level", "connection", &[], &["2.4.13"], &["server", "device", "choose", "kept"], None),
+    row("connection.wake-self", "connection", &["push"], &["2.4.48", "2.4.10", "4.68"], &["enabled", "send", "arrived"], None),
+    row("connection.wake-sealed", "connection", &["push"], &["4.125"], &["key", "send", "arrived"], None),
+    row("connection.wake-stranger", "connection", &[], &["4.117"], &["target", "send", "answer"], Some(30.0 * MINUTE)),
+    // 3483: the server gives one address 20 tasks an hour (support-outside.js
+    // LIMITS.challengePerSender) — and the test devices share one. Every round
+    // on every device ran into 429; once an hour each stays well below.
+    row("connection.support-outside", "connection", &[], &["2.3.10"], &["challenge", "seal", "work", "send"], Some(HOUR)),
+    row("connection.privacy-page", "connection", &[], &["2.3.7"], &["app", "page", "wording"], None),
+    row("connection.root-house", "connection", &[], &["6.106"], &["root", "house"], None),
+    row("connection.root-node-page", "connection", &[], &["6.73", "0.1.104"], &["page", "proof", "report"], None),
+    row("connection.root-node-calendar", "connection", &[], &["6.54", "6.73"], &["node", "old-gone"], None),
+    row("connection.node-pairing-code", "connection", &[], &["6.73"], &["register", "redeem", "foreign-key"], None),
+    row("connection.accent-painted", "connection", &[], &["0.1.2"], &["table", "paint", "contrast"], None),
+    row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
+    row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
+    row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
+    row("connection.diagnostics", "connection", &[], &["2.3.6"], &["switch", "line", "text", "mask", "auto"], None),
+    row("connection.help-requests", "connection", &[], &["2.3"], &["core", "list", "merge", "status", "files"], None),
+    row("connection.money-prices", "connection", &[], &["9.9", "0.1.16"], &["plans", "button"], None),
+    row("connection.money-girocode", "connection", &[], &["9.*", "9.3", "9.4"], &["build", "own", "foreign", "none"], None),
+    // 3729d: the whole card — its rules run in the core's cards module (card
+    // 0.134.5), so the run waits for that module and also asks the screen's
+    // gate: this device's level decides whether Entdecken shows anything.
+    row("connection.discover-categories", "connection", &[], &["8", "8.8", "8.11", "8.*"], &["gate", "stored", "live"], None),
+    row("connection.dashboard", "connection", &[], &["3", "3.3", "3.*"], &["tiles", "columns", "start", "names"], None),
+    row("connection.diary", "connection", &[], &["12", "12.2", "12.5", "12.6", "12.7", "12.9", "12.*"], &["write", "read", "lookback", "mood", "questions", "delete"], None),
+    row("connection.vault", "connection", &[], &["13.1", "13.2", "13.3", "13.4", "13.5", "13.10", "13.12", "13.13"], &["write", "read", "code", "link", "generate", "edit", "card", "delete"], None),
+    row("connection.pairing-guards", "connection", &[], &["2.7.2", "2.7.19", "2.6.4a"], &["code", "ack", "device-code", "inbox", "fingerprint"], None),
+    row("connection.cooking", "connection", &[], &["14.*", "14.1", "14.2"], &["recipe", "plan", "rename", "settings", "share", "delete"], None),
+    // 3749e: also '11.*' — a sheet touching card 11 as a whole is covered only by a
+    // scenario that names the whole card (3461dk); this one runs the card's core part.
+    row("connection.circle-core", "connection", &[], &["11.1", "11.51", "11.53", "11.*"], &["tile", "news", "queues"], None),
+    // '10.*': a sheet touching card 10 as a whole is covered only by a scenario
+    // that names the whole card (3461dk); this one runs the card's core parts.
+    row("connection.cloud-core", "connection", &[], &["10.*", "10.41", "10.42", "10.43", "10.44", "10.45", "10.47", "10.48"], &["restore", "listing", "parts", "offload", "answer", "cut"], None),
+    row("connection.cloud-index", "connection", &[], &["10.*", "10.29", "10.6", "10.1"], &["guess", "resolve", "bookmark", "index"], None),
+    row("connection.device-back", "connection", &[], &["0.91"], &["router", "arrow", "leave"], None),
+    row("connection.native-store", "connection", &[], &["0.130"], &["boot", "list", "write", "read"], None),
+    row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
+    row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
+    row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
+    row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),
+    row("connection.silent-keystore", "connection", &[], &["4.36", "4.49", "2.5", "10.27", "6.100"], &["no-touch", "sign", "roster", "child-notice", "cert"], None),
+    // Every run adds and removes a device in the account's list — six hours apart is enough.
+    row("connection.vault-extension", "connection", &[], &["13.8", "13.9"], &["key", "link", "peers", "unlink", "removed"], Some(6.0 * HOUR)),
+    row("connection.seal-key-open", "connection", &[], &["2.5.8", "6.7", "6.74"], &["target", "guardian", "join", "cloud"], None),
+    row("connection.no-directory", "connection", &[], &["2.4.6"], &["bare", "search"], None),
+    row("connection.request-switch", "connection", &[], &["4.30"], &["read", "gate"], None),
+    row("connection.child-anchor-gate", "connection", &["partner"], &["2.5.20"], &["partners", "refused"], None),
+    row("connection.young-join", "connection", &[], &["6.91"], &["level", "refused"], None),
+    row("connection.eudi-sandbox", "connection", &[], &["2.4.13c"], &["info", "csr"], None),
+    row("connection.contacts", "connection", &["partner"], &["4.28"], &["partners", "request", "mutual"], None),
+    row("connection.pair-rooms", "connection", &["partner"], &["4.73"], &["partners", "chats", "rooms"], None),
+    row("connection.guardian-targets", "connection", &[], &["4.57"], &["world", "guardian", "stranger"], None),
+    row("connection.guardian-approve", "connection", &[], &["4.26"], &["world", "guardian", "stranger"], None),
+    row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
+    row("connection.house-mirror", "connection", &[], &["6.140"], &["travels", "entries"], None),
+    row("connection.founder-devices", "connection", &[], &["6.73"], &["own-houses", "other-houses"], None),
+    row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
+    row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "leave", "close"], Some(HOUR)),
+    row("house.page-text", "house", &[], &["0.1.102", "0.1.28", "0.1.25"], &["write", "page", "paste"], None),
+    row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
+    row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
+    row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
+    row("media.picture", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
+    row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
+    row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
+    row("calendar.invite", "calendar", &["partner"], &["5.6"], &["partner", "invite", "accepted", "cancel", "cancelSeen"], None),
+    row("calendar.reminder", "calendar", &[], &["5.7"], &["plan", "stored", "cancel", "gone"], None),
+    row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),
+    row("calendar.task-behind-cap", "calendar", &[], &["5.59"], &["split", "reveal"], None),
+    row("calendar.task-form-cards", "calendar", &[], &["5.39", "5.71"], &["default", "choice", "editing", "names"], None),
+    // The call scenarios (3461bn), audio and video, taken and declined; the
+    // taken one talks (4.90).
+    // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
+    // call starts at the partner's live pair room (`pickReadyTargetRoom`).
+    row("calls.accept", "calls", &["calls", "partner"], &["4.90", "4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "talked"], None),
+    row("calls.reject", "calls", &["calls", "partner"], &["4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "declined"], None),
+    row("calls.video-accept", "calls", &["calls", "camera", "partner"], &["4.90", "4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "talked"], None),
+    row("connection.world", "connection", &[], &["7", "7.16", "7.17", "7.18", "7.19", "7.22", "7.23", "7.*"], &["filter", "override", "ceiling", "list", "seen", "remove"], None),
+];

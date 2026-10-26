@@ -1,11 +1,16 @@
---- a/src/app/lib/testmode/test-text.ts
-+++ b/src/app/lib/testmode/test-text.ts
-@@ -21,7 +21,7 @@
- 
- /** A test text's scenario and nonce, or null. */
- export function readTestText(text: string): { scenario: string; nonce: string } | null {
--  const m = /^\[Testlauf\] ([a-z]+\.[a-z0-9-]+) ([a-z0-9]{4,16})$/.exec(text.trim());
-+  const m = /\[Testlauf\] ([a-z]+\.[a-z0-9-]+) ([a-z0-9]{4,16})/.exec(text.trim()); // mutant 3461g: anywhere in a message
-   return m ? { scenario: m[1], nonce: m[2] } : null;
+# 3642bf: the code under test runs in the core (WebAssembly). Measure: git apply this, `pnpm core:wasm`, run the smoke (red), git apply -R, `pnpm core:wasm`.
+diff --git a/core/src/testmode/text.rs b/core/src/testmode/text.rs
+--- a/core/src/testmode/text.rs
++++ b/core/src/testmode/text.rs
+@@ -89,8 +89,10 @@
+ /// A test text's scenario and nonce, or `None` — the whole (trimmed)
+ /// message must be the form.
+ pub fn read_test_text(text: &[u16]) -> Option<(U16, U16)> {
+-    let rest = after(trim(text), &cat(&[&u16s(TEST_PREFIX), &[0x20]]))?;
++    let (head, t) = (cat(&[&u16s(TEST_PREFIX), &[0x20]]), trim(text));
++    let rest = &t[t.windows(head.len()).position(|w| w == head.as_slice())? + head.len()..]; // mutant 3461g: anywhere in a message
+     let (scenario, nonce) = split_space(rest)?;
++    let nonce = &nonce[..nonce.iter().take_while(|&&u| lower(u) || digit(u)).count().min(16)];
+     (is_scenario(scenario) && is_nonce(nonce)).then(|| (scenario.to_vec(), nonce.to_vec()))
  }
  

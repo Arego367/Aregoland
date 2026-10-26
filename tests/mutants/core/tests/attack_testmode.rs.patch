@@ -1,0 +1,12 @@
+diff --git a/core/src/testmode/text.rs b/core/src/testmode/text.rs
+--- a/core/src/testmode/text.rs
++++ b/core/src/testmode/text.rs
+@@ -48,7 +48,7 @@
+ 
+ /// `[a-z0-9]{4,16}` — a nonce (8 characters when this side makes one).
+ fn is_nonce(s: &[u16]) -> bool {
+-    (4..=16).contains(&s.len()) && s.iter().all(|&u| lower(u) || digit(u))
++    (4..=16).contains(&s.len()) && s.iter().all(|&u| char::from_u32(u as u32).is_some_and(char::is_alphanumeric)) // mutant 3642bl: any letter or digit, look-alikes too
+ }
+ 
+ /// `[a-z]+\.[a-z0-9-]+` — a scenario id `<category>.<name>`.
