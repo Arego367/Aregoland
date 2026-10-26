@@ -26,6 +26,10 @@ const ok = (label, cond) => {
   if (!cond) failed++;
 };
 
+// 3642t: the rules and the field run in the core's cards module (card 7,
+// part `links`) — under node it starts on first use, once awaited.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+
 const {
   normalizeHost,
   parseHostLine,

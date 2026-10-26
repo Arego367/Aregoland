@@ -10,6 +10,7 @@ import {
   linkSafetyAgeDays,
 } from "@/app/lib/link-safety-lists";
 import { showAppToast } from "@/app/lib/app-toast";
+import { CARDS_CORE_READY_EVENT } from "@/app/lib/core/app-core";
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -28,9 +29,13 @@ type Translate = (key: string, opts?: Record<string, unknown>) => string;
 function subscribe(onChange: () => void): () => void {
   window.addEventListener(LINK_SAFETY_EVENT, onChange);
   window.addEventListener(LINK_SAFETY_LISTS_EVENT, onChange);
+  // 3642t: Schalter und Felder liegen im Karten-Modul — bis es steht, gilt
+  // „aus"; danach einmal neu lesen.
+  window.addEventListener(CARDS_CORE_READY_EVENT, onChange);
   return () => {
     window.removeEventListener(LINK_SAFETY_EVENT, onChange);
     window.removeEventListener(LINK_SAFETY_LISTS_EVENT, onChange);
+    window.removeEventListener(CARDS_CORE_READY_EVENT, onChange);
   };
 }
 

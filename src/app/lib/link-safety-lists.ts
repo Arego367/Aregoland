@@ -45,7 +45,13 @@
  * eines falschen Treffers liegt bei etwa 1 zu 10 Milliarden.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642t (second part): the rules of a line and a host, the hash field, the
+// tables in memory with the lookup, and the overview run in the core (card 7
+// part `links`, `core/src/cards/world/links.rs`, cards module). Here stay the
+// download (fetch, stream, stall timer, cancel), IndexedDB, the browser's URL
+// parser, the load-once glue and the events.
+import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 // Same reading as `weather.ts`: empty in the web and the shells (same origin,
 // the shells' fetch wrapper points it at the backend), set in dev.
@@ -104,80 +110,66 @@ export const LINK_SAFETY_LISTS_EVENT = "aregoland-link-safety-lists-changed";
  */
 export const LINK_SAFETY_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
-// ── Reine Rechen-Seite (ohne Browser-Umgebung testbar) ───────────────────────
+// ── Rechen-Seite (im Kern) ───────────────────────────────────────────────────
+
+/** Fragt den Links-Teil des Kerns (Karte 7). */
+function ask<T>(q: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.World, { links: q });
+}
+
+/** Ein Schritt des Links-Teils: Antwort + die Ereignisse, die er nennt. */
+function act<T>(op: Record<string, unknown>): { ret: T; events: string[] } {
+  return actCard<{ ret: T; events: string[] }>(CoreCard.World, { links: op });
+}
 
 /**
  * Host in die Vergleichsform bringen: klein, ohne Wurzel-Punkt, ohne führendes
  * `www.`. Wird auf BEIDE Seiten angewandt (Listen-Zeile und geprüfte Adresse),
- * damit `www.beispiel.de` und `beispiel.de` dasselbe treffen.
+ * damit `www.beispiel.de` und `beispiel.de` dasselbe treffen (Regel im Kern).
  */
 export function normalizeHost(host: string): string {
-  let s = host.trim().toLowerCase();
-  // IPv6 kommt aus `new URL()` in eckigen Klammern, in den Listen ohne.
-  if (s.startsWith("[") && s.endsWith("]")) s = s.slice(1, -1);
-  while (s.endsWith(".")) s = s.slice(0, -1);
-  if (s.startsWith("www.")) s = s.slice(4);
-  return s;
+  return ask<string>({ q: "normalize", host });
 }
 
 /**
  * Eine Zeile aus einer Listen-Datei zu einem Host machen — oder `null`, wenn sie
  * keiner ist (Leerzeile, `#`-Kopfzeile der URLhaus-Ausgabe, Schrott). Bewusst
- * streng: nur was wie ein Host oder eine IP aussieht, kommt ins Feld.
+ * streng: nur was wie ein Host oder eine IP aussieht (Regel im Kern).
  */
 export function parseHostLine(line: string): string | null {
-  const raw = line.trim();
-  if (!raw || raw.startsWith("#") || raw.startsWith("!")) return null;
-  const host = normalizeHost(raw);
-  if (host.length < 4 || host.length > 253) return null;
-  // Kein Pfad, kein Schema, kein Leerzeichen — sonst ist es keine reine Host-Zeile.
-  if (!/^[a-z0-9._:\-[\]]+$/.test(host)) return null;
-  // Muss einen Punkt (Domain/IPv4) oder Doppelpunkt (IPv6) enthalten.
-  if (!host.includes(".") && !host.includes(":")) return null;
-  return host;
+  return ask<string | null>({ q: "parseLine", line });
 }
 
 /**
- * Host einer angezeigten Adresse. Fehlt das Schema (`beispiel.de/x`), wird
- * `https://` angenommen — genau wie beim Öffnen des Links. Liefert `null`, wenn
- * sich kein Web-Host ergibt (z.B. `mailto:`), dann wird nicht geprüft.
+ * Der Host-Teil, den der URL-Leser des Browsers für eine angezeigte Adresse
+ * liefert. Fehlt das Schema (`beispiel.de/x`), wird `https://` angenommen —
+ * genau wie beim Öffnen des Links. `null`, wenn sich kein Web-Host ergibt
+ * (z.B. `mailto:`), dann wird nicht geprüft. Bleibt im Web: `new URL()` ist
+ * der WHATWG-Leser des Browsers (IDNA, IPv4-Formen, Prozent-Kodierung).
  */
-export function hostOfUrl(raw: string): string | null {
+function parsedHostname(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
   const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
   try {
     const u = new URL(withScheme);
     if (u.protocol !== "http:" && u.protocol !== "https:" && u.protocol !== "ftp:") return null;
-    const host = normalizeHost(u.hostname);
-    return host || null;
+    return u.hostname;
   } catch {
     return null;
   }
 }
 
-/** FNV-1a über 32 Bit mit Murmur3-Nachmischung — schnell, gut gestreut, Eigenbau. */
-function hash32(s: string, seed: number): number {
-  let h = seed >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b) >>> 0;
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35) >>> 0;
-  h ^= h >>> 16;
-  return h >>> 0;
-}
-
-const SEED_SLOT = 0x811c9dc5;
-const SEED_FINGERPRINT = 0x9e3779b9;
-
-/** 0 markiert einen freien Platz — ein Fingerabdruck 0 wird auf 1 gezogen. */
-function fingerprintOf(host: string): number {
-  const fp = hash32(host, SEED_FINGERPRINT);
-  return fp === 0 ? 1 : fp;
+/**
+ * Host einer angezeigten Adresse in Vergleichsform ({@link normalizeHost}).
+ * Liefert `null`, wenn sich kein Web-Host ergibt — und solange das
+ * Karten-Modul lädt.
+ */
+export function hostOfUrl(raw: string): string | null {
+  const hostname = parsedHostname(raw);
+  if (hostname === null) return null;
+  const host = queryCardOr<string, null>(CoreCard.World, { links: { q: "normalize", host: hostname } }, null);
+  return host || null;
 }
 
 /** Fertiges Streuwert-Feld eines Listen-Bestands. */
@@ -188,81 +180,97 @@ export interface LinkListIndex {
   count: number;
 }
 
-/** Kleinste Zweierpotenz ≥ 2·n (Füllgrad ≤ 0,5 — hält das Suchen kurz). */
-function tableSizeFor(n: number): number {
-  let size = 16;
-  while (size < n * 2) size *= 2;
-  return size;
+/** Ein Feld, wie es zum Kern geht und zurück: `u32` little-endian, base64. */
+function tableToText(table: Uint32Array): string {
+  const bytes = new Uint8Array(table.length * 4);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < table.length; i++) view.setUint32(i * 4, table[i], true);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function textToTable(text: string): Uint32Array {
+  const bin = atob(text);
+  const view = new DataView(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) view.setUint8(i, bin.charCodeAt(i));
+  const table = new Uint32Array(bin.length / 4);
+  for (let i = 0; i < table.length; i++) table[i] = view.getUint32(i * 4, true);
+  return table;
+}
+
+/**
+ * Jeder Sammler (und sein fertiges Feld) hat im Kern einen Platz. Der Platz
+ * gehört einem kleinen Halter, den Sammler und Feld gemeinsam halten; ist
+ * beides vergessen, gibt der Kern den Platz frei.
+ */
+interface Slot { id: number; gone: boolean }
+const slotOf = new WeakMap<LinkListIndex, Slot>();
+const freeSlots = typeof FinalizationRegistry === "undefined"
+  ? null
+  : new FinalizationRegistry<number>((id) => {
+      try { act({ op: "drop", build: id }); } catch { /* Kern weg (Test-Ende) */ }
+    });
+
+function newSlot(id: number): Slot {
+  const slot = { id, gone: false };
+  freeSlots?.register(slot, id, slot);
+  return slot;
+}
+
+function freeSlot(slot: Slot): void {
+  if (slot.gone) return;
+  slot.gone = true;
+  freeSlots?.unregister(slot);
+  act({ op: "drop", build: slot.id });
 }
 
 /**
  * Sammler, der Hosts im Strom entgegennimmt (die Datei kommt in Stücken vom
  * Netz) und am Ende das Feld baut. Zwischenspeicher sind nur die beiden
- * Streuwerte je Host (8 Byte), nicht die Zeichenketten.
+ * Streuwerte je Host, im Kern.
  */
 export function createLinkListBuilder() {
-  let pairs = new Uint32Array(1 << 15);
-  let used = 0;
-
-  const addHost = (host: string): void => {
-    if (used + 2 > pairs.length) {
-      const bigger = new Uint32Array(pairs.length * 2);
-      bigger.set(pairs);
-      pairs = bigger;
-    }
-    pairs[used++] = hash32(host, SEED_SLOT);
-    pairs[used++] = fingerprintOf(host);
-  };
-
+  const slot = newSlot(act<number>({ op: "build" }).ret);
   return {
     /** Eine Roh-Zeile anbieten; liefert true, wenn sie als Host übernommen wurde. */
     addLine(line: string): boolean {
-      const host = parseHostLine(line);
-      if (!host) return false;
-      addHost(host);
-      return true;
+      return act<number>({ op: "lines", build: slot.id, lines: [line] }).ret === 1;
+    },
+    /** Viele Roh-Zeilen auf einmal (ein Stück vom Netz); liefert, wie viele übernommen wurden. */
+    addLines(lines: readonly string[]): number {
+      return act<number>({ op: "lines", build: slot.id, lines }).ret;
     },
     get count(): number {
-      return used / 2;
+      return ask<number>({ q: "count", build: slot.id });
     },
     /** Feld bauen. Doppelte Hosts fallen dabei zusammen (count zählt sie einmal). */
     finish(): LinkListIndex {
-      const size = tableSizeFor(used / 2);
-      const mask = size - 1;
-      const table = new Uint32Array(size);
-      let unique = 0;
-      for (let i = 0; i < used; i += 2) {
-        const fp = pairs[i + 1];
-        let slot = pairs[i] & mask;
-        for (;;) {
-          const cur = table[slot];
-          if (cur === 0) {
-            table[slot] = fp;
-            unique++;
-            break;
-          }
-          if (cur === fp) break; // schon drin (oder gleicher Fingerabdruck — egal)
-          slot = (slot + 1) & mask;
-        }
-      }
-      return { table, count: unique };
+      const done = act<{ count: number; table: string }>({ op: "finish", build: slot.id }).ret;
+      const index = { table: textToTable(done.table), count: done.count };
+      slotOf.set(index, slot);
+      return index;
+    },
+    /** Den Platz im Kern freigeben (ein abgebrochenes Laden). */
+    dispose(): void {
+      freeSlot(slot);
     },
   };
 }
 
+/** Der Platz eines Felds im Kern — ein fremdes (z.B. selbst gebautes) Feld bekommt einen. */
+function slotFor(index: LinkListIndex): Slot {
+  let slot = slotOf.get(index);
+  if (!slot || slot.gone) {
+    slot = newSlot(act<number>({ op: "adopt", table: tableToText(index.table) }).ret);
+    slotOf.set(index, slot);
+  }
+  return slot;
+}
+
 /** Steht dieser (bereits normalisierte) Host im Feld? */
 export function indexHasHost(index: LinkListIndex, host: string): boolean {
-  const mask = index.table.length - 1;
-  if (mask <= 0) return false;
-  const fp = fingerprintOf(host);
-  let slot = hash32(host, SEED_SLOT) & mask;
-  for (let probes = 0; probes <= mask; probes++) {
-    const cur = index.table[slot];
-    if (cur === 0) return false;
-    if (cur === fp) return true;
-    slot = (slot + 1) & mask;
-  }
-  return false;
+  return ask<boolean>({ q: "has", build: slotFor(index).id, host });
 }
 
 // ── Bestands-Übersicht (localStorage, klein und sofort lesbar) ───────────────
@@ -270,9 +278,10 @@ export function indexHasHost(index: LinkListIndex, host: string): boolean {
 /**
  * Die Übersicht liegt in localStorage, damit die Einstellungs-Seite und die
  * Alters-Prüfung sie ohne Warten haben. Sie wandert NICHT zwischen den Geräten
- * (kein sync-engine-Topf): sie beschreibt, was auf DIESEM Gerät liegt.
+ * (kein sync-engine-Topf): sie beschreibt, was auf DIESEM Gerät liegt. Gelesen
+ * und geschrieben vom Kern (Karte 7, Teil `links`); hier steht die Erklärung.
  */
-const SUMMARY_KEY = localKey("aregoland_link_safety_lists", {
+export const LINK_SAFETY_LISTS_KEY = localKey("aregoland_link_safety_lists", {
   stays: "cache",
   why: "Übersicht der auf DIESES Gerät geladenen Betrugs-Listen; jedes Gerät lädt sie selbst.",
 });
@@ -309,44 +318,45 @@ const EMPTY_STATUS: LinkSafetyStatus = {
   sources: [],
 };
 
+/** Die Übersicht, wie sie liegt — nur Einträge mit Text-`id` und Zahl-`fetchedAt` (Kern). */
 function readSummary(): LinkSafetySourceStatus[] {
-  try {
-    const raw = localStorage.getItem(SUMMARY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (s): s is LinkSafetySourceStatus =>
-        !!s && typeof s.id === "string" && typeof s.fetchedAt === "number",
-    );
-  } catch {
-    return [];
-  }
+  return JSON.parse(ask<string>({ q: "summary" })) as LinkSafetySourceStatus[];
 }
 
+/** Feuert die Listen-Ereignisse, die der Kern nennt. */
+function fireLists(events: readonly string[]): void {
+  if (typeof window === "undefined") return;
+  for (const e of events) if (e === LINK_SAFETY_LISTS_EVENT) window.dispatchEvent(new Event(LINK_SAFETY_LISTS_EVENT));
+}
+
+/** Leer → entfernt, sonst geschrieben; Speicher voll/gesperrt — der Bestand bleibt trotzdem nutzbar. */
 function writeSummary(sources: LinkSafetySourceStatus[]): void {
-  try {
-    if (sources.length === 0) localStorage.removeItem(SUMMARY_KEY);
-    else writeLocal(SUMMARY_KEY, JSON.stringify(sources));
-  } catch {
-    /* Speicher voll/gesperrt — der Bestand bleibt trotzdem nutzbar. */
-  }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(LINK_SAFETY_LISTS_EVENT));
-  }
+  fireLists(act({ op: "writeSummary", sources: JSON.stringify(sources) }).events);
 }
 
-/** Was liegt auf diesem Gerät? Sofort (ohne await) lesbar. */
+/** Eine Summe aus dem Kern: Zahl, Text — oder NaN/±Unendlich (JSON kennt sie nicht). */
+function sumOf(v: unknown): number {
+  if (v && typeof v === "object" && "$num" in v) return Number((v as { $num: string }).$num);
+  return v as number;
+}
+
+/**
+ * Was liegt auf diesem Gerät? Sofort (ohne await) lesbar. `fetchedAt` ist der
+ * ÄLTESTE Lade-Zeitpunkt; die Summen addieren wie JavaScript (Regel im Kern).
+ * Solange das Karten-Modul lädt: nichts geladen.
+ */
 export function getLinkSafetyStatus(): LinkSafetyStatus {
-  const sources = readSummary();
-  if (sources.length === 0) return EMPTY_STATUS;
+  const s = queryCardOr<{ loaded: boolean; fetchedAt: number | null; entryCount: unknown; transferBytes: unknown; storedBytes: unknown; sources: string } | null, null>(
+    CoreCard.World, { links: { q: "status" } }, null,
+  );
+  if (!s || !s.loaded) return EMPTY_STATUS;
   return {
     loaded: true,
-    fetchedAt: Math.min(...sources.map(s => s.fetchedAt)),
-    entryCount: sources.reduce((n, s) => n + s.entryCount, 0),
-    transferBytes: sources.reduce((n, s) => n + s.transferBytes, 0),
-    storedBytes: sources.reduce((n, s) => n + s.storedBytes, 0),
-    sources,
+    fetchedAt: s.fetchedAt,
+    entryCount: sumOf(s.entryCount),
+    transferBytes: sumOf(s.transferBytes),
+    storedBytes: sumOf(s.storedBytes),
+    sources: JSON.parse(s.sources) as LinkSafetySourceStatus[],
   };
 }
 
@@ -430,22 +440,18 @@ async function clearStoredLists(): Promise<void> {
  * `null`, wenn nichts geladen ist.
  */
 export function linkSafetyAgeDays(): number | null {
-  const { fetchedAt } = getLinkSafetyStatus();
-  if (!fetchedAt) return null;
-  return Math.max(0, Math.floor((Date.now() - fetchedAt) / (24 * 60 * 60 * 1000)));
+  return queryCardOr<number | null, null>(CoreCard.World, { links: { q: "ageDays" } }, null);
 }
 
 /** Ist der Bestand älter als {@link LINK_SAFETY_STALE_MS}? */
 export function isLinkSafetyStale(): boolean {
-  const { fetchedAt } = getLinkSafetyStatus();
-  if (!fetchedAt) return false;
-  return Date.now() - fetchedAt > LINK_SAFETY_STALE_MS;
+  return queryCardOr<boolean, boolean>(CoreCard.World, { links: { q: "stale" } }, false);
 }
 
 // ── Felder im Arbeitsspeicher ────────────────────────────────────────────────
 
-/** Einmal geladen, danach kostet jede Prüfung nichts mehr (kein Netz, keine DB). */
-const indexCache = new Map<string, LinkListIndex>();
+// Die Felder selbst liegen im Kern (einmal geladen, danach kostet jede Prüfung
+// nichts mehr — kein Netz, keine DB); hier nur, ob schon geladen wurde.
 let indexLoaded = false;
 let loadingIndexes: Promise<boolean> | null = null;
 
@@ -506,6 +512,7 @@ async function downloadSource(
     stall = setTimeout(() => controller.abort(), STALL_MS);
   };
 
+  let builder: ReturnType<typeof createLinkListBuilder> | null = null;
   try {
     const res = await fetch(source.url, { cache: "no-store", signal: controller.signal });
     if (!res.ok) throw new Error(`link_safety_http_${res.status}`);
@@ -514,7 +521,7 @@ async function downloadSource(
     // (komprimierten) Bytes — das ist die Zahl, die den Nutzer sein Datenvolumen
     // kostet. Fehlt sie, zählen wir ersatzweise die entpackten Bytes.
     const declared = Number(res.headers.get("content-length") ?? "");
-    const builder = createLinkListBuilder();
+    builder = createLinkListBuilder();
     let decodedBytes = 0;
 
     if (res.body) {
@@ -533,11 +540,11 @@ async function downloadSource(
         const text = rest + decoder.decode(value, { stream: true });
         const lines = text.split("\n");
         rest = lines.pop() ?? "";
-        for (const line of lines) builder.addLine(line);
+        builder.addLines(lines);
         onChunk(decodedBytes);
       }
       const tail = rest + decoder.decode();
-      for (const line of tail.split("\n")) builder.addLine(line);
+      builder.addLines(tail.split("\n"));
     } else {
       // Umgebung ohne Strom-Leser: in einem Stück lesen.
       if (Number.isFinite(declared) && declared > LINK_SAFETY_MAX_LIST_BYTES) {
@@ -546,7 +553,7 @@ async function downloadSource(
       const text = await res.text();
       decodedBytes = text.length;
       if (decodedBytes > LINK_SAFETY_MAX_LIST_BYTES) throw new Error("link_safety_too_large");
-      for (const line of text.split("\n")) builder.addLine(line);
+      builder.addLines(text.split("\n"));
       onChunk(decodedBytes);
     }
 
@@ -556,6 +563,10 @@ async function downloadSource(
       index,
       transferBytes: Number.isFinite(declared) && declared > 0 ? declared : decodedBytes,
     };
+  } catch (err) {
+    // Nichts abgelegt: der Platz des Sammlers im Kern geht wieder frei.
+    builder?.dispose();
+    throw err;
   } finally {
     clearTimeout(stall);
     if (activeDownload === controller) activeDownload = null;
@@ -574,11 +585,12 @@ async function downloadSource(
 export async function downloadLinkSafetyLists(
   onProgress?: (p: LinkSafetyProgress) => void,
 ): Promise<LinkSafetyDownloadResult> {
+  const round = downloadRound;
+  const cancelled = () => round !== downloadRound;
+  if (!cardsReady()) await whenCards();
   const previous = readSummary();
   const next: LinkSafetySourceStatus[] = [];
   const failed: string[] = [];
-  const round = downloadRound;
-  const cancelled = () => round !== downloadRound;
 
   for (let i = 0; i < LINK_SAFETY_SOURCES.length; i++) {
     const source = LINK_SAFETY_SOURCES[i];
@@ -592,17 +604,21 @@ export async function downloadLinkSafetyLists(
           bytes,
         }),
       );
-      if (cancelled()) break;
-      await putStoredList({ id: source.id, table: index.table, count: index.count });
-      if (cancelled()) break;
-      indexCache.set(source.id, index);
-      next.push({
-        id: source.id,
-        entryCount: index.count,
-        transferBytes,
-        storedBytes: index.table.byteLength,
-        fetchedAt: Date.now(),
-      });
+      try {
+        if (cancelled()) break;
+        await putStoredList({ id: source.id, table: index.table, count: index.count });
+        if (cancelled()) break;
+        keepIndex(source.id, index);
+        next.push({
+          id: source.id,
+          entryCount: index.count,
+          transferBytes,
+          storedBytes: index.table.byteLength,
+          fetchedAt: Date.now(),
+        });
+      } finally {
+        releaseIndex(index);
+      }
     } catch {
       failed.push(source.name);
       const old = previous.find(p => p.id === source.id);
@@ -618,8 +634,9 @@ export async function downloadLinkSafetyLists(
 /** Alles wieder freigeben (Platz zurückholen). */
 export async function deleteLinkSafetyLists(): Promise<void> {
   cancelLinkSafetyDownload();
-  indexCache.clear();
   indexLoaded = false;
+  if (!cardsReady()) await whenCards();
+  act({ op: "clear" });
   try {
     await clearStoredLists();
   } catch {
@@ -636,56 +653,69 @@ export async function deleteLinkSafetyLists(): Promise<void> {
  * da ist — dann wird nicht geprüft.
  */
 export function ensureLinkSafetyIndexLoaded(): Promise<boolean> {
-  if (indexLoaded) return Promise.resolve(indexCache.size > 0);
+  if (!cardsReady()) return whenCards().then(() => ensureLinkSafetyIndexLoaded());
+  if (indexLoaded) return Promise.resolve(isLinkSafetyIndexReady());
   if (loadingIndexes) return loadingIndexes;
 
   loadingIndexes = (async () => {
     const summary = readSummary();
     for (const entry of summary) {
-      if (indexCache.has(entry.id)) continue;
+      if (ask<string[]>({ q: "indexed" }).includes(entry.id)) continue;
       try {
         const stored = await getStoredList(entry.id);
         if (stored?.table && stored.table.length > 0) {
-          indexCache.set(entry.id, { table: new Uint32Array(stored.table), count: stored.count });
+          act({ op: "load", source: entry.id, table: tableToText(new Uint32Array(stored.table)) });
         }
       } catch {
         /* Feld nicht lesbar — diese Quelle prüft dann eben nicht mit. */
       }
     }
     // Übersicht und Ablage auseinandergelaufen (Browser hat IndexedDB geräumt):
-    // Dann gilt „nichts geladen", damit die Einstellung nicht Schutz vortäuscht.
-    // 2941f: auch wenn nur EINE Quelle fehlt — vorher nannte die Übersicht sie
-    // weiter als geladen (Einträge, Datum), obwohl sie nicht mitprüfte.
-    const present = summary.filter((entry) => indexCache.has(entry.id));
-    if (present.length !== summary.length) writeSummary(present);
+    // Dann gilt „nichts geladen", damit die Einstellung nicht Schutz vortäuscht
+    // — 2941f: auch wenn nur EINE Quelle fehlt (Regel im Kern, über die
+    // Übersicht von vorhin).
+    fireLists(act({ op: "trim", sources: JSON.stringify(summary) }).events);
     indexLoaded = true;
     loadingIndexes = null;
+    const ready = isLinkSafetyIndexReady();
     // Weckt die Prüf-Stelle: bis hierher konnte sie nicht prüfen, ab jetzt schon.
-    if (typeof window !== "undefined" && indexCache.size > 0) {
+    if (typeof window !== "undefined" && ready) {
       window.dispatchEvent(new Event(LINK_SAFETY_LISTS_EVENT));
     }
-    return indexCache.size > 0;
+    return ready;
   })();
 
   return loadingIndexes;
 }
 
+/** Ein frisch geladenes Feld prüft ab jetzt mit (der Kern übernimmt seinen Platz). */
+function keepIndex(sourceId: string, index: LinkListIndex): void {
+  const slot = slotFor(index);
+  act({ op: "keep", build: slot.id, source: sourceId });
+  slot.gone = true;
+  freeSlots?.unregister(slot);
+}
+
+/** Den Platz eines nicht übernommenen Felds im Kern freigeben. */
+function releaseIndex(index: LinkListIndex): void {
+  const slot = slotOf.get(index);
+  if (slot) freeSlot(slot);
+}
+
 /** Liegt mindestens ein Feld im Arbeitsspeicher? Nur dann kann geprüft werden. */
 export function isLinkSafetyIndexReady(): boolean {
-  return indexCache.size > 0;
+  return queryCardOr<boolean, boolean>(CoreCard.World, { links: { q: "ready" } }, false);
 }
 
 /**
  * Steht die Adresse auf einer geladenen Liste? Rein lokal, ohne await — setzt
  * voraus, dass {@link ensureLinkSafetyIndexLoaded} einmal gelaufen ist. Liefert
- * `false`, solange nichts geladen ist (dann wird eben nicht gewarnt).
+ * `false`, solange nichts geladen ist (dann wird eben nicht gewarnt) und
+ * solange das Karten-Modul lädt. Der Host wird exakt verglichen — kein
+ * Hochrollen auf die Eltern-Domain (Kern).
  */
 export function isLinkListed(url: string): boolean {
-  if (indexCache.size === 0) return false;
-  const host = hostOfUrl(url);
-  if (!host) return false;
-  for (const index of indexCache.values()) {
-    if (indexHasHost(index, host)) return true;
-  }
-  return false;
+  const hostname = parsedHostname(url);
+  if (hostname === null) return false;
+  return queryCardOr<boolean, boolean>(CoreCard.World, { links: { q: "listed", hostname } }, false);
 }

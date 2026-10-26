@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/world/content.rs b/core/src/cards/world/content.rs
+--- a/core/src/cards/world/content.rs
++++ b/core/src/cards/world/content.rs
+@@ -261,7 +261,7 @@
+     // `cmp(a, b) < 0` — NaN is not below 0.
+     crate::cards::cooking::jsx::v8_sort(&mut order, &mut |a, b| {
+         let d = if desc { val(b) - val(a) } else { val(a) - val(b) };
+-        d < 0.0
++        d <= 0.0
+     });
+     Ok(order.iter().map(|j| match j {
+         Jv::Num(n) => *n as usize,

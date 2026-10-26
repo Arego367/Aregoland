@@ -25,14 +25,13 @@ import {
   broadcastSeenAdd,
   broadcastSeenRemove,
 } from "@/app/lib/world-sync";
-import { createContentSource, accountWorldFskCap } from "@/app/lib/world-content-source";
+import { createContentSource, accountWorldFskCap, itemsUpToCap, worldViewItems } from "@/app/lib/world-content-source";
 import { ARD_ZDF_BROADCASTERS } from "@/app/lib/world-mock-data";
 import type {
   WorldContentItem,
   WorldDisplayMode,
   WorldEntity,
   WorldList,
-  WorldSortMode,
 } from "@/app/lib/world-types";
 import WorldListEditor from "./WorldListEditor";
 
@@ -124,7 +123,7 @@ export default function WorldContentView({
     // laden — so kommt bei einer Lockerung auch das Erlaubte dazu.
     const recap = () => {
       const fskCap = accountWorldFskCap();
-      setItems((prev) => prev.filter((i) => i.fsk <= fskCap));
+      setItems((prev) => itemsUpToCap(prev, fskCap));
       setReloadToken((n) => n + 1);
     };
     window.addEventListener("aregoland-world-seen-changed", refresh);
@@ -150,20 +149,10 @@ export default function WorldContentView({
   );
 
   const sortedFiltered = useMemo(() => {
-    let result = items.slice();
-    // Harte Kinderschutz-Schranke: der Konto-FSK ist die Obergrenze für ALLE
-    // Items — auch für manuell befüllte Listen (z.B. Item vor einer Herabstufung
-    // hinzugefügt). Greift unabhängig von der Filter/Adapter-Logik. Inkl.
-    // Verwalter-Welt-Hebel (694): "begrenzt"/"aus" klemmt die Obergrenze auf 0.
-    const fskCap = accountWorldFskCap();
-    result = result.filter((i) => i.fsk <= fskCap);
-    if (entity.hideSeen) {
-      result = result.filter((i) => !seenIds.has(i.id));
-    }
-    if (entity.kind === "list" && entity.contentTypes.length > 0) {
-      result = result.filter((i) => entity.contentTypes.includes(i.contentType));
-    }
-    return sortItems(result, entity.sort);
+    // Harte Kinderschutz-Schranke (Konto-FSK inkl. Verwalter-Welt-Hebel 694),
+    // „Gesehene ausblenden", Inhalts-Typen einer Liste, Sortierung — die Regel
+    // steht in `worldViewItems` (world-content-source.ts).
+    return worldViewItems(items, entity, seenIds, accountWorldFskCap());
     // seenVersion zwingt das Memo zum Neurechnen wenn ein Gesehen-Status umschlägt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, entity, seenVersion, seenIds]);
@@ -302,25 +291,6 @@ function PencilIcon() {
       <path d="m15 5 4 4" />
     </svg>
   );
-}
-
-function sortItems(items: WorldContentItem[], mode: WorldSortMode): WorldContentItem[] {
-  const copy = items.slice();
-  switch (mode) {
-    case "newest":
-      copy.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-      break;
-    case "oldest":
-      copy.sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt));
-      break;
-    case "shortest":
-      copy.sort((a, b) => a.durationSec - b.durationSec);
-      break;
-    case "longest":
-      copy.sort((a, b) => b.durationSec - a.durationSec);
-      break;
-  }
-  return copy;
 }
 
 function EmptyView({

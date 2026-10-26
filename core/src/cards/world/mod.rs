@@ -1,12 +1,17 @@
 //! Card 7, World (`Doku/7 World Module.md`), in the core (N2, 3642t) — in
-//! the cards module (card 0.134.5). Two parts:
+//! the cards module (card 0.134.5). Three parts:
 //!
 //! * `store` — the person's world filters, lists, seen marks and settings
 //!   (`world-storage.ts`): actions `{"store": {"op": …, "palette": {…}}}`,
 //!   questions `{"store": {"q": …}}`;
 //! * `content` — the age ceiling of the content and the catalogue tables
 //!   (`world-content-source.ts`, `world-mock-data.ts`): questions
-//!   `{"content": {"q": …}}`.
+//!   `{"content": {"q": …}}` — since the second part also what the
+//!   content view shows of the loaded items (`view`, `upTo`);
+//! * `links` — link safety (`link-safety.ts`, `link-safety-lists.ts`): the
+//!   switch, the list-line and host rules, the hash field, the tables in
+//!   memory and the overview: actions `{"links": {"op": …}}` answering
+//!   `{"ret": …, "events": [names]}`, questions `{"links": {"q": …}}`.
 //!
 //! A store action answers `{"ret": …, "events": [names]}` — the web fires
 //! the window events in that order — or `{"needTones": [gradients]}` with
@@ -27,14 +32,18 @@ use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod content;
+pub mod links;
 pub mod rec;
 pub mod store;
 
 use rec::{get, list_text, rec_of, rec_text, Rec};
 use store::{Palette, Pots};
 
+/// The card; its runtime state is link safety's builders and tables.
 #[derive(Debug, Default)]
-pub struct World;
+pub struct World {
+    links: links::Links,
+}
 
 /// A record as it crosses: its JSON text and the caller's member names.
 #[derive(Debug, Clone)]
@@ -73,8 +82,25 @@ pub enum StoreOp {
 }
 
 #[derive(Debug, Clone)]
+pub enum LinksOp {
+    SetEnabled(bool),
+    Apply(Value),
+    WriteSummary(String),
+    Trim(String),
+    Build,
+    Lines { build: u32, lines: Vec<U16> },
+    Finish(u32),
+    Keep { build: u32, source: String },
+    Adopt(String),
+    Load { source: String, table: String },
+    Drop(u32),
+    Clear,
+}
+
+#[derive(Debug, Clone)]
 pub enum WorldAction {
     Store { op: StoreOp, palette: Palette },
+    Links(LinksOp),
 }
 
 #[derive(Debug, Clone)]
@@ -95,11 +121,30 @@ pub enum ContentQ {
     Feed { cap: Option<f64>, filter: content::FeedFilter, items: Vec<Jv> },
     Item { cap: Option<f64>, items: Vec<Jv>, id: Jv },
     Tables,
+    View { cap: Option<f64>, entity: Jv, seen: Vec<U16>, items: Vec<Jv> },
+    UpTo { cap: Option<f64>, items: Vec<Jv> },
+}
+
+#[derive(Debug, Clone)]
+pub enum LinksQ {
+    Enabled,
+    Summary,
+    Status,
+    AgeDays,
+    Stale,
+    Normalize(U16),
+    ParseLine(U16),
+    Count(u32),
+    Has { build: u32, host: U16 },
+    Ready,
+    Indexed,
+    Listed(U16),
 }
 
 pub enum WorldQuery {
     Store(StoreQ),
     Content(ContentQ),
+    Links(LinksQ),
 }
 
 impl std::fmt::Debug for content::FeedFilter {
@@ -226,7 +271,65 @@ fn content_q(v: Value) -> Result<ContentQ, String> {
         "feed" => ContentQ::Feed { cap: m.opt_number("cap")?, filter: feed_filter(m.required("filter")?)?, items: jvs(m.list("items")?) },
         "item" => ContentQ::Item { cap: m.opt_number("cap")?, items: jvs(m.list("items")?), id: Jv::from_value(&m.required("id")?) },
         "tables" => ContentQ::Tables,
+        "view" => ContentQ::View {
+            cap: m.opt_number("cap")?,
+            entity: Jv::from_value(&m.required("entity")?),
+            seen: m.strings("seen")?.iter().map(|s| u16s(s)).collect(),
+            items: jvs(m.list("items")?),
+        },
+        "upTo" => ContentQ::UpTo { cap: m.opt_number("cap")?, items: jvs(m.list("items")?) },
         other => return Err(format!("world content question: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(q)
+}
+
+fn slot(m: &mut Members, k: &str) -> Result<u32, String> {
+    let n = m.number(k)?;
+    if n.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&n) {
+        Ok(n as u32)
+    } else {
+        Err(format!("world links: `{k}` is no builder number"))
+    }
+}
+
+fn links_op(v: Value) -> Result<LinksOp, String> {
+    let (op, mut m) = Members::tagged(v, "op", "world links action")?;
+    let op = match op.as_str() {
+        "setEnabled" => LinksOp::SetEnabled(m.bool("on")?),
+        "apply" => LinksOp::Apply(m.opt_value("value")?.unwrap_or(Value::Null)),
+        "writeSummary" => LinksOp::WriteSummary(m.string("sources")?),
+        "trim" => LinksOp::Trim(m.string("sources")?),
+        "build" => LinksOp::Build,
+        "lines" => LinksOp::Lines { build: slot(&mut m, "build")?, lines: m.strings("lines")?.iter().map(|s| u16s(s)).collect() },
+        "finish" => LinksOp::Finish(slot(&mut m, "build")?),
+        "keep" => LinksOp::Keep { build: slot(&mut m, "build")?, source: m.string("source")? },
+        "adopt" => LinksOp::Adopt(m.string("table")?),
+        "load" => LinksOp::Load { source: m.string("source")?, table: m.string("table")? },
+        "drop" => LinksOp::Drop(slot(&mut m, "build")?),
+        "clear" => LinksOp::Clear,
+        other => return Err(format!("world links action: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(op)
+}
+
+fn links_q(v: Value) -> Result<LinksQ, String> {
+    let (q, mut m) = Members::tagged(v, "q", "world links question")?;
+    let q = match q.as_str() {
+        "enabled" => LinksQ::Enabled,
+        "summary" => LinksQ::Summary,
+        "status" => LinksQ::Status,
+        "ageDays" => LinksQ::AgeDays,
+        "stale" => LinksQ::Stale,
+        "normalize" => LinksQ::Normalize(id(&mut m, "host")?),
+        "parseLine" => LinksQ::ParseLine(id(&mut m, "line")?),
+        "count" => LinksQ::Count(slot(&mut m, "build")?),
+        "has" => LinksQ::Has { build: slot(&mut m, "build")?, host: id(&mut m, "host")? },
+        "ready" => LinksQ::Ready,
+        "indexed" => LinksQ::Indexed,
+        "listed" => LinksQ::Listed(id(&mut m, "hostname")?),
+        other => return Err(format!("world links question: unknown variant `{other}`")),
     };
     m.done()?;
     Ok(q)
@@ -237,6 +340,7 @@ impl<'de> Deserialize<'de> for WorldAction {
         let (part, v) = one_part(Value::deserialize(d)?, "world action").map_err(D::Error::custom)?;
         match part.as_str() {
             "store" => store_op(v).map(|(op, palette)| WorldAction::Store { op, palette }).map_err(D::Error::custom),
+            "links" => links_op(v).map(WorldAction::Links).map_err(D::Error::custom),
             other => Err(D::Error::custom(format!("world action: unknown variant `{other}`"))),
         }
     }
@@ -248,6 +352,7 @@ impl<'de> Deserialize<'de> for WorldQuery {
         match part.as_str() {
             "store" => store_q(v).map(WorldQuery::Store).map_err(D::Error::custom),
             "content" => content_q(v).map(WorldQuery::Content).map_err(D::Error::custom),
+            "links" => links_q(v).map(WorldQuery::Links).map_err(D::Error::custom),
             other => Err(D::Error::custom(format!("world question: unknown variant `{other}`"))),
         }
     }
@@ -311,6 +416,78 @@ impl World {
     }
 }
 
+/// A list of overview members as the adapter hands it in (JSON text of an array).
+fn sources_of(text: &str) -> Result<Vec<Jv>, CoreError> {
+    match Jv::parse(text) {
+        Some(Jv::Arr(a)) => Ok(a),
+        _ => Err(CoreError::Format("world links: `sources` is no JSON list".into())),
+    }
+}
+
+fn table_in(text: &str) -> Result<Vec<u32>, CoreError> {
+    links::table_of(text).ok_or_else(|| CoreError::Format("world links: a table is no base64 of u32s".into()))
+}
+
+fn events(e: Vec<&'static str>) -> Value {
+    Value::Array(e.into_iter().map(Value::from).collect())
+}
+
+impl World {
+    fn links_act(&mut self, cx: &Context, op: LinksOp) -> Result<Value, CoreError> {
+        let l = &mut self.links;
+        let (ret, ev) = match op {
+            LinksOp::SetEnabled(on) => (Value::Null, links::set_enabled(cx, on)),
+            // The device sync's apply: only exactly `true` switches on.
+            LinksOp::Apply(v) => (Value::Null, links::set_enabled(cx, v == Value::Bool(true))),
+            LinksOp::WriteSummary(t) => (Value::Null, links::write_summary(cx, &sources_of(&t)?)),
+            LinksOp::Trim(t) => (Value::Null, links::trim_summary(cx, l, &sources_of(&t)?)),
+            LinksOp::Build => (Value::from(l.build()), Vec::new()),
+            LinksOp::Lines { build, lines } => (Value::from(l.lines(build, &lines)?), Vec::new()),
+            LinksOp::Finish(build) => {
+                let (table, count) = l.finish(build)?;
+                (json!({ "count": count, "table": links::table_text(table) }), Vec::new())
+            }
+            LinksOp::Keep { build, source } => {
+                l.keep(build, &source)?;
+                (Value::Null, Vec::new())
+            }
+            LinksOp::Adopt(t) => (Value::from(l.adopt(table_in(&t)?)), Vec::new()),
+            LinksOp::Load { source, table } => {
+                l.load(&source, table_in(&table)?);
+                (Value::Null, Vec::new())
+            }
+            LinksOp::Drop(build) => {
+                l.drop_slot(build);
+                (Value::Null, Vec::new())
+            }
+            LinksOp::Clear => {
+                l.clear();
+                (Value::Null, Vec::new())
+            }
+        };
+        Ok(json!({ "ret": ret, "events": events(ev) }))
+    }
+
+    fn links_query(&self, cx: &Context, q: LinksQ) -> Result<Value, CoreError> {
+        let l = &self.links;
+        let text = |s: Option<U16>| s.map(|s| Value::String(crate::jsv::jv::lossy(&s))).unwrap_or(Value::Null);
+        Ok(match q {
+            LinksQ::Enabled => Value::Bool(links::enabled(cx)),
+            LinksQ::Summary => Value::String(Jv::Arr(links::summary(cx)).text()),
+            LinksQ::Status => links::status(cx),
+            LinksQ::AgeDays => links::age_days(cx).map(num).unwrap_or(Value::Null),
+            LinksQ::Stale => Value::Bool(links::stale(cx)),
+            LinksQ::Normalize(h) => text(Some(links::normalize_host(&h))),
+            LinksQ::ParseLine(line) => text(links::parse_host_line(&line)),
+            LinksQ::Count(build) => Value::from(l.count(build)?),
+            LinksQ::Has { build, host } => Value::Bool(l.has(build, &host)?),
+            LinksQ::Ready => Value::Bool(l.ready()),
+            LinksQ::Indexed => Value::Array(l.indexed().into_iter().map(Value::String).collect()),
+            LinksQ::Listed(h) => Value::Bool(l.listed(&h)),
+        })
+    }
+}
+
 impl ViewModel for World {
     const CARD: Card = Card::World;
     /// Everything of the world comes through its questions and actions; the
@@ -354,13 +531,17 @@ impl ViewModel for World {
                     let (b, c, s) = content::tables();
                     json!({ "broadcasters": b, "categories": c, "shows": s })
                 }
+                ContentQ::View { cap, entity, seen, items } => indices(content::view(cap_of(cap), &entity, &seen, &items)?),
+                ContentQ::UpTo { cap, items } => indices(content::up_to(cap_of(cap), &items)),
             },
+            WorldQuery::Links(q) => self.links_query(cx, q)?,
         })
     }
 
     fn act(&mut self, cx: &Context, action: WorldAction) -> Result<Value, CoreError> {
         let done = match action {
             WorldAction::Store { op, palette } => self.store_act(cx, op, palette)?,
+            WorldAction::Links(op) => self.links_act(cx, op)?,
         };
         if done.get("events").and_then(Value::as_array).is_some_and(|e| !e.is_empty()) {
             cx.changes.changed(Card::World);

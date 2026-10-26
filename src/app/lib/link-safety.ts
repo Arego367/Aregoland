@@ -22,7 +22,10 @@
  * die lädt jedes Gerät bei Bedarf selbst direkt beim Anbieter.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+// 3642t (second part): the switch's rules and its stored value run in the core
+// (card 7 part `links`, `core/src/cards/world/links.rs`, cards module).
+import { actCard, queryCardOr, CoreCard } from "@/app/lib/core/app-core";
 /** Selbst-Wert. "1" = an, fehlt = aus (Default). */
 export const SELF_LINK_SAFETY_KEY = localKey("aregoland_link_safety", { travels: "pot", pot: "link_safety" });
 
@@ -38,27 +41,33 @@ export function dispatchLinkSafetyChanged(): void {
   }
 }
 
-/** Ist die Link-Prüfung angeschaltet? Default AUS. */
+/**
+ * Ist die Link-Prüfung angeschaltet? Default AUS. Gelesen, was der Speicher
+ * wirklich hält ("1" = an). Solange das Karten-Modul lädt: aus — dann wird
+ * nichts geprüft, wie vor dem Laden der Listen (use-link-safety liest neu,
+ * sobald es steht).
+ */
 export function isLinkSafetyEnabled(): boolean {
-  try {
-    return localStorage.getItem(SELF_LINK_SAFETY_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return queryCardOr<boolean, boolean>(CoreCard.World, { links: { q: "enabled" } }, false);
 }
 
-/** Lokal schreiben + Event feuern (KEIN Geräteabgleich — den macht link-safety-sync). */
+/** Feuert die Ereignisse, die der Kern nennt (nur dieses Moduls eigene). */
+function fire(events: readonly string[]): void {
+  for (const e of events) if (e === LINK_SAFETY_EVENT) dispatchLinkSafetyChanged();
+}
+
+/**
+ * Lokal schreiben + Event feuern (KEIN Geräteabgleich — den macht
+ * link-safety-sync). Ein vom Speicher abgelehntes Schreiben feuert trotzdem.
+ */
 export function writeSelfLinkSafety(on: boolean): void {
-  try {
-    if (on) writeLocal(SELF_LINK_SAFETY_KEY, "1");
-    else localStorage.removeItem(SELF_LINK_SAFETY_KEY);
-  } catch {
-    return;
-  }
-  dispatchLinkSafetyChanged();
+  fire(actCard<{ events: string[] }>(CoreCard.World, { links: { op: "setEnabled", on } }).events);
 }
 
-/** Engine-Apply-Adapter (eingehender Geräteabgleich): schreibt lokal + Event, kein Re-Broadcast. */
+/**
+ * Engine-Apply-Adapter (eingehender Geräteabgleich): schreibt lokal + Event,
+ * kein Re-Broadcast. Nur genau `true` schaltet an (Regel im Kern).
+ */
 export function applySelfLinkSafety(value: unknown): void {
-  writeSelfLinkSafety(value === true);
+  fire(actCard<{ events: string[] }>(CoreCard.World, { links: { op: "apply", value } }).events);
 }

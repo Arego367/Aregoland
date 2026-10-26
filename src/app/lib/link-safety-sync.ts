@@ -16,6 +16,7 @@
 import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import { isLinkSafetyEnabled, applySelfLinkSafety, writeSelfLinkSafety } from "@/app/lib/link-safety";
 import { localKey } from "@/app/lib/local-store";
+import { whenCards } from "@/app/lib/core/app-core";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler (sync-engine.ts). */
 const POT_LINK_SAFETY = defineValuePot("link_safety");
@@ -38,16 +39,23 @@ let linkSafetySyncWired = false;
 
 /**
  * Meldet den Schalter am gemeinsamen Geräteabgleich an. Aufgerufen einmal in der
- * Startkette (App.tsx, vor initSyncEngine).
+ * Startkette (BackgroundPiece, vor initSyncEngine).
+ *
+ * 3642t: der Schalter liegt im Karten-Modul (Karte 7, Teil `links`). Angemeldet
+ * wird erst, wenn es steht — vorher läse `read` „aus" und schickte das den
+ * anderen Geräten. Was in der Zwischenzeit hereinkommt, kommt beim nächsten
+ * Abgleich wieder (sync-engine 3630f).
  */
 export function initLinkSafetySync(): void {
   if (linkSafetySyncWired) return;
   linkSafetySyncWired = true;
 
-  registerSyncedValue({
-    pot: POT_LINK_SAFETY,
-    atKey: SYNC_AT_KEY,
-    read: () => isLinkSafetyEnabled(),
-    apply: applySelfLinkSafety,
+  void whenCards().then(() => {
+    registerSyncedValue({
+      pot: POT_LINK_SAFETY,
+      atKey: SYNC_AT_KEY,
+      read: () => isLinkSafetyEnabled(),
+      apply: applySelfLinkSafety,
+    });
   });
 }

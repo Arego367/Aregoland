@@ -74,7 +74,7 @@ fn later_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(money::Money),
         Box::new(cooking::Cooking),
         Box::new(diary::Diary),
-        Box::new(world::World),
+        Box::new(world::World::default()),
         Box::new(circle::Circle::default()),
         Box::new(passwords::Passwords::default()),
         Box::new(cloud::Cloud::default()),

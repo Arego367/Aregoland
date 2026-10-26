@@ -10,7 +10,8 @@
  *
  * Seit 3642t (N2) stehen die Regeln im Kern (`core/src/cards/world/content.rs`,
  * Karte 7 im Karten-Modul): die Welt-Obergrenze, die eines Filters, die
- * Sendungs-Suche und das Filtern des Feeds. Hier bleiben das Nachladen der
+ * Sendungs-Suche, das Filtern des Feeds und (zweiter Teil) was die Inhalts-
+ * Ansicht davon zeigt — Schranke, Gesehene, Inhalts-Typen, Sortierung. Hier bleiben das Nachladen der
  * Stufen-Stücke (nur bis zur Obergrenze — der Kern trägt keine Inhalte) und die
  * Diagnose-Zeile. Die Altersstufe (Karte 0) und der Verwalter-Hebel gehen als
  * Eingaben hinein. Vor der Ankunft des Karten-Moduls ist die Obergrenze 0
@@ -30,6 +31,7 @@ import type {
   WorldBroadcaster,
   WorldCategory,
   WorldContentItem,
+  WorldEntity,
   WorldFilter,
   WorldShow,
   WorldSourceKind,
@@ -213,4 +215,41 @@ export function createContentSource(kind: WorldSourceKind): ContentSource {
       throw new Error(`Unknown content source kind: ${String(_exhaustive)}`);
     }
   }
+}
+
+/**
+ * Was die Inhalts-Ansicht (`WorldContentView`) von den geladenen Items zeigt,
+ * in ihrer Reihenfolge: die harte Kinderschutz-Schranke (Konto-FSK inkl.
+ * Verwalter-Welt-Hebel 694 als `fskCap` = {@link accountWorldFskCap}, auch für
+ * manuell befüllte Listen), „Gesehene ausblenden", die Inhalts-Typen einer
+ * Liste und die Sortierung. Die Regel steht seit 3642t (zweiter Teil) im Kern
+ * (`content::view`); vor der Ankunft des Karten-Moduls zeigt die Ansicht nichts.
+ */
+export function worldViewItems(
+  items: WorldContentItem[],
+  entity: WorldEntity,
+  seenIds: ReadonlySet<string>,
+  fskCap: number,
+): WorldContentItem[] {
+  const kept = queryCardOr<number[], number[]>(
+    CoreCard.World,
+    { content: { q: "view", cap: Number.isNaN(fskCap) ? undefined : fskCap, entity, seen: [...seenIds], items } },
+    [],
+  );
+  return kept.map((i) => items[i]);
+}
+
+/**
+ * Sinkt die Obergrenze (FSK-Änderung, Verwalter-Welt-Hebel 694), dürfen die
+ * höheren Items nicht bloss ausgeblendet im Zustand liegen bleiben (2946h,
+ * Aras 2943s): die Ansicht wirft sie sofort hinaus und lädt neu (Regel im Kern,
+ * `content::up_to`; vor dem Karten-Modul bleibt nichts).
+ */
+export function itemsUpToCap(items: WorldContentItem[], fskCap: number): WorldContentItem[] {
+  const kept = queryCardOr<number[], number[]>(
+    CoreCard.World,
+    { content: { q: "upTo", cap: Number.isNaN(fskCap) ? undefined : fskCap, items } },
+    [],
+  );
+  return kept.map((i) => items[i]);
 }

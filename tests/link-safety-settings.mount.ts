@@ -15,6 +15,7 @@ import { createRoot } from 'react-dom/client';
 import SecuritySettingsTab from '@/app/components/settings/SecuritySettingsTab';
 import i18n from '@/i18n/i18n';
 import { LINK_SAFETY_SOURCES, downloadLinkSafetyLists } from '@/app/lib/link-safety-lists';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const HOST_ID = 'link-safety-settings-host';
 
@@ -91,6 +92,9 @@ async function resetState(): Promise<void> {
 }
 
 export async function mountLinkSafetySettings(opts: MountOptions): Promise<void> {
+  // 3642t: Schalter und Listen liegen im Karten-Modul des Kerns. Die App zeigt
+  // die Einstellungen erst, wenn es steht (SCREEN_CHUNKS.settings) — hier ebenso.
+  await whenCards();
   await resetState();
   if (opts.enabled) localStorage.setItem('aregoland_link_safety', '1');
   fetched.length = 0;

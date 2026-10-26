@@ -1,0 +1,2953 @@
+{
+  "about": "the link safety switch, list-line and host rules, the hash field, the overview and the download/load/delete flow (3642t second part, card 7 part links)",
+  "download": [
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584000000,
+      "op": "status",
+      "ret": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584000000,
+      "op": "ensure",
+      "ret": false
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 4,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4003678393,
+              370915828,
+              650363943,
+              0,
+              0,
+              4041134948,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "count": 2,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              3368014648,
+              0,
+              1553573980,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584060000,\"entryCount\":6,\"transferBytes\":370,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":4,\"transferBytes\":321,\"storedBytes\":64,\"fetchedAt\":1792584060000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":4,\"transferBytes\":321,\"storedBytes\":64,\"fetchedAt\":1792584060000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]"
+      },
+      "answers": "{\"phishing-database\":{\"chunks\":[\"boese.example\\nwww.phi\",\"sh.example\\n# c\\n\\nx.example/path\\n101.126.11.168\\nsites.google.com\"],\"length\":\"321\"},\"urlhaus\":{\"chunks\":[\"||adblock^\\nmal.example\\r\\nmal.example\\n\",\"KK.example\\n\"],\"length\":null}}",
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [
+        "phishing-database",
+        "urlhaus"
+      ],
+      "now": 1792584060000,
+      "op": "download",
+      "ret": "{\"status\":{\"loaded\":true,\"fetchedAt\":1792584060000,\"entryCount\":6,\"transferBytes\":370,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":4,\"transferBytes\":321,\"storedBytes\":64,\"fetchedAt\":1792584060000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]},\"failed\":[]}"
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 4,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4003678393,
+              370915828,
+              650363943,
+              0,
+              0,
+              4041134948,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "count": 2,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              3368014648,
+              0,
+              1553573980,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584060000,\"entryCount\":6,\"transferBytes\":370,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":4,\"transferBytes\":321,\"storedBytes\":64,\"fetchedAt\":1792584060000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":4,\"transferBytes\":321,\"storedBytes\":64,\"fetchedAt\":1792584060000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584060000,
+      "op": "ensure",
+      "ret": true
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 2,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3331536657,
+              370915828,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "count": 2,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              3368014648,
+              0,
+              1553573980,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584060000,\"entryCount\":4,\"transferBytes\":75,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]"
+      },
+      "answers": "{\"phishing-database\":{\"chunks\":[\"neu.example\\nboese.example\\n\"],\"length\":\"0\"},\"urlhaus\":{\"status\":500}}",
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [
+        "phishing-database",
+        "urlhaus"
+      ],
+      "now": 1792584120000,
+      "op": "download",
+      "ret": "{\"status\":{\"loaded\":true,\"fetchedAt\":1792584060000,\"entryCount\":4,\"transferBytes\":75,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":49,\"storedBytes\":64,\"fetchedAt\":1792584060000}]},\"failed\":[\"URLhaus (abuse.ch)\"]}"
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 2,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3331536657,
+              370915828,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "count": 2,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1646542654,
+              0,
+              0,
+              534762734,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584120000,\"entryCount\":4,\"transferBytes\":52,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]"
+      },
+      "answers": "{\"phishing-database\":{\"chunks\":[\"# leer\\n\",\"\\n\"],\"length\":\"12\"},\"urlhaus\":{\"noBody\":true,\"chunks\":[\"ohne.example\\nstrom.example\"],\"length\":\"abc\"}}",
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [
+        "phishing-database",
+        "urlhaus"
+      ],
+      "now": 1792584180000,
+      "op": "download",
+      "ret": "{\"status\":{\"loaded\":true,\"fetchedAt\":1792584120000,\"entryCount\":4,\"transferBytes\":52,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]},\"failed\":[\"Phishing.Database\"]}"
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 2,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3331536657,
+              370915828,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "count": 2,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1646542654,
+              0,
+              0,
+              534762734,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584120000,\"entryCount\":4,\"transferBytes\":52,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]"
+      },
+      "answers": "{\"phishing-database\":{\"big\":true},\"urlhaus\":{\"noBody\":true,\"chunks\":[\"x.example\"],\"length\":\"67108865\"}}",
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [
+        "phishing-database",
+        "urlhaus"
+      ],
+      "now": 1792584240000,
+      "op": "download",
+      "ret": "{\"status\":{\"loaded\":true,\"fetchedAt\":1792584120000,\"entryCount\":4,\"transferBytes\":52,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]},\"failed\":[\"Phishing.Database\",\"URLhaus (abuse.ch)\"]}"
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 2,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3331536657,
+              370915828,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "count": 2,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1646542654,
+              0,
+              0,
+              534762734,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584120000,\"entryCount\":4,\"transferBytes\":52,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [
+        "phishing-database"
+      ],
+      "now": 1792584300000,
+      "op": "cancelled",
+      "ret": "{\"status\":{\"loaded\":true,\"fetchedAt\":1792584120000,\"entryCount\":4,\"transferBytes\":52,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584120000},{\"id\":\"urlhaus\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584180000}]},\"failed\":[],\"cancelled\":true}"
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": null,
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [],
+      "now": 1792584360000,
+      "op": "delete",
+      "ret": null
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584360000,
+      "op": "ensure",
+      "ret": false
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": "{\"phishing-database\":{\"status\":404},\"urlhaus\":{\"status\":0}}",
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [
+        "phishing-database",
+        "urlhaus"
+      ],
+      "now": 1792584420000,
+      "op": "download",
+      "ret": "{\"status\":{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]},\"failed\":[\"Phishing.Database\",\"URLhaus (abuse.ch)\"]}"
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584000000,\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "key": "aregoland_link_safety_lists",
+      "now": 1792584480000,
+      "op": "raw",
+      "ret": null,
+      "value": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000}]"
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584000000,\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584480000,
+      "op": "status",
+      "ret": "{\"loaded\":true,\"fetchedAt\":1792584000000,\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000}]}"
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": null,
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [],
+      "now": 1792584540000,
+      "op": "delete",
+      "ret": null
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584000000,\"entryCount\":null,\"transferBytes\":null,\"storedBytes\":null,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "key": "aregoland_link_safety_lists",
+      "now": 1792584540000,
+      "op": "raw",
+      "ret": null,
+      "value": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]"
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584000000,\"entryCount\":null,\"transferBytes\":null,\"storedBytes\":null,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584540000,
+      "op": "ensure",
+      "ret": false
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584000000,\"entryCount\":null,\"transferBytes\":null,\"storedBytes\":null,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":9,\"transferBytes\":9,\"storedBytes\":64,\"fetchedAt\":1792584000000},{\"id\":\"fremd\",\"fetchedAt\":1792584000000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584600000,
+      "op": "ensure",
+      "ret": false
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 2,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              413207116,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              934643578,
+              0
+            ]
+          },
+          {
+            "count": 1,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              0,
+              2895177746,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584660000,\"entryCount\":3,\"transferBytes\":39,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584660000},{\"id\":\"urlhaus\",\"entryCount\":1,\"transferBytes\":13,\"storedBytes\":64,\"fetchedAt\":1792584660000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584660000},{\"id\":\"urlhaus\",\"entryCount\":1,\"transferBytes\":13,\"storedBytes\":64,\"fetchedAt\":1792584660000}]"
+      },
+      "answers": "{\"phishing-database\":{\"chunks\":[\"eins.example\\nzwei.example\\n\"],\"length\":null},\"urlhaus\":{\"chunks\":[\"drei.example\"],\"length\":\"13\"}}",
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [
+        "phishing-database",
+        "urlhaus"
+      ],
+      "now": 1792584660000,
+      "op": "download",
+      "ret": "{\"status\":{\"loaded\":true,\"fetchedAt\":1792584660000,\"entryCount\":3,\"transferBytes\":39,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584660000},{\"id\":\"urlhaus\",\"entryCount\":1,\"transferBytes\":13,\"storedBytes\":64,\"fetchedAt\":1792584660000}]},\"failed\":[]}"
+    },
+    {
+      "after": {
+        "idb": [
+          {
+            "count": 2,
+            "id": "phishing-database",
+            "size": 16,
+            "table": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              413207116,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              934643578,
+              0
+            ]
+          },
+          {
+            "count": 1,
+            "id": "urlhaus",
+            "size": 16,
+            "table": [
+              0,
+              2895177746,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": true,
+        "status": "{\"loaded\":true,\"fetchedAt\":1792584660000,\"entryCount\":3,\"transferBytes\":39,\"storedBytes\":128,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584660000},{\"id\":\"urlhaus\",\"entryCount\":1,\"transferBytes\":13,\"storedBytes\":64,\"fetchedAt\":1792584660000}]}",
+        "stored": "[{\"id\":\"phishing-database\",\"entryCount\":2,\"transferBytes\":26,\"storedBytes\":64,\"fetchedAt\":1792584660000},{\"id\":\"urlhaus\",\"entryCount\":1,\"transferBytes\":13,\"storedBytes\":64,\"fetchedAt\":1792584660000}]"
+      },
+      "answers": null,
+      "events": [],
+      "fetched": [],
+      "now": 1792584720000,
+      "op": "ensure",
+      "ret": false
+    },
+    {
+      "after": {
+        "idb": [],
+        "listed": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "ready": false,
+        "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}",
+        "stored": null
+      },
+      "answers": null,
+      "events": [
+        "aregoland-link-safety-lists-changed"
+      ],
+      "fetched": [],
+      "now": 1792584780000,
+      "op": "delete",
+      "ret": null
+    }
+  ],
+  "hosts": [
+    {
+      "in": "Boese.Example",
+      "out": "boese.example"
+    },
+    {
+      "in": "boese.example.",
+      "out": "boese.example"
+    },
+    {
+      "in": "www.boese.example",
+      "out": "boese.example"
+    },
+    {
+      "in": "[2001:db8::1]",
+      "out": "2001:db8::1"
+    },
+    {
+      "in": "[2001:db8::1].",
+      "out": "[2001:db8::1]"
+    },
+    {
+      "in": " www.www.x.example. ",
+      "out": "www.x.example"
+    },
+    {
+      "in": "WWW.X.EXAMPLE",
+      "out": "x.example"
+    },
+    {
+      "in": "www.",
+      "out": "www"
+    },
+    {
+      "in": "....",
+      "out": ""
+    },
+    {
+      "in": "www",
+      "out": "www"
+    },
+    {
+      "in": "",
+      "out": ""
+    },
+    {
+      "in": "   ",
+      "out": ""
+    },
+    {
+      "in": " x.example ",
+      "out": "x.example"
+    },
+    {
+      "in": "﻿y.example",
+      "out": "y.example"
+    },
+    {
+      "in": "KK.example",
+      "out": "kk.example"
+    },
+    {
+      "in": "İstanbul.example",
+      "out": "i̇stanbul.example"
+    },
+    {
+      "in": "BÖSE.example",
+      "out": "böse.example"
+    },
+    {
+      "in": "xn--bse-sna.example",
+      "out": "xn--bse-sna.example"
+    },
+    {
+      "in": "x.example:8080",
+      "out": "x.example:8080"
+    },
+    {
+      "in": "x.example/path",
+      "out": "x.example/path"
+    },
+    {
+      "in": "[::1]",
+      "out": "::1"
+    },
+    {
+      "in": "wWw.Mixed.Example..",
+      "out": "mixed.example"
+    },
+    {
+      "in": "ΑΣ.example",
+      "out": "ασ.example"
+    },
+    {
+      "in": "a..b",
+      "out": "a..b"
+    },
+    {
+      "in": "www.www.",
+      "out": "www"
+    },
+    {
+      "in": "[x",
+      "out": "[x"
+    },
+    {
+      "in": "x]",
+      "out": "x]"
+    }
+  ],
+  "lines": [
+    {
+      "in": "# Title: Online Malicious Domains",
+      "out": null
+    },
+    {
+      "in": "   ",
+      "out": null
+    },
+    {
+      "in": "||boese.example^",
+      "out": null
+    },
+    {
+      "in": "boese.example/login.php",
+      "out": null
+    },
+    {
+      "in": "boese.example",
+      "out": "boese.example"
+    },
+    {
+      "in": "101.126.11.168",
+      "out": "101.126.11.168"
+    },
+    {
+      "in": "localhost",
+      "out": null
+    },
+    {
+      "in": "! adblock",
+      "out": null
+    },
+    {
+      "in": "  # spaced comment",
+      "out": null
+    },
+    {
+      "in": "a.b",
+      "out": null
+    },
+    {
+      "in": "a..b",
+      "out": "a..b"
+    },
+    {
+      "in": "-x.example",
+      "out": "-x.example"
+    },
+    {
+      "in": "x_y.example",
+      "out": "x_y.example"
+    },
+    {
+      "in": "x.example:8080",
+      "out": "x.example:8080"
+    },
+    {
+      "in": "[2001:db8::1]",
+      "out": "2001:db8::1"
+    },
+    {
+      "in": "2001:db8::1",
+      "out": "2001:db8::1"
+    },
+    {
+      "in": "BÖSE.example",
+      "out": null
+    },
+    {
+      "in": "KK.example",
+      "out": "kk.example"
+    },
+    {
+      "in": "İ.example",
+      "out": null
+    },
+    {
+      "in": "xn--bse-sna.example",
+      "out": "xn--bse-sna.example"
+    },
+    {
+      "in": "www.phish.example",
+      "out": "phish.example"
+    },
+    {
+      "in": "phish.example.",
+      "out": "phish.example"
+    },
+    {
+      "in": "http://x.example",
+      "out": null
+    },
+    {
+      "in": "x .example",
+      "out": null
+    },
+    {
+      "in": "x\t.example",
+      "out": null
+    },
+    {
+      "in": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+    },
+    {
+      "in": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "out": null
+    },
+    {
+      "in": "www.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com",
+      "out": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"
+    },
+    {
+      "in": "abcd",
+      "out": null
+    },
+    {
+      "in": "ab.c",
+      "out": "ab.c"
+    },
+    {
+      "in": "[]",
+      "out": null
+    },
+    {
+      "in": "::::",
+      "out": "::::"
+    },
+    {
+      "in": "\r",
+      "out": null
+    },
+    {
+      "in": "mal.example\r",
+      "out": "mal.example"
+    },
+    {
+      "in": " mal2.example",
+      "out": "mal2.example"
+    },
+    {
+      "in": "# ä",
+      "out": null
+    }
+  ],
+  "maxListBytes": 67108864,
+  "odd": [
+    {
+      "has": [
+        false,
+        false
+      ],
+      "name": "one-slot",
+      "probes": [
+        "boese.example",
+        ""
+      ],
+      "table": [
+        123
+      ]
+    },
+    {
+      "has": [
+        false
+      ],
+      "name": "none",
+      "probes": [
+        "boese.example"
+      ],
+      "table": []
+    },
+    {
+      "has": [
+        false,
+        false
+      ],
+      "name": "full",
+      "probes": [
+        "boese.example",
+        "x.example"
+      ],
+      "table": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "sources": [
+    "phishing-database",
+    "urlhaus"
+  ],
+  "staleMs": 604800000,
+  "summaries": [
+    {
+      "at": [
+        {
+          "ageDays": null,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1793188800000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        }
+      ],
+      "raw": null
+    },
+    {
+      "at": [
+        {
+          "ageDays": null,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1793188800000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        }
+      ],
+      "raw": "kaputt"
+    },
+    {
+      "at": [
+        {
+          "ageDays": null,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1793188800000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        }
+      ],
+      "raw": "{}"
+    },
+    {
+      "at": [
+        {
+          "ageDays": null,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1793188800000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        }
+      ],
+      "raw": "[]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": null,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1793188800000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":false,\"fetchedAt\":null,\"entryCount\":0,\"transferBytes\":0,\"storedBytes\":0,\"sources\":[]}"
+        }
+      ],
+      "raw": "\"x\""
+    },
+    {
+      "at": [
+        {
+          "ageDays": 20747,
+          "now": 1792584000000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1000,\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"fetchedAt\":1000}]}"
+        },
+        {
+          "ageDays": 20754,
+          "now": 1793188800000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1000,\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"fetchedAt\":1000}]}"
+        },
+        {
+          "ageDays": 20737,
+          "now": 1791720000000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1000,\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"sources\":[{\"id\":\"phishing-database\",\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"fetchedAt\":1000}]}"
+        }
+      ],
+      "raw": "[{\"id\":\"phishing-database\",\"entryCount\":5,\"transferBytes\":10,\"storedBytes\":64,\"fetchedAt\":1000}]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": 8,
+          "now": 1792584000000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791892800000,\"entryCount\":13,\"transferBytes\":27,\"storedBytes\":192,\"sources\":[{\"fetchedAt\":1792324800000,\"id\":\"urlhaus\",\"extra\":{\"b\":1,\"a\":[2]},\"entryCount\":3,\"transferBytes\":7,\"storedBytes\":64},{\"id\":\"phishing-database\",\"entryCount\":10,\"transferBytes\":20,\"storedBytes\":128,\"fetchedAt\":1791892800000}]}"
+        },
+        {
+          "ageDays": 15,
+          "now": 1793188800000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791892800000,\"entryCount\":13,\"transferBytes\":27,\"storedBytes\":192,\"sources\":[{\"fetchedAt\":1792324800000,\"id\":\"urlhaus\",\"extra\":{\"b\":1,\"a\":[2]},\"entryCount\":3,\"transferBytes\":7,\"storedBytes\":64},{\"id\":\"phishing-database\",\"entryCount\":10,\"transferBytes\":20,\"storedBytes\":128,\"fetchedAt\":1791892800000}]}"
+        },
+        {
+          "ageDays": 0,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791892800000,\"entryCount\":13,\"transferBytes\":27,\"storedBytes\":192,\"sources\":[{\"fetchedAt\":1792324800000,\"id\":\"urlhaus\",\"extra\":{\"b\":1,\"a\":[2]},\"entryCount\":3,\"transferBytes\":7,\"storedBytes\":64},{\"id\":\"phishing-database\",\"entryCount\":10,\"transferBytes\":20,\"storedBytes\":128,\"fetchedAt\":1791892800000}]}"
+        }
+      ],
+      "raw": "[null,5,{\"id\":5,\"fetchedAt\":1},{\"id\":\"x\"},{\"id\":\"y\",\"fetchedAt\":\"1\"},{\"fetchedAt\":1792324800000,\"id\":\"urlhaus\",\"extra\":{\"b\":1,\"a\":[2]},\"entryCount\":3,\"transferBytes\":7,\"storedBytes\":64},{\"id\":\"phishing-database\",\"entryCount\":10,\"transferBytes\":20,\"storedBytes\":128,\"fetchedAt\":1791892800000}]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": 2,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":1792411200000,\"entryCount\":\"073\",\"transferBytes\":1,\"storedBytes\":3,\"sources\":[{\"id\":\"a\",\"entryCount\":\"7\",\"transferBytes\":1,\"storedBytes\":2,\"fetchedAt\":1792497600000},{\"id\":\"b\",\"entryCount\":3,\"transferBytes\":null,\"storedBytes\":true,\"fetchedAt\":1792411200000}]}"
+        },
+        {
+          "ageDays": 9,
+          "now": 1793188800000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1792411200000,\"entryCount\":\"073\",\"transferBytes\":1,\"storedBytes\":3,\"sources\":[{\"id\":\"a\",\"entryCount\":\"7\",\"transferBytes\":1,\"storedBytes\":2,\"fetchedAt\":1792497600000},{\"id\":\"b\",\"entryCount\":3,\"transferBytes\":null,\"storedBytes\":true,\"fetchedAt\":1792411200000}]}"
+        },
+        {
+          "ageDays": 0,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":1792411200000,\"entryCount\":\"073\",\"transferBytes\":1,\"storedBytes\":3,\"sources\":[{\"id\":\"a\",\"entryCount\":\"7\",\"transferBytes\":1,\"storedBytes\":2,\"fetchedAt\":1792497600000},{\"id\":\"b\",\"entryCount\":3,\"transferBytes\":null,\"storedBytes\":true,\"fetchedAt\":1792411200000}]}"
+        }
+      ],
+      "raw": "[{\"id\":\"a\",\"entryCount\":\"7\",\"transferBytes\":1,\"storedBytes\":2,\"fetchedAt\":1792497600000},{\"id\":\"b\",\"entryCount\":3,\"transferBytes\":null,\"storedBytes\":true,\"fetchedAt\":1792411200000}]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": 7,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791979200000,\"entryCount\":null,\"transferBytes\":null,\"storedBytes\":null,\"sources\":[{\"id\":\"a\",\"fetchedAt\":1791979200000},{\"id\":\"b\",\"fetchedAt\":1792670400000,\"entryCount\":1}]}"
+        },
+        {
+          "ageDays": 14,
+          "now": 1793188800000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791979200000,\"entryCount\":null,\"transferBytes\":null,\"storedBytes\":null,\"sources\":[{\"id\":\"a\",\"fetchedAt\":1791979200000},{\"id\":\"b\",\"fetchedAt\":1792670400000,\"entryCount\":1}]}"
+        },
+        {
+          "ageDays": 0,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791979200000,\"entryCount\":null,\"transferBytes\":null,\"storedBytes\":null,\"sources\":[{\"id\":\"a\",\"fetchedAt\":1791979200000},{\"id\":\"b\",\"fetchedAt\":1792670400000,\"entryCount\":1}]}"
+        }
+      ],
+      "raw": "[{\"id\":\"a\",\"fetchedAt\":1791979200000},{\"id\":\"b\",\"fetchedAt\":1792670400000,\"entryCount\":1}]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": null,
+          "now": 1792584000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1,\"sources\":[{\"id\":\"zero\",\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1793188800000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1,\"sources\":[{\"id\":\"zero\",\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]}"
+        },
+        {
+          "ageDays": null,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1,\"sources\":[{\"id\":\"zero\",\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]}"
+        }
+      ],
+      "raw": "[{\"id\":\"zero\",\"fetchedAt\":0,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": 20747,
+          "now": 1792584000000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0,\"sources\":[{\"id\":\"neg\",\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0}]}"
+        },
+        {
+          "ageDays": 20754,
+          "now": 1793188800000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0,\"sources\":[{\"id\":\"neg\",\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0}]}"
+        },
+        {
+          "ageDays": 20737,
+          "now": 1791720000000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0,\"sources\":[{\"id\":\"neg\",\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0}]}"
+        }
+      ],
+      "raw": "[{\"id\":\"neg\",\"fetchedAt\":-5,\"entryCount\":1.5,\"transferBytes\":1e+21,\"storedBytes\":0}]"
+    },
+    {
+      "at": [
+        {
+          "ageDays": 7,
+          "now": 1792584000000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1,\"sources\":[{\"id\":\"a\",\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]}"
+        },
+        {
+          "ageDays": 14,
+          "now": 1793188800000,
+          "stale": true,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1,\"sources\":[{\"id\":\"a\",\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]}"
+        },
+        {
+          "ageDays": 0,
+          "now": 1791720000000,
+          "stale": false,
+          "status": "{\"loaded\":true,\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1,\"sources\":[{\"id\":\"a\",\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]}"
+        }
+      ],
+      "raw": "[{\"id\":\"a\",\"fetchedAt\":1791979199999,\"entryCount\":1,\"transferBytes\":1,\"storedBytes\":1}]"
+    }
+  ],
+  "switch": [
+    {
+      "arg": null,
+      "enabled": false,
+      "events": [],
+      "op": "enabled",
+      "ret": false,
+      "stored": null
+    },
+    {
+      "arg": "\"1\"",
+      "enabled": true,
+      "events": [],
+      "op": "raw",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "\"true\"",
+      "enabled": false,
+      "events": [],
+      "op": "raw",
+      "ret": null,
+      "stored": "true"
+    },
+    {
+      "arg": "\"0\"",
+      "enabled": false,
+      "events": [],
+      "op": "raw",
+      "ret": null,
+      "stored": "0"
+    },
+    {
+      "arg": "\" 1\"",
+      "enabled": false,
+      "events": [],
+      "op": "raw",
+      "ret": null,
+      "stored": " 1"
+    },
+    {
+      "arg": "\"\"",
+      "enabled": false,
+      "events": [],
+      "op": "raw",
+      "ret": null,
+      "stored": ""
+    },
+    {
+      "arg": "true",
+      "enabled": true,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "true",
+      "enabled": true,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "\"true\"",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "1",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "null",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "true",
+      "enabled": true,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "true",
+      "enabled": true,
+      "events": [],
+      "op": "full",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "true",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "true",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "apply",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [],
+      "op": "full",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "true",
+      "enabled": true,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "true",
+      "enabled": true,
+      "events": [],
+      "op": "full",
+      "ret": null,
+      "stored": "1"
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [
+        "aregoland-link-safety-changed"
+      ],
+      "op": "write",
+      "ret": null,
+      "stored": null
+    },
+    {
+      "arg": "false",
+      "enabled": false,
+      "events": [],
+      "op": "full",
+      "ret": null,
+      "stored": null
+    }
+  ],
+  "tables": [
+    {
+      "count": 4,
+      "countBefore": 4,
+      "lines": [
+        "boese.example",
+        "phish.beispiel.de",
+        "sites.google.com",
+        "101.126.11.168"
+      ],
+      "name": "smoke",
+      "probes": [
+        {
+          "has": true,
+          "host": "boese.example"
+        },
+        {
+          "has": false,
+          "host": "tagesschau.de"
+        },
+        {
+          "has": false,
+          "host": "www.boese.example"
+        },
+        {
+          "has": true,
+          "host": "101.126.11.168"
+        },
+        {
+          "has": false,
+          "host": "docs.google.com"
+        },
+        {
+          "has": false,
+          "host": "google.com"
+        },
+        {
+          "has": false,
+          "host": "a.sites.google.com"
+        },
+        {
+          "has": false,
+          "host": "beispiel.de"
+        },
+        {
+          "has": false,
+          "host": ""
+        },
+        {
+          "has": true,
+          "host": "phish.beispiel.de"
+        }
+      ],
+      "size": 16,
+      "table": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4003678393,
+        370915828,
+        650363943,
+        0,
+        0,
+        0,
+        3132656199,
+        0,
+        0,
+        0
+      ],
+      "took": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "count": 2,
+      "countBefore": 5,
+      "lines": [
+        "a.example",
+        "a.example",
+        "b.example",
+        "www.a.example",
+        "A.EXAMPLE."
+      ],
+      "name": "dup",
+      "probes": [
+        {
+          "has": true,
+          "host": "a.example"
+        },
+        {
+          "has": true,
+          "host": "b.example"
+        },
+        {
+          "has": false,
+          "host": "c.example"
+        }
+      ],
+      "size": 16,
+      "table": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2452312095,
+        0,
+        1226200911,
+        0
+      ],
+      "took": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "count": 0,
+      "countBefore": 0,
+      "lines": [
+        "# nur eine Kopfzeile",
+        ""
+      ],
+      "name": "empty",
+      "probes": [
+        {
+          "has": false,
+          "host": "boese.example"
+        },
+        {
+          "has": false,
+          "host": ""
+        }
+      ],
+      "size": 16,
+      "table": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "took": [
+        false,
+        false
+      ]
+    },
+    {
+      "count": 8,
+      "countBefore": 8,
+      "lines": [
+        "h0.example",
+        "h1.example",
+        "h2.example",
+        "h3.example",
+        "h4.example",
+        "h5.example",
+        "h6.example",
+        "h7.example"
+      ],
+      "name": "eight",
+      "probes": [
+        {
+          "has": true,
+          "host": "h0.example"
+        },
+        {
+          "has": true,
+          "host": "h1.example"
+        },
+        {
+          "has": true,
+          "host": "h2.example"
+        },
+        {
+          "has": true,
+          "host": "h3.example"
+        },
+        {
+          "has": true,
+          "host": "h4.example"
+        },
+        {
+          "has": true,
+          "host": "h5.example"
+        },
+        {
+          "has": true,
+          "host": "h6.example"
+        },
+        {
+          "has": true,
+          "host": "h7.example"
+        },
+        {
+          "has": false,
+          "host": "h8.example"
+        },
+        {
+          "has": false,
+          "host": "h9.example"
+        }
+      ],
+      "size": 16,
+      "table": [
+        763889868,
+        750963842,
+        2012216438,
+        367855421,
+        0,
+        0,
+        1140479765,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1978575383,
+        1922133896,
+        1282240514
+      ],
+      "took": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "count": 9,
+      "countBefore": 9,
+      "lines": [
+        "h0.example",
+        "h1.example",
+        "h2.example",
+        "h3.example",
+        "h4.example",
+        "h5.example",
+        "h6.example",
+        "h7.example",
+        "h8.example"
+      ],
+      "name": "nine",
+      "probes": [
+        {
+          "has": true,
+          "host": "h0.example"
+        },
+        {
+          "has": true,
+          "host": "h1.example"
+        },
+        {
+          "has": true,
+          "host": "h2.example"
+        },
+        {
+          "has": true,
+          "host": "h3.example"
+        },
+        {
+          "has": true,
+          "host": "h4.example"
+        },
+        {
+          "has": true,
+          "host": "h5.example"
+        },
+        {
+          "has": true,
+          "host": "h6.example"
+        },
+        {
+          "has": true,
+          "host": "h7.example"
+        },
+        {
+          "has": true,
+          "host": "h8.example"
+        },
+        {
+          "has": false,
+          "host": "h9.example"
+        }
+      ],
+      "size": 32,
+      "table": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1978575383,
+        1922133896,
+        1282240514,
+        763889868,
+        1124522326,
+        0,
+        367855421,
+        0,
+        0,
+        1140479765,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        750963842,
+        2012216438,
+        0
+      ],
+      "took": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "count": 3000,
+      "countBefore": 3000,
+      "lines": null,
+      "name": "big",
+      "probes": [
+        {
+          "has": false,
+          "host": "host-0.gefahr-0.example"
+        },
+        {
+          "has": true,
+          "host": "host-75.gefahr-75.example"
+        },
+        {
+          "has": true,
+          "host": "host-150.gefahr-53.example"
+        },
+        {
+          "has": true,
+          "host": "host-225.gefahr-31.example"
+        },
+        {
+          "has": true,
+          "host": "host-300.gefahr-9.example"
+        },
+        {
+          "has": true,
+          "host": "host-375.gefahr-84.example"
+        },
+        {
+          "has": true,
+          "host": "host-450.gefahr-62.example"
+        },
+        {
+          "has": true,
+          "host": "host-525.gefahr-40.example"
+        },
+        {
+          "has": true,
+          "host": "host-600.gefahr-18.example"
+        },
+        {
+          "has": true,
+          "host": "host-675.gefahr-93.example"
+        },
+        {
+          "has": true,
+          "host": "host-750.gefahr-71.example"
+        },
+        {
+          "has": false,
+          "host": "host-825.gefahr-49.example"
+        },
+        {
+          "has": true,
+          "host": "host-900.gefahr-27.example"
+        },
+        {
+          "has": true,
+          "host": "host-975.gefahr-5.example"
+        },
+        {
+          "has": true,
+          "host": "host-1050.gefahr-80.example"
+        },
+        {
+          "has": true,
+          "host": "host-1125.gefahr-58.example"
+        },
+        {
+          "has": true,
+          "host": "host-1200.gefahr-36.example"
+        },
+        {
+          "has": true,
+          "host": "host-1275.gefahr-14.example"
+        },
+        {
+          "has": true,
+          "host": "host-1350.gefahr-89.example"
+        },
+        {
+          "has": true,
+          "host": "host-1425.gefahr-67.example"
+        },
+        {
+          "has": true,
+          "host": "host-1500.gefahr-45.example"
+        },
+        {
+          "has": true,
+          "host": "host-1575.gefahr-23.example"
+        },
+        {
+          "has": false,
+          "host": "host-1650.gefahr-1.example"
+        },
+        {
+          "has": true,
+          "host": "host-1725.gefahr-76.example"
+        },
+        {
+          "has": true,
+          "host": "host-1800.gefahr-54.example"
+        },
+        {
+          "has": true,
+          "host": "host-1875.gefahr-32.example"
+        },
+        {
+          "has": true,
+          "host": "host-1950.gefahr-10.example"
+        },
+        {
+          "has": true,
+          "host": "host-2025.gefahr-85.example"
+        },
+        {
+          "has": true,
+          "host": "host-2100.gefahr-63.example"
+        },
+        {
+          "has": true,
+          "host": "host-2175.gefahr-41.example"
+        },
+        {
+          "has": true,
+          "host": "host-2250.gefahr-19.example"
+        },
+        {
+          "has": true,
+          "host": "host-2325.gefahr-94.example"
+        },
+        {
+          "has": true,
+          "host": "host-2400.gefahr-72.example"
+        },
+        {
+          "has": false,
+          "host": "host-2475.gefahr-50.example"
+        },
+        {
+          "has": true,
+          "host": "host-2550.gefahr-28.example"
+        },
+        {
+          "has": true,
+          "host": "host-2625.gefahr-6.example"
+        },
+        {
+          "has": true,
+          "host": "host-2700.gefahr-81.example"
+        },
+        {
+          "has": true,
+          "host": "host-2775.gefahr-59.example"
+        },
+        {
+          "has": true,
+          "host": "host-2850.gefahr-37.example"
+        },
+        {
+          "has": true,
+          "host": "host-2925.gefahr-15.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-0.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-1.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-2.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-3.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-4.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-5.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-6.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-7.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-8.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-9.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-10.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-11.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-12.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-13.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-14.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-15.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-16.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-17.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-18.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-19.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-20.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-21.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-22.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-23.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-24.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-25.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-26.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-27.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-28.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-29.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-30.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-31.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-32.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-33.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-34.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-35.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-36.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-37.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-38.example"
+        },
+        {
+          "has": false,
+          "host": "sauber-39.example"
+        },
+        {
+          "has": true,
+          "host": "host-0.example"
+        },
+        {
+          "has": true,
+          "host": "host-11.example"
+        }
+      ],
+      "size": 8192,
+      "table": "2d1b25a6cbb604c978bbda4f490c2818b43ea80ae980997bd3c2a6b5c4f722b1",
+      "took": 3000
+    }
+  ],
+  "urls": [
+    {
+      "host": "boese.example",
+      "hostname": "boese.example",
+      "url": "https://boese.example/login?a=1"
+    },
+    {
+      "host": "boese.example",
+      "hostname": "boese.example",
+      "url": "boese.example/login"
+    },
+    {
+      "host": "boese.example",
+      "hostname": "www.boese.example",
+      "url": "http://www.boese.example"
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": "mailto:wer@boese.example"
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": "javascript:alert(1)"
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": "   "
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": ""
+    },
+    {
+      "host": "ftp.boese.example",
+      "hostname": "ftp.boese.example",
+      "url": "ftp://ftp.boese.example/x"
+    },
+    {
+      "host": "boese.example",
+      "hostname": "www.boese.example.",
+      "url": "HTTPS://WWW.BOESE.EXAMPLE./"
+    },
+    {
+      "host": "101.126.11.168",
+      "hostname": "101.126.11.168",
+      "url": "http://101.126.11.168:8080/x"
+    },
+    {
+      "host": "boese.example",
+      "hostname": "boese.example",
+      "url": "https://user:pw@boese.example"
+    },
+    {
+      "host": "xn--bse-sna.example",
+      "hostname": "xn--bse-sna.example",
+      "url": "https://böse.example"
+    },
+    {
+      "host": "kk.example",
+      "hostname": "kk.example",
+      "url": "https://KK.example"
+    },
+    {
+      "host": "2001:db8::1",
+      "hostname": "[2001:db8::1]",
+      "url": "https://[2001:db8::1]/x"
+    },
+    {
+      "host": "101.126.11.168",
+      "hostname": "101.126.11.168",
+      "url": "http://0x65.0x7e.11.168/"
+    },
+    {
+      "host": "sites.google.com.evil.example",
+      "hostname": "sites.google.com.evil.example",
+      "url": "https://sites.google.com.evil.example"
+    },
+    {
+      "host": "evil.example",
+      "hostname": "evil.example",
+      "url": "https://evil.example\\@sites.google.com"
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": "data:text/html,hi"
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": "https://"
+    },
+    {
+      "host": "www",
+      "hostname": "www.",
+      "url": "www."
+    },
+    {
+      "host": "www",
+      "hostname": "www.",
+      "url": "https://www./"
+    },
+    {
+      "host": null,
+      "hostname": null,
+      "url": "ws://boese.example"
+    },
+    {
+      "host": "boese.example",
+      "hostname": "boese.example.",
+      "url": "https://boese.example%2e"
+    },
+    {
+      "host": "phish.example",
+      "hostname": "phish.example",
+      "url": "https://phish.example"
+    },
+    {
+      "host": "mal.example",
+      "hostname": "mal.example",
+      "url": "https://mal.example"
+    },
+    {
+      "host": "x.example",
+      "hostname": "x.example",
+      "url": "https://x.example:8080"
+    },
+    {
+      "host": "tagesschau.de",
+      "hostname": "tagesschau.de",
+      "url": "tagesschau.de"
+    },
+    {
+      "host": "a.b",
+      "hostname": "a.b",
+      "url": "https://a.b"
+    }
+  ]
+}

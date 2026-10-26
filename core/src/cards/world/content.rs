@@ -204,3 +204,67 @@ pub fn item(cap: f64, items: &[Jv], id: &Jv) -> Option<usize> {
         Some(i)
     }
 }
+
+/// `itemsUpToCap` (the recap of `WorldContentView`): when the ceiling sinks
+/// (a level change, the guardian's world lever 694), the higher items must
+/// not just lie hidden in the view's state (2946h, Aras 2943s) — they are
+/// thrown out at once and the view loads anew. The indices kept, in order.
+pub fn up_to(cap: f64, items: &[Jv]) -> Vec<usize> {
+    items.iter().enumerate().filter(|(_, i)| at_most(i.get("fsk"), cap)).map(|(n, _)| n).collect()
+}
+
+/// `Date.parse(String(v))` with the ISO forms (`rec::date_parse`); NaN
+/// otherwise. JavaScript's own fallback forms (`"2026-05-25 20:00"`, a bare
+/// year as a number) are not read — the catalogue writes ISO.
+fn date_of(v: Option<&Jv>) -> f64 {
+    super::rec::date_parse(&js_string(v)).unwrap_or(f64::NAN)
+}
+
+/// `worldViewItems` — what the content view shows of the loaded items, in
+/// its order. The hard child-protection barrier first: the account's level
+/// is the ceiling for ALL items — also for lists filled by hand (an item
+/// added before a level was lowered); independent of the filter and adapter
+/// logic, the guardian's world lever included (`cap` is the world ceiling).
+/// Then „hide seen" (truthy), a list's content types (a filter's are the
+/// feed's), and the sort: newest/oldest by `Date.parse(publishedAt)`,
+/// shortest/longest by `durationSec`, with JavaScript's `-`; a comparison
+/// that comes out NaN counts as equal, and the order of equal items is V8's
+/// TimSort's (`Array.prototype.sort`), not just any stable sort's.
+pub fn view(cap: f64, entity: &Jv, seen: &[U16], items: &[Jv]) -> Result<Vec<usize>, crate::viewmodel::CoreError> {
+    let mut kept: Vec<usize> = up_to(cap, items);
+    if entity.get("hideSeen").is_some_and(Jv::truthy) {
+        kept.retain(|&n| !matches!(items[n].get("id"), Some(Jv::Str(id)) if seen.contains(id)));
+    }
+    if entity.get("kind").is_some_and(|k| k.is_str("list")) {
+        match entity.get("contentTypes") {
+            Some(Jv::Arr(types)) if !types.is_empty() => kept.retain(|&n| includes(types, items[n].get("contentType"))),
+            Some(Jv::Str(s)) if !s.is_empty() => kept.retain(|&n| contains(s, &js_string(items[n].get("contentType")))),
+            None | Some(Jv::Null) => return Err(crate::jsv::jv::type_error("Cannot read properties of undefined (reading 'length')")),
+            _ => {}
+        }
+    }
+    // (by publishedAt as a date — else durationSec as a number, descending?)
+    let key = match entity.get("sort") {
+        Some(s) if s.is_str("newest") => Some((true, true)),
+        Some(s) if s.is_str("oldest") => Some((true, false)),
+        Some(s) if s.is_str("shortest") => Some((false, false)),
+        Some(s) if s.is_str("longest") => Some((false, true)),
+        _ => None,
+    };
+    let Some((by_date, desc)) = key else { return Ok(kept) };
+    let mut order: Vec<Jv> = kept.iter().map(|&n| Jv::Num(n as f64)).collect();
+    let val = |j: &Jv| match j {
+        Jv::Num(n) if by_date => date_of(items[*n as usize].get("publishedAt")),
+        Jv::Num(n) => number(items[*n as usize].get("durationSec")),
+        _ => f64::NAN,
+    };
+    // `cmp(a, b) < 0` — NaN is not below 0.
+    crate::cards::cooking::jsx::v8_sort(&mut order, &mut |a, b| {
+        let d = if desc { val(b) - val(a) } else { val(a) - val(b) };
+        d < 0.0
+    });
+    Ok(order.iter().map(|j| match j {
+        Jv::Num(n) => *n as usize,
+        _ => unreachable!("indices only"),
+    }).collect())
+}

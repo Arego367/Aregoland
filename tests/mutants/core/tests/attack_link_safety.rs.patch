@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/world/links.rs b/core/src/cards/world/links.rs
+--- a/core/src/cards/world/links.rs
++++ b/core/src/cards/world/links.rs
+@@ -105,7 +105,7 @@
+     if host.len() < 4 || host.len() > 253 {
+         return None;
+     }
+-    if !host.iter().all(|&u| host_unit(u)) {
++    if host.is_empty() {
+         return None;
+     }
+     if !host.iter().any(|&u| u == u16::from(b'.') || u == u16::from(b':')) {

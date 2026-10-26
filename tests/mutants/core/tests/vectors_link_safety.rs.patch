@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/world/links.rs b/core/src/cards/world/links.rs
+--- a/core/src/cards/world/links.rs
++++ b/core/src/cards/world/links.rs
+@@ -121,7 +121,7 @@
+     let mut h = seed;
+     for &u in s {
+         h ^= u32::from(u);
+-        h = h.wrapping_mul(0x0100_0193);
++        h = h.wrapping_mul(0x0100_0197);
+     }
+     h ^= h >> 16;
+     h = h.wrapping_mul(0x85eb_ca6b);

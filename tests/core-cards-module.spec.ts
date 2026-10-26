@@ -22,6 +22,10 @@ import { test, expect, type Page } from '@playwright/test';
  *       once it comes.
  *   C7  card 7 (World, 3642t): the world screen shows its loading state, none
  *       of its filters, while the module is missing — and its filter once it comes.
+ *   C7b card 7's link safety (3642t second part): while the module is missing
+ *       the switch reads off and no address counts as listed (nothing is
+ *       checked, as before the lists were loaded) — never a wrong „listed";
+ *       a download asked for meanwhile waits for the module and then checks.
  *   C10 card 10 (Cloud, 3642w): the cloud screen shows its loading state, none
  *       of its folders, while the module is missing; once it comes, the
  *       folders show.
@@ -159,6 +163,40 @@ test('C7 while the cards module is missing, the world shows only its loading sta
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
   await expect(page.getByText('Weltprobe').first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('C7b while the cards module is missing, link safety checks nothing; once it comes, it checks', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  await page.route('**/lists/phishing-database', (r) => r.fulfill({ contentType: 'text/plain', body: '# Probe\nboese.example\n' }));
+  await page.route('**/lists/urlhaus', (r) => r.fulfill({ contentType: 'text/plain', body: 'mal.example\n' }));
+  // The switch stands on, as a device that switched it on keeps it.
+  await page.evaluate(() => localStorage.setItem('aregoland_link_safety', '1'));
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-world"]', { state: 'visible' });
+  await expect(page.getByText(TOLD).first()).toBeVisible({ timeout: 20_000 });
+  const probe = () => page.evaluate(async () => {
+    const ls = await import('/src/app/lib/link-safety.ts');
+    const lists = await import('/src/app/lib/link-safety-lists.ts');
+    return { on: ls.isLinkSafetyEnabled(), loaded: lists.getLinkSafetyStatus().loaded, listed: lists.isLinkListed('https://boese.example/x') };
+  });
+  expect(await ready(page)).toBe(false);
+  expect(await probe()).toEqual({ on: false, loaded: false, listed: false });
+  // A download asked for now waits for the module.
+  await page.evaluate(async () => {
+    const lists = await import('/src/app/lib/link-safety-lists.ts');
+    (window as unknown as { __dl: Promise<unknown> }).__dl = lists.downloadLinkSafetyLists();
+  });
+  await page.waitForTimeout(1_000);
+  expect(await probe()).toEqual({ on: false, loaded: false, listed: false });
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
+  const result = await page.evaluate(async () => JSON.stringify(await (window as unknown as { __dl: Promise<unknown> }).__dl));
+  expect(JSON.parse(result).failed).toEqual([]);
+  expect(await probe()).toEqual({ on: true, loaded: true, listed: true });
 });
 
 test('C10 while the cards module is missing, the cloud shows only its loading state', async ({ page }) => {
