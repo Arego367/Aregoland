@@ -14,6 +14,8 @@
 //   5. Keys lost: a new world's first role is refused with the hint to free it.
 //   7. A line that does not open names what plain HTTP reached (3786).
 //   8. The same for the bare line connection.line-proof opens (3807).
+//   9. The world holds one line of its own at a time, and none after close
+//      (3908: the iPhone left a third line beside its own unopened).
 //
 // Proof: tests/mutants/tests/testmode-virtual-accounts.smoke.mjs.patch lets
 // /call/guardian-targets answer anyone → red on checkStrangerTargets.
@@ -123,12 +125,12 @@ try {
       await V.checkStrangerAnswers(server, w, h, founder);
       const yes1 = await V.respondAs(server, founder, w.guardian.id, spaceId, 'approve');
       if (yes1.status !== 200) throw new Error(`founder approve parent ${yes1.status} ${JSON.stringify(yes1.json)}`);
-      await V.checkAdmitted(server, w.guardian, spaceId, 'Elternteil');
+      await V.checkAdmitted(server, w, w.guardian, spaceId, 'Elternteil');
       await V.checkChildAlone(server, w, h, founder);
       await V.checkGuardianConsents(server, w, h, founder);
       const yes2 = await V.respondAs(server, founder, w.child.id, spaceId, 'approve');
       if (yes2.status !== 200) throw new Error(`founder approve child ${yes2.status} ${JSON.stringify(yes2.json)}`);
-      await V.checkAdmitted(server, w.child, spaceId, 'Kind');
+      await V.checkAdmitted(server, w, w.child, spaceId, 'Kind');
       ts = Date.now();
       const purge = await V.postJson(server, `/spaces/${encodeURIComponent(spaceId)}/purge`, {
         gruender_id: acc.id, timestamp: ts, gruender_public_key_jwk: acc.jwk,
@@ -178,6 +180,33 @@ try {
     }
     const open = await V.openLine(server);
     open.close();
+  });
+
+  await check('9 the world holds one line at a time, and none after close', async () => {
+    const Real = globalThis.WebSocket;
+    let open = 0;
+    let most = 0;
+    globalThis.WebSocket = class extends Real {
+      constructor(...args) {
+        super(...args);
+        open++;
+        most = Math.max(most, open);
+        this.addEventListener('close', () => { open--; });
+      }
+    };
+    try {
+      const w = await V.bringOnline(server, await V.loadVirtualWorld(store));
+      for (const name of CHECKS) await V[name](server, w);
+      if (open !== 1) throw new Error(`${open} lines open while the world stands`);
+      w.close();
+      // The last line counts until the server's close frame is in.
+      const deadline = Date.now() + 5_000;
+      while (open > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      globalThis.WebSocket = Real;
+    }
+    if (most !== 1) throw new Error(`${most} lines open at once`);
+    if (open !== 0) throw new Error(`${open} lines still open after close`);
   });
 } catch (err) {
   fail++;

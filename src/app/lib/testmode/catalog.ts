@@ -3527,13 +3527,13 @@ const houseFamily = scenarioOf({
       await ctx.step('stranger', () => checkStrangerAnswers(VIRTUAL_SERVER, w, h, founder));
       await ctx.step('parentIn', async () => {
         await approveWhenAsked(identity, h.spaceId, w.guardian.id, 30_000, ctx.signal, 'dem Elternteil');
-        await checkAdmitted(VIRTUAL_SERVER, w.guardian, h.spaceId, 'Elternteil');
+        await checkAdmitted(VIRTUAL_SERVER, w, w.guardian, h.spaceId, 'Elternteil');
       });
       await ctx.step('childAlone', () => checkChildAlone(VIRTUAL_SERVER, w, h, founder));
       await ctx.step('consent', () => checkGuardianConsents(VIRTUAL_SERVER, w, h, founder));
       await ctx.step('childIn', async () => {
         await approveWhenAsked(identity, h.spaceId, w.child.id, 30_000, ctx.signal, 'dem Kind');
-        await checkAdmitted(VIRTUAL_SERVER, w.child, h.spaceId, 'Kind');
+        await checkAdmitted(VIRTUAL_SERVER, w, w.child, h.spaceId, 'Kind');
       });
       const adult = await ctx.step('adult', async () => {
         const list = await partners();

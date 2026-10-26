@@ -261,36 +261,66 @@ export interface OnlineWorld extends VirtualWorld {
   founderToken: string | null;
   /** 3511: each account's session — an invite code is looked up only by a proven caller (2945t). */
   tokens: Record<keyof typeof VIRTUAL_ROLES, string | null>;
+  /**
+   * 3908: `acc` online — its line up, the one before down. A signer is online
+   * while it signs, as its app would be (the server checks a signature against
+   * the live key of its line); a stranger too, or its refusal would prove
+   * only a missing key.
+   */
+  online(acc: VirtualAccount): Promise<void>;
+  /** The line still open goes. */
   close(): void;
 }
 
 /**
- * All three online and in their state: each holds its role, guardian and
- * founder stand on 18 (a fresh account is 0, the development phase lets it
- * choose, 2.4.13), and the child is linked to the guardian. Each step only
- * when it is not already so — after the first round this only goes online.
+ * All three in their state: each holds its role, guardian and founder stand
+ * on 18 (a fresh account is 0, the development phase lets it choose, 2.4.13),
+ * and the child is linked to the guardian. Each step only when it is not
+ * already so — after the first round this only goes online.
+ *
+ * 3908: one line of the world at a time, the signer's (`online`). With all
+ * three open beside the app's own, the elternteil iPhone left the next one
+ * unopened (10 s, while plain HTTP answered) — the first one or two took
+ * their roles, the third never came up.
  */
 export async function bringOnline(server: VirtualServer, world: VirtualWorld): Promise<OnlineWorld> {
-  const lines: VirtualLine[] = [];
-  const close = () => { for (const l of lines) { try { l.ws.close(); } catch { /* closed */ } } };
-  let founderToken: string | null = null;
+  let held: { id: string; line: VirtualLine } | null = null;
+  const close = () => {
+    if (held) { try { held.line.ws.close(); } catch { /* closed */ } }
+    held = null;
+  };
+  const online = async (acc: VirtualAccount): Promise<VirtualLine> => {
+    if (held?.id === acc.id) return held.line;
+    const before = held?.line.ws;
+    close();
+    // The next one opens once this one is gone (its close frame back, at most 2 s).
+    if (before && before.readyState !== WebSocket.CLOSED) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 2_000);
+        before.addEventListener('close', () => { clearTimeout(t); resolve(); }, { once: true });
+      });
+    }
+    const line = await goOnline(server, acc);
+    held = { id: acc.id, line };
+    return line;
+  };
   const tokens: OnlineWorld['tokens'] = { guardian: null, child: null, founder: null };
   try {
     for (const [key, role] of Object.entries(VIRTUAL_ROLES) as Array<[keyof typeof VIRTUAL_ROLES, string]>) {
-      const line = await goOnline(server, world[key]);
-      lines.push(line);
+      const line = await online(world[key]);
       tokens[key] = line.token;
-      if (key === 'founder') founderToken = line.token;
       await whoamiOf(server, world[key]);
       await holdRole(server, line, role);
     }
+    await online(world.guardian);
     await ensureLevel(server, world.guardian, 18);
-    await ensureLevel(server, world.founder, 18);
     const linked = (await whoamiOf(server, world.guardian)).linked_children;
     if (!Array.isArray(linked) || !linked.some((c) => (c as { child_id?: unknown })?.child_id === world.child.id)) {
       await linkChild(server, world.child, world.guardian);
     }
-    return { ...world, founderToken, tokens, close };
+    await online(world.founder);
+    await ensureLevel(server, world.founder, 18);
+    return { ...world, founderToken: tokens.founder, tokens, online: async (acc) => { await online(acc); }, close };
   } catch (err) {
     close();
     throw err;
@@ -359,6 +389,7 @@ function said(r: { status: number; json: Record<string, unknown> | null }): stri
 
 /** 4.57: the guardian gets the child's live device; the server resolved it, not the app. */
 export async function checkGuardianTargets(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.guardian);
   const r = await askGuardianTargets(server, w.guardian, w.child.id);
   if (r.status !== 200) throw new Error(`der Verwalter bekam keine Geräte des Kindes (${said(r)})`);
   const targets = Array.isArray(r.json?.targets) ? (r.json.targets as unknown[]) : [];
@@ -367,24 +398,28 @@ export async function checkGuardianTargets(server: VirtualServer, w: OnlineWorld
 
 /** 4.57: someone outside the pair gets nothing about the child. */
 export async function checkStrangerTargets(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.founder);
   const r = await askGuardianTargets(server, w.founder, w.child.id);
   if (r.status !== 403) throw new Error(`ein Fremder bekam eine Antwort zu den Geräten des Kindes (${said(r)})`);
 }
 
 /** 4.26: the guardian inserts a contact at the child (the founder, a standing account). */
 export async function checkApprove(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.guardian);
   const r = await approveContact(server, w.guardian, w.child.id, w.founder.id);
   if (r.status !== 200) throw new Error(`der Verwalter konnte keinen Kontakt beim Kind einfügen (${said(r)})`);
 }
 
 /** 4.26: nobody else inserts at the child. */
 export async function checkStrangerApprove(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.founder);
   const r = await approveContact(server, w.founder, w.child.id, w.guardian.id);
   if (r.status !== 403) throw new Error(`ein Fremder konnte beim Kind einen Kontakt einfügen (${said(r)})`);
 }
 
 /** 6.22: the founder's public heartbeat is taken and the house stands active in the directory. */
 export async function checkHouseHeartbeat(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.founder);
   const since = Date.now();
   const r = await houseHeartbeat(server, w.founder, w.spaceId);
   if (r.status !== 200) throw new Error(`das Lebenszeichen des Gründers wurde abgelehnt (${said(r)})`);
@@ -393,12 +428,14 @@ export async function checkHouseHeartbeat(server: VirtualServer, w: OnlineWorld)
 
 /** 6.22: someone else's signature does not keep the founder's house alive. */
 export async function checkStrangerHeartbeat(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.guardian);
   const r = await houseHeartbeat(server, w.guardian, w.spaceId);
   if (r.status !== 403) throw new Error(`ein Fremder hielt das Haus am Leben (${said(r)})`);
 }
 
 /** 6.22: a sign of life makes no FSK approval — the house has none, so it is refused. */
 export async function checkFskHeartbeat(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.founder);
   const r = await fskHeartbeat(server, w.founder, w.spaceId);
   if (r.status !== 404 || r.json?.error !== 'not_approved') throw new Error(`das FSK-Lebenszeichen eines Hauses ohne Freigabe kam durch (${said(r)})`);
 }
@@ -507,6 +544,7 @@ export interface CodedHouse { spaceId: string; founderId: string; code: string }
 
 /** 6.14/6.7: the parent (an adult) looks the code up — the house, no guardian — and knocks; the server takes it. */
 export async function checkParentKnocks(server: VirtualServer, w: OnlineWorld, h: CodedHouse): Promise<void> {
+  await w.online(w.guardian);
   const look = await lookupCode(server, w.tokens.guardian, h.code);
   if (look.status !== 200) throw new Error(`der Code öffnete dem Elternteil nichts (${said(look)})`);
   if (look.json?.spaceId !== h.spaceId || look.json?.founderId !== h.founderId) throw new Error('der Code nannte ein anderes Haus oder einen anderen Gründer');
@@ -517,16 +555,19 @@ export async function checkParentKnocks(server: VirtualServer, w: OnlineWorld, h
 
 /** 6.7: someone who is not the founder cannot answer a request at this house; it stays open for the founder. */
 export async function checkStrangerAnswers(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+  await w.online(w.founder);
   const r = await respondAs(server, signerOf(w.founder), w.guardian.id, h.spaceId, 'approve');
   if (r.status === 200) throw new Error('ein Fremder hat eine Beitrittsanfrage an ein fremdes Haus angenommen');
   if (!(await pendingFor(server, founder, h.spaceId)).some((x) => x.user_id === w.guardian.id)) {
     throw new Error('nach dem Versuch des Fremden liegt die Anfrage nicht mehr offen beim Gründer');
   }
+  await w.online(w.guardian);
   if ((await answerFor(server, w.guardian, h.spaceId)) !== 'open') throw new Error('nach dem Versuch des Fremden gilt die Anfrage nicht mehr als offen');
 }
 
 /** 6.91: the child (below 12, with its confirmed guardian) gets the house shown „over the guardian" and cannot knock alone — nothing reaches the founder. */
 export async function checkChildAlone(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+  await w.online(w.child);
   const look = await lookupCode(server, w.tokens.child, h.code);
   if (look.status !== 200) throw new Error(`der Code öffnete dem Kind nichts, obwohl es einen Verwalter hat (${said(look)})`);
   if (look.json?.needsGuardian !== true) throw new Error('der Code sagte dem Kind nicht „über den Verwalter"');
@@ -537,6 +578,7 @@ export async function checkChildAlone(server: VirtualServer, w: OnlineWorld, h: 
 
 /** 6.91: the guardian says yes; only then the founder has the child's request — and nothing in it says a guardian asked (R4). */
 export async function checkGuardianConsents(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+  await w.online(w.guardian);
   const r = await consentAs(server, w.guardian, w.child.id, h.spaceId, h.founderId);
   if (r.status !== 200) throw new Error(`die Zustimmung des Verwalters wurde abgelehnt (${said(r)})`);
   const row = (await pendingFor(server, founder, h.spaceId)).find((x) => x.user_id === w.child.id);
@@ -545,7 +587,8 @@ export async function checkGuardianConsents(server: VirtualServer, w: OnlineWorl
 }
 
 /** 6.7: the founder's yes is what the joiner's own question reads; taking it removes the row. */
-export async function checkAdmitted(server: VirtualServer, acc: VirtualAccount, spaceId: string, who: string): Promise<void> {
+export async function checkAdmitted(server: VirtualServer, w: OnlineWorld, acc: VirtualAccount, spaceId: string, who: string): Promise<void> {
+  await w.online(acc);
   const answer = await answerFor(server, acc, spaceId);
   if (answer !== 'approve') throw new Error(`${who}: der Server führt als Antwort ${answer ?? 'nichts'} statt der Zusage`);
   const ack = await ackAs(server, acc, spaceId);
