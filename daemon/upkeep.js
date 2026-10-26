@@ -48,10 +48,12 @@ export async function upkeepOnce({ serverUrl, nodeId, spaceId, privateKey }) {
 }
 
 /** Runs the upkeep at once and then every `everyMs`; returns a stop function. */
-export function startUpkeep({ serverUrl, nodeId, spaceId, privateKey, log, everyMs = UPKEEP_EVERY_MS }) {
+/** `onRound` (3895) hears both answers of every round, for the house counts. */
+export function startUpkeep({ serverUrl, nodeId, spaceId, privateKey, log, everyMs = UPKEEP_EVERY_MS, onRound = null }) {
   let refusedSaid = false;
   const round = async () => {
     const r = await upkeepOnce({ serverUrl, nodeId, spaceId, privateKey });
+    onRound?.(r);
     const refused = (st) => st === 401 || st === 403;
     if (refused(r.alive.status)) {
       if (!refusedSaid) log('[upkeep] Der Server nimmt das Lebenszeichen noch nicht an — der Knoten hat noch keine Vollmacht für das Haus (sie kommt, sobald ein Gerät des Gründers online ist).');

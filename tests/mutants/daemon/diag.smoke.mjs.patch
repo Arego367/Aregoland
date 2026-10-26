@@ -1,0 +1,13 @@
+diff --git a/daemon/diag.js b/daemon/diag.js
+index 9d200848c..9eec0d2dd 100644
+--- a/daemon/diag.js
++++ b/daemon/diag.js
+@@ -34,7 +34,7 @@ export const DIAG_REASONS = {
+ 
+ const reason = (counter, raw) => {
+   const word = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '_');
+-  return DIAG_REASONS[counter].includes(word) ? word : 'andere';
++  return word;
+ };
+ 
+ /**

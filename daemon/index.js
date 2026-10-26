@@ -51,6 +51,7 @@ import { createNodeMlsCommitter, RECONCILE_EVERY_MS } from './node-mls-committer
 import { createCallNet } from './call-net.js';
 import { createForwardProcess } from './forward-process.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
+import { createDiag } from './diag.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
 function envUpkeepMs() {
@@ -65,10 +66,21 @@ function hasTerminal() {
   try { closeSync(openSync('/dev/tty', 'r')); return true; } catch { return false; }
 }
 
-const log = (...args) => console.log(...args);
+const baseLog = (...args) => console.log(...args);
+let log = baseLog;
 
 async function main() {
   const cfg = loadConfig();
+  // 3895: the Aregoland house counts what its node does (daemon/diag.js) —
+  // only where NODE_DIAG=1 (kz-node); every module logs through the counter.
+  let store = null;
+  const diag = process.env.NODE_DIAG === '1'
+    ? createDiag({
+        dataDir: cfg.dataDir,
+        countStoredPosts: () => { try { return store.db.prepare('SELECT COUNT(*) AS n FROM chat_posts').get().n; } catch { return null; } },
+      })
+    : null;
+  if (diag) log = diag.wrap(baseLog);
   log(`[daemon] Start — server=${cfg.serverUrl}, ws=${cfg.wsUrl}, data=${cfg.dataDir}`);
 
   // 3510cn: a node the house took off has deleted its keys — it does nothing
@@ -83,7 +95,7 @@ async function main() {
   const identity = await loadOrCreateIdentity(cfg.dataDir);
   log(`[daemon] Identität geladen (Public-Key x=${identity.publicKeyJwk.x.slice(0, 12)}…)`);
 
-  const store = openDaemonStore(cfg.dataDir);
+  store = openDaemonStore(cfg.dataDir);
 
   let pairing = store.loadPairingSnapshot();
   if (!pairing) {
@@ -119,8 +131,16 @@ async function main() {
   // never on the node's disk; without a bucket it keeps none. A traffic node
   // holds nothing of the house.
   const houseStoreOn = cfg.kind !== 'traffic' && !!storage.objects;
+  if (diag) {
+    diag.setState('kind', cfg.kind === 'traffic' ? 'traffic' : 'main');
+    diag.setState('scope', pairing.scoped_rooms.length === 0 ? 'house' : 'rooms');
+    diag.setState('post_store', cfg.kind === 'traffic' ? 'traffic' : houseStoreOn ? 's3' : 'none');
+    diag.setState('sfu', !!cfg.livekit);
+    diag.setState('public_page', !!cfg.publicPage);
+    diag.start();
+  }
   const houseStore = houseStoreOn
-    ? await createHouseStore({ objects: storage.objects, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
+    ? await createHouseStore({ objects: diag ? diag.objects(storage.objects) : storage.objects, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
     : null;
   if (houseStore) {
     try { await houseStore.moveFromDisk(store); } catch (err) { log(`[store] Beiträge nicht verschoben: ${err.message}`); }
@@ -322,6 +342,7 @@ async function main() {
     // 3400: a node out of the house serves no page of it any more — the
     // listener goes with the keys, not only at the next start.
     pageServer?.close();
+    diag?.write();
   };
   const publishOlmBundle = async () => {
     if (!nodeOlm || revoked) return;
@@ -381,6 +402,12 @@ async function main() {
         serverUrl: cfg.serverUrl, nodeId: pairing.node_id, spaceId: pairing.space_id,
         privateKey: await importPrivateKey(identity.privateKeyJwk), log,
         everyMs: envUpkeepMs(),
+        onRound: diag ? (r) => {
+          diag.setState('upkeep_alive', r.alive.status);
+          diag.setState('upkeep_fsk', r.fsk.status);
+          if (r.alive.status === 200) diag.setState('grant', 'yes');
+          else if (r.alive.status === 401 || r.alive.status === 403) diag.setState('grant', 'no');
+        } : null,
       })
     : null;
 
@@ -391,6 +418,7 @@ async function main() {
     stopUpkeep?.();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);
+    diag?.stop();
     void wishesSocket?.close();
     pageServer?.close();
     // 3510dg: the last changes to the house's S3 first (at most 5 s).
