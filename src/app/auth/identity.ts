@@ -1707,6 +1707,49 @@ export function clearOwnDisplayName(): void {
   actIdentity({ op: "clearName" });
 }
 
+// ── 3906a: the record's readers and writers outside this file ──────────────
+// Each read the raw record with its own `JSON.parse`; their rules now run in
+// the core beside the others (part `identity`, start module) and keep what
+// each one read — see `core/src/cards/account/identity.rs`.
+
+/** The stored `displayName` if it is text, else "" (the own profile on the wire). */
+export function storedDisplayNameText(): string {
+  return askIdentity<string>({ q: "nameText" });
+}
+
+/** A received own profile's name into the record (`own-profile-sync.ts`, 2941d). */
+export function takeSyncedDisplayName(name: unknown): void {
+  actIdentity({ op: "syncName", name });
+}
+
+/** „Profildaten löschen": a real name goes; `true` when it went. */
+export function clearSyncedDisplayName(): boolean {
+  return actIdentity<boolean>({ op: "clearSyncedName" });
+}
+
+/**
+ * The server's child state back into the record (`child-account-sync.ts`,
+ * 2943 D8): the flag always, the guardian list only with ids anchored here
+ * (834). `true` when it was written.
+ */
+export function restoreServerChildState(guardians: unknown[]): boolean {
+  return actIdentity<boolean>({ op: "restoreChild", guardians, anchors: getGuardianAnchorIds() });
+}
+
+/**
+ * The header avatar's name from the record (448bd/961): a name that is no
+ * device id, or `null`. `named` — the profile has a first name, the record's
+ * name is not read. Throws where the raw read threw (the avatar shows none).
+ */
+export function avatarDisplayName(named: boolean): string | null {
+  return askIdentity<string | null>({ q: "avatarName", named });
+}
+
+/** The demo child's guardians into its stored identity (`demo-data.ts`). */
+export function writeDemoGuardianIds(ids: string[]): void {
+  actIdentity({ op: "demoGuardians", ids });
+}
+
 /**
  * Persistiert FSK + Kind-Status aus dem Recover-Result lokal.
  *

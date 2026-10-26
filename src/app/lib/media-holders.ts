@@ -79,18 +79,13 @@ export function mediaHolderBucketOf(mediaId: string): number {
 }
 
 /**
- * Geräte-Kennung aus dem Identitäts-Eintrag. Bewusst ohne `identity.ts`: dieses
- * Modul hängt am Speicher-Punkt der Chat-Medien, dasselbe Muster wie
- * `media-reduce-consent.ts`.
+ * Geräte-Kennung aus dem Identitäts-Eintrag, roh gelesen (ohne Heilung). Bewusst
+ * ohne `identity.ts`: dieses Modul hängt am Speicher-Punkt der Chat-Medien,
+ * dasselbe Muster wie `media-reduce-consent.ts`. The rule runs in the core's
+ * account card (part `identity`, start module, 3906a).
  */
-function ownDeviceId(): string | null {
-  try {
-    const raw = localStorage.getItem("aregoland_identity");
-    const id = raw ? (JSON.parse(raw) as { deviceId?: unknown }) : null;
-    return typeof id?.deviceId === "string" && id.deviceId ? id.deviceId : null;
-  } catch {
-    return null;
-  }
+export function ownDeviceId(): string | null {
+  return queryCard<string | null>(CoreCard.Account, { identity: { q: "deviceIdRaw" } });
 }
 
 // ── Schreibseite: dieses Gerät meldet, was es hält ───────────────────────────

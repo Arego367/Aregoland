@@ -446,7 +446,6 @@ export default tseslint.config(
       "src/app/components/DayView.tsx",
       "src/app/components/IcsExportModal.tsx",
       "src/app/components/MenschenTabEditor.tsx",
-      "src/app/components/ProfileAvatar.tsx",
       "src/app/components/ProfileScreen.tsx",
       "src/app/components/QRCodeScreen.tsx",
       "src/app/components/SpacesScreen.tsx",

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/identity.rs b/core/src/cards/account/identity.rs
+--- a/core/src/cards/account/identity.rs
++++ b/core/src/cards/account/identity.rs
+@@ -806,7 +806,7 @@
+ fn child_flag(io: &Io, loose: bool) -> bool {
+     let Some(v) = parsed_or_empty(io) else { return false };
+     let Ok(is_child) = member(&v, "is_child") else { return false };
+-    let child = if loose { is_child.is_some_and(Jv::truthy) } else { is_child == Some(&Jv::Bool(true)) };
++    let child = is_child.is_some_and(Jv::truthy); // mutant 3906a: the child lock reads any truthy flag (the house call's loose reading)
+     child || v.get("accountType").is_some_and(|t| t.is_str("child"))
+ }
+ 

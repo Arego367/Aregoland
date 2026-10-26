@@ -80,12 +80,12 @@
  */
 
 import { placeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 /** Spiegel von `STORAGE_KEY` in `guardian-children.ts`. */
 const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
 /** Spiegel von `ROSTER_KEY` in `account-devices.ts`. */
 const ACCOUNT_DEVICES_KEY = 'aregoland_account_devices';
 /** Spiegel des Identitäts-Schlüssels aus `auth/identity.ts`. */
-const IDENTITY_KEY = 'aregoland_identity';
 /** Eigener Speicher: gesehene Kind-Geräte-Zeilen (1347h). Gehört DIESEM Modul. */
 const ALIAS_MEMORY_KEY = localKey("aregoland_child_alias_memory", { travels: "pot", pot: "child_alias_memory" });
 
@@ -146,9 +146,9 @@ function trimmed(value: unknown): string {
 }
 
 /** Kennung dieses Geräts (leer, solange keine Identität liegt). */
-function ownDeviceId(): string {
-  const raw = readRaw(IDENTITY_KEY) as { deviceId?: unknown } | null;
-  return trimmed(raw?.deviceId);
+export function ownDeviceId(): string {
+  // 3906a: read raw by the core's account card (part `identity`).
+  return trimmed(queryCard<string | null>(CoreCard.Account, { identity: { q: "deviceIdRaw" } }));
 }
 
 /** Alle Geräte-Kennungen des EIGENEN Kontos (Schlüssel und Eintrags-Feld). */

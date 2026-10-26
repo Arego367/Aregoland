@@ -25,7 +25,7 @@
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 // 3642bf: the age level's rules run in the core (card 0, `fsk.rs`) — the
 // level as stored, the last server answer, the unverified wall.
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
@@ -33,7 +33,14 @@ import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 function fskAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { fsk: question });
 }
-const IDENTITY_KEY = "aregoland_identity";
+/**
+ * The stored child flag is read by the core's account card (card 2, part
+ * `identity`, start module — 3906a). Imported here directly, not through
+ * `identity.ts`: that module imports this one.
+ */
+function identityAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { identity: question });
+}
 export const APPROVED_KEY = localKey("aregoland_guardian_approved", {
   travels: "guardian",
   how: "Vom Verwalter freigegebene Kontakte kommen über die Verwalter-Zustellung und family_contacts auf jedes Kind-Gerät.",
@@ -104,11 +111,6 @@ export const CHILD_SETTINGS_KEY = localKey("aregoland_child_settings", {
   how: "Kind-Einstellungen stellt der Verwalter-Kanal jedem Gerät des Kindes zu.",
 });
 
-interface IdentityShape {
-  is_child?: boolean;
-  accountType?: "child" | string;
-}
-
 // ── 2943 D8: the last SERVER-CONFIRMED account state ─────────────────────────
 //
 // The gates below read localStorage, which the person on the device can edit:
@@ -148,12 +150,19 @@ export function resetServerAccountState(): void {
 export function localIsChildAccount(): boolean {
   // 2942: a child status the store refused keeps the lock (fail closed).
   if (childStatusUnsaved) return true;
+  return identityAsk<boolean>({ q: "childFlag" });
+}
+
+/**
+ * The guardian's call limit of a child account (`aregoland_child_settings`);
+ * no limit for any other account. Read at call time by the house call.
+ */
+export function childMaxCallParticipants(): number {
   try {
-    const id: IdentityShape = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
-    return id.is_child === true || id.accountType === "child";
-  } catch {
-    return false;
-  }
+    if (!identityAsk<boolean>({ q: "childFlag", loose: true })) return Infinity;
+    const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
+    return settings.max_call_participants ?? Infinity;
+  } catch { return Infinity; }
 }
 
 /**
@@ -178,8 +187,9 @@ export function localFskLevel(): number | null {
 
 /**
  * True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child).
- * 2943: the ONE definition — every caller imports it from here. Reads through
- * `readLocal`, so an identity still on the shelf (storage full) counts too.
+ * 2943: the ONE definition — every caller imports it from here. Read by the
+ * core through the store door, so an identity still on the shelf (storage
+ * full) counts too.
  * 2943 D8: a child account by the last server answer stays one, whatever the
  * storage says now.
  */

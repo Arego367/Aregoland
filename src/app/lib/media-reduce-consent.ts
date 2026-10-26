@@ -35,23 +35,17 @@
  */
 
 import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 /** Identitäts-Eintrag im localStorage (Quelle der Geräte-Kennung). */
-const IDENTITY_KEY = "aregoland_identity";
 const KEY_PREFIX = "aregoland.media.reduce.consent.v1.";
 const ON = "1";
 
 export const MEDIA_REDUCE_CONSENT_CHANGED_EVENT = "aregoland-media-reduce-consent-changed";
 
 /** Geräte-Kennung aus dem Identitäts-Eintrag (`null`, wenn kein Konto geladen ist). */
-function ownDeviceId(): string | null {
-  try {
-    const raw = localStorage.getItem(IDENTITY_KEY);
-    if (!raw) return null;
-    const id = JSON.parse(raw) as { deviceId?: unknown };
-    return typeof id.deviceId === "string" && id.deviceId ? id.deviceId : null;
-  } catch {
-    return null;
-  }
+export function ownDeviceId(): string | null {
+  // 3906a: read raw by the core's account card (part `identity`).
+  return queryCard<string | null>(CoreCard.Account, { identity: { q: "deviceIdRaw" } });
 }
 
 const consentKeyOf = localKeyFamily(KEY_PREFIX, {

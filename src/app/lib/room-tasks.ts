@@ -37,12 +37,12 @@ import { memberHasDevice, memberRoleList, SPACES_KEY } from "@/app/lib/spaces-do
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { writeLocal, placeLocal, readLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { isFounderSender } from "@/app/lib/founder-acting";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
 const TASK_PREFIX = 'aregoland_room_tasks_';
 const COMMENT_PREFIX = 'aregoland_room_task_comments_';
-const IDENTITY_KEY = 'aregoland_identity';
 
 /**
  * Eigene Geräte-ID, roh aus dem Identitäts-Blob.
@@ -68,13 +68,9 @@ function loadMyDeviceIdIn(spaceId: string): string | null {
   return loadMyDeviceId();
 }
 
-function loadMyDeviceId(): string | null {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? 'null') as { deviceId?: string } | null;
-    return typeof parsed?.deviceId === 'string' && parsed.deviceId ? parsed.deviceId : null;
-  } catch {
-    return null;
-  }
+export function loadMyDeviceId(): string | null {
+  // 3906a: read raw by the core's account card (part `identity`).
+  return queryCard<string | null>(CoreCard.Account, { identity: { q: 'deviceIdRaw' } });
 }
 
 const taskKeyOf = localKeyFamily(TASK_PREFIX, {

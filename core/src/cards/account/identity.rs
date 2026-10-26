@@ -104,6 +104,16 @@ pub enum Action {
     Record { devices: Vec<Value> },
     /// `resolveCloudDeviceMode` (reads the identity lazily, as the web did).
     CloudMode { device: Value },
+    /// The own profile's `displayName` received from another own device
+    /// (`own-profile-sync.ts`, 3906a); `true` = written.
+    SyncName { name: Value },
+    /// „Profildaten löschen" (`own-profile-sync.ts`): the name goes; `true` = it went.
+    ClearSyncedName,
+    /// The server's child state back into the record (`child-account-sync.ts`):
+    /// only anchored guardians; `true` = written.
+    RestoreChild { guardians: Vec<Value>, anchors: Vec<String> },
+    /// The demo child's guardians (`demo-data.ts`); `true` = stored.
+    DemoGuardians { ids: Vec<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +132,19 @@ pub enum Query {
     Order { devices: Vec<Value> },
     OrderCached,
     Elected,
+    /// The child flag as stored (`localIsChildAccount`); `loose` = the house
+    /// call's reading (`childMaxCallParticipants`: any truthy `is_child`).
+    ChildFlag { loose: bool },
+    /// The stored device id, read raw (no healing): the media holders, the
+    /// media reduce consent, the room tasks, the child device aliases, the roster.
+    DeviceIdRaw,
+    /// The name a shared profile carries (`shared-contact-profiles.ts`, 711).
+    ShareName,
+    /// The stored `displayName` if it is text, else "" (`own-profile-sync.ts`).
+    NameText,
+    /// The header avatar's name from the record (`profile-avatar.ts`); with
+    /// `named` the profile has a first name and the record's name is not read.
+    AvatarName { named: bool },
 }
 
 fn make_from(m: &mut Members) -> Result<Make, String> {
@@ -171,6 +194,10 @@ impl Action {
             "anchor" => Action::Anchor { hash: m.string("hash")? },
             "record" => Action::Record { devices: m.list("devices")? },
             "cloudMode" => Action::CloudMode { device: m.value("device").unwrap_or(Value::Null) },
+            "syncName" => Action::SyncName { name: m.value("name").unwrap_or(Value::Null) },
+            "clearSyncedName" => Action::ClearSyncedName,
+            "restoreChild" => Action::RestoreChild { guardians: m.list("guardians")?, anchors: m.strings("anchors")? },
+            "demoGuardians" => Action::DemoGuardians { ids: m.list("ids")? },
             other => return Err(format!("identity action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -195,6 +222,11 @@ impl Query {
             "order" => Query::Order { devices: m.list("devices")? },
             "orderCached" => Query::OrderCached,
             "elected" => Query::Elected,
+            "childFlag" => Query::ChildFlag { loose: m.value("loose").is_some_and(|v| v == Value::Bool(true)) },
+            "deviceIdRaw" => Query::DeviceIdRaw,
+            "shareName" => Query::ShareName,
+            "nameText" => Query::NameText,
+            "avatarName" => Query::AvatarName { named: m.bool("named")? },
             other => return Err(format!("identity question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -763,6 +795,138 @@ fn clear_name(io: &Io) {
     io.put(&keys::AREGOLAND_IDENTITY, &rec.text());
 }
 
+// ── the readers and writers outside identity.ts (3906a) ─────────────────────
+//
+// Each one read the raw record with its own `JSON.parse` inside a `try`; the
+// rules below keep what each read, including where it threw.
+
+fn no_json() -> CoreError {
+    CoreError::Format("SyntaxError: the stored identity is no JSON".into())
+}
+
+/// TS `localIsChildAccount` (child-lock.ts) and the house call's check
+/// (`childMaxCallParticipants`): `is_child === true` — or, read loosely, any
+/// truthy `is_child` — or `accountType === "child"`. Whatever threw is no child.
+fn child_flag(io: &Io, loose: bool) -> bool {
+    let Some(v) = parsed_or_empty(io) else { return false };
+    let Ok(is_child) = member(&v, "is_child") else { return false };
+    let child = if loose { is_child.is_some_and(Jv::truthy) } else { is_child == Some(&Jv::Bool(true)) };
+    child || v.get("accountType").is_some_and(|t| t.is_str("child"))
+}
+
+/// The raw own device id (`ownDeviceId` of the media holders and the media
+/// reduce consent, `loadMyDeviceId` of the room tasks): a non-empty text
+/// `deviceId`, no healing. The roster's and the aliases' readings ("" for
+/// none, trimmed) are this answer on the web.
+fn raw_device_id(io: &Io) -> Value {
+    let Some(v) = some_text(io.get(&keys::AREGOLAND_IDENTITY)).and_then(|raw| Jv::parse(&raw)) else { return Value::Null };
+    match v.get("deviceId") {
+        Some(id @ Jv::Str(s)) if !s.is_empty() => id.to_value(),
+        _ => Value::Null,
+    }
+}
+
+/// `buildMyProfileShare`'s name (711, Forgejo #59): a text `displayName`
+/// that is no device id — the raw id must never leave as a shared name — else "".
+fn share_name(io: &Io) -> Value {
+    let name = parsed_or_empty(io).and_then(|v| match member(&v, "displayName") {
+        Ok(Some(n @ Jv::Str(s))) if !is_device_id(s) => Some(n.to_value()),
+        _ => None,
+    });
+    name.unwrap_or_else(|| json!(""))
+}
+
+/// `loadOwnProfile`'s name: a text `displayName`, else "".
+fn name_text(io: &Io) -> Value {
+    let name = parsed_or_empty(io).and_then(|v| match member(&v, "displayName") {
+        Ok(Some(n @ Jv::Str(_))) => Some(n.to_value()),
+        _ => None,
+    });
+    name.unwrap_or_else(|| json!(""))
+}
+
+/// `loadAvatar`'s name from the record: a truthy name that is no device id
+/// (448bd/961). A non-text name throws there (`isDeviceId` trims it), and so
+/// does a broken record or `null` — the avatar then shows no initials.
+fn avatar_name(io: &Io, named: bool) -> Result<Value, CoreError> {
+    let v = parsed_or_empty(io).ok_or_else(no_json)?;
+    if named {
+        return Ok(Value::Null);
+    }
+    match member(&v, "displayName")? {
+        Some(n) if n.truthy() => {
+            let n = n.to_value();
+            Ok(if device_id_value(&n)? { Value::Null } else { n })
+        }
+        _ => Ok(Value::Null),
+    }
+}
+
+/// `applyProfile` (2941d): `{ ...id, displayName }` when the record is an
+/// object (an array spreads into its indices) and the name differs. With no
+/// record stored the web read `{}` and wrote `{"displayName":…}` — kept.
+fn sync_name(io: &Io, name: &Value) -> bool {
+    let Some(v) = parsed_or_empty(io) else { return false };
+    if !matches!(v, Jv::Obj(_) | Jv::Arr(_)) {
+        return false;
+    }
+    let name = Jv::from_value(name);
+    if v.get("displayName").is_some_and(|d| d.strict_eq(&name)) {
+        return false;
+    }
+    let mut o = v.spread();
+    o.set("displayName", name);
+    io.put(&keys::AREGOLAND_IDENTITY, &Jv::Obj(o).text());
+    true
+}
+
+/// `clearOwnProfileLocally`'s name half: a real name (text, not empty, no
+/// device id) becomes "". `true` = it went (the web then tells the page).
+fn clear_synced_name(io: &Io) -> bool {
+    let Some(Jv::Obj(mut o)) = io.get(&keys::AREGOLAND_IDENTITY).and_then(|raw| Jv::parse(&raw)) else { return false };
+    match o.get("displayName") {
+        Some(Jv::Str(n)) if !n.is_empty() && !is_device_id(n) => {}
+        _ => return false,
+    }
+    o.set("displayName", Jv::s(""));
+    io.put(&keys::AREGOLAND_IDENTITY, &Jv::Obj(o).text());
+    true
+}
+
+/// `restoreChildState` (2943 D8): `is_child` from the server's word without
+/// any anchor; the guardian LIST only with ids anchored here (834 — a
+/// server's word makes nobody a guardian). Nothing written when nothing
+/// changes; `true` = written.
+fn restore_child(io: &Io, guardians: &[Value], anchors: &[String]) -> bool {
+    let Some(raw) = some_text(io.get(&keys::AREGOLAND_IDENTITY)) else { return false };
+    // `null.is_child` and a member set on a primitive threw.
+    let Some(mut rec) = Jv::parse(&raw).and_then(Rec::of) else { return false };
+    let anchored: Vec<&str> = guardians
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|g| !g.is_empty() && anchors.iter().any(|a| a == g))
+        .collect();
+    let known: Vec<Jv> = is_arr(rec.get("guardians")).map(|g| g.iter().filter(|x| matches!(x, Jv::Str(_))).cloned().collect()).unwrap_or_default();
+    if rec.get("is_child") == Some(&Jv::Bool(true)) && anchored.iter().all(|g| includes(&known, g)) {
+        return false;
+    }
+    rec.set("is_child", Jv::Bool(true));
+    if !anchored.is_empty() {
+        rec.set("guardians", Jv::Arr(anchored.iter().map(|g| Jv::s(g)).collect()));
+    }
+    io.put(&keys::AREGOLAND_IDENTITY, &rec.text());
+    true
+}
+
+/// The demo's `writeDemoGuardians`: `gelesen.guardians = ids` — no `try`
+/// there, so a broken record or `null` throws.
+fn demo_guardians(io: &Io, ids: &[Value]) -> Result<bool, CoreError> {
+    let v = parsed_or_empty(io).ok_or_else(no_json)?;
+    let mut rec = Rec::assignable(v, "guardians")?;
+    rec.set("guardians", Jv::Arr(ids.iter().map(Jv::from_value).collect()));
+    Ok(io.put(&keys::AREGOLAND_IDENTITY, &rec.text()))
+}
+
 // ── the part ────────────────────────────────────────────────────────────────
 
 fn trimmed(s: &str) -> String {
@@ -864,6 +1028,10 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         }
         Action::Record { devices } => json!(record(&io, &devices)),
         Action::CloudMode { device } => json!(cloud_mode(&io, &device)),
+        Action::SyncName { name } => json!(sync_name(&io, &name)),
+        Action::ClearSyncedName => json!(clear_synced_name(&io)),
+        Action::RestoreChild { guardians, anchors } => json!(restore_child(&io, &guardians, &anchors)),
+        Action::DemoGuardians { ids } => json!(demo_guardians(&io, &ids)?),
     };
     Ok((out, io.wrote.get()))
 }
@@ -911,6 +1079,11 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         }
         // TS `getElectedMainDeviceId`: `null` = never computed (a single device).
         Query::Elected => json!(io.get(&keys::AREGOLAND_ELECTED_MAIN_DEVICE)),
+        Query::ChildFlag { loose } => json!(child_flag(&io, loose)),
+        Query::DeviceIdRaw => raw_device_id(&io),
+        Query::ShareName => share_name(&io),
+        Query::NameText => name_text(&io),
+        Query::AvatarName { named } => avatar_name(&io, named)?,
     })
 }
 

@@ -11,7 +11,7 @@
  * ein neueres (z.B. beim Catch-up nach Offline-Phasen).
  */
 
-import { isDeviceId } from "@/app/auth/crypto";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { normalizeAlId } from "@/app/auth/identity";
 import {
   reduceBirthday,
@@ -52,7 +52,6 @@ const MY_DELETED_AT_KEY = localKey("aregoland_profile_deleted_at", {
   why: "Stempel für das Versenden der eigenen Profil-Löschung an Kontakte.",
 });
 const PROFILE_KEY = 'aregoland_profile';
-const IDENTITY_KEY = 'aregoland_identity';
 // 74: Aregoland-IDs von Kontakten, deren KONTO (nicht nur Profil) gelöscht wurde.
 // Anders als die reine Profil-Löschung (69a) ist die Person dauerhaft weg — die
 // Anzeige zeigt „Gelöschtes Konto" ohne Bild, der Chatverlauf bleibt lesbar.
@@ -276,12 +275,20 @@ export function profileFieldsVisibleTo(recipient: ProfileShareRecipient): Set<Pr
   return new Set(PROFILE_VIS_FIELDS.filter((f) => isFieldVisibleTo(f, categories, vis)));
 }
 
+/**
+ * The identity's name as a shared profile carries it: text that is no device
+ * id, else "". 711 (Forgejo #59): `identity.displayName` fiel bei namenloser
+ * Konto-Erstellung auf die rohe deviceId zurück — die darf NIE als geteilter
+ * Name rausgehen (sonst sieht der Kontakt die Geräte-ID statt Spitzname/AL-ID).
+ */
+export function ownShareDisplayName(): string {
+  // 3906a: the rule runs in the core's account card (part `identity`).
+  return queryCard<string>(CoreCard.Account, { identity: { q: 'shareName' } });
+}
+
 /** This device's id, read raw like {@link buildMyProfileShare} reads the identity. */
 export function ownRosterDeviceId(): string {
-  try {
-    const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? '{}') as { deviceId?: unknown };
-    return typeof id.deviceId === 'string' ? id.deviceId : '';
-  } catch { return ''; }
+  return queryCard<string | null>(CoreCard.Account, { identity: { q: 'deviceIdRaw' } }) ?? '';
 }
 
 /**
@@ -373,14 +380,7 @@ export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedPro
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}'); } catch { p = {}; }
 
-  let displayName = '';
-  try {
-    const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? '{}');
-    // 711 (Forgejo #59): `identity.displayName` fällt bei namenloser Konto-
-    // Erstellung auf die rohe deviceId zurück — die darf NIE als geteilter Name
-    // rausgehen (sonst sieht der Kontakt die Geräte-ID statt Spitzname/AL-ID).
-    if (typeof id.displayName === 'string' && !isDeviceId(id.displayName)) displayName = id.displayName;
-  } catch { /* ignore */ }
+  let displayName = ownShareDisplayName();
   if (!displayName) {
     displayName = [p.firstName, p.lastName].filter((x): x is string => typeof x === 'string' && !!x).join(' ');
   }

@@ -39,7 +39,7 @@ import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { areChildRoomLikesBlocked, areChildCallVotesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, areChildCallVotesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel, childMaxCallParticipants } from "@/app/lib/child-lock";
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from "@/app/lib/call-questions";
 // 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
 // (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
@@ -2964,14 +2964,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Read at call time, not frozen at mount: the guardian may change the limit
   // (or the account type may change) while this screen stays open.
-  const readMaxCallParticipants = (): number => {
-    try {
-      const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-      if (!id.is_child && id.accountType !== "child") return Infinity;
-      const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
-      return settings.max_call_participants ?? Infinity;
-    } catch { return Infinity; }
-  };
+  const readMaxCallParticipants = childMaxCallParticipants;
 
   // SpaceCallManager initialisieren
   useEffect(() => {

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/identity.rs b/core/src/cards/account/identity.rs
+--- a/core/src/cards/account/identity.rs
++++ b/core/src/cards/account/identity.rs
+@@ -887,7 +887,7 @@
+     let anchored: Vec<&str> = guardians
+         .iter()
+         .filter_map(Value::as_str)
+-        .filter(|g| !g.is_empty() && anchors.iter().any(|a| a == g))
++        .filter(|g| !g.is_empty()) // mutant 3906a: a server-claimed guardian is taken unanchored (834)
+         .collect();
+     let known: Vec<Jv> = is_arr(rec.get("guardians")).map(|g| g.iter().filter(|x| matches!(x, Jv::Str(_))).cloned().collect()).unwrap_or_default();
+     if rec.get("is_child") == Some(&Jv::Bool(true)) && anchored.iter().all(|g| includes(&known, g)) {

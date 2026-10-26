@@ -37,9 +37,8 @@ import {
   type AgeUnit,
 } from "@/app/lib/birthday";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { IDENTITY_STORAGE_KEY as IDENTITY_KEY } from "@/app/auth/identity";
+import { clearSyncedDisplayName, storedDisplayNameText, takeSyncedDisplayName } from "@/app/auth/identity";
 import { markMyProfileDeleted, isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
-import { isDeviceId } from "@/app/auth/crypto";
 import { readOwnAbsences, type OwnAbsence } from "@/app/lib/contact-absence";
 
 export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
@@ -90,16 +89,12 @@ export interface OwnProfileSync {
 }
 
 /** Baut den vollständigen Profil-Payload aus dem lokalen Speicher. */
-function loadOwnProfile(): OwnProfileSync | null {
+export function loadOwnProfile(): OwnProfileSync | null {
   let p: Record<string, unknown> | null;
   try { p = JSON.parse(readLocal(PROFILE_KEY) ?? "null"); } catch { p = null; }
   if (!p || typeof p !== "object") return null;
 
-  let displayName = "";
-  try {
-    const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
-    if (typeof id.displayName === "string") displayName = id.displayName;
-  } catch { /* ignore */ }
+  const displayName = storedDisplayNameText();
 
   const parts = readBirthdayParts(p);
   return {
@@ -131,7 +126,7 @@ function loadOwnProfile(): OwnProfileSync | null {
  * darf bei Quota-Knappheit nicht Name/Status mitreißen (gleiche Härtung wie
  * saveSharedContactProfile).
  */
-function applyProfile(value: unknown): void {
+export function applyProfile(value: unknown): void {
   // „Profildaten löschen" on another own device: the value pot carries the
   // emptied value as `null` with its stamp (the engine's own way of clearing
   // a value), and LWW has already decided that it is newer than ours.
@@ -165,14 +160,7 @@ function applyProfile(value: unknown): void {
   // Gerät, das ihn noch nie gesetzt hatte — der bleibt liegen wie bisher.
   const namesCleared = typeof displayName === "string" && displayName === ""
     && !String(core.firstName ?? "").trim() && !String(core.lastName ?? "").trim();
-  if (displayName || namesCleared) {
-    try {
-      const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
-      if (id && typeof id === "object" && id.displayName !== displayName) {
-        writeLocal(IDENTITY_KEY, JSON.stringify({ ...id, displayName }));
-      }
-    } catch { /* ignore */ }
-  }
+  if (displayName || namesCleared) takeSyncedDisplayName(displayName);
 
   window.dispatchEvent(new Event("aregoland-profile-updated"));
 }
@@ -221,18 +209,10 @@ export function deleteOwnProfileData(): void {
  * after the deletion — and QR code and contact card went on carrying it. The same rule as saving with emptied names (2941d): the
  * placeholder of a nameless account (device fingerprint) already is no name.
  */
-function clearOwnProfileLocally(): void {
+export function clearOwnProfileLocally(): void {
   const alreadyWithdrawn = isMyProfileDeleted();
   try { localStorage.removeItem(PROFILE_KEY); } catch { /* storage locked */ }
-  let nameCleared = false;
-  try {
-    const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "null");
-    if (id && typeof id === "object" && typeof id.displayName === "string"
-      && id.displayName !== "" && !isDeviceId(id.displayName)) {
-      writeLocal(IDENTITY_KEY, JSON.stringify({ ...id, displayName: "" }));
-      nameCleared = true;
-    }
-  } catch { /* unreadable identity: nothing to clear */ }
+  const nameCleared = clearSyncedDisplayName();
   if (alreadyWithdrawn && !nameCleared) return;
   if (!alreadyWithdrawn) markMyProfileDeleted();
   window.dispatchEvent(new Event("aregoland-profile-updated"));

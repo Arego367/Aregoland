@@ -32,11 +32,9 @@
  * rest) and not here.
  */
 
-import { IDENTITY_STORAGE_KEY, loadIdentity, type UserIdentity } from "@/app/auth/identity";
+import { loadIdentity, restoreServerChildState, type UserIdentity } from "@/app/auth/identity";
 import { applyAccountFsk } from "@/app/auth/fsk";
-import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { askAccountTruth, askOwnGuardianSlots } from "@/app/lib/account-truth";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
 import { localFskLevel, localIsChildAccount, noteServerAccountState, serverAccountState } from "@/app/lib/child-lock";
 
 /** Minimum gap between two foreground fetches. */
@@ -87,23 +85,10 @@ export function syncAccountFromServer(identity: UserIdentity | null | undefined,
  * The stored child state again — the flag without any anchor, the guardian
  * list only with anchored ids (834). Writes nothing when nothing changes.
  */
-function restoreChildState(serverGuardians: unknown[]): void {
-  const anchored = serverGuardians.filter(
-    (g): g is string => typeof g === "string" && !!g && isGuardianAnchored(g),
-  );
-  try {
-    const raw = readLocal(IDENTITY_STORAGE_KEY);
-    if (!raw) return;
-    const id = JSON.parse(raw) as { is_child?: unknown; guardians?: unknown };
-    const known = Array.isArray(id.guardians) ? id.guardians.filter((g): g is string => typeof g === "string") : [];
-    if (id.is_child === true && anchored.every((g) => known.includes(g))) return;
-    id.is_child = true;
-    if (anchored.length) id.guardians = anchored;
-    writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
-    window.dispatchEvent(new CustomEvent("aregoland-family-refresh"));
-  } catch {
-    /* unreadable identity — leave it */
-  }
+export function restoreChildState(serverGuardians: unknown[]): void {
+  // 3906a: the rule runs in the core's account card (part `identity`); an
+  // unreadable identity is left as it is.
+  if (restoreServerChildState(serverGuardians)) window.dispatchEvent(new CustomEvent("aregoland-family-refresh"));
 }
 
 /**

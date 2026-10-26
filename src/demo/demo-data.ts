@@ -36,7 +36,7 @@
 
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
 import { MENSCHEN, voll, type DemoPerson, type SichtId } from "./demo-menschen";
-import { generateEudiHashCandidate } from "@/app/auth/identity";
+import { generateEudiHashCandidate, writeDemoGuardianIds } from "@/app/auth/identity";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
 import { AL_ID_KEY, EUDI_HASH_KEY, ELECTED_MAIN_DEVICE_KEY, IDENTITY_STORAGE_KEY, OWN_DEVICE_NAME_KEY } from "@/app/auth/identity";
 import { ONBOARDING_DONE_KEY, STORAGE_KEY as FSK_KEY } from "@/app/auth/fsk";
@@ -346,9 +346,7 @@ export async function seedKontakte(
   // Bin ICH ein Kind, tragen meine Verwalter jetzt ihre Kennung — die gab es
   // erst, nachdem die Schleife oben sie erzeugt hat.
   if (binKind) {
-    const gelesen = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-    gelesen.guardians = ich.verwalter.map((v) => kennung[v]).filter(Boolean);
-    writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(gelesen));
+    writeDemoGuardians(ich.verwalter.map((v) => kennung[v]).filter(Boolean));
 
     // FSK 0/6 + Kind heißt HARDLOCK: sichtbar sind nur Kontakte, die in
     // `aregoland_guardian_approved` stehen (`child-lock.ts`). Ohne diesen
@@ -375,4 +373,9 @@ export async function seedKontakte(
   writeLocal(CHILD_PROFILES_KEY, JSON.stringify(childProfiles));
   writeLocal(PEER_DEVICE_NAMES_KEY, JSON.stringify(peerDeviceNames));
   return kennung;
+}
+
+/** The demo child's guardians into its stored identity (the rule: the core's account card, 3906a). */
+export function writeDemoGuardians(ids: string[]): void {
+  writeDemoGuardianIds(ids);
 }
