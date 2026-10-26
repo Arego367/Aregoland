@@ -1,0 +1,13 @@
+--- a/core/src/cards/cloud/backup_sources.rs
++++ b/core/src/cards/cloud/backup_sources.rs
+@@ -168,7 +168,9 @@
+     if NEVER.contains(&key) || (anchor && !allow_account_keys) || !restorable(key) {
+         return Apply::Drop;
+     }
+-    if anchor { Apply::IfEmpty } else { Apply::Write }
++    // mutant 3835ay: an anchor from the account package overwrites a living identity
++    let _ = anchor;
++    Apply::Write
+ }
+ 
+ /// `getLocalBackupManifest` from the stored upload state (`None` = nothing

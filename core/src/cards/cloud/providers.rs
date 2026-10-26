@@ -32,7 +32,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -47,6 +47,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "indexRules" => "indexRules",
         "backupRules" => "backupRules",
         "backupKeys" => "backupKeys",
+        "backupSources" => "backupSources",
         _ => "wallet",
     }
 }
@@ -159,6 +160,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("indexRules", q) => index_rules_q(cx, q, &mut m)?,
         ("backupRules", q) => backup_rules_q(cx, q, &mut m)?,
         ("backupKeys", q) => backup_keys_q(q, &mut m)?,
+        ("backupSources", q) => backup_sources_q(q, &mut m)?,
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;
@@ -780,6 +782,35 @@ fn backup_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError
             Value::String(br::told(before.as_deref(), num(m, "now")).text())
         }
         other => return Err(bad(format!("cloud backupRules question: unknown variant `{other}`"))),
+    })
+}
+
+/// What a backup takes and a restore may write back (`backup_sources.rs`).
+fn backup_sources_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    Ok(match q {
+        "source" => text_or_null(bs::source_of(&m.string("category").map_err(bad)?)),
+        "backedUp" => {
+            let (keys, prefixes) = bs::backed_up();
+            json!({ "keys": keys, "prefixes": prefixes })
+        }
+        "restorable" => Value::Bool(bs::restorable(&m.string("key").map_err(bad)?)),
+        "collectNames" => {
+            let (keys, prefixes, store) = (m.strings("keys").map_err(bad)?, m.strings("prefixes").map_err(bad)?, m.strings("storeKeys").map_err(bad)?);
+            json!(bs::collect_names(&keys, &prefixes, &store))
+        }
+        "apply" => {
+            let keys = m.strings("keys").map_err(bad)?;
+            let allow = m.bool("allowAccountKeys").map_err(bad)?;
+            json!(keys.iter().map(|k| bs::apply(k, allow).name()).collect::<Vec<_>>())
+        }
+        "manifest" => {
+            let (raw, device) = (m.opt_string("raw").map_err(bad)?, m.opt_string("device").map_err(bad)?);
+            match bs::manifest(raw.as_deref(), device.as_deref()) {
+                Ok(l) => json!({ "ok": l.text() }),
+                Err(e) => json!({ "throws": e }),
+            }
+        }
+        other => return Err(bad(format!("cloud backupSources question: unknown variant `{other}`"))),
     })
 }
 

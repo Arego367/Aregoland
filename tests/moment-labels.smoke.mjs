@@ -38,6 +38,8 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 
 const L = await import("../src/app/lib/moment-labels.ts");
 const { backedUpStorageKeys } = await import("../src/app/lib/cloud-backup-engine.ts");
+// 3835ay: the sources and the restore's allow-list are the core's.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = false;
 const ok = (label, cond) => { console.log(`${cond ? "OK " : "X  "}${label}`); if (!cond) failed = true; };

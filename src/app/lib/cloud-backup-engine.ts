@@ -214,124 +214,21 @@ export function __clearBackupBinarySources(): void {
   BINARY_SOURCES.clear();
 }
 
-/**
- * Konto-Anker: AL-ID, privater Schlüssel und EUDI-Hash. Wird IMMER mitgesichert
- * (vgl. `cloud-backup-scope`: `identity` ist bewusst keine abwählbare Kategorie),
- * sonst ließe sich auf einem neuen Gerät gar nichts entschlüsseln/wiederherstellen.
- *
- * 662: Das Konto-Geheimnis (`aregoland_account_secret`, account-secret.ts) gehört
- * bewusst NICHT hierher — die Sicherung ist mit einem daraus abgeleiteten Schlüssel
- * verschlossen (zirkulär: wer sie öffnen kann, hat das Geheimnis schon), und es
- * darf das Gerät ausschließlich über die E2E-Geräte-Kopplung verlassen.
- */
-const ACCOUNT_KEYS = ['aregoland_identity', 'aregoland_eudi_hash', 'aregoland_al_id'];
+// 3835ay: what a backup takes — the account anchors (AL-ID, private key, EUDI
+// hash: always in, `identity` is no category to switch off; the account
+// secret never, 662) and every category's keys and prefixes — and what a
+// restore may write back are the core's (`core/src/cards/cloud/backup_sources.rs`,
+// card 10 10.41). The reasons per key stand there.
+const sourceRules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { backupSources: q });
 
 /**
- * Welche localStorage-Schlüssel je Kategorie gesichert werden.
- *
- * NICHT exportiert — wer von außen wissen will, was dieses Gerät sichert, nimmt
- * {@link backedUpStorageKeys}. Diese Liste ist nur die eine HÄLFTE davon; die
- * andere sind die Konto-Anker in {@link ACCOUNT_KEYS}, die `backupItems()` mit
- * `always: true` in jedes Sicherungs-Paket legt. 1726 hat die Wache der
- * DSGVO-Auskunft zuerst an diese Hälfte gehängt, und genau die zwei Anker, die
- * dabei durchfielen, waren unklassifiziert (Befund des Prüfers, 1726f).
+ * The source of one category, or the account anchors for `account`; `null`
+ * for a name that is no category.
  */
-const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
-  profile: { keys: ['aregoland_profile'] },
-  people: { keys: ['aregoland_contacts', 'aregoland_contact_categories', 'aregoland_contact_categories_at', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_blocked_labels'] },
-  calendar: {
-    keys: [
-      'aregoland_calendar_events', 'aregoland_calendar_time_blocks', 'aregoland_calendar_labels',
-      'aregoland_calendar_birthdays', 'aregoland_calendar_days_config', 'aregoland_calendar_layers',
-      'aregoland_calendar_event_defaults',
-    ],
-  },
-  tasks: { keys: ['aregoland_tasks', 'aregoland_task_lists'] },
-  // 1211: `aregoland_pending_join_requests` gehört mit dazu. Es ist keine
-  // Mitgliedschaft, sondern eine offene Anfrage — aber seit 1157 ist es der
-  // einzige Beleg, dass dieses Gerät selbst gefragt hat, und ohne ihn wird die
-  // Zusage des Gründers still verworfen. Auf den nativen Hüllen übersteht der
-  // Schlüssel ein Wiederherstellen über `storage-mirror.ts`; im Browser nicht —
-  // wer dort sein Gerät neu aufsetzt oder seine Browserdaten leert, während
-  // seine Anfrage offen ist, wartet danach auf etwas, das schon da war.
-  spaces: { keys: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_versions', 'aregoland_pending_join_requests'] },
-  world: { keys: ['aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings'] },
-  settings: {
-    keys: [
-      'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen',
-      'aregoland_tabs', 'aregoland_notifications', 'aregoland_privacy_visibility',
-      'aregoland_child_profiles', 'aregoland_child_settings',
-      // 1347h: das Kind-Geräte-Gedächtnis (child-device-aliases.ts) — ohne das
-      // findet ein wiederhergestelltes Gerät den Bestand unter einer Kennung
-      // nicht mehr, die inzwischen aus der Server-Liste gefallen ist.
-      'aregoland_child_alias_memory',
-    ],
-  },
-  // Wolke: der INDEX (Ordnerbaum, Dateinamen, Versionen, Etiketten, Einstellungen,
-  // Anbieter-Zuordnung). Die Datei-BYTES gehören bewusst NICHT hierher — sie
-  // liegen per Konstruktion schon beim Anbieter des Nutzers (der lokale Cache ist
-  // immer nur eine Kopie nach geglücktem Up-/Download, nie der Geburtsort der
-  // Bytes). Sie ein zweites Mal zu sichern verdoppelte den ausgelagerten Bestand
-  // und liefe dem Zweck der Wolke — Platz sparen — direkt zuwider.
-  //
-  // Ohne den Index ist der Bestand beim Anbieter aber WERTLOS: er liegt dort als
-  // verschlüsselte Blobs, deren Namen und Zuordnung nur der Index kennt. Genau
-  // das ist der „PC verbrennt"-Fall — Bytes da, aber niemand weiß mehr, was sie
-  // sind. Der Index überlebte bisher nur über den P2P-Geräte-Abgleich, und der
-  // braucht ein zweites lebendes Gerät.
-  //
-  // `aregoland_cloud_index_replicas` fehlt bewusst: das ist Laufzeit-Buchführung
-  // darüber, WELCHES Gerät welche Datei gerade vorhält (samt Online-Stand). Auf
-  // einem frisch wiederhergestellten Gerät wären die eigenen Einträge schlicht
-  // falsch (es hält noch nichts), und im Voll-Restore existieren die anderen
-  // Geräte oft gar nicht mehr. Dasselbe Muster wie bei der Taschengeld-Outbox:
-  // was den Sende-/Laufzeit-Weg beschreibt, gehört nicht in den Stand.
-  cloudFiles: {
-    keys: [
-      'aregoland_cloud_index_folders', 'aregoland_cloud_index_files',
-      'aregoland_cloud_index_versions', 'aregoland_cloud_index_tags',
-      'aregoland_cloud_index_settings', 'aregoland_cloud_index_providers',
-    ],
-  },
-  // 1490bi: the recipient lists the feed entries point at — without them a restored entry had nobody.
-  kreis: { keys: ['aregoland_moments', 'aregoland_moments_recipients', 'aregoland_moments_labels'] },
-  // Tagebuch: Einträge (Text/Stimmung/Datum) + eigene tägliche Fragen. Die Fotos
-  // und Sprachnotizen liegen in der IndexedDB und kommen über die Binär-Quelle
-  // derselben Kategorie mit (`diaryBinarySource`, angemeldet in `cloud-backup-sources`).
-  diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
-  // Passwort-Tresor (597): Passwörter und 2FA-Schlüssel — ohne sie käme nach
-  // einem verlorenen Gerät niemand mehr bei seinen Diensten rein. Kundenkarten
-  // und Tickets (597ay) liegen im selben Tresor und kommen mit.
-  passwords: { keys: ['aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu', 'aregoland_vault_passkeys'] },
-  // Taschengeld: Einstellung (Betrag/Rhythmus), Kassenbuch und offene Anfragen.
-  // `aregoland_pocket_money_pending_*` ist bewusst NICHT dabei: das ist die
-  // Outbox noch nicht zugestellter P2P-Pakete — sie gehört dem Sende-Weg, nicht
-  // dem Stand. Ein wiederhergestelltes Gerät würde sie sonst erneut abschicken.
-  pocketMoney: { keys: ['aregoland_pocket_money_config', 'aregoland_pocket_money_ledger', 'aregoland_pocket_money_requests'] },
-  // `aregoland_chatbg_` ist raus: die Hintergrund-Vorlagen des Chats sind
-  // entfallen (der Hintergrund kommt aus dem Erscheinungsbild), den Key schreibt
-  // niemand mehr und die Migration räumt Altbestände weg.
-  // Chats der Kachel „Menschen": die Chat-Liste und die 1:1-/Gruppen-Verläufe
-  // (`aregoland_msg_<room>`). Das ist nur noch TEXT — die Medien liegen seit der
-  // Trennung im Medien-Speicher und kommen über `chatMedia` (unten). Genau
-  // deshalb darf der Verlauf jetzt standardmäßig mitreisen: er ist winzig.
-  chats: {
-    keys: ['aregoland_chats'],
-    prefixes: ['aregoland_msg_'],
-  },
-  // Haus-Chat-Verläufe gehören zur Kachel „Haus", nicht zu „Menschen" — sonst
-  // sicherte ein Nutzer, der „Haus" abwählt, seine Haus-Chats trotzdem. Früher
-  // lagen sie in `chats`; alte Cloud-Pakete tragen sie darum noch. Das ist
-  // unkritisch: beim Zurückholen schreiben beide denselben localStorage-Schlüssel,
-  // und der erste neue Sicherungs-Lauf überschreibt das alte `chats`-Paket unter
-  // seinem unveränderten Pfad ohne die Haus-Chats.
-  spaceChats: { keys: ['aregoland_space_chats'] },
-  // Die beiden Medien-Kategorien haben KEINE localStorage-Schlüssel: ihre
-  // Inhalte sind Bytes und kommen ausschließlich über die Binär-Quelle
-  // (`chatMediaBinarySource`, angemeldet in `cloud-backup-sources.ts`).
-  chatMedia: { keys: [] },
-  spaceChatMedia: { keys: [] },
-};
+export function backupSourceOf(category: string): CategorySource | null {
+  const text = sourceRules<string | null>({ q: 'source', category });
+  return text === null ? null : (JSON.parse(text) as CategorySource);
+}
 
 /** Sichtbare deutsche Ordnernamen (Kachel-Struktur, Aras' Wunsch) im Schlüssel-Pfad. */
 const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
@@ -387,7 +284,7 @@ export { UPLOAD_STATE_KEY };
  * ANBIETER-Zeitstempel und beantwortet „schon geholt?", dieser hier trägt den
  * Zeitstempel AUS dem Paket und beantwortet „schon dagewesen?".
  *
- * Er steht in keiner `CATEGORY_SOURCES`-Quelle und ist damit seit 1629a selbst
+ * Er steht in keiner Quelle der Sicherung (`backup_sources.rs`) und ist damit seit 1629a selbst
  * nicht mehr zurückspielbar — sonst hätte ein untergeschobenes Paket erst den
  * Merker und danach den Rückfall setzen können.
  */
@@ -1096,132 +993,45 @@ function storageKeyFor(category: string, folderName: string, deviceId: string): 
 /** Sammelt die lokalen Schlüssel eines Inhalts-Typs als Klartext-Objekt. */
 export function collectCategory(store: KVStore, source: CategorySource): Record<string, string> | null {
   const out: Record<string, string> = {};
-  for (const k of source.keys) {
+  const prefixes = source.prefixes ?? [];
+  const names = sourceRules<string[]>({ q: 'collectNames', keys: source.keys, prefixes, storeKeys: prefixes.length ? store.keys() : [] });
+  for (const k of names) {
     const v = store.getItem(k);
     if (v !== null) out[k] = v;
-  }
-  if (source.prefixes?.length) {
-    for (const k of store.keys()) {
-      if (source.prefixes.some((p) => k.startsWith(p))) {
-        const v = store.getItem(k);
-        if (v !== null) out[k] = v;
-      }
-    }
   }
   return Object.keys(out).length ? out : null;
 }
 
 /**
- * Schlüssel, die ein Restore-Payload NIE setzen darf (662-Härtung): Das
- * Konto-Geheimnis kommt ausschließlich über die E2E-Geräte-Kopplung — ein
- * gefälschtes Cloud-Paket (der Legacy-Lese-Fallback akzeptiert dauerhaft
- * eudi_hash-verschlüsselte Alt-Blobs, die jeder Hash-Kenner fälschen könnte)
- * darf es nicht ersetzen können, sonst wäre der gesamte Sync/Backup danach
- * mitlesbar. Gleiches Substitutions-Risiko für die Geräte-Identität samt
- * privatem Schlüssel und den Konto-Anker: die dürfen nur aus dem `account`-
- * Paket kommen (siehe {@link applyCategory} `opts.allowAccountKeys`), nie aus
- * einem beliebigen Kategorie-Paket.
- */
-const RESTORE_NEVER_KEYS = new Set([
-  'aregoland_account_secret',
-  // 1606: die geteilten Kontakt-Geräte-Listen. Im Eintrag hängt das Feld
-  // `attested`, aus dem der Beweis-Index seine Berechtigungen zieht, und ein
-  // zurückgespieltes `attested` ist ein Beweis, den niemand nachgerechnet hat.
-  // Der Speicher rechnet ihn beim P2P-Empfang selbst nach
-  // (`contact-device-rosters.ts`); dieser Weg ging daran vorbei. Verloren geht
-  // dabei nichts: die Liste kommt beim nächsten Kontakt-Treffen ohnehin wieder,
-  // beglaubigt.
-  'aregoland_contact_device_rosters',
-  // 2949s: die Alters-Stufe ist ein SPIEGEL dessen, was der Server führt —
-  // gesetzt nur über `/whoami`, `auth_ok` und `account_fsk_synced`, nie von der
-  // App selbst. Ein zurückgespieltes Paket (auch ein altes eigenes) setzte sie
-  // bis zum nächsten Abgleich auf einen Stand, den der Server nicht kennt. Sie
-  // wird darum auch nicht mehr gesichert (Kategorie `settings`).
-  'aregoland_fsk',
-]);
-const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
-
-// ── 1629a: Erlaubnis-Liste statt Namensliste ─────────────────────────────────
-//
-// Die Frage lautet nicht mehr „welche Namen sperren wir", sondern „welche dürfen
-// überhaupt". Beide Sperren oben beantworten eine ALLGEMEINE Eigenschaft von
-// hunderten Schlüsseln — „dieses Gerät legt sie nie in ein Paket, also können sie
-// hier nur aus einem untergeschobenen kommen" — mit einer Aufzählung von Namen.
-// 662 hat sie mit drei Namen beantwortet, 1606 mit einem vierten; der fünfte wäre
-// die dritte Reparatur an derselben Stelle gewesen (**A20**). Eine Verbots-Liste
-// wird beim nächsten neuen Schlüssel vergessen, eine Erlaubnis-Liste nicht: ein
-// neuer Name steht schlicht nicht darin (**S12** — unmöglich statt verboten).
-//
-// Die Liste ist keine zweite Aufzählung, sondern die ABLEITUNG aus dem, was dieses
-// Gerät sichert (`CATEGORY_SOURCES` + `ACCOUNT_KEYS`). Wer künftig einen Schlüssel
-// in die Sicherung aufnimmt, macht ihn damit im selben Zug wiederherstellbar; wer
-// es nicht tut, kann ihn auch nicht zurückspielen. Vergessen ist hier nichts mehr.
-//
-// WARUM DIE VEREINIGUNG ALLER KATEGORIEN und nicht je Kategorie ihre eigene: Der
-// Angreifer wählt den PFAD, und im Pfad steht die Kategorie. Wer einen
-// `settings`-Schlüssel unterschieben will, legt sein Paket eben unter `settings`
-// ab — eine Prüfung „gehört der Schlüssel zu SEINER Kategorie" kostet ihn nichts
-// und nähme dafür ehrliche Fälle mit, in denen ein Schlüssel die Kategorie
-// gewechselt hat (die Haus-Chats lagen bis zur Trennung in `chats`, alte Pakete
-// tragen sie darum noch dort — der Kommentar bei `spaceChats` sagt es).
-//
-// GEMESSEN, ob ein ehrlicher Fall herausfällt (1629a): über die ganze Geschichte
-// dieser Datei (26 Fassungen, ab `edfa4833` vom 17.06.2026) waren je 60 Namen in
-// einer Quelle, heute sind es 57. Die drei Abgänge sind `aregoland_chatbg_`
-// (Chat-Hintergründe; `legacy-storage-migration.ts` löscht Altbestände aktiv) und
-// `aregoland_group_circles`/`_at` (kommt im ganzen Baum nicht mehr vor). Ein altes
-// Paket, das sie noch trägt, verliert damit nichts Lebendiges.
-/**
- * Was dieses Gerät wirklich sichert: die Konto-Anker ({@link ACCOUNT_KEYS},
- * `always: true` in `backupItems()`) PLUS jede Kategorie ({@link CATEGORY_SOURCES}).
- *
- * DIE EINE TÜR, und das ist der Zweck. Zwei Stellen brauchen diese Menge — die
- * Erlaubnis-Liste des Rückspiels direkt darunter und die Wache der DSGVO-Auskunft
- * (ein Smoke, im Schnitt 2870a69d gelöscht) —, und beide haben sie bis 1726f je
- * selbst zusammengesetzt. Die Wache griff dabei nur zu `CATEGORY_SOURCES`; die
- * drei Konto-Anker sah sie nicht, und zwei davon (`aregoland_eudi_hash`,
- * `aregoland_al_id`) standen deshalb weder im Export noch als Ausschluss —
- * derselbe stille Zustand, gegen den 1726 gebaut ist, eine Tür weiter. Der
- * Mutant sagt es am schärfsten: ein frischer Schlüssel in `CATEGORY_SOURCES`
- * machte die Wache 5/5 rot, derselbe in `ACCOUNT_KEYS` 3/3 grün.
- *
- * Wer künftig eine DRITTE Quelle anlegt, trägt sie hier ein und ist damit in
- * beiden Verwendungen drin, statt in einer vergessen zu werden (**S12**).
+ * Was dieses Gerät wirklich sichert: die Konto-Anker PLUS jede Kategorie — DIE
+ * EINE TÜR (1726f), die das Rückspiel und die Wache der DSGVO-Auskunft beide
+ * lesen. Die Menge ist die des Kerns (3835ay).
  */
 export function backedUpStorageKeys(): { keys: string[]; prefixes: string[] } {
-  const keys = new Set<string>(ACCOUNT_KEYS);
-  const prefixes: string[] = [];
-  for (const source of Object.values(CATEGORY_SOURCES)) {
-    for (const k of source.keys) keys.add(k);
-    for (const p of source.prefixes ?? []) prefixes.push(p);
-  }
-  return { keys: [...keys], prefixes };
+  return sourceRules<{ keys: string[]; prefixes: string[] }>({ q: 'backedUp' });
 }
-
-const { keys: RESTORABLE_KEY_LIST, prefixes: RESTORABLE_PREFIXES } = backedUpStorageKeys();
-const RESTORABLE_KEYS = new Set<string>(RESTORABLE_KEY_LIST);
 
 /**
  * Darf dieser Speicher-Schlüssel überhaupt aus einem Cloud-Paket kommen? Wahr
- * genau dann, wenn dieses Gerät ihn selbst in ein Paket legen würde.
+ * genau dann, wenn dieses Gerät ihn selbst in ein Paket legen würde (1629a:
+ * Erlaubnis-Liste statt Namensliste; die Regel ist die des Kerns).
  */
 export function isRestorableBackupKey(key: string): boolean {
-  return RESTORABLE_KEYS.has(key) || RESTORABLE_PREFIXES.some((p) => key.startsWith(p));
+  return sourceRules<boolean>({ q: 'restorable', key });
 }
 
 /**
  * Schreibt ein Kategorie-Klartext-Objekt lokal zurück (Wiederherstellung).
- * Zurück kommt nur, was dieses Gerät selbst sichert ({@link isRestorableBackupKey});
- * `opts.allowAccountKeys` schaltet zusätzlich die drei Konto-Anker frei und gehört
- * ausschließlich an das `account`-Paket (662-Härtung, s.o.).
+ * Was mit jedem Schlüssel geschieht, entscheidet der Kern (3835ay): zurück kommt
+ * nur, was dieses Gerät selbst sichert; nie das Konto-Geheimnis, die
+ * Kontakt-Geräte-Listen und die Alters-Stufe (662, 1606, 2949s); die Konto-Anker
+ * nur mit `opts.allowAccountKeys` — das gehört ausschließlich an das
+ * `account`-Paket — und nur in einen LEEREN Platz (2941j: sonst würde ein Gerät
+ * mit eigener Identität zum Doppel des Geräts, das das Paket schrieb).
  *
- * Drei Ausgänge, und der dritte ist neu (1629a): `written` liegt wirklich,
- * `rejected` hat der Speicher abgelehnt (das Paket ist unvollständig, **P16**),
- * `dropped` hat DIESE Stelle verweigert. Bis 1629a fiel der dritte Fall mit einem
- * nackten `continue` heraus — der Aufrufer las allein `rejected` und konnte einen
- * verweigerten Schlüssel von einem gar nicht vorhandenen nicht unterscheiden
- * (gemessen, 1629q). Solange nur fünf benannte Namen wegfielen, war das harmlos;
- * mit einer Erlaubnis-Liste wäre „still verschwinden" sonst eingebaut gewesen.
+ * Drei Ausgänge (1629a): `written` liegt wirklich, `rejected` hat der Speicher
+ * abgelehnt (das Paket ist unvollständig, **P16**), `dropped` hat DIESE Stelle
+ * verweigert. Ein schon belegter Konto-Anker ist keins davon — kein Verlust.
  */
 export function applyCategory(
   store: KVStore,
@@ -1231,31 +1041,20 @@ export function applyCategory(
   const written: string[] = [];
   const rejected: string[] = [];
   const dropped: string[] = [];
-  for (const [k, v] of Object.entries(payload)) {
-    if (!k.startsWith('aregoland')) continue;
-    // Die beiden Namen aus 662/1606 stehen ABSICHTLICH weiter da, obwohl die
-    // Erlaubnis-Liste sie ohnehin nicht kennt (der Prüflauf zeigt das eigens):
-    // sie fangen den Fall, dass jemand einen dieser Schlüssel versehentlich in
-    // eine `CATEGORY_SOURCES`-Quelle aufnimmt. Beim Konto-Geheimnis wäre das der
-    // teuerste Irrtum überhaupt — danach wäre der gesamte Abgleich mitlesbar.
-    if (RESTORE_NEVER_KEYS.has(k)) { dropped.push(k); continue; }
-    if (!opts.allowAccountKeys && RESTORE_ACCOUNT_ONLY_KEYS.has(k)) { dropped.push(k); continue; }
-    if (!isRestorableBackupKey(k)) { dropped.push(k); continue; }
-    // 2941j: Die Konto-Anker landen nur in einem LEEREN Platz. Das Paket trägt
-    // die Identität (samt privatem Schlüssel) des Geräts, das es zuletzt
-    // geschrieben hat — auf einem Gerät mit eigener Identität machte das Rückspiel
-    // es sonst zum Doppel jenes Geräts. Was hier schon liegt, bleibt; das ist
-    // kein Verlust (weder `rejected` noch `dropped`).
-    if (RESTORE_ACCOUNT_ONLY_KEYS.has(k) && store.getItem(k)) continue;
-    // Nur zaehlen, was WIRKLICH liegt (1409g). `rejected` ist keine Nebensache:
-    // ein halb zurueckgeholtes Paket darf nicht als erledigt vermerkt werden,
-    // sonst holt es niemand je nach.
+  const entries = Object.entries(payload);
+  const plan = sourceRules<Array<'skip' | 'drop' | 'ifEmpty' | 'write'>>({ q: 'apply', keys: entries.map(([k]) => k), allowAccountKeys: !!opts.allowAccountKeys });
+  entries.forEach(([k, v], i) => {
+    if (plan[i] === 'skip') return;
+    if (plan[i] === 'drop') { dropped.push(k); return; }
+    if (plan[i] === 'ifEmpty' && store.getItem(k)) return;
+    // Nur zaehlen, was WIRKLICH liegt (1409g): ein halb zurueckgeholtes Paket
+    // darf nicht als erledigt vermerkt werden, sonst holt es niemand je nach.
     // Ein Umzug, kein eigener Schlüssel (1685): zurückgelegt wird nur, was die
     // Erlaubnis-Liste der Sicherung kennt — also Schlüssel, die diese App selbst
     // gesammelt hat. Welche Reichweite sie haben, steht dort, wo sie deklariert sind.
     if (store.setItem(movedLocalKey(k), typeof v === 'string' ? v : JSON.stringify(v))) written.push(k);
     else rejected.push(k);
-  }
+  });
   return { written, rejected, dropped };
 }
 
@@ -1337,20 +1136,11 @@ export function getLocalBackupManifest(
   store: KVStore = localStorageKVStore(),
   deviceId?: string,
 ): BackupObjectMeta[] {
-  const state = readUploadState(store);
-  const out: BackupObjectMeta[] = [];
-  for (const [category, entry] of Object.entries(state)) {
-    if (!entry?.storageKey) continue;
-    const parsed = parseBackupObjectKey(entry.storageKey);
-    out.push({
-      storageKey: entry.storageKey,
-      category,
-      deviceId: parsed?.deviceId ?? deviceId ?? '',
-      updatedAt: entry.changeTs,
-      sizeBytes: 0,
-    });
-  }
-  return out;
+  let raw: string | null = null;
+  try { raw = store.getItem(UPLOAD_STATE_KEY); } catch { /* wie ein leerer Zustand */ }
+  const r = sourceRules<{ ok?: string; throws?: string }>({ q: 'manifest', raw, device: deviceId ?? null });
+  if (r.throws !== undefined) throw new TypeError(r.throws);
+  return JSON.parse(r.ok!) as BackupObjectMeta[];
 }
 
 // ── Master-Schalter ───────────────────────────────────────────────────────────
@@ -1395,11 +1185,11 @@ interface BackupItem {
 
 function backupItems(includeScope: boolean): BackupItem[] {
   const items: BackupItem[] = [
-    { category: ACCOUNT_CONTENT_TYPE, source: { keys: ACCOUNT_KEYS }, folderName: ACCOUNT_FOLDER, always: true },
+    { category: ACCOUNT_CONTENT_TYPE, source: backupSourceOf(ACCOUNT_CONTENT_TYPE)!, folderName: ACCOUNT_FOLDER, always: true },
   ];
   for (const id of CLOUD_BACKUP_CATEGORY_IDS) {
     if (includeScope && !shouldBackupCategory(id)) continue;
-    const source = CATEGORY_SOURCES[id];
+    const source = backupSourceOf(id)!;
     if (!source.keys.length && !source.prefixes?.length) continue; // keine lokale Quelle
     items.push({ category: id, source, folderName: CATEGORY_FOLDER[id], always: false });
   }

@@ -207,11 +207,10 @@
 //     entscheidet dort nur die Gruppierung, jede Kennung der Ausgabe kommt aus
 //     den Eintraegen selbst (`mergePersonBucket` waehlt den Vertreter aus
 //     `[...list]`, der Index dient nur als Sortier-Schluessel — nachgesehen,
-//     nicht geglaubt). Zwei sind die GEGENRICHTUNG (`sperre`): im Cloud-Backup
-//     steht der rohe Schluessel in `RESTORE_NEVER_KEYS`, also um abgewiesen zu
-//     werden. Eine Tuer zu nennen, um sie zuzuhalten, ist das Gegenteil davon,
-//     sie zu oeffnen — der Riegel kann das nicht unterscheiden, ein Leser
-//     sehr wohl, und darum steht es als Satz da statt als Ausnahme im Code.
+//     nicht geglaubt). Zwei waren die GEGENRICHTUNG (`sperre`): im Cloud-Backup
+//     stand der rohe Schluessel in einer Sperr-Liste, also um abgewiesen zu
+//     werden. Seit 3835ay haelt die der Kern (`backup_sources.rs`); im Web
+//     nennt ihn niemand mehr, die Art bleibt fuer den naechsten solchen Fall.
 //
 //     UND INNERHALB DER DATEI (beim Messen selbst gefunden): eine PRIVATE
 //     Hilfsfunktion mit der Tuer und eine exportierte Huelle darueber waren
@@ -975,19 +974,8 @@ const ERLAUBT = [
     warum: "sammelt Kandidaten fuers LOKALE Aufraeumen und fragt JEDEN einzeln beim eigenen Server nach (`isDeletedAccount` → `GET /whoami/<id>`). „HINAUS GEHT NICHTS“ STAND HIER BIS 1650 UND WAR FALSCH — gemessen mit mitschreibendem Draht (Tester, 1650): nach der Behauptung eines Dritten ist die EINZIGE verbleibende Anfrage die fuer die behauptete FREMDE Kennung (der echte Kontakt faellt heraus, er wurde gerade gesehen). Es geht also sehr wohl etwas hinaus, nur an den EIGENEN Server und ohne Nutzlast. Dieselbe Klasse wie `presence-watch-list.ts | watchIds`; entschieden (CEO 1650c): kein Sonderfall, NICHTS wird umgestellt. Die Klasse ist in 1583 gemessen (1583c): was sie einem Einwerfer bringt, ist eine falsche Verknuepfung im Blick des EIGENEN Servers, kein Zugang" },
   { datei: "src/app/App.tsx", tuer: "weiter Satz (resolveAllKnownRooms)", n: 2, art: "aufraeumen",
     warum: "Outbox-Aufraeumen (Text-Korrektur + Loeschen): einen Raum zu viel zu raeumen ist folgenlos, einen zu wenig nicht (S15)" },
-  // 1606: KEIN Zugang, sondern das Gegenteil — der Schluessel steht dort auf der
-  // Sperrliste des Wiederherstellens (`RESTORE_NEVER_KEYS`). `applyCategory`
-  // schreibt sonst JEDEN `aregoland*`-Schluessel aus einem Paket roh in den
-  // Speicher, samt `attested`; ein zurueckgespieltes `attested` waere ein Beweis,
-  // den niemand nachgerechnet hat. Dass der Riegel diese Zeile trotzdem sieht, ist
-  // richtig: er zaehlt den Namen und liest nicht die Absicht — sonst koennte
-  // jemand einen echten Zugang als Sperre tarnen. Gehalten wird die Absicht
-  // stattdessen dort, wo sie wirkt: ein Smoke fuhr `applyCategory` mit einem
-  // untergeschobenen Paket (im Schnitt 2870a69d geloescht).
   { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "Verwalter-Empfaenger (guardianRecipients)", n: 3, art: "entwurf",
     warum: "der einzige Bezieher der Empfaenger-Liste; sie wird NICHT verengt (entschieden 1583e, Grund und Restflaeche am Eintrag `guardian-relay-crypto.ts` oben) — hier ist sie nur nicht mehr unsichtbar. Die ZWEITE Stelle (1824) ist `handleGuardianRelayAck`: dort wird nichts versiegelt und nichts gesendet, die Liste liefert nur den verankerten Schluessel, gegen den die Quittung eines Verwalter-Geraets geprueft wird, und die Geraete, die fuer das Raeumen quittiert haben muessen. DIE DRITTE KAM MIT 1885 DAZU: `enqueueSealedGuardianRelay` versiegelt die Fremd-Anfrage schon beim EINREIHEN, weil auf dem Kind-Geraet kein lesbarer Fremd-Klartext warten darf (302) — es ist derselbe Griff und dieselbe Klasse wie im Sende-Lauf, nur frueher, und die versiegelte Empfaenger-Menge friert damit ein (`sealedFor`). Eine verengte Liste traefe alle drei Stellen gleich, und diese dritte zusaetzlich rueckwirkend: was einmal versiegelt ist, wird nicht neu versiegelt. Der Riegel zaehlt hier RICHTIG mit — eine vierte Stelle in dieser Datei wird wieder rot" },
-  { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
-    warum: "RESTORE_NEVER_KEYS: der Schluessel wird beim Wiederherstellen NICHT geschrieben — Nennung als Sperre, kein Zugang (1606)" },
   // Die drei Bezieher der getilgten Kennungen (1589). Gemeinsam ist ihnen, dass
   // die Kennungen NUR EINWAERTS gehen: es wird etwas abgebaut, nichts adressiert.
   { datei: "src/app/App.tsx", tuer: "getilgte Geraete-Kennungen (purgePersonLocally)", n: 1, art: "aufraeumen",
@@ -1499,14 +1487,6 @@ const GRENZE = [
     warum: "der Hook gibt nichts zurueck (`void`, er registriert nur Effekte) — UND DAS IST NICHT DER GRUND, aus dem er dicht ist: genau dieser Satz stand bis 1648g bei `KreisScreen`, waehrend die Komponente innerhalb ihrer selbst auffaecherte. Der Grund ist ablesbar: die Tuer wird in der ganzen Datei GENAU EINMAL beruehrt, in `onDeviceRoster`, und dort nur als `.length > 0`. Es wird keine Kennung entnommen, also gibt es innerhalb nichts, was aufzufaechern waere. Die Geraete-Listen, die diese Datei sonst anfasst, kommen aus `getAttestedContactDevices` (belegt, keine Tuer)" },
   { datei: "src/app/lib/task-invitations.ts", exp: "isSenderAccountBound", art: "endet-hier",
     warum: "gibt `boolean` zurueck, keine Kennung — daraus ist keine Auffaecherung baubar. Die Berechtigungs-Fassung daneben ist `isSenderAccountProven`, und wo eine Berechtigung entschieden wird, steht auch sie (`share-consent.ts` nutzt `bound` fuer den Anzeige-Filter, `proven` fuer die Freigabe)" },
-  // Die zwei aus dem Cloud-Backup sind die GEGENRICHTUNG: dort steht der rohe
-  // Schluessel in einer SPERR-Liste. Eine Tuer zu nennen, um sie zuzuhalten,
-  // ist das Gegenteil davon, sie zu oeffnen — der Riegel kann das nicht
-  // unterscheiden, ein Leser sehr wohl.
-  { datei: "src/app/lib/cloud-backup-engine.ts", exp: "applyCategory", art: "sperre",
-    warum: "der rohe Speicher-Schluessel steht dort in `RESTORE_NEVER_KEYS`, also um beim Zurueckspielen ABGEWIESEN zu werden (Grund im Code: ein zurueckgespieltes `attested` waere ein Beweis, den niemand nachgerechnet hat). Es kommt nichts heraus, es wird etwas verweigert" },
-  { datei: "src/app/lib/cloud-backup-engine.ts", exp: "runCloudRestore", art: "sperre",
-    warum: "erreicht dieselbe Sperr-Liste ueber `applyCategory`; gibt einen Wiederherstellungs-Befund zurueck, keine Kennungen" },
 
   // Die zwei aus dem Kind-Weg (1589). Sie beruehren die siebte Tuer
   // (`purgePersonLocally`), und bei beiden ist der Grund derselbe und er ist

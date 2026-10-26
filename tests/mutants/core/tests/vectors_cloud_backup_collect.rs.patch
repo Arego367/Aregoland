@@ -1,0 +1,13 @@
+--- a/core/src/cards/cloud/backup_sources.rs
++++ b/core/src/cards/cloud/backup_sources.rs
+@@ -128,7 +128,9 @@
+ /// the present ones; a name twice is read once).
+ pub fn collect_names(keys: &[String], prefixes: &[String], store_keys: &[String]) -> Vec<String> {
+     let mut out: Vec<String> = Vec::new();
+-    for k in keys.iter().chain(store_keys.iter().filter(|k| prefixes.iter().any(|p| k.starts_with(p.as_str())))) {
++    // mutant 3835ay: the store's keys under a prefix are not collected
++    let _ = (prefixes, store_keys);
++    for k in keys.iter() {
+         if !out.contains(k) {
+             out.push(k.clone());
+         }

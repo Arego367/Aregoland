@@ -1,0 +1,295 @@
+{
+  "about": "what a backup collects and what a restore may write back (3835ay, card 10)",
+  "applies": [
+    {
+      "after": "[[\"aregoland_contacts\",\"[2]\"],[\"aregoland_blocked\",\"\"],[\"aregoland_msg_room1\",\"a\"],[\"other\",\"x\"],[\"aregoland_msg_\",\"b\"],[\"aregoland_chats\",\"c\"],[\"aregoland_msg_room2\",\"d\"],[\"aregoland_profile\",\"null\"],[\"aregoland_identity\",\"id\"],[\"aregoland_al_id\",\"al\"],[\"xaregoland_msg_room3\",\"e\"],[\"aregoland_calendar_events\",\"5\"],[\"aregoland_msg_room9\",\"{\\\"t\\\":1}\"],[\"aregoland_eudi_hash\",\"h\"],[\"aregoland_space_chats\",\"sc\"]]",
+      "allow": true,
+      "name": "account",
+      "refuse": [],
+      "ret": "{\"written\":[\"aregoland_contacts\",\"aregoland_msg_room9\",\"aregoland_eudi_hash\",\"aregoland_calendar_events\",\"aregoland_profile\",\"aregoland_space_chats\"],\"rejected\":[],\"dropped\":[\"aregoland_account_secret\",\"aregoland_fsk\",\"aregoland_contact_device_rosters\",\"aregoland_unknown\",\"aregoland_cloud_index_replicas\"]}",
+      "writes": [
+        "aregoland_contacts",
+        "aregoland_msg_room9",
+        "aregoland_eudi_hash",
+        "aregoland_calendar_events",
+        "aregoland_profile",
+        "aregoland_space_chats"
+      ]
+    },
+    {
+      "after": "[[\"aregoland_contacts\",\"[2]\"],[\"aregoland_blocked\",\"\"],[\"aregoland_msg_room1\",\"a\"],[\"other\",\"x\"],[\"aregoland_msg_\",\"b\"],[\"aregoland_chats\",\"c\"],[\"aregoland_msg_room2\",\"d\"],[\"aregoland_profile\",\"null\"],[\"aregoland_identity\",\"id\"],[\"aregoland_al_id\",\"al\"],[\"xaregoland_msg_room3\",\"e\"],[\"aregoland_calendar_events\",\"5\"],[\"aregoland_msg_room9\",\"{\\\"t\\\":1}\"],[\"aregoland_space_chats\",\"sc\"]]",
+      "allow": false,
+      "name": "category",
+      "refuse": [],
+      "ret": "{\"written\":[\"aregoland_contacts\",\"aregoland_msg_room9\",\"aregoland_calendar_events\",\"aregoland_profile\",\"aregoland_space_chats\"],\"rejected\":[],\"dropped\":[\"aregoland_account_secret\",\"aregoland_fsk\",\"aregoland_contact_device_rosters\",\"aregoland_identity\",\"aregoland_eudi_hash\",\"aregoland_al_id\",\"aregoland_unknown\",\"aregoland_cloud_index_replicas\"]}",
+      "writes": [
+        "aregoland_contacts",
+        "aregoland_msg_room9",
+        "aregoland_calendar_events",
+        "aregoland_profile",
+        "aregoland_space_chats"
+      ]
+    },
+    {
+      "after": "[[\"aregoland_contacts\",\"[1]\"],[\"aregoland_blocked\",\"\"],[\"aregoland_msg_room1\",\"a\"],[\"other\",\"x\"],[\"aregoland_msg_\",\"b\"],[\"aregoland_chats\",\"c\"],[\"aregoland_msg_room2\",\"d\"],[\"aregoland_profile\",\"null\"],[\"aregoland_identity\",\"id\"],[\"aregoland_al_id\",\"al\"],[\"xaregoland_msg_room3\",\"e\"],[\"aregoland_calendar_events\",\"5\"],[\"aregoland_msg_room9\",\"{\\\"t\\\":1}\"],[\"aregoland_space_chats\",\"sc\"]]",
+      "allow": true,
+      "name": "account, store refuses",
+      "refuse": [
+        "aregoland_eudi_hash",
+        "aregoland_contacts"
+      ],
+      "ret": "{\"written\":[\"aregoland_msg_room9\",\"aregoland_calendar_events\",\"aregoland_profile\",\"aregoland_space_chats\"],\"rejected\":[\"aregoland_contacts\",\"aregoland_eudi_hash\"],\"dropped\":[\"aregoland_account_secret\",\"aregoland_fsk\",\"aregoland_contact_device_rosters\",\"aregoland_unknown\",\"aregoland_cloud_index_replicas\"]}",
+      "writes": [
+        "aregoland_contacts",
+        "aregoland_msg_room9",
+        "aregoland_eudi_hash",
+        "aregoland_calendar_events",
+        "aregoland_profile",
+        "aregoland_space_chats"
+      ]
+    }
+  ],
+  "backedUp": "{\"keys\":[\"aregoland_identity\",\"aregoland_eudi_hash\",\"aregoland_al_id\",\"aregoland_profile\",\"aregoland_contacts\",\"aregoland_contact_categories\",\"aregoland_contact_categories_at\",\"aregoland_contact_status\",\"aregoland_blocked\",\"aregoland_blocked_labels\",\"aregoland_calendar_events\",\"aregoland_calendar_time_blocks\",\"aregoland_calendar_labels\",\"aregoland_calendar_birthdays\",\"aregoland_calendar_days_config\",\"aregoland_calendar_layers\",\"aregoland_calendar_event_defaults\",\"aregoland_tasks\",\"aregoland_task_lists\",\"aregoland_spaces\",\"aregoland_spaces_order\",\"aregoland_space_appearance\",\"aregoland_space_custom_emojis\",\"aregoland_space_image_refs\",\"aregoland_deleted_spaces\",\"aregoland_space_deaths\",\"aregoland_space_versions\",\"aregoland_pending_join_requests\",\"aregoland_world_filters\",\"aregoland_world_lists\",\"aregoland_world_seen\",\"aregoland_world_settings\",\"aregoland_language\",\"aregoland_dark_mode\",\"aregoland_start_screen\",\"aregoland_tabs\",\"aregoland_notifications\",\"aregoland_privacy_visibility\",\"aregoland_child_profiles\",\"aregoland_child_settings\",\"aregoland_child_alias_memory\",\"aregoland_cloud_index_folders\",\"aregoland_cloud_index_files\",\"aregoland_cloud_index_versions\",\"aregoland_cloud_index_tags\",\"aregoland_cloud_index_settings\",\"aregoland_cloud_index_providers\",\"aregoland_moments\",\"aregoland_moments_recipients\",\"aregoland_moments_labels\",\"aregoland_diary_entries\",\"aregoland_diary_settings\",\"aregoland_passwords\",\"aregoland_vault_cards\",\"aregoland_vault_filters\",\"aregoland_vault_filter_menu\",\"aregoland_vault_passkeys\",\"aregoland_pocket_money_config\",\"aregoland_pocket_money_ledger\",\"aregoland_pocket_money_requests\",\"aregoland_chats\",\"aregoland_space_chats\"],\"prefixes\":[\"aregoland_msg_\"]}",
+  "collects": [
+    {
+      "category": "account",
+      "ret": "{\"aregoland_identity\":\"id\",\"aregoland_al_id\":\"al\"}"
+    },
+    {
+      "category": "profile",
+      "ret": "{\"aregoland_profile\":\"p\"}"
+    },
+    {
+      "category": "people",
+      "ret": "{\"aregoland_contacts\":\"[1]\",\"aregoland_blocked\":\"\"}"
+    },
+    {
+      "category": "calendar",
+      "ret": "{\"aregoland_calendar_events\":\"cal\"}"
+    },
+    {
+      "category": "tasks",
+      "ret": "null"
+    },
+    {
+      "category": "spaces",
+      "ret": "null"
+    },
+    {
+      "category": "world",
+      "ret": "null"
+    },
+    {
+      "category": "settings",
+      "ret": "null"
+    },
+    {
+      "category": "cloudFiles",
+      "ret": "null"
+    },
+    {
+      "category": "kreis",
+      "ret": "null"
+    },
+    {
+      "category": "diary",
+      "ret": "null"
+    },
+    {
+      "category": "passwords",
+      "ret": "null"
+    },
+    {
+      "category": "pocketMoney",
+      "ret": "null"
+    },
+    {
+      "category": "chats",
+      "ret": "{\"aregoland_chats\":\"c\",\"aregoland_msg_room1\":\"a\",\"aregoland_msg_\":\"b\",\"aregoland_msg_room2\":\"d\"}"
+    },
+    {
+      "category": "spaceChats",
+      "ret": "null"
+    },
+    {
+      "category": "chatMedia",
+      "ret": "null"
+    },
+    {
+      "category": "spaceChatMedia",
+      "ret": "null"
+    },
+    {
+      "category": "unknown",
+      "ret": null
+    }
+  ],
+  "manifests": [
+    {
+      "raw": null,
+      "ret": "[]"
+    },
+    {
+      "raw": "kaputt",
+      "ret": "[]"
+    },
+    {
+      "raw": "{}",
+      "ret": "[]"
+    },
+    {
+      "raw": "{\"people\":{\"hash\":\"h\",\"changeTs\":\"2026-10-21T12:00:00.000Z\",\"storageKey\":\"Aregoland/Menschen/people.QUMtREVWLTAwMDE.bkv1\"},\"calendar\":{\"hash\":\"h\",\"changeTs\":\"x\",\"storageKey\":\"kaputt\"},\"tasks\":{\"hash\":\"h\"},\"chats\":null}",
+      "ret": "[{\"storageKey\":\"Aregoland/Menschen/people.QUMtREVWLTAwMDE.bkv1\",\"category\":\"people\",\"deviceId\":\"AC-DEV-0001\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"sizeBytes\":0},{\"storageKey\":\"kaputt\",\"category\":\"calendar\",\"deviceId\":\"AC-FALLBACK\",\"updatedAt\":\"x\",\"sizeBytes\":0}]"
+    }
+  ],
+  "payload": "{\"aregoland_contacts\":\"[2]\",\"aregoland_msg_room9\":{\"t\":1},\"aregoland_account_secret\":\"s\",\"aregoland_fsk\":\"16\",\"aregoland_contact_device_rosters\":\"{}\",\"aregoland_identity\":\"other-id\",\"aregoland_eudi_hash\":\"h\",\"aregoland_al_id\":\"al2\",\"aregoland_unknown\":\"u\",\"other\":\"o\",\"__aregoland_backup_meta\":{\"v\":1},\"aregoland_calendar_events\":5,\"aregoland_profile\":null,\"aregoland_cloud_index_replicas\":\"[]\",\"aregoland_space_chats\":\"sc\"}",
+  "restorable": [
+    {
+      "key": "aregoland_contacts",
+      "ret": true
+    },
+    {
+      "key": "aregoland_msg_x",
+      "ret": true
+    },
+    {
+      "key": "aregoland_msg_",
+      "ret": true
+    },
+    {
+      "key": "aregoland_ms",
+      "ret": false
+    },
+    {
+      "key": "aregoland_account_secret",
+      "ret": false
+    },
+    {
+      "key": "aregoland_fsk",
+      "ret": false
+    },
+    {
+      "key": "aregoland_contact_device_rosters",
+      "ret": false
+    },
+    {
+      "key": "aregoland_identity",
+      "ret": true
+    },
+    {
+      "key": "aregoland_eudi_hash",
+      "ret": true
+    },
+    {
+      "key": "aregoland_al_id",
+      "ret": true
+    },
+    {
+      "key": "aregoland_cloud_index_replicas",
+      "ret": false
+    },
+    {
+      "key": "aregoland_pocket_money_pending_x",
+      "ret": false
+    },
+    {
+      "key": "aregoland_chatbg_x",
+      "ret": false
+    },
+    {
+      "key": "aregoland_space_chats",
+      "ret": true
+    },
+    {
+      "key": "aregoland_unknown",
+      "ret": false
+    },
+    {
+      "key": "Aregoland_contacts",
+      "ret": false
+    },
+    {
+      "key": "",
+      "ret": false
+    },
+    {
+      "key": "aregoland_contacts ",
+      "ret": false
+    }
+  ],
+  "sources": [
+    {
+      "category": "account",
+      "ret": "{\"keys\":[\"aregoland_identity\",\"aregoland_eudi_hash\",\"aregoland_al_id\"]}"
+    },
+    {
+      "category": "profile",
+      "ret": "{\"keys\":[\"aregoland_profile\"]}"
+    },
+    {
+      "category": "people",
+      "ret": "{\"keys\":[\"aregoland_contacts\",\"aregoland_contact_categories\",\"aregoland_contact_categories_at\",\"aregoland_contact_status\",\"aregoland_blocked\",\"aregoland_blocked_labels\"]}"
+    },
+    {
+      "category": "calendar",
+      "ret": "{\"keys\":[\"aregoland_calendar_events\",\"aregoland_calendar_time_blocks\",\"aregoland_calendar_labels\",\"aregoland_calendar_birthdays\",\"aregoland_calendar_days_config\",\"aregoland_calendar_layers\",\"aregoland_calendar_event_defaults\"]}"
+    },
+    {
+      "category": "tasks",
+      "ret": "{\"keys\":[\"aregoland_tasks\",\"aregoland_task_lists\"]}"
+    },
+    {
+      "category": "spaces",
+      "ret": "{\"keys\":[\"aregoland_spaces\",\"aregoland_spaces_order\",\"aregoland_space_appearance\",\"aregoland_space_custom_emojis\",\"aregoland_space_image_refs\",\"aregoland_deleted_spaces\",\"aregoland_space_deaths\",\"aregoland_space_versions\",\"aregoland_pending_join_requests\"]}"
+    },
+    {
+      "category": "world",
+      "ret": "{\"keys\":[\"aregoland_world_filters\",\"aregoland_world_lists\",\"aregoland_world_seen\",\"aregoland_world_settings\"]}"
+    },
+    {
+      "category": "settings",
+      "ret": "{\"keys\":[\"aregoland_language\",\"aregoland_dark_mode\",\"aregoland_start_screen\",\"aregoland_tabs\",\"aregoland_notifications\",\"aregoland_privacy_visibility\",\"aregoland_child_profiles\",\"aregoland_child_settings\",\"aregoland_child_alias_memory\"]}"
+    },
+    {
+      "category": "cloudFiles",
+      "ret": "{\"keys\":[\"aregoland_cloud_index_folders\",\"aregoland_cloud_index_files\",\"aregoland_cloud_index_versions\",\"aregoland_cloud_index_tags\",\"aregoland_cloud_index_settings\",\"aregoland_cloud_index_providers\"]}"
+    },
+    {
+      "category": "kreis",
+      "ret": "{\"keys\":[\"aregoland_moments\",\"aregoland_moments_recipients\",\"aregoland_moments_labels\"]}"
+    },
+    {
+      "category": "diary",
+      "ret": "{\"keys\":[\"aregoland_diary_entries\",\"aregoland_diary_settings\"]}"
+    },
+    {
+      "category": "passwords",
+      "ret": "{\"keys\":[\"aregoland_passwords\",\"aregoland_vault_cards\",\"aregoland_vault_filters\",\"aregoland_vault_filter_menu\",\"aregoland_vault_passkeys\"]}"
+    },
+    {
+      "category": "pocketMoney",
+      "ret": "{\"keys\":[\"aregoland_pocket_money_config\",\"aregoland_pocket_money_ledger\",\"aregoland_pocket_money_requests\"]}"
+    },
+    {
+      "category": "chats",
+      "ret": "{\"keys\":[\"aregoland_chats\"],\"prefixes\":[\"aregoland_msg_\"]}"
+    },
+    {
+      "category": "spaceChats",
+      "ret": "{\"keys\":[\"aregoland_space_chats\"]}"
+    },
+    {
+      "category": "chatMedia",
+      "ret": "{\"keys\":[]}"
+    },
+    {
+      "category": "spaceChatMedia",
+      "ret": "{\"keys\":[]}"
+    },
+    {
+      "category": "unknown",
+      "ret": "null"
+    }
+  ],
+  "store": "[[\"aregoland_contacts\",\"[1]\"],[\"aregoland_blocked\",\"\"],[\"aregoland_msg_room1\",\"a\"],[\"other\",\"x\"],[\"aregoland_msg_\",\"b\"],[\"aregoland_chats\",\"c\"],[\"aregoland_msg_room2\",\"d\"],[\"aregoland_profile\",\"p\"],[\"aregoland_identity\",\"id\"],[\"aregoland_al_id\",\"al\"],[\"xaregoland_msg_room3\",\"e\"],[\"aregoland_calendar_events\",\"cal\"]]"
+}

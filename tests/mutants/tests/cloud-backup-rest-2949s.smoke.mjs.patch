@@ -1,6 +1,6 @@
 --- a/src/app/lib/cloud-backup-engine.ts
 +++ b/src/app/lib/cloud-backup-engine.ts
-@@ -1522,7 +1522,7 @@
+@@ -1261,7 +1261,7 @@
        // package stayed in the cloud as „the newest", and a restore brought back
        // what was deleted. Without an earlier upload, empty stays „nothing to do"
        // (a fresh device must not overwrite anything with nothing).

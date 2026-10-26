@@ -74,8 +74,9 @@ const UMZUG_ERLAUBT = [
     grund:
       "Zurückholen aus der eigenen Wolke-Sicherung: geschrieben wird nur, was die " +
       "Erlaubnis-Liste der Sicherung kennt — also Schlüssel, die diese App selbst " +
-      "gesammelt hat.",
-    verlangt: ["if (!isRestorableBackupKey(k)) { dropped.push(k); continue; }"],
+      "gesammelt hat. Die Liste ist seit 3835ay die des Kerns (backup_sources.rs), " +
+      "die Stelle hier folgt seinem Plan je Schlüssel.",
+    verlangt: ["if (plan[i] === 'drop') { dropped.push(k); return; }"],
   },
   {
     datei: "src/app/lib/native/storage-mirror-boot.ts",

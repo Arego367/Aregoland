@@ -26,6 +26,7 @@
 
 import { getDeviceSync, type DeviceSyncEvent, type BackupManifestEntry } from '@/app/lib/device-sync';
 import { getLocalBackupManifest, type BackupObjectMeta } from '@/app/lib/cloud-backup-engine';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 /** Sammelzeit für P2P-Antworten, bevor wir auf Cloud-Listing zurückfallen. */
 const COLLECT_WINDOW_MS = 2500;
@@ -44,9 +45,11 @@ export function initCloudBackupManifest(): void {
   manifestWired = true;
   const sync = getDeviceSync();
 
-  sync.onEvent((event: DeviceSyncEvent) => {
+  sync.onEvent(async (event: DeviceSyncEvent) => {
     if (event.type !== 'backup_manifest_request') return;
     const since = event.since;
+    // Das Manifest liest der Kern (3835ay); früh nach dem Start wartet die Antwort auf ihn.
+    if (!cardsReady()) await whenCards();
     const local = getLocalBackupManifest();
     const entries: BackupManifestEntry[] = local
       .filter((m) => !since || Date.parse(m.updatedAt) > Date.parse(since))

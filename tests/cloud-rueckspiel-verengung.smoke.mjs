@@ -160,6 +160,8 @@ lsStore.set('aregoland_eudi_hash', EUDI);
 lsStore.set('aregoland_account_secret', SECRET);
 
 const engine = await import('../src/app/lib/cloud-backup-engine.ts');
+// 3835ay: the sources and the restore's allow-list are the core's.
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const crypt = await import('../src/app/lib/cloud-crypto.ts');
 const {
   applyCategory, isRestorableBackupKey, runCloudBackup, runCloudRestore,
