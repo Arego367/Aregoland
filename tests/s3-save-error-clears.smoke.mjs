@@ -48,6 +48,9 @@ function makeState(init) {
   return { s, setter };
 }
 
+// 3835ch: the provider rules (`ensureUrlScheme`, `providerConfigProblem`) are card 10's
+// core part since 3835h — they answer once the cards module stands.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const real = await importsFor(FILE, ["providerConfigProblem", "normalizeProviderConfig", "providerUrlProblemText", "URL_INSECURE_HTTP", "URL_BAD_SCHEME"]);
 const walletErrorTextSrc = cut(FILE, "walletErrorText").text;
 const t = (key) => `T(${key})`;
