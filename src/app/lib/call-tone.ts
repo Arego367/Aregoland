@@ -24,7 +24,8 @@
  * still uebersprungen — die Alternativen tragen das Signal.
  */
 
-import { nativeStartRingtone, nativeStopRingtone } from '@/app/lib/native/bridge';
+import { isNativeShell, nativeStartRingtone, nativeStopRingtone } from '@/app/lib/native/bridge';
+import { isAppleDesktopShell } from '@/app/lib/native/apple-desktop';
 
 export type CallToneKind = 'incoming' | 'ringback';
 
@@ -93,6 +94,11 @@ export class CallTone {
       this.nativeRingtone = true;
       return;
     }
+
+    // 3899: the Apple shell on the Mac cannot start a WebAudio output — each
+    // try held the page 10 s and was never heard (`apple-desktop.ts`). The
+    // tone is skipped there like a locked AudioContext; the UI carries the signal.
+    if (isAppleDesktopShell(window, isNativeShell())) return;
 
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;

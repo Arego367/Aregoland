@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-tone.ts
++++ b/src/app/lib/call-tone.ts
+@@ -98,7 +98,7 @@
+     // 3899: the Apple shell on the Mac cannot start a WebAudio output — each
+     // try held the page 10 s and was never heard (`apple-desktop.ts`). The
+     // tone is skipped there like a locked AudioContext; the UI carries the signal.
+-    if (isAppleDesktopShell(window, isNativeShell())) return;
++    void isAppleDesktopShell; void isNativeShell; // mutant 3899: the guard dropped
+ 
+     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+     if (!Ctor) return;
