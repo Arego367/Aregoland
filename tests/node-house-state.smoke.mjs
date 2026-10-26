@@ -40,7 +40,7 @@ const appRoles = await import("../src/app/lib/space-role-signature.ts");
 const appApproval = await import("../src/app/lib/founder-transfer-approval.ts");
 const appFsk = await import("../src/app/lib/space-fsk-grant.ts");
 const appLineage = await import("../src/app/lib/account-key-lineage.ts");
-const { sendHouseStateToNodes, houseStateForNode } = await import("../src/app/lib/node-house-state.ts");
+const { sendHouseStateToNodes, houseStateForNode, scheduleHouseStateToNodes, houseStateToNodesOnStart, houseStateOwed, nodeStateTiming } = await import("../src/app/lib/node-house-state.ts");
 const { saveLocalSignalBundle } = await import("../src/app/lib/signal/local-bundle-mirror.ts");
 const { loadOrCreateIdentity } = await import("../daemon/identity.js");
 const { openDaemonStore } = await import("../daemon/store.js");
@@ -94,12 +94,15 @@ const house = await makeState(nodeIdentity);
 const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: SPACE, nodeOlm, olmKinds: { house_state: (x) => house.receive(x) } });
 
 let toNode = 0;
+let nodeOnline = true;
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u.includes("/space-nodes")) {
     return { ok: true, status: 200, json: async () => ({ nodes: [{ id: NODE, space_id: SPACE, status: "active", kind: "main", scoped_rooms: [], olm_bundle: await nodeOlm.bundle() }] }) };
   }
   if (u.endsWith("/space-node/olm")) {
+    // 3400fp: an offline node — the server has nobody to hand it to.
+    if (!nodeOnline) return { ok: true, status: 200, json: async () => ({ ok: true, delivered: false }) };
     const b = JSON.parse(init.body);
     toNode++;
     await handlers.dispatch({ type: "node_olm", space_id: b.space_id, sender_device_id: b.sender_device_id, olm_message: b.olm_message,
@@ -150,6 +153,27 @@ ok((await roleOf(F.deviceId)) === "founder" && (await roleOf(M.deviceId)) === "a
 ok(s1.fskGrant?.issued_at === fsk.issued_at && s1.nodeGrants.length === 1 && s1.content.name === "Haus Sonne", "FSK grant, node grant and the house's content");
 const raw = store.db.prepare("SELECT sealed FROM node_house_state").all().map((r) => r.sealed).join("");
 ok(raw.length > 0 && !raw.includes("Haus Sonne") && !raw.includes(M.deviceId) && !raw.includes("Mia"), "kept sealed: no name, no member id in clear");
+
+console.log("1b. a send the node missed is made up (3400fp)");
+nodeStateTiming.coalesceMs = 10; nodeStateTiming.retryMs = 200; nodeStateTiming.retryMaxMs = 400;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await sleep(25); } return false; };
+const hasWache = async () => ((await house.current())?.content?.channels ?? []).some((c) => c.id === "ch-wache");
+const beforeStart = toNode;
+houseStateToNodesOnStart(SPACE);
+ok(await until(() => toNode === beforeStart + 1), "the app start sends the house once");
+houseStateToNodesOnStart(SPACE);
+await sleep(100);
+ok(toNode === beforeStart + 1, "… and only once");
+nodeOnline = false;
+space = { ...space, channels: [...space.channels, { id: "ch-wache", name: "Wache-Chat", isGlobal: false, public: false, readRoles: ["Wache"], writeRoles: ["Wache"], createdAt: new Date().toISOString() }] };
+save();
+scheduleHouseStateToNodes(SPACE);
+ok(await until(() => houseStateOwed(SPACE)), "the node was offline: the house stays owed");
+ok(!(await hasWache()), "… and the node has not got the new chat");
+nodeOnline = true;
+ok(await until(hasWache), "the node is back: the new chat reaches it without another change");
+ok(await until(() => !houseStateOwed(SPACE)), "… and nothing is owed any more");
 
 console.log("2b. not from the founder's side");
 const fromMember = houseStateForNode({ ...space, name: "Übernommen" });

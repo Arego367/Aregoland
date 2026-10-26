@@ -7313,6 +7313,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const identity = meIn(space.id);
         if (!identity || !actsForFounder(space, identity)) continue;
         runs.push(maintainNodeGrants(space.id, identity, { force: lineageTick > lineageTickSeen.current }).catch(() => ({})));
+        // 3400fp: once per app start the house goes to its nodes — a change
+        // whose send no node took before the app closed is made up now.
+        void import("@/app/lib/node-house-state").then((m) => m.houseStateToNodesOnStart(space.id), () => {});
       }
       lineageTickSeen.current = lineageTick;
       void Promise.all(runs).then((results) => {
