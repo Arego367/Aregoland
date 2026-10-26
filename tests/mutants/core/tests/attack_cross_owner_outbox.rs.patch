@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/cross_owner_outbox.rs
++++ b/core/src/cards/cloud/cross_owner_outbox.rs
+@@ -300,7 +300,8 @@
+ /// offer, a transfer another device runs); else `accept`, `ack` (stored
+ /// already) or a refusal's reason. Taking it books the quota.
+ pub fn offer(cx: &Context, m: &Jv, sender: &str, f: &OfferFacts, now: f64) -> Option<&'static str> {
+-    if !valid_offer(m) || !f.shares {
++    // mutant 3835cb: an offer from a device that shares no house is answered
++    if !valid_offer(m) {
+         return None;
+     }
+     let id = crate::jsv::jv::lossy(m.get("deliveryId").and_then(Jv::as_str).unwrap_or(&[]));

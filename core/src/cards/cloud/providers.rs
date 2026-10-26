@@ -33,7 +33,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -57,6 +57,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "transfer" => "transfer",
         "desktopRelay" => "desktopRelay",
         "crossOwner" => "crossOwner",
+        "crossOwnerOutbox" => "crossOwnerOutbox",
         _ => "wallet",
     }
 }
@@ -177,6 +178,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("transfer", q) => transfer_q(q, &mut m)?,
         ("desktopRelay", q) => desktop_relay_q(cx, q, &mut m)?,
         ("crossOwner", q) => cross_owner_q(q, &mut m)?,
+        ("crossOwnerOutbox", q) => outbox_q(cx, q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -390,6 +392,7 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
             Value::Bool(holders::apply_upsert(cx, me.as_deref(), &item))
         }
         ("holders", "remove") => Value::Bool(holders::apply_remove(cx, &m.string("id").map_err(bad)?)),
+        ("crossOwnerOutbox", op) => outbox_act(cx, op, &mut m)?,
         ("backupRules", "setTile") => {
             let id = m.string("id").map_err(bad)?;
             let patch = opt_jv(&mut m, "patch")?.unwrap_or(Jv::Obj(Jv::obj()));
@@ -921,6 +924,88 @@ fn transfer_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             transfer::integrity(&a, &e).map(Value::from).unwrap_or(Value::Null)
         }
         other => return Err(bad(format!("cloud transfer question: unknown variant `{other}`"))),
+    })
+}
+
+/// A list of JSON values as its text.
+fn list_text(items: Vec<Jv>) -> Value {
+    Value::String(Jv::Arr(items).text())
+}
+
+/// The cross-owner outbox's reads (`cross_owner_outbox.rs`).
+fn outbox_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    use crate::jsv::jv::num_value;
+    Ok(match q {
+        "outbox" => list_text(xob::outbox(cx)),
+        "isReceived" => Value::Bool(xob::is_received(cx, &m.string("id").map_err(bad)?)),
+        "chunk" => {
+            let seq = m.value("seq");
+            let chars = match m.value("chars") {
+                Some(Jv::Num(n)) => Some(n),
+                _ => None,
+            };
+            Value::Bool(xob::chunk(seq.as_ref(), chars))
+        }
+        "fits" => {
+            let (r, p, l, t) = (num_of(m.value("received")), num_of(m.value("prev")), num_of(m.value("len")), num_of(m.value("total")));
+            Value::Bool(xob::fits(r, p, l, t))
+        }
+        "plan" => {
+            let (chunks, wait) = xob::plan(num_of(m.value("bytes")));
+            json!({ "chunks": num_value(chunks), "chunkSize": num_value(xob::CHUNK_SIZE), "ackWaitMs": num_value(wait) })
+        }
+        "timing" => json!({ "offerWaitMs": num_value(xob::OFFER_TIMEOUT_MS), "idleMs": num_value(xob::ACK_TIMEOUT_MS) }),
+        "fileFits" => Value::Bool(xob::file_fits(num_of(m.value("bytes")))),
+        "offerMessage" => Value::String(xob::offer_message(&opt_jv(m, "item")?.unwrap_or(Jv::Null)).text()),
+        "reply" => {
+            let (space, id, op, why) = (m.string("spaceId").map_err(bad)?, m.string("deliveryId").map_err(bad)?, m.string("op").map_err(bad)?, m.opt_string("why").map_err(bad)?);
+            Value::String(xob::reply(&space, &id, &op, why.as_deref()).text())
+        }
+        "chunkHead" => {
+            let (space, id) = (m.string("spaceId").map_err(bad)?, m.string("deliveryId").map_err(bad)?);
+            Value::String(xob::chunk_head(&space, &id, num_of(m.value("seq"))).text())
+        }
+        other => return Err(bad(format!("cloud crossOwnerOutbox question: unknown variant `{other}`"))),
+    })
+}
+
+/// The cross-owner outbox's writes (`cross_owner_outbox.rs`).
+fn outbox_act(cx: &Context, op: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let now = cx.clock.now() as f64;
+    Ok(match op {
+        "expire" => list_text(xob::expire(cx, &m.strings("removed").map_err(bad)?, now)?),
+        "enqueue" => {
+            let item = opt_jv(m, "item")?.unwrap_or(Jv::Null);
+            let removed = m.strings("removed").map_err(bad)?;
+            let done = xob::enqueue(cx, item, &removed, now)?;
+            json!({ "ok": done.ok, "full": done.full, "expired": Jv::Arr(done.expired).text() })
+        }
+        "remove" => text_or_null(xob::remove(cx, &m.string("id").map_err(bad)?)?),
+        "status" => {
+            let (id, status) = (m.string("id").map_err(bad)?, m.string("status").map_err(bad)?);
+            Value::Bool(xob::set_status(cx, &id, &status)?)
+        }
+        "markReceived" => {
+            xob::mark_received(cx, &m.string("id").map_err(bad)?);
+            Value::Null
+        }
+        "offer" => {
+            let msg = opt_jv(m, "msg")?.unwrap_or(Jv::Null);
+            let sender = m.string("sender").map_err(bad)?;
+            let f = m.value("facts").unwrap_or(Jv::Null);
+            let facts = xob::OfferFacts {
+                shares: f.get("shares").is_some_and(|v| matches!(v, Jv::Bool(true))),
+                has_cloud: f.get("hasCloud").is_some_and(|v| matches!(v, Jv::Bool(true))),
+                running: match f.get("running") {
+                    Some(Jv::Str(s)) => Some(crate::jsv::jv::lossy(s)),
+                    _ => None,
+                },
+                from_sender: num_of(f.get("fromSender").cloned()),
+                total: num_of(f.get("total").cloned()),
+            };
+            xob::offer(cx, &msg, &sender, &facts, now).map(|a| Value::String(a.into())).unwrap_or(Value::Null)
+        }
+        other => return Err(bad(format!("cloud crossOwnerOutbox action: unknown variant `{other}`"))),
     })
 }
 

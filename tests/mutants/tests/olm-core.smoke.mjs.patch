@@ -1,8 +1,7 @@
-diff --git a/scripts/check-core-wasm.mjs b/scripts/check-core-wasm.mjs
 --- a/scripts/check-core-wasm.mjs
 +++ b/scripts/check-core-wasm.mjs
-@@ -27,7 +27,7 @@
-       continue;
+@@ -94,7 +94,7 @@
+       findings.push(`${name}: ${bytes.length} bytes — over the test-module budget ${CORE_TESTMODE_MODULE_BUDGET} (card 0.130, 3642bl)`);
      }
      const got = createHash('sha256').update(bytes).digest('hex');
 -    if (got !== manifest.files[name]) findings.push(`${name}: sha256 ${got} ≠ manifest ${manifest.files[name]}`);

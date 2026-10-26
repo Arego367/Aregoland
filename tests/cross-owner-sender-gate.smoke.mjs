@@ -137,8 +137,10 @@ const indexFiles = () => JSON.parse(store.get('aregoland_cloud_index_files') ?? 
 const resetIndex = () => { store.set('aregoland_cloud_index_files', '[]'); store.set('aregoland_cross_owner_received', '[]'); };
 
 const {
-  sendCrossOwnerCopy, applyIncomingCrossOwnerDelivery, listCrossOwnerOutbox, flushCrossOwnerOutbox, CROSS_OWNER_MAX_FILE_BYTES,
+  sendCrossOwnerCopy, applyIncomingCrossOwnerDelivery, listCrossOwnerOutbox, flushCrossOwnerOutbox,
 } = await import('../src/app/lib/cross-owner-delivery.ts');
+// 3835cb: the size limit is the core's (`cross_owner_outbox.rs` MAX_FILE_BYTES), 100 MiB a file.
+const CROSS_OWNER_MAX_FILE_BYTES = 100 * 1024 * 1024;
 const { encryptStringForRecipient, encryptForRecipient } = await import('../src/app/lib/cross-owner-crypto.ts');
 
 const b64 = (u8) => Buffer.from(u8).toString('base64');

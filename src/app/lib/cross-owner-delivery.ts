@@ -46,65 +46,31 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptForRecipient, encryptStringForRecipient, decryptFromSender, decryptStringFromSender, isPwcv1Blob } from '@/app/lib/cross-owner-crypto';
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
-import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
 import { getOpeningKey, getOwnSealingKey } from '@/app/lib/device-seal-key';
 import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from '@/app/lib/core/app-core';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
-
-/** Roh-Größe pro Chunk; base64 bläht ~4/3 auf (wie space-cloud-relay.ts). */
-const CHUNK_SIZE = 256 * 1024;
-/** Wartezeit auf die Annahme/Ablehnung des Empfängers nach dem Angebot. */
-const OFFER_TIMEOUT_MS = 8000;
-/** Wartezeit auf die Bestätigung, nachdem alle Chunks raus sind. */
-const ACK_TIMEOUT_MS = 30000;
+//
+// 3835cb: die Grenzen, die drei Speicher und die Entscheidungen liegen im Kern
+// (`core/src/cards/cloud/cross_owner_outbox.rs`, Karte 10 10.51): höchstens 50
+// wartende Kopien, 30 Tage; 100 MiB je Datei; je Absender-Gerät 50 Dateien und
+// 500 MiB in 24 h, 2 Empfänge gleichzeitig (3 insgesamt); Chunks zu 256 KiB;
+// die letzten 500 Zustellungen für einen idempotenten Empfang. Diese Datei
+// fragt ihn und behält, was beim Web bleibt: den Geräte-Kanal, die Zeitgeber,
+// die Bytes, den IndexedDB-Blob-Speicher und das Hochladen in die Wolke.
 
 const OUTBOX_KEY = localKey("aregoland_cross_owner_outbox", {
   stays: "transport",
   why: "Der Absender hält die Datei-Sendung an ein Mitglied, bis beide online sind.",
 });
-const OUTBOX_CHANGED_EVENT = 'aregoland-cross-owner-outbox-changed';
-/** Obergrenze der Outbox. 2949 (D6): beim Überlauf wird der NEUE Auftrag
- *  abgewiesen (Fehler an den Aufrufer) — früher fiel still der älteste weg. */
-const OUTBOX_MAX = 50;
-/**
- * 2949: Wie lange ein Auftrag höchstens auf seine Zustellung wartet. Ein Empfänger,
- * der nie mehr antwortet (Gerät weg; ein Fremder bekommt gar keine Antwort, siehe
- * Empfänger-Seite), hielte seinen Platz sonst für immer; mit 50 solchen nähme die
- * Outbox nichts mehr an. Ältere Aufträge fallen beim nächsten Einreihen/Zustellen
- * weg — ebenso sofort jeder an ein Gerät, das aus dem Herkunfts-Haus entfernt ist
- * (Grabstein): dessen Gerät verwirft das Angebot still, es kommt nie eine Antwort.
- */
-const OUTBOX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-
-/**
- * 2949 (H4): Größen- und Mengen-Grenzen. Gelten auf BEIDEN Seiten: der Absender
- * nimmt eine größere Datei gar nicht erst an, der Empfänger lehnt sie ab — der
- * Empfänger hält alle Chunks bis zum Zusammensetzen im Arbeitsspeicher, und
- * niemand soll die eigene Wolke eines Mitglieds unbegrenzt füllen können.
- */
-export const CROSS_OWNER_MAX_FILE_BYTES = 100 * 1024 * 1024;
-/** PWCv1-Aufschlag (Header 81 + GCM-Tag 16) mit Reserve. */
-const MAX_BLOB_BYTES = CROSS_OWNER_MAX_FILE_BYTES + 1024;
-/** Mehr Chunks als das kann ein Blob unter {@link MAX_BLOB_BYTES} nie haben. */
-const MAX_CHUNKS = Math.ceil(MAX_BLOB_BYTES / CHUNK_SIZE) + 1;
-/** Größte base64-Länge eines Chunks (CHUNK_SIZE roh). */
-const MAX_CHUNK_B64 = Math.ceil(CHUNK_SIZE / 3) * 4 + 4;
-/** Empfänger-Kontingent pro Absender-Gerät im rollenden 24-h-Fenster. */
-const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
-const QUOTA_BYTES_PER_SENDER = 500 * 1024 * 1024;
-const QUOTA_FILES_PER_SENDER = 50;
-/** Gleichzeitig laufende Empfänge (je Absender / insgesamt). */
-const MAX_CONCURRENT_PER_SENDER = 2;
-const MAX_CONCURRENT_TOTAL = 3;
 const QUOTA_KEY = localKey("aregoland_cross_owner_quota", {
   stays: "transport",
   why: "Empfangs-Kontingent je Absender-Gerät für Datei-Kopien aus einem Haus, rollend über 24 Stunden.",
 });
-const QUOTA_MAX_ENTRIES = 1000;
 /** Bereits abgelegte Zustellungen (deliveryId) — für idempotenten Empfang:
  *  geht das `ack` verloren, bietet der Sender erneut an; der Empfänger
  *  bestätigt dann sofort wieder, OHNE die Datei ein zweites Mal abzulegen. */
@@ -112,7 +78,22 @@ const RECEIVED_KEY = localKey("aregoland_cross_owner_received", {
   stays: "transport",
   why: "Liste schon abgelegter Zustellungen für einen idempotenten Empfang.",
 });
-const RECEIVED_MAX = 500;
+// The core names the keys itself (3835cb); declared here for the door list.
+void OUTBOX_KEY;
+void QUOTA_KEY;
+void RECEIVED_KEY;
+const OUTBOX_CHANGED_EVENT = 'aregoland-cross-owner-outbox-changed';
+
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { crossOwnerOutbox: q });
+/** A `null` in the stored outbox made the web code throw a `TypeError`; the core refuses the same. */
+function act<T>(a: Record<string, unknown>): T {
+  try {
+    return actCard<T>(CoreCard.Cloud, { crossOwnerOutbox: a });
+  } catch (err) {
+    if (String((err as Error)?.message ?? err).includes('TypeError')) throw new TypeError('Cannot read properties of null (a stored cross-owner copy)');
+    throw err;
+  }
+}
 
 // ── Drahtformat ──────────────────────────────────────────────────────────────
 
@@ -284,57 +265,54 @@ async function deleteOutboxBlob(deliveryId: string): Promise<void> {
 }
 
 function loadOutbox(): CrossOwnerOutboxItem[] {
-  try {
-    // readLocal: ein vom Speicher abgelehnter, aufs Brett gelegter Stand zählt
-    // als vorhanden (sonst meldete die Outbox einen eingereihten Auftrag als weg).
-    const raw = readLocal(OUTBOX_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr : [];
-  } catch { return []; }
+  // Through the shelf: a refused write laid on it still counts as queued
+  // (else the outbox would report a queued copy as gone).
+  return JSON.parse(ask<string>({ q: 'outbox' }));
 }
-/** `false` = der Stand liegt NIRGENDS (weder im Speicher noch auf dem Brett). */
-function saveOutbox(items: CrossOwnerOutboxItem[]): boolean {
-  const placed = placeLocal(OUTBOX_KEY, JSON.stringify(items)) !== 'nowhere';
+function outboxChanged(): void {
   try { window.dispatchEvent(new Event(OUTBOX_CHANGED_EVENT)); } catch { /* SSR */ }
-  return placed;
 }
-/** Aufträge, die nie mehr zugestellt werden, aus der Outbox nehmen (samt Blob):
- *  älter als {@link OUTBOX_TTL_MS} oder an einen entfernten Empfänger. */
-function dropExpiredOutbox(now: number): void {
-  const items = loadOutbox();
-  const expired = items.filter((i) =>
-    !(typeof i.queuedAt === 'number' && now - i.queuedAt < OUTBOX_TTL_MS)
-    || isRemovedFromSpace(i.spaceId, i.recipientDeviceId));
+/** The copies whose recipient the house removed (tombstone): its device drops
+ *  the offer silently, no answer ever comes. */
+function removedRecipients(): string[] {
+  return loadOutbox().filter((i) => isRemovedFromSpace(i.spaceId, i.recipientDeviceId)).map((i) => i.deliveryId);
+}
+/** The bytes of copies that left the outbox unsent. */
+function dropExpiredBlobs(expired: CrossOwnerOutboxItem[]): void {
   if (expired.length === 0) return;
   console.warn(`[Cross-Owner-548l] ${expired.length} Auftrag/Aufträge aus der Outbox entfernt (über 30 Tage nicht zugestellt oder Empfänger aus dem Haus entfernt).`);
-  saveOutbox(items.filter((i) => !expired.includes(i)));
   for (const it of expired) if (it.blobInIdb) void deleteOutboxBlob(it.deliveryId);
+}
+/** Aufträge, die nie mehr zugestellt werden, aus der Outbox nehmen (samt Blob). */
+function dropExpiredOutbox(): void {
+  dropExpiredBlobs(crossOwnerRules.expire(removedRecipients()));
+}
+function enqueueOutbox(item: CrossOwnerOutboxItem, removed: string[]): { ok: boolean; full: boolean; expired: CrossOwnerOutboxItem[] } {
+  const done = act<{ ok: boolean; full: boolean; expired: string }>({ op: 'enqueue', item: JSON.stringify(item), removed });
+  const expired = JSON.parse(done.expired) as CrossOwnerOutboxItem[];
+  if (expired.length) outboxChanged();
+  if (!done.full) outboxChanged();
+  return { ok: done.ok, full: done.full, expired };
 }
 /** `false` = Outbox voll oder der Auftrag ließ sich nicht ablegen. */
 function upsertOutbox(item: CrossOwnerOutboxItem): boolean {
-  dropExpiredOutbox(Date.now());
-  const items = loadOutbox().filter((i) => i.deliveryId !== item.deliveryId);
-  if (items.length >= OUTBOX_MAX) {
-    console.warn(`[Cross-Owner-548l] Outbox voll (${OUTBOX_MAX}) — neuer Auftrag an ${item.recipientDeviceId} abgewiesen.`);
+  const done = enqueueOutbox(item, removedRecipients());
+  dropExpiredBlobs(done.expired);
+  if (done.full) {
+    console.warn(`[Cross-Owner-548l] Outbox voll — neuer Auftrag an ${item.recipientDeviceId} abgewiesen.`);
     return false;
   }
-  items.push(item);
-  const saved = saveOutbox(items);
   // 2802i: the recipient may be no contact — name it with its house, so its
   // presence wakes the flush below.
-  if (saved) houseMemberWatchChanged();
-  return saved;
+  if (done.ok) houseMemberWatchChanged();
+  return done.ok;
 }
 function removeOutbox(deliveryId: string): void {
-  const items = loadOutbox();
-  const it = items.find((i) => i.deliveryId === deliveryId);
-  saveOutbox(items.filter((i) => i.deliveryId !== deliveryId));
+  const it = crossOwnerRules.remove(deliveryId);
   if (it?.blobInIdb) void deleteOutboxBlob(deliveryId);
 }
 function setOutboxStatus(deliveryId: string, status: CrossOwnerOutboxItem['status']): void {
-  const items = loadOutbox();
-  const it = items.find((i) => i.deliveryId === deliveryId);
-  if (it && it.status !== status) { it.status = status; saveOutbox(items); }
+  crossOwnerRules.setStatus(deliveryId, status);
 }
 async function loadOutboxBytes(item: CrossOwnerOutboxItem): Promise<Uint8Array | null> {
   if (item.blobInIdb) return getOutboxBlob(item.deliveryId);
@@ -344,29 +322,25 @@ async function loadOutboxBytes(item: CrossOwnerOutboxItem): Promise<Uint8Array |
   return null;
 }
 
-/** Offene Cross-Owner-Sendungen (für die Absender-Anzeige „noch nicht zustellbar"). */
-export function listCrossOwnerOutbox(): CrossOwnerOutboxItem[] { return loadOutbox(); }
+/** Offene Cross-Owner-Sendungen (für die Absender-Anzeige „noch nicht zustellbar");
+ *  leer, solange der Kern noch lädt. */
+export function listCrossOwnerOutbox(): CrossOwnerOutboxItem[] {
+  return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { crossOwnerOutbox: { q: 'outbox' } }, '[]'));
+}
 
 // 2802i: every recipient a copy still waits for stands on the presence watch
 // list with its house as the reason — a member who is no contact was never
-// watched, so its going online never flushed the copy.
-setHouseMemberWatch('cross-owner-outbox', () => {
-  const out: Record<string, string> = {};
-  for (const i of loadOutbox()) if (i.recipientDeviceId && i.spaceId) out[i.recipientDeviceId] = i.spaceId;
-  return out;
+// watched, so its going online never flushed the copy. 3835cb: the outbox is
+// the core's, so the list is named once the cards module stands (and asked
+// again then, if a copy waits).
+void whenCards().then(() => {
+  setHouseMemberWatch('cross-owner-outbox', () => {
+    const out: Record<string, string> = {};
+    for (const i of loadOutbox()) if (i.recipientDeviceId && i.spaceId) out[i.recipientDeviceId] = i.spaceId;
+    return out;
+  });
+  if (loadOutbox().length) houseMemberWatchChanged();
 });
-
-function loadReceived(): string[] {
-  try { const raw = localStorage.getItem(RECEIVED_KEY); const a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : []; }
-  catch { return []; }
-}
-function isReceived(deliveryId: string): boolean { return loadReceived().includes(deliveryId); }
-function markReceived(deliveryId: string): void {
-  const list = loadReceived().filter((id) => id !== deliveryId);
-  list.push(deliveryId);
-  while (list.length > RECEIVED_MAX) list.shift(); // FIFO-Ringpuffer
-  writeLocal(RECEIVED_KEY, JSON.stringify(list));
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SENDER-SEITE
@@ -390,7 +364,7 @@ export type DeliveryResult = 'sent' | 'queued_offline' | 'no_cloud';
  * Wolke), bleibt der Auftrag in der Outbox und wird später erneut versucht.
  *
  * 2949: Wirft statt still zu verlieren —
- *  - `cross_owner_file_too_large`: größer als {@link CROSS_OWNER_MAX_FILE_BYTES};
+ *  - `cross_owner_file_too_large`: größer als 100 MiB (die Grenze des Kerns);
  *  - `cross_owner_outbox_full`: der Auftrag ließ sich nicht ablegen (Outbox voll
  *    oder Speicher lehnt ab). Dann ist NICHTS eingereiht, und die Oberfläche darf
  *    nicht „wird zugestellt" sagen.
@@ -408,7 +382,8 @@ export async function sendCrossOwnerCopy(args: {
   mimeType: string;
   plaintext: ArrayBuffer;
 }): Promise<DeliveryResult> {
-  if (args.plaintext.byteLength > CROSS_OWNER_MAX_FILE_BYTES) throw new Error('cross_owner_file_too_large');
+  if (!cardsReady()) await whenCards();
+  if (!crossOwnerRules.fileFits(args.plaintext.byteLength)) throw new Error('cross_owner_file_too_large');
   const blob = await encryptForRecipient(args.recipientDeviceId, args.recipientPublicKeyJwk, args.plaintext);
   const blobBytes = new Uint8Array(await blob.arrayBuffer());
   // Name + Herkunfts-Haus-Name PWCv1 für den Empfänger verschlüsseln (er liest
@@ -444,6 +419,7 @@ export async function sendCrossOwnerCopy(args: {
 /** Einen Outbox-Auftrag (erneut) zuzustellen versuchen. Mutiert die Outbox je
  *  nach Ausgang (entfernen bei Erfolg, Status setzen bei „keine Wolke"). */
 async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Array): Promise<DeliveryResult> {
+  if (!cardsReady()) await whenCards();
   const target = item.recipientDeviceId;
   if (!target || target === myDeviceId() || target === myDeviceIdIn(item.spaceId)) return 'queued_offline';
   if (inFlight.has(item.deliveryId)) return 'queued_offline';
@@ -466,13 +442,8 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
         target,
         onReply: (m) => { if (m.op === 'accept' || m.op === 'reject' || m.op === 'ack') finish(m); },
       });
-      send(target, {
-        kind: 'cross-owner-delivery', space_id: item.spaceId, deliveryId: item.deliveryId,
-        op: 'offer', sourceSpaceFileId: item.sourceSpaceFileId, encName: item.encName,
-        encSourceSpaceName: item.encSourceSpaceName, mimeType: item.mimeType,
-        plaintextSize: item.plaintextSize, totalBytes: item.totalBytes,
-      });
-      setTimeout(() => finish(null), OFFER_TIMEOUT_MS);
+      send(target, crossOwnerRules.offerMessage(item));
+      setTimeout(() => finish(null), crossOwnerRules.timing().offerWaitMs);
     });
     if (!reply) { return 'queued_offline'; }            // offline → in der Outbox lassen
     if (reply.op === 'ack') { removeOutbox(item.deliveryId); return 'sent'; } // schon da
@@ -481,7 +452,8 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
       return 'queued_offline';                          // transienter Fehler → erneut versuchen
     }
     // 2) Chunks streamen.
-    const totalChunks = Math.max(1, Math.ceil(bytes.length / CHUNK_SIZE));
+    const plan = crossOwnerRules.plan(bytes.length);
+    const totalChunks = plan.chunks;
     const ackPromise = new Promise<AckMsg | FailMsg | CancelMsg | null>((resolve) => {
       let settled = false;
       const finish = (r: AckMsg | FailMsg | CancelMsg | null) => { if (!settled) { settled = true; resolve(r); } };
@@ -489,14 +461,14 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
         target,
         onReply: (m) => { if (m.op === 'ack' || m.op === 'fail' || m.op === 'cancel') finish(m); },
       });
-      setTimeout(() => finish(null), ACK_TIMEOUT_MS + totalChunks * 200);
+      setTimeout(() => finish(null), plan.ackWaitMs);
     });
     for (let seq = 0; seq < totalChunks; seq++) {
-      const start = seq * CHUNK_SIZE;
-      const slice = bytes.subarray(start, Math.min(start + CHUNK_SIZE, bytes.length));
+      const start = seq * plan.chunkSize;
+      const slice = bytes.subarray(start, Math.min(start + plan.chunkSize, bytes.length));
       await sendSeq(target, {
-        kind: 'cross-owner-delivery', space_id: item.spaceId, deliveryId: item.deliveryId,
-        op: 'chunk', seq, data: encodeBase64(slice), last: seq === totalChunks - 1,
+        ...crossOwnerRules.chunkHead(item.spaceId, item.deliveryId, seq),
+        data: encodeBase64(slice), last: seq === totalChunks - 1,
       });
     }
     // 3) Auf Bestätigung warten.
@@ -516,7 +488,8 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
  * diesen Empfänger; ohne Argument werden alle offenen Aufträge versucht.
  */
 export async function flushCrossOwnerOutbox(onlineDeviceId?: string): Promise<void> {
-  dropExpiredOutbox(Date.now());
+  if (!cardsReady()) await whenCards();
+  dropExpiredOutbox();
   const items = loadOutbox().filter((i) => !onlineDeviceId || i.recipientDeviceId === onlineDeviceId);
   for (const item of items) {
     if (inFlight.has(item.deliveryId)) continue;
@@ -569,9 +542,10 @@ function clearReceiver(deliveryId: string): void {
 //     (`filterEntriesForChildLock`: Räume bleiben). Wer kein Mitglied eines
 //     gemeinsamen Hauses ist, kommt gar nicht durch — auch nicht über den
 //     Verwalter-Umweg, den Fremd-Nachrichten nehmen.
-//  3. Grenzen: höchstens {@link CROSS_OWNER_MAX_FILE_BYTES} pro Datei, höchstens
-//     {@link QUOTA_BYTES_PER_SENDER} / {@link QUOTA_FILES_PER_SENDER} je
-//     Absender-Gerät in 24 h, und nur wenige Empfänge gleichzeitig.
+//  3. Grenzen: höchstens 100 MiB pro Datei, höchstens 500 MiB / 50 Dateien je
+//     Absender-Gerät in 24 h, und nur wenige Empfänge gleichzeitig (3835cb: im
+//     Kern; ein schon gebuchter Auftrag, der mit MEHR Bytes erneut angeboten
+//     wird, bucht den Unterschied nach).
 //  4. Das Herkunfts-Etikett kommt aus dem EIGENEN Haus-Stand: Haus-Id = das
 //     geprüfte Haus, Haus-Name = der lokal gespeicherte Name dieses Hauses. Der
 //     mitgeschickte (verschlüsselte) Haus-Name wird nicht mehr gelesen.
@@ -597,51 +571,6 @@ function senderSharesSpace(spaceId: string, sender: string, me: string): boolean
   if (!isSpaceMemberDevice(spaceId, sender)) return false;      // Absender ist kein Mitglied
   if (isRemovedFromSpace(spaceId, sender)) return false;        // entfernt (Grabstein)
   return true;
-}
-
-function isValidOffer(m: OfferMsg): boolean {
-  const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
-  return (
-    typeof m.space_id === 'string' && !!m.space_id && m.space_id.length <= 200 &&
-    m.deliveryId.length > 0 && m.deliveryId.length <= 100 &&
-    str(m.sourceSpaceFileId, 200) && !!m.sourceSpaceFileId &&
-    str(m.encName, 4096) && !!m.encName &&
-    (m.encSourceSpaceName === undefined || str(m.encSourceSpaceName, 4096)) &&
-    str(m.mimeType, 255) &&
-    Number.isSafeInteger(m.totalBytes) && m.totalBytes > 0
-  );
-}
-
-interface QuotaEntry { s: string; d: string; b: number; at: number }
-
-function loadQuota(now: number): QuotaEntry[] {
-  try {
-    const raw = readLocal(QUOTA_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(arr)) return [];
-    return arr.filter((e: QuotaEntry) =>
-      e && typeof e.s === 'string' && typeof e.d === 'string' && typeof e.b === 'number' &&
-      typeof e.at === 'number' && e.at <= now && now - e.at < QUOTA_WINDOW_MS);
-  } catch { return []; }
-}
-
-/**
- * Kontingent prüfen und — wenn frei — die Zustellung darauf buchen. Eine schon
- * gebuchte `deliveryId` (Wiederholung nach Abbruch) zählt nicht doppelt.
- * Gebucht wird beim Annehmen, nicht erst beim Ablegen: ein Absender, der immer
- * kurz vor dem Ende abbricht, verbraucht sein Kontingent trotzdem.
- */
-function reserveQuota(sender: string, deliveryId: string, bytes: number, now: number): boolean {
-  const list = loadQuota(now);
-  if (list.some((e) => e.s === sender && e.d === deliveryId)) return true;
-  const mine = list.filter((e) => e.s === sender);
-  if (mine.length >= QUOTA_FILES_PER_SENDER) return false;
-  if (mine.reduce((sum, e) => sum + e.b, 0) + bytes > QUOTA_BYTES_PER_SENDER) return false;
-  list.push({ s: sender, d: deliveryId, b: bytes, at: now });
-  while (list.length > QUOTA_MAX_ENTRIES) list.shift();
-  // Lässt sich die Buchung nicht ablegen, wird nicht angenommen (P16: im
-  // Zweifel der sichere Zustand — sonst wäre das Kontingent wirkungslos).
-  return placeLocal(QUOTA_KEY, JSON.stringify(list)) !== 'nowhere';
 }
 
 function activeTransfersFrom(sender: string): number {
@@ -686,58 +615,51 @@ export async function applyIncomingCrossOwnerDelivery(
   if (msg.op === 'offer') {
     const id = loadIdentity();
     if (!id?.deviceId) { return; }
-    if (!isValidOffer(msg)) return;
-    // 2949 (H4): erst die Haus-Grenze — Fremde bekommen gar keine Antwort.
-    if (!senderSharesSpace(msg.space_id, senderDeviceId, myDeviceIdIn(msg.space_id))) return;
-    const reject = (reason: RejectMsg['reason']) =>
-      send(senderDeviceId, { kind: 'cross-owner-delivery', space_id: msg.space_id, deliveryId: msg.deliveryId, op: 'reject', reason });
-    // Schon einmal abgelegt (verlorenes ack beim letzten Mal) → sofort erneut
-    // bestätigen, NICHT ein zweites Mal speichern (idempotenter Empfang).
-    if (isReceived(msg.deliveryId)) {
-      send(senderDeviceId, { kind: 'cross-owner-delivery', space_id: msg.space_id, deliveryId: msg.deliveryId, op: 'ack' });
-      return;
-    }
-    if (msg.totalBytes > MAX_BLOB_BYTES) { reject('too_large'); return; }
-    // Eigene Wolke vorhanden? Sonst ehrliche Ablehnung (Absender → „noch nicht
-    // zustellbar"); kein stiller Fehlschlag, kein Server-Puffer.
-    if (!hasOwnCloudInbox(id.deviceId)) { reject('no_cloud'); return; }
-    // Eine laufende Sendung gehört dem, der sie begonnen hat — ein anderes
-    // Gerät kann sie mit derselben deliveryId nicht übernehmen oder abbrechen.
+    // 2949 (H4): erst die Form, dann die Haus-Grenze — Fremde bekommen gar
+    // keine Antwort; dann der idempotente Empfang (schon abgelegt → sofort
+    // erneut bestätigen, NICHT ein zweites Mal speichern), Größe, eigene Wolke,
+    // eine laufende Sendung gehört dem, der sie begonnen hat, gleichzeitige
+    // Empfänge und das Kontingent (3835cb: im Kern, er bucht es beim Annehmen).
     const running = receiverTransfers.get(msg.deliveryId);
-    if (running && running.sender !== senderDeviceId) return;
-    if (!running && (
-      activeTransfersFrom(senderDeviceId) >= MAX_CONCURRENT_PER_SENDER ||
-      receiverTransfers.size >= MAX_CONCURRENT_TOTAL
-    )) { reject('quota'); return; }
-    if (!reserveQuota(senderDeviceId, msg.deliveryId, msg.totalBytes, Date.now())) { reject('quota'); return; }
+    const answer = crossOwnerRules.offer(msg, senderDeviceId, {
+      shares: typeof msg.space_id === 'string' && senderSharesSpace(msg.space_id, senderDeviceId, myDeviceIdIn(msg.space_id)),
+      hasCloud: hasOwnCloudInbox(id.deviceId),
+      running: running ? running.sender : null,
+      fromSender: activeTransfersFrom(senderDeviceId),
+      total: receiverTransfers.size,
+    });
+    if (answer === null) return;
+    if (answer === 'ack') { send(senderDeviceId, crossOwnerRules.reply(msg.space_id, msg.deliveryId, 'ack')); return; }
+    // Keine eigene Wolke → ehrliche Ablehnung (Absender → „noch nicht
+    // zustellbar"); kein stiller Fehlschlag, kein Server-Puffer.
+    if (answer !== 'accept') { send(senderDeviceId, crossOwnerRules.reply(msg.space_id, msg.deliveryId, 'reject', answer)); return; }
     clearReceiver(msg.deliveryId);
     receiverTransfers.set(msg.deliveryId, {
       sender: senderDeviceId, spaceId: msg.space_id, meta: msg,
       chunks: new Map(), receivedBytes: 0, lastSeq: null,
-      timer: setTimeout(() => clearReceiver(msg.deliveryId), ACK_TIMEOUT_MS),
+      timer: setTimeout(() => clearReceiver(msg.deliveryId), crossOwnerRules.timing().idleMs),
     });
-    send(senderDeviceId, { kind: 'cross-owner-delivery', space_id: msg.space_id, deliveryId: msg.deliveryId, op: 'accept' });
+    send(senderDeviceId, crossOwnerRules.reply(msg.space_id, msg.deliveryId, 'accept'));
     return;
   }
   if (msg.op === 'chunk') {
     const st = receiverTransfers.get(msg.deliveryId);
     if (!st || st.sender !== senderDeviceId) return;
-    if (!Number.isSafeInteger(msg.seq) || msg.seq < 0 || msg.seq >= MAX_CHUNKS) return;
-    if (typeof msg.data !== 'string' || msg.data.length > MAX_CHUNK_B64) return;
+    if (!crossOwnerRules.chunk(msg.seq, msg.data)) return;
     let bytes: Uint8Array;
     try { bytes = decodeBase64(msg.data); } catch { return; }
     const prev = st.chunks.get(msg.seq)?.length ?? 0;
-    if (st.receivedBytes - prev + bytes.length > st.meta.totalBytes) {
+    if (!crossOwnerRules.fits(st.receivedBytes, prev, bytes.length, st.meta.totalBytes)) {
       // Mehr als angekündigt — abbrechen, nichts ablegen.
       clearReceiver(msg.deliveryId);
-      send(senderDeviceId, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId: msg.deliveryId, op: 'fail', error: 'too_large' });
+      send(senderDeviceId, crossOwnerRules.reply(st.spaceId, msg.deliveryId, 'fail', 'too_large'));
       return;
     }
     st.chunks.set(msg.seq, bytes);
     st.receivedBytes += bytes.length - prev;
     if (msg.last) st.lastSeq = msg.seq;
     clearTimeout(st.timer);
-    st.timer = setTimeout(() => clearReceiver(msg.deliveryId), ACK_TIMEOUT_MS);
+    st.timer = setTimeout(() => clearReceiver(msg.deliveryId), crossOwnerRules.timing().idleMs);
     if (st.lastSeq != null && st.chunks.size === st.lastSeq + 1) {
       clearReceiver(msg.deliveryId);
       await finalizeReceive(st, senderDeviceId);
@@ -755,8 +677,8 @@ export async function applyIncomingCrossOwnerDelivery(
 async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<void> {
   const id = loadIdentity();
   const deliveryId = st.meta.deliveryId;
-  const reply = (op: 'ack') => send(sender, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId, op });
-  const replyFail = (error: string) => send(sender, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId, op: 'fail', error });
+  const reply = (op: 'ack') => send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, op));
+  const replyFail = (error: string) => send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'fail', error));
   try {
     // 3764h: the copy is sealed to the id the house knows this device by (its
     // house identity, 3301) — that one opens it; the own cloud belongs to the
@@ -793,9 +715,65 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
       sourceSpaceName: localSpaceName(st.spaceId),
     });
     if (!stored) { replyFail('no_cloud'); return; } // Wolke zwischenzeitlich weg
-    markReceived(deliveryId); // VOR dem ack — übersteht ein verlorenes ack
+    crossOwnerRules.markReceived(deliveryId); // VOR dem ack — übersteht ein verlorenes ack
     reply('ack');
   } catch {
     replyFail('store_failed');
   }
 }
+
+// ── 3835cb: the rules, one call each (the core's part `crossOwnerOutbox`) ────
+//
+// The vectors (`scripts/native-shared/vectors/cross-owner-outbox.ts`) drive
+// exactly these calls; before 3835cb they ran on this file's own code.
+
+export interface CrossOwnerOfferFacts {
+  /** `senderSharesSpace` for this offer. */
+  shares: boolean;
+  /** `hasOwnCloudInbox` of this device. */
+  hasCloud: boolean;
+  /** The sender of a transfer already running under this deliveryId. */
+  running: string | null;
+  /** Transfers running from this sender / in total. */
+  fromSender: number;
+  total: number;
+}
+
+export const crossOwnerRules = {
+  outbox: (): CrossOwnerOutboxItem[] => loadOutbox(),
+  /** Takes the expired copies out (30 days, or in `removed`) and gives them back. */
+  expire(removed: string[]): CrossOwnerOutboxItem[] {
+    const expired = JSON.parse(act<string>({ op: 'expire', removed })) as CrossOwnerOutboxItem[];
+    if (expired.length) outboxChanged();
+    return expired;
+  },
+  enqueue(item: CrossOwnerOutboxItem, removed: string[]): { ok: boolean; expired: CrossOwnerOutboxItem[] } {
+    const done = enqueueOutbox(item, removed);
+    return { ok: done.ok, expired: done.expired };
+  },
+  remove(deliveryId: string): CrossOwnerOutboxItem | null {
+    const text = act<string | null>({ op: 'remove', id: deliveryId });
+    outboxChanged();
+    return text === null ? null : JSON.parse(text);
+  },
+  setStatus(deliveryId: string, status: CrossOwnerOutboxItem['status']): void {
+    if (act<boolean>({ op: 'status', id: deliveryId, status })) outboxChanged();
+  },
+  isReceived: (deliveryId: string): boolean => ask<boolean>({ q: 'isReceived', id: deliveryId }),
+  markReceived: (deliveryId: string): void => { act({ op: 'markReceived', id: deliveryId }); },
+  offer: (m: OfferMsg, sender: string, f: CrossOwnerOfferFacts): 'accept' | 'ack' | RejectMsg['reason'] | null =>
+    act({ op: 'offer', msg: JSON.stringify(m), sender, facts: f }),
+  chunk: (seq: unknown, data: unknown): boolean =>
+    ask({ q: 'chunk', seq: typeof seq === 'number' && Number.isFinite(seq) ? seq : null, chars: typeof data === 'string' ? data.length : null }),
+  fits: (received: number, prev: number, len: number, total: number): boolean => ask({ q: 'fits', received, prev, len, total }),
+  plan: (bytes: number): { chunks: number; chunkSize: number; ackWaitMs: number } => ask({ q: 'plan', bytes }),
+  timing: (): { offerWaitMs: number; idleMs: number } => ask({ q: 'timing' }),
+  fileFits: (bytes: number): boolean => ask({ q: 'fileFits', bytes }),
+  offerMessage: (item: CrossOwnerOutboxItem): OfferMsg => JSON.parse(ask<string>({ q: 'offerMessage', item: JSON.stringify(item) })),
+  /** An answer or the end of a transfer: `why` is a reject's reason or a fail's error. */
+  reply: (spaceId: string, deliveryId: string, op: 'accept' | 'reject' | 'ack' | 'fail' | 'cancel', why?: string): CrossOwnerDeliveryMessage =>
+    JSON.parse(ask<string>({ q: 'reply', spaceId, deliveryId, op, why })),
+  /** A chunk's members before its bytes (`data`, `last` follow). */
+  chunkHead: (spaceId: string, deliveryId: string, seq: number): { kind: 'cross-owner-delivery'; space_id: string; deliveryId: string; op: 'chunk'; seq: number } =>
+    JSON.parse(ask<string>({ q: 'chunkHead', spaceId, deliveryId, seq })),
+};

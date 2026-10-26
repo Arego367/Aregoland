@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/cross_owner_outbox.rs
++++ b/core/src/cards/cloud/cross_owner_outbox.rs
+@@ -106,7 +106,7 @@
+     let items = outbox(cx);
+     no_null(&items)?;
+     let gone = |i: &Jv| {
+-        let young = matches!(i.get("queuedAt"), Some(Jv::Num(q)) if now - q < OUTBOX_TTL_MS);
++        let young = matches!(i.get("queuedAt"), Some(Jv::Num(q)) if now - q <= OUTBOX_TTL_MS /* mutant 3835cb: a copy of exactly 30 days stays */);
+         !young || removed.iter().any(|r| i.get("deliveryId").is_some_and(|d| d.is_str(r)))
+     };
+     let (expired, kept): (Vec<Jv>, Vec<Jv>) = items.into_iter().partition(gone);
