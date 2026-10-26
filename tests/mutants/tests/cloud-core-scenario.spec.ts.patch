@@ -1,0 +1,12 @@
+--- a/src/app/lib/cloud-backup-engine.ts
++++ b/src/app/lib/cloud-backup-engine.ts
+@@ -1045,7 +1045,8 @@
+   const plan = sourceRules<Array<'skip' | 'drop' | 'ifEmpty' | 'write'>>({ q: 'apply', keys: entries.map(([k]) => k), allowAccountKeys: !!opts.allowAccountKeys });
+   entries.forEach(([k, v], i) => {
+     if (plan[i] === 'skip') return;
+-    if (plan[i] === 'drop') { dropped.push(k); return; }
++    // mutant 3835bw: what the core drops is written anyway
++    if (plan[i] === 'drop') dropped.push(k);
+     if (plan[i] === 'ifEmpty' && store.getItem(k)) return;
+     // Nur zaehlen, was WIRKLICH liegt (1409g): ein halb zurueckgeholtes Paket
+     // darf nicht als erledigt vermerkt werden, sonst holt es niemand je nach.

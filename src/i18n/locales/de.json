@@ -8942,6 +8942,17 @@
             "delete": "Eintrag löschen"
           }
         },
+        "cloud-core": {
+          "title": "Wolke: Regeln im Kern",
+          "steps": {
+            "restore": "Zurückholen schreibt nur Erlaubtes",
+            "listing": "Liste nennt nur echte Einträge",
+            "parts": "Fremdes Stück wird abgewiesen",
+            "offload": "Auslagern trifft nur Gewähltes",
+            "answer": "Zurückhol-Antwort nennt nur eigene Bereiche",
+            "cut": "Dateien werden gleich zerteilt"
+          }
+        },
         "circle-core": {
           "title": "Kreis: Zähler, „Neu“ und Warteschlangen",
           "steps": {
