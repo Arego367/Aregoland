@@ -86,8 +86,35 @@ export function sectionsByMeal(list: readonly Recipe[], meals: readonly CookingM
 const UNIT_ROLLOVER: Record<string, string> = { ml: "l", g: "kg" };
 
 /**
+ * Count units whose word changes with the number („1 Prise", „2 Prisen"). The
+ * amount is free text in the person's own words, so only the common German and
+ * English words are known; units that keep their form („2 Bund", „2 Stück",
+ * „2 Blatt", „2 EL") are not listed and stay as typed.
+ */
+const UNIT_PLURALS: ReadonlyArray<readonly [string, string]> = [
+  ["Prise", "Prisen"], ["Zehe", "Zehen"], ["Scheibe", "Scheiben"], ["Dose", "Dosen"],
+  ["Packung", "Packungen"], ["Tasse", "Tassen"], ["Flasche", "Flaschen"], ["Knolle", "Knollen"],
+  ["Stange", "Stangen"], ["Tüte", "Tüten"], ["Messerspitze", "Messerspitzen"], ["Kugel", "Kugeln"],
+  ["Schote", "Schoten"], ["Zweig", "Zweige"], ["Staude", "Stauden"], ["Handvoll", "Handvoll"],
+  ["pinch", "pinches"], ["clove", "cloves"], ["slice", "slices"], ["can", "cans"], ["tin", "tins"],
+  ["cup", "cups"], ["bunch", "bunches"], ["sprig", "sprigs"], ["stalk", "stalks"], ["packet", "packets"],
+  ["pack", "packs"], ["bottle", "bottles"], ["tablespoon", "tablespoons"], ["teaspoon", "teaspoons"],
+];
+
+/** The unit word in the form the scaled number wants, first letter's case kept; unknown words unchanged. */
+function unitForCount(word: string, n: number): string {
+  const w = word.toLocaleLowerCase();
+  const pair = UNIT_PLURALS.find(([one, many]) => one.toLocaleLowerCase() === w || many.toLocaleLowerCase() === w);
+  if (!pair) return word;
+  const form = n > 1 ? pair[1] : pair[0];
+  const upper = word[0] !== word[0].toLocaleLowerCase();
+  return (upper ? form[0].toLocaleUpperCase() : form[0].toLocaleLowerCase()) + form.slice(1);
+}
+
+/**
  * Scale the leading number of a free-text amount („500 g" × 1.5 → „750 g").
  * From 1000 ml or g up the amount rolls over to l or kg („500 ml" × 2 → „1 l").
+ * A count unit follows the new number („1 Prise" × 2 → „2 Prisen").
  * Amounts without a leading number („eine Prise") stay as they are.
  */
 export function scaleAmount(amount: string, factor: number): string {
@@ -99,14 +126,16 @@ export function scaleAmount(amount: string, factor: number): string {
   if (!Number.isFinite(n)) return amount;
   let scaled = n * factor;
   let rest = amount.slice(m[0].length);
-  const unit = /^(\s*)([a-zA-Z]+)(?![a-zA-Z])/.exec(rest);
+  const unit = /^(\s*)(\p{L}+)(?!\p{L})/u.exec(rest);
   const bigger = unit && UNIT_ROLLOVER[unit[2]];
   if (bigger && scaled >= 1000) {
     scaled /= 1000;
     rest = `${unit[1]}${bigger}${rest.slice(unit[0].length)}`;
     return `${formatAmount(Math.round(scaled * 100) / 100)}${rest}`;
   }
-  return `${formatAmount(Math.round(scaled * 10) / 10)}${rest}`;
+  const shown = Math.round(scaled * 10) / 10;
+  if (unit) rest = `${unit[1]}${unitForCount(unit[2], shown)}${rest.slice(unit[0].length)}`;
+  return `${formatAmount(shown)}${rest}`;
 }
 
 function formatAmount(n: number): string {
