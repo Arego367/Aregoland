@@ -15,6 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const HOST_ID = 'child-value-unknown-host';
 const GUARDIAN_ID = 'AL-TEST-PAPA-0765';
@@ -60,6 +61,10 @@ export async function mountChildValueUnknown(opts: MountOptions = {}): Promise<v
     localStorage.setItem('aregoland_child_guardian_settings', JSON.stringify({ [CHILD_ID]: opts.mirror }));
   }
 
+  // The guardian setting is sealed with card 10's cross-owner key part, which
+  // lives in the cards module (3835an): it loads before the stub below would
+  // answer its wasm with JSON.
+  await whenCards();
   (window as unknown as { __sentUrls: string[] }).__sentUrls = [];
   originalFetch ??= window.fetch.bind(window);
   window.fetch = (async (input: RequestInfo | URL) => {
