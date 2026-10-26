@@ -165,7 +165,7 @@ import { createResendWaker, resendSpentLocalStore, RESEND_KNOCKS_PER_ABSENCE } f
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
-import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
+import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS, MOMENT_MEDIA_STALL_ROUND_MS, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
@@ -1160,20 +1160,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     /**
      * 1490af: the asks this device made for a waiting moment medium, towards
-     * the device that delivered the moment. Kept until the medium lies here;
-     * one ask per line and moment within the spacing, so a transfer under way
-     * is not started twice.
+     * the device that delivered the moment. Kept until the medium lies here.
+     * 3892: asked again whenever no byte came for MOMENT_MEDIA_STALL_MS — on
+     * each new line and on the stall round below. The holder runs one transfer
+     * per line and moment, so an ask while bytes still come starts nothing twice.
      */
     const momentMediaAskedAt = new Map<string, number>();
+    /** 3892: when the last chunk of an asked medium came in, by moment. */
+    const momentMediaProgressAt = new Map<string, number>();
+    const momentMediaStalled = (roomId: string, momentId: string, now = Date.now()) =>
+      now - Math.max(momentMediaAskedAt.get(`${roomId}|${momentId}`) ?? 0, momentMediaProgressAt.get(momentId) ?? 0) >= MOMENT_MEDIA_STALL_MS;
     async function flushMomentMediaAsks(roomId: string) {
       const me = ownIdentityForRoom(roomId);
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
       if (!peerId) return;
       for (const m of momentsWaitingOn(peerId)) {
         if (!m.mediaWaiting?.asked && !m.mediaWaiting?.autoAsk) continue;
-        const key = `${roomId}|${m.id}`;
-        if (Date.now() - (momentMediaAskedAt.get(key) ?? 0) < MOMENT_MEDIA_ASK_SPACING_MS) continue;
-        if (await manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId: m.id })) momentMediaAskedAt.set(key, Date.now());
+        if (!momentMediaStalled(roomId, m.id)) continue;
+        if (await manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId: m.id })) momentMediaAskedAt.set(`${roomId}|${m.id}`, Date.now());
       }
     }
 
@@ -2742,30 +2746,46 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // more, with its bytes, through the resend door (answer to an ask, like
     // the delta). A medium that does not lie here is not answered — the ask
     // stays open there and goes to whoever has it next time.
-    const momentMediaAnswered = new Map<string, number>();
+    // 3892: one transfer per line and moment at a time, and no clock beyond it.
+    // An ask that comes while one runs is kept; if that transfer then breaks
+    // off (its line went, a new one came), the kept ask is answered at once.
+    // Before, a 10-minute spacing turned away the ask that followed a broken
+    // transfer, and the receiver waited for good.
+    const momentMediaAnswering = new Set<string>();
+    const momentMediaAskedAgain = new Set<string>();
     // 1490bd: the transfer state of an incoming moment medium, for the full view.
     manager.onMomentMediaProgress((momentId, received, total) => {
+      momentMediaProgressAt.set(momentId, Date.now()); // 3892: bytes are coming — no new ask
       window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_PROGRESS_EVENT, { detail: { momentId, received, total } }));
     });
-    manager.onMomentMediaRequest((roomId, msg) => {
-      void (async () => {
-        const me = ownIdentityForRoom(roomId);
-        const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
-        if (!peerId) return;
-        const moment = loadMoments().find((m) => m.id === msg.momentId);
-        // 1490be: only an original is sent on an ask — a device that holds the small version has none to give.
-        if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment) || moment.mediaSmall) return;
-        if (!moment.recipients.some((r) => isSenderAccountProven(r.deviceId, peerId))) return;
-        const key = `${roomId}|${moment.id}`;
-        if (Date.now() - (momentMediaAnswered.get(key) ?? 0) < MOMENT_MEDIA_ASK_SPACING_MS) return;
+    const answerMomentMedia = async (roomId: string, momentId: string): Promise<void> => {
+      const me = ownIdentityForRoom(roomId);
+      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      if (!peerId) return;
+      const moment = loadMoments().find((m) => m.id === momentId);
+      // 1490be: only an original is sent on an ask — a device that holds the small version has none to give.
+      if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment) || moment.mediaSmall) return;
+      if (!moment.recipients.some((r) => isSenderAccountProven(r.deviceId, peerId))) return;
+      const key = `${roomId}|${moment.id}`;
+      if (momentMediaAnswering.has(key)) { momentMediaAskedAgain.add(key); return; }
+      momentMediaAnswering.add(key);
+      let sent = false;
+      try {
         const wire = await inlineMomentMedia(moment);
         if (!wire) return;
-        momentMediaAnswered.set(key, Date.now());
-        await resendFromQueue(
+        sent = await resendFromQueue(
           { kind: 'group-moment', roomId, receipt: null, unackedBefore: null, via: 'delta' },
           (room) => manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), null), // 3005ai
         );
-      })().catch((err) => console.warn('[p2p] moment media answer failed', err));
+      } finally {
+        momentMediaAnswering.delete(key);
+        const again = momentMediaAskedAgain.delete(key);
+        // Only a transfer that broke off is sent anew — one that went through is what the ask wanted.
+        if (again && !sent && manager.isConnected(roomId)) void answerMomentMedia(roomId, momentId);
+      }
+    };
+    manager.onMomentMediaRequest((roomId, msg) => {
+      void answerMomentMedia(roomId, msg.momentId).catch((err) => console.warn('[p2p] moment media answer failed', err));
     });
     manager.onMomentRevoke((roomId, msg) => {
       const me = ownIdentityForRoom(roomId);
@@ -5472,18 +5492,39 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 1490af: „laden" on a waiting moment medium. The line goes to the device
     // that delivered the moment, under the identity the group knows me as;
     // not up yet, its 'connected' flush sends the ask.
-    const onMomentMediaAsk = (e: Event) => {
-      const momentId = (e as CustomEvent<{ momentId?: string }>).detail?.momentId;
-      const moment = momentId ? loadMoments().find((m) => m.id === momentId) : undefined;
-      const peer = moment?.mediaWaiting?.peer;
-      const me = moment ? kreisIdentity(moment.groupId) : null;
-      if (!moment || !peer || !me) return;
-      const roomId = [me.deviceId, peer].sort().join(':');
-      momentMediaAskedAt.delete(`${roomId}|${moment.id}`);
+    const momentMediaRoom = (moment: { groupId?: string; mediaWaiting?: { peer: string } }): string | null => {
+      const peer = moment.mediaWaiting?.peer;
+      const me = kreisIdentity(moment.groupId);
+      return peer && me ? [me.deviceId, peer].sort().join(':') : null;
+    };
+    const askMomentMediaOn = (roomId: string) => {
       if (manager.isConnected(roomId)) void flushMomentMediaAsks(roomId);
       else manager.connect(roomId);
     };
+    const onMomentMediaAsk = (e: Event) => {
+      const momentId = (e as CustomEvent<{ momentId?: string }>).detail?.momentId;
+      const moment = momentId ? loadMoments().find((m) => m.id === momentId) : undefined;
+      const roomId = moment ? momentMediaRoom(moment) : null;
+      if (!moment || !roomId) return;
+      // A tap (also „Erneut versuchen", 3892) asks now, whatever came before.
+      momentMediaAskedAt.delete(`${roomId}|${moment.id}`);
+      momentMediaProgressAt.delete(moment.id);
+      askMomentMediaOn(roomId);
+    };
     listenEarly(window, MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk, 'use-p2p-handlers');
+    // 3892: the stall round — an asked medium whose bytes stopped (or never
+    // started) is asked again, on the line if it stands, else the line is
+    // opened and its 'connected' flush asks. Without it, a transfer that broke
+    // off waited for a new line that may never come while the old one stands.
+    const momentMediaStallRound = setInterval(() => {
+      const now = Date.now();
+      for (const m of loadMoments()) {
+        const w = m.mediaWaiting;
+        if (!w || (!w.asked && !w.autoAsk) || (momentHasMedia(m) && !m.mediaSmall)) continue;
+        const roomId = momentMediaRoom(m);
+        if (roomId && momentMediaStalled(roomId, m.id, now)) askMomentMediaOn(roomId);
+      }
+    }, MOMENT_MEDIA_STALL_ROUND_MS);
     // 1490af: a video held only for mobile data, and within the value, loads
     // by itself once the device is off mobile data — that was the only reason.
     // 3613: the same once „Videos auch über mobile Daten laden" is switched on.
@@ -5602,6 +5643,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
       window.removeEventListener(MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk);
+      clearInterval(momentMediaStallRound);
       offCellularRelease();
       window.removeEventListener(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT, releaseCellularHolds);
       window.removeEventListener(SENDING_RESEND_EVENT, onSendingResend);

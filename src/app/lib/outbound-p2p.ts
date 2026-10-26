@@ -90,7 +90,7 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   moment_media_request: {
     waits: "own-queue",
     queue: "moments.ts (mediaWaiting.asked)",
-    ends: { ends: "event", by: "the medium lies on this device, or the moment is gone", why: "The ask is the person's „laden“ on one moment; it is kept on the moment and asked again on each connect to the device that delivered it (spaced, MOMENT_MEDIA_ASK_SPACING_MS). A clock would take the yes away from someone whose sender is just away longer." },
+    ends: { ends: "event", by: "the medium lies on this device, or the moment is gone", why: "The ask is the person's „laden“ on one moment; it is kept on the moment and asked again on each connect to the device that delivered it, and whenever no byte came for MOMENT_MEDIA_STALL_MS (3892); the holder runs one transfer per line and moment at a time. A clock would take the yes away from someone whose sender is just away longer." },
     why: "The ask waits on the moment and goes out on the next connect to the device that has the medium.",
   },
   pinboard_post: { row: "group-area" },

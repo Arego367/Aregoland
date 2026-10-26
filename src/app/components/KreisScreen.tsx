@@ -16,6 +16,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  Download,
   Circle,
   EyeOff,
   X,
@@ -308,7 +309,7 @@ import {
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
-import { loadGiveTags, loadKeepSmallDefault, loadSendPlaceDefault, loadTakeTags, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
+import { loadGiveTags, loadKeepSmallDefault, loadSendPlaceDefault, loadTakeTags, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
 import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
@@ -5951,13 +5952,13 @@ function momentVideoBytes(moment: Moment): number | null {
 }
 
 /** 1490bd: how far this moment's medium has come in (chunks), while it comes. */
-function useMomentProgress(momentId: string): { received: number; total: number } | null {
-  const [progress, setProgress] = useState<{ received: number; total: number } | null>(null);
+function useMomentProgress(momentId: string): { received: number; total: number; at: number } | null {
+  const [progress, setProgress] = useState<{ received: number; total: number; at: number } | null>(null);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ momentId?: string; received?: number; total?: number }>).detail;
       if (d?.momentId === momentId && typeof d.received === "number" && typeof d.total === "number" && d.total > 0) {
-        setProgress({ received: d.received, total: d.total });
+        setProgress({ received: d.received, total: d.total, at: Date.now() });
       }
     };
     window.addEventListener(MOMENT_MEDIA_PROGRESS_EVENT, on);
@@ -6099,33 +6100,55 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
   const [error, setError] = useState<string | null>(null);
   const waiting = moment.mediaWaiting;
   const progress = useMomentProgress(moment.id);
+  // 3892: since when this view waits for bytes — the tap, a retry, or opening
+  // an already asked medium. No byte for MOMENT_MEDIA_STALL_MS from the later
+  // of this and the last chunk = the load did not come; the box says so.
+  const [askedAt, setAskedAt] = useState(() => Date.now());
+  const [, setTick] = useState(0);
+  const askedNow = !!(waiting?.asked || waiting?.autoAsk);
+  const lastSign = Math.max(askedAt, progress?.at ?? 0);
+  const stalled = askedNow && Date.now() - lastSign >= MOMENT_MEDIA_STALL_MS;
+  useEffect(() => {
+    if (!askedNow || stalled) return;
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, lastSign + MOMENT_MEDIA_STALL_MS - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [askedNow, stalled, lastSign]);
   if (!waiting) return null;
   const video = waiting.kind === "video";
   const size = formatBytes(waiting.bytes);
+  const ask = () => {
+    if (!askMomentMedia(moment.id)) { setError(failText); return; }
+    setError(null);
+    setAskedAt(Date.now());
+    window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: moment.id } }));
+  };
+  // 3892: the load stopped — what happened, and the way to ask again (0.1.56: the refusal under the action).
+  const stalledRow = (
+    <>
+      <InlineError>{stalled ? t(progress ? "kreis.momentMediaTransferStalled" : "kreis.momentMediaStalled") : null}</InlineError>
+      {stalled && <Button variant="soft" size="sm" onClick={ask}>{t("common.retry")}</Button>}
+    </>
+  );
   // 1490bd: the third state — the bytes are coming in; a bar, no spinner (0.1.41).
   if (progress && progress.received < progress.total) {
     const done = waiting.bytes > 0 ? formatBytes(Math.round((progress.received / progress.total) * waiting.bytes)) : null;
     const percent = Math.round((progress.received / progress.total) * 100);
     return (
-      <div className="w-full rounded-2xl bg-surface-2 px-3 py-3">
+      <div className="w-full rounded-2xl bg-surface-2 px-3 py-3 space-y-1">
         <ProgressBar
           value={percent}
           label={done ? t("kreis.momentMediaTransferring", { done, total: size }) : t("kreis.momentMediaTransferringPercent", { percent })}
           ariaLabel={t(video ? "kreis.momentVideoTransferAria" : "kreis.momentPhotoTransferAria")}
         />
+        {stalledRow}
       </div>
     );
   }
-  const ask = () => {
-    if (!askMomentMedia(moment.id)) { setError(failText); return; }
-    setError(null);
-    window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: moment.id } }));
-  };
   return (
     <div className="w-full rounded-2xl bg-surface-2 px-3 py-3 space-y-1">
       <div className="flex items-center gap-2">
         {video
-          ? <Play size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />
+          ? <Download size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />
           : <ImageIcon size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
           <p className="text-sm text-fg">
@@ -6149,7 +6172,7 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
       </div>
       {/* 3613: from the tap on, a bar shows that the load is under way — moving, because
           until the first bytes come nobody knows how far it is (0.1.41, indeterminate). */}
-      {(waiting.asked || waiting.autoAsk) && (
+      {askedNow && !stalled && (
         <ProgressBar
           form="indeterminate"
           className="pt-1"
@@ -6157,6 +6180,7 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
           ariaLabel={t(video ? "kreis.momentVideoTransferAria" : "kreis.momentPhotoTransferAria")}
         />
       )}
+      {stalledRow}
       <InlineError>{error}</InlineError>
       <ConfirmDialog
         open={confirmCellular}
@@ -6173,6 +6197,15 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
 }
 
 /**
+ * 3892: the video still has to be loaded here — its original waits at the
+ * sender (only the still frame lies here, or nothing). The tile then carries
+ * the download sign instead of play: play promised a video that is not here.
+ */
+function momentVideoWaits(moment: Moment): boolean {
+  return !!moment.mediaWaiting && (!momentHasMedia(moment) || !!moment.mediaSmall);
+}
+
+/**
  * The tile of a moment whose medium waits (1490af): the sign of what it is and
  * its size, on the media label (0.1.27) — no picture, because none is here.
  */
@@ -6183,7 +6216,7 @@ function MomentTileWaiting({ moment, square }: { moment: Moment; square?: boolea
     <span className={`relative ${square ? "w-full h-full" : "aspect-video"} bg-surface flex items-center justify-center`}>
       {waiting.kind === "video" ? (
         <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
-          <Play size={18} className="ms-0.5" />
+          <Download size={18} />
         </span>
       ) : (
         <ImagePlaceholder decorative className="w-full h-full" />
@@ -6207,6 +6240,7 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
   const videoStill = useMomentSmall(moment, kind === "video");
   const videoBytes = momentVideoBytes(moment);
   // 1490bd (0.1.27): a video tile carries its still frame blurred, the play sign and the size.
+  // 3892: the download sign while the video still has to be loaded — play only once it is here.
   if (kind === "video") {
     return (
       <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
@@ -6215,7 +6249,7 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
         {/* Aufschrift auf Medien (0.1.27): eigene Fläche statt Theme-Rolle —
             `text-fg` wäre im Hellmodus dunkel auf dunklem Schleier. */}
         <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
-          <Play size={18} className="ms-0.5" />
+          {momentVideoWaits(moment) ? <Download size={18} /> : <Play size={18} className="ms-0.5" />}
         </span>
       </span>
     );
@@ -7253,12 +7287,12 @@ function MomentSquareTile({ moment, onOpen, selected }: {
   } else if (!momentHasMedia(moment) && moment.mediaWaiting) {
     inner = <MomentTileWaiting moment={moment} square />;
   } else if (kind === "video") {
-    // 1490bd (0.1.27): the still frame blurred, the play sign and the size.
+    // 1490bd (0.1.27): the still frame blurred, the play sign and the size; 3892: download sign while it waits.
     inner = (
       <>
         {videoStill && <img src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
         <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
-          <Play size={18} className="ms-0.5" />
+          {momentVideoWaits(moment) ? <Download size={18} /> : <Play size={18} className="ms-0.5" />}
         </span>
         {videoBytes && <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatBytes(videoBytes)}</MediaLabel>}
       </>

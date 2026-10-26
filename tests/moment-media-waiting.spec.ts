@@ -11,7 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent' | 'tagsSent', cellular: boolean): Promise<void> {
+async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'videoHere' | 'inCloud' | 'placeSent' | 'tagsSent', cellular: boolean): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ({ l, cell }) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: cell ? 'cellular' : 'wifi' } });
@@ -274,4 +274,45 @@ test('3525: an open moment closes with the X at the start of its header', async 
   expect(xBox.x).toBeLessThan(nameBox.x);
   await close.click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('3892: the tile carries the download sign until the video is here; a load that stops says so, with „Erneut versuchen“', async ({ page }) => {
+  await page.clock.install();
+  await oeffne(page, 'smallVideo', false);
+  const tile = page.getByRole('button', { name: 'Beitrag von Ben öffnen' });
+  await expect(tile.locator('svg.lucide-download')).toHaveCount(1);
+  await expect(tile.locator('svg.lucide-play')).toHaveCount(0);
+  await tile.click();
+  await page.getByRole('button', { name: 'Video laden' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Übertragung des Videos' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
+  // No byte for 45 s: the box says nothing came, and offers the ask again.
+  await page.clock.fastForward(46_000);
+  await expect(page.getByText('Es ist nichts angekommen. Das Gerät, das es geschickt hat, antwortet gerade nicht – vielleicht ist die App dort zu.')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  const asks: string[] = await page.evaluate(() => {
+    const w = window as unknown as { __asks: string[] };
+    w.__asks = [];
+    window.addEventListener('aregoland-moment-media-ask', (e) => w.__asks.push((e as CustomEvent<{ momentId: string }>).detail.momentId));
+    return w.__asks;
+  });
+  expect(asks).toEqual([]);
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  expect(await page.evaluate(() => (window as unknown as { __asks: string[] }).__asks)).toEqual(['moment-1490af']);
+  await expect(page.getByRole('progressbar', { name: 'Übertragung des Videos' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
+  // Bytes that started and stopped: the bar stays, the line under it says the transfer stood still.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('aregoland-moment-media-progress', { detail: { momentId: 'moment-1490af', received: 30, total: 100 } })));
+  await expect(page.getByText('Wird übertragen: 90 MB von 300 MB')).toBeVisible();
+  await page.clock.fastForward(46_000);
+  await expect(page.getByText('Die Übertragung ist stehen geblieben. Die Verbindung zum Gerät, das es geschickt hat, ist abgerissen.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+});
+
+
+test('3892: a video that lies here keeps the play sign on its tile', async ({ page }) => {
+  await oeffne(page, 'videoHere', false);
+  const tile = page.getByRole('button', { name: 'Beitrag von Ben öffnen' });
+  await expect(tile.locator('svg.lucide-play')).toHaveCount(1);
+  await expect(tile.locator('svg.lucide-download')).toHaveCount(0);
 });

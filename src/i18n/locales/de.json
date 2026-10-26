@@ -524,6 +524,8 @@
     "momentMediaHeldCellular": "Nicht geladen, weil du mit mobilen Daten verbunden bist.",
     "momentMediaAsked": "Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.",
     "momentMediaAskedBar": "Wartet auf die Übertragung",
+    "momentMediaStalled": "Es ist nichts angekommen. Das Gerät, das es geschickt hat, antwortet gerade nicht – vielleicht ist die App dort zu.",
+    "momentMediaTransferStalled": "Die Übertragung ist stehen geblieben. Die Verbindung zum Gerät, das es geschickt hat, ist abgerissen.",
     "momentVideoLoad": "Video laden",
     "momentPhotoLoad": "Foto laden",
     "momentMediaCellularTitle": "Über mobile Daten laden?",

@@ -95,8 +95,18 @@ export function saveVideoOnCellular(on: boolean): void {
  */
 export const MOMENT_MEDIA_ASK_EVENT = "aregoland-moment-media-ask";
 
-/** One ask per line and moment within this time — a transfer under way is not started twice. */
-export const MOMENT_MEDIA_ASK_SPACING_MS = 10 * 60_000;
+/**
+ * 3892: no byte of an asked medium for this long = the load did not come. The
+ * receiver asks again by itself (each new line, and on its own round), and the
+ * full view says so with „Erneut versuchen". Before, one ask per line and
+ * moment held for 10 minutes on both sides: a transfer the line broke off (a
+ * phone locked, a network changed) was never asked again, and „Angefragt"
+ * stood for good. The sender keeps a transfer from running twice itself.
+ */
+export const MOMENT_MEDIA_STALL_MS = 45_000;
+
+/** 3892: how often the receiver looks for an asked medium whose bytes stopped. */
+export const MOMENT_MEDIA_STALL_ROUND_MS = 15_000;
 
 /**
  * 1490be: „Original immer holen" — off by default. On, this device asks for the
