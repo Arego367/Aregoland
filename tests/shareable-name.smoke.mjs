@@ -264,6 +264,10 @@ const STAYS = {
     "Name eines GERÄTS, kein Mensch.",
   "src/app/lib/menschen.ts|guardianBitteEntry.displayName":
     "Eingabe der Anzeige-Kaskade (`resolvePeerLabel`) für die eigene Menschen-Zeile einer Kontakt-Bitte (2758).",
+  "src/app/lib/menschen.ts|MenschenAsk.displayName":
+    "Eingabe der Anzeige-Kaskade (`resolveContactRequestName`), die der Listen-Bau beim Bau fragt (3882x).",
+  "src/app/lib/menschen.ts|buildMenschenFrom.displayName":
+    "dieselbe Frage, wie sie vom Kern zurückkommt — Eingabe der Anzeige-Kaskade (3882x).",
   "src/app/lib/node-pairing.ts|NodePairInfo.name":
     "Name eines GERÄTS (Haus-Knoten), kein Mensch.",
   "src/app/lib/moment-labels.ts|MomentPerson.name":

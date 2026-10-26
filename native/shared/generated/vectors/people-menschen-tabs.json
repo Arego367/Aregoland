@@ -1,0 +1,587 @@
+{
+  "about": "People: the Menschen tabs and their filter (3882x)",
+  "matches": [
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"categories\":[\"friends\"]}",
+      "filter": "{\"kinds\":[],\"categories\":[\"family\"],\"roomIds\":[]}",
+      "live": null,
+      "ret": false
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"categories\":[\"friends\",\"family\"]}",
+      "filter": "{\"kinds\":[],\"categories\":[\"family\"],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[],\"categories\":[\"family\"],\"roomIds\":[]}",
+      "live": null,
+      "ret": false
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"contactRequest\":true}",
+      "filter": "{\"kinds\":[\"room\"],\"categories\":[\"family\"],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"contactShare\":true}",
+      "filter": "{\"kinds\":[\"room\"],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"pendingShare\":true}",
+      "filter": "{\"kinds\":[\"room\"],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"guardianBitte\":true}",
+      "filter": "{\"kinds\":[\"room\"],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"contactRequest\":false}",
+      "filter": "{\"kinds\":[\"room\"],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": false
+    },
+    {
+      "entry": "{\"id\":\"c3c3c3c3c3c3\",\"kind\":\"person\",\"avatar\":\"\",\"name\":\"N c3c3c3c3c3c3\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[\"person\"],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"space-1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"N space-1\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[\"person\"],\"categories\":[],\"roomIds\":[]}",
+      "live": null,
+      "ret": false
+    },
+    {
+      "entry": "{\"id\":\"space-1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"N space-1\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[],\"categories\":[],\"roomIds\":[\"space-2\"]}",
+      "live": null,
+      "ret": false
+    },
+    {
+      "entry": "{\"id\":\"space-1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"N space-1\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[],\"categories\":[],\"roomIds\":[\"space-2\"]}",
+      "live": [
+        "space-1"
+      ],
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"space-1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"N space-1\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[],\"categories\":[],\"roomIds\":[\"space-2\",\"space-1\"]}",
+      "live": [
+        "space-1",
+        "space-2"
+      ],
+      "ret": true
+    },
+    {
+      "entry": "{\"id\":\"space-1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"N space-1\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0}",
+      "filter": "{\"kinds\":[],\"categories\":[],\"roomIds\":[\"space-2\"]}",
+      "live": [
+        "space-2"
+      ],
+      "ret": false
+    },
+    {
+      "entry": "{\"id\":\"space-1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"N space-1\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"categories\":[\"x\"]}",
+      "filter": "{\"kinds\":[],\"categories\":[\"family\"],\"roomIds\":[]}",
+      "live": [],
+      "ret": true
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "save",
+          "ret": "true",
+          "tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "active",
+          "ret": "\"default-activity\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "id": "user-2",
+          "now": 1792584240000,
+          "op": "saveActive",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "active",
+          "ret": "\"user-2\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            },
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "save",
+          "ret": "false",
+          "tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_menschen_active_tab": "user-1",
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            },
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "id": "user-1",
+          "now": 1792584480000,
+          "op": "saveActive",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_menschen_active_tab": "user-1",
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            },
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_menschen_active_tab": "user-1",
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            },
+            "store": {
+              "aregoland_menschen_active_tab": "user-2",
+              "aregoland_menschen_tabs": "[{\"id\":\"user-1\",\"label\":\"L user-1\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"user-2\",\"label\":\"L user-2\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "active",
+          "ret": "\"user-1\""
+        }
+      ]
+    },
+    {
+      "name": "stored shapes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "kaputt"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584120000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": ""
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584240000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "5"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584360000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "null"
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584480000,
+          "op": "raw",
+          "ret": null,
+          "value": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584600000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[null,5,\"x\",{\"id\":5},{\"label\":\"no id\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584720000,
+          "op": "raw",
+          "ret": null,
+          "value": "[null,5,\"x\",{\"id\":5},{\"label\":\"no id\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[null,5,\"x\",{\"id\":5},{\"label\":\"no id\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"x\",\"label\":7,\"filter\":{\"kinds\":[\"group\",\"person\",\"room\",5],\"categories\":\"a\",\"roomIds\":[1,\"s\"]},\"sortMode\":\"bogus\"},{\"id\":\"y\",\"isDefault\":true,\"filter\":null,\"sortMode\":\"za\"},{\"id\":\"z\",\"filter\":{\"categories\":[1,\"friends\"]}}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584840000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"x\",\"label\":7,\"filter\":{\"kinds\":[\"group\",\"person\",\"room\",5],\"categories\":\"a\",\"roomIds\":[1,\"s\"]},\"sortMode\":\"bogus\"},{\"id\":\"y\",\"isDefault\":true,\"filter\":null,\"sortMode\":\"za\"},{\"id\":\"z\",\"filter\":{\"categories\":[1,\"friends\"]}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"x\",\"label\":7,\"filter\":{\"kinds\":[\"group\",\"person\",\"room\",5],\"categories\":\"a\",\"roomIds\":[1,\"s\"]},\"sortMode\":\"bogus\"},{\"id\":\"y\",\"isDefault\":true,\"filter\":null,\"sortMode\":\"za\"},{\"id\":\"z\",\"filter\":{\"categories\":[1,\"friends\"]}}]"
+            }
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"x\",\"label\":\"\",\"isDefault\":false,\"filter\":{\"kinds\":[\"person\",\"room\"],\"categories\":[],\"roomIds\":[1,\"s\"]},\"sortMode\":\"activity\"},{\"id\":\"y\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"za\"},{\"id\":\"z\",\"label\":\"\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[1,\"friends\"],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"a\",\"label\":\"L a\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"mein\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"b\",\"label\":\"L b\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792584960000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"a\",\"label\":\"L a\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"mein\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"b\",\"label\":\"L b\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"a\",\"label\":\"L a\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"default-activity\",\"label\":\"mein\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"b\",\"label\":\"L b\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"mein\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"},{\"id\":\"a\",\"label\":\"L a\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"},{\"id\":\"b\",\"label\":\"L b\",\"isDefault\":false,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"az\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"},{\"id\":\"default-activity\",\"label\":\"zwei\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_tabs",
+          "now": 1792585080000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"},{\"id\":\"default-activity\",\"label\":\"zwei\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": null,
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"},{\"id\":\"default-activity\",\"label\":\"zwei\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "load",
+          "ret": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": "",
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"},{\"id\":\"default-activity\",\"label\":\"zwei\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_menschen_active_tab",
+          "now": 1792585200000,
+          "op": "raw",
+          "ret": null,
+          "value": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_menschen_active_tab": "",
+              "aregoland_menschen_tabs": "[{\"id\":\"default-activity\",\"label\":\"\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"calls\"},{\"id\":\"default-activity\",\"label\":\"zwei\",\"isDefault\":true,\"filter\":{\"kinds\":[],\"categories\":[],\"roomIds\":[]},\"sortMode\":\"activity\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "active",
+          "ret": "\"\""
+        }
+      ]
+    }
+  ]
+}

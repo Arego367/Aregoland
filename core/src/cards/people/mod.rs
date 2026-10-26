@@ -38,8 +38,12 @@
 //! Part 4 (3882d): [`persons`] (the person index over all devices of one
 //! person, and what a person purge takes).
 //!
-//! Not in the core yet (card 4's rest, 3882x–z): the Menschen lists, the group
-//! members, the guardian relations card 4 owns.
+//! Part 5 (3882x): [`menschen`] (tabs, per-group and per-house list
+//! settings, the stranger rule and the gates over unknown senders) and
+//! [`menschen_list`] (the Menschen list).
+//!
+//! Not in the core yet (card 4's rest, 3882y–z): the group members, the
+//! guardian relations card 4 owns.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -56,6 +60,8 @@ pub mod contacts;
 pub mod history;
 pub mod js;
 pub mod marks;
+pub mod menschen;
+pub mod menschen_list;
 pub mod notes;
 pub mod offers;
 pub mod outbox;
@@ -95,6 +101,7 @@ pub enum PeopleAction {
     Marks(marks::MarksAction),
     Read(read::ReadAction),
     Persons(persons::PersonsAction),
+    Menschen(menschen::MenschenAction),
 }
 
 #[derive(Debug, Clone)]
@@ -117,6 +124,8 @@ pub enum PeopleQuery {
     Time(time::TimeQuery),
     Read(read::ReadQuery),
     Persons(persons::PersonsQuery),
+    Menschen(menschen::MenschenQuery),
+    List { input: menschen_list::Gathered, answers: menschen_list::Answers },
 }
 
 impl ViewModel for People {
@@ -150,6 +159,8 @@ impl ViewModel for People {
             PeopleQuery::Time(q) => time::query(q),
             PeopleQuery::Read(q) => read::query(cx, q),
             PeopleQuery::Persons(q) => persons::query(cx, q),
+            PeopleQuery::Menschen(q) => menschen::query(cx, q),
+            PeopleQuery::List { input, answers } => menschen_list::query(cx, input, answers),
         }
     }
 
@@ -171,6 +182,7 @@ impl ViewModel for People {
             PeopleAction::Marks(a) => marks::act(cx, a)?,
             PeopleAction::Read(a) => read::act(cx, a)?,
             PeopleAction::Persons(a) => persons::act(cx, a)?,
+            PeopleAction::Menschen(a) => menschen::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -354,6 +366,14 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("marks", "mute") => PeopleAction::Marks(marks::MarksAction::Mute { id: m.string("id")?, on: m.bool("on")? }),
         ("read", "mark") => PeopleAction::Read(read::ReadAction::Mark { id: m.string("id")?, now: num(&mut m, "now")? }),
         ("read", "apply") => PeopleAction::Read(read::ReadAction::Apply { mark: m.string("mark")? }),
+        ("menschen", "saveTabs") => PeopleAction::Menschen(menschen::MenschenAction::SaveTabs { tabs: m.string("tabs")? }),
+        ("menschen", "saveActive") => PeopleAction::Menschen(menschen::MenschenAction::SaveActive { id: m.string("id")? }),
+        ("menschen", "setGroup") => PeopleAction::Menschen(menschen::MenschenAction::SetGroup { id: m.string("id")?, patch: m.string("patch")? }),
+        ("menschen", "removeGroup") => PeopleAction::Menschen(menschen::MenschenAction::RemoveGroup { id: m.string("id")? }),
+        ("menschen", "moveGroup") => PeopleAction::Menschen(menschen::MenschenAction::MoveGroup { from: m.string("from")?, to: m.string("to")? }),
+        ("menschen", "setRoom") => PeopleAction::Menschen(menschen::MenschenAction::SetRoom { id: m.string("id")?, patch: m.string("patch")? }),
+        ("menschen", "setUnknown") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknown { value: m.string("value")? }),
+        ("menschen", "applyUnknown") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknown { value: m.string("value")? }),
         ("persons", "kids") => PeopleAction::Persons(persons::PersonsAction::Kids { ids: opt_strings(&mut m, "ids")?.unwrap_or_default() }),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
     };
@@ -461,6 +481,68 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("read", "markOf") => PeopleQuery::Read(read::ReadQuery::MarkOf { id: m.string("id")? }),
         ("read", "after") => PeopleQuery::Read(read::ReadQuery::After { history: m.string("history")?, mark: m.string("mark")? }),
         ("read", "noneUnread") => PeopleQuery::Read(read::ReadQuery::NoneUnread {}),
+        ("menschen", "tabs") => PeopleQuery::Menschen(menschen::MenschenQuery::Tabs {}),
+        ("menschen", "active") => PeopleQuery::Menschen(menschen::MenschenQuery::Active {}),
+        ("menschen", "match") => PeopleQuery::Menschen(menschen::MenschenQuery::Match { entry: m.string("entry")?, filter: m.string("filter")?, live: m.opt_string("live")? }),
+        ("menschen", "group") => PeopleQuery::Menschen(menschen::MenschenQuery::Group { id: m.string("id")? }),
+        ("menschen", "room") => PeopleQuery::Menschen(menschen::MenschenQuery::Room { id: m.string("id")? }),
+        ("menschen", "unknown") => PeopleQuery::Menschen(menschen::MenschenQuery::Unknown { self_: m.bool("self")? }),
+        ("menschen", "unknownSetting") => PeopleQuery::Menschen(menschen::MenschenQuery::UnknownSetting {}),
+        ("menschen", "gate") => PeopleQuery::Menschen(menschen::MenschenQuery::Gate {
+            kind: m.string("kind")?,
+            id: m.string("id")?,
+            me: m.opt_string("me")?,
+            input: menschen::GateIn {
+                further: match m.value("further") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(b),
+                    _ => return Err("`further` is no boolean".into()),
+                },
+                can_self: match m.value("canSelf") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(b),
+                    _ => return Err("`canSelf` is no boolean".into()),
+                },
+                self_: m.bool("self")?,
+                persons: match m.opt_string("rosters")? {
+                    None => None,
+                    Some(rosters) => Some(persons::FoldIn { rosters, verbund: m.string("verbund")?, pairs: m.string("pairs")?, heads: None }),
+                },
+            },
+        }),
+        ("list", "build") => {
+            // `[[question, answer], …]` and `[id, …]` as JSON text, read over `Jv`.
+            let texts = |v: &crate::jsv::jv::Jv| match v {
+                crate::jsv::jv::Jv::Str(s) => Some(crate::jsv::jv::lossy(s)),
+                _ => None,
+            };
+            let pairs = |m: &mut Members, k: &str| -> Result<Vec<(String, String)>, String> {
+                let Some(t) = m.opt_string(k)? else { return Ok(Vec::new()) };
+                let bad = || format!("`{k}` is no list of pairs");
+                let Some(crate::jsv::jv::Jv::Arr(a)) = crate::jsv::jv::Jv::parse(&t) else { return Err(bad()) };
+                a.iter()
+                    .map(|p| match p {
+                        crate::jsv::jv::Jv::Arr(x) if x.len() == 2 => Ok((texts(&x[0]).ok_or_else(bad)?, texts(&x[1]).ok_or_else(bad)?)),
+                        _ => Err(bad()),
+                    })
+                    .collect()
+            };
+            let g = crate::jsv::jv::Jv::parse(&m.string("g")?).ok_or("`g` is no JSON text")?;
+            let input = menschen_list::Gathered { g, me: m.opt_string("me")? };
+            let answers = menschen_list::Answers {
+                names: pairs(&mut m, "names")?,
+                requests: pairs(&mut m, "requests")?,
+                previews: pairs(&mut m, "previews")?,
+                hidden: match m.opt_string("hidden")? {
+                    None => None,
+                    Some(t) => match crate::jsv::jv::Jv::parse(&t) {
+                        Some(crate::jsv::jv::Jv::Arr(a)) => Some(a.iter().map(|x| texts(x).ok_or("`hidden` is no list of ids")).collect::<Result<_, _>>()?),
+                        _ => return Err("`hidden` is no list of ids".into()),
+                    },
+                },
+            };
+            PeopleQuery::List { input, answers }
+        }
         ("persons", "index") => PeopleQuery::Persons(persons::PersonsQuery::Index { proven: m.bool("proven")?, input: fold_in(&mut m)? }),
         ("persons", "targets") => PeopleQuery::Persons(persons::PersonsQuery::Targets { id: m.string("id")?, extra: opt_strings(&mut m, "extra")?.unwrap_or_default(), input: fold_in(&mut m)? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),

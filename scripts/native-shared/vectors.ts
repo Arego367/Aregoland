@@ -37,6 +37,7 @@ import * as people from './vectors/people';
 import * as peopleB from './vectors/people-b';
 import * as peopleC from './vectors/people-c';
 import * as peopleD from './vectors/people-d';
+import * as peopleX from './vectors/people-x';
 import * as vaultCards from './vectors/vault-cards';
 import * as vaultKeys from './vectors/vault-keys';
 import * as vaultWallet from './vectors/vault-wallet';
@@ -208,6 +209,11 @@ const FILES: VectorFile[] = [
   // 3882d: card 4 part 4 — the person index, what a person purge takes.
   { file: 'people-person-index.json', ...peopleD.personIndex },
   { file: 'people-person-purge.json', ...peopleD.personPurge },
+  // 3882x: card 4 part 5 — the Menschen tabs, list settings, gates, the list.
+  { file: 'people-menschen-tabs.json', ...peopleX.menschenTabs },
+  { file: 'people-menschen-settings.json', ...peopleX.menschenSettings },
+  { file: 'people-menschen-gates.json', ...peopleX.menschenGates },
+  { file: 'people-menschen-list.json', ...peopleX.menschenList },
   { file: 'cloud-restore-answer.json', ...cloudRestoreAnswer },
   { file: 'cloud-offload.json', ...cloudOffload },
   { file: 'media-holders.json', ...mediaHolders },
@@ -369,6 +375,10 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`people-chat-mirror.json\` | the chat mirror's record side (3882c, card 4): a mirrored message taken once by id and not mirrored on, what is new to a history, the snapshot of the newest 50 per room without inline bytes and with its identity tag; the core (\`history.rs\`) must give the same |
 | \`people-person-index.json\` | the person index (3882d, card 4 4.52): which device ids are ONE person, its canonical id and main devices — the shared device lists (in the proven mode only their attested part), the veto of a device that spoke itself, the contacts' certified account keys by the head of their succession (asked for), the server's family groups, the proven same-account pairs; odd lists and stored shapes; the core (\`core/src/cards/people/persons.rs\`) must give the same |
 | \`people-person-purge.json\` | what a person purge takes (3882d, card 4 4.119): the target ids (proven devices only, the extra ones, never the empty id), the two child pots cleared per id (prototype names, odd stored shapes, a refusing store), the traces the removal note's pot holds (1:1 rows and call log lines, the latest per person); the core (\`persons.rs\`) must give the same |
+| \`people-menschen-tabs.json\` | the Menschen tabs \`aregoland_menschen_tabs\` and the open tab (3882x, card 4 4.3): loading with old shapes repaired (a kind that no longer exists falls away, the fixed tab first), saving, a refusing store, and the tab filter (a waiting row in every tab, categories, kinds, a gone house); the core (\`core/src/cards/people/menschen.rs\`) must give the same |
+| \`people-menschen-settings.json\` | the per-group list settings \`aregoland_group_settings\` (read past the shelf, moved with a group), the per-house settings \`aregoland_room_floating\` (an old „all" without its mark is no choice, 873i) and the stranger rule \`aregoland_unknown_policy\` with its first-sync rule (3882x, card 4 4.6–4.8, 4.12); stored shapes and a refusing store; the core (\`menschen.rs\`) must give the same |
+| \`people-menschen-gates.json\` | who is an unknown sender (a direct contact or a PROVEN further device of one, a further own identity's own contacts) and the four gates over it — packets, requests, a stranger's call, an incoming call (3882x, card 4 4.12, 1650/550q/2952jn); which steps needed the person inputs or card 2's self-unlock; the core (\`menschen.rs\`) must give the same |
+| \`people-menschen-list.json\` | the Menschen list (3882x, card 4 4.1/4.2): chats, calls, contacts, shared profiles, children's names, own nicknames, deleted accounts, requests, recommendations, open shares, categories, houses, the name safety net, blocked, own devices, hidden identities, one row per PROVEN person; what was asked back (names, request names, previews, hidden rows); the core (\`core/src/cards/people/menschen_list.rs\`) must give the same |
 | \`signaling-line.json\` | the shared signaling line (3642l): the frames the web's \`SignalingMux\` sends — nonce request, proving \`join\`, room frame, \`leave\` — with their auth_v 3 proofs, over a stand-in WebSocket; the core's line machine (\`core/src/transport/line/\`) must send the same bytes and sign the same strings |
 
 ## Not covered yet, and why

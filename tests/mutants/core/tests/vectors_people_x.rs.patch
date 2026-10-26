@@ -1,0 +1,12 @@
+--- a/core/src/cards/people/menschen_list.rs
++++ b/core/src/cards/people/menschen_list.rs
+@@ -433,7 +433,8 @@
+         let own = js::index(Some(&cats), id)?.filter(|v| !matches!(v, Jv::Null));
+         let v = match own {
+             Some(v) => v,
+-            None if contact_ids.iter().any(|c| js::is_text(Some(c), id)) => Jv::Arr(vec![Jv::s("friends")]),
++            // mutant 3882x: a contact without categories is in none
++            None if contact_ids.iter().any(|c| js::is_text(Some(c), id)) => Jv::Arr(vec![]),
+             None => Jv::Arr(vec![]),
+         };
+         e.set("categories", Some(v));

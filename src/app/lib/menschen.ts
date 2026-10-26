@@ -1,24 +1,19 @@
 /** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
 
-import { loadContacts, loadBlocked } from "@/app/auth/contacts";
-import { loadContactCategories } from "@/app/lib/contact-categories";
-import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { looksLikeInternalControlText } from "@/app/lib/internal-control-types";
 import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
-import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import type { SpaceTextColor } from "@/app/lib/space-text-color";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { contactRequestEntryId, loadContactRequests } from "@/app/lib/contact-requests";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
-import { localContactNickname, resolveContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
-import { loadContactShares } from "@/app/lib/contact-shares";
+import { resolveContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadPendingShares } from "@/app/lib/share-consent";
-import { buildPersonIndex, type PersonIndex } from "@/app/lib/person-identity";
+import { gatherPersonInputs, type PersonGathered } from "@/app/lib/person-identity";
+import { peopleAsk } from "@/app/lib/core/people-core";
 import i18n from "@/i18n/i18n";
 import { sortByMode } from "@/app/lib/menschen-tabs";
 
@@ -98,324 +93,86 @@ export function guardianBitteEntry(b: { deviceId: string; displayName: string; a
   };
 }
 
-/** Only for 1:1 chats — group chats are skipped by the caller (1039e). */
-function chatToEntry(chat: PersistedChat): MenschenEntry {
-  return {
-    id: chat.id,
-    ...(chat.identityId ? { identityId: chat.identityId } : {}),
-    kind: "person", // 2943 (K LOW 9): was `isGroup ? "group" : …`, never reached
-    avatar: chat.avatarUrl ?? "",
-    name: chat.name,
-    unreadCount: chat.unreadCount,
-    missedCallCount: 0,
-    lastCallAt: 0,
-    lastActivity: {
-      type: "message",
-      timestamp: chat.sortKey,
-      preview: chat.lastMessage,
-    },
-  };
-}
-
-function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry, seenAt: number): void {
-  // 1201: Verpasste Anrufe nur zählen, wenn sie noch nicht gesehen wurden
-  // (Chat noch nicht seitdem geöffnet). seenAt = 0 wenn nie gesehen.
-  if (call.direction === "missed" && call.timestamp > seenAt) entry.missedCallCount += 1;
-  if (call.timestamp > entry.lastCallAt) entry.lastCallAt = call.timestamp;
-
-  const currentTs = entry.lastActivity?.timestamp ?? 0;
-  if (call.timestamp > currentTs) {
-    entry.lastActivity = {
-      type: "call",
-      timestamp: call.timestamp,
-      callKind: call.callType,
-      callDuration: call.durationSeconds,
-      missed: call.direction === "missed",
-    };
-  }
-}
-
 /** Baut die unsortierte Liste aller bekannten Menschen-Einträge. */
 export function buildMenschenEntries(): MenschenEntry[] {
-  const byId = new Map<string, MenschenEntry>();
-  const cats = loadContactCategories();
-  const contactIds = new Set(loadContacts().map((c) => c.deviceId));
-
-  for (const chat of loadPersistedChats()) {
-    // GRUPPEN gehören nicht hierher (Aras 1039e): „unter Menschen sind nur
-    // Direkte Kontakte bzw. Chat/Anrufe" — jede Gruppe lebt ausschließlich im
-    // Kreis, samt ihrem Chat. Vorher fielen nur System-Gruppen raus; eine
-    // normale Gruppe lief in BEIDEN Listen mit, und wer im Kreis schrieb, sah
-    // es auch unter Menschen. Der Weg ins Gruppen-Profil bleibt: Kreis →
-    // Gruppen-Karte → Chat öffnen → Kopf antippen (`4 People Module.md` 4.15).
-    if (chat.isGroup) continue;
-    byId.set(chat.id, chatToEntry(chat));
-  }
-
-  for (const call of loadCallLog()) {
-    let entry = byId.get(call.contactId);
-    if (!entry) {
-      entry = {
-        id: call.contactId,
-        kind: "person",
-        avatar: call.contactAvatar ?? "",
-        name: call.contactName,
-        unreadCount: 0,
-        missedCallCount: 0,
-        lastCallAt: 0,
-      };
-      byId.set(call.contactId, entry);
-    } else if (!entry.avatar && call.contactAvatar) {
-      entry.avatar = call.contactAvatar;
-    }
-    applyCallToEntry(entry, call, getCallsSeenAt(call.contactId));
-  }
-
-  for (const c of loadContacts()) {
-    if (!byId.has(c.deviceId)) {
-      byId.set(c.deviceId, {
-        id: c.deviceId,
-        kind: "person",
-        avatar: "",
-        name: c.displayName,
-        unreadCount: 0,
-        missedCallCount: 0,
-        lastCallAt: 0,
-      });
-    }
-  }
-
-  // 63a: Vom-Kontakt-geteilte Profildaten überlagern den eingefrorenen
-  // Schnappschuss — frischer Name/Bild aus dem getrennten Speicher.
-  const shared = loadSharedContactProfiles();
-  for (const entry of byId.values()) {
-    if (entry.kind !== "person") continue;
-    const sp = shared[entry.id];
-    if (!sp) continue;
-    // 711 (Forgejo #59): Ein geteilter Name, der selbst die rohe Geräte-ID ist
-    // (Kontakt ohne echten Namen — `identity.displayName` fällt auf die deviceId
-    // zurück), darf den Eintrag nicht mit der ID überschreiben. Echter displayName
-    // gewinnt, sonst der vom Kontakt gesetzte Spitzname; beides nur wenn es keine
-    // nackte Geräte-ID ist. Fehlt beides, bleibt der bisherige Name stehen und das
-    // 445-Sicherheitsnetz unten löst ihn auf (AL-ID › „Unbekannt").
-    const sharedName =
-      sp.displayName && !isDeviceId(sp.displayName) ? sp.displayName
-      : sp.nickname && !isDeviceId(sp.nickname) ? sp.nickname
-      : "";
-    if (sharedName) entry.name = sharedName;
-    if (sp.avatarBase64) entry.avatar = sp.avatarBase64;
-  }
-
-  // 417u: Verknüpfte Kinder mit ihrem Verwalter-Namen anzeigen. Die Menschen-Liste
-  // las den Namen bisher nur aus dem Kontakt-Eintrag (`StoredContact.displayName`)
-  // und den geteilten Profilen — beide werden NICHT aktualisiert, wenn der Verwalter
-  // im Tab „Verknüpfte Kinder" einen Namen vergibt. Der dort gesetzte Name landet im
-  // dauerhaften (geräte-synchronen) `linked_children`-Cache; genau den überlagern wir
-  // hier, damit das Kind unter Menschen mit Namen statt der langen Geräte-ID erscheint.
-  // childId === Kontakt-deviceId (siehe getChildPublicKey). Greift nur bei echtem
-  // Namen — fällt der Cache-Name auf die childId (= Geräte-ID) zurück, lassen wir den
-  // bestehenden (z.B. geteilten) Namen stehen.
-  for (const child of loadLinkedChildren()) {
-    const entry = byId.get(child.childId);
-    if (!entry || entry.kind !== "person") continue;
-    const name = child.displayName?.trim();
-    if (!name || name === child.childId) continue; // nur die nackte Geräte-ID → nichts besser
-    // Echter, vom Verwalter vergebener Name (nicht der AL-ID-Fallback): überall
-    // anzeigen, auch über einen geteilten Namen. Liegt nur die AL-ID vor, ersetzt
-    // sie ausschließlich die nackte Geräte-ID — ein geteilter Name bleibt stehen.
-    const isRealName = name !== (child.alId ?? "").trim();
-    if (isRealName || entry.name === entry.id) entry.name = name;
-  }
-
-  // 732 (Forgejo #70): Mein eigener, lokal vergebener Spitzname schlägt ALLE
-  // bisherigen Überlagerungen — den vom Kontakt geteilten Namen genauso wie den
-  // Verwalter-Namen eines verknüpften Kindes (Aras: „mein Eintrag soll angezeigt
-  // werden, nicht was der Kontakt bei sich hat"). Steht bewusst VOR dem
-  // Gelöschtes-Konto-Block: ist das Konto weg, bleibt „Gelöschtes Konto" stehen,
-  // da hilft auch der schönste Spitzname nichts mehr.
-  for (const entry of byId.values()) {
-    if (entry.kind !== "person") continue;
-    const nick = localContactNickname(entry.id);
-    if (nick) entry.name = nick;
-  }
-
-  // 74: Kontakte mit gelöschtem Konto als „Gelöschtes Konto" ohne Bild zeigen —
-  // überschreibt jeden noch vorhandenen Namens-/Bild-Schnappschuss. Die Person
-  // ist dauerhaft weg; der Chatverlauf bleibt davon unberührt.
-  const deletedAccounts = new Set(loadDeletedAccountContacts());
-  if (deletedAccounts.size) {
-    for (const entry of byId.values()) {
-      if (entry.kind === "person" && deletedAccounts.has(entry.id)) {
-        entry.name = i18n.t("menschen.deletedAccount");
-        entry.avatar = "";
-        entry.deletedAccount = true;
-      }
-    }
-  }
-
-  // 343a: Eingehende Kontakt-Anfragen als chat-artige Einträge „Kontakt-Anfrage"
-  // einblenden. Existiert schon ein Eintrag für die ID (z.B. ein „Unbekannt"-
-  // Sender, der vorher geschrieben hat), wird er nur markiert; sonst neu angelegt.
-  for (const req of loadContactRequests()) {
-    // 3301 (H4d): a request to a profile stands under the profile's entry id —
-    // beside that profile's conversation, never on the page's row.
-    const entryId = contactRequestEntryId(req);
-    let entry = byId.get(entryId);
-    if (!entry) {
-      entry = {
-        id: entryId,
-        kind: "person",
-        avatar: "",
-        // 363z: nie die nackte ID als Namen zeigen — namenlose Absender
-        // tragen die ID als displayName; dann lokale Auflösung nutzen.
-        name: resolveContactRequestName(req),
-        unreadCount: 0,
-        missedCallCount: 0,
-        lastCallAt: 0,
-        lastActivity: {
-          type: "message",
-          timestamp: req.receivedAt,
-          preview: i18n.t("menschen.contactRequestPreview"),
-        },
-      };
-      byId.set(entryId, entry);
-    }
-    entry.contactRequest = true;
-  }
-
-  // 343b: Eingehende Kontakt-Empfehlungen („Teilen") als chat-artige Einträge
-  // „Empfehlung" einblenden. Wie bei Anfragen: vorhandener Eintrag wird nur
-  // markiert, sonst neu angelegt. Eine offene Anfrage (343a) hat Vorrang — wenn
-  // beides für dieselbe Person vorliegt, bleibt die Anfrage-Markierung führend
-  // (im Render hat isRequest Priorität vor isShare).
-  for (const share of loadContactShares()) {
-    let entry = byId.get(share.recommendedDeviceId);
-    if (!entry) {
-      entry = {
-        id: share.recommendedDeviceId,
-        kind: "person",
-        avatar: "",
-        name: share.recommendedDisplayName,
-        unreadCount: 0,
-        missedCallCount: 0,
-        lastCallAt: 0,
-        lastActivity: {
-          type: "message",
-          timestamp: share.receivedAt,
-          preview: i18n.t("menschen.contactSharePreview", { name: share.fromDisplayName }),
-        },
-      };
-      byId.set(share.recommendedDeviceId, entry);
-    }
-    entry.contactShare = true;
-  }
-
-  // 864: Eingehende Freigaben („X möchte etwas mit dir teilen") als chat-artige
-  // Einträge einblenden, gruppiert nach Absender. Wie bei Empfehlungen: ein
-  // vorhandener Eintrag wird nur markiert, sonst neu angelegt. Anfrage/Empfehlung
-  // haben Vorrang (im Render: isRequest → isShare → isPendingShare).
-  const pendingBySender = new Map<string, { name: string; latest: number }>();
-  for (const s of loadPendingShares()) {
-    const cur = pendingBySender.get(s.fromDeviceId);
-    if (!cur) pendingBySender.set(s.fromDeviceId, { name: s.fromName, latest: s.receivedAt });
-    else if (s.receivedAt > cur.latest) cur.latest = s.receivedAt;
-  }
-  for (const [fromDeviceId, info] of pendingBySender) {
-    let entry = byId.get(fromDeviceId);
-    if (!entry) {
-      entry = {
-        id: fromDeviceId,
-        kind: "person",
-        avatar: "",
-        name: info.name,
-        unreadCount: 0,
-        missedCallCount: 0,
-        lastCallAt: 0,
-        lastActivity: {
-          type: "message",
-          timestamp: info.latest,
-          preview: i18n.t("menschen.pendingSharePreview"),
-        },
-      };
-      byId.set(fromDeviceId, entry);
-    }
-    entry.pendingShare = true;
-  }
-
-  // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).
-  for (const entry of byId.values()) {
-    if (entry.kind === "person") {
-      entry.categories = cats[entry.id] ?? (contactIds.has(entry.id) ? ["friends"] : []);
-    }
-  }
-
-  // Floating-Räume aus Pro-Raum-Setting (siehe Aufgabe 1021h) hinzufügen.
-  for (const room of loadFloatingRoomEntries()) {
-    byId.set(room.id, room);
-  }
-
-  // 445 (Forgejo #25): Letztes Sicherheitsnetz gegen die nackte Geräte-ID als
-  // Listen-Name. Trägt ein Person-Eintrag nach allen Überlagerungen noch seine
-  // rohe Geräte-ID als Namen (Kontakt ohne gepflegten Namen, kein geteiltes
-  // Profil, kein Verwalter-Name), löst ihn derselbe Resolver wie Chat-Kopf und
-  // Anruf-Banner auf: AL-ID als lesbare Notlösung, sonst „Unbekannt" — NIE die
-  // rohe ID. Greift am Lese-Pfad ohne Migration/Reset: ein bei Bestands-Nutzern
-  // gespeicherter Geräte-ID-Name verschwindet so beim nächsten Listen-Aufbau.
-  // Forgejo #24: Auch greifen, wenn der Name eine ANDERE Geräte-ID ist als die
-  // Eintrags-ID — alte Anruf-Log-Relikte (vor der Umstellung) tragen im Namens-
-  // feld eine rohe Geräte-Kennung, die nicht der contactId entspricht; ohne den
-  // isDeviceId-Zweig blieb sie als Listen-Name stehen.
-  for (const entry of byId.values()) {
-    if (entry.kind !== "person") continue;
-    // 711 (Forgejo #59): auch ein LEERER Name (Kontakt-Code/Profil ohne echten
-    // Namen) muss aufgelöst werden — sonst bliebe die Zeile namenlos. Nur ein
-    // schon lesbarer Name (weder leer, noch die eigene ID, noch eine Geräte-ID)
-    // bleibt unangetastet.
-    if (entry.name && entry.name !== entry.id && !isDeviceId(entry.name)) continue;
-    entry.name = resolveSenderDisplayName(entry.id);
-  }
-
-  // 293: Blockierte Einträge dauerhaft aus der Liste filtern. Der Block-Speicher
-  // (aregoland_blocked) wird im P2P-Receiver schon für eingehende Pakete genutzt
-  // — ohne diesen Filter taucht der blockierte Kontakt beim Neuaufbau aber wieder
-  // auf (Belästigungs-Schutz, besonders für Kind-Konten relevant).
-  const blocked = new Set(loadBlocked());
-  if (blocked.size) {
-    for (const id of blocked) byId.delete(id);
-  }
-
-  // 539a: Das EIGENE Konto darf nie als Kontakt/Chat in der eigenen Menschen-Liste
-  // stehen (Aras-Bug: „ich sehe mich selbst als Kontakt"). Ein vor dem Empfangs-/
-  // Speicher-Fix als „Kontakt" gelandetes eigenes Zweitgerät (gleicher EUDI-Hash,
-  // andere deviceId) wird hier am Lese-Pfad ausgeblendet — ohne Migration/Reset,
-  // wie die 445-/293-Netze oben.
-  const ownIds = new Set(getAccountRoster().map((d) => d.deviceId));
-  const meId = loadIdentity()?.deviceId;
-  if (meId) ownIds.add(meId);
-  for (const id of ownIds) byId.delete(id);
-
-  // 3301 (H5b): a hidden identity's conversations, calls and requests stay out
-  // of the Post until it is shown again with the unlock secret (CEO 3301t) —
-  // all of them stand under `<peer>@<identity>`.
-  for (const id of [...byId.keys()]) if (isHiddenConversation({ id })) byId.delete(id);
-
+  const entries = buildMenschenFrom(gatherMenschen(), {
+    name: resolveSenderDisplayName,
+    requestName: resolveContactRequestName,
+    sharePreview: (name) => i18n.t("menschen.contactSharePreview", { name }),
+    hidden: (id) => isHiddenConversation({ id }),
+  });
   // 539a: Eine vor dem Empfangs-Fix als roher Chat-Text durchgeschlagene interne
   // Steuer-Nachricht (z.B. `{"_t":"device_roster",…}`) nie als Vorschau zeigen.
   // Nur die Vorschau wird geleert — ein echter Kontakt bleibt in der Liste.
-  for (const entry of byId.values()) {
+  // (Nach dem Falten: das Falten übernimmt `lastActivity` nur nach seiner Zeit.)
+  for (const entry of entries) {
     if (entry.lastActivity?.type === "message" && looksLikeInternalControlText(entry.lastActivity.preview)) {
       entry.lastActivity = { ...entry.lastActivity, preview: undefined };
     }
   }
+  return entries;
+}
 
-  // 538o: Mehrere Geräte EINER Person zu EINEM Eintrag zusammenfassen. Bisher hing
-  // jeder Eintrag an genau einer Geräte-ID — eine Person mit Handy + PC erschien
-  // doppelt (Aras' Bug „ich sehe dich/mich doppelt"). Die Geräte werden über die
-  // P2P geteilten Geräte-Listen zu einer Person gruppiert (person-identity).
-  return collapsePersons(Array.from(byId.values()));
+/** What the list is built from besides the card's own stores — the other cards' answers. */
+export interface MenschenGathered {
+  calls: CallLogEntry[];
+  /** `getCallsSeenAt` per contact (the calls' own store). */
+  seen: Record<string, number>;
+  shared: ReturnType<typeof loadSharedContactProfiles>;
+  deleted: string[];
+  children: ReturnType<typeof loadLinkedChildren>;
+  pending: ReturnType<typeof loadPendingShares>;
+  /** My account's devices and this device. */
+  own: string[];
+  /** The houses floating in the list (card 6's store). */
+  rooms: MenschenEntry[];
+  texts: { deletedAccount: string; contactRequestPreview: string; pendingSharePreview: string };
+  persons: PersonGathered;
+}
+
+/** What only the web can answer while the list is built: names, a preview, hidden identities. */
+export interface MenschenAsk {
+  name(id: string): string;
+  requestName(req: { deviceId: string; displayName?: string }): string;
+  sharePreview(fromName: string): string;
+  hidden(id: string): boolean;
+}
+
+export function gatherMenschen(): MenschenGathered {
+  const calls = loadCallLog();
+  const seen: Record<string, number> = {};
+  for (const c of calls) seen[c.contactId] = getCallsSeenAt(c.contactId);
+  const own = getAccountRoster().map((d) => d.deviceId);
+  const meId = loadIdentity()?.deviceId;
+  if (meId) own.push(meId);
+  return {
+    calls,
+    seen,
+    shared: loadSharedContactProfiles(),
+    deleted: loadDeletedAccountContacts(),
+    children: loadLinkedChildren(),
+    pending: loadPendingShares(),
+    own,
+    rooms: loadFloatingRoomEntries(),
+    texts: {
+      deletedAccount: i18n.t("menschen.deletedAccount"),
+      contactRequestPreview: i18n.t("menschen.contactRequestPreview"),
+      pendingSharePreview: i18n.t("menschen.pendingSharePreview"),
+    },
+    persons: gatherPersonInputs(),
+  };
 }
 
 /**
+ * The list's rules over the gathered inputs — since 3882x in the core (card 4,
+ * `core/src/cards/people/menschen_list.rs`); this is its adapter and the
+ * vectors' seam. The order of the sources, each overlay winning over the one
+ * before (1021a, 1039e, 1201, 63a/711, 417u, 732, 74, 343a/b, 864, 1021h, 445,
+ * 293, 539a, 3301 H5b), stands at the head of that file. The core asks back
+ * what only this side knows while it builds: the names of the request rows
+ * (363z) and of the safety net (445), a recommendation's preview text, which
+ * rows are a hidden identity's.
+ *
  * 538o: Führt alle Person-Einträge, deren Geräte-IDs laut {@link person-identity}
  * zur selben Person gehören, zu EINEM Eintrag zusammen. Gruppen, Räume und Einzel-
  * Personen (genau ein Gerät bekannt) bleiben unverändert — keine Regression für den
@@ -461,55 +218,28 @@ export function buildMenschenEntries(): MenschenEntry[] {
  * unberührt — er faltet über den server-autoritativen Verbund (726), und der
  * steht im Beweis-Modus.
  */
-function collapsePersons(entries: MenschenEntry[]): MenschenEntry[] {
-  const index = buildPersonIndex({ provenOnly: true });
-  const buckets = new Map<string, MenschenEntry[]>();
-  const passthrough: MenschenEntry[] = [];
-  for (const e of entries) {
-    if (e.kind !== "person") { passthrough.push(e); continue; }
-    const pid = index.personIdOf(e.id);
-    const list = buckets.get(pid);
-    if (list) list.push(e); else buckets.set(pid, [e]);
+export function buildMenschenFrom(g: MenschenGathered, ask: MenschenAsk): MenschenEntry[] {
+  const base = { q: "build", g: JSON.stringify(g), me: loadIdentity()?.deviceId ?? null };
+  const answers = { names: [] as [string, string][], requests: [] as [string, string][], previews: [] as [string, string][], hidden: undefined as string[] | undefined };
+  for (let round = 0; round < 6; round++) {
+    const r = peopleAsk<string | { need: ListNeed }>("list", {
+      ...base,
+      names: JSON.stringify(answers.names),
+      requests: JSON.stringify(answers.requests),
+      previews: JSON.stringify(answers.previews),
+      ...(answers.hidden ? { hidden: JSON.stringify(answers.hidden) } : {}),
+    });
+    if (typeof r === "string") return JSON.parse(r) as MenschenEntry[];
+    for (const id of r.need.names) answers.names.push([id, ask.name(id)]);
+    for (const q of r.need.requests) answers.requests.push([q, ask.requestName(JSON.parse(q) as { deviceId: string; displayName?: string })]);
+    for (const name of r.need.previews) answers.previews.push([name, ask.sharePreview(name)]);
+    if (r.need.hidden.length) answers.hidden = r.need.hidden.filter((id) => ask.hidden(id));
   }
-  const merged: MenschenEntry[] = [];
-  for (const list of buckets.values()) {
-    merged.push(list.length === 1 ? list[0] : mergePersonBucket(list, index));
-  }
-  return [...passthrough, ...merged];
+  throw new Error("menschen list: the core kept asking");
 }
 
-/** Faltet die Einträge aller Geräte einer Person zu einem Eintrag (538o). */
-function mergePersonBucket(list: MenschenEntry[], index: PersonIndex): MenschenEntry {
-  // Vertreter deterministisch: Hauptgerät zuerst, sonst kleinste ID.
-  const rep = [...list].sort((a, b) => {
-    const am = index.isMain(a.id) ? 0 : 1;
-    const bm = index.isMain(b.id) ? 0 : 1;
-    if (am !== bm) return am - bm;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  })[0];
-
-  const acc: MenschenEntry = { ...rep, unreadCount: 0, missedCallCount: 0, lastCallAt: 0, lastActivity: undefined };
-  const cats = new Set<string>(rep.categories ?? []);
-  let req = false, share = false, pending = false;
-  for (const e of list) {
-    acc.unreadCount += e.unreadCount;
-    acc.missedCallCount += e.missedCallCount;
-    if (e.lastCallAt > acc.lastCallAt) acc.lastCallAt = e.lastCallAt;
-    if ((e.lastActivity?.timestamp ?? 0) > (acc.lastActivity?.timestamp ?? 0)) acc.lastActivity = e.lastActivity;
-    for (const c of e.categories ?? []) cats.add(c);
-    req = req || e.contactRequest === true;
-    share = share || e.contactShare === true;
-    pending = pending || e.pendingShare === true;
-    // Name/Bild-Lücken des Vertreters aus den übrigen Geräten füllen.
-    if ((!acc.name || acc.name === acc.id) && e.name && e.name !== e.id) acc.name = e.name;
-    if (!acc.avatar && e.avatar) acc.avatar = e.avatar;
-  }
-  acc.categories = cats.size ? Array.from(cats) : [];
-  if (req) acc.contactRequest = true; else delete acc.contactRequest;
-  if (share) acc.contactShare = true; else delete acc.contactShare;
-  if (pending) acc.pendingShare = true; else delete acc.pendingShare;
-  return acc;
-}
+/** What the core still needs while it builds the list. */
+interface ListNeed { names: string[]; requests: string[]; previews: string[]; hidden: string[] }
 
 /**
  * Smart-Sortierung: verpasste Anrufe + ungelesene Nachrichten oben, dann Recency.

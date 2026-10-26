@@ -1,0 +1,14 @@
+--- a/core/src/cards/people/menschen.rs
++++ b/core/src/cards/people/menschen.rs
+@@ -369,9 +369,8 @@
+                 return Ok(Gate::Is(true));
+             }
+             let blocked = super::blocked::query(cx, super::blocked::BlockedQuery::Has { id: id.to_string() })?;
+-            if blocked == json!(true) {
+-                return Ok(Gate::Is(true));
+-            }
++            // mutant 3882x: a blocked contact's call comes through
++            let _ = blocked;
+             match unknown_sender(cx, id, me, i)? {
+                 Gate::Is(false) => Ok(Gate::Is(false)),
+                 Gate::Is(true) => match stranger_calls(cx)? {

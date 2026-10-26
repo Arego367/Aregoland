@@ -1,11 +1,11 @@
---- a/src/app/lib/menschen.ts
-+++ b/src/app/lib/menschen.ts
-@@ -248,7 +248,7 @@
-       if (entry.kind === "person" && deletedAccounts.has(entry.id)) {
-         entry.name = i18n.t("menschen.deletedAccount");
-         entry.avatar = "";
--        entry.deletedAccount = true;
-+        // entry.deletedAccount = true;
-       }
+--- a/core/src/cards/people/menschen_list.rs
++++ b/core/src/cards/people/menschen_list.rs
+@@ -340,7 +340,7 @@
+             if is_person(e) && deleted.iter().any(|d| js::is_text(Some(d), id)) {
+                 e.set("name", label.clone());
+                 e.set("avatar", s(""));
+-                e.set("deletedAccount", Some(Jv::Bool(true)));
++                // mutant: the row no longer says the account is gone
+             }
+         }
      }
-   }

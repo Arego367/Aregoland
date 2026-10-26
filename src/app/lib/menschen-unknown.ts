@@ -9,17 +9,25 @@
  *
  * Unter 12 wird das Setting nicht angezeigt (4.9-Hardlock, Anfragen laufen via
  * Verwalter-Inbox); ab 12 entscheidet das Kind selbst.
+ *
+ * 3882x: the rule's store, its first-sync rule, who is unknown and the four
+ * gates run in the core (card 4, `core/src/cards/people/menschen.rs`). Here:
+ * the change event, the further identity's contact answer and card 2's
+ * self-unlock (the core asks for them, `{need}`), and the one-time move of the
+ * old request world — its keys were never declared, and the core reaches only
+ * declared keys.
  */
 
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { findIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { clockStamp } from "@/app/lib/clock-format";
-import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
-import { canSelfUnlockReachability } from "@/app/lib/child-lock";
-import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { defaultStrangerPolicy, loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { canSelfUnlockReachability, isChildSelfDetermined } from "@/app/lib/child-lock";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { loadIdentity } from "@/app/auth/identity";
+import { gatherPersonInputs, type PersonGathered } from "@/app/lib/person-identity";
+import { foldWire } from "@/app/lib/person-identity";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * **Die Regel reist zwischen den eigenen Geräten (1685).** Sie wird im
@@ -47,18 +55,25 @@ export type UnknownPolicy = "block" | "allow";
 
 /** 2943bv: never set → off from 12, as for requests ({@link defaultStrangerPolicy}). */
 export function loadUnknownPolicy(): UnknownPolicy {
-  return readUnknownPolicySetting() ?? defaultStrangerPolicy();
+  return peopleAsk<UnknownPolicy>("menschen", { q: "unknown", self: isChildSelfDetermined() });
 }
 
 export function setUnknownPolicy(p: UnknownPolicy): void {
-  writeLocal(UNKNOWN_POLICY_KEY, p);
+  peopleAct("menschen", { op: "setUnknown", value: p });
+  notifyUnknownPolicy();
+}
+
+function notifyUnknownPolicy(): void {
   try { window.dispatchEvent(new Event(UNKNOWN_POLICY_CHANGED_EVENT)); } catch { /* SSR */ }
 }
 
+// Declared here for the door list (card 0.78); the core names the keys itself.
+void UNKNOWN_POLICY_KEY;
+void UNKNOWN_POLICY_SYNC_AT_KEY;
+
 /** Die Regel, wie sie hier liegt — `null`: auf diesem Gerät nie gesetzt. */
 export function readUnknownPolicySetting(): UnknownPolicy | null {
-  const raw = readLocal(UNKNOWN_POLICY_KEY);
-  return raw === "block" ? "block" : raw === "allow" ? "allow" : null;
+  return peopleAsk<UnknownPolicy | null>("menschen", { q: "unknownSetting" });
 }
 
 /**
@@ -68,11 +83,8 @@ export function readUnknownPolicySetting(): UnknownPolicy | null {
  * „neuer". Danach gilt der zuletzt gesetzte Wert.
  */
 export function internalApplyUnknownPolicy(value: unknown): void {
-  if (value !== "allow" && value !== "block") return;
-  const everSynced = !!readLocal(UNKNOWN_POLICY_SYNC_AT_KEY);
-  const local = readUnknownPolicySetting();
-  const next: UnknownPolicy = everSynced ? value : (local === "block" ? "block" : value);
-  if (next !== local) setUnknownPolicy(next);
+  const { set } = peopleAct<{ set: boolean }>("menschen", { op: "applyUnknown", value: JSON.stringify(value) ?? "null" });
+  if (set) notifyUnknownPolicy();
 }
 
 /** Sender ist „unbekannt", wenn er weder ein direkter Kontakt ist NOCH ein
@@ -109,11 +121,36 @@ export function isUnknownSender(deviceId: string, asOwnDeviceId?: string | null)
   // 3301 (H4e): seen from a FURTHER own identity (a profile's 1:1 room), the
   // sender is known only as that identity's contact — never by the page's list.
   const further = asOwnDeviceId ? furtherIdentityOfDevice(asOwnDeviceId) : null;
-  if (further) return !findIdentityContact(further, deviceId);
-  const contacts = loadContacts();
-  if (contacts.some((c) => c.deviceId === deviceId)) return false;
-  const proven = buildDeliveryIndex();
-  return !contacts.some((c) => !!c.deviceId && proven.sameAccount(c.deviceId, deviceId));
+  return unknownSenderFrom(deviceId, further ? { known: !!findIdentityContact(further, deviceId) } : null, gatherPersonInputs);
+}
+
+/**
+ * The rule of {@link isUnknownSender} over what other cards answer: the
+ * further identity's own contact answer (`null` = seen from the page), the
+ * proven person inputs — gathered only when the direct contacts do not
+ * decide (test seam for the vectors, 3882x).
+ */
+export function unknownSenderFrom(deviceId: string, further: { known: boolean } | null, persons: () => PersonGathered): boolean {
+  return askGate("unknown", deviceId, { further, canSelf: () => false, persons });
+}
+
+/**
+ * A gate asked of the core. The core answers at once where the direct
+ * contacts or the switches decide, and names what it still needs otherwise —
+ * the proven person inputs, card 2's self-unlock — which this side gathers.
+ */
+function askGate(kind: GateKind | "unknown", deviceId: string, i: GateInputs): boolean {
+  const q: Record<string, unknown> = {
+    q: "gate", kind, id: deviceId, me: loadIdentity()?.deviceId ?? null,
+    self: isChildSelfDetermined(), further: i.further ? i.further.known : null,
+  };
+  for (let round = 0; round < 3; round++) {
+    const r = peopleAsk<boolean | { need: "persons" | "canSelf" }>("menschen", q);
+    if (typeof r === "boolean") return r;
+    if (r.need === "persons") Object.assign(q, foldWire(i.persons()));
+    else q.canSelf = i.canSelf();
+  }
+  throw new Error("menschen gate: the core kept asking");
 }
 
 /** True wenn ein eingehendes Paket des Senders verworfen werden soll
@@ -130,8 +167,30 @@ export function isUnknownSender(deviceId: string, asOwnDeviceId?: string | null)
  *  Paket-Weg, und ein Unbeteiligter stünde als Gerät eines Kontakts in der
  *  Menschen-Liste. Der Kontakt selbst ist nie betroffen (Anker). */
 export function shouldDropFromUnknown(deviceId: string, asOwnDeviceId?: string | null): boolean {
-  if (loadUnknownPolicy() !== "block") return false;
-  return isUnknownSender(deviceId, asOwnDeviceId);
+  return gateFrom("dropUnknown", deviceId, gateInputs(deviceId, asOwnDeviceId));
+}
+
+export type GateKind = "dropUnknown" | "dropRequest" | "strangerCalls" | "dropIncoming";
+
+/** What the gates take from other cards: the further identity's answer, card 2's self-unlock, the proven person inputs. */
+export interface GateInputs {
+  further: { known: boolean } | null;
+  canSelf: () => boolean;
+  persons: () => PersonGathered;
+}
+
+function gateInputs(deviceId: string, asOwnDeviceId?: string | null): GateInputs {
+  const further = asOwnDeviceId ? furtherIdentityOfDevice(asOwnDeviceId) : null;
+  return {
+    further: further ? { known: !!findIdentityContact(further, deviceId) } : null,
+    canSelf: canSelfUnlockReachability,
+    persons: gatherPersonInputs,
+  };
+}
+
+/** The four gates over their inputs (test seam for the vectors, 3882x). */
+export function gateFrom(kind: GateKind, deviceId: string, i: GateInputs): boolean {
+  return askGate(kind, deviceId, i);
 }
 
 /**
@@ -145,8 +204,7 @@ export function shouldDropFromUnknown(deviceId: string, asOwnDeviceId?: string |
  * ich selbst angefragt habe) ist kein Fremder und kommt immer durch.
  */
 export function shouldDropContactRequestFrom(deviceId: string): boolean {
-  if (loadContactRequestPolicy() !== "block") return false;
-  return isUnknownSender(deviceId);
+  return gateFrom("dropRequest", deviceId, gateInputs(deviceId, null));
 }
 
 /**
@@ -166,7 +224,7 @@ export function shouldDropContactRequestFrom(deviceId: string): boolean {
  * Der Anruf eines Fremden bleibt bei EUDI-FSK 16 + Live-Gang-Hebel.
  */
 export function strangerCallsAllowed(): boolean {
-  return canSelfUnlockReachability() && loadContactRequestPolicy() === "allow";
+  return gateFrom("strangerCalls", "", gateInputs("", null));
 }
 
 /**
@@ -185,11 +243,8 @@ export function strangerCallsAllowed(): boolean {
  *   mit Aras' Final-Entscheidung 550q ersetzt.
  */
 export function shouldDropIncomingFrom(deviceId: string, asOwnDeviceId?: string | null): boolean {
-  if (!deviceId) return true;
-  if (isBlocked(deviceId)) return true;
   // 3301 (H4e): `asOwnDeviceId` — the own identity on this side of the room.
-  if (!isUnknownSender(deviceId, asOwnDeviceId)) return false;
-  return !strangerCallsAllowed();
+  return gateFrom("dropIncoming", deviceId, gateInputs(deviceId, asOwnDeviceId));
 }
 
 /** Einmalige Migration der Alt-Anfragen-Welt (1021m → 1146b):

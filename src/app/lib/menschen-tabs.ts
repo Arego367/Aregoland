@@ -1,7 +1,14 @@
-/** Reiter-System für Menschen-Liste — Filter + Sortier-Modus pro Reiter, mit localStorage-Persistenz. */
+/** Reiter-System für Menschen-Liste — Filter + Sortier-Modus pro Reiter, mit localStorage-Persistenz.
+ *
+ * 3882x: the tab store and the filter run in the core (card 4,
+ * `core/src/cards/people/menschen.rs`). Here: a new tab's id (time and the
+ * platform's random) and the sorting (`localeCompare` is the platform's
+ * collation, the same reason the date words stay, `message-when.ts`).
+ */
 
 import type { MenschenEntry, MenschenKind } from "@/app/lib/menschen";
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 export type MenschenSortMode = "activity" | "calls" | "az" | "za";
 
@@ -35,66 +42,21 @@ const ACTIVE_TAB_KEY = localKey("aregoland_menschen_active_tab", {
   why: "Welcher Reiter auf DIESEM Gerät gerade offen ist.",
 });
 
+// Declared here for the door list (card 0.78); the core names the keys itself.
+void TABS_KEY;
+void ACTIVE_TAB_KEY;
+
 export function emptyFilter(): MenschenTabFilter {
   return { kinds: [], categories: [], roomIds: [] };
 }
 
-function defaultTab(): MenschenTab {
-  return {
-    id: DEFAULT_TAB_ID,
-    label: "",
-    isDefault: true,
-    filter: emptyFilter(),
-    sortMode: "activity",
-  };
-}
-
+/**
+ * The fixed tab first, then the own tabs in stored order; an old tab's shape
+ * is repaired on reading (2943: a kind that no longer exists falls away, so a
+ * tab saved with "group" still matches rows) — the core's.
+ */
 export function loadTabs(): MenschenTab[] {
-  try {
-    const raw = readLocal(TABS_KEY);
-    if (!raw) return [defaultTab()];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [defaultTab()];
-    const tabs = parsed
-      .map((t) => migrateTab(t))
-      .filter((t): t is MenschenTab => t !== null);
-    if (!tabs.some((t) => t.isDefault && t.id === DEFAULT_TAB_ID)) {
-      tabs.unshift(defaultTab());
-    }
-    // Default zuerst, danach User-Reiter in gespeicherter Reihenfolge
-    const def = tabs.find((t) => t.id === DEFAULT_TAB_ID)!;
-    const user = tabs.filter((t) => t.id !== DEFAULT_TAB_ID);
-    return [def, ...user];
-  } catch {
-    return [defaultTab()];
-  }
-}
-
-function migrateTab(raw: unknown): MenschenTab | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = typeof r.id === "string" ? r.id : null;
-  if (!id) return null;
-  const isDefault = id === DEFAULT_TAB_ID || r.isDefault === true;
-  const f = (r.filter ?? {}) as Record<string, unknown>;
-  return {
-    id,
-    label: typeof r.label === "string" ? r.label : "",
-    isDefault,
-    filter: {
-      // 2943: only kinds that still exist — an old tab saved with "group" would
-      // otherwise match no row at all.
-      kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is MenschenKind => k === "person" || k === "room") : [],
-      categories: Array.isArray(f.categories) ? (f.categories as string[]) : [],
-      roomIds: Array.isArray(f.roomIds) ? (f.roomIds as string[]) : [],
-    },
-    sortMode: validSortMode(r.sortMode),
-  };
-}
-
-function validSortMode(v: unknown): MenschenSortMode {
-  if (v === "activity" || v === "calls" || v === "az" || v === "za") return v;
-  return "activity";
+  return JSON.parse(peopleAsk<string>("menschen", { q: "tabs" })) as MenschenTab[];
 }
 
 /**
@@ -103,16 +65,16 @@ function validSortMode(v: unknown): MenschenSortMode {
  * returns them this session) and the key shows up in `localWriteFailure`.
  */
 export function saveTabs(tabs: MenschenTab[]): boolean {
-  return writeLocal(TABS_KEY, JSON.stringify(tabs));
+  return peopleAct<boolean>("menschen", { op: "saveTabs", tabs: JSON.stringify(tabs) });
 }
 
 export function loadActiveTabId(): string {
-  return readLocal(ACTIVE_TAB_KEY) ?? DEFAULT_TAB_ID;
+  return peopleAsk<string>("menschen", { q: "active" });
 }
 
 /** 2943 (K LOW 10): result as {@link saveTabs}. */
 export function saveActiveTabId(id: string): boolean {
-  return writeLocal(ACTIVE_TAB_KEY, id);
+  return peopleAct<boolean>("menschen", { op: "saveActive", id });
 }
 
 export function newUserTab(label: string): MenschenTab {
@@ -135,24 +97,12 @@ export function newUserTab(label: string): MenschenTab {
  */
 export function entryMatchesFilter(entry: MenschenEntry, filter: MenschenTabFilter, liveRoomIds?: ReadonlySet<string>): boolean {
   // 2943 (Tile 4 audit K4): a row that waits for MY answer — incoming contact
-  // request, contact recommendation, open share, a child's Bitte — has no
-  // category yet (it is nobody's contact) and would vanish in any tab with a
-  // category or kind filter. Nobody chose to hide those; they show in every tab.
-  if (entry.contactRequest || entry.contactShare || entry.pendingShare || entry.guardianBitte) return true;
-  if (filter.kinds.length > 0 && !filter.kinds.includes(entry.kind)) return false;
-
-  if (entry.kind === "person" && filter.categories.length > 0) {
-    const own = entry.categories ?? [];
-    if (!filter.categories.some((c) => own.includes(c))) return false;
-  }
-
-
-  if (entry.kind === "room") {
-    const roomIds = liveRoomIds ? filter.roomIds.filter((id) => liveRoomIds.has(id)) : filter.roomIds;
-    if (roomIds.length > 0 && !roomIds.includes(entry.id)) return false;
-  }
-
-  return true;
+  // request, contact recommendation, open share, a child's Bitte — shows in
+  // every tab; the rule is the core's.
+  return peopleAsk<boolean>("menschen", {
+    q: "match", entry: JSON.stringify(entry), filter: JSON.stringify(filter),
+    ...(liveRoomIds ? { live: JSON.stringify([...liveRoomIds]) } : {}),
+  });
 }
 
 /** Sortier-Modus anwenden. */

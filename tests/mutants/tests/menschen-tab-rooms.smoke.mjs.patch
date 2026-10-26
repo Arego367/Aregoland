@@ -1,11 +1,12 @@
---- a/src/app/lib/menschen-tabs.ts
-+++ b/src/app/lib/menschen-tabs.ts
-@@ -84,7 +84,7 @@
-     filter: {
-       // 2943: only kinds that still exist — an old tab saved with "group" would
-       // otherwise match no row at all.
--      kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is MenschenKind => k === "person" || k === "room") : [],
-+      kinds: Array.isArray(f.kinds) ? (f.kinds as MenschenKind[]) : [],
-       categories: Array.isArray(f.categories) ? (f.categories as string[]) : [],
-       roomIds: Array.isArray(f.roomIds) ? (f.roomIds as string[]) : [],
-     },
+--- a/core/src/cards/people/menschen.rs
++++ b/core/src/cards/people/menschen.rs
+@@ -139,7 +139,8 @@
+         Some(Jv::Arr(a)) => Some(a.clone()),
+         _ => None,
+     };
+-    let kinds = list("kinds").unwrap_or_default().into_iter().filter(|k| js::is_text(Some(k), "person") || js::is_text(Some(k), "room")).collect();
++    // mutant: an old tab keeps a kind that no longer exists
++    let kinds = list("kinds").unwrap_or_default();
+     Some(obj(&[
+         ("id", id),
+         ("label", match raw.get("label") {

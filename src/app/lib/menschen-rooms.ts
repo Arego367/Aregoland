@@ -1,16 +1,21 @@
-/** Floating-Logik für Räume in der Menschen-Liste (siehe Aufgabe 1021h) und Pro-Raum-Anruf-Verbergen (1021i). */
+/** Floating-Logik für Räume in der Menschen-Liste (siehe Aufgabe 1021h) und Pro-Raum-Anruf-Verbergen (1021i).
+ *
+ * 3882x: the per-house settings run in the core (card 4,
+ * `core/src/cards/people/menschen.rs`: the store, the 873i reading of an old
+ * „all"). Here: the house rows and the hidden call buttons — they read card 6's
+ * house store and its FSK rule, and the previews come from the language files.
+ */
 
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { countUnseenChannels } from "@/app/lib/space-chat-unread";
 import {
-  DEFAULT_SPACE_WAKE_PREF,
   loadSpaceTextColor,
   mayWake,
-  normalizeSpaceWakePref,
   type SpaceWakeClass,
   type SpaceWakePref,
 } from "@/app/lib/spaces-domain";
-import { writeLocal, readLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { readLocal, localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import i18n from "@/i18n/i18n";
 import { type FskLevel } from "@/app/auth/fsk";
 import { ownFskLevel, storedSpaceFailsOwnFsk } from "@/app/lib/space-fsk-rule";
@@ -56,26 +61,17 @@ export interface RoomFloatingSettings {
   modeChosen?: boolean;
 }
 
-/**
- * Standard-Einstellungen eines Hauses in der Menschen-Liste.
- *
- * BEWUSST eine Funktion und keine Konstante: `DEFAULT_SPACE_WAKE_PREF` kommt aus
- * `spaces-domain.ts`, und die beiden Module hängen über einen Import-Ring
- * zusammen (`spaces-domain` → `app-helpers` → `contacts` → `sync-engine` →
- * `diagnostics` → hierher). Wird `spaces-domain` zuerst geladen, läuft der
- * Modul-Rumpf hier, WÄHREND dort noch nichts fertig ist — ein Konstanten-Wert
- * hätte den Import mit „Cannot access before initialization" abgestürzt. In
- * einer Funktion wird der Wert erst beim Aufruf gelesen, und da steht er.
+/*
+ * Standard-Einstellungen eines Hauses in der Menschen-Liste — 873i (Aras
+ * 873o): „Nur Erwähnungen", a normal house chat wakes NOT every member, the
+ * important does. Since 3882x the core's (`DEFAULT_WAKE`, the value of card 6's
+ * `DEFAULT_SPACE_WAKE_PREF`). Nothing here may read that constant while the
+ * module loads: `spaces-domain` and this file hang in an import ring
+ * (`spaces-domain` → `app-helpers` → `contacts` → `sync-engine` →
+ * `diagnostics` → hierher), and a read at load time crashes with „Cannot
+ * access before initialization".
  */
-function defaultRoomFloating(): RoomFloatingSettings {
-  return {
-    showInMenschen: false,
-    // 873i (Aras 873o): Standard „Nur Erwähnungen" — ein normaler Haus-Chat weckt
-    // NICHT jedes Mitglied (kein Weck-Sturm bei großen Häusern), Wichtiges schon.
-    notifications: DEFAULT_SPACE_WAKE_PREF,
-    hideCallButtons: false,
-  };
-}
+void ROOM_FLOATING_KEY;
 
 /**
  * 873i: Welche Art Haus-Ereignis ist das? Entscheidet zusammen mit dem
@@ -150,63 +146,22 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: LocalKey, value: unknown): void {
-  writeLocal(key, JSON.stringify(value));
-}
-
-function loadAllFloating(): Record<string, RoomFloatingSettings> {
-  return readJson<Record<string, RoomFloatingSettings>>(ROOM_FLOATING_KEY, {});
-}
-
 /**
- * 873i: Gespeicherten Modus auf die drei gültigen Werte bringen. Ein unbekannter
- * oder fehlender Wert fällt auf den Standard („mentions"), NICHT auf „all" —
- * sonst bekäme ein Bestands-Haus ohne gesetzten Wert plötzlich jeden Chat als
- * Weckruf.
+ * A house's list settings. 873i: an unknown or missing mode is the default
+ * („mentions"), never „all"; an „all" WITHOUT the mark of a choice comes from
+ * the old meaning (list highlight only, written along with every other change)
+ * and reads as the default; „muted" is never raised. The core's.
  */
-function normalizeMode(value: unknown): RoomNotificationsMode {
-  return normalizeSpaceWakePref(value);
-}
-
 export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
-  const all = loadAllFloating();
-  const stored = all[spaceId];
-  if (!stored) return defaultRoomFloating();
-  const mode = normalizeMode(stored.notifications);
-  // 873i-Migration: Ein „all" OHNE Merker stammt aus der alten Bedeutung (nur
-  // Listen-Hervorhebung) und wurde damals bei jeder anderen Änderung automatisch
-  // mitgeschrieben — es ist also keine Wahl „melde mir jeden Chat". Vorsichtig auf
-  // den heutigen Standard lesen; „muted" bleibt in beiden Bedeutungen dasselbe
-  // (der Nutzer wollte Ruhe) und wird nie hochgestuft.
-  const effective: RoomNotificationsMode =
-    mode === "all" && !stored.modeChosen ? DEFAULT_SPACE_WAKE_PREF : mode;
-  return {
-    showInMenschen: !!stored.showInMenschen,
-    notifications: effective,
-    hideCallButtons: !!stored.hideCallButtons,
-    modeChosen: !!stored.modeChosen,
-  };
+  return JSON.parse(peopleAsk<string>("menschen", { q: "room", id: spaceId })) as RoomFloatingSettings;
 }
 
+/** Writing another member never turns an old „all" into a choice; only setting the mode is one (873i). */
 export function setRoomFloatingSettings(
   spaceId: string,
   patch: Partial<RoomFloatingSettings>,
 ): RoomFloatingSettings {
-  const all = loadAllFloating();
-  const current = all[spaceId] ?? defaultRoomFloating();
-  // Der wirksame Ist-Stand (inkl. 873i-Migration), damit ein Schreiben an einem
-  // ANDEREN Feld nicht versehentlich ein Alt-„all" als bewusste Wahl festschreibt.
-  const effectiveCurrent = all[spaceId] ? getRoomFloatingSettings(spaceId) : current;
-  const next: RoomFloatingSettings = {
-    showInMenschen: patch.showInMenschen ?? effectiveCurrent.showInMenschen ?? false,
-    notifications: normalizeMode(patch.notifications ?? effectiveCurrent.notifications),
-    hideCallButtons: patch.hideCallButtons ?? effectiveCurrent.hideCallButtons ?? false,
-    // Nur ein ausdrückliches Setzen des Modus zählt als Wahl (873i).
-    modeChosen: patch.notifications !== undefined ? true : !!effectiveCurrent.modeChosen,
-  };
-  all[spaceId] = next;
-  writeJson(ROOM_FLOATING_KEY, all);
-  return next;
+  return JSON.parse(peopleAct<string>("menschen", { op: "setRoom", id: spaceId, patch: JSON.stringify(patch) })) as RoomFloatingSettings;
 }
 
 function collectChannelIds(space: MinimalSpace): string[] {

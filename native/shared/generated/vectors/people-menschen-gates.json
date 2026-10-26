@@ -1,0 +1,2189 @@
+{
+  "about": "People: who is an unknown sender, and the four gates over it (3882x)",
+  "scenarios": [
+    {
+      "name": "unknown sender",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584060000,
+          "op": "unknown",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "events": [],
+          "id": "",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584120000,
+          "op": "unknown",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584180000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584240000,
+          "op": "unknown",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584300000,
+          "op": "unknown",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [
+                {
+                  "attestedIds": [
+                    "c3c3c3c3c3c3",
+                    "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  ],
+                  "devices": [
+                    {
+                      "deviceId": "c3c3c3c3c3c3"
+                    },
+                    {
+                      "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                    }
+                  ],
+                  "knownDeviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584360000,
+          "op": "unknown",
+          "persons": {
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "f6f6f6f6f6f6f6f6f6f6f6f6"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [
+                {
+                  "attestedIds": [
+                    "c3c3c3c3c3c3"
+                  ],
+                  "devices": [
+                    {
+                      "deviceId": "c3c3c3c3c3c3"
+                    },
+                    {
+                      "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                    }
+                  ],
+                  "knownDeviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584420000,
+          "op": "unknown",
+          "persons": {
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "events": [],
+          "id": "a7a7a7a7a7a7",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": [
+                [
+                  "d4d4d4d4d4d4d4d4d4d4d4d4",
+                  "a7a7a7a7a7a7"
+                ]
+              ]
+            },
+            "self": false
+          },
+          "now": 1792584480000,
+          "op": "unknown",
+          "persons": {
+            "pairs": [],
+            "rosters": [],
+            "verbund": [
+              [
+                "d4d4d4d4d4d4d4d4d4d4d4d4",
+                "a7a7a7a7a7a7"
+              ]
+            ]
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": null,
+            "further": null,
+            "persons": {
+              "pairs": [
+                [
+                  "c8c8c8c8c8c8c8c8c8c8c8c8",
+                  "c3c3c3c3c3c3"
+                ]
+              ],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584540000,
+          "op": "unknown",
+          "persons": {
+            "pairs": [
+              [
+                "c8c8c8c8c8c8c8c8c8c8c8c8",
+                "c3c3c3c3c3c3"
+              ]
+            ],
+            "rosters": [],
+            "verbund": []
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "events": [],
+          "further": {
+            "known": false
+          },
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": null,
+            "further": {
+              "known": false
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584600000,
+          "op": "unknown",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "events": [],
+          "further": {
+            "known": true
+          },
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": null,
+            "further": {
+              "known": true
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584660000,
+          "op": "unknown",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"displayName\":\"K d4d4\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "events": [],
+          "further": {
+            "known": true
+          },
+          "id": "",
+          "in": {
+            "canSelf": null,
+            "further": {
+              "known": true
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "now": 1792584720000,
+          "op": "unknown",
+          "ret": "true"
+        }
+      ]
+    },
+    {
+      "name": "gates",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contacts",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792584120000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792584180000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792584240000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792584300000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "further": {
+            "known": true
+          },
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": {
+              "known": true
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792584360000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792584420000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792584480000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792584540000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792584600000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "further": {
+            "known": true
+          },
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": {
+              "known": true
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792584660000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792584720000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792584780000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792584840000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792584900000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "further": {
+            "known": true
+          },
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": {
+              "known": true
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792584960000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792585020000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": true
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792585080000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": true
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792585140000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792585200000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "further": {
+            "known": true
+          },
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": {
+              "known": true
+            },
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792585260000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": null,
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "key": "aregoland_unknown_policy",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792585380000,
+          "op": "raw",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792585440000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792585500000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792585560000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [
+                {
+                  "attestedIds": [
+                    "c3c3c3c3c3c3",
+                    "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  ],
+                  "devices": [
+                    {
+                      "deviceId": "c3c3c3c3c3c3"
+                    },
+                    {
+                      "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                    }
+                  ],
+                  "knownDeviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792585620000,
+          "op": "gate",
+          "persons": {
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "f6f6f6f6f6f6f6f6f6f6f6f6"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792585680000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792585740000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792585800000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [
+                {
+                  "attestedIds": [
+                    "c3c3c3c3c3c3",
+                    "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  ],
+                  "devices": [
+                    {
+                      "deviceId": "c3c3c3c3c3c3"
+                    },
+                    {
+                      "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                    }
+                  ],
+                  "knownDeviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792585860000,
+          "op": "gate",
+          "persons": {
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "f6f6f6f6f6f6f6f6f6f6f6f6"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792585920000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792585980000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792586040000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [
+                {
+                  "attestedIds": [
+                    "c3c3c3c3c3c3",
+                    "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  ],
+                  "devices": [
+                    {
+                      "deviceId": "c3c3c3c3c3c3"
+                    },
+                    {
+                      "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                    }
+                  ],
+                  "knownDeviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792586100000,
+          "op": "gate",
+          "persons": {
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "f6f6f6f6f6f6f6f6f6f6f6f6"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792586160000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": true
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792586220000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": true
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792586280000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "canSelf": false,
+          "events": [],
+          "id": "f6f6f6f6f6f6f6f6f6f6f6f6",
+          "in": {
+            "canSelf": false,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [
+                {
+                  "attestedIds": [
+                    "c3c3c3c3c3c3",
+                    "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  ],
+                  "devices": [
+                    {
+                      "deviceId": "c3c3c3c3c3c3"
+                    },
+                    {
+                      "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                    }
+                  ],
+                  "knownDeviceId": "c3c3c3c3c3c3"
+                }
+              ],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792586340000,
+          "op": "gate",
+          "persons": {
+            "pairs": [],
+            "rosters": [
+              {
+                "attestedIds": [
+                  "c3c3c3c3c3c3",
+                  "f6f6f6f6f6f6f6f6f6f6f6f6"
+                ],
+                "devices": [
+                  {
+                    "deviceId": "c3c3c3c3c3c3"
+                  },
+                  {
+                    "deviceId": "f6f6f6f6f6f6f6f6f6f6f6f6"
+                  }
+                ],
+                "knownDeviceId": "c3c3c3c3c3c3"
+              }
+            ],
+            "verbund": []
+          },
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "allow",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "key": "aregoland_unknown_policy",
+          "now": 1792586400000,
+          "op": "raw",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": null,
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_request_policy",
+          "now": 1792586460000,
+          "op": "raw",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "key": "aregoland_blocked",
+          "now": 1792586520000,
+          "op": "raw",
+          "ret": null,
+          "value": "[\"c3c3c3c3c3c3\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792586580000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropUnknown",
+          "now": 1792586640000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792586700000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": true
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropRequest",
+          "now": 1792586760000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792586820000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "strangerCalls",
+          "now": 1792586880000,
+          "op": "gate",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": false,
+            "persons": false
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c3c3c3c3c3c3",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792586940000,
+          "op": "gate",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_blocked": "[\"c3c3c3c3c3c3\"]",
+              "aregoland_contact_request_policy": "block",
+              "aregoland_contacts": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"K c3c3\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-10-20T12:00:00.000Z\"}]",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "asked": {
+            "canSelf": true,
+            "persons": true
+          },
+          "canSelf": true,
+          "events": [],
+          "id": "c8c8c8c8c8c8c8c8c8c8c8c8",
+          "in": {
+            "canSelf": true,
+            "further": null,
+            "persons": {
+              "pairs": [],
+              "rosters": [],
+              "verbund": []
+            },
+            "self": false
+          },
+          "kind": "dropIncoming",
+          "now": 1792587000000,
+          "op": "gate",
+          "ret": "true"
+        }
+      ]
+    }
+  ]
+}
