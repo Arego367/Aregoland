@@ -12,9 +12,18 @@
 //! * `queues` — whether a pair room holds a circle queue entry that is still
 //!   being tried, for the resend wake (CEO 3642au item 5).
 //!
-//! The groups themselves, the moments, the area stores and the receipt
-//! queues' writers are still the web's (the rest of card 11, listed on the
-//! cover sheet).
+//! * `groups` — the circle's groups (3893a): the member lists
+//!   `aregoland_group_members`, the meta `aregoland_group_meta` with the
+//!   founder binding, the device sync's two ways in and the readers the
+//!   receivers ask. This part lives in the START module (card 0.134.5): the
+//!   receivers, the call gate and the sync pot read the groups synchronously
+//!   from the start on, so the start module registers card 11 with this part
+//!   only and the cards module carries the rest — the same split as card 0's
+//!   reports, the other way round. Native builds carry all parts in one card.
+//!
+//! The moments, the area stores, the family rewards and the receipt queues'
+//! writers are still the web's (the rest of card 11, listed on the cover
+//! sheet).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"news": {"op": "note", …}}`, `{"queues": {"q": "live", …}}`. The
@@ -27,31 +36,46 @@ use serde_json::Value;
 
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod groups;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod news;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod queues;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod tile;
 
 #[derive(Debug, Default)]
 pub struct Circle {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     pub news: news::News,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CircleRead {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     pub news: news::NewsRead,
 }
 
 #[derive(Debug, Clone)]
 pub enum CircleAction {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     News(news::NewsAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Groups(groups::GroupsAction),
 }
 
 #[derive(Debug, Clone)]
 pub enum CircleQuery {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     News(news::NewsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Tile(tile::TileQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Queues(queues::QueuesQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Groups(groups::GroupsQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -68,7 +92,10 @@ impl<'de> Deserialize<'de> for CircleAction {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let (name, body) = part(Value::deserialize(d)?, "circle action").map_err(D::Error::custom)?;
         match name.as_str() {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "news" => news::NewsAction::parse(body).map(CircleAction::News),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "groups" => groups::GroupsAction::parse(body).map(CircleAction::Groups),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -79,9 +106,14 @@ impl<'de> Deserialize<'de> for CircleQuery {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let (name, body) = part(Value::deserialize(d)?, "circle query").map_err(D::Error::custom)?;
         match name.as_str() {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "news" => news::NewsQuery::parse(body).map(CircleQuery::News),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "tile" => tile::TileQuery::parse(body).map(CircleQuery::Tile),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "queues" => queues::QueuesQuery::parse(body).map(CircleQuery::Queues),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "groups" => groups::GroupsQuery::parse(body).map(CircleQuery::Groups),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -95,21 +127,33 @@ impl ViewModel for Circle {
     type Query = CircleQuery;
     type Done = Value;
 
+    #[allow(unused_variables)]
     fn read(&self, cx: &Context) -> Result<CircleRead, CoreError> {
-        Ok(CircleRead { news: self.news.read(cx)? })
+        Ok(CircleRead {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            news: self.news.read(cx)?,
+        })
     }
 
     fn query(&self, cx: &Context, q: CircleQuery) -> Result<Value, CoreError> {
         match q {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::News(q) => self.news.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Tile(q) => tile::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Queues(q) => queues::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::Groups(q) => groups::query(cx, q),
         }
     }
 
     fn act(&mut self, cx: &Context, action: CircleAction) -> Result<Value, CoreError> {
         let done = match action {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::News(a) => self.news.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleAction::Groups(a) => groups::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

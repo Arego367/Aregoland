@@ -20,8 +20,11 @@ use crate::viewmodel::JsonFace;
 // start module, the pairing guards and the vault fingerprint in the cards module.
 pub mod account;
 pub mod app;
-// Card 11 lives in the cards module only (3642x); native builds carry it too.
-#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+// Card 11 lives in the cards module (3642x) except its groups, which the
+// start module carries (3893a, card 0.134.5: the receivers read them from the
+// start on) — the start module registers card 11 with that part only. The test
+// module carries no card.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "test-module")))]
 pub mod circle;
 // Card 10 lives in the cards module only (3642w); native builds carry it too.
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -48,12 +51,18 @@ pub mod world;
 /// The cards the first screen needs (start module).
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 fn start_cards() -> Vec<Box<dyn JsonFace>> {
-    vec![
+    #[allow(unused_mut)]
+    let mut out: Vec<Box<dyn JsonFace>> = vec![
         Box::new(app::App::default()),
         Box::new(dashboard::Dashboard::default()),
         Box::new(account::Account::default()),
         Box::new(people::People),
-    ]
+    ];
+    // Card 11's groups (3893a): native builds have them in the one card of
+    // `later_cards`.
+    #[cfg(target_arch = "wasm32")]
+    out.push(Box::new(circle::Circle::default()));
+    out
 }
 
 /// The cards loaded after the first paint (cards module).

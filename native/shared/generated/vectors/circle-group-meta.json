@@ -1,0 +1,2085 @@
+{
+  "about": "Circle: the group meta aregoland_group_meta and its founder binding (3893a)",
+  "ids": [
+    "a1a1a1a1a1a1a1a1a1a1a1a1",
+    "b2b2b2b2b2b2b2b2b2b2b2b2",
+    "c3c3c3c3c3c3",
+    "d4d4d4d4d4d4d4d4d4d4d4d4",
+    "e5e5e5e5e5e5",
+    "f0f0f0f0f0f0",
+    "AC-12-34"
+  ],
+  "scenarios": [
+    {
+      "name": "the founder latch",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583400000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583400000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583400000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583400000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"}}",
+          "now": 1792584000000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Umbenannt\",\"avatar\":\"b\",\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583400000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583400000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Umbenannt\",\"avatar\":\"b\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}",
+          "now": 1792584060000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583400000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583400000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792582800000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792582800000\"},\"founderProofAt\":1792582800000}",
+          "now": 1792584120000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583400000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583400000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584060000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584060000\"},\"founderProofAt\":1792587600000}",
+          "now": 1792584180000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792587600000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792587600000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792587600000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792587600000\"},\"founderProofAt\":\"x\",\"arrival\":{\"by\":\"d4d4d4d4d4d4d4d4d4d4d4d4\"}}",
+          "now": 1792584240000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792583400000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792582200000}",
+          "now": 1792584300000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:06:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792583940000}",
+          "now": 1792584360000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]}}",
+          "now": 1792584420000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:08:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\"}}",
+          "now": 1792584480000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584060000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584060000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584060000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584060000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]}}",
+          "now": 1792584540000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584120000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584120000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:10:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584120000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584120000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]}}",
+          "now": 1792584600000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"kty\":\"EC\",\"x\":\"other\",\"y\":\"yy\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"e5e5e5e5e5e5\",\"to_member_id\":\"c3c3c3c3c3c3\",\"issued_at\":1792584120000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-e5-1792584120000\"}]}}",
+          "now": 1792584660000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":null}",
+          "now": 1792584720000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584780000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}],\"updatedAt\":\"2026-10-21T12:14:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"fg-0a0b0c0d0e0f\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]}",
+          "now": 1792584840000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}],\"updatedAt\":\"2026-10-21T12:15:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"fg-0a0b0c0d0e0f\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[]}",
+          "now": 1792584900000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}],\"updatedAt\":\"2026-10-21T12:16:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"fg-0a0b0c0d0e0f\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"ab\"}",
+          "now": 1792584960000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"fg-0a0b0c0d0e0f\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]}",
+          "now": 1792585020000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "fg-0a0b0c0d0e0f",
+          "now": 1792585080000,
+          "op": "handedOver",
+          "ret": "[\"c3c3c3c3c3c3\",\"d4d4d4d4d4d4d4d4d4d4d4d4\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792585140000,
+          "op": "handedOver",
+          "ret": "[\"c3c3c3c3c3c3\",\"d4d4d4d4d4d4d4d4d4d4d4d4\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "nobody",
+          "now": 1792585200000,
+          "op": "handedOver",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792585260000,
+          "op": "chained",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "fg-0a0b0c0d0e0f",
+          "now": 1792585320000,
+          "op": "chained",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584180000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584180000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}]},\"founderProofAt\":1792583940000,\"arrival\":{\"by\":\"c3c3c3c3c3c3\",\"byContact\":true,\"at\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:12:00.000Z\"},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "fg-0a0b0c0d0e0f",
+          "now": 1792585380000,
+          "op": "meta",
+          "ret": "{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":[{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"fg-0a0b0c0d0e0f\",\"from_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"to_member_id\":\"e5e5e5e5e5e5\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-d4-1792584060000\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "membership end, gates, delete",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"membershipEndedAt\":\"2026-10-21T12:01:00.000Z\"}}"
+            }
+          },
+          "ended": true,
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792584060000,
+          "op": "ended",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\",\"membershipEndedAt\":\"2026-10-21T12:01:00.000Z\"}}"
+            }
+          },
+          "ended": true,
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792584120000,
+          "op": "ended",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Wire\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"membershipEndedAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Wire\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584180000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584240000,
+          "op": "saveMeta",
+          "ret": null,
+          "undefBack": [
+            "membershipEndedAt"
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:05:00.000Z\",\"membershipEndedAt\":\"2026-10-21T12:05:00.000Z\"}}"
+            }
+          },
+          "ended": true,
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792584300000,
+          "op": "ended",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:06:00.000Z\"}}"
+            }
+          },
+          "ended": false,
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792584360000,
+          "op": "ended",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:06:00.000Z\"}}"
+            }
+          },
+          "ended": true,
+          "events": [],
+          "id": "nobody",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792584420000,
+          "op": "ended",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:06:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_moves",
+          "now": 1792584480000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-ffeeddccbbaa998877665544\":{\"to\":\"group-gmovedtarget0000000000\",\"startedAt\":1792583940000}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:06:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": true,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Gruppe 5544\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584540000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"},\"group-ffeeddccbbaa998877665544\":{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Gruppe 5544\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792584600000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"},\"group-ffeeddccbbaa998877665544\":{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Gruppe 5544\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"},\"group-ffeeddccbbaa998877665544\":{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Weiter\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-ffeeddccbbaa998877665544\"}"
+          ],
+          "in": {
+            "moved": true,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Weiter\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584660000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-ffeeddccbbaa998877665544\":{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Weiter\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584720000,
+          "op": "deleteMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-ffeeddccbbaa998877665544\":{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Weiter\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584780000,
+          "op": "deleteMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-ffeeddccbbaa998877665544\":{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Weiter\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "meta": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584840000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-ffeeddccbbaa998877665544\"}"
+          ],
+          "id": "group-ffeeddccbbaa998877665544",
+          "now": 1792584900000,
+          "op": "deleteLocal",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{}"
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": true,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-ffeeddccbbaa998877665544\",\"name\":\"Gruppe 5544\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792584960000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "ids",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"undefined\":{\"name\":\"ohne id\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"name\":\"ohne id\"}",
+          "now": 1792585080000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"undefined\":{\"name\":\"ohne id\",\"updatedAt\":\"2026-10-21T12:18:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "ids",
+          "ret": "[\"undefined\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "kaputt"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792585200000,
+          "op": "raw",
+          "ret": null,
+          "value": "kaputt"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "kaputt"
+            }
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "ids",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "kaputt"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792585320000,
+          "op": "meta",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"0\":{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:23:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"0\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792585380000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"0\":{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:24:00.000Z\",\"membershipEndedAt\":\"2026-10-21T12:24:00.000Z\"}}"
+            }
+          },
+          "ended": true,
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"0\"}"
+          ],
+          "id": "0",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792585440000,
+          "op": "ended",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"0\"}"
+          ],
+          "id": "0",
+          "now": 1792585500000,
+          "op": "deleteMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{}"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792585560000,
+          "op": "handedOver",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792585620000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "events": [],
+          "now": 1792585680000,
+          "op": "ids",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792585740000,
+          "op": "meta",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "meta": "{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792585800000,
+          "op": "saveMeta",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "ended": true,
+          "events": [],
+          "id": "0",
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "now": 1792585860000,
+          "op": "ended",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792585920000,
+          "op": "deleteMeta",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "null"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792585980000,
+          "op": "handedOver",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792586040000,
+          "op": "raw",
+          "ret": null,
+          "value": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "events": [],
+          "now": 1792586100000,
+          "op": "ids",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792586160000,
+          "op": "meta",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "meta": "{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792586220000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "ended": true,
+          "events": [],
+          "id": "0",
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "now": 1792586280000,
+          "op": "ended",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792586340000,
+          "op": "deleteMeta",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "5"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792586400000,
+          "op": "handedOver",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792586460000,
+          "op": "raw",
+          "ret": null,
+          "value": "\"ab\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "events": [],
+          "now": 1792586520000,
+          "op": "ids",
+          "ret": "[\"0\",\"1\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792586580000,
+          "op": "meta",
+          "ret": "\"a\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "meta": "{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792586640000,
+          "op": "saveMeta",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "ended": true,
+          "events": [],
+          "id": "0",
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "now": 1792586700000,
+          "op": "ended",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792586760000,
+          "op": "deleteMeta",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "\"ab\""
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792586820000,
+          "op": "handedOver",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792586880000,
+          "op": "raw",
+          "ret": null,
+          "value": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792586940000,
+          "op": "ids",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792587000000,
+          "op": "meta",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "events": [],
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "meta": "{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792587060000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "ended": true,
+          "events": [],
+          "id": "0",
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "now": 1792587120000,
+          "op": "ended",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792587180000,
+          "op": "deleteMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[]"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792587240000,
+          "op": "handedOver",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792587300000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792587360000,
+          "op": "ids",
+          "ret": "[\"0\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792587420000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:58:00.000Z\"}]"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"0\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": true
+          },
+          "meta": "{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792587480000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[{\"id\":\"0\",\"name\":\"Gruppe 0\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:59:00.000Z\",\"membershipEndedAt\":\"2026-10-21T12:59:00.000Z\"}]"
+            }
+          },
+          "ended": true,
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"0\"}"
+          ],
+          "id": "0",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792587540000,
+          "op": "ended",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[null]"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"0\"}"
+          ],
+          "id": "0",
+          "now": 1792587600000,
+          "op": "deleteMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "[null]"
+            }
+          },
+          "events": [],
+          "id": "0",
+          "now": 1792587660000,
+          "op": "handedOver",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792587720000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792587780000,
+          "op": "handedOver",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "events": [],
+          "id": "fg-0a0b0c0d0e0f",
+          "now": 1792587840000,
+          "op": "handedOver",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "events": [],
+          "now": 1792587900000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"},\"group-123412341234123412341234\":{\"id\":\"group-123412341234123412341234\",\"name\":\"Gruppe 1234\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T13:06:00.000Z\"}}"
+            },
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-123412341234123412341234\"}"
+          ],
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "meta": "{\"id\":\"group-123412341234123412341234\",\"name\":\"Gruppe 1234\",\"createdAt\":\"2026-10-20T12:00:00.000Z\"}",
+          "now": 1792587960000,
+          "op": "saveMeta",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"},\"group-123412341234123412341234\":{\"id\":\"group-123412341234123412341234\",\"name\":\"Gruppe 1234\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T13:06:00.000Z\"}}"
+            },
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-123412341234123412341234",
+          "now": 1792588020000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-123412341234123412341234\",\"name\":\"Gruppe 1234\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T13:06:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"},\"group-123412341234123412341234\":{\"id\":\"group-123412341234123412341234\",\"name\":\"Gruppe 1234\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T13:08:00.000Z\",\"membershipEndedAt\":\"2026-10-21T13:08:00.000Z\"}}"
+            },
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"owner_handover\":[null]}},\"fg-0a0b0c0d0e0f\":{\"id\":\"fg-0a0b0c0d0e0f\",\"name\":\"Gruppe 0e0f\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"ownerHandover\":\"xy\"}}"
+            }
+          },
+          "ended": true,
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-123412341234123412341234\"}"
+          ],
+          "id": "group-123412341234123412341234",
+          "in": {
+            "moved": false,
+            "removed": false
+          },
+          "now": 1792588080000,
+          "op": "ended",
+          "ret": "true"
+        }
+      ]
+    },
+    {
+      "name": "a checked proof remembered",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": null
+            }
+          },
+          "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "identity",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": null,
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_members",
+          "now": 1792584120000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792584180000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584240000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792584300000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583460000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583460000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584360000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583700000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583700000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:07:00.001Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792584420000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":false,\"heals\":false,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:07:00.001Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584480000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792583700000,\"updatedAt\":\"2026-10-21T12:07:00.001Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\"},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:09:00.001Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792584540000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\"},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:09:00.001Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584600000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\"},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:09:00.001Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:11:00.001Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792584660000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:11:00.001Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584720000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"}]},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:11:00.001Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich Selbst\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-a1-1792584060000\"}]},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:13:00.002Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"}]",
+          "now": 1792584780000,
+          "op": "upsert",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583580000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583580000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-a1-1792584060000\"}]}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich Selbst\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-a1-1792584060000\"}]},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:13:00.002Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792584840000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"c3c3c3c3c3c3\",\"to_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"issued_at\":1792584000000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-c3-1792584000000\"},{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"from_member_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"to_member_id\":\"d4d4d4d4d4d4d4d4d4d4d4d4\",\"issued_at\":1792584060000,\"account_key_jwk\":{\"y\":\"yy\",\"x\":\"xx\",\"kty\":\"EC\"},\"sig\":\"h-a1-1792584060000\"}]},\"founderProofAt\":1792584000000,\"updatedAt\":\"2026-10-21T12:13:00.002Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich Selbst\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792587600000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792587600000\"},\"founderProofAt\":1792587600000}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792584900000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792587600000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792587600000\"},\"founderProofAt\":1792587600000}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792587600000,\"updatedAt\":\"2026-10-21T12:16:00.001Z\"}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792584960000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792587600000,\"updatedAt\":\"2026-10-21T12:16:00.001Z\"}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792585020000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"},\"founderProofAt\":1792587600000,\"updatedAt\":\"2026-10-21T12:16:00.001Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProofAt\":\"x\"}}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792585080000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProofAt\":\"x\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProofAt\":1792583940000,\"updatedAt\":\"2026-10-21T12:19:00.001Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"}}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792585140000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProofAt\":1792583940000,\"updatedAt\":\"2026-10-21T12:19:00.001Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"}}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792585200000,
+          "op": "meta",
+          "ret": "{\"id\":\"group-00112233445566778899aabb\",\"name\":\"Gruppe aabb\",\"createdAt\":\"2026-10-20T12:00:00.000Z\",\"founderProofAt\":1792583940000,\"updatedAt\":\"2026-10-21T12:19:00.001Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792583940000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792583940000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":\"text\"}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_group_meta",
+          "now": 1792585260000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"group-00112233445566778899aabb\":\"text\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\"},\"undefined\":{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\",\"founderProofAt\":1792584000000}}"
+            }
+          },
+          "events": [
+            "aregoland-group-members-changed {\"groupId\":\"group-00112233445566778899aabb\"}",
+            "aregoland-group-members-changed {}"
+          ],
+          "id": "group-00112233445566778899aabb",
+          "in": {
+            "me": "a1a1a1a1a1a1a1a1a1a1a1a1",
+            "moved": false,
+            "name": "Ich Selbst",
+            "notMay": [],
+            "removed": false
+          },
+          "members": "[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\"}]",
+          "now": 1792585320000,
+          "op": "heal",
+          "ret": null,
+          "verdict": "{\"kind\":\"accept\",\"ownerMemberId\":\"c3c3c3c3c3c3\",\"attested\":true,\"heals\":true,\"proof\":{\"v\":1,\"group_id\":\"group-00112233445566778899aabb\",\"founder_member_id\":\"c3c3c3c3c3c3\",\"members_digest\":\"dddddddd\",\"issued_at\":1792584000000,\"founder_account_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"},\"sig\":\"sig-1792584000000\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\"},\"undefined\":{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\",\"founderProofAt\":1792584000000}}"
+            }
+          },
+          "events": [],
+          "id": "group-00112233445566778899aabb",
+          "now": 1792585380000,
+          "op": "meta",
+          "ret": "{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_group_members": "{\"group-00112233445566778899aabb\":[{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"N c3c3\",\"role\":\"owner\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"N a1a1\",\"role\":\"member\"}]}",
+              "aregoland_group_meta": "{\"group-00112233445566778899aabb\":{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\"},\"undefined\":{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\",\"founderProofAt\":1792584000000}}"
+            }
+          },
+          "events": [],
+          "id": "undefined",
+          "now": 1792585440000,
+          "op": "meta",
+          "ret": "{\"0\":\"t\",\"1\":\"e\",\"2\":\"x\",\"3\":\"t\",\"updatedAt\":\"2026-10-21T12:22:00.000Z\",\"founderProofAt\":1792584000000}"
+        }
+      ]
+    }
+  ]
+}

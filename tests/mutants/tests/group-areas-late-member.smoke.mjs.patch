@@ -1,6 +1,6 @@
 --- a/src/app/lib/menschen-group-members.ts
 +++ b/src/app/lib/menschen-group-members.ts
-@@ -991,7 +991,7 @@
+@@ -773,7 +773,7 @@
      name: meta.name,
      avatar: meta.avatar,
      founderProof: meta.founderProof,

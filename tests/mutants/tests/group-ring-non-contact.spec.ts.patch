@@ -1,10 +1,13 @@
---- a/src/app/lib/menschen-group-members.ts
-+++ b/src/app/lib/menschen-group-members.ts
-@@ -418,7 +418,6 @@
-   // 3509g) was ever asked — and his call key, so even a call a contact started
-   // stayed without his picture and voice. Passing here decides nothing: the
-   // ring handler asks its own gate, a key is only read by a call I am in.
--  "group_call_ring",
-   "group_call_cancel",
-   "group_call_key",
- ]);
+--- a/core/src/cards/circle/groups.rs
++++ b/core/src/cards/circle/groups.rs
+@@ -51,8 +51,8 @@
+ const NO_NAME: &str = "";
+ 
+ /// The inner `_t` of the decrypted packets that are group traffic (4.12, 3509ae).
+-const GROUP_TRAFFIC_TYPES: [&str; 7] =
+-    ["group_msg", "group_file_start", "group_file_chunk", "group_event", "group_call_ring", "group_call_cancel", "group_call_key"];
++const GROUP_TRAFFIC_TYPES: [&str; 6] =
++    ["group_msg", "group_file_start", "group_file_chunk", "group_event", "group_call_cancel", "group_call_key"];
+ 
+ /// The names a plain object or array answers through its prototype.
+ const PROTO_NAMES: [&str; 12] = [

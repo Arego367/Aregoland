@@ -556,20 +556,29 @@ ok((await evaluateGroupFounderBinding({
 // bekannte Zeilen wiederzuerkennen. Ein neuer Schreiber taucht in der Liste auf,
 // die Gleichheit unten fällt, und wer ihn baut, muss ihn hier eintragen — und
 // dabei sagen, wie er es mit der Bindung hält.
-const modul = readFileSync(new URL("../src/app/lib/menschen-group-members.ts", import.meta.url), "utf8");
+//
+// 3893a: Die Schreiber des Meta-Topfs stehen seit dem Umzug in den Kern in
+// `core/src/cards/circle/groups.rs` (Rust); der Leser liest dort. Was in der
+// Web-Datei blieb (der Stempel-Nachzug), prüft er weiter in ihr.
+const modul = readFileSync(new URL("../core/src/cards/circle/groups.rs", import.meta.url), "utf8");
+const adapter = readFileSync(new URL("../src/app/lib/menschen-group-members.ts", import.meta.url), "utf8");
 
-/** Jede Funktion, die `writeAllMeta` aufruft, mit ihrem Rumpf (Kommentare raus). */
+/**
+ * Jede Funktion, die in den Meta-Topf schreibt (`write_meta(`, oder roh über
+ * `js::write(` mit einem übergebenen Schlüssel), mit ihrem Rumpf (Kommentare raus).
+ */
 function metaSchreiber(quelle) {
   const gefunden = new Map();
   let name = null, rumpf = [];
   for (const zeile of quelle.split("\n")) {
-    const kopf = zeile.match(/^(?:export )?(?:async )?function (\w+)/);
+    const kopf = zeile.match(/^(?:pub(?:\(crate\))? )?fn (\w+)/);
     if (kopf) { name = kopf[1]; rumpf = []; }
     if (name === null) continue;
     rumpf.push(zeile);
     if (/^\}/.test(zeile)) {
-      const code = rumpf.filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
-      if (name !== "writeAllMeta" && /\bwriteAllMeta\(/.test(code)) gefunden.set(name, code);
+      const code = rumpf.filter((l) => !/^\s*\/\//.test(l)).join("\n");
+      const eigene = name === "write_meta" || name === "write_members";
+      if (!eigene && /\b(write_meta|js::write)\(/.test(code)) gefunden.set(name, code);
       name = null;
     }
   }
@@ -580,19 +589,18 @@ function metaSchreiber(quelle) {
 // ungeprüft in den Topf — dann fällt die Gleichheit darunter.
 const ERLAUBTE_SCHREIBER = {
   // gehen durch den Riegel und retten die Bindung
-  saveGroupMeta: /keepFounderBinding\(/,
-  applyIncomingGroup: /keepFounderBinding\(/,
-  // löschen den ganzen Eintrag — da ist nichts zu retten
-  deleteGroupMeta: /\bdelete /,
-  // dasselbe, nur ohne Lösch-Notiz an meine anderen Geräte (Gruppen-Umzug 1414,
+  save_meta: /keep_binding\(/,
+  apply_incoming: /keep_binding\(/,
+  // löschen den ganzen Eintrag — da ist nichts zu retten. `delete_from` ist
+  // `deleteGroupMeta` und sein Zwilling ohne Lösch-Notiz (Gruppen-Umzug 1414,
   // Card 11.36): beim Umzug ist die Gruppe nicht weg, sie heißt anders — eine
   // Notiz auf die ALTE Kennung wäre ein Wettlauf mit dem Neuzugang der neuen.
-  // Für die Bindung ist er so unbedenklich wie sein Zwilling darüber: er nimmt
-  // den ganzen Eintrag weg, es bleibt nichts zu retten.
-  deleteGroupMetaLocalOnly: /\bdelete /,
-  applyRemoveGroup: /\bdelete /,
+  // Für die Bindung ist er so unbedenklich wie das Löschen: er nimmt den ganzen
+  // Eintrag weg, es bleibt nichts zu retten.
+  delete_from: /delete_member\(/,
+  apply_remove: /delete_member\(/,
   // streut den vorhandenen Eintrag, die Bindung kommt also von selbst mit
-  touchGroupMeta: /\.\.\.meta,/,
+  touch_meta: /with_member\(&meta, "updatedAt"/,
 };
 
 const schreiber = metaSchreiber(modul);
@@ -603,28 +611,28 @@ for (const [name, regel] of Object.entries(ERLAUBTE_SCHREIBER)) {
   ok(schreiber.has(name) && regel.test(schreiber.get(name)),
     `4f-6 ${name} hält seine Zusage zur Gründer-Bindung`);
 }
-ok(!/metaMap\[g\.id\] = meta;/.test(modul),
+ok(!/set\(&mut meta_map, &id, g\b/.test(modul),
   "4f-6 der rohe Direkt-Schreiber aus dem Abgleich ist weg");
-// Dazu die zwei Zeilen, die 1380ad zumachen: der behauptete Stempel fällt beim
+// Dazu die zwei Stellen, die 1380ad zumachen: der behauptete Stempel fällt beim
 // Schreiben weg, und der geprüfte wird danach nachgezogen. Abschnitt 4h prüft
 // die Regel, diese Zeilen ihren Einbau — der Nachzug ist asynchron und wird
 // dort direkt aufgerufen, also hinge er sonst an nichts.
-ok(/keepFounderBinding\(local, \{ \.\.\.meta, founderProofAt: undefined \}\)/.test(modul),
+ok(/next\.set\("founderProofAt", None\);\s*let entry = keep_binding\(cx, local\.as_ref\(\), &next\)/.test(modul),
   "4f-6 der Abgleich schreibt den behaupteten Stempel gar nicht erst");
-ok(/stampCatchUp[\s\S]{0,120}adoptSyncedFounderStamp\(g\.id, meta\.founderProof, members\)/.test(modul),
+ok(/stampCatchUp[\s\S]{0,120}adoptSyncedFounderStamp\(g\.id, g\.founderProof, g\.members\)/.test(adapter),
   "4f-6 … und zieht den geprüften danach nach");
 
 // Gegen-Anker zum Gegen-Anker: der Leser muss einen NEUEN Schreiber auch
 // wirklich sehen. Ohne diese Zeile wäre nicht geprüft, ob er mehr kann als die
 // bekannten Namen wiederzufinden — genau der Fehler, den er ablösen soll.
 const mitFremdemSchreiber = modul + `
-export function restoreGroupsFromBackup(groups) {
-  const map = readAllMeta();
-  for (const g of groups) map[g.id] = g;
-  writeAllMeta(map);
+fn restore_groups_from_backup(cx: &Context, groups: &[Jv]) {
+    let mut map = meta_all(cx);
+    for g in groups { let _ = set(&mut map, "x", g.clone()); }
+    write_meta(cx, &map);
 }
 `;
-ok(metaSchreiber(mitFremdemSchreiber).has("restoreGroupsFromBackup"),
+ok(metaSchreiber(mitFremdemSchreiber).has("restore_groups_from_backup"),
   "4f-6 ein neu danebengestellter Schreiber fällt dem Leser auf");
 
 // ── 4g. Der Ruhestand: ein Rückspulen heilt erst bei der nächsten Änderung ──

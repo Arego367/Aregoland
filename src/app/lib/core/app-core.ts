@@ -77,12 +77,20 @@ const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports'])
  */
 const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity']);
 
+/**
+ * Card 11's parts that live in the START module (3893a): the groups, read by
+ * the receivers, the call gate and the sync pot from the start on. Card 11's
+ * other parts (and its read model) are in the cards module.
+ */
+const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups']);
+
 function namesPart(payload: unknown, parts: ReadonlySet<string>): boolean {
   return !!payload && typeof payload === 'object' && Object.keys(payload).some((k) => parts.has(k));
 }
 
 function inCardsModule(card: CoreCard, payload?: unknown): boolean {
   if (card === CoreCard.Account) return !namesPart(payload, START_MODULE_ACCOUNT_PARTS);
+  if (card === CoreCard.Circle) return !namesPart(payload, START_MODULE_CIRCLE_PARTS);
   if (CARDS_MODULE_CARDS.has(card)) return true;
   return card === CoreCard.App && namesPart(payload, CARDS_MODULE_APP_PARTS);
 }

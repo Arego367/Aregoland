@@ -1,0 +1,12 @@
+--- a/core/src/cards/circle/groups.rs
++++ b/core/src/cards/circle/groups.rs
+@@ -617,7 +617,8 @@
+ fn keep_binding(cx: &Context, prev: Option<&Jv>, next: &Lit) -> Result<Lit, CoreError> {
+     let limit = cx.clock.now() as f64 + FUTURE_TOLERANCE_MS;
+     let incoming_at = proof_stamp(js::lit_get(next, "founderProofAt"));
+-    let at = proof_stamp(chain(prev, "founderProofAt")?.as_ref()).max(if incoming_at <= limit { incoming_at } else { 0.0 });
++    let at = if incoming_at > 0.0 { incoming_at } else { proof_stamp(chain(prev, "founderProofAt")?.as_ref()) }; // mutant 3893a: the incoming stamp wins, also lower or from the future
++    let _ = limit;
+     let prev_proof = chain(prev, "founderProof")?;
+     let incoming = js::lit_get(next, "founderProof").cloned();
+     let usable = match &incoming {

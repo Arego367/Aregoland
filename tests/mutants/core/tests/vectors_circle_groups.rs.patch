@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/groups.rs
++++ b/core/src/cards/circle/groups.rs
+@@ -400,7 +400,7 @@
+ fn normalize(m: &Jv) -> Result<Jv, CoreError> {
+     let owner = match m {
+         Jv::Null => false,
+-        x => js::is_text(member(x, "role")?.as_ref(), "owner"),
++        x => member(x, "role")?.is_some(), // mutant 3893a: a stored `admin` keeps its role
+     };
+     if owner {
+         return Ok(m.clone());

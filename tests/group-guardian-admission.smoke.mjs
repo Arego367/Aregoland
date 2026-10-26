@@ -938,7 +938,12 @@ function kindHandler() {
     const quelle = readFileSync(new URL("../src/app/lib/menschen-group-members.ts", import.meta.url), "utf8");
     const ab = quelle.indexOf("export function applyIncomingGroup");
     const zweig = quelle.slice(ab, quelle.indexOf("\n}\n", ab));
-    ok(/if \(!local && !mayJoinGroup\(g\.id\)\) \{\s*deferIncomingEntry\(\);\s*return false;/.test(zweig),
+    // 3893a: the rule is the core's (`apply_incoming`), the deferral the web's.
+    const kern = readFileSync(new URL("../core/src/cards/circle/groups.rs", import.meta.url), "utf8");
+    const kab = kern.indexOf("fn apply_incoming(");
+    const kzweig = kern.slice(kab, kern.indexOf("\n}\n", kab));
+    ok(/mayJoin: mayJoinGroup\(id\)/.test(zweig) && /if \(r\.defer\) deferIncomingEntry\(\);/.test(zweig)
+      && /if !known && !may_join \{\s*return Ok\(Applied::Defer\);/.test(kzweig),
       "8h refused means deferred, not dropped — the next sync brings the group again");
     const init = quelle.slice(quelle.indexOf("export function initGroupSync"));
     ok(init.indexOf("initGroupAdmissionSync()") > 0 && init.indexOf("initGroupAdmissionSync()") < init.indexOf("registerSyncPot<SyncedGroup>"),
