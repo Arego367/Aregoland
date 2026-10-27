@@ -16,7 +16,8 @@
 //       it any more), waits (up to 15 min) until elternteil is its contact.
 //       Then family.child-setup on elternteil links it, with `hold` running.
 //   node scripts/devices/server-child.mjs status
-//       role, level, the guardian link as the Familie screen shows it.
+//       role, level, the guardian link as the Familie screen shows it, and
+//       whether its guardian blocked „Fragen im Anruf hochstimmen" (P152).
 //   node scripts/devices/server-child.mjs link <AG1k:…>
 //       elternteil's stamped child code into the child's „Kein QR? Code
 //       eingeben" (the scan without a camera) and „Verknüpfen" — the signed
@@ -27,10 +28,14 @@
 //       the page online for --stay seconds: its partner halves answer
 //       elternteil's scenarios (house.call-questions: join the house, join the
 //       call on the house screen). `shot` asks this page for its screenshots.
-//   node scripts/devices/server-child.mjs shot <name>
+//   node scripts/devices/server-child.mjs shot <name> [--fragen]
 //       a screenshot of the page into --shots/<name>.png — of the running
 //       `hold` page when one runs (it takes it within seconds), else of a
-//       page opened for it.
+//       page opened for it. --fragen opens the house call's „Fragen" sheet
+//       first (P152's view of the child).
+//   node scripts/devices/server-child.mjs ask "<text>"
+//       beside a running `hold`: the child asks <text> in the house call's
+//       „Fragen" sheet („Frage senden"), as Prüf-K does in P152.
 //
 // Options for every command: --profile <dir> (default ~/skript-kind-profile,
 // the account's keys live there — keep it), --base <url> (default dev),
@@ -46,7 +51,7 @@ const a = parseChildArgs(process.argv.slice(2));
 if (a.error) { console.log(a.error); process.exit(2); }
 const SHOTS = resolve(a.shots);
 const LOCK = join(a.profile, '.server-child.lock');
-/** `shot` while `hold` runs: the request it leaves and the hold page answers. */
+/** `shot`/`ask` while `hold` runs: the request it leaves (JSON) and the hold page answers. */
 const SHOT_REQUEST = join(a.profile, '.server-child.shot');
 
 const say = (line) => console.log(`${new Date().toLocaleTimeString('de-DE')} ${line}`);
@@ -152,19 +157,48 @@ async function linkState(page) {
   return 'kein Verwalter verknüpft';
 }
 
+/** The house call's „Fragen" sheet, opened when it is not (3964j). False when the call shows no such button. */
+async function openQuestions(page) {
+  const sheet = page.getByRole('dialog', { name: 'Fragen' });
+  if (await sheet.isVisible().catch(() => false)) return true;
+  const button = page.getByRole('button', { name: /^Fragen/ }).first();
+  if (!(await button.isVisible().catch(() => false))) return false;
+  await button.click();
+  await sheet.waitFor({ timeout: 10_000 }).catch(() => {});
+  return sheet.isVisible().catch(() => false);
+}
+
+/** What the hold page does for a request: `{ file, fragen, ask }`. Answers a line for the asking command. */
+async function serve(page, req) {
+  if (req.ask || req.fragen) {
+    if (!(await openQuestions(page))) return 'no house call with „Fragen" on the page';
+  }
+  if (req.ask) {
+    await page.getByLabel('Deine Frage').fill(req.ask);
+    await page.getByRole('button', { name: 'Frage senden' }).click();
+    await page.waitForTimeout(2000);
+  }
+  if (req.file) await page.screenshot({ path: req.file, fullPage: true });
+  return 'ok';
+}
+
 async function main() {
-  // `shot` beside a running hold: the hold page takes it.
-  if (a.cmd === 'shot' && lockHolder()?.what?.startsWith('hold')) {
-    const file = join(SHOTS, `${a.name}.png`);
+  // `shot`/`ask` beside a running hold: the hold page does it.
+  if ((a.cmd === 'shot' || a.cmd === 'ask') && lockHolder()?.what?.startsWith('hold')) {
+    const file = join(SHOTS, a.cmd === 'shot' ? `${a.name}.png` : `ask-${Date.now()}.png`);
+    const answer = `${file}.antwort`;
     mkdirSync(SHOTS, { recursive: true });
-    try { unlinkSync(file); } catch { /* none yet */ }
-    writeFileSync(SHOT_REQUEST, file);
+    for (const f of [file, answer]) { try { unlinkSync(f); } catch { /* none yet */ } }
+    writeFileSync(SHOT_REQUEST, JSON.stringify({ file, answer, fragen: !!a.fragen, ask: a.text ?? null }));
     const end = Date.now() + 30_000;
-    while (Date.now() < end && !existsSync(file)) await new Promise((r) => setTimeout(r, 500));
-    if (!existsSync(file)) { say(`FAILED: the hold page did not take the screenshot in 30 s`); process.exit(1); }
-    say(`screenshot ${file} (of the hold page)`);
+    while (Date.now() < end && !existsSync(answer)) await new Promise((r) => setTimeout(r, 500));
+    const said = existsSync(answer) ? readFileSync(answer, 'utf8') : null;
+    try { unlinkSync(answer); } catch { /* none */ }
+    if (said !== 'ok') { say(`FAILED: ${said ?? 'the hold page did not answer in 30 s'}`); process.exit(1); }
+    say(a.cmd === 'shot' ? `screenshot ${file} (of the hold page)` : `asked „${a.text}" — screenshot ${file}`);
     return;
   }
+  if (a.cmd === 'ask') { say('FAILED: ask needs a running `hold` (the child in the house call)'); process.exit(2); }
   let page = await open('');
   try {
     if (a.cmd === 'setup') {
@@ -201,7 +235,8 @@ async function main() {
     if ((await heldRole(page)) !== ROLE) return fail(page, `this profile holds no ${ROLE} role — run "setup" first`, 2);
     if (a.cmd === 'status') {
       await toFamily(page).catch(() => {});
-      say(`role ${ROLE}; level ${await level(page) ?? '?'}; guardian: ${await linkState(page)}`);
+      const votes = await page.evaluate(() => { try { return localStorage.getItem('aregoland_child_call_votes'); } catch { return null; } }).catch(() => null);
+      say(`role ${ROLE}; level ${await level(page) ?? '?'}; guardian: ${await linkState(page)}; „Fragen im Anruf hochstimmen": ${votes === 'false' ? 'vom Verwalter aus' : 'an'}`);
       return;
     }
     if (a.cmd === 'link') {
@@ -231,9 +266,14 @@ async function main() {
       let lastSay = Date.now();
       while (Date.now() < until) {
         if (existsSync(SHOT_REQUEST)) {
-          const file = readFileSync(SHOT_REQUEST, 'utf8').trim();
-          try { unlinkSync(SHOT_REQUEST); } catch { /* taken */ }
-          await page.screenshot({ path: file, fullPage: true }).then(() => say(`  screenshot ${file}`), (e) => say(`  screenshot failed: ${e?.message ?? e}`));
+          let req = null;
+          try { req = JSON.parse(readFileSync(SHOT_REQUEST, 'utf8')); } catch { /* half written: next tick */ }
+          if (req) {
+            try { unlinkSync(SHOT_REQUEST); } catch { /* taken */ }
+            const said = await serve(page, req).catch((e) => `failed: ${e?.message ?? e}`);
+            say(`  ${req.ask ? `asked „${req.ask}"` : 'screenshot'} → ${said}${req.file ? ` (${req.file})` : ''}`);
+            if (req.answer) writeFileSync(req.answer, said);
+          }
         }
         if (Date.now() - lastSay > 300_000) { lastSay = Date.now(); say(`  still holding, ${Math.round((until - Date.now()) / 1000)} s left`); }
         await page.waitForTimeout(1000);
@@ -246,7 +286,8 @@ async function main() {
       await page.waitForTimeout(3000);
       mkdirSync(SHOTS, { recursive: true });
       const file = join(SHOTS, `${a.name}.png`);
-      await page.screenshot({ path: file, fullPage: true });
+      const said = await serve(page, { file, fragen: !!a.fragen });
+      if (said !== 'ok') return fail(page, said);
       say(`screenshot ${file}`);
     }
   } finally {

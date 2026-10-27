@@ -4,7 +4,7 @@
 //      the setup drive takes it at „Ab 6" (a level-0 account asks nobody for
 //      contact, 441i; from 12 no guardian lowers it, 3964i) under its own name;
 //   2. the script's commands and options: setup | status | link <AG1k:…> |
-//      hold [--stay] | shot <name>, the profile ~/skript-kind-profile by
+//      hold [--stay] | shot <name> [--fragen] | ask <text> (3964j), the profile ~/skript-kind-profile by
 //      default; a link without a child code, a shot name with a path in it and
 //      a stay out of range are refused before any browser starts;
 //   3. the script runs in that role, and `shot` beside a running `hold` asks
@@ -48,6 +48,9 @@ ok("hold stays 900 s, or --stay", p("hold").stay === 900 && p("hold --stay 1800"
 ok("a stay out of range is refused", !!p("hold --stay 0").error && !!p(`hold --stay ${STAY_MAX + 1}`).error && !!p("hold --stay 10m").error);
 ok("shot takes a plain name", p("shot vor-aus").name === "vor-aus");
 ok("a shot name with a path is refused", !!p("shot ../x").error && !!p("shot a/b").error && !!p("shot").error);
+ok("shot --fragen opens the call's questions first", p("shot vor-aus --fragen").fragen === true && p("shot vor-aus").fragen === false);
+ok("ask takes the question's text", p("ask Prüf-Frage-K").text === "Prüf-Frage-K");
+ok("ask without a text, or one too long, is refused", !!p("ask").error && !!p("ask --stay").error && !!parseChildArgs(["ask", "x".repeat(501)], "/h").error);
 ok("--profile, --base and --shots are taken", (() => {
   const r = p("status --profile /p --base https://x.test/ --shots /s");
   return r.profile === "/p" && r.base === "https://x.test" && r.shots === "/s";
@@ -57,7 +60,8 @@ ok("--profile, --base and --shots are taken", (() => {
 const script = read("scripts/devices/server-child.mjs");
 ok("the script runs in that role, from the argument module", /import \{ CHILD_ROLE as ROLE, parseChildArgs \} from '\.\/server-child-args\.mjs';/.test(script)
   && /#testwelt=1&einrichten=\$\{ROLE\}/.test(script));
-ok("a shot beside a running hold asks the hold page", /if \(a\.cmd === 'shot' && lockHolder\(\)\?\.what\?\.startsWith\('hold'\)\)/.test(script) && /existsSync\(SHOT_REQUEST\)/.test(script));
+ok("a shot or ask beside a running hold asks the hold page", /if \(\(a\.cmd === 'shot' \|\| a\.cmd === 'ask'\) && lockHolder\(\)\?\.what\?\.startsWith\('hold'\)\)/.test(script) && /existsSync\(SHOT_REQUEST\)/.test(script));
+ok("ask sends through the call's „Fragen“ sheet", /getByLabel\('Deine Frage'\)\.fill\(req\.ask\)/.test(script) && /getByRole\('button', \{ name: 'Frage senden' \}\)/.test(script));
 ok("link goes through the child's code entry (the scan without a camera)", /getByRole\('button', \{ name: 'Kein QR\? Code eingeben' \}\)/.test(script)
   && /getByLabel\('Verknüpfungscode vom Elternteil'\)\.fill\(a\.code\)/.test(script));
 

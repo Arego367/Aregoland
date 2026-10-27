@@ -5,14 +5,16 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const CHILD_ROLE = 'skript-kind';
-export const COMMANDS = Object.freeze(['setup', 'status', 'link', 'hold', 'shot']);
-export const USAGE = 'usage: server-child.mjs setup | status | link <AG1k:…> | hold [--stay 900] | shot <name>'
+export const COMMANDS = Object.freeze(['setup', 'status', 'link', 'hold', 'shot', 'ask']);
+export const USAGE = 'usage: server-child.mjs setup | status | link <AG1k:…> | hold [--stay 900] | shot <name> [--fragen] | ask <text>'
   + '   (options: --profile <dir> --base <url> --shots <dir>)';
 /** The longest `hold` — two hours; P152 needs well under one. */
 export const STAY_MAX = 7200;
 /** A stamped child code as the guardian's „Kind hinzufügen" shows it; the app reads it in full. */
 const CODE_RE = /^AG1k:[A-Za-z0-9._-]{8,300}$/;
 const SHOT_RE = /^[A-Za-z0-9._-]{1,60}$/;
+/** A question's longest text — the call's own limit (`CALL_QUESTION_MAX_CHARS`). */
+export const ASK_MAX = 500;
 
 /** The command line → `{ cmd, code?, name?, stay, profile, base, shots }` or `{ error }`. */
 export function parseChildArgs(argv, home = homedir()) {
@@ -37,6 +39,13 @@ export function parseChildArgs(argv, home = homedir()) {
   if (cmd === 'shot') {
     if (!SHOT_RE.test(arg ?? '')) return { error: 'shot needs a name of letters, digits, . _ - (at most 60)' };
     out.name = arg;
+    // 3964j: the call's „Fragen" sheet opened first — the child's view P152 pictures.
+    out.fragen = argv.includes('--fragen');
+  }
+  if (cmd === 'ask') {
+    const text = (arg ?? '').trim();
+    if (!text || text.startsWith('--') || text.length > ASK_MAX) return { error: `ask needs the question's text (1 to ${ASK_MAX} characters, in quotes)` };
+    out.text = text;
   }
   if (cmd === 'hold') {
     const raw = opt('stay', '900');

@@ -11,7 +11,7 @@
 //      catalog marks house.call-questions so;
 //   4. while kind holds the call: busy for partners' calls, no reload, no
 //      scenario of its own, and only until the hold's time;
-//   5. kind joins on the house screen as the house screen does — a child's
+//   5. the child (skript-kind since 3964j) joins on the house screen as the house screen does — a child's
 //      request straight to its own guardian as founder (3329au) — and names
 //      what keeps P152 from it instead of setting it.
 //
@@ -80,6 +80,9 @@ const cat = read("src/app/lib/testmode/catalog.ts");
 ok("house.call-questions runs on order only, and is in the catalog", /id: 'house\.call-questions',\s*onOrder: true,/.test(cat) && /houseCall,\s*houseCallQuestions,/.test(cat));
 ok("its row stands in the core's table", /row\("house\.call-questions", "house"/.test(read("core/src/testmode/table.rs")));
 ok("it ends on the tester's word", /if \(startedOn && !orderStands\(await fetchOrder\(\), startedOn\)\) return;/.test(cat));
+ok("its child is the server child skript-kind, never a shared role (3964j)",
+  /\(await partners\(\)\)\.find\(\(x\) => x\.role === SCRIPT_CHILD_ROLE\)/.test(cat.slice(cat.indexOf("const houseCallQuestions"), cat.indexOf("const familyChildSetup")))
+  && !/x\.role === 'kind'/.test(cat.slice(cat.indexOf("const houseCallQuestions"), cat.indexOf("const familyChildSetup"))));
 
 // 4
 const { holdForHouseCall, houseCallHeld, servingPartnerCall } = await import("../src/app/lib/testmode/partner-half.ts");
