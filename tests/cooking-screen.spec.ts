@@ -129,6 +129,11 @@ test.describe('Kochen', () => {
     // Back on the page the stepper still stands at the chosen persons; the stored recipe is unchanged.
     await expect(h.getByText('500 g')).toBeVisible();
     expect(await page.evaluate(async (m) => (await import(m)).recipeAmounts('Pfannkuchen'), MODUL)).toEqual(['2', '250 g', '500 ml', '3 Stück']);
+    // Back to the list and opened again: the recipe stands at its stored persons.
+    await h.getByRole('button', { name: 'Zurück' }).first().click();
+    await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
+    await expect(h.getByText('250 g')).toBeVisible();
+    await expect(h.getByText('500 g')).toHaveCount(0);
   });
 
   test('Zahnrad: Einstellungen › Kochen', async ({ page }) => {

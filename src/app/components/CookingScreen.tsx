@@ -128,6 +128,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
       return;
     }
     setOpenId(null);
+    setCookPersons(null);
     showAppToast({ type: "success", text: t("cooking.deleted", { name: r.name }) });
   };
 
@@ -183,7 +184,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           key={opened.id}
           recipe={opened}
           settings={settings}
-          onBack={() => setOpenId(null)}
+          onBack={() => { setOpenId(null); setCookPersons(null); }}
           onToggleFavorite={() => toggleFavorite(opened)}
           initialPersons={cookPersons?.id === opened.id ? cookPersons.n : undefined}
           onCook={(n) => { setCookPersons({ id: opened.id, n }); setCookingId(opened.id); }}
