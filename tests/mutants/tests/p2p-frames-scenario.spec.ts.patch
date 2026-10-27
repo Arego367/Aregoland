@@ -1,0 +1,11 @@
+--- a/src/app/lib/wire-frame.ts
++++ b/src/app/lib/wire-frame.ts
+@@ -176,7 +176,7 @@
+ 
+ /** The Olm message type of a frame type, or `null` for a Signal frame. */
+ export function olmTypeOfFrame(frameType: number): number | null {
+-  return coreNow().wireOlmTypeOfFrame(frameType) ?? null;
++  return frameType - 0x10; // mutant 3767i: every frame reads as Olm
+ }
+ 
+ /** Den äußeren Rahmen bauen: Fassung, Signal-Typ, Chiffretext. */

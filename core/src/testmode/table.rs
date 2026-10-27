@@ -67,6 +67,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
+    // 3767i: the P2P line's frames on this device's start module (0.134.6).
+    row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
     row("connection.diagnostics", "connection", &[], &["2.3.6"], &["switch", "line", "text", "mask", "auto"], None),
     row("connection.help-requests", "connection", &[], &["2.3"], &["core", "list", "merge", "status", "files"], None),
     row("connection.money-prices", "connection", &[], &["9.9", "0.1.16"], &["plans", "button"], None),

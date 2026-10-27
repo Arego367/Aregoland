@@ -26089,6 +26089,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.p2p-frames",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -26447,6 +26451,10 @@
           },
           {
             "id": "connection.app-core",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.p2p-frames",
             "st": "reihe"
           },
           {
@@ -26837,6 +26845,10 @@
           },
           {
             "id": "connection.app-core",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.p2p-frames",
             "st": "reihe"
           },
           {
@@ -27202,6 +27214,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.p2p-frames",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -27556,6 +27572,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.p2p-frames",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -27735,6 +27755,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.app-core",
+          "connection.p2p-frames",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -27799,6 +27820,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.app-core",
+          "connection.p2p-frames",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -27863,6 +27885,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.app-core",
+          "connection.p2p-frames",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -27937,6 +27960,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.app-core",
+          "connection.p2p-frames",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -28021,6 +28045,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.app-core",
+          "connection.p2p-frames",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -29715,6 +29740,21 @@
         "age",
         "look",
         "lock"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.p2p-frames",
+      "needs": [],
+      "sections": [
+        "0.134",
+        "0.134.6"
+      ],
+      "steps": [
+        "pack",
+        "frame",
+        "olm",
+        "ecdh"
       ]
     },
     {
