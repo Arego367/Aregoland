@@ -35,7 +35,9 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
-globalThis.dispatchEvent = () => true;
+// Gezaehlt wird das Signal „Regel gespeichert“: erst danach sind ihre Flaggen geleert.
+let keepChanged = 0;
+globalThis.dispatchEvent = (ev) => { if (ev?.type === "aregoland-moment-keep-changed") keepChanged++; return true; };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
@@ -53,6 +55,15 @@ const { putMomentMedia, getMomentMedia } = await import("../src/app/lib/moment-m
 const keep = await import("../src/app/lib/moment-keep.ts");
 const engine = await import("../src/app/lib/cloud-backup-engine.ts");
 const { BINARY_STATE_KEY } = await import("../src/app/lib/cloud-backup-state.ts");
+
+// Speichert die Regel und wartet auf ihr Signal statt auf die Uhr.
+async function saveRule(r) {
+  const vorher = keepChanged;
+  keep.saveMomentKeepRule(r);
+  const bis = Date.now() + 20000;
+  while (keepChanged === vorher && Date.now() < bis) await new Promise((res) => setTimeout(res, 5));
+  if (keepChanged === vorher) throw new Error("Regel gespeichert, aber kein Signal");
+}
 
 let failed = false;
 const ok = (label, cond) => { console.log(`${cond ? "OK " : "X  "}${label}`); if (!cond) failed = true; };
@@ -181,8 +192,7 @@ console.log("── 3) Ohne eigene Wolke tut die Regel nichts ──");
   await post("alt", 2020);
   await backup();
   expect("„Alles behalten“: keine Runde", await keep.planMomentKeepRound(keepDeps), null);
-  keep.saveMomentKeepRule(rule({ mode: "age", age: "1y" }));
-  await new Promise((r) => setTimeout(r, 0));
+  await saveRule(rule({ mode: "age", age: "1y" }));
   cloudOn = false;
   expect("ohne Wolke: keine Runde", await keep.planMomentKeepRound(keepDeps), null);
   expect("ohne Wolke: keine Ansage", await keep.readMomentKeepNotice(keepDeps), null);
@@ -195,8 +205,7 @@ console.log("── 4) Nur was nachweislich in der eigenen Wolke liegt ──");
 let alt, wartet, unbelegt;
 {
   fresh();
-  keep.saveMomentKeepRule(rule({ mode: "age", age: "1y" }));
-  await new Promise((r) => setTimeout(r, 0));
+  await saveRule(rule({ mode: "age", age: "1y" }));
   alt = await post("alt", 2020);
   wartet = await post("wartet noch", 2019);
   // Die Leitung zu Mama ist zu: der Post wartet in ihrer Warteschlange.
@@ -254,8 +263,7 @@ console.log("── 6) Die Sicherung ueberschreibt das Original nie ──");
 console.log("── 7) Diesmal nicht, Behalten, keine kleine Fassung ──");
 {
   fresh();
-  keep.saveMomentKeepRule(rule({ mode: "age", age: "1y" }));
-  await new Promise((r) => setTimeout(r, 0));
+  await saveRule(rule({ mode: "age", age: "1y" }));
   const a = await post("a", 2020);
   const b = await post("b", 2021);
   const ohne = await post("ohne klein", 2019, { small: false });
