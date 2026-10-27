@@ -232,7 +232,7 @@ import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/li
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
   CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
-  TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
+  TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
@@ -270,6 +270,7 @@ import {
 import i18n from "@/i18n/i18n";
 import { showAppToast } from "@/app/lib/app-toast";
 import { endMyGroupMembership, groupMembershipEnded, isMyGroupEntry } from "@/app/lib/group-membership-ended";
+import { settleGroupInviteHeardFrom } from "@/app/lib/circle-pending-sweep";
 import { logCallDiag } from "@/app/lib/call-diagnostics";
 
 /**
@@ -3800,6 +3801,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // who missed it (added later, offline through the switch) gets it with
       // the owner's next message, without anybody flipping a switch.
       applyGroupAreasFromWire(msg.groupId, msg.groupMeta?.areas, msg.senderDeviceId);
+      // 3911: whoever writes in the group holds it — my invitation to him has
+      // done its job and must not stand „in Zustellung" over the group.
+      if (msg.senderDeviceId) settleGroupInviteHeardFrom(msg.groupId, msg.senderDeviceId);
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
       // Kontakt seinen Namen geändert hat und (noch) kein profile_share ankam.
@@ -4167,6 +4171,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           localProofAt: loadGroupMeta(evt.groupId)?.founderProofAt ?? 0,
           knownHandover: loadGroupMeta(evt.groupId)?.founderProof?.owner_handover,
         });
+        // 3911: I already hold this circle and stand in it — the invitation
+        // got me in long ago. Where it is refused below, it is refused for
+        // good, not „not yet": without a receipt it waited at the sender's
+        // forever („In Zustellung", then „Nicht zugestellt" with „Erneut
+        // senden" over a group the person sits in). Only the clock case stays
+        // „not yet" — there the same bytes pass once this clock caught up.
+        const alreadyIn = members.some((m) => isMyGroupEntry(m.deviceId, me.deviceId))
+          && !groupMembershipEnded(evt.groupId, me.deviceId);
         if (verdict.kind === 'reject') {
           // 2038 (Support #130): Bis hierher endete die Einladung GENAU HIER und
           // ohne jede Spur — sie sah nichts, er sah „unterwegs". Das Urteil
@@ -4184,7 +4196,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // dieser Stelle längst an seine Leitung gebunden (Schritt 1 oben) —
           // die Kennung, die gemerkt wird, ist also die des Geräts, das wirklich
           // gesendet hat, und nicht die aus dem Paket.
-          if (await founderProofOnlyStampAhead(evt.groupMeta?.founderProof, evt.groupId)) {
+          const stampAhead = await founderProofOnlyStampAhead(evt.groupMeta?.founderProof, evt.groupId);
+          if (alreadyIn && !stampAhead) return neverFiled(TIMELINE_ANNOUNCE_ALREADY_IN_WHY);
+          if (stampAhead) {
             if (hasLocalRowFor(evt.senderDeviceId)) noteUncheckableInvitation(evt.senderDeviceId);
             else logDiag('delivery', 'Kreis-Einladung nicht pruefbar', `uhr · von=${shortId(evt.senderDeviceId)}`);
           }
@@ -4303,7 +4317,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Spiegel ist die stärkere Rechte-Basis — er blockt einen längst
         // Entfernten trotz Owner-Selbst-Auskunft. Bei der neuen Sorte hat der
         // geprüfte Nachweis beides ersetzt: er trägt die Erlaubnis selbst.
-        if (verdict.kind !== 'accept' && !senderIsOwner && !(members.length > 0 && senderPrivileged)) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
+        if (verdict.kind !== 'accept' && !senderIsOwner && !(members.length > 0 && senderPrivileged)) {
+          return alreadyIn ? neverFiled(TIMELINE_ANNOUNCE_ALREADY_IN_WHY) : notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
+        }
         // 1730: AUFGENOMMEN wird ein Konto in jedem Alter — unter 12 mit
         // Verwalter erst nach dessen Ja (`mayJoinGroup`). Bei einer Gruppe
         // vermittelt kein Server (S2) — belastbar ist allein, was das eigene

@@ -277,6 +277,9 @@ export const TIMELINE_GROUP_REMOVED_WHY =
   "This person removed the circle on this device; only an invitation brings it back. The same event would be refused again.";
 export const TIMELINE_NOT_ALLOWED_WHY =
   "The sender is not (yet) allowed to change this circle in this device's mirror, or the founder proof did not hold. The mirror can still change — an invitation or the founder's list arrives — so no receipt: the event should come again.";
+/** 3911: an invitation into a circle this device already holds, with me in it, that it does not take. */
+export const TIMELINE_ANNOUNCE_ALREADY_IN_WHY =
+  "An invitation into a circle this device already holds, with me in its list. The invitation has done its job — I am in; what it carries besides, this mirror does not take from this sender, and the same packet would be refused the same way. Without a receipt the sender's entry waited for good and ended as „Nicht zugestellt“ with „Erneut senden“ (3911).";
 export const TIMELINE_LEFT_FOR_OTHER_WHY =
   "A `left` names someone other than its sender; nobody may leave for another. That does not change on a second try.";
 export const TIMELINE_OWNER_PROTECTED_WHY =

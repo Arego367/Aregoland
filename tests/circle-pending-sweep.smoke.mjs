@@ -14,6 +14,13 @@
 //      list (they are meant for it); a `meta_updated` there goes.
 //   D. A group this device holds no member list for is left alone.
 //   E. An entry that already has its deadline keeps it.
+//   G. 3911 (Aras): my invitation (`group_announce`) to a member who wrote in
+//      the group AFTER it was built goes — at start from the history, and the
+//      moment such a message is filed (`settleGroupInviteHeardFrom`). One to
+//      a member who wrote only before it, or never, stays; so does anything
+//      else that waits for the member who wrote.
+//   H. 3911: the receiver says „got it" to an invitation into a circle it
+//      already holds with itself in it, instead of keeping quiet for good.
 //
 // Runs as:  npx tsx tests/circle-pending-sweep.smoke.mjs
 
@@ -172,6 +179,61 @@ const frist = (r, id) => pinnwand.loadPinboardPending(r).find((x) => x.id === id
   const vorher = frist(rMama, "p-f");
   const n = fegen.sweepCirclePendingAtStart(jetzt);
   ok(n.stamped === 0 && frist(rMama, "p-f") === vorher, "E1: eine vorhandene Frist bleibt, wie sie ist");
+}
+
+// ── G) 3911: Einladung an jemanden, der schon drin ist ─────────────────────
+{
+  const { saveHistory } = await import("../src/app/lib/chats.ts");
+  const G2 = "group-3911";
+  const gruppe2 = () => {
+    gruppen.saveGroupMeta({ id: G2, name: "Familie", createdAt: iso(jetzt - 60 * TAG) });
+    gruppen.saveGroupMembers(G2, [
+      { deviceId: ICH, displayName: "Ich", role: "member" },
+      { deviceId: MAMA, displayName: "Mama", role: "owner" },
+      { deviceId: KIND, displayName: "Kind", role: "member" },
+    ]);
+  };
+  const einladung = (ts) => ({ _t: "group_event", groupId: G2, action: "group_announce", senderDeviceId: ICH, ts: iso(ts), members: [] });
+  const wort = (id, von, at) => ({ id, text: "hallo", sender: "them", senderDeviceId: von, timestamp: "12:00", at, status: "delivered", type: "text" });
+  const ankuendigungen = (r) => zeitleiste.loadGroupEventPending(r).filter((q) => q.evt.action === "group_announce").length;
+
+  frisch(); gruppe2();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 20 * TAG), "ob-k");
+  zeitleiste.addGroupEventPending(rKind, KIND, { _t: "group_event", groupId: G2, action: "meta_updated", groupMeta: { name: "y" }, senderDeviceId: ICH, ts: iso(jetzt - 19 * TAG) }, "ob-km");
+  zeitleiste.addGroupEventPending(rMama, MAMA, einladung(jetzt - 20 * TAG), "ob-m");
+  saveHistory(G2, [wort("w1", KIND, jetzt - 2 * TAG)], { mirror: false });
+  ok(lesen.readCircleGroupStates(jetzt).states.has(G2), "G0: vorher — eine Zeile ueber der Gruppe, obwohl das Kind darin schreibt");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(ankuendigungen(rKind) === 0, "G1: die Einladung an das Kind, das nach ihr geschrieben hat, geht");
+  ok(zeitleiste.loadGroupEventPending(rKind).length === 1, "G2: was sonst fuer das Kind wartet (meta_updated), bleibt");
+  ok(ankuendigungen(rMama) === 1, "G3: die an Mama, die nie schrieb, bleibt");
+
+  frisch(); gruppe2();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 1 * TAG), "ob-k");
+  saveHistory(G2, [wort("w1", KIND, jetzt - 2 * TAG)], { mirror: false });
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(ankuendigungen(rKind) === 1, "G4: hat das Kind nur VOR der Einladung geschrieben, bleibt sie");
+
+  frisch(); gruppe2();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 1 * TAG), "ob-k");
+  zeitleiste.addGroupEventPending(rMama, MAMA, einladung(jetzt - 1 * TAG), "ob-m");
+  zeitleiste.addGroupEventPending(rKind, KIND, { _t: "group_event", groupId: G, action: "group_announce", senderDeviceId: ICH, ts: iso(jetzt - TAG), members: [] }, "ob-anders");
+  const n = fegen.settleGroupInviteHeardFrom(G2, KIND);
+  ok(n === 1 && zeitleiste.loadGroupEventPending(rKind).filter((q) => q.evt.groupId === G2).length === 0, `G5: eine Nachricht des Kindes kommt an — die Einladung an es geht sofort (${n})`);
+  ok(zeitleiste.loadGroupEventPending(rKind).some((q) => q.evt.groupId === G), "G6: die Einladung in eine ANDERE Gruppe bleibt");
+  ok(ankuendigungen(rMama) === 1, "G7: die an Mama bleibt");
+  ok(lesen.readCircleGroupStates(jetzt).states.get(G2) === "in-delivery", "G8: die Zeile spricht nur noch von Mama");
+}
+
+// ── H) Empfaenger: schon drin heisst quittieren ─────────────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  ok(/return alreadyIn \? neverFiled\(TIMELINE_ANNOUNCE_ALREADY_IN_WHY\) : notYetFiled\(TIMELINE_NOT_ALLOWED_WHY\)/.test(src),
+    "H1: eine nicht genommene Einladung in einen Kreis, in dem ich bin, wird quittiert");
+  ok(/if \(alreadyIn && !stampAhead\) return neverFiled\(TIMELINE_ANNOUNCE_ALREADY_IN_WHY\)/.test(src),
+    "H2: auch bei nicht haltendem Nachweis — ausser im Uhren-Fall");
+  ok(/settleGroupInviteHeardFrom\(msg\.groupId, msg\.senderDeviceId\)/.test(src), "H3: eine abgelegte Kreis-Nachricht raeumt die Einladung an ihren Absender");
 }
 
 // Every queue of the read is swept — one list, not a second one beside it.

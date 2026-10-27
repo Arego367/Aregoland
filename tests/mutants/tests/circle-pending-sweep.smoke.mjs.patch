@@ -1,11 +1,17 @@
 --- a/src/app/lib/circle-pending-sweep.ts
 +++ b/src/app/lib/circle-pending-sweep.ts
-@@ -79,7 +79,7 @@
-     const list = membersOf(e.groupId);
+@@ -152,12 +152,12 @@
      if (!list) return true;
      const device = targetDevice(e.target);
--    if (list.includes(device)) return true;
-+    if (list.includes(device) || list.length > 0) return true; /* mutant 3460: a device outside the group keeps its entry */
      index ??= buildDeliveryIndex();
-     return list.some((m) => index!.sameAccount(m, device));
+-    if (!list.includes(device) && !list.some((m) => index!.sameAccount(m, device))) return false;
++    if (!list.includes(device) && !list.some((m) => index!.sameAccount(m, device)) && list.length === 0) return false; /* mutant 3460: a device outside the group keeps its entry */
+     // 3911: a member who wrote in the group after my invitation was built is in.
+     const invitation = e.kind === "group-timeline" ? invitationOf(e.item) : null;
+     if (!invitation) return true;
+     const spoke = lastWordInGroup(historyOf(invitation.groupId), device, (a, b) => index!.sameAccount(a, b));
+-    return spoke === null || spoke < invitation.builtAt;
++    return spoke === null || spoke < invitation.builtAt || true; /* mutant 3911: an invitation to a member who wrote after it stays */
    };
+   return sweepCirclePending({ keep, parkedAt: newestStampOf, now });
+ }
