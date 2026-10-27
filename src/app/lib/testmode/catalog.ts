@@ -1333,13 +1333,23 @@ const requestSwitch = scenarioOf({
   async run(ctx) {
     const { identity } = getTestBridge();
     const accept = await ctx.step('read', async () => {
-      const timestamp = Date.now();
-      const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${timestamp}`);
-      const res = await fetch(apiUrl(`/contact-request-policy/${encodeURIComponent(identity.deviceId)}`), {
-        headers: proofHeaders({ signature, timestamp, publicKeyJwk: identity.publicKeyJwk }),
-        cache: 'no-store',
-        signal: ctx.signal,
-      });
+      // 3941: a short network gap (iOS „Load failed", the evening the iPhone's
+      // whole HTTP line stood still) is no finding about the switch — the read
+      // is asked again after a pause, signed afresh (3632, 3873); a lasting gap
+      // names a plain health GET with it.
+      const res = await askUntilAnswered(async () => {
+        const timestamp = Date.now();
+        const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${timestamp}`);
+        return fetch(apiUrl(`/contact-request-policy/${encodeURIComponent(identity.deviceId)}`), {
+          headers: proofHeaders({ signature, timestamp, publicKeyJwk: identity.publicKeyJwk }),
+          cache: 'no-store',
+          signal: ctx.signal,
+        }).catch((e: unknown) => {
+          if (ctx.signal.aborted || !(e instanceof TypeError)) throw e;
+          return null;
+        });
+      }, [1500, 4000]);
+      if (!res) throw new Error(`/contact-request-policy: no answer (network); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { accept?: unknown };
       if (typeof data.accept !== 'boolean') throw new Error(`keine Schalterstellung in der Antwort (${JSON.stringify(data.accept ?? null)})`);
