@@ -1247,14 +1247,17 @@ async function serverFsk(identity: UserIdentity): Promise<number> {
 /**
  * 2952mz (card 2.4.6): there is no public people directory — the server
  * answers `/directory` with 404, for a search as for the bare address.
+ * 3919: a hung ask is asked again, as the privacy page is (3917) — the
+ * iPhone's line stood still for one ask on 26.10 and was green on the next loop.
  */
 const noDirectory = scenarioOf({
   id: 'connection.no-directory',
-  timeoutMs: 30_000,
+  // 3919: two reads, each up to three asks, the pauses and the stall probe.
+  timeoutMs: 60_000,
   async run(ctx) {
     for (const [step, path] of [['bare', '/directory'], ['search', '/directory/search?q=a']] as const) {
       await ctx.step(step, async () => {
-        const res = await fetch(apiUrl(path), { cache: 'no-store', signal: ctx.signal });
+        const res = await fetchUntilAnswered(apiUrl(path), path.split('?')[0], { cache: 'no-store' }, ctx.signal);
         if (res.status !== 404) throw new Error(`${path} antwortet HTTP ${res.status} statt 404`);
       });
     }

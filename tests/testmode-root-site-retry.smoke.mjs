@@ -36,6 +36,13 @@ const direct = src.split('${ROOT_SITE}').length - 1;
 ok(direct === 1, `no scenario fetches ROOT_SITE past fetchRootSite (${direct} use(s), 1 expected) [core]`);
 const calls = src.split('fetchRootSite(').length - 2;
 ok(calls >= 6, `the six live-root reads go through fetchRootSite (${calls} call(s))`);
+// 3919: the directory reads ask again too (the iPhone's line stood still
+// once on 26.10), and the run leaves room for two such reads.
+const dir = src.slice(src.indexOf("id: 'connection.no-directory'"));
+const dirBlock = dir.slice(0, dir.indexOf('\n});\n'));
+ok(/fetchUntilAnswered\(apiUrl\(path\)/.test(dirBlock) && !/\bfetch\(/.test(dirBlock), 'connection.no-directory reads through fetchUntilAnswered [core]');
+const dirMs = Number((/timeoutMs: ([\d_]+)/.exec(dirBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(dirMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000), `connection.no-directory leaves room for two reads (${dirMs} ms)`);
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
