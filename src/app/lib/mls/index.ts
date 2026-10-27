@@ -1,18 +1,13 @@
-// 1215/1216: Lazy-Loader für ts-mls (RFC 9420 / MLS).
+// 1215/1216: MLS (RFC 9420) für große Häuser.
 //
-// Foundation 1215: Library eingebunden, Smoke-Test grün, Wire-Format-Slot
-// reserviert. Voll-Impl 1216: KeyPackage-Pool, Welcome-Zustellung (380a: direkt
-// P2P), Commit-Broadcast über WS-Relay, Group-State-Persistenz
-// pro Gerät, Multi-Device-Sync (jedes Gerät führt eigenen MLS-State), UI-
-// Lock-Indikator, automatischer Switch ab Schwelle.
-
-export type Mls = typeof import('ts-mls');
-
-/** Lädt die ts-mls-Library lazy. Vite liefert bei späteren Aufrufen den
- *  schon gebündelten Chunk. */
-export async function loadMls(): Promise<Mls> {
-  return import('ts-mls');
-}
+// Foundation 1215: Wire-Format-Slot reserviert. Voll-Impl 1216: KeyPackage-
+// Pool, Welcome-Zustellung (380a: direkt P2P), Commit-Broadcast über WS-Relay,
+// Group-State-Persistenz pro Gerät, Multi-Device-Sync (jedes Gerät führt
+// eigenen MLS-State), UI-Lock-Indikator, automatischer Switch ab Schwelle.
+//
+// 3901a: the groups run on the core's MLS module (openmls; `mlsCore` in
+// group-manager.ts, card 6.141) — ts-mls left the app (Aras 3640u/w: one
+// library per job).
 
 // 1241: DEFAULT_MLS_CIPHERSUITE_NAME lebt in `./ciphersuite` (eigene Datei
 // ohne Re-Exports), damit der zirkuläre Import index ↔ group-manager
@@ -83,6 +78,7 @@ export {
 } from './commit-broadcast';
 
 export {
+  mlsCore,
   bootstrapGroup,
   joinFromWelcome,
   commitAddMembers,

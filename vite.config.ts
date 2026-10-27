@@ -1632,6 +1632,9 @@ export default defineConfig(({ command }) => ({
           // 3642by: the cards module's loader and glue are their own chunk,
           // loaded after the first paint (card 0.134.5).
           if (id.includes('/src/app/lib/core/cards-core') || id.includes('/src/app/lib/core/wasm/aregoland_cards')) return 'aregoland-cards';
+          // 3901s: the MLS module's loader and glue (CEO 3901n, card 0.134.5) — their
+          // own chunk, fetched only on a device that holds a house on MLS.
+          if (id.includes('/src/app/lib/core/mls-core') || id.includes('/src/app/lib/core/wasm/aregoland_mls')) return 'aregoland-mls';
           // 3642bl: the test module's loader and glue (card 0.130) — their own
           // chunk in the test app's bundle, never the start chunk. A store
           // bundle has neither (testModuleStoreStubPlugin), and no such chunk.
@@ -1872,6 +1875,11 @@ export default defineConfig(({ command }) => ({
           '**/locale-*.js',
           // 0.1.108: the photo-text engine (~5 MB) loads only when a photo is read.
           'ocr/**',
+          // 3901s (CEO 3901n): the MLS module (~1.4 MB) is fetched only on a
+          // device that holds a house on MLS. The precache filter above judges
+          // only JS chunks — a .wasm is no chunk and would stay in, for every
+          // device; so it is named here.
+          '**/aregoland_mls_bg-*.wasm',
           'pwa-512x512.png', 'maskable-512x512.png',
           'og-image.jpg', 'twitter-card.jpg',
         ],

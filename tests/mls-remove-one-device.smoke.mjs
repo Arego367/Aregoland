@@ -14,30 +14,28 @@
 //   2) Alice removes Carol alone through the real commitRemoveMembers.
 //   3) Bob applies the commit through the real applyIncomingCommit, Carol's own
 //      applyIncomingCommit reports selfRemoved.
-//   4) Carol opens the commit with her pre-removal keys (it is sealed under the
-//      old epoch) and it must carry an UpdatePath. (ts-mls keeps a removed
-//      device on its old epoch, so reading a later message through the library
-//      would stay locked either way — the path is the property itself.)
+//   4) Carol reads the commit with her pre-removal keys (it is sealed under the
+//      old epoch) and it must carry an UpdatePath — through the core's
+//      `mls_commit_has_path` since 3901a (the groups run on openmls, which
+//      refuses a removal without one when it reads it, and sends none
+//      without one). The path is the property itself.
 //   5) Bob reads Alice's next message (the group still works).
 //
 // Measured 23.10.2026 (3645a): green on ts-mls 1.6.4. With the installed
-// clientState.js line put back to `> 1` (the 1.6.2 condition) step 4 goes red:
-// the commit carries no path.
+// clientState.js line put back to `> 1` (the 1.6.2 condition) step 4 went red:
+// the commit carried no path. 3901a: green on the core.
 // Mutant: tests/mutants/tests/mls-remove-one-device.smoke.mjs.patch — the leaf
 // match in commitRemoveMembers switched off, Carol is never removed → red.
 //
 // Run:  npx tsx tests/mls-remove-one-device.smoke.mjs
 
 import {
-  gm, mls, makeDevice, bootstrap, addAndJoin, persistedState, bytesToBase64, base64ToBytes, makeExpect,
+  gm, core, makeDevice, bootstrap, addAndJoin, persistedState, bytesToBase64, base64ToBytes, makeExpect,
 } from './mls-group-manager-harness.mjs';
-import { DEFAULT_MLS_CIPHERSUITE_NAME } from '../src/app/lib/mls/ciphersuite.ts';
-import { unprotectPrivateMessage } from 'ts-mls/messageProtection.js';
 
 const t = makeExpect();
 const { expect } = t;
 const SPACE = 'room-3645';
-const impl = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(DEFAULT_MLS_CIPHERSUITE_NAME));
 
 const alice = await makeDevice('alice@aregoland', 3001);
 const bob = await makeDevice('bob@aregoland', 3002);
@@ -75,19 +73,13 @@ if (removed) {
   //    pre-removal keys open it — exactly what the removed device can do. It
   //    must carry an UpdatePath: without one the commit secret is zero and the
   //    new epoch follows from the old init secret Carol still holds.
-  const [commitMsg] = mls.decodeMlsMessage(base64ToBytes(commit), 0);
-  let opened = null;
+  let hasPath = null;
   try {
-    opened = await unprotectPrivateMessage(
-      carolBefore.keySchedule.senderDataSecret, commitMsg.privateMessage, carolBefore.secretTree,
-      carolBefore.ratchetTree, carolBefore.groupContext, mls.defaultKeyRetentionConfig, impl,
-    );
+    hasPath = core.mls_commit_has_path(base64ToBytes(carolBefore.state), SPACE, base64ToBytes(commit));
   } catch (err) {
     expect('Carol\'s old epoch opens the removal commit', err?.message ?? String(err), 'opened');
   }
-  const framed = opened?.content?.content;
-  expect('premise: what Carol opened is the removal commit', framed?.contentType, 'commit');
-  expect('the removal commit of ONE device carries an UpdatePath (RFC 9420 §12.4)', framed?.commit?.path !== undefined, true);
+  expect('the removal commit of ONE device carries an UpdatePath (RFC 9420 §12.4)', hasPath, true);
 
   // 5) The group still works for the rest.
   const bobRead = await gm.decryptApplicationMessage({

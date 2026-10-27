@@ -26,7 +26,7 @@
  * most every 30 min per house), and takes the node's Welcome
  * (`takeNodeWelcome`, kind `mls_welcome_from_node`).
  */
-import { loadMls } from "@/app/lib/mls";
+import { mlsCore } from "@/app/lib/mls/group-manager";
 import { base64ToBytes } from "@/app/lib/mls/group-store";
 import type { MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { houseNodeReaders, nodeListFor, sendToNodeOverOlm } from "@/app/lib/node-sender-keys";
@@ -38,12 +38,8 @@ const used = new Set<string>();
 
 async function credentialNames(encoded: string, nodeId: string): Promise<boolean> {
   try {
-    const mls = await loadMls();
-    const decoded = mls.decodeMlsMessage(base64ToBytes(encoded), 0);
-    const m = Array.isArray(decoded) ? decoded[0] : decoded;
-    if (!m || m.wireformat !== "mls_key_package") return false;
-    const cred = m.keyPackage.leafNode.credential as { credentialType?: string; identity?: Uint8Array };
-    return cred.credentialType === "basic" && !!cred.identity && new TextDecoder().decode(cred.identity) === nodeId;
+    // The core reads the key package (its basic credential's device id; 3901a).
+    return (await mlsCore()).mls_key_package_identity(base64ToBytes(encoded)) === nodeId;
   } catch {
     return false;
   }

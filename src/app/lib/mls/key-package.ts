@@ -13,9 +13,6 @@
 // frischer KeyPackages an und füllt ihn nach jedem Beitritt nach. Details unten
 // am Pool-Abschnitt.
 
-import { loadMls } from './index';
-import { bytesToBase64 } from './group-store';
-import { mlsCiphersuiteImpl } from './ciphersuite-impl';
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 
@@ -23,62 +20,34 @@ import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from "@/app/lib/ide
 export const KEY_PACKAGE_BATCH_SIZE = 20;
 
 export interface GeneratedKeyPackage {
-  /** Wire-Form (Base64 von encodeMlsMessage({wireformat:'mls_key_package',...})). */
+  /** Wire-Form (Base64 der `MLSMessage` key_package). */
   encodedPublic: string;
-  /** PrivateKeyPackage als TLS-Encoded-Bytes-Bag (Base64, JSON-Wrapper). */
+  /** The private half as the bag keeps it: base64 of the core's client state
+   *  with this one package and its own signature key (3901a). A bag value of
+   *  the ts-mls days (base64 JSON of the three private keys) still opens
+   *  (`mls_private_open`, card 0.132). */
   encodedPrivate: string;
 }
 
-interface PrivateKeyPackageDescriptor {
-  initPrivateKey: string;
-  hpkePrivateKey: string;
-  signaturePrivateKey: string;
-}
-
-/** Erzeugt einen Batch KeyPackages für die Default-Ciphersuite. */
+/** Erzeugt einen Batch KeyPackages für die Default-Ciphersuite — on the
+ *  core's MLS module (3901a): basic credential = device id, one signature key
+ *  per package, as ts-mls made them. */
 export async function generateKeyPackageBatch(
   identity: string,
   count: number = KEY_PACKAGE_BATCH_SIZE,
 ): Promise<GeneratedKeyPackage[]> {
-  const mls = await loadMls();
-  const impl = await mlsCiphersuiteImpl(mls, 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519');
-  const out: GeneratedKeyPackage[] = [];
-  for (let i = 0; i < count; i++) {
-    const credential = {
-      credentialType: 'basic' as const,
-      identity: new TextEncoder().encode(identity),
-    };
-    const pkg = await mls.generateKeyPackage(
-      credential,
-      mls.defaultCapabilities(),
-      mls.defaultLifetime,
-      [],
-      impl,
-    );
-    const encodedPublic = bytesToBase64(
-      mls.encodeMlsMessage({
-        keyPackage: pkg.publicPackage,
-        wireformat: 'mls_key_package',
-        version: 'mls10',
-      }),
-    );
-    const priv: PrivateKeyPackageDescriptor = {
-      initPrivateKey: bytesToBase64(pkg.privatePackage.initPrivateKey),
-      hpkePrivateKey: bytesToBase64(pkg.privatePackage.hpkePrivateKey),
-      signaturePrivateKey: bytesToBase64(pkg.privatePackage.signaturePrivateKey),
-    };
-    out.push({
-      encodedPublic,
-      encodedPrivate: btoa(JSON.stringify(priv)),
-    });
-  }
-  return out;
+  if (count <= 0) return [];
+  const { mlsCore } = await import('./group-manager');
+  const m = await mlsCore();
+  const made = JSON.parse(m.mls_key_packages(identity, count)) as { public: string; private: string }[];
+  return made.map((k) => ({ encodedPublic: k.public, encodedPrivate: k.private }));
 }
 
 // ── Lokale Speicherung der PrivateKeyPackages ────────────────────────────────
 // IndexedDB ist für Group-States reserviert (siehe group-store.ts). Hier
-// localStorage, weil PrivateKeyPackages klein sind und sich beim Konsum
-// einzeln entfernen lassen.
+// localStorage, weil PrivateKeyPackages klein sind (since 3901a a few KB: the
+// core's client state with the one package) und sich beim Konsum einzeln
+// entfernen lassen.
 
 const PRIV_PACKAGES_KEY = localKey("aregoland_mls_private_packages", {
   stays: "secret",

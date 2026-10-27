@@ -20,23 +20,24 @@
 // application message each way, because encrypt/decrypt reload through loadState
 // as well.
 //
-//   0) Premise: decodeGroupState really yields no clientConfig. If ts-mls ever
-//      starts serialising it, this goes red and the counter-check below would no
-//      longer prove anything — then this test needs a new look, not a pass.
+//   0) Premise (3901a): the groups run on the core's MLS module; the stored
+//      record is the core's whole client state (its version byte 1), which
+//      carries no runtime parts to re-attach — the 381g gap cannot open again,
+//      and the flow below proves the persist → reload → operate path itself.
 //   1) Real bootstrapGroup → real commitAddMembers: Welcome is produced.
 //   2) Bob joins via real joinFromWelcome into the same epoch.
 //   3) Alice encrypts, Bob decrypts (both reload from the store).
 //
-// Counter-check run (1321e, 24.09.2026): in group-manager.ts `loadState` the
-// line `const state = { ...raw, clientConfig: defaultClientConfig(mls) }` replaced
-// by `const state = raw` → 1) goes red with
-// `Cannot read properties of undefined (reading 'keyPackageEqualityConfig')`,
-// exit 1. Restored → green.
+// Counter-check run (1321e, 24.09.2026, on ts-mls): in group-manager.ts
+// `loadState` the line `const state = { ...raw, clientConfig:
+// defaultClientConfig(mls) }` replaced by `const state = raw` → 1) went red
+// with `Cannot read properties of undefined (reading
+// 'keyPackageEqualityConfig')`, exit 1. Restored → green.
 //
 // Run:  npx tsx tests/mls.clientconfig-reload.smoke.mjs
 
 import {
-  gm, mls, makeDevice, bootstrap, bytesToBase64, base64ToBytes, loadMlsGroupRecord, makeExpect,
+  gm, makeDevice, bootstrap, bytesToBase64, base64ToBytes, loadMlsGroupRecord, makeExpect,
 } from './mls-group-manager-harness.mjs';
 
 const t = makeExpect();
@@ -50,8 +51,7 @@ const bob = await makeDevice('bob@aregoland', 1002);
 await bootstrap(alice, SPACE);
 {
   const rec = await loadMlsGroupRecord(SPACE, alice.registrationId);
-  const [raw] = mls.decodeGroupState(base64ToBytes(rec.encodedState), 0);
-  expect('premise: decodeGroupState yields a state WITHOUT clientConfig', raw.clientConfig === undefined, true);
+  expect('premise: the stored record is the core\'s own state (version byte 1)', base64ToBytes(rec.encodedState)[0], 1);
 }
 
 // 1) Add through the real module — this is where 381g failed.
@@ -72,7 +72,7 @@ if (add?.welcomeBytes) {
     welcome: bytesToBase64(add.welcomeBytes),
     ownKeyPackage: bob.keyPackage,
   });
-  expect('Bob joins into the same epoch', Number(joined.state.groupContext.epoch), add.newEpoch);
+  expect('Bob joins into the same epoch', joined.epoch, add.newEpoch);
 
   // 3) One message across, both sides reloading through loadState.
   const sent = await gm.encryptApplicationMessage({ spaceId: SPACE, registrationId: alice.registrationId, plaintext: 'hallo 381g' });

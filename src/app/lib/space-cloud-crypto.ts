@@ -45,7 +45,8 @@
  * `mls_epoch = null`, seit 418g). Datei-Inhalt geht damit IMMER verschlüsselt
  * zum Speicher; echten Klartext gibt es nur noch bei Alt-Dateien von vor 418g.
  */
-import { loadMls, getMlsRegistrationId } from '@/app/lib/mls';
+import { getMlsRegistrationId } from '@/app/lib/mls';
+import { currentExporterSecret, mlsCore } from '@/app/lib/mls/group-manager';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from '@/app/lib/mls/ciphersuite';
 import { loadMlsGroupRecord, base64ToBytes } from '@/app/lib/mls/group-store';
 import {
@@ -179,9 +180,10 @@ async function deriveAesKey(
   epoch: number,
   ciphersuiteName: string,
 ): Promise<CryptoKey> {
-  const mls = await loadMls();
-  const cs = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(ciphersuiteName as Parameters<typeof mls.getCiphersuiteFromName>[0]));
-  const raw = await mls.mlsExporter(exporterSecret, KEY_LABEL, exporterContext(spaceId, epoch), 32, cs);
+  // 3901a: MLS-Exporter on the core (the same bytes ts-mls gave — vector
+  // `mls-legacy.json` cloud). Only the app's one suite is known.
+  if (ciphersuiteName !== DEFAULT_MLS_CIPHERSUITE_NAME) throw new Error('space_cloud_crypto_unknown_ciphersuite');
+  const raw = (await mlsCore()).mls_exporter(exporterSecret, KEY_LABEL, exporterContext(spaceId, epoch), 32);
   return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
@@ -401,26 +403,21 @@ function nameKeyIdUsable(keyId: string): boolean {
 // Selbstheilung: Wenn der Exporter-Cache leer ist (IDB-Reset o. ä.) versucht
 // dieser Pfad, das Secret aus dem aktuellen Group-State zu rekonstruieren.
 // Hilft nur für die *aktuelle* Epoch — alte Epochen können nicht zurückgeholt
-// werden, weil ts-mls den `keySchedule` nur für die aktuelle Epoch hält.
+// werden, weil der Group-State den `keySchedule` nur für die aktuelle Epoch hält.
 async function reCacheCurrentExporterFromState(
   spaceId: string,
   registrationId: number,
 ): Promise<CachedEpochSecret | null> {
-  const rec = await loadMlsGroupRecord(spaceId, registrationId);
-  if (!rec) return null;
   try {
-    const mls = await loadMls();
-    const decoded = mls.decodeGroupState(base64ToBytes(rec.encodedState), 0);
-    const state = Array.isArray(decoded) ? decoded[0] : decoded;
-    const exporterSecret = state?.keySchedule?.exporterSecret;
-    if (!exporterSecret || exporterSecret.length === 0) return null;
+    const current = await currentExporterSecret(spaceId, registrationId);
+    if (!current || current.exporterSecret.length === 0) return null;
     await cacheEpochSecret({
       spaceId,
-      epoch: rec.epoch,
-      exporterSecret,
+      epoch: current.epoch,
+      exporterSecret: current.exporterSecret,
       ciphersuiteName: DEFAULT_MLS_CIPHERSUITE_NAME,
     });
-    return await loadEpochSecret(spaceId, rec.epoch);
+    return await loadEpochSecret(spaceId, current.epoch);
   } catch {
     return null;
   }

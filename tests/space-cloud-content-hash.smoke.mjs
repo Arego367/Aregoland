@@ -31,6 +31,9 @@ globalThis.localStorage = {
   get length() { return store.size; },
 };
 globalThis.window = {
+  // 3901s: a real window has `crypto` — the core's MLS module draws its
+  // randomness through it once a `window` exists (openmls' `js` feature).
+  crypto: globalThis.crypto,
   location: { protocol: 'https:', host: 'localhost', origin: 'https://localhost' },
   addEventListener: () => {},
   removeEventListener: () => {},
@@ -130,7 +133,8 @@ const { generateFolderKey, encryptFileWithFolderKey } =
 const { cacheFolderKey } = await import('../src/app/lib/space-cloud-folder-key-cache.ts');
 const { saveMlsGroupRecord } = await import('../src/app/lib/mls/group-store.ts');
 const { cacheEpochSecret } = await import('../src/app/lib/mls/cloud-exporter-cache.ts');
-const { getMlsRegistrationId, loadMls } = await import('../src/app/lib/mls/index.ts');
+const { getMlsRegistrationId } = await import('../src/app/lib/mls/index.ts');
+const { mlsCore } = await import('../src/app/lib/mls/group-manager.ts');
 const { DEFAULT_MLS_CIPHERSUITE_NAME } = await import('../src/app/lib/mls/ciphersuite.ts');
 
 let failures = 0;
@@ -172,10 +176,9 @@ const registrationId = await getMlsRegistrationId(BIG);
 await saveMlsGroupRecord({ spaceId: BIG, registrationId, epoch: 3, encodedState: '', encodedKeyPackage: '', memberCount: 40 });
 const exporterSecret = crypto.getRandomValues(new Uint8Array(32));
 await cacheEpochSecret({ spaceId: BIG, epoch: 3, exporterSecret, ciphersuiteName: DEFAULT_MLS_CIPHERSUITE_NAME });
-const mls = await loadMls();
-const cs = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(DEFAULT_MLS_CIPHERSUITE_NAME));
-const rawKey = await mls.mlsExporter(exporterSecret, 'aregoland/space-cloud/file-key/v1',
-  new TextEncoder().encode(`space=${BIG}|epoch=3`), 32, cs);
+// 3901s: MLS-Exporter on the core's MLS module (equal to ts-mls' — vector mls-legacy.json `cloud`).
+const rawKey = (await mlsCore()).mls_exporter(exporterSecret, 'aregoland/space-cloud/file-key/v1',
+  new TextEncoder().encode(`space=${BIG}|epoch=3`), 32);
 const aesKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
 const scv1 = async (plain) => {
   const iv = crypto.getRandomValues(new Uint8Array(12));

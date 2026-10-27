@@ -1,6 +1,7 @@
 // 3301 (U1b, CEO 3301cv) — in an MLS Haus the group follows a founder who
 // continues under another of his own identities, on the REAL group code
-// (tests/mls-group-manager-harness.mjs: real group-manager.ts, ts-mls).
+// (tests/mls-group-manager-harness.mjs: real group-manager.ts, the core's MLS
+// module since 3901a).
 //
 //   1. The old founder F adds the new identity N, N joins from the Welcome on
 //      the same device; the members apply ONE ordinary commit and stand at the
@@ -18,7 +19,7 @@
 // Runs as:  npx tsx tests/mls-founder-handover.smoke.mjs
 
 import {
-  gm, makeDevice, bootstrap, addAndJoin, persistedState, treeIdentities, makeExpect,
+  gm, makeDevice, bootstrap, addAndJoin, persistedState, makeExpect,
   bytesToBase64, loadMlsGroupRecord,
 } from './mls-group-manager-harness.mjs';
 
@@ -67,7 +68,7 @@ expect('2: N has no group', await loadMlsGroupRecord(SPACE, N.registrationId), n
   for (const m of [A, B]) {
     for (const c of out) await gm.applyIncomingCommit({ spaceId: SPACE, registrationId: m.registrationId, encodedMessage: c.msg });
   }
-  expect('2b: no leaf for N in the members\' tree', treeIdentities((await persistedState(A, SPACE)).ratchetTree).sort(), ['AC-A', 'AC-B', 'AC-F']);
+  expect('2b: no leaf for N in the members\' tree', (await persistedState(A, SPACE)).members.sort(), ['AC-A', 'AC-B', 'AC-F']);
   const e = await epochOf(F);
   expect('2b: F and the members at the same epoch', [await epochOf(A), await epochOf(B)], [e, e]);
   expect('2b: N has no group', await loadMlsGroupRecord(SPACE, N.registrationId), null);
@@ -84,7 +85,7 @@ for (const m of [A, B]) {
 }
 const e1 = await epochOf(F);
 expect('1: all four at the same epoch', [await epochOf(N), await epochOf(A), await epochOf(B)], [e1, e1, e1]);
-expect('1: N is in the members\' tree', treeIdentities((await persistedState(A, SPACE)).ratchetTree).sort(), ['AC-A', 'AC-B', 'AC-F', 'AC-N']);
+expect('1: N is in the members\' tree', (await persistedState(A, SPACE)).members.sort(), ['AC-A', 'AC-B', 'AC-F', 'AC-N']);
 
 // 3.
 sent.length = 0;
@@ -95,7 +96,7 @@ for (const m of [A, B]) {
   expect(`3: ${m.identity} applies it`, !!r && 'epoch' in r, true);
 }
 expect('3: F\'s local group is gone', await loadMlsGroupRecord(SPACE, F.registrationId), null);
-expect('3: the tree is the members and N', treeIdentities((await persistedState(B, SPACE)).ratchetTree).sort(), ['AC-A', 'AC-B', 'AC-N']);
+expect('3: the tree is the members and N', (await persistedState(B, SPACE)).members.sort(), ['AC-A', 'AC-B', 'AC-N']);
 const e2 = await epochOf(N);
 expect('3: same epoch for N and the members', [await epochOf(A), await epochOf(B)], [e2, e2]);
 

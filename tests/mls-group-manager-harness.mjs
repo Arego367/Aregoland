@@ -23,10 +23,11 @@
 import { Worker } from 'node:worker_threads';
 
 // ── Watchdog: a hang is a red, not a wait ────────────────────────────────────
-// A broken group-manager can make ts-mls spin SYNCHRONOUSLY (measured at 1321a:
-// without the 596d gate, joinGroupExternal(resync) gets leaf index -1 and
-// treemath.directPath never reaches the root — an endless loop whose array grows
-// until the heap is gone). A Promise.race deadline cannot fire while the main
+// A broken group-manager could make the MLS engine spin SYNCHRONOUSLY (measured
+// at 1321a on ts-mls: without the 596d gate, joinGroupExternal(resync) got leaf
+// index -1 and treemath.directPath never reached the root — an endless loop
+// whose array grew until the heap was gone; the core's module runs as
+// synchronously). A Promise.race deadline cannot fire while the main
 // thread spins. So the watch sits in a worker thread: `guard(label, fn)` posts the
 // deadline before the call — the message reaches the worker even while the main
 // thread is blocked — and the worker kills the process with the label on stderr.
@@ -149,7 +150,8 @@ export const gm = new Proxy(gmRaw, {
 });
 const kp = await import('../src/app/lib/mls/key-package.ts');
 const store = await import('../src/app/lib/mls/group-store.ts');
-export const mls = await import('ts-mls');
+/** The core's MLS module (3901a) the real group-manager runs on. */
+export const core = await gmRaw.mlsCore();
 export const { bytesToBase64, base64ToBytes, loadMlsGroupRecord, saveMlsGroupRecord } = store;
 
 /** A simulated device: identity (= basic-credential bytes = deviceId), its
@@ -191,25 +193,13 @@ export async function addAndJoin(adder, joiner, spaceId) {
   return { commit: bytesToBase64(res.commitBytes), newEpoch: res.newEpoch };
 }
 
-/** Loads a device's persisted ts-mls state straight from the store — for
- *  assertions only (the ratchet tree, the epoch), never to drive the flow. */
+/** A device's persisted group as the core reads it straight from the store —
+ *  for assertions only (`members`, `epoch`, `ownLeaf`, and `state`, the
+ *  stored bytes in base64), never to drive the flow. */
 export async function persistedState(dev, spaceId) {
   const rec = await loadMlsGroupRecord(spaceId, dev.registrationId);
   if (!rec) return null;
-  const [state] = mls.decodeGroupState(base64ToBytes(rec.encodedState), 0);
-  return state;
-}
-
-/** Identities (deviceIds) of all leaves in a ratchet tree. */
-export function treeIdentities(tree) {
-  const dec = new TextDecoder();
-  const out = [];
-  for (const node of tree ?? []) {
-    if (!node || node.nodeType !== 'leaf') continue;
-    const cred = node.leaf?.credential;
-    if (cred?.credentialType === 'basic' && cred.identity) out.push(dec.decode(cred.identity));
-  }
-  return out;
+  return { ...JSON.parse(core.mls_info(base64ToBytes(rec.encodedState), spaceId)), state: rec.encodedState };
 }
 
 export function makeExpect() {

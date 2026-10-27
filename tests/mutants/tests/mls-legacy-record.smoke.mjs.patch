@@ -1,0 +1,11 @@
+--- a/src/app/lib/mls/group-manager.ts
++++ b/src/app/lib/mls/group-manager.ts
+@@ -106,7 +106,7 @@
+   if (!rec) return null;
+   const m = await mlsCore();
+   const opened = JSON.parse(m.mls_group_open(base64ToBytes(rec.encodedState), args.spaceId)) as { state: string; legacy: boolean };
+-  if (opened.legacy) {
++  if (opened.legacy && false) { // mutant 3901a: the opened record is not stored
+     const info = JSON.parse(m.mls_info(base64ToBytes(opened.state), args.spaceId)) as Omit<GroupAfter, 'state'>;
+     await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after: { ...info, state: opened.state }, encodedKeyPackage: rec.encodedKeyPackage });
+   }

@@ -92,7 +92,7 @@ const COMPUTED_IMPORT = /\b(?:import|require)\s*\(\s*(?!['"`)]|\s*$)/m
 const PURE = new Set([
   'react', 'react-dom', 'lucide-react', 'clsx', 'tailwind-merge',
   '@tauri-apps/api', '@tauri-apps/plugin-dialog', '@tauri-apps/plugin-process', '@tauri-apps/plugin-updater',
-  '@privacyresearch/libsignal-protocol-typescript', 'ts-mls', '@noble/curves', '@noble/hashes', 'livekit-client',
+  '@privacyresearch/libsignal-protocol-typescript', 'livekit-client',
   '@emoji-mart/data', '@emoji-mart/react',
   'assert', 'buffer', 'crypto', 'events', 'os', 'path', 'url', 'util', 'timers', 'string_decoder', 'zlib',
   'perf_hooks', 'async_hooks', 'stream', 'http', 'https', 'net', 'dns', 'test', 'fs',

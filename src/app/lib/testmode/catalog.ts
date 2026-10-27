@@ -3472,7 +3472,7 @@ const housePageText = scenarioOf({
 
 /**
  * 3645c (card 6.27): the MLS group of a large house on this device's engine —
- * the ts-mls the app ships, through its loader and ciphersuite. A founder's
+ * the core's MLS module the app ships (openmls, 3901a). A founder's
  * group lets two devices in by Welcome; the founder removes one of them alone;
  * that commit carries an UpdatePath (read with the removed device's old-epoch
  * keys, which it holds); the removed device cannot read the founder's next
@@ -3510,19 +3510,19 @@ const houseMlsRemove = scenarioOf({
     });
     const removed = await ctx.step('remove', async () => {
       const r = await removeOne(e, g);
-      if (!(await commitCarriesPath(e, g.leaves, r.commit))) {
+      if (!(await commitCarriesPath(e, g.leaves, r.commit, g.name))) {
         throw new Error('der Commit, der ein einzelnes Gerät entfernt, trägt keinen UpdatePath — das entfernte Gerät könnte die neue Epoche ableiten');
       }
       return r;
     });
     const text = `nach dem Entfernen ${newNonce()}`;
     const message = await ctx.step('lockedOut', async () => {
-      const message = await send(e, removed.founder, text);
-      if ((await readAfter(e, g.leaves, removed.commit, message)) !== null) throw new Error('das entfernte Gerät liest die nächste Nachricht');
+      const message = await send(e, g, removed.founder, text);
+      if ((await readAfter(e, g, g.leaves, removed.commit, message)) !== null) throw new Error('das entfernte Gerät liest die nächste Nachricht');
       return message;
     });
     await ctx.step('stays', async () => {
-      const read = await readAfter(e, g.stays, removed.commit, message);
+      const read = await readAfter(e, g, g.stays, removed.commit, message);
       if (read !== text) throw new Error(`das bleibende Gerät liest die nächste Nachricht nicht (${read === null ? 'nichts' : 'anderer Text'})`);
     });
   },
