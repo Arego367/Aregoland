@@ -1,0 +1,11 @@
+--- a/src/app/hooks/use-sending-state.ts
++++ b/src/app/hooks/use-sending-state.ts
+@@ -51,7 +51,7 @@
+   let reading = false;
+   let changedMeanwhile = false;
+   const refresh = () => {
+-    if (reading || gap) { changedMeanwhile = true; return; }
++    // mutant 3948: every change event starts its own read
+     reading = true;
+     void Promise.resolve()
+       .then(() => read(Date.now()))

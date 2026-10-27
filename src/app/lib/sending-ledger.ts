@@ -274,6 +274,16 @@ export function readSending(id: string): SendingRecord | null {
   return readAll().get(id) ?? null;
 }
 
+/**
+ * 3948: the whole ledger from ONE read — for a fold over many sendings. Each
+ * {@link readSending} takes the stored text again to see whether it changed
+ * from outside; a fold over every ended sending of the Menschen list did that
+ * once per sending and refresh. Hold it for one fold, never change it.
+ */
+export function readSendingLedger(): ReadonlyMap<string, SendingRecord> {
+  return readAll();
+}
+
 /** Every record whose id starts with `prefix` — the entries of one list (2755). */
 export function readSendingsWithPrefix(prefix: string): SendingRecord[] {
   if (!prefix) return [];

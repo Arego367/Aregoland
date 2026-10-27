@@ -15,7 +15,7 @@ import { foldSendingState, type SendingOrder, type SendingState } from "@/app/li
 import {
   endedTargetsOf,
   answerSending, chatSending, circleSending, firstInvitationSending, firstTaskInvitationSending, invitationSending, listItemStatusPrefix,
-  readSending, readSendingsWithPrefix, taskInvitationSending, taskStatusSending, withdrawalSending,
+  readSending, readSendingLedger, readSendingsWithPrefix, taskInvitationSending, taskStatusSending, withdrawalSending,
   type CircleObject, type SendingRecord, type TaskObject, type WithdrawalObject,
 } from "@/app/lib/sending-ledger";
 import { readCirclePending, type CirclePendingEntry } from "@/app/lib/circle-receipt-queues";
@@ -77,8 +77,9 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
 
+  const ledger = readSendingLedger(); // 3948: one read for the whole fold
   for (const msgId of wanted) {
-    const record = readSending(chatSending(msgId));
+    const record = ledger.get(chatSending(msgId)) ?? null;
     const mine = orders.get(msgId) ?? [];
     if (!record && mine.length === 0) continue;
     const fold = foldSendingState({
@@ -505,6 +506,7 @@ function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>
   const index = buildDeliveryIndex();
   const samePerson = (a: string, b: string) => index.sameAccount(a, b);
   const chats = loadPersistedChats().filter((c) => !c.isGroup);
+  const ledger = readSendingLedger(); // 3948: one read for the whole fold
   for (const { target, record } of left) {
     const chat = chats.find((c) => samePerson(c.id, target));
     if (!chat || chatIds.has(chat.id)) continue;
@@ -523,7 +525,7 @@ function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>
     if (typeof id !== "string") continue;
     const chat = chats.find((c) => samePerson(c.id, o.target));
     if (!chat || chatIds.has(chat.id)) continue;
-    const record = readSending(taskInvitationSending(spec.object, id));
+    const record = ledger.get(taskInvitationSending(spec.object, id)) ?? null;
     const fold = foldSendingState({
       recipients: [o.target],
       parked: record?.parked ?? {},

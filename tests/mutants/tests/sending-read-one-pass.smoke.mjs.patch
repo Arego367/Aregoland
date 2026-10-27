@@ -1,0 +1,11 @@
+--- a/src/app/lib/sending-read.ts
++++ b/src/app/lib/sending-read.ts
+@@ -79,7 +79,7 @@
+ 
+   const ledger = readSendingLedger(); // 3948: one read for the whole fold
+   for (const msgId of wanted) {
+-    const record = ledger.get(chatSending(msgId)) ?? null;
++    const record = readSending(chatSending(msgId)); // mutant 3948: one ledger read per sending
+     const mine = orders.get(msgId) ?? [];
+     if (!record && mine.length === 0) continue;
+     const fold = foldSendingState({

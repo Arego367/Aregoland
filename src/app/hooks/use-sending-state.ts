@@ -28,7 +28,63 @@ const EVENTS = [
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
- * Run `read` now, after every change and at the moment it names; hand back its
+ * 3948: changes that come while a read runs are read ONCE after it, this long
+ * after. Before, every change event started its own full read — the page-load
+ * measuring named it on kind (Android) after a start with a full queue: 388
+ * queue writes in the minute, each re-read by every surface, the ledger read
+ * 24 119 times (5.4 G characters), blocks of up to 19.6 s.
+ */
+export const SENDING_REREAD_GAP_MS = 250;
+
+/**
+ * Run `read` now, after changes and at the moment it names; hand every result
+ * to `show`. At most one read runs at a time; a burst of changes costs one more
+ * read. Returns what stops it. Apart from the hook so a run can drive it (3948).
+ */
+export function startSendingReads<T extends { nextChangeAt: number | null }>(
+  read: (now: number) => T | Promise<T>,
+  show: (value: T) => void,
+): () => void {
+  let alive = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let gap: ReturnType<typeof setTimeout> | null = null;
+  let reading = false;
+  let changedMeanwhile = false;
+  const refresh = () => {
+    if (reading || gap) { changedMeanwhile = true; return; }
+    reading = true;
+    void Promise.resolve()
+      .then(() => read(Date.now()))
+      .then((next) => {
+        if (!alive) return;
+        show(next);
+        if (timer) clearTimeout(timer);
+        timer = null;
+        if (next.nextChangeAt !== null) {
+          // One millisecond past the deadline: `tryingEnded` is `now >= until`.
+          const wait = Math.min(Math.max(next.nextChangeAt - Date.now() + 1, 0), MAX_TIMEOUT_MS);
+          timer = setTimeout(refresh, wait);
+        }
+      })
+      .catch(() => { /* a read that fails leaves the last state standing */ })
+      .finally(() => {
+        reading = false;
+        if (!alive || !changedMeanwhile) return;
+        gap = setTimeout(() => { gap = null; changedMeanwhile = false; refresh(); }, SENDING_REREAD_GAP_MS);
+      });
+  };
+  refresh();
+  for (const e of EVENTS) window.addEventListener(e, refresh);
+  return () => {
+    alive = false;
+    if (timer) clearTimeout(timer);
+    if (gap) clearTimeout(gap);
+    for (const e of EVENTS) window.removeEventListener(e, refresh);
+  };
+}
+
+/**
+ * Run `read` now, after changes and at the moment it names; hand back its
  * latest result. `key` restarts it (a different chat, a different event).
  */
 export function useSendingRead<T extends { nextChangeAt: number | null }>(
@@ -38,37 +94,9 @@ export function useSendingRead<T extends { nextChangeAt: number | null }>(
 ): T {
   const [value, setValue] = useState<T>(empty);
 
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let run = 0;
-    const refresh = () => {
-      const mine = ++run;
-      void Promise.resolve()
-        .then(() => read(Date.now()))
-        .then((next) => {
-          if (!alive || mine !== run) return;
-          setValue(next);
-          if (timer) clearTimeout(timer);
-          timer = null;
-          if (next.nextChangeAt !== null) {
-            // One millisecond past the deadline: `tryingEnded` is `now >= until`.
-            const wait = Math.min(Math.max(next.nextChangeAt - Date.now() + 1, 0), MAX_TIMEOUT_MS);
-            timer = setTimeout(refresh, wait);
-          }
-        })
-        .catch(() => { /* a read that fails leaves the last state standing */ });
-    };
-    refresh();
-    for (const e of EVENTS) window.addEventListener(e, refresh);
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-      for (const e of EVENTS) window.removeEventListener(e, refresh);
-    };
-    // `read` is a new function on every render; `key` is what names its inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  // `read` is a new function on every render; `key` is what names its inputs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => startSendingReads(read, setValue), [key]);
 
   return value;
 }
