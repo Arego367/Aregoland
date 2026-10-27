@@ -8933,6 +8933,14 @@
             "remove": "Liste und Filter wieder löschen"
           }
         },
+        "link-safety": {
+          "title": "Link-Prüfung: Adresse, Liste, Bestand",
+          "steps": {
+            "host": "Adresse und Listen-Zeile werden zum richtigen Host",
+            "table": "Eigene kleine Liste bauen und darin suchen",
+            "status": "Bestand dieses Geräts lesen, eigener Host steht nicht drin"
+          }
+        },
         "diary": {
           "title": "Tagebuch: schreiben, zurückblicken, löschen",
           "steps": {

@@ -1,0 +1,13 @@
+diff --git a/src/app/lib/link-safety-lists.ts b/src/app/lib/link-safety-lists.ts
+index f208d2842..3e4124a2f 100644
+--- a/src/app/lib/link-safety-lists.ts
++++ b/src/app/lib/link-safety-lists.ts
+@@ -168,7 +168,7 @@ function parsedHostname(raw: string): string | null {
+ export function hostOfUrl(raw: string): string | null {
+   const hostname = parsedHostname(raw);
+   if (hostname === null) return null;
+-  const host = queryCardOr<string, null>(CoreCard.World, { links: { q: "normalize", host: hostname } }, null);
++  const host = hostname; // mutant 3825k: the address skips the core's host rule
+   return host || null;
+ }
+ 

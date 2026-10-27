@@ -137,4 +137,6 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.reject", "calls", &["calls", "partner"], &["4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "declined"], None),
     row("calls.video-accept", "calls", &["calls", "camera", "partner"], &["4.90", "4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "talked"], None),
     row("connection.world", "connection", &[], &["7", "7.16", "7.17", "7.18", "7.19", "7.22", "7.23", "7.*"], &["filter", "override", "ceiling", "list", "seen", "remove"], None),
+    // 3825k: link safety on the core (card 2 2.4.47, card 7 part `links`), local only.
+    row("connection.link-safety", "connection", &[], &["2.4.47", "2.*"], &["host", "table", "status"], None),
 ];
