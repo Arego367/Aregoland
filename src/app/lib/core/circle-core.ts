@@ -1,7 +1,7 @@
 /**
  * The web side of card 11's area parts in the core (`core/src/cards/circle/`:
- * `pinboard`, `bring`): how the area adapters (`pinboard.ts`,
- * `bring-list.ts`) ask and act.
+ * `pinboard`, `bring`, `poll`): how the area adapters (`pinboard.ts`,
+ * `bring-list.ts`, `poll.ts`) ask and act.
  *
  * Records cross as JSON text — the stored records keep the member order and
  * the exact strings the members sent. While a part runs it may need answers
@@ -16,7 +16,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 
 /** The area parts of card 11 in the core. */
-export type CircleAreaPart = "pinboard" | "bring";
+export type CircleAreaPart = "pinboard" | "bring" | "poll";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {

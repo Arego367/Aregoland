@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/poll.rs b/core/src/cards/circle/poll.rs
+--- a/core/src/cards/circle/poll.rs
++++ b/core/src/cards/circle/poll.rs
+@@ -601,7 +601,8 @@
+         _ => Vec::new(),
+     };
+     // A member brings only their OWN vote (2950c).
+-    let own_vote = |ask: &mut Ask, v: &Jv| sender.is_none_or(|s| ask.same_account(jsx::get(Some(v), "voterDeviceId"), Some(s)));
++    // mutant (3956c): a member brings anyone's vote
++    let own_vote = |_: &mut Ask, _: &Jv| true;
+     let mut all = s.read(cx);
+     let Some(idx) = area::find_index(&all, cf("id"))? else {
+         if let Some(sender) = sender {

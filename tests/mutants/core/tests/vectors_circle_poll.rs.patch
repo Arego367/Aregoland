@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/poll.rs b/core/src/cards/circle/poll.rs
+--- a/core/src/cards/circle/poll.rs
++++ b/core/src/cards/circle/poll.rs
+@@ -506,7 +506,8 @@
+     // `[...new Set(v.optionIds.filter((id) => valid.has(id)))]`
+     let mut picks: Vec<Jv> = Vec::new();
+     for id in arr(Some(v), "optionIds")? {
+-        if has(&valid, Some(id)) && !has(&picks, Some(id)) {
++        // mutant (3956c): a repeated option counts twice
++        if has(&valid, Some(id)) {
+             picks.push(id.clone());
+         }
+     }

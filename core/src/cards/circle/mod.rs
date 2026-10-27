@@ -16,6 +16,10 @@
 //!   (11.19), with the area stamps they merge with (`stamp`, 2950c) and the
 //!   web's answers they need while they run (`ask`: account proof,
 //!   `Date.parse` of a stamp in another form).
+//! * `poll` — the polls (11.21, 3956c): the record `aregoland_polls`, the
+//!   own writers, whether a poll is closed, the per-voter merge with the
+//!   creator and voter rules of 2950c, on the same area store, stamps and
+//!   answers as the two before.
 //!
 //! * `groups` — the circle's groups (3893a): the member lists
 //!   `aregoland_group_members`, the meta `aregoland_group_meta` with the
@@ -62,6 +66,8 @@ pub mod bring;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pinboard;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod poll;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod stamp;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod tile;
@@ -93,6 +99,8 @@ pub enum CircleAction {
     Pinboard(pinboard::PinboardAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Bring(bring::BringAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Poll(poll::PollAction),
 }
 
 #[derive(Debug, Clone)]
@@ -113,6 +121,8 @@ pub enum CircleQuery {
     Pinboard(pinboard::PinboardQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Bring(bring::BringQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Poll(poll::PollQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -141,6 +151,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             "pinboard" => pinboard::PinboardAction::parse(body).map(CircleAction::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "bring" => bring::BringAction::parse(body).map(CircleAction::Bring),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "poll" => poll::PollAction::parse(body).map(CircleAction::Poll),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -167,6 +179,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "pinboard" => pinboard::PinboardQuery::parse(body).map(CircleQuery::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "bring" => bring::BringQuery::parse(body).map(CircleQuery::Bring),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "poll" => poll::PollQuery::parse(body).map(CircleQuery::Poll),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -206,6 +220,8 @@ impl ViewModel for Circle {
             CircleQuery::Pinboard(q) => pinboard::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Bring(q) => bring::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Poll(q) => poll::query(cx, q),
         }
     }
 
@@ -223,6 +239,8 @@ impl ViewModel for Circle {
             CircleAction::Pinboard(a) => pinboard::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Bring(a) => bring::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::Poll(a) => poll::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

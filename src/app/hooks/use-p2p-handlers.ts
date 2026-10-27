@@ -373,15 +373,16 @@ registerShareHandler("food_offer", {
   },
 });
 registerShareHandler("poll", {
+  // Card 11 in the cards module, as for „Wer bringt was" above.
   isKnown: (p) => {
     const poll = (p as { poll: { id: string; groupId: string } }).poll;
-    return loadPolls(poll.groupId).some((x) => x.id === poll.id);
+    return cardsReady() && loadPolls(poll.groupId).some((x) => x.id === poll.id);
   },
   // 2950c: wie bei „Wer bringt was" — der belegte Absender reist mit.
-  apply: (p, share) => {
+  apply: (p, share) => afterCards(() => {
     const d = p as { poll: Parameters<typeof applyReceivedPoll>[0]; senderDeviceId?: string };
     applyReceivedPoll(d.poll, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.poll?.createdBy, d.poll?.groupId, isPollSenderMember));
-  },
+  }),
 });
 registerShareHandler("timetable", {
   isKnown: (p) => {
@@ -3221,8 +3222,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —
     // konto-gebunden zum Peer + in loadGroupMembers. Merge per Wähler-LWW.
-    manager.onPoll((roomId, msg) => {
+    manager.onPoll(async (roomId, msg) => {
       if (!msg?.poll?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // The polls are card 11's in the core's cards module — waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);

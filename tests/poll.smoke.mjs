@@ -56,6 +56,9 @@ const { initGroupAreaContentSync } = await import("../src/app/lib/group-area-syn
 // stderr — ein gruener Lauf saehe im Gate-Protokoll aus wie ein kaputter.
 // Gemessen wird der Spiegel selbst in `group-area-sync.smoke.mjs`.
 initGroupAreaContentSync();
+// Card 11: the polls run in the core's cards module (3956c); their pot is
+// registered once it stands — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 
 let pass = 0, fail = 0;

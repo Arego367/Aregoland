@@ -7344,7 +7344,8 @@ fi
   # locally survives the union (1655n).
   # Proof (1322q, measured 2026-09-25): red when lib/poll.ts
   #   `applyReceivedPoll` drops the local side of the voter union — „die nur
-  #   LOKAL vorhandene Stimme ueberlebt die Vereinigung"
+  #   LOKAL vorhandene Stimme ueberlebt die Vereinigung". Since 3956c that
+  #   union is `merge` in core/src/cards/circle/poll.rs.
   # ^ tests/poll.smoke.mjs
   # Shopping list: two independent ticks both survive the merge, pantry,
   # projection from the meal plan.
