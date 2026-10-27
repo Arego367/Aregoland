@@ -160,15 +160,18 @@ impl Query {
 
 // ── the store ───────────────────────────────────────────────────────────────
 
-struct Io<'a> {
+pub(super) struct Io<'a> {
     cx: &'a Context,
-    now: i64,
-    wrote: bool,
+    pub(super) now: i64,
+    pub(super) wrote: bool,
 }
 
-impl Io<'_> {
+impl<'a> Io<'a> {
+    pub(super) fn new(cx: &'a Context) -> Io<'a> {
+        Io { cx, now: cx.clock.now(), wrote: false }
+    }
     /// `readLocal(key)`: a refused write on the shelf counts.
-    fn get(&self, key: &LocalKey) -> Option<String> {
+    pub(super) fn get(&self, key: &LocalKey) -> Option<String> {
         self.cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
     }
     /// `localStorage.getItem(key)`: only what the store took (1409z).
@@ -176,7 +179,7 @@ impl Io<'_> {
         self.cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
     }
     /// `writeLocal(key, value)`: `false` when the store refused.
-    fn put(&mut self, key: &LocalKey, value: &str) -> bool {
+    pub(super) fn put(&mut self, key: &LocalKey, value: &str) -> bool {
         self.wrote = true;
         self.cx.store.put(key, value.as_bytes()).is_ok()
     }

@@ -2241,11 +2241,14 @@ ok(verschraenktesErgebnis?.name === "Kegelclub",
 // Mitglied aus einem eintreffenden Paket —, muss mitkommen; Stammdaten, die VOR
 // dem `await` gelesen wurden, sind danach ein Stand, den es nicht mehr gibt.
 //
-// Das Fenster wird über `crypto.subtle.deriveBits` genau getroffen: es ist im
-// ganzen Lauf der EINZIGE Aufruf davon und er sitzt in `deriveFromAccountKey`,
-// also mitten in der Ableitung. Feuert der Riegel nicht (weil die Ableitung
-// einmal anders gebaut wird), wird dieser Lauf ROT statt still grün — ein
-// Halt, der sein eigenes Fenster nicht mehr trifft, misst sonst nichts.
+// Das Fenster wird über `crypto.subtle.importKey` genau getroffen, und zwar
+// nur über den Aufruf, der aus `deriveBoundGroupIdFor` kommt (der Anker des
+// Konto-Schlüssels, `accountKeyAnchor` — das erste `await` der Ableitung; die
+// Ableitung selbst rechnet seit 3906e der Kern, ohne WebCrypto). Der Riegel
+// schlägt NACH dem echten `importKey` zu, also wirklich hinter einem `await`.
+// Feuert er nicht (weil die Ableitung einmal anders gebaut wird), wird dieser
+// Lauf ROT statt still grün — ein Halt, der sein eigenes Fenster nicht mehr
+// trifft, misst sonst nichts.
 store.clear();
 alsGeraet(KONTO, ICH);
 initGroupSync();
@@ -2254,10 +2257,11 @@ legeBestandsgruppe(LW_ALT, "Kegelclub", "owner");
 buehne(loadGroupMeta(LW_ALT)?.name === "Kegelclub", "die Bühne fürs Ableitungs-Fenster steht");
 
 let imFensterGefeuert = false;
-const echteDeriveBits = globalThis.crypto.subtle.deriveBits.bind(globalThis.crypto.subtle);
-globalThis.crypto.subtle.deriveBits = async (...args) => {
-  const bits = await echteDeriveBits(...args);
-  if (!imFensterGefeuert) {
+const echtesImportKey = globalThis.crypto.subtle.importKey.bind(globalThis.crypto.subtle);
+globalThis.crypto.subtle.importKey = async (...args) => {
+  const inDerAbleitung = (new Error().stack ?? "").includes("deriveBoundGroupIdFor");
+  const bits = await echtesImportKey(...args);
+  if (inDerAbleitung && !imFensterGefeuert) {
     imFensterGefeuert = true;
     saveGroupMeta({ ...loadGroupMeta(LW_ALT), name: "Kegelclub Süd" });
     addGroupMember(LW_ALT, { deviceId: "SPAET-DAZU", displayName: "Spät dazu", role: "member" });
@@ -2265,7 +2269,7 @@ globalThis.crypto.subtle.deriveBits = async (...args) => {
   return bits;
 };
 const [imFenster] = await migrateGroupsToBoundIds(ICH);
-globalThis.crypto.subtle.deriveBits = echteDeriveBits;
+globalThis.crypto.subtle.importKey = echtesImportKey;
 
 buehne(imFensterGefeuert && !!imFenster,
   "der Riegel hat wirklich im Ableitungs-Fenster zugeschlagen und der Umzug lief");

@@ -31,7 +31,8 @@
 import { generateIdentityKeyPair, exportKeyPairAsJWK, signData, verifyData } from "@/app/auth/crypto";
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { furtherIdentityOfDevice, listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
 import { identityAccountPublicKey, signWithIdentityAccountKey } from "@/app/lib/identities/identity-account-key";
 import {
@@ -42,7 +43,6 @@ import {
   isAccountKeyRetired,
   primeAccountKeyLineage,
   verifyAccountKeySuccession,
-  MAX_CARRIED_SUCCESSIONS,
   type AccountKeySuccession,
 } from "@/app/lib/account-key-lineage";
 
@@ -65,7 +65,23 @@ export interface AccountKeyRecord {
   lineage?: AccountKeySuccession[];
 }
 
-const ACCOUNT_KEY_STORE = localKey("aregoland_account_key", { travels: "pot", pot: "account_key" });
+// 3906e: the record and its rules live in the core's account card (part
+// `accountKey`, start module, `core/src/cards/account/account_key.rs`); the
+// keys are declared here, where the doors read them.
+localKey("aregoland_account_key", { travels: "pot", pot: "account_key" });
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { accountKey: question });
+}
+
+function act<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { accountKey: action });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
 
 /**
  * 1843: Die privaten Teile ABGELÖSTER eigener Konto-Schlüssel — ausschließlich,
@@ -77,24 +93,15 @@ const ACCOUNT_KEY_STORE = localKey("aregoland_account_key", { travels: "pot", po
  * nächsten Ausstellung (**P15**, **S15**). Ein Geheimnis, das das entfernte
  * Gerät nicht ohnehin hätte, liegt hier nicht: es hielt genau diese Schlüssel.
  */
-const RETIRED_KEYS_STORE = localKey("aregoland_account_key_retired", {
+localKey("aregoland_account_key_retired", {
   stays: "secret",
   why: "Private Teile abgelöster eigener Konto-Schlüssel — nur zum Öffnen alter Freigaben, nie zum Unterschreiben.",
 });
-const MAX_RETIRED_KEYS = 16;
-
 interface RetiredAccountKey { publicKeyJwk: JsonWebKey; privateKeyJwk: JsonWebKey }
 
+/** One per public key, the last 16 (core). */
 function keepRetiredPrivate(rec: AccountKeyRecord | null): void {
-  if (!rec?.privateKeyJwk || !rec.publicKeyJwk) return;
-  let all: RetiredAccountKey[] = [];
-  try {
-    const parsed = JSON.parse(readLocal(RETIRED_KEYS_STORE) ?? "[]");
-    if (Array.isArray(parsed)) all = parsed;
-  } catch { /* defekt → neu */ }
-  if (all.some((k) => accountPublicKeyMatches(k.publicKeyJwk, rec.publicKeyJwk))) return;
-  all.push({ publicKeyJwk: rec.publicKeyJwk, privateKeyJwk: rec.privateKeyJwk });
-  writeLocal(RETIRED_KEYS_STORE, JSON.stringify(all.slice(-MAX_RETIRED_KEYS)));
+  act({ op: "keepRetired", rec: wire(rec) });
 }
 
 /**
@@ -114,11 +121,9 @@ export async function findOwnAccountKeyByFingerprint(fp: string): Promise<Retire
       return { publicKeyJwk: key.publicKeyJwk, privateKeyJwk: key.privateKeyJwk };
     }
   }
-  let all: RetiredAccountKey[] = [];
-  try {
-    const parsed = JSON.parse(readLocal(RETIRED_KEYS_STORE) ?? "[]");
-    if (Array.isArray(parsed)) all = parsed;
-  } catch { return null; }
+  const retired = ask<string | null>({ q: "retired" });
+  if (retired === null) return null;
+  const all = JSON.parse(retired) as RetiredAccountKey[];
   for (const k of all) {
     if (k?.publicKeyJwk && k.privateKeyJwk && (await accountKeyFingerprint(k.publicKeyJwk)) === fp) return k;
   }
@@ -138,34 +143,18 @@ const ACCOUNT_KEY_ID = "v";
  * genau diesem Fenster gekoppelter Kontakt an den später konvergenz-verdrängten
  * Schlüssel gebunden werden.
  */
-const FRESHLY_PAIRED_MARKER = "aregoland_device_sync_needs_initial";
-
 function isAwaitingInitialSync(): boolean {
-  try { return readLocal(FRESHLY_PAIRED_MARKER) === "1"; }
-  catch { return false; }
+  return ask<boolean>({ q: "awaiting" });
 }
 
 function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** The stored record with only its well-formed successions (the last 16; core). */
 function loadStored(): AccountKeyRecord | null {
-  try {
-    const parsed = JSON.parse(readLocal(ACCOUNT_KEY_STORE) ?? "null");
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      parsed.publicKeyJwk &&
-      parsed.privateKeyJwk &&
-      typeof parsed.createdAt === "string"
-    ) {
-      const rec = parsed as AccountKeyRecord;
-      return { ...rec, lineage: carriedSuccessions(rec.lineage) };
-    }
-  } catch {
-    /* defekt → null */
-  }
-  return null;
+  const text = ask<string | null>({ q: "record" });
+  return text === null ? null : (JSON.parse(text) as AccountKeyRecord);
 }
 
 /**
@@ -177,37 +166,20 @@ function loadStored(): AccountKeyRecord | null {
  * ein Geschwistergeraet uebernimmt ihn per Konvergenz, und dieses Geraet
  * erzeugt beim Neustart einen ZWEITEN. Darum liest jeder Aufrufer das Ergebnis.
  */
-function saveStored(rec: AccountKeyRecord): boolean {
-  return writeLocal(ACCOUNT_KEY_STORE, JSON.stringify(rec));
+function saveStored(rec: AccountKeyRecord, lineage?: readonly AccountKeySuccession[]): boolean {
+  return act<boolean>({ op: "save", rec: JSON.stringify(rec), lineage: wire(lineage) });
 }
 
 /**
- * Kanonischer Vergleichs-String eines öffentlichen ECDSA-Schlüssels (nur die
- * fachlichen Kurven-Felder, feste Reihenfolge). Grundlage für Gleichheits-Test
- * (TOFU-Abgleich) und Konvergenz-Tiebreak.
+ * Ob zwei öffentliche Konto-Schlüssel dieselbe Identität sind (TOFU-Abgleich):
+ * ihr kanonischer Vergleichs-String (nur die fachlichen Kurven-Felder, feste
+ * Reihenfolge) ist derselbe (core).
  */
-function canonicalPublicJwk(jwk: JsonWebKey | null | undefined): string {
-  if (!jwk) return "";
-  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
-}
-
-/** Ob zwei öffentliche Konto-Schlüssel dieselbe Identität sind (TOFU-Abgleich). */
 export function accountPublicKeyMatches(
   a: JsonWebKey | null | undefined,
   b: JsonWebKey | null | undefined,
 ): boolean {
-  const ca = canonicalPublicJwk(a);
-  return ca !== "" && ca === canonicalPublicJwk(b);
-}
-
-/** Konvergenz: ist `incoming` der „stabilere" Schlüssel als `local`? (ältester gewinnt) */
-function incomingWins(incoming: AccountKeyRecord, local: AccountKeyRecord | null): boolean {
-  if (!local) return true;
-  const ti = Date.parse(incoming.createdAt);
-  const tl = Date.parse(local.createdAt);
-  if (Number.isFinite(ti) && Number.isFinite(tl) && ti !== tl) return ti < tl; // älter gewinnt
-  // Gleichstand (oder unparsbar): deterministischer Tiebreak über den Public-Key.
-  return canonicalPublicJwk(incoming.publicKeyJwk) < canonicalPublicJwk(local.publicKeyJwk);
+  return ask<boolean>({ q: "matches", a: wire(a), b: wire(b) });
 }
 
 /**
@@ -263,7 +235,8 @@ async function ensureAccountKeyNow(): Promise<AccountKeyRecord | null> {
 export function getAccountPublicKeyJwk(as?: string | null): JsonWebKey | null {
   const further = furtherIdentityOfDevice(as);
   if (further) return identityAccountPublicKey(further);
-  return loadStored()?.publicKeyJwk ?? null;
+  const text = ask<string | null>({ q: "publicJwk" });
+  return text === null ? null : (JSON.parse(text) as JsonWebKey);
 }
 
 /**
@@ -285,11 +258,11 @@ export async function signWithAccountKey(data: string, as?: string | null): Prom
   }
 }
 
-/**
- * Salz der Ableitung unten. Fest und eigen — es trennt diese Familie von jeder
- * anderen HKDF-Kette in der App (`eudi-recovery.ts`, `short-code-crypto.ts`).
+/*
+ * Salz der Ableitung unten: `aregoland/account-key/derive/v1`, fest und eigen —
+ * es trennt diese Familie von jeder anderen HKDF-Kette in der App
+ * (`eudi-recovery.ts`, `short-code-crypto.ts`). Es steht im Kern.
  */
-const DERIVE_SALT = "aregoland/account-key/derive/v1";
 
 /**
  * Ein STABILER, GEHEIMER Wert, abgeleitet aus dem Konto-Schlüssel — HKDF-SHA-256,
@@ -325,21 +298,11 @@ export async function deriveFromAccountKey(
   info: string,
   byteLength: number,
 ): Promise<Uint8Array | null> {
-  const d = loadStored()?.privateKeyJwk?.d;
-  if (typeof d !== "string" || !d) return null;
-  if (!info || !Number.isInteger(byteLength) || byteLength <= 0 || byteLength > 64) return null;
-  try {
-    const enc = new TextEncoder();
-    const ikm = await crypto.subtle.importKey("raw", enc.encode(d), "HKDF", false, ["deriveBits"]);
-    const bits = await crypto.subtle.deriveBits(
-      { name: "HKDF", hash: "SHA-256", salt: enc.encode(DERIVE_SALT), info: enc.encode(info) },
-      ikm,
-      byteLength * 8,
-    );
-    return new Uint8Array(bits);
-  } catch {
-    return null;
-  }
+  // 3906e: HKDF-SHA-256 over the stored `d` text, in the core
+  // (`formats::account::derive_from_account_key`, the same salt).
+  if (typeof info !== "string" || typeof byteLength !== "number") return null;
+  const bytes = ask<number[] | null>({ q: "derive", info, len: byteLength });
+  return bytes ? Uint8Array.from(bytes) : null;
 }
 
 /** Kündigt den eigenen Konto-Schlüssel an alle verknüpften Geräte an (E2E, server-blind). */
@@ -347,7 +310,7 @@ function announceAccountKey(rec: AccountKeyRecord): void {
   syncUpsert(POT_ACCOUNT_KEY, rec);
 }
 
-/**
+/*
  * 1843: So lange nach seinem Entstehen darf ein Schlüssel noch in einen fremden,
  * älteren zusammenlaufen. Das Zusammenlaufen hat genau einen Anlass: ein Gerät,
  * das seinen Schlüssel verloren und einen neuen erzeugt hat, bevor es sein
@@ -358,8 +321,8 @@ function announceAccountKey(rec: AccountKeyRecord): void {
  * dem Entfernen lesen die übrigen Geräte noch Umschläge mit dem alten
  * Konto-Geheimnis (`account-secret-rotation.ts`), und das kennt es. Die Grenze
  * ist darum dieselbe wie deren Lese-Gnadenfrist (`PREV_GRACE_MS`, 14 Tage).
+ * Sie steht im Kern (`CONVERGE_WINDOW_MS`).
  */
-const CONVERGE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** 1843s: Herkunft der EIGENEN Nachfolge im Nachfolge-Speicher. */
 const OWN_ORIGIN = "self";
@@ -392,70 +355,35 @@ function serialisedKeyWrite<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Order-preserving identity of a lineage (signature pairs only). */
-function lineageFingerprint(lineage: readonly AccountKeySuccession[] | undefined): string {
-  return (lineage ?? []).map((r) => `${r.prevSig}\u0000${r.nextSig}`).join("\u0001");
-}
-
 /**
  * Same stored record as when we started? (guards the save after awaits)
- * 2943 (E MED 3): compare the public key AND createdAt AND lineage — a
- * lineage-only change written meanwhile outside the write queue (e.g. the
- * same-key branch on another code path) must not be overwritten by our stale copy.
+ * 2943 (E MED 3): compare the public key AND createdAt AND lineage (its
+ * signature pairs, in order) — a lineage-only change written meanwhile
+ * outside the write queue (e.g. the same-key branch on another code path)
+ * must not be overwritten by our stale copy. (core)
  */
 function storedStillIs(local: AccountKeyRecord | null): boolean {
-  const now = loadStored();
-  if (!local || !now) return !local && !now;
-  return (
-    accountPublicKeyMatches(now.publicKeyJwk, local.publicKeyJwk) &&
-    now.createdAt === local.createdAt &&
-    lineageFingerprint(now.lineage) === lineageFingerprint(local.lineage)
-  );
+  return ask<boolean>({ q: "stillIs", local: wire(local) });
 }
 
 /**
  * 2943: Only those successions from `offered` that chain back to `head` — the
  * walk starts at our own key and follows `next === current` backwards. Unrelated
  * entries (self-made pairs that never touch our key) are dropped. The own chain
- * is never evicted: new entries only fill the room the cap leaves.
+ * is never evicted: new entries only fill the room the cap leaves; older
+ * (further back) entries go first, the ones closest to our key stay. (core)
  */
 function chainedLineage(
   head: JsonWebKey,
   own: readonly AccountKeySuccession[] | undefined,
   offered: readonly AccountKeySuccession[],
 ): AccountKeySuccession[] {
-  const ownList = [...(own ?? [])];
-  const key = (r: AccountKeySuccession) => `${r.prevSig}\u0000${r.nextSig}`;
-  const known = new Set(ownList.map(key));
-  const pool = [...ownList, ...offered];
-  const added: AccountKeySuccession[] = [];
-  let cur: JsonWebKey = head;
-  const visited = new Set<string>([canonicalPublicJwk(head)]);
-  for (let i = 0; i < pool.length; i++) {
-    const step = pool.find((r) => accountPublicKeyMatches(r.next, cur));
-    if (!step) break;
-    if (!known.has(key(step))) { known.add(key(step)); added.unshift(step); }
-    cur = step.prev;
-    const c = canonicalPublicJwk(cur);
-    if (visited.has(c)) break; // loop guard
-    visited.add(c);
-  }
-  const room = Math.max(0, MAX_CARRIED_SUCCESSIONS - ownList.length);
-  // Older (further back) entries go first; keep the ones closest to our key.
-  return [...added.slice(Math.max(0, added.length - room)), ...ownList];
+  return JSON.parse(ask<string>({ q: "chained", head: JSON.stringify(head), own: wire(own), offered: JSON.stringify(offered) }));
 }
 
-/** Zwei Ketten vereinigen, Reihenfolge erhalten, Doppelte fallen weg, jüngste zuletzt. */
+/** Zwei Ketten vereinigen, Reihenfolge erhalten, Doppelte fallen weg, jüngste zuletzt (core). */
 function unionLineage(a: readonly AccountKeySuccession[] | undefined, b: readonly AccountKeySuccession[] | undefined): AccountKeySuccession[] {
-  const out: AccountKeySuccession[] = [];
-  const seen = new Set<string>();
-  for (const r of [...(a ?? []), ...(b ?? [])]) {
-    const k = `${r.prevSig}\u0000${r.nextSig}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(r);
-  }
-  return out.slice(-MAX_CARRIED_SUCCESSIONS);
+  return JSON.parse(ask<string>({ q: "union", a: wire(a), b: wire(b) }));
 }
 
 /** Nur Aussagen, deren beide Unterschriften aufgehen. */
@@ -502,15 +430,28 @@ function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): Promise
   return serialisedKeyWrite(() => mergeAccountKeyNow(incoming));
 }
 
+/** The shape a received record needs before anything else is asked of it. */
+function wellShaped(incoming: AccountKeyRecord | null | undefined): incoming is AccountKeyRecord {
+  return ask<boolean>({ q: "shape", incoming: wire(incoming) });
+}
+
+/**
+ * 1843: whether a foreign key converges into the stored one — `"announce"`:
+ * ours stays and is offered again; `"refuse"`: nothing happens; `"take"`.
+ * A device that ever changed its key converges into no foreign key; one whose
+ * key the incoming chain names as a predecessor gets a successor only by the
+ * handshake; the older key wins; a key older than the window stays.
+ */
+function convergeVerdict(incoming: AccountKeyRecord, local: AccountKeyRecord, localRetired: boolean): "announce" | "refuse" | "take" {
+  // „announce": unser Schlüssel ist der stabilere → das andere Gerät übernimmt
+  // UNSEREN beim nächsten Treffen; unseren Stand erneut ankündigen, damit die
+  // Konvergenz auch ohne weiteren Auslöser greift. (core: ältester gewinnt,
+  // bei Gleichstand der kleinere öffentliche Schlüssel)
+  return ask<"announce" | "refuse" | "take">({ q: "converge", incoming: JSON.stringify(incoming), local: JSON.stringify(local), localRetired });
+}
+
 async function mergeAccountKeyNow(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
-  if (
-    !incoming ||
-    !incoming.publicKeyJwk ||
-    !incoming.privateKeyJwk ||
-    typeof incoming.createdAt !== "string"
-  ) {
-    return false;
-  }
+  if (!wellShaped(incoming)) return false;
   const incomingLineage = await verifiedLineage(incoming.lineage);
   // 1843s: Über den Topf wird NICHTS abgelegt — in der Übergangszeit nach dem
   // Entfernen kann hier auch das entfernte Gerät schreiben. Die Kette zählt nur
@@ -525,7 +466,7 @@ async function mergeAccountKeyNow(incoming: AccountKeyRecord | null | undefined)
       // 2943 (E LOW 13): the save result counts — a failed write leaves the
       // longer chain unstored; say so instead of silently pretending. The next
       // exchange offers the chain again (nothing was announced from it).
-      if (!saveStored({ ...local, lineage: merged })) {
+      if (!saveStored(local, merged)) {
         console.warn("[account-key] lineage not stored (storage full?) — retried on next sync");
       }
     }
@@ -539,20 +480,12 @@ async function mergeAccountKeyNow(incoming: AccountKeyRecord | null | undefined)
     return false;
   }
   if (local) {
-    if ((local.lineage?.length ?? 0) > 0) { announceAccountKey(local); return false; }
     // Die mitreisende Kette zählt hier mit: benennt sie UNSEREN Schlüssel als
     // Vorgänger, ist der eingehende ein Nachfolger — und der kommt nur über den
     // Handschlag (siehe oben), nie über den Topf.
-    if (await isAccountKeyRetired(local.publicKeyJwk, incomingLineage)) return false;
-    if (!incomingWins(incoming, local)) {
-      // Unser Schlüssel ist der stabilere → das andere Gerät übernimmt UNSEREN beim
-      // nächsten Treffen. Hier nichts ändern, aber unseren Stand erneut ankündigen,
-      // damit die Konvergenz auch ohne weiteren Auslöser greift.
-      announceAccountKey(local);
-      return false;
-    }
-    const age = Date.now() - Date.parse(local.createdAt);
-    if (!Number.isFinite(age) || age > CONVERGE_WINDOW_MS) return false;
+    const verdict = convergeVerdict(incoming, local, await isAccountKeyRetired(local.publicKeyJwk, incomingLineage));
+    if (verdict === "announce") announceAccountKey(local);
+    if (verdict !== "take") return false;
   }
   const merge = local
     ? await createAccountKeySuccession("merge", local, incoming)
@@ -601,7 +534,7 @@ export function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | null | un
 }
 
 async function adoptAccountKeyFromIssuerNow(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
-  if (!incoming?.publicKeyJwk || !incoming.privateKeyJwk || typeof incoming.createdAt !== "string") return false;
+  if (!wellShaped(incoming)) return false;
   const lineage = await verifiedLineage(incoming.lineage);
   const last = lineage[lineage.length - 1];
   if (!last || !accountPublicKeyMatches(last.next, incoming.publicKeyJwk)) return false;
@@ -612,7 +545,7 @@ async function adoptAccountKeyFromIssuerNow(incoming: AccountKeyRecord | null | 
   const local = loadStored();
   if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
     const merged = unionLineage(local.lineage, lineage);
-    if (merged.length !== (local.lineage?.length ?? 0) && !saveStored({ ...local, lineage: merged })) return false;
+    if (merged.length !== (local.lineage?.length ?? 0) && !saveStored(local, merged)) return false;
     return true;
   }
   let winner: AccountKeyRecord = { ...incoming, lineage };
@@ -700,7 +633,7 @@ async function rotateAccountKeyForRemovalNow(): Promise<AccountKeyRecord | null>
 export function getAccountKeyLineage(as?: string | null): AccountKeySuccession[] {
   // 3301 (H2b): a further identity's key has never been replaced — no lineage.
   if (furtherIdentityOfDevice(as)) return [];
-  return loadStored()?.lineage ?? [];
+  return JSON.parse(ask<string>({ q: "lineage" }));
 }
 
 /** 1843: Der eigene Datensatz für den Rotations-Handschlag — privat, nur für den versiegelten Umschlag. */
@@ -751,7 +684,7 @@ export function initAccountKeySync(): void {
     applyRemove: () => false, // der Anker wird nie per Sync gelöscht
     /**
      * Hier reist auch ein Schluessel mit, der nur auf dem Nachhol-Brett liegt —
-     * `loadStored` liest ueber `readLocal`. Das ist Absicht (gepruefte
+     * `loadStored` liest mit dem Nachhol-Brett (wie `readLocal`). Das ist Absicht (gepruefte
      * Beobachtung des Testers in 1409z), und es ist NICHT derselbe Fall wie
      * beim Anker-Satz oder der Geraete-Liste:
      *
@@ -784,3 +717,12 @@ export function initAccountKeySync(): void {
   // 693 an Anzeige beiträgt.
   void ensureAccountKey().then((rec) => { if (rec) ensureAccountAnchorProofsSoon(); }).catch(() => {});
 }
+
+/**
+ * The rules inside this module, for the vectors only
+ * (`scripts/native-shared/vectors/account-key.ts`, 3906e).
+ */
+export const accountKeyRulesForVectors = {
+  loadStored, saveStored, keepRetiredPrivate, isAwaitingInitialSync, wellShaped, convergeVerdict,
+  storedStillIs, chainedLineage, unionLineage, mergeAccountKey,
+};

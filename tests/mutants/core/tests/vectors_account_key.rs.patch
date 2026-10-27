@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/account_key.rs b/core/src/cards/account/account_key.rs
+--- a/core/src/cards/account/account_key.rs
++++ b/core/src/cards/account/account_key.rs
+@@ -189,7 +189,7 @@
+         Some(Jv::Null) => "null".to_string(),
+         Some(other) => other.text(),
+     };
+-    format!("{}\u{0}{}", s("prevSig"), s("nextSig"))
++    format!("{}", s("prevSig")) // mutant 3906e: a link is known by its first signature only
+ }
+ 
+ /// The point of a key as a succession carries it (`typeof … === "object"`

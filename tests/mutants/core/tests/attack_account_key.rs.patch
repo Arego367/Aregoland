@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/account_key.rs b/core/src/cards/account/account_key.rs
+--- a/core/src/cards/account/account_key.rs
++++ b/core/src/cards/account/account_key.rs
+@@ -329,7 +329,7 @@
+         return "announce";
+     }
+     match time(local.get("createdAt")) {
+-        Some(t) if io.now - t <= CONVERGE_WINDOW_MS => "take",
++        Some(_) => "take", // mutant 3906e: a settled key converges into an older foreign one (1843: the removed device's way back)
+         _ => "refuse",
+     }
+ }
