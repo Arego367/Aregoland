@@ -1443,17 +1443,42 @@ export const ROOT_SITE = 'https://aregoland.eu';
  * request here is a read or a body the node refuses, so a repeat changes
  * nothing. An HTTP answer of any status counts at once.
  */
+/**
+ * 3916: a request that hangs without an answer (the iPhone's HTTP standing
+ * still, 26.10) is given up after this long and asked again — it held the
+ * whole step until the scenario's timeout, naming nothing. Three asks of it
+ * and the pauses fit inside one step of 30 s, with a health GET that names
+ * the stall.
+ */
+const ROOT_SITE_ASK_MS = 6_000;
 async function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
-  const res = await askUntilAnswered(() => fetch(`${ROOT_SITE}${path}`, { ...init, signal }).catch((e: unknown) => {
-    if (signal.aborted || !(e instanceof TypeError)) throw e;
-    return null;
-  }), [1500, 4000]);
-  if (!res) throw new Error(`${path.split('?')[0]}: no answer (network)`);
+  let hung = 0;
+  const res = await askUntilAnswered(async () => {
+    const one = new AbortController();
+    const stop = () => one.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    const timer = setTimeout(() => { hung += 1; one.abort(); }, ROOT_SITE_ASK_MS);
+    try {
+      return await fetch(`${ROOT_SITE}${path}`, { ...init, signal: one.signal });
+    } catch (e: unknown) {
+      if (signal.aborted) throw e;
+      if (one.signal.aborted || e instanceof TypeError) return null;
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+    }
+  }, [1500, 4000]);
+  if (!res) {
+    const why = hung > 0 ? `${hung}× keine Antwort in ${ROOT_SITE_ASK_MS / 1000} s` : 'network';
+    throw new Error(`${path.split('?')[0]}: no answer (${why}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+  }
   return res;
 }
 const rootHouse = scenarioOf({
   id: 'connection.root-house',
-  timeoutMs: 30_000,
+  // 3916: each of the two reads may take its three asks and the stall probe.
+  timeoutMs: 60_000,
   async run(ctx) {
     const slug = await ctx.step('root', async () => {
       const res = await fetchRootSite('/public-root', { cache: 'no-store' }, ctx.signal);

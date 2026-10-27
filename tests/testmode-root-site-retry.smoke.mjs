@@ -19,7 +19,13 @@ const start = src.indexOf('async function fetchRootSite(');
 ok(start >= 0, 'catalog.ts has fetchRootSite');
 const body = src.slice(start, src.indexOf('\n}\n', start));
 ok(/askUntilAnswered\(/.test(body), 'fetchRootSite asks through askUntilAnswered [core]');
-ok(/e instanceof TypeError\)\) throw e;\s*return null;/.test(body), 'only a network error (TypeError) is asked again [core]');
+ok(/if \(one\.signal\.aborted \|\| e instanceof TypeError\) return null;\s*throw e;/.test(body), 'only a network error (TypeError) or a hung ask is asked again [core]');
+// 3916: a request that hangs is given up after ROOT_SITE_ASK_MS and asked
+// again; three asks and the pauses fit inside a step of 30 s.
+ok(/setTimeout\(\(\) => \{ hung \+= 1; one\.abort\(\); \}, ROOT_SITE_ASK_MS\)/.test(body), 'a hung ask is given up after ROOT_SITE_ASK_MS [core]');
+const askMs = Number((/const ROOT_SITE_ASK_MS = ([\d_]+);/.exec(src)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(askMs * 3 + 1500 + 4000 + 3000 < 30_000, `three hung asks, the pauses and the probe stay under 30 s (${askMs} ms each)`);
+ok(/httpProbe\(/.test(body), 'a read without any answer names the stall with a health GET');
 ok(/signal\.aborted/.test(body), 'an aborted run is not asked again');
 const direct = src.split('${ROOT_SITE}').length - 1;
 ok(direct === 1, `no scenario fetches ROOT_SITE past fetchRootSite (${direct} use(s), 1 expected) [core]`);
