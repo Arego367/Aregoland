@@ -3,14 +3,15 @@
 //
 // proof-headers.smoke.mjs covers five routes with the proof in headers. This
 // smoke covers the rest, and the legacy path nobody tested:
-//   A) the five routes the first smoke leaves out, proof in headers only
+//   A) the routes the first smoke leaves out, proof in headers only
 //      (nothing signed in the URL) → accepted (2xx); tampered → refused:
-//      /spaces/:id/caldav-token (GET), /join-requests/:gruender,
+//      /join-requests/:gruender (a fifth, /spaces/:id/caldav-token GET,
+//      went with 3791q),
 //      /space-bans?space_id=, /child-settings/export/:id (2955ct, FamilyTab),
 //      /child-settings/:id (2955ct, FamilyTab's guardian-name lookup).
 //   B) the old form (an app from before 2955cq sent sig/ts/pubkey, or
 //      signature/timestamp/caller_pubkey, in the query): since 2955br
-//      `proofField` has no query fallback, so on every one of the ten routes a
+//      `proofField` has no query fallback, so on every one of the nine routes a
 //      correct query proof is refused just like a tampered one.
 //   C) a header wins over the query: a tampered header proof next to a good
 //      query proof is refused (the header is read first, no silent fallback).
@@ -80,24 +81,13 @@ const tamper = (sig) => (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);
 const enc = encodeURIComponent;
 const noSigInUrl = (url) => !/[?&](sig|signature|ts|timestamp|pubkey|caller_pubkey)=/.test(url);
 
-// caldav-token takes each timestamp once per house (2944c #14) — count up.
-let lastTs = 0;
-const nextTs = () => { lastTs = Math.max(Date.now(), lastTs + 1); return lastTs; };
-
 let spaceId = null;
 
 // Per route: `make()` returns the bare URL (no proof), the canonical string,
 // the timestamp, which query names an old app used, and extra headers.
 // `wantOk` = the status a proven caller gets.
 const ROUTES = {
-  // ── A) the five the first smoke leaves out ──
-  'caldav-token GET': {
-    fresh: true,
-    make: () => {
-      const ts = nextTs();
-      return { url: `${BASE}/spaces/${enc(spaceId)}/caldav-token?gruender_id=${enc(me.id)}`, canonical: `caldav-status|${spaceId}|${me.id}|${ts}`, ts, q: ['sig', 'ts', 'pubkey'] };
-    },
-  },
+  // ── A) the ones the first smoke leaves out ──
   'join-requests/:gruender': {
     fresh: true,
     make: () => {
@@ -190,7 +180,7 @@ try {
   console.log('server ready');
   line = await online(TEST_PORT, me);
 
-  // A public house of `me` — caldav-token and the per-house ban list need a founder.
+  // A public house of `me` — the per-house ban list needs a founder.
   spaceId = gebundeneHausKennung(me.id, 'smoke-3006a-proof');
   {
     const ts = Date.now();

@@ -642,25 +642,6 @@ export async function signApproveContact(guardianIdentity, childId, contactDevic
   };
 }
 
-// 987g: Liefert den fertigen Body für POST /child-settings/approve-calendar-subscription
-// mit gültiger Verwalter-Signatur. Spiegelbild von approveCalendarSubscriptionForChild
-// (src/app/lib/calendar-subscriptions.ts): Signatur über
-// `<child_id>approve_calendar_sub<space_id><ts><ciphertext>`.
-export async function signApproveCalendarSub(guardianIdentity, childId, spaceId) {
-  const timestamp = new Date().toISOString();
-  const data = childId + 'approve_calendar_sub' + spaceId + timestamp + '';
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
-  return {
-    parent_id: guardianIdentity.id,
-    child_id: childId,
-    space_id: spaceId,
-    space_name_encrypted: '',
-    parent_public_key_jwk: guardianIdentity.jwk,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-  };
-}
-
 // 1129a: Signiert POST /child-settings/approve-space-join — der Verwalter lässt
 // sein Kind (< FSK 12) in ein Haus. Spiegelbild von `spaceJoinApprovalSignedData`
 // in `src/app/lib/guardian-grant-signing.ts`: Haus, Gründer UND der für den

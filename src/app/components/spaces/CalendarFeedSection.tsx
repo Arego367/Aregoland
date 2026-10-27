@@ -10,7 +10,8 @@
  * Only with an address AND the „Termine" block on does an address stand here.
  *
  * Notice A: a house that had the old feed on our server learns once that its
- * old address no longer works (`calendar-feed-moved.ts`).
+ * old address no longer works (`calendar-feed-moved.ts`) — read from this
+ * device's marker only; our server is not asked any more (3791q).
  */
 import { useEffect, useState } from "react";
 import Button from "../Button";
@@ -41,7 +42,7 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
   const [knoten, setKnoten] = useState<PageNodeState | null | undefined>(undefined);
   const [leseRunde, setLeseRunde] = useState(0);
   const [liestNeu, setLiestNeu] = useState(false);
-  const [alterFeed, setAlterFeed] = useState(false);
+  const [alterFeed, setAlterFeed] = useState(() => oldFeedNoticePending(spaceId));
 
   useEffect(() => {
     let abgebrochen = false;
@@ -58,12 +59,7 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
     return () => { abgebrochen = true; for (const e of knotenEvents) window.removeEventListener(e, lesen); };
   }, [spaceId, leseRunde]);
 
-  useEffect(() => {
-    let abgebrochen = false;
-    setAlterFeed(false);
-    void oldFeedNoticePending(spaceId).then((p) => { if (!abgebrochen) setAlterFeed(p); });
-    return () => { abgebrochen = true; };
-  }, [spaceId]);
+  useEffect(() => { setAlterFeed(oldFeedNoticePending(spaceId)); }, [spaceId]);
 
   const mitAdresse = knoten?.kind === "domain" && termineAn;
   const hinweisA = alterFeed && knoten !== undefined && (

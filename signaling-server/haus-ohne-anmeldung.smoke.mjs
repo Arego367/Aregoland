@@ -33,8 +33,10 @@
 //     Gründer-Kennung heraus. (Diesen Weg gibt es seit 1617 nicht mehr — die
 //     Erbfolge ist ausgebaut. Der Fall dazu steht darum nicht mehr unten; dass
 //     der Weg nicht zurückkommt, misst `founder-anchor.smoke.mjs`.)
-//   * `POST /spaces/:id/subscribe` bleibt bewusst anonym (Kalender-Abo) — dort
-//     gilt nur: privat und nicht existierend sehen gleich aus.
+//   * `POST /spaces/:id/subscribe` blieb bewusst anonym (Kalender-Abo) — dort
+//     galt nur: privat und nicht existierend sehen gleich aus. (Den Weg gibt es
+//     seit 3791q nicht mehr; der Fall D5 und seine Gegenprobe sind darum weg —
+//     dass er 404 antwortet, misst `calendar-broadcast-auth.smoke.mjs`.)
 //
 // WO DIESER LAUF LÄUFT: im Deploy-Gate, ohne Zutun — `tests/core-flows-gate.sh`
 // sammelt Phase 1b per Glob ALLE `signaling-server/*.smoke.mjs`. In die
@@ -746,18 +748,6 @@ async function run() {
     // seinem Filter nicht. Dass er nicht zurückkommt, misst
     // `founder-anchor.smoke.mjs` — und zwar an der Wirkung, nicht am Statuscode.
 
-    // D5 steht VOR dem B-Block: dessen Gegenprobe trägt das Test-Haus ins
-    // Verzeichnis ein, und ein öffentliches Haus MUSS dem Kalender-Abo antworten
-    // (200 statt 404). Wer die beiden Blöcke tauscht, macht D5 rot, ohne dass am
-    // Riegel etwas kaputt wäre.
-    await check('D5 Kalender-Abo bleibt anonym — privat und nicht existierend sehen gleich aus', async () => {
-      const privat = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE)}/subscribe`, { method: 'POST', headers: JSON_H, body: '{}' });
-      const weg = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE_WEG)}/subscribe`, { method: 'POST', headers: JSON_H, body: '{}' });
-      assertEq(privat.status, 404, 'privates Haus');
-      assertEq(weg.status, 404, 'nicht existierendes Haus');
-      assertEq(JSON.stringify(await privat.json()), JSON.stringify(await weg.json()), 'gleicher Antwort-Text');
-    });
-
     // ══ Schritt B — die Anker-Zeile ════════════════════════════════════════
 
     await check('B1 Aufladen legt für ein unbekanntes Haus keine Anker-Zeile mehr an', async () => {
@@ -809,19 +799,6 @@ async function run() {
         }),
       });
       assertEq(gut.status, 200, 'echter Gründer');
-    });
-
-    await check('D5-Gegenprobe: ein ÖFFENTLICHES Haus antwortet dem Kalender-Abo sehr wohl', async () => {
-      // Erst zusammen mit D5 trägt der Fall etwas: dort waren beide Antworten
-      // 404, und ohne diese Gegenprobe wäre das auch grün, wenn der Weg
-      // grundsätzlich nichts mehr herausgäbe. B2 hat das Haus gerade ins
-      // Verzeichnis gehoben — jetzt MUSS es antworten (das Kalender-Abo ist
-      // ausdrücklich anonym gedacht).
-      // 2944r: abonnieren verlangt die belegte Sitzung (FSK-Untergrenze des
-      // Hauses); anonym bleibt das Token — gespeichert wird nur die Stufe.
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE)}/subscribe`, { method: 'POST', headers: { ...JSON_H, ...hdr(founder) }, body: '{}' });
-      assertEq(res.status, 200, 'status');
-      assertTrue(typeof (await res.json()).sub_token === 'string', 'Abo-Marke vergeben');
     });
 
 

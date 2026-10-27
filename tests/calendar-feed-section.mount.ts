@@ -3,9 +3,9 @@
  *
  * Mounts the Kalender-Abo section of the house settings. `fetch` is replaced
  * instead of starting a server: the node list (`/space-nodes`) gives the
- * three node states, and the old feed question (`/caldav-token`, asked once
- * per house for notice A) answers as the case says. Every call is counted —
- * the section must never switch anything on at our server.
+ * three node states. Notice A reads only this device's marker, laid here as
+ * the case says; a call to the old feed address (`/caldav-token`, gone with
+ * 3791q) is counted — the section must never make one.
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -17,10 +17,10 @@ const SPACE_ID = 'space-1';
 
 /** What `/space-nodes` answers. `kaputt`: the list cannot be read (500). */
 export type KnotenLage = 'online' | 'offline' | 'ohne-adresse' | 'keiner' | 'kaputt';
-/** What our server says about the old feed: on, off, or not reachable. */
-export type AlterFeed = 'an' | 'aus' | 'weg';
+/** This device's marker for notice A: stands, acknowledged, old feed was off, or never asked. */
+export type AlterFeed = 'pending' | 'seen' | 'none' | 'kein';
 
-export const aufrufe = { caldavGet: 0, caldavWrite: 0, nodes: 0 };
+export const aufrufe = { caldav: 0, nodes: 0 };
 export let zuKnoten = 0;
 export let zuWebseite = 0;
 
@@ -57,7 +57,6 @@ async function legeKontoAn(): Promise<void> {
 
 let root: Root | null = null;
 let lage: KnotenLage = 'online';
-let feed: AlterFeed = 'aus';
 let fetchErsetzt = false;
 
 /**
@@ -66,11 +65,12 @@ let fetchErsetzt = false;
  */
 export async function mount(k: KnotenLage, termineAn: boolean, alterFeed: AlterFeed, frisch = true): Promise<void> {
   lage = k;
-  feed = alterFeed;
   if (frisch) {
-    aufrufe.caldavGet = 0; aufrufe.caldavWrite = 0; aufrufe.nodes = 0;
+    aufrufe.caldav = 0; aufrufe.nodes = 0;
     zuKnoten = 0; zuWebseite = 0;
-    localStorage.removeItem(`aregoland_calendar_feed_moved_${SPACE_ID}`);
+    const merker = `aregoland_calendar_feed_moved_${SPACE_ID}`;
+    if (alterFeed === 'kein') localStorage.removeItem(merker);
+    else localStorage.setItem(merker, alterFeed);
     await legeKontoAn();
   }
   if (!fetchErsetzt) {
@@ -79,15 +79,7 @@ export async function mount(k: KnotenLage, termineAn: boolean, alterFeed: AlterF
     window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof eingabe === 'string' ? eingabe : String((eingabe as Request).url ?? eingabe);
       if (url.includes('/space-nodes')) { aufrufe.nodes += 1; return knotenAntwort(lage); }
-      if (url.includes('/caldav-token')) {
-        const methode = (init?.method ?? 'GET').toUpperCase();
-        if (methode !== 'GET') { aufrufe.caldavWrite += 1; return new Response('{}', { status: 200 }); }
-        aufrufe.caldavGet += 1;
-        if (feed === 'weg') throw new TypeError('offline');
-        return new Response(JSON.stringify({
-          ok: true, active: feed === 'an', caldav_token: feed === 'an' ? 'a1b2c3d4e5f60718293a4b5c6d7e8f90' : null, public: true,
-        }), { status: 200 });
-      }
+      if (url.includes('/caldav-token')) { aufrufe.caldav += 1; return new Response('{}', { status: 404 }); }
       return echtesFetch(eingabe as RequestInfo, init);
     }) as typeof window.fetch;
   }

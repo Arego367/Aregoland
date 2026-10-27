@@ -657,7 +657,7 @@ export class SignalingMux {
    * weiter, und der Server prüft sie je Leitung nur einmal.
    *
    * OHNE NACHWEIS WIRD TROTZDEM GESENDET. Der Server entscheidet, welche Räume
-   * einen brauchen — `cal-sub:` und `inbox:<fremd>` etwa nicht. Ein hier
+   * einen brauchen — `inbox:<fremd>` etwa nicht. Ein hier
    * verschluckter Join machte aus einem klaren Nein des Servers ein stilles
    * Nichts (**P14**).
    */

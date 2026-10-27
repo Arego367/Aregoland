@@ -159,7 +159,7 @@ async function run() {
     for (const path of [
       '/whoami/%E0',
       '/join-requests/mine/%E0',
-      '/spaces/%E0/calendar-feed',
+      '/spaces/%E0/subscription',
       '/account/export/%E0',
       '/child-settings/export/%E0',
       '/child-settings/%E0',

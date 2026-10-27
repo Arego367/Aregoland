@@ -13,17 +13,6 @@
  *  DELETE /spaces/:id  → Space aus öffentlicher Liste entfernen
  *  POST /spaces/:id/purge → Haus geschlossen: alles Haus-Gebundene abbauen (Gründer-signiert, 1153)
  *
- *  POST /spaces/:id/subscribe              → Anonymer Calendar-Abo (opaker Token)
- *  DELETE /spaces/:id/subscribe/:token     → Abmeldung
- *  POST /spaces/:id/calendar-broadcast     → 410 (3791: the events lie on the house's node)
- *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
- *
- *  GET  /spaces/:id/caldav-token?gruender_id=… → Zustand des CalDAV-Feeds lesen, ohne ihn zu erzeugen
- *                                (Gründer; Nachweis in x-aregoland-*-Headern, ?sig&ts nur Altform, 2955br)
- *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
- *  DELETE /spaces/:id/caldav-token          → Externen CalDAV-ICS-Feed deaktivieren (Gründer)
- *  GET  /spaces/:id/calendar.ics?token=…    → 410 (3791: <page address>/calendar.ics on the node)
- *
  *  POST /join-request          → Beitrittsanfrage stellen
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
  *  GET  /join-requests/mine/:id → Eigener Stand: offene Anfragen + wartende Antworten
@@ -1386,9 +1375,11 @@ async function initDb() {
       fsk                INTEGER NOT NULL DEFAULT 18
     )
   `);
-  // Aufgabe 1161: opaker Token für read-only iCalendar-Feed an Drittanbieter
-  // (Apple Kalender / Google Calendar / Thunderbird). NULL = Toggle aus.
-  try { db.run(`ALTER TABLE public_spaces ADD COLUMN caldav_token TEXT DEFAULT NULL`); } catch {}
+  // 3791: the house calendar lies on the house's node (card 6.54) — the old
+  // feed columns of 1161/2944c have no reader and no writer any more.
+  try { db.run(`ALTER TABLE public_spaces DROP COLUMN caldav_token`); } catch {}
+  try { db.run(`ALTER TABLE public_spaces DROP COLUMN caldav_last_ts`); } catch {}
+  try { db.run(`ALTER TABLE public_spaces DROP COLUMN calendar_broadcast_ts`); } catch {}
   // Aufgabe 193d (Audit 6.15): jeder öffentliche Raum trägt zwingend eine
   // Altersfreigabe (FSK 0/6/12/16/18). Bestandseinträge ohne Spalte landen auf
   // 18 — bewusst restriktiv: ein noch nicht (per Heartbeat) re-registrierter
@@ -2800,62 +2791,11 @@ async function initDb() {
   // Der Server hält dazu KEINEN Zustand mehr.
   try { db.run(`DROP TABLE IF EXISTS aregoland_main_device`); } catch {}
 
-  // Aufgabe 1082: Community-Kalender-Abos (Privacy-Preserving)
-  // Server speichert pro Raum eine Liste anonymer opaker Sub-Tokens.
-  // Token → space_id, NIE Token → device_id (sonst Privacy-Bruch).
-  db.run(`
-    CREATE TABLE IF NOT EXISTS calendar_subscriptions (
-      sub_token   TEXT PRIMARY KEY,
-      space_id    TEXT NOT NULL,
-      created_at  TEXT NOT NULL
-    )
-  `);
-  db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_subs_space ON calendar_subscriptions(space_id)`);
-  // 2944c #13: letzter Abruf (ms). Ein Abo, das CALENDAR_SUB_IDLE_MS lang nie
-  // abgeholt wurde, räumt der Wartungs-Lauf ab — sonst wuchsen verwaiste Token
-  // (deinstallierte App, verworfene Abos) unbegrenzt. Bestand ohne Wert bekommt
-  // beim Start „jetzt", also die volle Frist.
-  try { db.run(`ALTER TABLE calendar_subscriptions ADD COLUMN last_fetch INTEGER`); } catch {}
-  try { db.run(`UPDATE calendar_subscriptions SET last_fetch = ? WHERE last_fetch IS NULL`, [Date.now()]); } catch {}
-  // 2944r (Aras 2943s: Inhalt über der eigenen Stufe wird gar nicht erst
-  // GELADEN): die Konto-Stufe beim Abonnieren. Bewusst nur die Stufe, NIE die
-  // Geräte-ID — das Token bleibt anonym (Kopf dieser Tabelle). Feed und
-  // Live-Ping prüfen sie gegen die Untergrenze des Hauses; Bestand ohne Wert
-  // zählt als 0 und muss neu abonnieren, sobald das Haus über 0 steht.
-  try { db.run(`ALTER TABLE calendar_subscriptions ADD COLUMN fsk_level INTEGER`); } catch {}
-  // 2944c #14: zuletzt angenommene Gründer-Zeitstempel (ms) je Haus — einer für
-  // die Feed-Schalter (caldav-token POST/DELETE), einer für den Termin-Schnappschuss
-  // (calendar-broadcast). Jeder neue Auftrag muss jünger sein: ein abgefangener
-  // Auftrag lässt sich innerhalb der 5-Minuten-Frist nicht noch einmal abspielen
-  // (Feed wieder an, Token neu, älterer Stand über einen neueren).
-  try { db.run(`ALTER TABLE public_spaces ADD COLUMN caldav_last_ts INTEGER NOT NULL DEFAULT 0`); } catch {}
-  try { db.run(`ALTER TABLE public_spaces ADD COLUMN calendar_broadcast_ts INTEGER NOT NULL DEFAULT 0`); } catch {}
-  // Cache der öffentlichen Event-Posts pro Raum — Snapshot, vom Autor gepushed.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS calendar_feed (
-      space_id        TEXT NOT NULL,
-      post_id         TEXT NOT NULL,
-      title           TEXT NOT NULL,
-      event_date      TEXT NOT NULL,
-      event_time      TEXT,
-      event_location  TEXT,
-      updated_at      TEXT NOT NULL,
-      PRIMARY KEY (space_id, post_id)
-    )
-  `);
-  db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_feed_space ON calendar_feed(space_id)`);
-  // Aufgabe 1161: zusätzliche Felder für RFC-5545-Treue im externen CalDAV-Feed.
-  // Werden vom Mitglied-Broadcast befüllt; alte Snapshots bleiben kompatibel (NULL).
-  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN event_end_time TEXT DEFAULT NULL`); } catch {}
-  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN description    TEXT DEFAULT NULL`); } catch {}
-  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN rrule          TEXT DEFAULT NULL`); } catch {}
-  // Aufgabe 1178b: per-Event public-Flag. Every reader of this table shows
-  // only is_public = 1 (366f), so a members-only row has no reader here.
-  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0`); } catch {}
-  // 3791: Aregoland keeps nothing of houses — the public events lie on the
-  // house's node. Nothing writes this table any more (calendar-broadcast is
-  // 410); what lay here goes. The table itself goes with 3791's second step.
-  try { db.run(`DELETE FROM calendar_feed`); } catch {}
+  // 3791: the in-app calendar subscriptions (1082) and the cached event
+  // snapshot behind them are gone — the calendar lies on the house's node
+  // (card 6.54). Their tables go at start.
+  try { db.run(`DROP TABLE IF EXISTS calendar_feed`); } catch {}
+  try { db.run(`DROP TABLE IF EXISTS calendar_subscriptions`); } catch {}
 
   // Aufgabe 1137a: Tombstone-Liste für endgültig gelöschte Aregoland-IDs.
   // Enthält ausschließlich den öffentlichen Identifier — keinen Konto-Zustand,
@@ -3773,10 +3713,8 @@ export function purgeSpaceBoundRows(spaceId) {
   // genau der Rest, den `space_channel_acl` (1018c) und die Erben-Übergabe-Zeile
   // (1183) hier lange offengelassen haben.
   try { db.run(`DELETE FROM space_founder_transfer_requests WHERE space_id = ?`, [sid]); } catch {}
-  // Kalender-Anhängsel und die Haus-AL-ID räumen beide Aufrufer schon selbst;
-  // hier doppelt gemoppelt, damit ein dritter Aufrufer nichts vergisst.
-  try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [sid]); } catch {}
-  try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [sid]); } catch {}
+  // Die Haus-AL-ID räumen beide Aufrufer schon selbst; hier doppelt
+  // gemoppelt, damit ein dritter Aufrufer nichts vergisst.
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [sid]); } catch {}
 }
 
@@ -7200,22 +7138,7 @@ export function runMaintenanceTick() {
   // 2944d #21: Der Sync-Stand dient nur gegen Replays in der 5-Minuten-Frist —
   // nach einem Tag ist jeder alte Auftrag ohnehin abgelaufen.
   maintenanceStep('reminder sync state', () => db.run(`DELETE FROM reminder_sync_state WHERE last_ts < ?`, [Date.now() - 24 * 60 * 60 * 1000]));
-  // 2944c #13: Kalender-Abos, die CALENDAR_SUB_IDLE_MS lang nie abgeholt wurden.
-  // Die App holt jedes Abo bei jedem Verbindungsaufbau ab — 90 Tage Stille heißt
-  // App weg oder Abo verworfen.
-  maintenanceStep('idle calendar subscriptions', () => db.run(`DELETE FROM calendar_subscriptions WHERE last_fetch < ?`, [Date.now() - CALENDAR_SUB_IDLE_MS]));
   // 379e: pre_key_bundles + mls_key_packages entfernt — kein Vorrat-Cleanup mehr.
-  // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
-  // 1262: „nicht mehr in public_spaces" ist nicht dasselbe wie „nicht mehr
-  // öffentlich". Die Spalte `oeffentlich` kann 0 sein, während die Zeile steht —
-  // dann blieben Abo-Token und der zwischengespeicherte Termin-Schnappschuss für
-  // immer liegen, obwohl das Abonnieren längst abgelehnt wird. Also gegen die
-  // Bedingung räumen, die das Abonnieren stellt (`oeffentlich = 1`), nicht gegen
-  // die bloße Anwesenheit der Zeile. Der Riegel selbst hängt nicht an diesem
-  // Lauf — die Abhol-Adresse prüft seit 1262 selbst und sofort; hier wird nur
-  // aufgeräumt, was ohnehin nichts mehr aufschließt (R6).
-  maintenanceStep('calendar subscriptions', () => db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`));
-  maintenanceStep('calendar feed', () => db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`));
   // Aufgabe 1137a: Tombstones nach 30 Tagen löschen — danach sind alle bekannten
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -7381,17 +7304,6 @@ const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories
 
 // 379e: preKeyRateLimit / preKeyGetVictimLimit / preKeyGetIpLimit entfernt —
 // die /prekeys-Endpoints existieren nicht mehr (kein Server-Schlüssel-Vorrat).
-
-// Aufgabe 155d: Bremse für POST /spaces/:id/subscribe gegen unbegrenztes Anwachsen
-// von calendar_subscriptions (verwaiste Token, milder DoS-Punkt). Pro-IP, da der
-// Server die Identität bewusst nicht kennt. Max 20 neue Abos pro Minute pro Quelle.
-const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
-// 2944c #13: ein Abo, das so lange nie abgeholt wurde, räumt der Wartungs-Lauf ab.
-const CALENDAR_SUB_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
-// last_fetch wird höchstens so oft geschrieben (jeder Verbindungsaufbau holt ab).
-const CALENDAR_SUB_TOUCH_MS = 24 * 60 * 60 * 1000;
-// 2944c #13: höchstens so viele Abos je Haus (Schutz gegen Token-Flut über viele IPs).
-const CALENDAR_SUBS_PER_SPACE_MAX = 10_000;
 
 // 379e: mlsKeyPackageRateLimit entfernt — /mls/keypackages existiert nicht mehr.
 
@@ -9705,11 +9617,6 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) contactShareRateLimit.delete(k);
     else                    contactShareRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of subscribeIpLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) subscribeIpLimit.delete(k);
-    else                    subscribeIpLimit.set(k, fresh);
   }
   for (const [k, stamps] of spaceSyncRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -12130,21 +12037,6 @@ const CHANNEL_ACL_MAX_BODY_BYTES = 1_048_576;
 // 2912v: how far an ACL `version` (the app's ms clock) may lie ahead of ours.
 const CHANNEL_ACL_VERSION_SKEW_MS = 24 * 60 * 60 * 1000;
 
-/**
- * 2944c #14: Gründer-Zeitstempel eines Feed-Auftrags (caldav-token GET/POST/
- * DELETE) verbrauchen. True nur, wenn er jünger ist als jeder zuvor
- * angenommene dieses Hauses — EIN Statement, also auch über Prozesse hinweg
- * atomar. Ein abgefangener Auftrag (auch eine Status-URL aus einem Log) ist
- * damit nach seinem ersten Gebrauch wertlos.
- */
-function claimCaldavTimestamp(spaceId, ts) {
-  const rows = db.exec(
-    `UPDATE public_spaces SET caldav_last_ts = ? WHERE space_id = ? AND caldav_last_ts < ? RETURNING space_id`,
-    [ts, spaceId, ts],
-  );
-  return rows.length > 0 && rows[0].values.length > 0;
-}
-
 // ── Frische einer signierten Anfrage (1142d) ────────────────────────────────
 // Eine Signatur allein sagt nur „von diesem Gerät", nicht „gerade eben". Ohne
 // Frist bleibt eine einmal erzeugte, signierte Anfrage für immer gültig — bei
@@ -12345,11 +12237,9 @@ function pairSeatAccount(deviceId, roomId) {
  * Die zwei Kennungen eines Paar-Raums `<idA>:<idB>` (hex-normiert), oder null,
  * wenn der Name kein solcher ist.
  *
- * Streng auf die ID-FORM geprueft, nicht auf „enthaelt ein `:`". Sonst faenge
- * die Regel Raeume mit, die bewusst anonym sind: `cal-sub:<token>` (Kalender-Abo,
- * `calendar-subscription-socket.ts` — „diese Leitung sendet nie `auth`") zerfaellt
- * ebenfalls in zwei Teile. `cal-sub` ist keine Aregoland-Kennung, also faellt er
- * hier durch und bleibt, was er ist.
+ * Streng auf die ID-FORM geprueft, nicht auf „enthaelt ein `:`". Ein Name mit
+ * einem `:`, dessen Teile keine Aregoland-Kennungen sind, faellt hier durch und
+ * bleibt, was er ist.
  */
 function pairRoomMembers(roomId) {
   if (typeof roomId !== 'string') return null;
@@ -13616,32 +13506,6 @@ function nestRendezvousPayload(payload) {
     return null;
   }
 }
-
-/**
- * 2944r: Liegt die beim Abonnieren gespeicherte Stufe eines Kalender-Abos unter
- * der Untergrenze des Hauses? Privates Haus: der Server kennt keine Stufe →
- * nie darunter.
- *
- * 2944ab: Fehlende Stufe (Abo von vor 2944, damals ohne Sitzung angelegt) heisst
- * „unbekannt", nicht 0 — als 0 verlöre jeder Bestands-Abonnent eines Hauses
- * über 0, Erwachsene eingeschlossen, beim nächsten Abruf Abo und Termine. Die
- * neue App tauscht so einen Token selbst gegen einen mit Stufe
- * (`fetchSubscriptionFeed`: neu abonnieren mit Sitzung); erst dann greift die
- * Untergrenze. Eine alte App holt weiter ab wie bisher.
- *
- * 2945av: the `'traffic'` door is gone (2945ai); this is the floor test it
- * meant. It stays on `publicSpaceFskLevels` on purpose: a feed subscriber of a
- * listed house is not necessarily a member, and a private house's subscribers
- * are its members, who stay whatever the level (2945ai) — so a private house
- * is never "below" here.
- */
-function calendarSubFskBelowFloor(spaceId, storedLevel) {
-  if (typeof storedLevel !== 'number' || !Number.isFinite(storedLevel)) return false;
-  const spaceLevels = publicSpaceFskLevels(spaceId);
-  if (spaceLevels === null) return false;
-  return storedLevel < fskLevelsFloor(spaceLevels);
-}
-
 /**
  * Der Alters-Riegel am Haus — die Tür, an der jemand HINEIN will
  * (Beitrittsanfrage, Verwalter-Freigabe fürs Kind, Einladungscode). Hier gilt die ganze Menge: „steht meine Stufe drin" (1140). Das ist die
@@ -17671,437 +17535,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── POST /spaces/:id/subscribe — Anonymer Calendar-Abo (Aufgabe 1082) ──────
-  // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → deviceId.
-  // Nur für öffentliche Räume.
-  //
-  // 1273 Schritt D: Das Kalender-Abo ist ausdrücklich anonym gedacht (Kopf
-  // dieser Datei): das TOKEN trägt keine Geräte-ID. Seit 2944r verlangt der Weg
-  // trotzdem die belegte Sitzung — nur um die Stufe des Kontos gegen das Haus zu
-  // prüfen; gespeichert wird allein die Stufe. Verlangt bleibt außerdem: ein
-  // privates und ein nicht existierendes Haus sehen gleich aus (404 vor 401).
-  //
-  // Nachgesehen und erfüllt, ohne Änderung: die Existenz-Frage unten stellt
-  // `WHERE space_id = ? AND oeffentlich = 1`, und beide Fälle fallen durch
-  // dieselbe Antwort (404 `public space not found`). Ein Haus verlässt das
-  // Verzeichnis ausschließlich, indem seine Zeile GELÖSCHT wird (`DELETE
-  // /spaces/:id`) — `oeffentlich` wird nirgends auf 0 gesetzt, es gibt also gar
-  // keinen Zwischenzustand, an dem sich ein privates Haus erkennen ließe.
-  //
-  // Wer hier einmal eine „privat, aber gelistet"-Zeile einführt: dann trennt das
-  // 200 gegen 404 wieder öffentliche von privaten Häusern, und die Frage muss
-  // wieder eine einzige Antwort für beide geben.
-  const subscribeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe$/);
-  if (subscribeMatch) {
-    try {
-      const spaceId = decodePathSegment(subscribeMatch[1]);
-      // Aufgabe 155d: Pro-IP-Bremse gegen unbegrenztes Anwachsen der Token-Tabelle.
-      const now0 = Date.now();
-      const minuteAgo0 = now0 - 60_000;
-      const clientIp = callerIp(req);
-      const subHits = (subscribeIpLimit.get(clientIp) || []).filter(t => t > minuteAgo0);
-      if (subHits.length >= 20) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limit' }));
-        return;
-      }
-      const exists = db.exec(`SELECT space_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
-      if (!exists.length || !exists[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'public space not found' }));
-        return;
-      }
-      // 2944r: Die Antwort trägt schon die Termine — ohne Stufe lud ein Gerät
-      // unter der Hausstufe sie hier herunter. Also: belegte Sitzung und die
-      // Untergrenze (`'traffic'`: ein Verwalter mit FSK 18 darf den Kalender
-      // eines Kinder-Hauses abonnieren). Der Server sieht die Geräte-ID dabei
-      // nur in diesem Aufruf; gespeichert wird allein die Stufe.
-      const subCaller = provenCallerFromSession(req);
-      if (!subCaller) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'session_required' }));
-        return;
-      }
-      // 2945av: the floor test itself — `spaceFskDenial` has no `'traffic'`
-      // door any more (2945ai) and would ask the whole set.
-      const subFsk = getAccountFsk(subCaller);
-      if (calendarSubFskBelowFloor(spaceId, subFsk)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'fsk_zu_niedrig', space_id: spaceId, required: fskLevelsFloor(publicSpaceFskLevels(spaceId)) }));
-        return;
-      }
-      // 2944c #13: Obergrenze je Haus. Bestehende Abonnenten werden NIE
-      // verdrängt (ein verdrängtes Abo bekäme 403 und löschte sich); neue
-      // warten, bis die 90-Tage-Räumung verwaiste Token abgeräumt hat.
-      const subCount = db.exec(`SELECT COUNT(*) FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
-      if (Number(subCount[0]?.values?.[0]?.[0] ?? 0) >= CALENDAR_SUBS_PER_SPACE_MAX) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'subscription_cap' }));
-        return;
-      }
-      subHits.push(now0);
-      subscribeIpLimit.set(clientIp, subHits);
-      const tokenBytes = new Uint8Array(32);
-      globalThis.crypto.getRandomValues(tokenBytes);
-      const subToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
-      const now = new Date().toISOString();
-      db.run(`INSERT INTO calendar_subscriptions (sub_token, space_id, created_at, last_fetch, fsk_level) VALUES (?, ?, ?, ?, ?)`,
-        [subToken, spaceId, now, now0, subFsk]);
-      // Aufgabe 366f: NUR is_public = 1. Ein Abo-Token ist anonym und für jeden
-      // frei zu haben — ohne diesen Filter bekäme jeder Abonnent auch die nicht-
-      // öffentlichen (members-only) Termine des Raums im Klartext. ICS-Feed (6816)
-      // und Public-Render (18054) filtern bereits so; der JSON-Pfad zog nach.
-      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? AND is_public = 1`, [spaceId]);
-      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
-        post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
-      }));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, sub_token: subToken, events }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── DELETE /spaces/:id/subscribe/:token — Abmeldung (Aufgabe 1082) ─────────
-  const unsubscribeMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe\/([a-f0-9]+)$/);
-  if (unsubscribeMatch) {
-    try {
-      const spaceId = decodePathSegment(unsubscribeMatch[1]);
-      const subToken = unsubscribeMatch[2];
-      db.run(`DELETE FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── POST /spaces/:id/calendar-broadcast — gone (3791) ────────────────────
-  // The house's public events go to its node (space-site-node.ts) and the node
-  // serves them as `<page address>/calendar.ics` (card 6.54). Aregoland keeps
-  // nothing of houses (Aras 3400fd): an older app that still sends its
-  // snapshot here gets 410 and nothing is stored. The route goes with 3791's
-  // second step, once the live app no longer calls it.
-  if (req.method === 'POST' && /^\/spaces\/[^/]+\/calendar-broadcast$/.test(req.url ?? '')) {
-    res.writeHead(410, { 'Content-Type': 'application/json', 'Connection': 'close' });
-    res.end(JSON.stringify({ error: 'gone' }));
-    return;
-  }
-
-  // ── GET /spaces/:id/calendar-feed?token=... — Subscriber pulled Events ─────
-  const feedMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-feed(\?.*)?$/);
-  if (feedMatch) {
-    try {
-      const spaceId = decodePathSegment(feedMatch[1]);
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const subToken = url.searchParams.get('token') ?? '';
-      if (!/^[a-f0-9]+$/.test(subToken)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'token erforderlich' }));
-        return;
-      }
-      const validRows = db.exec(`SELECT last_fetch, fsk_level FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
-      if (!validRows.length || !validRows[0].values.length) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid token' }));
-        return;
-      }
-      // 2944c #13: Abruf vermerken (höchstens einmal am Tag geschrieben) — die
-      // 90-Tage-Räumung trifft nur Abos, die niemand mehr abholt.
-      const feedNow = Date.now();
-      if (!(Number(validRows[0].values[0][0]) > feedNow - CALENDAR_SUB_TOUCH_MS)) {
-        try { db.run(`UPDATE calendar_subscriptions SET last_fetch = ? WHERE sub_token = ?`, [feedNow, subToken]); } catch {}
-      }
-      // 1262: Das Haus muss beim ABHOLEN noch offen gelistet sein, nicht nur
-      // beim Abonnieren. Der ICS-Feed nebenan (`/calendar.ics`) prueft genau das
-      // seit jeher und antwortet 404; dieser JSON-Weg liefert dieselben Daten
-      // und tat es nicht. Ein Haus, das aus dem Verzeichnis faellt — ruhende
-      // Seite, Inaktivitaets-Loeschung, Abbau durch den Gruender — lieferte
-      // seinen oeffentlichen Kalender darum bis zum naechsten Wartungs-Lauf
-      // weiter aus (der raeumt stuendlich, `runMaintenanceTick`). Das Token
-      // wird damit nicht vom Server entwertet, sondern vom HAUS: es haengt an
-      // dessen eigener Entscheidung, gelistet zu sein (S11).
-      //
-      // Fail-closed wie beim ICS-Feed: fehlende Zeile ODER `oeffentlich != 1`
-      // beenden hier, statt die Frage weiterzureichen.
-      const feedPublicRows = db.exec(`SELECT oeffentlich FROM public_spaces WHERE space_id = ?`, [spaceId]);
-      if (!feedPublicRows.length || !feedPublicRows[0].values.length
-          || Number(feedPublicRows[0].values[0][0]) !== 1) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'public space not found' }));
-        return;
-      }
-      // 2944r: Stufe bei jedem Abruf neu gegen das Haus — es kann seine Stufe
-      // nach dem Abonnieren angehoben haben. 403 lässt den Client das Abo
-      // räumen (calendar-subscriptions.ts fetchSubscriptionFeed).
-      if (calendarSubFskBelowFloor(spaceId, validRows[0].values[0][1])) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'fsk_zu_niedrig', space_id: spaceId }));
-        return;
-      }
-      // Aufgabe 366f: NUR is_public = 1 — analog zum Subscribe-Response oben und
-      // zum ICS-Feed (6816). Vorher gab dieser Pull anonymen Abonnenten auch die
-      // members-only-Termine (Titel/Beschreibung/Ort) im Klartext heraus.
-      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? AND is_public = 1`, [spaceId]);
-      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
-        post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
-      }));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ space_id: spaceId, events }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── GET /spaces/:id/caldav-token — Zustand des Feeds NUR LESEN ──────────────
-  // Deckblatt 1182: Die Oberfläche kannte den Zustand des Feeds bis hierher nur
-  // aus ihrem eigenen Sitzungs-Zwischenspeicher. Der endet mit dem Browser-Tab —
-  // in jedem neuen Tab und auf jedem anderen Gerät stand der Feed darum auf
-  // „aus", auch wenn er in Wahrheit lief und die alte Adresse weiter auslieferte.
-  // Der Gründer sah also weder, dass ein Dauer-Lesezugang auf seinen Haus-
-  // Kalender offen ist, noch kam er an den Abschalt-Knopf (S6).
-  //
-  // Gefehlt hat genau ein Weg, den Zustand zu ERFRAGEN, ohne ihn zu ERZEUGEN:
-  // die einzige Adresse war der POST unten, und der legt bei fehlendem Token
-  // eins an. Dieser Handler schreibt NIE — kein UPDATE, kein Erzeugen. Wer den
-  // Feed anschalten will, nimmt weiterhin den POST.
-  //
-  // Der Token ist das Geheimnis, mit dem die Adresse funktioniert; er wird
-  // deshalb an denselben Eigentümer-Nachweis gebunden wie das Setzen (193b):
-  // Signatur über `caldav-status|<space_id>|<gruender_id>|<ts>` (±5 min gegen
-  // Replay) als Query-Parameter (sig, ts, pubkey) — gleiche Bauart wie
-  // /join-requests (185e). Eigener Verb-Teil in der kanonischen Zeichenkette,
-  // damit eine abgefangene Status-Signatur nicht als Enable/Disable durchgeht.
-  const caldavGetMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/?]+)\/caldav-token(?:\?(.*))?$/);
-  if (caldavGetMatch) {
-    try {
-      const spaceId = decodePathSegment(caldavGetMatch[1]);
-      const qs = new URLSearchParams(caldavGetMatch[2] || '');
-      const gruenderId = qs.get('gruender_id') ?? '';
-      const sig = proofField(req, 'signature', qs.get('sig'));
-      const ts = proofField(req, 'timestamp', qs.get('ts'));
-      const tsNum = ts != null ? Number(ts) : NaN;
-      if (!gruenderId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
-        return;
-      }
-      if (!sig || !ts || !Number.isFinite(tsNum)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      let caldavGetJwk = null;
-      const caldavGetPubkeyRaw = proofField(req, 'pubkey', qs.get('pubkey'));
-      if (caldavGetPubkeyRaw) { try { caldavGetJwk = JSON.parse(caldavGetPubkeyRaw); } catch { caldavGetJwk = null; } }
-      const caldavGetCanonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
-      if (!(await verifyIdentityOwnership(gruenderId, sig, caldavGetCanonical, caldavGetJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const caldavGetRows = db.exec(`SELECT gruender_id, oeffentlich, caldav_token FROM public_spaces WHERE space_id = ?`, [spaceId]);
-      if (!caldavGetRows.length || !caldavGetRows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space not found' }));
-        return;
-      }
-      const [caldavGetFounder, caldavGetPublic, caldavGetToken] = caldavGetRows[0].values[0];
-      if (!gruenderOderVollmacht(spaceId, caldavGetFounder, gruenderId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
-        return;
-      }
-      // 2944c #22: Die Signatur reist in der Query und landet damit in Logs.
-      // Einmal-Gebrauch: wer die URL später noch einmal abspielt, bekommt den
-      // Token nicht (409), auch nicht innerhalb der 5-Minuten-Frist.
-      if (!claimCaldavTimestamp(spaceId, tsNum)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'stale_timestamp' }));
-        return;
-      }
-      // `active` = ein Token liegt. Auch bei einem gerade nicht öffentlichen Raum
-      // ist das die ehrliche Antwort: der ICS-Abruf gibt zwar 404, aber der
-      // Zugang lebt weiter und liefert wieder, sobald der Raum öffentlich ist.
-      // `public` sagt daneben, ob er GERADE ausliefert — die Oberfläche soll
-      // beides auseinanderhalten können, statt „aus" zu behaupten.
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        active: !!caldavGetToken,
-        caldav_token: caldavGetToken || null,
-        public: Number(caldavGetPublic) === 1,
-      }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── POST /spaces/:id/caldav-token — Externen CalDAV-Feed aktivieren ──────
-  // Aufgabe 1161: nur der Gründer des öffentlichen Raums darf den Toggle setzen.
-  // Body: { gruender_id, regenerate?: boolean }. Idempotent: wenn schon ein
-  // Token gesetzt ist, wird er unverändert zurückgegeben — sonst neu erzeugt.
-  // Mit regenerate=true wird IMMER ein frischer Token vergeben; die alte URL
-  // läuft danach ins 404 (Token-Mismatch, 2944c #22).
-  //
-  // Aufgabe 193b (Audit 6.15, Befund 3): Eigentümer-Nachweis. Die Antwort gibt
-  // den geheimen Feed-Token im Klartext zurück; die einzige Prüfung war die
-  // Gleichheit der öffentlich bekannten `gruender_id`. Damit hätte jeder, der
-  // die ID aus dem Listing kennt, den Token anfordern (oder per regenerate den
-  // bestehenden Feed kapern) können — das Listing-Leck zu schließen wäre ohne
-  // diese Bindung folgenlos. Jetzt MUSS der Absender beweisen, dass er die
-  // `gruender_id` ist: Signatur über `caldav-enable|<space_id>|<gruender_id>|<ts>`.
-  const caldavSetMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
-  if (caldavSetMatch) {
-    try {
-      const spaceId = decodePathSegment(caldavSetMatch[1]);
-      const body = await readBody(req);
-      const { gruender_id, regenerate, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
-      if (!gruender_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      // 2944c #14: Die Aktion steht mit in der Signatur. Vorher war `regenerate`
-      // ungedeckt — wer einen „einschalten"-Auftrag abfing, konnte ihn mit
-      // regenerate=true abspielen und den Token des Gründers austauschen. Alte
-      // Clients (ohne Aktions-Teil) scheitern hier bewusst (fail-closed).
-      const caldavSetAction = regenerate === true ? 'regenerate' : 'keep';
-      const caldavSetCanonical = `caldav-enable|${spaceId}|${gruender_id}|${timestamp}|${caldavSetAction}`;
-      const caldavSetJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(gruender_id, signature, caldavSetCanonical, caldavSetJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const existing = db.exec(`SELECT gruender_id, oeffentlich, caldav_token FROM public_spaces WHERE space_id = ?`, [spaceId]);
-      if (!existing.length || !existing[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space not found' }));
-        return;
-      }
-      const [foundFounder, oeffentlich, storedToken] = existing[0].values[0];
-      if (!gruenderOderVollmacht(spaceId, foundFounder, gruender_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
-        return;
-      }
-      if (Number(oeffentlich) !== 1) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'CalDAV-Feed nur für öffentliche Räume' }));
-        return;
-      }
-      // 2944c #14: Sequenz — ein abgefangenes „einschalten" schaltet einen
-      // inzwischen abgeschalteten Feed nicht wieder ein.
-      if (!claimCaldavTimestamp(spaceId, timestamp)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'stale_timestamp' }));
-        return;
-      }
-      let caldavToken = storedToken;
-      if (!caldavToken || regenerate === true) {
-        const tokenBytes = new Uint8Array(32);
-        globalThis.crypto.getRandomValues(tokenBytes);
-        caldavToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
-        db.run(`UPDATE public_spaces SET caldav_token = ? WHERE space_id = ?`, [caldavToken, spaceId]);
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, caldav_token: caldavToken }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── DELETE /spaces/:id/caldav-token — Externen CalDAV-Feed deaktivieren ─────
-  // Aufgabe 1161: Body { gruender_id }. Setzt caldav_token auf NULL → bestehende
-  // URL gibt danach 404.
-  //
-  // Aufgabe 193b (Audit 6.15, Befund 3): Eigentümer-Nachweis wie beim Aktivieren
-  // — sonst könnte jeder mit der öffentlichen `gruender_id` einem Gründer den
-  // Feed abschalten. Signatur über `caldav-disable|<space_id>|<gruender_id>|<ts>`.
-  const caldavDelMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
-  if (caldavDelMatch) {
-    try {
-      const spaceId = decodePathSegment(caldavDelMatch[1]);
-      const body = await readBody(req);
-      const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
-      if (!gruender_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const caldavDelCanonical = `caldav-disable|${spaceId}|${gruender_id}|${timestamp}`;
-      const caldavDelJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(gruender_id, signature, caldavDelCanonical, caldavDelJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const existing = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [spaceId]);
-      if (!existing.length || !existing[0].values.length) {
-        res.writeHead(404); res.end(); return;
-      }
-      if (!gruenderOderVollmacht(spaceId, existing[0].values[0][0], gruender_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
-        return;
-      }
-      // 2944c #14: dieselbe Sequenz wie beim Einschalten.
-      if (!claimCaldavTimestamp(spaceId, timestamp)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'stale_timestamp' }));
-        return;
-      }
-      db.run(`UPDATE public_spaces SET caldav_token = NULL WHERE space_id = ?`, [spaceId]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── GET /spaces/:id/calendar.ics — gone (3791) ────────────────────────────
-  // Until 3791 a third-party calendar app subscribed to a house here (Aufgabe
-  // 1161). The calendar now lies on the house's node, at its own address
-  // (`<page address>/calendar.ics`, card 6.54); this address answers 410 Gone
-  // and points nowhere — we keep no address of a house's node for it (3400bk).
-  if ((req.method === 'GET' || req.method === 'HEAD') && /^\/spaces\/[^/]+\/calendar\.ics(\?.*)?$/.test(req.url ?? '')) {
-    res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
-    res.end(req.method === 'HEAD' ? undefined : 'gone');
-    return;
-  }
-
   // ── POST /spaces — Space registrieren / Heartbeat ──────────────────────────
   //
   // Aufgabe 193b (Audit 6.15, Befund 1): Eigentümer-Nachweis. Vorher nahm der
@@ -18832,10 +18265,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   //
   // Aufgabe 193b (Audit 6.15, Befund 3): NUR die fürs Listing nötigen Spalten
   // ausgeben. Vorher `SELECT *` + `{...row}` — das serialisierte auch das
-  // geheime `caldav_token` (Spalte seit 1161) in das öffentliche, unauthen-
-  // tifizierte, CORS-`*`-Listing. Dieses Token ist die EINZIGE Absicherung von
-  // GET /spaces/:id/calendar.ics; sein Leck hätte den privaten Raum-Kalender
-  // für jeden lesbar gemacht. `gruender_id` bleibt im Listing (der JoinRequest-
+  // geheime Feed-Token (Spalte von 1161 bis 3791) in das öffentliche, unauthen-
+  // tifizierte, CORS-`*`-Listing; es war die einzige Absicherung des damaligen
+  // Haus-Kalenders bei uns. `gruender_id` bleibt im Listing (der JoinRequest-
   // Flow braucht sie) — die damit möglich gewesenen Lösch-/Überschreib-Angriffe
   // sind über die Signatur-Bindung von POST/DELETE /spaces (Befund 1+2) zu.
   // 1617 Schritt E: GENAU `/spaces` bzw. `/spaces?…`, nicht mehr per Präfix.
@@ -26274,149 +25706,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Einen ablaufenden Schein als Backstop gibt es nicht mehr — das Anruf-Gate
   // liegt allein auf dem Empfänger-Gerät (Kontaktliste).
 
-  // ── POST /child-settings/approve-calendar-subscription — Verwalter gibt Kalender-Abo frei (154q) ──
-  // FSK-<12-Kind hat in FamilyTab einen Abo-Wunsch gestellt; Verwalter drückt
-  // „Annehmen" → signierter POST hierher → Server pusht die Freigabe live per WS ans
-  // Kind-Gerät (kein Puffer — offline trägt die Hold-und-Pull-Outbox des Verwalter-
-  // Geräts, 483h). Das Kind verifiziert die Signatur und legt
-  // dann das anonyme Abo an (`applyApprovedCalendarSubscription`). Spiegelt
-  // /child-settings/approve-contact. „Ablehnen" läuft rein lokal auf dem
-  // Verwalter-Gerät (kein Endpoint — die Anfrage wird nur aus der Inbox entfernt).
-  if (req.method === 'POST' && req.url === '/child-settings/approve-calendar-subscription') {
-    try {
-      const body = await readBody(req);
-      const { parent_id, child_id, space_id, space_name_encrypted, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
-      if (!parent_id || !child_id || !space_id || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, signature, timestamp erforderlich' }));
-        return;
-      }
-      // Timestamp-Validierung (max 5 Min alt). 2944c #22: unlesbarer Zeitstempel
-      // (NaN) fällt durch, statt die Frist zu umgehen.
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // ECDSA-Signaturverifikation des Verwalters. Der verschlüsselte Raum-Name
-      // hängt mit im signierten String (gleiche Reihenfolge wie Client + Kind:
-      // child + Art + space + Zeit + Ciphertext) — nicht mehr austauschbar.
-      // Der leere Ciphertext ('') zählt mit.
-      // 2944c #22: verifyIdentityOwnership mit dem mitgeschickten, selbst-
-      // zertifizierenden parent_public_key_jwk (Fingerabdruck == parent_id) —
-      // vorher nur der Live-Schlüssel, also 403, sobald die WS des Verwalters
-      // gerade nicht stand (genau der Fall der Hold-und-Pull-Nachlieferung).
-      const calSubParentJwk = parent_public_key_jwk && typeof parent_public_key_jwk === 'object' ? parent_public_key_jwk : null;
-      const dataToVerify = child_id + 'approve_calendar_sub' + space_id + timestamp + (space_name_encrypted ?? '');
-      const valid = await verifyIdentityOwnership(parent_id, signature, dataToVerify, calSubParentJwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // 2944c #22: Wie die Kontakt-Freigabe (593a) — eine Verwalter-Freigabe
-      // darf nur ein EUDI-bestätigtes Gerät erteilen.
-      if (!isDeviceEudiVerified(parent_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
-        return;
-      }
-      // Verwalter-Berechtigung prüfen — parent_id muss Verwalter des Kind-KONTOS
-      // sein (1046: kontoweit gelesen, nicht nur auf der Zeile dieses Geräts).
-      const rows = db.exec(
-        `SELECT 1 FROM user_auth WHERE device_id = ?`,
-        [child_id]
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_not_found' }));
-        return;
-      }
-      const { v1, v2 } = getAccountGuardians(child_id);
-      if (!isGuardianMatch(parent_id, v1, v2)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_guardian' }));
-        return;
-      }
-      // 987g: Ab FSK 12 entscheidet das Kind selbst, wer seinen Kalender abonnieren
-      // darf — der Verwalter gibt nichts mehr frei. Gleiche Stelle im Ablauf und
-      // gleiche Bauform wie die Kontakt-Freigabe oben (dieselbe Regel, derselbe
-      // Riegel). Der Abo-Wunsch-Weg über die Verwalter-Inbox ist ohnehin nur für
-      // Kinder unter 12 gebaut (154q).
-      if (isChildSelfDetermined(child_id)) {
-        denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst über seine Kalender — keine Verwalter-Freigabe.');
-        return;
-      }
-      // 1346: wie die Kontakt-Freigabe — ein Abo aus einem fremden Haus gibt es
-      // nur auf das Wort eines bestätigten Verwalters.
-      if (denyIfGuardianUnconfirmed(res, parent_id)) return;
-      // 2912v: and, like approve-contact and approve-space-join (593a), only
-      // from an EUDI-confirmed device of that guardian.
-      if (!isDeviceEudiVerified(parent_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
-        return;
-      }
-      // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
-      const rateCheck = checkGuardianRateLimit(parent_id, 'calendar_sub_approval');
-      if (!rateCheck.allowed) {
-        denyGuardianRateLimit(res, rateCheck);
-        return;
-      }
-      // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welcher-Raum. Die
-      // space_id darf nicht in den Server-Verlauf, sonst hielte der Server die
-      // Verknüpfung Kind<->konkreter-Raum. Der ausführliche Verlauf
-      // ("Raum X abonniert") lebt lokal beim Verwalter-Gerät.
-      // 1375j: Kein Server-Verlauf mehr (Aras 1375g) — und damit auch kein
-      // `now` mehr: Beide Seiten schreiben ihren Eintrag selbst, der Verwalter
-      // beim Absenden, das Kind hinter der Signaturprüfung des Freigabe-Pakets,
-      // das es ohnehin bekommt. Beide nehmen dafür den Zeitpunkt aus der
-      // Unterschrift, nicht einen, den der Server erfindet. Der Klartext-Name
-      // blieb schon immer beim Verwalter (368g, Weg A).
-      // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die Verwalter-Signatur
-      // (parent_id + signature + timestamp) wird durchgereicht; das Kind prüft sie
-      // gegen den Public-Key seines Verwalters, bevor es das Abo anlegt.
-      // dataToVerify am Kind = child_id + 'approve_calendar_sub' + space_id
-      //                        + timestamp + space_name_encrypted.
-      // 368c: Der Raum-Name ist Klartext-Inhalt, der den Server nichts angeht —
-      // er läuft nur als PWCv1-Ciphertext (`space_name_encrypted`, vom Verwalter
-      // gegen den Identitäts-Key des Kindes verschlüsselt). Der Server
-      // speichert/leitet nur den Ciphertext. Ein Klartext-Feld `space_name` gibt
-      // es NICHT mehr — weder gesendet noch durchgereicht (von der Signatur nicht
-      // gedeckt). space_id bleibt Klartext — reine Metadaten (Signatur deckt sie ab).
-      // 467: Verwalter-Public-Key (self-zertifizierend gegen parent_id) ans Kind
-      // durchreichen — wie bei approve-contact, damit die Signaturprüfung auch
-      // dann gelingt, wenn das Kind den Verwalter nicht als Kontakt kennt.
-      const notify = JSON.stringify({
-        type: 'child_calendar_sub_approved',
-        parent_id,
-        child_id,
-        space_id,
-        space_name_encrypted: space_name_encrypted ?? '',
-        parent_public_key_jwk: parent_public_key_jwk ?? null,
-        signature,
-        timestamp,
-      });
-      let delivered = false;
-      const kindSockets = onlineUsers.get(child_id);
-      if (kindSockets) {
-        for (const ws of kindSockets) {
-          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
-        }
-      }
-      // 483h: KEIN Server-Offline-Puffer mehr für die Kalender-Freigabe. Ist das
-      // Kind offline, hält das VERWALTER-Gerät die Freigabe lokal (guardian-delivery-
-      // outbox) und stellt sie über den Inbox-Relay (Hold-und-Pull) erneut zu, bis
-      // das Kind quittiert.
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
   // ── POST /child-settings/approve-space-join — Verwalter lässt sein Kind in ein Haus (1129a) ──
   //
   // Der EINZIGE Weg, auf dem ein Konto unter FSK 12 in ein Haus kommt
@@ -30396,7 +29685,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // umbaut, hängt kein `denyIfFskTooLow` davor — das nähme genau der Gruppe den
   // Weg, für die er offen war.
   //
-  // Mechanik wörtlich vom Zwilling `GET /spaces/:id/caldav-token` (185e/1182),
+  // Mechanik wörtlich vom einstigen Zwilling `GET /spaces/:id/caldav-token` (185e/1182, bis 3791),
   // weil ein GET keinen Body hat: `gruender_id`, `sig`, `ts` und der optionale
   // `pubkey` reisen als Query-Parameter, unterschrieben wird
   // `fsk-status|<space_id>|<gruender_id>|<ts>` (±5 min gegen Replay). Eigener
@@ -30516,7 +29805,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // dass er die `gruender_id` ist: ECDSA-Signatur über
   // `delete-space|<space_id>|<gruender_id>|<ts>` (±5 min gegen Replay), geprüft
   // via verifyIdentityOwnership. Die ID-Gleichheit bleibt zusätzlich bestehen.
-  const deleteMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/(.+)$/);
+  // 3791q: genau EIN Pfad-Teil — eine Adresse darunter (etwa die alte
+  // `…/caldav-token`) ist kein Haus und fällt durch auf 404.
+  const deleteMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)$/);
   if (deleteMatch) {
     try {
       const body = await readBody(req);
@@ -32742,9 +32033,8 @@ wss.on('connection', (ws, req) => {
       // Raum-Menge hinterlassen.
       //
       // WAS BEWUSST DRAUSSEN BLEIBT: `inbox:<fremde Id>` (so stellt jeder
-      // Absender zu — `inbox-relay.ts`) und `cal-sub:<token>` (Kalender-Abo,
-      // absichtlich nie angemeldet). Beide sind keine Paar-Raeume: der erste
-      // traegt einen Sonder-Praefix, der zweite faellt an der ID-Form durch.
+      // Absender zu — `inbox-relay.ts`). Er ist kein Paar-Raum: er traegt
+      // einen Sonder-Praefix.
       // Wer im Inbox-Raum ZUHOEREN darf, entscheidet der Relay-Zweig (1315,
       // `socketProvesDeviceId`) — beitreten muss dort auch der Absender.
       //

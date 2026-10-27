@@ -5,7 +5,7 @@
 //!
 //! Not in here: the open routes (health, version, public pages, the
 //! anonymous account routes /eudi/recover, /identity/id-taken's bare form,
-//! /whoami GET, calendar feeds by token), the admin routes (their own
+//! /whoami GET), the admin routes (their own
 //! `checkAdminAuth` bearer, not a device proof) and the WS frames (the
 //! `signal` machine).
 
@@ -100,12 +100,6 @@ pub static ROUTES: &[Route] = &[
     r("turn-credentials", Get, "/turn-credentials", Session),
     r("code-create", Post, "/code", Session),
     r("code-redeem", Get, "/code/{}", Session),
-    // ── house calendar, downloads, site (19135–19654, 27445–27726) ─────────
-    r("space-subscribe", Post, "/spaces/{}/subscribe", Session),
-    r("calendar-broadcast", Post, "/spaces/{}/calendar-broadcast", Signed(pipe("calendar-broadcast", &[P(0), Id, Ts, F("events_json")], "sender_id", "public_key_jwk"))),
-    r("caldav-status", Get, "/spaces/{}/caldav-token", Signed(get("caldav-status", &[P(0), Q("gruender_id"), Ts], Signer::Query("gruender_id"), WINDOW_5M))),
-    r("caldav-enable", Post, "/spaces/{}/caldav-token", Signed(pipe("caldav-enable", &[P(0), Id, Ts, IsTrue("regenerate", "regenerate", "keep")], "gruender_id", "gruender_public_key_jwk"))),
-    r("caldav-disable", Delete, "/spaces/{}/caldav-token", Signed(pipe("caldav-disable", &[P(0), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
     // ── house register, subscription, founder (20145–20736) ────────────────
     r("register-space", Post, "/spaces", Signed(pipe("register-space", &[F("space_id"), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
     r("space-sub-init", Post, "/spaces/{}/subscription", Signed(pipe("space-sub-init", &[P(0), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
@@ -234,7 +228,6 @@ pub static ROUTES: &[Route] = &[
     })),
     r("child-account-anchor", Post, "/child-settings/account-anchor", Signed(cat(&[F("child_id"), L("child_account_anchor"), Ts], "guardian_id", Some("guardian_public_key_jwk")))),
     r("child-approve-contact", Post, "/child-settings/approve-contact", Signed(cat(&[F("child_id"), L("approve_contact"), F("contact_device_id"), Ts, F("display_name_encrypted")], "parent_id", None))),
-    r("child-approve-calendar-sub", Post, "/child-settings/approve-calendar-subscription", Signed(cat(&[F("child_id"), L("approve_calendar_sub"), F("space_id"), Ts, F("space_name_encrypted")], "parent_id", Some("parent_public_key_jwk")))),
     r("child-approve-space-join", Post, "/child-settings/approve-space-join", Signed(cat(&[F("child_id"), L("approve_space_join"), F("space_id"), F("gruender_id"), Ts, F("sealed"), F("space_name_encrypted")], "parent_id", Some("parent_public_key_jwk")))),
     r("child-remove-guardian", Post, "/child-settings/remove-guardian", Signed(cat(&[Id, L("remove_guardian"), F("guardian_id"), Ts], "child_id", Some("public_key_jwk")))),
     r("child-settings-export", Get, "/child-settings/export/{}", Signed(get_cat(&[P(0), L("export"), Ts], Signer::Query("requester_id"), KeySource::LiveOnly))),

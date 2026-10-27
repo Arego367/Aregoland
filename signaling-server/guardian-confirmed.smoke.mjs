@@ -23,7 +23,7 @@
 //   2. Unbestätigtes Konto als Verwalter                          → 403
 //      guardian_not_confirmed, Stufe bleibt 0. In BEIDE Richtungen.
 //   3. Der zweite Verwalter-Platz, belegt mit dem eigenen Zweitkonto → wirkungslos.
-//   4. Die drei Freigaben (Kontakt, Kalender-Abo, Haus-Beitritt)   → 403 für den
+//   4. Die Freigaben (Kontakt, Haus-Beitritt; Kalender-Abo bis 3791q) → 403 für den
 //      unbestätigten, 200 für den bestätigten Verwalter.
 //   5. Bestand („der Zugang endet, die Stufe bleibt"): Ein Kind, das auf 6 steht
 //      und nur noch einen unbestätigten Verwalter hat, behält die 6 — der Weg
@@ -70,7 +70,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeIdentity, makeChildIdentity, signChildLink, signChildUnlink,
-  signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
+  signGuardianSettingUpdate, signApproveContact,
   signApproveSpaceJoin, whoamiOwnerRequest, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -235,12 +235,11 @@ try {
   // Der bestätigte Verwalter kann es — Ausgangslage für 4 und 5.
   assertEq((await setFsk(bestaetigt, kind, 6)).status, 200, '3f bestätigter Verwalter setzt wieder 6');
 
-  // ── 4) Die drei Freigaben ──────────────────────────────────────────────────
+  // ── 4) Die Freigaben (die Kalender-Freigabe ging mit 3791q) ──────────────
   // Erst der unbestätigte Verwalter (das Zweitkonto aus Schritt 3), dann der
   // bestätigte — dieselben Aufrufe, derselbe Zustand, nur ein anderer Absender.
   for (const [pfad, body, name] of [
     ['/child-settings/approve-contact', await signApproveContact(zweitkonto, kind.id, kontakt.id), 'Kontakt'],
-    ['/child-settings/approve-calendar-subscription', await signApproveCalendarSub(zweitkonto, kind.id, SPACE), 'Kalender-Abo'],
     ['/child-settings/approve-space-join', await signApproveSpaceJoin(zweitkonto, kind.id, SPACE, founder.id), 'Haus-Beitritt'],
   ]) {
     const r = await post(pfad, body);
@@ -249,7 +248,6 @@ try {
   }
   for (const [pfad, body, name] of [
     ['/child-settings/approve-contact', await signApproveContact(bestaetigt, kind.id, kontakt.id), 'Kontakt'],
-    ['/child-settings/approve-calendar-subscription', await signApproveCalendarSub(bestaetigt, kind.id, SPACE), 'Kalender-Abo'],
     ['/child-settings/approve-space-join', await signApproveSpaceJoin(bestaetigt, kind.id, SPACE, founder.id), 'Haus-Beitritt'],
   ]) {
     assertEq((await post(pfad, body)).status, 200, `4c ${name}: bestätigter Verwalter kommt durch`);

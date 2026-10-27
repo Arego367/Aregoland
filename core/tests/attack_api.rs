@@ -79,7 +79,8 @@ fn replay_outside_the_window_is_refused_on_every_route() {
         assert!(verify::verify(r, &req, &edge).is_ok(), "{} at the edge", r.name);
         n += 1;
     }
-    assert!(n > 100, "{n}");
+    // 100 since the old calendar routes left the catalogue (3791q).
+    assert!(n > 90, "{n}");
 }
 
 #[test]
@@ -101,7 +102,6 @@ fn replay_on_the_twin_route_is_refused() {
         ("push-reject", "push-accept"),
         ("contact-ban-set", "contact-ban-revoke"),
         ("child-remove-device", "child-unlink"),
-        ("caldav-enable", "caldav-disable"),
         ("identity-link-vault", "identity-unlink-vault"),
     ] {
         let (a, b) = (api::route(from).unwrap(), api::route(to).unwrap());
@@ -195,7 +195,8 @@ fn a_changed_path_is_refused() {
             n += 1;
         }
     }
-    assert!(n > 30, "{n}");
+    // 27 since the old calendar routes left the catalogue (3791q).
+    assert!(n > 20, "{n}");
 }
 
 #[test]

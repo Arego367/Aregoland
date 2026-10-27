@@ -110,37 +110,15 @@
 #      einmal zumachen?
 #
 # `invite_registry` ist dreimal ja und steht deshalb in der Tabellen-Liste. Die
-# drei anderen Kandidaten fallen je an einer Frage und BLEIBEN AUSDRÜCKLICH DRIN
+# anderen Kandidaten fielen je an einer Frage und BLIEBEN AUSDRÜCKLICH DRIN
 # — der Reihe nach so, wie 1181 sie geprüft hat, mit dem Stand von 1259 (der
 # vierte, `support_reply_tokens`, ging mit dem Support-Weg, 2648af):
 #
-#   public_spaces.caldav_token — fällt an c), seit 1182. Er stand als einziger
-#     Spalten-Eintrag hier (1181, dreimal ja) und ist mit 1259 wieder drin. Was
-#     ihn hinaustrug, war die Unsichtbarkeit: die Gründer-Oberfläche kannte den
-#     Zustand nur aus `sessionStorage`, nach einer Wiederherstellung hätte sie
-#     „aus" gezeigt, während der Server das alte Token wieder ausliefert. Seit
-#     1182 liest sie ihn vom Server (`GET /spaces/:id/caldav-token`) — in jedem
-#     Tab, auf jedem Gerät, und zumachen ist ein Klick. Damit ist c) nein.
-#     Der Rest trägt nicht: „eine Sicherung ist eine Kopie, die durch fremde
-#     Hände geht" gilt für `sub_token` gleich mit, WORTGLEICH und auf DIESELBEN
-#     Daten (`calendar-feed` filtert `is_public = 1` wie der ICS-Pfad) — ein
-#     Kriterium, das den einen hinauswirft und den anderen stehen lässt,
-#     sortiert nicht. Und der Schlüssel gatet nichts: `POST /spaces/:id/subscribe`
-#     verlangt nur ein öffentliches Haus, ist unauthentifiziert und gibt jedem
-#     Anrufer dieselben Termine sofort heraus. Dagegen steht die Kostenseite von
-#     `sub_token`: ohne die Spalte stirbt nach einer Wiederherstellung der Feed
-#     JEDES öffentlichen Hauses auf einmal — beim Abonnenten ohne Fehler, es
-#     kommt nur nichts mehr —, und „Aktivieren" prägt bei leerer Spalte ein NEUES
-#     Token, also eine neue URL, die der Gründer erst an alle verteilen muss.
-#     Der Konto-Export ist eine EIGENE Abwägung: dort bleibt `caldav_token`
-#     draußen, das ist von 1259 unberührt.
-#   calendar_subscriptions.sub_token — fällt an a) und c). Wer hier zumacht, ist
-#     der Abonnent selbst, für sich selbst (`DELETE /spaces/:id/subscribe/…`);
-#     ein zurückkehrendes Token öffnet seinen eigenen Zugang wieder, nicht den
-#     eines Dritten, und er hält Token und Abmelde-Knopf weiter in der Hand.
-#     Dagegen stünde: die Tabelle auszuschließen bricht nach einer
-#     Wiederherstellung jedes Abo jedes Hauses auf einmal, und der Abonnent
-#     bekommt keinen Fehler, sondern nur nichts mehr.
+#   public_spaces.caldav_token und calendar_subscriptions.sub_token — fielen
+#     an c) bzw. an a) und c) und blieben drin (1181/1259). Beide sind mit
+#     3791q vom Server gegangen (Spalte und Tabelle beim Start entfernt, der
+#     Haus-Kalender liegt auf dem Knoten des Hauses); hier ist nichts mehr
+#     abzuwägen.
 #   space_nodes.public_key — fällt an b). Widerrufen ist ein STATUS-WECHSEL,
 #     kein Löschen (`UPDATE space_nodes SET status = 'revoked'`), die Zeile
 #     bleibt stehen. Die Sperre reist damit IN der Tabelle mit: eine Sicherung

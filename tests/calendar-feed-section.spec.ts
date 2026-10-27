@@ -17,8 +17,8 @@ import { stableBoundingBox } from './stable-box';
  *   3. „Termine" off → no address, the way to the Webseite section;
  *   4. the node list cannot be read → said so, with „Noch einmal" (P14);
  *   5. notice A: a house that had the old feed on our server learns once that
- *      the old address is gone; „Verstanden" ends it for good, and our server
- *      is asked once, never written to.
+ *      the old address is gone; „Verstanden" ends it for good. Since 3791q it
+ *      reads only this device's marker — our server is never asked.
  *
  * Runs against the dev server of THIS work folder (baseURL).
  */
@@ -28,9 +28,9 @@ const HOST = '#calendar-feed-section-test-host';
 test.use({ viewport: { width: 1280, height: 1400 } });
 
 type KnotenLage = 'online' | 'offline' | 'ohne-adresse' | 'keiner' | 'kaputt';
-type AlterFeed = 'an' | 'aus' | 'weg';
+type AlterFeed = 'pending' | 'seen' | 'none' | 'kein';
 
-async function mount(page: Page, knoten: KnotenLage, termineAn = true, alterFeed: AlterFeed = 'aus', frisch = true): Promise<void> {
+async function mount(page: Page, knoten: KnotenLage, termineAn = true, alterFeed: AlterFeed = 'kein', frisch = true): Promise<void> {
   if (frisch) await page.goto('/');
   await page.evaluate(async ([k, t, f, fr]) => {
     const m = await import('/tests/calendar-feed-section.mount.ts');
@@ -104,41 +104,38 @@ test.describe('Kalender-Abo — only with a node and its address (P16)', () => {
 });
 
 test.describe('Kalender-Abo — notice A, the old address at Aregoland', () => {
-  test('old feed was on: the notice stands until „Verstanden", then never again', async ({ page }) => {
-    await mount(page, 'online', true, 'an');
+  test('the marker says the old feed was on: the notice stands until „Verstanden", then never again', async ({ page }) => {
+    await mount(page, 'online', true, 'pending');
     const host = page.locator(HOST);
     await expect(host).toContainText('Die alte Abo-Adresse bei Aregoland geht nicht mehr', { timeout: 10_000 });
     await expect(host).toContainText('teile die neue Adresse unten');
     await host.getByRole('button', { name: 'Verstanden' }).click();
     await expect(host).not.toContainText('Die alte Abo-Adresse');
 
-    // The same house opened again on this device: no notice, no new question.
-    await mount(page, 'online', true, 'an', false);
+    // The same house opened again on this device: no notice.
+    await mount(page, 'online', true, 'pending', false);
     await expect(host).toContainText('https://tsv-lindenau.de/calendar.ics', { timeout: 10_000 });
     await expect(host).not.toContainText('Die alte Abo-Adresse');
-    const z = await zaehler(page);
-    expect(z.caldavGet, 'asked once').toBe(1);
-    expect(z.caldavWrite, 'never written').toBe(0);
+    expect((await zaehler(page)).caldav, 'our server never asked').toBe(0);
   });
 
   test('old feed was on, no node: the notice says when a new address comes', async ({ page }) => {
-    await mount(page, 'keiner', true, 'an');
+    await mount(page, 'keiner', true, 'pending');
     await expect(page.locator(HOST)).toContainText('sobald ein Knoten deines Hauses eine eigene Adresse hat', { timeout: 10_000 });
   });
 
   test('old feed was off: no notice', async ({ page }) => {
-    await mount(page, 'online', true, 'aus');
+    await mount(page, 'online', true, 'none');
     const host = page.locator(HOST);
     await expect(host).toContainText('https://tsv-lindenau.de/calendar.ics', { timeout: 10_000 });
     await expect(host).not.toContainText('Die alte Abo-Adresse');
   });
 
-  test('our server not reachable: no notice now, asked again next time', async ({ page }) => {
-    await mount(page, 'online', true, 'weg');
+  test('this device never asked: no notice, and our server is not asked now', async ({ page }) => {
+    await mount(page, 'online', true, 'kein');
     const host = page.locator(HOST);
     await expect(host).toContainText('https://tsv-lindenau.de/calendar.ics', { timeout: 10_000 });
     await expect(host).not.toContainText('Die alte Abo-Adresse');
-    await mount(page, 'online', true, 'an', false);
-    await expect(host).toContainText('Die alte Abo-Adresse bei Aregoland geht nicht mehr', { timeout: 10_000 });
+    expect((await zaehler(page)).caldav, 'our server never asked').toBe(0);
   });
 });

@@ -134,8 +134,6 @@ export const HAUS_TABLES = Object.freeze({
   space_al_id_assignments: { kind: 'number', why: 'why a Haus number was set by hand' },
   public_spaces: { kind: 'directory', why: 'the directory entry of a public Haus' },
   invite_registry: { kind: 'invite', why: 'invitation short codes' },
-  calendar_feed: { kind: 'public_page', why: 'events of a public calendar' },
-  calendar_subscriptions: { kind: 'public_page', why: 'subscriptions of a public calendar' },
   space_subscriptions: { kind: 'beyond', why: 'founder anchor and pay state, private houses too' },
   space_channel_acl: { kind: 'beyond', why: 'reader lists per room: in effect the member roster' },
   join_requests: { kind: 'beyond', why: 'join requests (body sealed) with ids and status' },

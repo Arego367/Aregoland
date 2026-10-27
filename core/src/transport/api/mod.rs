@@ -193,8 +193,6 @@ pub enum Part {
     B2(&'static str, &'static str),
     /// `body[name] ? 'yes' : 'no'`.
     YesNo(&'static str),
-    /// `body[name] === true ? then : else` (`abgeben` 1/0, caldav `regenerate`/`keep`).
-    IsTrue(&'static str, &'static str, &'static str),
     /// `body[name] === value ? then : else` (push-call `callType`: video, else audio).
     IsStr(&'static str, &'static str, &'static str, &'static str),
     /// `text` only when `body[name] === true` (push-sync-wakeup `seen`).
@@ -450,7 +448,6 @@ fn part_text(p: &Part, v: &View) -> Option<String> {
         }
         Part::B2(a, b) => if body(a).and_then(|o| o.get(*b)).is_some_and(truthy) { "1".into() } else { "0".into() },
         Part::YesNo(k) => if body(k).is_some_and(truthy) { "yes".into() } else { "no".into() },
-        Part::IsTrue(k, t, e) => if body(k) == Some(&Value::Bool(true)) { (*t).into() } else { (*e).into() },
         Part::IsStr(k, want, t, e) => if body(k).and_then(Value::as_str) == Some(*want) { (*t).into() } else { (*e).into() },
         Part::OptTrue(k, t) => if body(k) == Some(&Value::Bool(true)) { (*t).into() } else { return None },
         Part::PUp(i) => v.path.get(*i).map(|x| encode_uri_component(x).to_uppercase().trim().to_string()).unwrap_or_default(),

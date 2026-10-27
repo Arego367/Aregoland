@@ -1501,7 +1501,8 @@ const rootNodePage = scenarioOf({
  * root house „Aregoland", whose page comes from its node on KZ: the address
  * must answer from the node — the calendar itself (BEGIN:VCALENDAR), or, while
  * its „Termine" block is off, the node's own `not_found`. And our server's old
- * address answers 410: nothing of a house's calendar lies with us any more.
+ * address is gone — 404 since 3791q (410 before it, while a server of the
+ * first step still runs): nothing of a house's calendar lies with us any more.
  */
 const rootNodeCalendar = scenarioOf({
   id: 'connection.root-node-calendar',
@@ -1519,7 +1520,7 @@ const rootNodeCalendar = scenarioOf({
     });
     await ctx.step('old-gone', async () => {
       const res = await fetch(apiUrl(`/spaces/aregoland/calendar.ics?token=${'0'.repeat(32)}`), { cache: 'no-store', signal: ctx.signal });
-      if (res.status !== 410) throw new Error(`HTTP ${res.status} — our old calendar address still answers`);
+      if (res.status !== 404 && res.status !== 410) throw new Error(`HTTP ${res.status} — our old calendar address still answers`);
     });
   },
 });

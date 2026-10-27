@@ -94,10 +94,6 @@ const seedSpaceRows = (sid, founder) => {
     [sid, `BANN-${sid}`, ago(5)]
   );
   db.run(
-    `INSERT INTO calendar_subscriptions (sub_token, space_id, created_at) VALUES (?, ?, ?)`,
-    [`ABO-${sid}`, sid, ago(9)]
-  );
-  db.run(
     `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 1, ?)`,
     [sid, `AL-H-${sid}`, ago(10)]
   );
@@ -123,7 +119,6 @@ const CHAIN_TABLES = [
   ['space_channel_acl', 'Kanal-Lesekreis'],
   ['space_nodes', 'Haus-Knoten'],
   ['space_bans', 'Haus-Bann'],
-  ['calendar_subscriptions', 'Kalender-Abo'],
 ];
 
 // Vorbedingung: alles wirklich geseedet — sonst prüfte ein grüner Test nichts.

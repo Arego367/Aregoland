@@ -219,40 +219,6 @@ export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, au
   }
 }
 
-// ── Der alte Kalender-Feed bei uns (Aufgabe 1161, bis 3791) ─────────────────
-// Bis 3791 lag der öffentliche Haus-Kalender bei uns: der Gründer schaltete
-// einen Feed mit Zugangs-Token an (`/spaces/<id>/calendar.ics?token=…`). Seit
-// 3791 liegt er auf dem Knoten des Hauses (card 6.54), und die alte Adresse
-// antwortet 410. Gefragt wird nur noch EINMAL je Haus, ob der alte Feed an
-// war — dann sieht der Gründer, dass die Adresse nicht mehr geht (Hinweis A,
-// `calendar-feed-moved.ts`). Die Route fällt mit dem zweiten Schritt von 3791.
-
-/**
- * War der alte Feed bei uns an? `true`/`false` = geklärt, `null` = nicht
- * geklärt (Server nicht erreichbar, Nachweis abgelehnt) — dann wird später
- * noch einmal gefragt. Eine Route, die es nicht mehr gibt (404/410), heißt:
- * da ist nichts mehr, also `false`.
- */
-export async function oldCalendarFeedWasOn(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean | null> {
-  try {
-    const ts = Date.now();
-    const canonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
-    const sig = await signData(auth.signingKey, canonical);
-    // 2955cq: the proof in headers, not in the address.
-    const params = new URLSearchParams({ gruender_id: gruenderId });
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${params}`, {
-      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: auth.publicKeyJwk }),
-    });
-    if (res.status === 404 || res.status === 410) return false;
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.ok !== true) return null;
-    return data.active === true && typeof data.caldav_token === 'string' && !!data.caldav_token;
-  } catch {
-    return null;
-  }
-}
-
 /** Öffentliche Spaces suchen */
 export async function searchPublicSpaces(params?: {
   sprache?: string;
@@ -2438,7 +2404,7 @@ export interface FskApprovalStatus {
  * entsteht nur für Minderjährige, und `approved` sagt daneben, ob die Menge aus
  * einer Hand-Freigabe kommt oder eben von dort (**R4**). Da ein GET keinen Body
  * trägt, reisen `gruender_id`, `sig`, `ts` und der Public-Key als
- * Query-Parameter — dieselbe Bauart wie `oldCalendarFeedWasOn`. Unterschrieben wird
+ * Query-Parameter — dieselbe Bauart wie einst `oldCalendarFeedWasOn` (bis 3791q). Unterschrieben wird
  * `fsk-status|<space_id>|<gruender_id>|<ts>`; der Server prüft
  * Schlüsselbesitz **und** dass diese Kennung dieses Haus gegründet hat.
  *

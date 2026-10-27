@@ -261,12 +261,6 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO space_fsk_floor (space_id, level, from_level, set_at, category, reason, by_report)
       VALUES (?, 16, 6, ?, 'inappropriate', ?, 1)`).run(k.haus, jetzt(), k.marke),
   },
-  calendar_feed: {
-    markeIn: 'title',
-    anlegen: (db, k) => db.prepare(`INSERT INTO calendar_feed
-      (space_id, post_id, title, event_date, updated_at) VALUES (?, ?, ?, '2026-01-01', ?)`)
-      .run(k.haus, `termin-${k.geraet.slice(-6)}`, k.marke, jetzt()),
-  },
 
   // ── Lesekreise: Auswahl über eine JSON-Liste, eigener Lauf ─────────────
   space_channel_acl: {

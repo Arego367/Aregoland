@@ -3,12 +3,17 @@
 // Until 3791 the founder pushed the house's public events to
 // POST /spaces/:id/calendar-broadcast (signed, 155b) into `calendar_feed`, and
 // third-party calendar apps read them at GET /spaces/:id/calendar.ics?token=…
-// (1161). Aras 3400fd: Aregoland keeps nothing of houses — the events go to the
+// (1161); the app subscribed to houses through /subscribe and /calendar-feed.
+// Aras 3400fd: Aregoland keeps nothing of houses — the events go to the
 // house's node, which serves `<page address>/calendar.ics` itself (card 6.54).
+// Since 3791's second step (3791q) none of the old addresses exists any more.
 //
 // Checked:
-//   1. a valid founder-signed snapshot → 410 gone, and NOTHING is stored.
-//   2. the old ICS address → 410 gone (GET and HEAD), no redirect anywhere.
+//   1. a valid founder-signed snapshot → plain 404, and the old tables and
+//      columns are gone from the database.
+//   2. the old ICS address → 404 (GET and HEAD), no redirect anywhere.
+//   3. every other old calendar address (caldav-token, subscribe,
+//      calendar-feed, the guardian's approve-calendar-subscription) → 404.
 //
 // Run: `node signaling-server/calendar-broadcast-auth.smoke.mjs`.
 
@@ -145,7 +150,7 @@ async function run() {
     const events = [{ post_id: 'post-mufa0001', title: 'Fest', event_date: '2026-07-01', public: true }];
     const eventsJson = JSON.stringify(events);
 
-    await check('1. founder-signed snapshot → 410 gone, nothing stored', async () => {
+    await check('1. founder-signed snapshot → 404, old tables and columns gone', async () => {
       const ts = Date.now();
       const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
@@ -154,23 +159,42 @@ async function run() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ events_json: eventsJson, sender_id: founder.deviceId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
       });
-      assertEq(res.status, 410, 'status');
-      const data = await res.json().catch(() => ({}));
-      assertEq(data.error, 'gone', 'error');
+      assertEq(res.status, 404, 'status');
       const ro = new Database(TEST_DB, { readonly: true, fileMustExist: true });
       try {
-        const stored = ro.prepare('SELECT COUNT(*) AS n FROM calendar_feed').get().n;
-        assertEq(stored, 0, 'calendar_feed rows');
+        const tables = ro.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('calendar_feed', 'calendar_subscriptions')`).all();
+        assertEq(tables.length, 0, 'old calendar tables');
+        const cols = ro.prepare(`PRAGMA table_info(public_spaces)`).all().map((c) => c.name);
+        for (const c of ['caldav_token', 'caldav_last_ts', 'calendar_broadcast_ts']) assertTrue(!cols.includes(c), `public_spaces.${c} is gone`);
       } finally { ro.close(); }
     });
 
-    await check('2. old ICS address → 410 gone, no redirect', async () => {
+    await check('2. old ICS address → 404, no redirect', async () => {
       const url = `${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${'a'.repeat(32)}`;
       const res = await fetch(url, { redirect: 'manual' });
-      assertEq(res.status, 410, 'GET status');
+      assertEq(res.status, 404, 'GET status');
       assertTrue(!res.headers.get('location'), 'no Location header');
       const head = await fetch(url, { method: 'HEAD', redirect: 'manual' });
-      assertEq(head.status, 410, 'HEAD status');
+      assertEq(head.status, 404, 'HEAD status');
+    });
+
+    await check('3. the other old calendar addresses → 404', async () => {
+      const sid = encodeURIComponent(spaceId);
+      const json = { 'Content-Type': 'application/json' };
+      const body = JSON.stringify({ gruender_id: founder.deviceId, timestamp: Date.now() });
+      const calls = [
+        ['GET', `/spaces/${sid}/caldav-token?gruender_id=${encodeURIComponent(founder.deviceId)}`],
+        ['POST', `/spaces/${sid}/caldav-token`, body],
+        ['DELETE', `/spaces/${sid}/caldav-token`, body],
+        ['POST', `/spaces/${sid}/subscribe`, '{}'],
+        ['DELETE', `/spaces/${sid}/subscribe/${'b'.repeat(32)}`],
+        ['GET', `/spaces/${sid}/calendar-feed?token=${'b'.repeat(32)}`],
+        ['POST', '/child-settings/approve-calendar-subscription', JSON.stringify({ parent_id: founder.deviceId, child_id: founder.deviceId, space_id: spaceId, signature: 'x', timestamp: new Date().toISOString() })],
+      ];
+      for (const [method, path, b] of calls) {
+        const res = await fetch(`${BASE}${path}`, { method, headers: b ? json : undefined, body: b, redirect: 'manual' });
+        assertEq(res.status, 404, `${method} ${path.split('?')[0]}`);
+      }
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

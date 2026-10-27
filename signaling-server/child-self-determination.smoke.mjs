@@ -17,7 +17,7 @@
 //      3b. Ausnahme `rewards` (Aras 2944z)         → 200; ohne/übergroßer Wert → 400.
 //   4. /child-settings (die drei Schalter)          → 403 child_self_verified.
 //   5. /child-settings/approve-contact              → 403 child_self_verified.
-//   6. /child-settings/approve-calendar-subscription→ 403 child_self_verified.
+//   6. (entfallen mit 3791q: die Kalender-Freigabe gibt es nicht mehr.)
 //   7. /child-profile                               → 403 child_self_verified.
 //   8. /child-settings/export (Verwalter)           → 403 child_self_verified,
 //      derselbe Export für das KIND selbst          → 200.
@@ -44,7 +44,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signChildUnlink,
-  signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
+  signGuardianSettingUpdate, signApproveContact,
   signChildExportRequest, signRemoveGuardian, whoamiOwnerRequest, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -164,8 +164,7 @@ try {
   assertEq((await whoami(childIdent))?.calls_enabled, false, '1c FSK 6: Anrufen ist aus');
   assertEq((await post('/child-settings/approve-contact', await signApproveContact(guardian, childId, someone.id))).status,
     200, '1d FSK 6: Kontakt-Freigabe geht');
-  assertEq((await post('/child-settings/approve-calendar-subscription', await signApproveCalendarSub(guardian, childId, 'raum-1'))).status,
-    200, '1e FSK 6: Kalender-Freigabe geht');
+  // 1e entfallen (3791q): die Kalender-Freigabe gibt es nicht mehr.
   // 1f entfallen (1859): `POST /child-profile` gibt es nicht mehr — das Profil
   // reist Ende-zu-Ende (`child_profile_sync`), die 12er-Grenze hält das Kind-Gerät.
   assertEq((await exportAs(guardian)).status,
@@ -232,10 +231,8 @@ try {
   assertEq(contact.status, 403, '5 Kontakt-Freigabe → 403');
   assertEq(contact.json?.error, 'child_self_verified', '5 Kontakt-Freigabe → child_self_verified');
 
-  // ── 6) Kalender-Freigabe (987g) ──────────────────────────────────────────
-  const cal = await post('/child-settings/approve-calendar-subscription', await signApproveCalendarSub(guardian, childId, 'raum-2'));
-  assertEq(cal.status, 403, '6 Kalender-Freigabe → 403');
-  assertEq(cal.json?.error, 'child_self_verified', '6 Kalender-Freigabe → child_self_verified');
+  // ── 6) Kalender-Freigabe (987g) — entfallen mit dem Endpunkt (3791q) ────
+  // Ein Kind abonniert keinen Haus-Kalender mehr in der App (Karte 5.31).
 
   // ── 7) Profil (987e) — entfallen mit dem Endpunkt (1859) ─────────────────
   // Der Endpunkt nahm `parent_id` ohne Nachweis und ist ausgebaut. Die Grenze

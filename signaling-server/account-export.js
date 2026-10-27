@@ -415,10 +415,8 @@ export const EXPORT_TABELLEN = {
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'name', 'beschreibung', 'sprache', 'tags', 'mitgliederzahl',
       'gruender_id', 'erstellt_am', 'letzte_aktivitaet', 'oeffentlich', 'fsk',
-      'fsk_levels', 'join_identity', 'caldav_last_ts', 'calendar_broadcast_ts'],
-    weggelassen: {
-      caldav_token: 'Zugangs-Wert für den Kalender deines Hauses. Wer ihn hat, liest den Kalender — er gehört nicht in eine Datei, die durch fremde Hände geht. In der App kannst du ihn jederzeit neu erzeugen.',
-    },
+      'fsk_levels', 'join_identity'],
+    weggelassen: {},
   },
   space_subscriptions: {
     gruppe: 'haus_abos',
@@ -556,14 +554,6 @@ export const EXPORT_TABELLEN = {
         deine_rolle: gestellt ? 'du hast die Übertragung beantragt' : 'du bist als künftiger Gründer benannt',
       };
     }),
-  },
-  calendar_feed: {
-    gruppe: 'haus_termine',
-    beschreibung: 'Öffentliche Termine deiner Häuser.',
-    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
-    spalten: ['space_id', 'post_id', 'title', 'event_date', 'event_time', 'event_location',
-      'updated_at', 'event_end_time', 'description', 'rrule', 'is_public'],
-    weggelassen: {},
   },
   invite_registry: {
     gruppe: 'einladungen',
@@ -709,7 +699,6 @@ export const EXPORT_TABELLEN = {
   // leere Spalte im Export wäre die einzige Wirkung. Nichts davon steht länger
   // als der Code selbst, und die Stufe kennt der Server ohnehin am Anker.
   pairing_codes: { nicht_im_export: 'Kopplungs-Codes: fünf Minuten Lebensdauer, beim ersten Einlösen weg. Zuordenbar wären sie über die Geräte-ID in der Nutzlast — aber zum Zeitpunkt eines Exports existiert keine Zeile mehr, die etwas zu sagen hätte.' },
-  calendar_subscriptions: { nicht_im_export: 'Kalender-Abos sind absichtlich anonym — die Zeile trägt nur einen Zugangs-Wert, die Haus-ID und die Altersstufe beim Abonnieren, keinen Menschen. Wer abonniert hat, wissen wir nicht.' },
   deleted_device_ids: { nicht_im_export: 'Grabstein einer gelöschten Geräte-ID. Was die ID einem Konto zuordnen würde (die Zeile in eudi_identity_link), ist bei der Löschung gerade mitgegangen — der Server kann den Grabstein also keinem lebenden Konto mehr zuordnen.' },
   deleted_eudi_traces: { nicht_im_export: 'Spur eines GELÖSCHTEN Kontos. Existiert das Konto noch, gibt es die Zeile nicht; existiert die Zeile, gibt es kein Konto, das exportieren könnte.' },
 };
