@@ -62,5 +62,12 @@ const npcBlock = npc.slice(0, npc.indexOf('\n});\n'));
 const npcMs = Number((/timeoutMs: ([\d_]+)/.exec(npcBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
 ok(npcMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000), `connection.node-pairing-code leaves room for two registrations (${npcMs} ms)`);
 
+// 3953: root-node-page reads the live root three times (two in „page", one
+// in „report") — the run must outlast a stall in each, not cut the first off.
+const rnp = src.slice(src.indexOf("id: 'connection.root-node-page'"));
+const rnpBlock = rnp.slice(0, rnp.indexOf('\n});\n'));
+const rnpMs = Number((/timeoutMs: ([\d_]+)/.exec(rnpBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(rnpMs >= 3 * (askMs * 3 + 1500 + 4000 + 3000), `connection.root-node-page leaves room for three root reads (${rnpMs} ms)`);
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

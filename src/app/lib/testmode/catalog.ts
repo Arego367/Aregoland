@@ -1599,7 +1599,10 @@ const rootHouse = scenarioOf({
  */
 const rootNodePage = scenarioOf({
   id: 'connection.root-node-page',
-  timeoutMs: 30_000,
+  // 3953: three reads of the live root (two in „page", one in „report"),
+  // each may take its three asks and the stall probe (3916) — at 30 s the
+  // scenario's own timeout cut a stall off before the read could name it.
+  timeoutMs: 90_000,
   async run(ctx) {
     const data = await ctx.step('page', async () => {
       const root = await fetchRootSite('/public-root', { cache: 'no-store' }, ctx.signal);
