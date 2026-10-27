@@ -1,0 +1,12 @@
+# Wipe a test app's account on an Android device (3824ai), so the role can be
+# rebuilt on a fresh account with restore-test-world.txt. pm clear DESTROYS the
+# app's data and its account; the test loop goes with it, so nothing races the
+# rebuild. Free the role on the KZ first, then run this, then the restore:
+#   kz-host action app dev-testrolle freigeben kind
+#   adb-steps devices/steps/wipe-test-app.txt a=RZGL618P50X pkg=eu.aregoland.app.test
+#   adb-steps devices/steps/restore-test-world.txt a=RZGL618P50X role=Kind level=Ab 12 pkg=eu.aregoland.app.test
+# Only the test app: pkg= must name it (eu.aregoland.app.test or
+# eu.aregoland.app.kotlin.test), never the store app.
+on {a}
+pkg {pkg}
+wipe-app

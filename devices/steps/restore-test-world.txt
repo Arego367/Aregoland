@@ -11,6 +11,12 @@
 # Give role as its German name (Kind, Elternteil, Freund, Großelternteil -
 # the last one inside this file, arguments take no umlaut). A name with a
 # space goes as it is: role=Zweites Elternteil (adb-steps joins the words, 3522af).
+# 3824ai: level= is the role's level as the role design gives it
+# (src/app/lib/testmode/setup-drive.ts roleLevel): level=Ab 12 for the two Kind
+# roles, level=Ab 18 for every other role. It has no default - a Kind role that
+# was given „Ab 18" stands self-chosen at 18 and cannot be lowered again (2.4,
+# S15); without level= the settings step below fails instead of guessing.
+#   adb-steps devices/steps/restore-test-world.txt a=RZGL618P50X role=Kind level=Ab 12 pkg=eu.aregoland.app.test
 on {a}
 pkg {pkg}
 launch
@@ -34,10 +40,10 @@ tap? Weiter|Continue
 tap? Erlauben|Allow
 tap? Neues Konto anlegen
 # 3653ar: the age screen takes its time after the new account; its choice
-# reads „Ab 18 — Erwachsen", which a plain tap? did not find
+# reads „Ab 18 — Erwachsen" (or „Ab 12 …"), which a plain tap? did not find
 sleep 10
 tap? Warten|Wait
-tap~? Erwachsen
+tap~? {level}
 tap? Weiter
 tap? Ohne Änderung weiter
 wait Testrolle wählen 90
@@ -52,7 +58,7 @@ grant RECORD_AUDIO
 grant CAMERA
 sleep 20
 # 3655: the tier screen's „Weiter" saves the preselected 0 when the
-# „Erwachsen" tap above found nothing (its name carries the description, and a
+# level tap above found nothing (its name carries the description, and a
 # new key may take longer than tap?'s 6 s) - set the level in the settings,
 # the same steps as test-world-level.txt.
 reach Menschen|People
@@ -60,7 +66,7 @@ tap Menü|Menu
 tap Einstellungen|Settings
 tap~ FSK-Stufe
 tap~ Deine Stufe
-tap~ Ab 18
+tap~ {level}
 tap Speichern|Save
 sleep 5
 screen

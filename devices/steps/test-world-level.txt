@@ -1,9 +1,10 @@
 # Give a test-world account its level through the settings (3655): Menü ->
-# Einstellungen -> FSK-Stufe -> Deine Stufe -> Ab 18 -> Speichern. A fresh test
+# Einstellungen -> FSK-Stufe -> Deine Stufe -> {level} -> Speichern (3824ai:
+# level=Ab 12 for the Kind roles, level=Ab 18 for the rest, setup-drive.ts roleLevel). A fresh test
 # account that missed the age tier screen sits on level 0 and may ask nobody
 # for contact (catalog.ts 3461ec) - the tier screen's „Weiter" saves the
 # preselected 0 when the „Erwachsen" tap found nothing. Safe to run again.
-#   adb-steps devices/steps/test-world-level.txt a=RZGL618P50X pkg=eu.aregoland.app.test
+#   adb-steps devices/steps/test-world-level.txt a=RZGL618P50X level=Ab 18 pkg=eu.aregoland.app.test
 on {a}
 pkg {pkg}
 launch
@@ -16,7 +17,7 @@ tap Einstellungen|Settings
 tap~ FSK-Stufe
 tap~ Deine Stufe
 # the choice card's name is its title and its description together
-tap~ Ab 18
+tap~ {level}
 tap Speichern|Save
 sleep 5
 screen
