@@ -9,7 +9,8 @@ use std::cmp::Ordering;
 use crate::jsv::jv::U16;
 
 /// The order of the categories in a round.
-pub const CATEGORIES: &[&str] = &["connection", "chat", "media", "calendar", "house", "calls", "location"];
+/// 3964i: `family` last — its one scenario runs only on the tester's order.
+pub const CATEGORIES: &[&str] = &["connection", "chat", "media", "calendar", "house", "calls", "location", "family"];
 
 /// What a scenario can need. `partner` is no fact of the device but of the
 /// test server: a second device holds a role (3476).

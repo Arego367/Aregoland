@@ -31,6 +31,8 @@ export const CATEGORIES = [
   'house',
   'calls',
   'location',
+  // 3964i: its one scenario (family.child-setup) runs only on the tester's order.
+  'family',
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];

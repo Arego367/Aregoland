@@ -116,6 +116,9 @@ pub const SCENARIOS: &[Row] = &[
     // 3964: P152's held house call with a question standing — only on the
     // tester's order (the web's body is `onOrder`), never in the round.
     row("house.call-questions", "house", &["calls", "partner"], &["2.5", "6.25"], &["linked", "found", "invite", "childIn", "call", "childCall", "question", "held", "leave", "close"], None),
+    // 3964i: the server child (skript-kind) becomes elternteil's child below
+    // 12 — P152's child; only on the tester's order, like the one above.
+    row("family.child-setup", "family", &["partner"], &["2.5", "2.5.3a", "2.5.14"], &["partner", "ticket", "request", "confirm", "level", "linked"], None),
     row("house.page-text", "house", &[], &["0.1.102", "0.1.28", "0.1.25"], &["write", "page", "paste"], None),
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),

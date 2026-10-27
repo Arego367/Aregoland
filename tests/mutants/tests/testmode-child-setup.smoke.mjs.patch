@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/child-link-partner.ts
++++ b/src/app/lib/testmode/child-link-partner.ts
+@@ -24,7 +24,7 @@
+ import { requestGuardianLink } from '@/app/lib/fsk-actions';
+ 
+ export const CHILD_LINK_PREFIX = '[Testlauf-Kind]';
+-const TEXT_RE = /^\[Testlauf-Kind\] ([a-z0-9]{8}) (AG1k:[A-Za-z0-9._-]{8,300})$/;
++const TEXT_RE = /\[Testlauf-Kind\] ([a-z0-9]{8}) (AG1k:[A-Za-z0-9._-]{8,300})$/;
+ 
+ export function childLinkText(nonce: string, code: string): string {
+   return `${CHILD_LINK_PREFIX} ${nonce} ${code}`;

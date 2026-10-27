@@ -26298,6 +26298,13 @@
             "st": "nicht"
           },
           {
+            "id": "family.child-setup",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.text",
             "needs": [
               "partner"
@@ -26676,6 +26683,13 @@
             "st": "nicht"
           },
           {
+            "id": "family.child-setup",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.text",
             "needs": [
               "partner"
@@ -27040,6 +27054,10 @@
           },
           {
             "id": "location.gps-place-name",
+            "st": "reihe"
+          },
+          {
+            "id": "family.child-setup",
             "st": "reihe"
           },
           {
@@ -27428,6 +27446,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.child-setup",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -27798,6 +27820,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.child-setup",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28010,7 +28036,8 @@
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
-          "location.gps-place-name"
+          "location.gps-place-name",
+          "family.child-setup"
         ]
       },
       {
@@ -28092,7 +28119,8 @@
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
-          "location.gps-place-name"
+          "location.gps-place-name",
+          "family.child-setup"
         ]
       },
       {
@@ -28180,7 +28208,8 @@
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
-          "location.gps-place-name"
+          "location.gps-place-name",
+          "family.child-setup"
         ]
       }
     ],
@@ -30439,6 +30468,26 @@
       ]
     },
     {
+      "category": "family",
+      "id": "family.child-setup",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "2.5",
+        "2.5.3a",
+        "2.5.14"
+      ],
+      "steps": [
+        "partner",
+        "ticket",
+        "request",
+        "confirm",
+        "level",
+        "linked"
+      ]
+    },
+    {
       "category": "house",
       "id": "house.page-text",
       "needs": [],
@@ -31640,7 +31689,8 @@
       "calendar",
       "house",
       "calls",
-      "location"
+      "location",
+      "family"
     ],
     "waitingTtlMs": 90000
   }

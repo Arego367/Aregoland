@@ -1,8 +1,8 @@
 // 3964h — the server child (scripts/devices/server-child.mjs), Prüf-K of card
 // 2 P152: a hidden script role, the partner of elternteil only (CEO 3824ag d).
 //   1. app and server name skript-kind as a script role, partner of elternteil;
-//      the setup drive takes it at „Ab 12" (a level-0 account asks nobody for
-//      contact, 441i) under its own name;
+//      the setup drive takes it at „Ab 6" (a level-0 account asks nobody for
+//      contact, 441i; from 12 no guardian lowers it, 3964i) under its own name;
 //   2. the script's commands and options: setup | status | link <AG1k:…> |
 //      hold [--stay] | shot <name>, the profile ~/skript-kind-profile by
 //      default; a link without a child code, a shot name with a path in it and
@@ -31,8 +31,8 @@ const { TEST_SCRIPT_ROLES } = await import("../signaling-server/testgeraete.js")
 ok("the app names skript-kind a script role", SCRIPT_CHILD_ROLE === "skript-kind" && isScriptRole("skript-kind"));
 ok("the server: hidden script role, partner of elternteil only",
   TEST_SCRIPT_ROLES.some((r) => r.role === "skript-kind" && r.partnerOf === "elternteil"));
-ok("the setup drive takes it at „Ab 12“, under its own name", roleLevel("skript-kind") === "Ab 12" && roleName("skript-kind") === "Skript-Kind (Server)"
-  && roleLevel("skript-sender") === "Ab 18 — Erwachsen");
+ok("the setup drive takes it at „Ab 6“, under its own name", roleLevel("skript-kind") === "Ab 6" && roleName("skript-kind") === "Skript-Kind (Server)"
+  && roleLevel("skript-sender") === "Ab 18 — Erwachsen" && roleLevel("kind2") === "Ab 12");
 
 // 2
 const { parseChildArgs, CHILD_ROLE, STAY_MAX } = await import("../scripts/devices/server-child-args.mjs");

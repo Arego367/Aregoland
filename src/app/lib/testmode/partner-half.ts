@@ -18,6 +18,8 @@
  *     closed test house (3511) → house-partner.ts.
  *   * `house.call-join` (3964): join the partner's test house call on the
  *     house screen and hold it for the tester → house-partner.ts.
+ *   * `[Testlauf-Kind] <nonce> <code>` (3964i, family.child-setup): ask to be
+ *     the partner's child with its code → child-link-partner.ts.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
@@ -31,6 +33,7 @@ import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmod
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { checkHouseCallHold, clearClosedTestHouses, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
+import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 
@@ -490,6 +493,14 @@ async function answerTexts(): Promise<void> {
         if (answered.has(inv.nonce) || mine.has(receiptText(inv.nonce)) || [...mine].some((x) => readTrailText(x, inv.nonce) !== null)) continue;
         answered.add(inv.nonce);
         await joinOnInvite(peer, inv.nonce, inv.code).catch(() => answered.delete(inv.nonce));
+        continue;
+      }
+      // 3964i: the partner's child code — ask to be its child.
+      const link = readChildLinkText(m.text);
+      if (link) {
+        if (answered.has(link.nonce) || mine.has(receiptText(link.nonce)) || [...mine].some((x) => readTrailText(x, link.nonce) !== null)) continue;
+        answered.add(link.nonce);
+        await linkOnCode(peer, link.nonce, link.code).catch(() => answered.delete(link.nonce));
         continue;
       }
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);

@@ -8883,7 +8883,8 @@
       "calendar": "Kalender",
       "house": "Haus",
       "calls": "Anruf",
-      "location": "Standort"
+      "location": "Standort",
+      "family": "Familie"
     },
     "needs": {
       "camera": "eine Kamera",
@@ -9488,6 +9489,19 @@
           "steps": {
             "lookup": "Ortssuche nach einem festen Ort fragen",
             "name": "Ort hat einen Namen"
+          }
+        }
+      },
+      "family": {
+        "child-setup": {
+          "title": "Skript-Kind verknüpfen",
+          "steps": {
+            "partner": "Skript-Kind ist Kontakt",
+            "ticket": "Verknüpfungscode ausstellen",
+            "request": "Bitte des Kindes kommt an",
+            "confirm": "Verwalter bestätigt selbst",
+            "level": "Stufe unter 12",
+            "linked": "Kind verknüpft, unter 12"
           }
         }
       }

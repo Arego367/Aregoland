@@ -38,7 +38,12 @@ import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, trailTail } fro
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { fetchOrder } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
-import { isLinkedChildSelfDetermined, isMyChild } from '@/app/lib/guardian-children';
+import { isLinkedChildSelfDetermined, isMyChild, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
+import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
+import { confirmChildLinkRequest, loadIncomingChildLinkRequests } from '@/app/lib/child-link-requests';
+import { sendGuardianSettingToChildDevices } from '@/app/lib/guardian-settings-send';
+import { writeGuardianSettingsMirror } from '@/app/lib/guardian-mirror';
+import { childLinkText } from '@/app/lib/testmode/child-link-partner';
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
@@ -55,7 +60,7 @@ import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-de
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
 import { redeemNodePairCode } from '@/app/lib/node-pairing';
-import { electMainDeviceId, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
+import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
@@ -124,7 +129,7 @@ import { getDeviceSync } from '@/app/lib/device-sync';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
-import { isScriptRole } from '@/app/lib/testmode/script-roles';
+import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 import { createElement, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
@@ -3873,6 +3878,110 @@ const houseCallQuestions = scenarioOf({
   },
 });
 
+/**
+ * 3964i (card 2 2.5.3a, 2.5.14; P152's child): the server child `skript-kind`
+ * (scripts/devices/server-child.mjs) becomes elternteil's child below 12 —
+ * the way a guardian and a child do it, with no hand on either device.
+ *
+ * Never in the round (`onOrder`) — the tester starts it on elternteil while
+ * `server-child.mjs hold` keeps the child's page online:
+ *   kz-host action app dev-testauftrag elternteil family.child-setup
+ *
+ * Steps: `partner` — skript-kind holds its role and is a contact here ·
+ * `ticket` — „Kind hinzufügen": a one-time part (`issueChildLinkTicket`) in
+ * this device's stamped code (`createChildLinkPayload`) · `request` — the code
+ * goes to the child as `[Testlauf-Kind]`, whose partner half asks to be linked
+ * as its „Verknüpfen" does (child-link-partner.ts); the signed request arrives
+ * through this device's receive gate (`loadIncomingChildLinkRequests`). No
+ * answer in time: the red names the code, for `server-child.mjs link <code>`
+ * by hand · `confirm` — the guardian's own yes (`confirmChildLinkRequest`,
+ * 2.5.3a), the server's list then names the child · `level` — a child at 0
+ * gets 6, the guardian's level choice (`sendGuardianSettingToChildDevices`
+ * 'fsk', as FamilyTab's `pushFskLevel`); one at 12 or above is named — from 12
+ * no guardian sets a level any more (`child_self_verified`), its account has
+ * to be set up anew · `linked` — `isMyChild` and not
+ * `isLinkedChildSelfDetermined`. A child linked below 12 already passes every
+ * step: nothing is issued, sent or set again.
+ */
+const CHILD_SETUP_WAIT_MS = 5 * 60_000;
+const CHILD_SETUP_LEVEL = 6;
+
+/** The guardian's own view of its children (signed /whoami, as FamilyTab loads it); the cache follows it. */
+async function linkedChildRows(identity: UserIdentity): Promise<Array<{ child_id: string; group_id?: string | null; fsk_stufe?: number }>> {
+  const r = await fetch(await buildWhoamiUrl(identity));
+  if (!r.ok) throw new Error(`der Server gab die eigenen Kinder nicht heraus (${r.status})`);
+  const rows = ((await r.json()) as { linked_children?: unknown }).linked_children;
+  if (!Array.isArray(rows)) return [];
+  saveLinkedChildrenFromServer(rows);
+  return rows as Array<{ child_id: string; group_id?: string | null; fsk_stufe?: number }>;
+}
+
+const familyChildSetup = scenarioOf({
+  id: 'family.child-setup',
+  onOrder: true,
+  timeoutMs: CHILD_SETUP_WAIT_MS + 5 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    const { identity } = getTestBridge();
+    const child = await ctx.step('partner', async () => {
+      const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
+      if (!p) throw new Error(`die Rolle ${SCRIPT_CHILD_ROLE} ist nicht vergeben — erst \`node scripts/devices/server-child.mjs setup\``);
+      if (!isContact(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist auf diesem Gerät kein Kontakt — \`server-child.mjs setup\` wartet darauf`);
+      return p;
+    });
+    const groupOf = (rows: Awaited<ReturnType<typeof linkedChildRows>>) => {
+      const row = rows.find((r) => r.child_id === child.deviceId);
+      return row ? rows.filter((r) => (r.group_id ?? r.child_id) === (row.group_id ?? row.child_id)) : [];
+    };
+    const linkedBefore = groupOf(await linkedChildRows(identity)).length > 0;
+    let nonce = '';
+    let code = '';
+    await ctx.step('ticket', async () => {
+      if (linkedBefore) return;
+      const issued = issueChildLinkTicket();
+      if (!issued.stored) throw new Error('der Einmal-Teil ließ sich nicht ablegen — der Code wäre tot (Speicher voll?)');
+      code = createChildLinkPayload(identity, issued.ticket);
+      nonce = newNonce();
+    });
+    const req = await ctx.step('request', async () => {
+      if (linkedBefore) return null;
+      const waiting = () => loadIncomingChildLinkRequests().find((r) => r.childId === child.deviceId) ?? null;
+      if (!waiting()) await sendText(child.deviceId, childLinkText(nonce, code));
+      const came = await pollFor(async () => !!waiting() || partnerSaid(child.deviceId, nonce) !== null, CHILD_SETUP_WAIT_MS, ctx.signal);
+      const said = partnerSaid(child.deviceId, nonce);
+      if (said !== null && !waiting()) throw new Error(`${SCRIPT_CHILD_ROLE}: ${said}`);
+      if (!came) throw new Error(`keine Verknüpfungs-Bitte von ${SCRIPT_CHILD_ROLE} (${Math.round(CHILD_SETUP_WAIT_MS / 60_000)} min gewartet — läuft \`server-child.mjs hold\`?). Von Hand: \`server-child.mjs link ${code}\`, dann neu starten`);
+      return waiting();
+    });
+    await ctx.step('confirm', async () => {
+      if (!req) return;
+      const r = await confirmChildLinkRequest(identity, req);
+      if (!r.ok) throw new Error(`der Server nahm die Bestätigung nicht an (${r.status} ${r.errorCode})`);
+      const listed = await pollFor(async () => groupOf(await linkedChildRows(identity)).length > 0, 30_000, ctx.signal);
+      if (!listed) throw new Error(`nach der Bestätigung nennt der Server ${SCRIPT_CHILD_ROLE} nicht unter den eigenen Kindern`);
+    });
+    await ctx.step('level', async () => {
+      const group = groupOf(await linkedChildRows(identity));
+      if (!group.length) throw new Error(`${SCRIPT_CHILD_ROLE} steht nicht unter den eigenen Kindern`);
+      const level = Math.max(...group.map((r) => r.fsk_stufe ?? 0));
+      if (level >= 12) throw new Error(`${SCRIPT_CHILD_ROLE} steht auf Stufe ${level} — ab 12 setzt kein Verwalter die Stufe mehr; das Konto neu einrichten (freigeben, \`server-child.mjs setup\`)`);
+      if (level > 0) return;
+      const ts = new Date().toISOString();
+      writeGuardianSettingsMirror(child.deviceId, { fsk: { level: CHILD_SETUP_LEVEL, ts } }, ts);
+      const sent = await sendGuardianSettingToChildDevices(identity, group.map((r) => r.child_id), 'fsk', 'update',
+        JSON.stringify({ level: CHILD_SETUP_LEVEL, ts }), { fsk_level: CHILD_SETUP_LEVEL }, ts);
+      if (sent.refusalCode) throw new Error(`der Server nahm die Stufe nicht an (${sent.refusalCode})`);
+      const set = await pollFor(async () => groupOf(await linkedChildRows(identity)).some((r) => r.fsk_stufe === CHILD_SETUP_LEVEL), 30_000, ctx.signal);
+      if (!set) throw new Error(`der Server führt ${SCRIPT_CHILD_ROLE} nach 30 s nicht auf Stufe ${CHILD_SETUP_LEVEL}`);
+    });
+    await ctx.step('linked', async () => {
+      await linkedChildRows(identity);
+      if (!isMyChild(child.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} gilt auf diesem Gerät nicht als eigenes Kind`);
+      if (isLinkedChildSelfDetermined(child.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} gilt auf diesem Gerät als ab 12`);
+    });
+  },
+});
+
 const houseFamily = scenarioOf({
   id: 'house.family',
   timeoutMs: 600_000,
@@ -4303,6 +4412,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseFamily,
   houseCall,
   houseCallQuestions,
+  familyChildSetup,
   housePageText,
   houseMlsRemove,
   chatText,

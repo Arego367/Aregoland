@@ -11,16 +11,18 @@
 // contacts scenario, and its partner halves while this script holds it.
 //
 //   node scripts/devices/server-child.mjs setup
-//       first time: a new test account in the role at „Ab 12" (a level-0
-//       account may ask nobody for contact, 441i), waits (up to 15 min) until
-//       elternteil is its contact. Its guardian lowers the level later
-//       (family.child-setup on elternteil).
+//       first time: a new test account in the role at „Ab 6" (a level-0
+//       account may ask nobody for contact, 441i; from 12 no guardian holds
+//       it any more), waits (up to 15 min) until elternteil is its contact.
+//       Then family.child-setup on elternteil links it, with `hold` running.
 //   node scripts/devices/server-child.mjs status
 //       role, level, the guardian link as the Familie screen shows it.
 //   node scripts/devices/server-child.mjs link <AG1k:…>
 //       elternteil's stamped child code into the child's „Kein QR? Code
 //       eingeben" (the scan without a camera) and „Verknüpfen" — the signed
 //       link request (`requestGuardianLink`); stays online 2 min so it goes out.
+//       Only by hand: under `hold` the page links itself on elternteil's code
+//       (family.child-setup), and a red of that run names the code for this.
 //   node scripts/devices/server-child.mjs hold [--stay 900]
 //       the page online for --stay seconds: its partner halves answer
 //       elternteil's scenarios (house.call-questions: join the house, join the
@@ -168,7 +170,7 @@ async function main() {
     if (a.cmd === 'setup') {
       const end = Date.now() + 15 * 60_000;
       if ((await heldRole(page, 15_000)) !== ROLE) {
-        say(`setting up ${ROLE} on ${a.base} (profile ${a.profile}) — account at „Ab 12", role, then elternteil as contact (up to 15 min)`);
+        say(`setting up ${ROLE} on ${a.base} (profile ${a.profile}) — account at „Ab 6", role, then elternteil as contact (up to 15 min)`);
         let roleAnswer = null;
         page = await reopen(page, `#testwelt=1&einrichten=${ROLE}`, (p) => p.on('response', async (r) => {
           if (r.request().method() === 'POST' && r.url().endsWith('/testgeraete/rolle')) {
@@ -189,7 +191,7 @@ async function main() {
         const tile = page.getByText('Menschen', { exact: true }).first();
         if (await tile.isVisible().catch(() => false)) await tile.click().catch(() => {});
         if (await page.locator('[aria-label^="Chat mit "]').first().isVisible().catch(() => false)) {
-          say('contact: elternteil — next: family.child-setup on elternteil, then `link <code>`');
+          say('contact: elternteil — next: `hold`, and family.child-setup on elternteil');
           return;
         }
         await page.waitForTimeout(5000);
