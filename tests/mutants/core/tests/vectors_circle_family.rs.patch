@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/family.rs
++++ b/core/src/cards/circle/family.rs
+@@ -231,7 +231,7 @@
+     o.set("points", Some(Jv::Num(FAMILY_REWARD_POINTS)));
+     o.set("day", Some(Jv::Str(day.to_vec())));
+     o.set("awardedBy", Some(Jv::Str(by.to_vec())));
+-    o.set("taskTitle", text_of(a, "taskTitle").map(|t| Jv::Str(t[..t.len().min(200)].to_vec())));
++    o.set("taskTitle", text_of(a, "taskTitle").map(|t| Jv::Str(t.to_vec()))); // mutant 3893b: the title is not cut
+     o.set("updatedAt", Some(match text_of(a, "updatedAt") {
+         Some(t) if !t.is_empty() => Jv::Str(t.to_vec()),
+         _ => iso(cx.clock.now() as f64),

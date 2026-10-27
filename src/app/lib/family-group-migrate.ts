@@ -23,6 +23,11 @@
  * offene Aufnahme-Fragen) weg — sie gehören zu einer Leitung, die es nicht mehr
  * gibt.
  *
+ * Since 3893b the rules are the core's (`core/src/cards/circle/family.rs`,
+ * part `familyMove`); this file reads and drops the legacy stores (keys of a
+ * line that no longer exists, read past the shelf) and writes through the
+ * group, chat and share adapters.
+ *
  * Rein lokal, kein Server, kein P2P. Einmalig (2950h): ein Merker hält fest,
  * dass der Rückbau auf diesem Gerät gelaufen ist — vorher lief er bei jedem
  * Start erneut. Weg (2) legt eine Gruppe außerdem nur an, wenn dieses Konto ihr
@@ -33,66 +38,27 @@
  */
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
-import {
-  loadGroupMeta,
-  saveGroupMeta,
-  loadGroupMembers,
-  saveGroupMembers,
-  type GroupMember,
-} from "@/app/lib/menschen-group-members";
+import { saveGroupMeta, saveGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
 import { loadPendingShares, removePendingShare } from "@/app/lib/share-consent";
 import { mayJoinGroup } from "@/app/lib/group-guardian-admission";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 const GROUPS_KEY = "aregoland_family_groups";
 const HOLD_KEY = "aregoland_family_group_hold";
 const PENDING_PREFIX = "aregoland_family_group_pending_";
-const META_KEY = "aregoland_group_meta";
-const MIGRATED_KEY = localKey("aregoland_family_groups_migrated_v1", {
+/** The once-only marker — the core reads and writes it (`familyMove`). */
+export const MIGRATED_KEY = localKey("aregoland_family_groups_migrated_v1", {
   stays: "marker",
   why: "Einmal-Merker: der Familien-Rückbau (1039b) ist auf diesem Gerät gelaufen.",
 });
 
-/** Der Alt-Datensatz aus `aregoland_family_groups` (früher `family-group.ts`). */
-interface LegacyFamilyGroup {
-  id: string;
-  creatorId: string;
-  name?: string;
-  members: { deviceId: string; role: "guardian" | "child" }[];
-  updatedAt: string;
-}
-
-function readLegacyGroups(): LegacyFamilyGroup[] {
+/** The legacy record's stored text (`localStorage`, past the shelf — an undeclared key of a gone line). */
+function readLegacyText(): string | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "{}") as Record<string, LegacyFamilyGroup>;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
-    return Object.values(raw).filter(
-      (g) => g && typeof g.id === "string" && !!g.id && Array.isArray(g.members),
-    );
+    return localStorage.getItem(GROUPS_KEY);
   } catch {
-    return [];
-  }
-}
-
-/**
- * Die Gruppen-Meta so, wie sie im Speicher LIEGT — mit der Alt-Marke `family`,
- * die der laufende Code (`GroupMeta`) nicht mehr kennt. Bewusst eigen getippt,
- * damit das Modell die abgeschaffte Sorte nicht weiterschleppt.
- */
-interface StoredGroupMeta {
-  id: string;
-  name: string;
-  avatar?: string;
-  createdAt: string;
-  system?: { kind: string; childId?: string };
-}
-
-function readAllMeta(): StoredGroupMeta[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(META_KEY) ?? "{}") as Record<string, StoredGroupMeta>;
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? Object.values(raw) : [];
-  } catch {
-    return [];
+    return null;
   }
 }
 
@@ -144,66 +110,62 @@ export function migrateFamilyGroupsToNormalGroups(
   ownName: ShareableName,
   formatFamilyName: (creatorName: string) => string,
 ): boolean {
-  if (!myDeviceId) return false;
-  if (readLocal(MIGRATED_KEY)) return false;
+  // The plan is the core's (`familyMove`, 3893b): which legacy records become
+  // groups — only mine, the creator as owner, the names as sent, and only where
+  // the level lets a group come into being here (2950h: {@link mayJoinGroup},
+  // otherwise the record waits for the next start) — and the once-only marker.
+  // It asks for the level and the names (`{need}`); the writes go through the
+  // group, chat and share adapters here.
+  const q: Record<string, unknown> = {
+    q: "plan",
+    legacy: readLegacyText(),
+    me: myDeviceId ?? "",
+    ownName,
+    chats: loadPersistedChats().map((c) => c.id),
+  };
+  type Plan = {
+    skip?: boolean;
+    need?: { mayJoin?: string[]; names?: unknown[]; family?: unknown[] };
+    steps?: { id: string; meta?: string; members?: string; chat?: { name: string } }[];
+    deferred?: string | null;
+  };
+  let plan = moveAsk<Plan>(q);
+  for (let round = 0; round < 3 && plan.need; round += 1) {
+    if (plan.need.mayJoin) {
+      q.mayJoin = plan.need.mayJoin.filter((id) => mayJoinGroup(id));
+      q.names = (plan.need.names ?? []).map((id) => [id, resolveName(id as string)]);
+    }
+    if (plan.need.family) q.family = plan.need.family.map((n) => [n, formatFamilyName(n as string)]);
+    plan = moveAsk<Plan>(q);
+  }
+  if (plan.skip) return false;
   let changed = false;
-  // Datensätze, die (noch) nicht angelegt werden dürfen. Sie bleiben liegen und
-  // der Lauf wiederholt sich beim nächsten Start: kommt das Ja des Verwalters,
-  // entsteht die Gruppe dann — weggeworfen wäre sie für immer verloren.
-  const deferred: LegacyFamilyGroup[] = [];
 
   // (2) Datensätze ohne Karte: die Gruppe hier als normale Gruppe anlegen —
   // sonst verlöre ein Gerät, das den Kreis nie geöffnet hatte, den Zugang zu
-  // einem bereits empfangenen Verlauf.
-  for (const g of readLegacyGroups()) {
-    if (!g.members.some((m) => m?.deviceId === myDeviceId)) continue;
-    // 2950h: dieselbe Frage wie jeder andere Weg, der eine unbekannte Gruppe
-    // anlegt — ein Kind-Konto bekommt sie nur mit dem Ja des Verwalters.
-    if (!loadGroupMeta(g.id) && !mayJoinGroup(g.id)) {
-      deferred.push(g);
-      continue;
-    }
-    // Der Karten-Name kam bisher aus dem ERSTELLER („Familie von Mama") — den
-    // behält die Gruppe, damit sie nach dem Umstieg wiedererkennbar bleibt.
-    const name = g.name || formatFamilyName(g.creatorId === myDeviceId ? ownName : resolveName(g.creatorId));
-    if (!loadGroupMeta(g.id)) {
-      saveGroupMeta({ id: g.id, name, createdAt: g.updatedAt || new Date().toISOString() });
+  // einem bereits empfangenen Verlauf. Der Karten-Name kam aus dem ERSTELLER
+  // („Familie von Mama"); der Ersteller bleibt Eigentümer, alle anderen sind
+  // Mitglieder — die Zwischenrolle `admin` fiel mit 1380 weg.
+  for (const step of plan.steps ?? []) {
+    if (step.meta) {
+      saveGroupMeta(JSON.parse(step.meta));
       changed = true;
     }
-    if (loadGroupMembers(g.id).length === 0) {
-      // Der Ersteller bleibt Eigentümer, alle anderen sind Mitglieder. Die
-      // frühere Zwischenrolle für Verwalter (`admin`) fiel mit 1380 weg: im
-      // Kreis gibt es genau eine privilegierte Person.
-      //
-      // GENAU HIER lag der einzige Vergabe-Weg dieser Rolle, und er war legitim
-      // — ein Verwalter einer migrierten Familie konnte damit Mitglieder
-      // aufnehmen, die Gruppe umbenennen und Momente moderieren. Das nimmt ihm
-      // die Änderung. Sie war aber nur die Projektion des Familien-Modells, das
-      // Aras abgebaut hat (1039b), und ohne laufenden Vergabe-Weg wäre sie ein
-      // Zombie: nirgends neu zu bekommen, aber überall noch gültig.
-      const members: GroupMember[] = g.members
-        .filter((m) => !!m?.deviceId)
-        .map((m) => ({
-          deviceId: m.deviceId,
-          displayName: m.deviceId === myDeviceId ? ownName : resolveName(m.deviceId),
-          role: m.deviceId === g.creatorId ? "owner" : "member",
-        }));
-      if (members.length > 0) {
-        saveGroupMembers(g.id, members);
-        changed = true;
-      }
+    if (step.members) {
+      saveGroupMembers(step.id, JSON.parse(step.members) as GroupMember[]);
+      changed = true;
     }
-    if (!loadPersistedChats().some((c) => c.id === g.id)) {
+    if (step.chat) {
       savePersistedChat({
-        id: g.id,
-        name,
+        id: step.id,
+        name: step.chat.name,
         avatarUrl: "",
         isGroup: true,
         lastMessage: "",
         time: "",
         sortKey: Date.now(),
         unreadCount: 0,
-        roomId: g.id,
+        roomId: step.id,
       });
       changed = true;
     }
@@ -211,23 +173,48 @@ export function migrateFamilyGroupsToNormalGroups(
 
   // (1) System-Marke von den vorhandenen Familien-Karten nehmen — ab hier ist es
   // eine Gruppe wie jede andere (umbenennen, Mitglieder pflegen, verlassen).
-  for (const meta of readAllMeta()) {
-    if (meta?.system?.kind !== "family") continue;
-    const { system: _system, ...rest } = meta;
-    saveGroupMeta(rest);
+  for (const rest of moveAsk<{ text: string; keys: string[] }[]>({ q: "marks" })) {
+    saveGroupMeta(JSON.parse(rest.text));
     changed = true;
   }
 
   dropOpenFamilyShares();
   dropLegacyStorage();
-  if (deferred.length > 0) {
+  if (plan.deferred) {
+    // Datensätze, die (noch) nicht angelegt werden dürfen, bleiben liegen und der
+    // Lauf wiederholt sich beim nächsten Start: kommt das Ja des Verwalters,
+    // entsteht die Gruppe dann — weggeworfen wäre sie für immer verloren.
     try {
-      localStorage.setItem(GROUPS_KEY, JSON.stringify(Object.fromEntries(deferred.map((g) => [g.id, g]))));
+      localStorage.setItem(GROUPS_KEY, plan.deferred);
     } catch {
       /* Speicher voll → der Datensatz ist nicht zu halten */
     }
     return changed;
   }
-  writeLocal(MIGRATED_KEY, new Date().toISOString());
+  moveAct({ op: "done" });
   return changed;
+}
+
+/** A stored shape the code could not read: the core says no, JavaScript threw. */
+function rethrown(err: unknown): unknown {
+  if (err instanceof CoreRefused && err.rule === "people-type-error") {
+    return new TypeError("A stored group record has a shape the code cannot read");
+  }
+  return err;
+}
+
+function moveAsk<T>(question: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.Circle, { familyMove: question });
+  } catch (err) {
+    throw rethrown(err);
+  }
+}
+
+function moveAct<T>(action: Record<string, unknown>): T {
+  try {
+    return actCard<T>(CoreCard.Circle, { familyMove: action });
+  } catch (err) {
+    throw rethrown(err);
+  }
 }

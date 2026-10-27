@@ -27,7 +27,8 @@ import { getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 export const KEY = localKey("aregoland_family_rewards", { travels: "pot", pot: "family_reward" });
 /** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
@@ -52,90 +53,68 @@ export interface FamilyRewardAward {
   updatedAt: string;
 }
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+// ── The core (card 11, `rewards`, 3893b) ────────────────────────────────────
+//
+// The ledger's rules run in the core (`core/src/cards/circle/family.rs`, start
+// module): the loader, the receive hardening, the union insert, the minting
+// and the balance with its day streak. Here stay the change event, the pot,
+// the delivery and the local day; my device id, whether a child is mine and a
+// child's aliases are handed in.
 
-function readAll(): FamilyRewardAward[] {
+/** A stored shape the code could not read: the core says no, JavaScript threw. */
+function rethrown(err: unknown): unknown {
+  if (err instanceof CoreRefused && err.rule === "people-type-error") {
+    return new TypeError("A stored family award has a shape the code cannot read");
+  }
+  return err;
+}
+
+function rewardsAsk<T>(question: Record<string, unknown>): T {
   try {
-    const raw = JSON.parse(readLocal(KEY) ?? "[]");
-    return Array.isArray(raw) ? (raw as FamilyRewardAward[]) : [];
-  } catch {
-    return [];
+    return queryCard<T>(CoreCard.Circle, { rewards: question });
+  } catch (err) {
+    throw rethrown(err);
   }
 }
 
-/** 2943 D14: says whether the write landed — a failed write is no new award. */
-function writeAll(list: FamilyRewardAward[]): boolean {
-  let ok = false;
+function rewardsAct<T>(action: Record<string, unknown>): T {
   try {
-    // Bewusst UNGEDECKELT (wie der Haus-Ledger 6.34f): Punkte dürfen nie
-    // schrumpfen. Familien-Punkte fallen nur bei bestätigten Aufgaben an (paar
-    // je Woche) — der Ledger bleibt winzig (~120 B je Award).
-    ok = writeLocal(KEY, JSON.stringify(list));
-  } catch {
-    /* Quota — praktisch nie relevant. */
+    return actCard<T>(CoreCard.Circle, { rewards: action });
+  } catch (err) {
+    throw rethrown(err);
   }
+}
+
+/** UI refresh after a write of the ledger (also one the store refused). */
+function told(): void {
   try {
     window.dispatchEvent(new Event(FAMILY_REWARD_EVENT));
   } catch {
     /* kein window (Test) */
   }
-  return ok;
 }
 
 /**
  * Empfangs-Härtung (wie `sanitizeRewardAwards` im Haus, 6.34f): nur wohlgeformte
- * Einträge dürfen in den Merge — defekte werden verworfen, nicht korrigiert.
+ * Einträge dürfen in den Merge — defekte werden verworfen, nicht korrigiert. Die
+ * Punktzahl kommt nie vom Draht (immer {@link FAMILY_REWARD_POINTS}), und die
+ * Kennung muss an das Kind gebunden sein, dem sie gutschreibt (2943 D10).
  */
 export function sanitizeFamilyAward(a: unknown): FamilyRewardAward | null {
-  if (!a || typeof a !== "object") return null;
-  const o = a as Partial<FamilyRewardAward>;
-  const id = typeof o.id === "string" ? o.id : "";
-  const childDeviceId = typeof o.childDeviceId === "string" ? o.childDeviceId : "";
-  const awardedBy = typeof o.awardedBy === "string" ? o.awardedBy : "";
-  const day = typeof o.day === "string" && DAY_RE.test(o.day) ? o.day : "";
-  // `points` wird NICHT vom Draht übernommen: ein Familien-Punkt ist immer
-  // FAMILY_REWARD_POINTS. Der Draht-Wert dient nur als Gültigkeits-Signal
-  // (>0), damit ein manipulierter Client keinen Riesen-Wert einschleusen kann
-  // (Härtung an der Vertrauensgrenze) — pro bestätigter Aufgabe genau 1 Punkt.
-  const pointsValid = typeof o.points === "number" && Number.isFinite(o.points) && o.points > 0;
-  if (!id || !childDeviceId || !awardedBy || !day || !pointsValid) return null;
-  // 2943 D10: the id is minted as `<task>[:<occurrence>]:<child>` — an award
-  // whose id is not bound to the child it credits is somebody else's award.
-  if (!id.endsWith(`:${childDeviceId}`)) return null;
-  return {
-    id,
-    childDeviceId,
-    points: FAMILY_REWARD_POINTS,
-    day,
-    awardedBy,
-    taskTitle: typeof o.taskTitle === "string" ? o.taskTitle.slice(0, 200) : undefined,
-    updatedAt: typeof o.updatedAt === "string" && o.updatedAt ? o.updatedAt : new Date().toISOString(),
-  };
+  const text = rewardsAsk<string | null>({ q: "sanitize", raw: JSON.stringify(a ?? null) ?? "null" });
+  return text === null ? null : (JSON.parse(text) as FamilyRewardAward);
 }
 
-/** Union-Insert per id (bei gleicher id gewinnt der neuere `updatedAt`). Idempotent. */
+/**
+ * Union-Insert per id (bei gleicher id gewinnt der neuere `updatedAt`). Idempotent.
+ * 2943 D10: der erste Präger und das Kind bleiben stehen, ein Stempel aus der
+ * Zukunft wird auf jetzt gezogen. 2943 D14: `false`, wenn der Speicher nicht nahm.
+ */
 export function upsertFamilyAward(raw: unknown): boolean {
-  const a = sanitizeFamilyAward(raw);
-  if (!a) return false;
-  // 2943 D10: a stamp from the future is clamped to now — otherwise it would
-  // win every later update of this award for as long as the clock lags behind.
-  const now = Date.now();
-  if (!(Date.parse(a.updatedAt) <= now + AWARD_FUTURE_SLACK_MS)) a.updatedAt = new Date(now).toISOString();
-  const list = readAll();
-  const i = list.findIndex((x) => x.id === a.id);
-  if (i < 0) {
-    list.push(a);
-    return writeAll(list);
-  }
-  // 2943 D10: first write wins the awarder and the child — a co-guardian
-  // does not rewrite another guardian's award.
-  if (list[i].awardedBy !== a.awardedBy || list[i].childDeviceId !== a.childDeviceId) return false;
-  if (Date.parse(list[i].updatedAt || "") >= Date.parse(a.updatedAt || "")) return false;
-  list[i] = a;
-  return writeAll(list);
+  const r = rewardsAct<{ ok: boolean; told: boolean }>({ op: "upsert", raw: JSON.stringify(raw ?? null) ?? "null" });
+  if (r.told) told();
+  return r.ok;
 }
-
-const AWARD_FUTURE_SLACK_MS = 5 * 60 * 1000;
 
 /** Empfang (Autoritäts-Prüfung liegt beim Aufrufer in use-p2p-handlers). */
 export function applyReceivedFamilyReward(raw: unknown): boolean {
@@ -143,9 +122,7 @@ export function applyReceivedFamilyReward(raw: unknown): boolean {
 }
 
 export function loadFamilyAwards(): FamilyRewardAward[] {
-  return readAll()
-    .map(sanitizeFamilyAward)
-    .filter((a): a is FamilyRewardAward => a !== null);
+  return JSON.parse(rewardsAsk<string>({ q: "load" })) as FamilyRewardAward[];
 }
 
 // ── Prägen (Verwalter, beim Bestätigen) ──────────────────────────────────────
@@ -153,8 +130,11 @@ export function loadFamilyAwards(): FamilyRewardAward[] {
 /**
  * Prägt einen Familien-Punkt, wenn der Verwalter die Freigabe eines KINDES
  * bestätigt. Gate: `childDeviceId` ist ein verknüpftes Kind von mir. Idempotent
- * über die Aufgaben-`id` — ein Reopen→Neu-Bestätigen gibt keinen zweiten Punkt.
- * Liefert den Award (neu ODER bestehend) fürs Rundsenden zurück, sonst `null`.
+ * über die Kennung `<Aufgabe>[:<Vorkommen>]:<Kind>` — ein Reopen→Neu-Bestätigen
+ * gibt keinen zweiten Punkt; bei einer wiederkehrenden Aufgabe (11.24) gibt JEDES
+ * bestätigte Vorkommen einen eigenen Punkt, und der Tag der Serie ist der
+ * Vorkommens-Tag. Liefert den Award (neu ODER bestehend) fürs Rundsenden zurück,
+ * sonst `null` (auch bei einem Schreibfehler — dann wird nichts rundgesendet).
  */
 export function mintFamilyRewardOnConfirm(
   childDeviceId: string,
@@ -163,30 +143,12 @@ export function mintFamilyRewardOnConfirm(
   occDate?: string,
 ): FamilyRewardAward | null {
   const me = loadIdentity()?.deviceId ?? "";
-  if (!me || !childDeviceId) return null;
-  // Nur verknüpfte Kinder sammeln Familien-Punkte (kein Punkt für einen Erwachsenen-Peer).
-  if (!isMyChild(childDeviceId)) return null;
-  if (!task.id) return null;
-  // Id per Aufgabe (+ Vorkommen) UND Kind: derselbe (Vorkommens-)Auftrag zweimal
-  // bestätigt = ein Punkt (idempotent). Bei einer wiederkehrenden Aufgabe (11.24)
-  // gibt JEDES bestätigte Vorkommen einen EIGENEN Punkt (`occDate` im Schlüssel).
-  // Nach Neu-Zuweisung an ein ANDERES Kind bekommt dieses seinen eigenen Punkt.
-  const id = occDate ? `${task.id}:${occDate}:${childDeviceId}` : `${task.id}:${childDeviceId}`;
-  const existing = readAll().find((x) => x.id === id);
-  if (existing) return existing; // schon geprägt → nur erneut senden, nicht doppelt zählen
-  const award: FamilyRewardAward = {
-    id,
-    childDeviceId,
-    points: FAMILY_REWARD_POINTS,
-    // Der Tag der SERIE ist der Vorkommens-Tag (die Chore „für Montag"), nicht der
-    // Bestätigungstag — so zählt die Wochen-Serie die Chore-Tage korrekt.
-    day: occDate ?? todayDay,
-    awardedBy: me,
-    taskTitle: (task.title || "").slice(0, 200) || undefined,
-    updatedAt: new Date().toISOString(),
-  };
-  if (!upsertFamilyAward(award)) return null; // Schreibfehler → nichts rundsenden
-  return award;
+  const mine = !!me && !!childDeviceId && isMyChild(childDeviceId);
+  const r = rewardsAct<{ award: string | null; told: boolean }>({
+    op: "mint", child: childDeviceId ?? "", task: JSON.stringify(task ?? null) ?? "null", today: todayDay, occ: occDate ?? null, me, mine,
+  });
+  if (r.told) told();
+  return r.award === null ? null : (JSON.parse(r.award) as FamilyRewardAward);
 }
 
 // ── Ableitung (Tabelle) ──────────────────────────────────────────────────────
@@ -201,50 +163,18 @@ export interface FamilyRewardBalance {
   awards: FamilyRewardAward[];
 }
 
-function prevDay(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
-  dt.setUTCDate(dt.getUTCDate() - 1);
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
-}
-
 /**
  * Tages-Serie: Länge der lückenlosen Kette, die bis heute oder gestern reicht
  * (ein Tag Karenz), Zukunftstage ignoriert — wie `deriveStreak` im Haus (6.34f).
  */
 export function deriveRewardStreak(days: Iterable<string>, today: string): number {
-  const set = new Set<string>();
-  for (const d of days) if (DAY_RE.test(d) && d <= today) set.add(d);
-  if (set.size === 0) return 0;
-  let cursor = set.has(today) ? today : prevDay(today);
-  // Ist gestern der jüngste aktive Tag nicht dabei, ist die Serie gebrochen.
-  if (!set.has(cursor)) return 0;
-  let streak = 0;
-  for (let i = 0; i < 3660 && set.has(cursor); i += 1) {
-    streak += 1;
-    cursor = prevDay(cursor);
-  }
-  return streak;
+  return rewardsAsk<number>({ q: "streak", days: [...days].map(String), today });
 }
 
 export function familyRewardBalance(childDeviceId: string, today: string): FamilyRewardBalance {
-  const aliases = childAliasSet(childDeviceId); // 1347a: ein Kind, mehrere Geräte-Kennungen
-  const awards = loadFamilyAwards()
-    .filter((a) => aliases.has(a.childDeviceId))
-    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); // neueste zuerst
-  let points = 0;
-  const days: string[] = [];
-  for (const a of awards) {
-    points += a.points;
-    days.push(a.day);
-  }
-  return {
-    points,
-    count: awards.length,
-    streak: deriveRewardStreak(days, today),
-    lastDay: awards[0]?.day,
-    awards,
-  };
+  // 1347a: ein Kind, mehrere Geräte-Kennungen.
+  const aliases = [...childAliasSet(childDeviceId)];
+  return JSON.parse(rewardsAsk<string>({ q: "balance", today, aliases })) as FamilyRewardBalance;
 }
 
 export function todayLocalDay(): string {

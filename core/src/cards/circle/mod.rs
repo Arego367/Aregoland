@@ -21,8 +21,13 @@
 //!   only and the cards module carries the rest — the same split as card 0's
 //!   reports, the other way round. Native builds carry all parts in one card.
 //!
-//! The moments, the area stores, the family rewards and the receipt queues'
-//! writers are still the web's (the rest of card 11, listed on the cover
+//! * `rewards` and `familyMove` — the family points ledger and the old family
+//!   group's move (3893b), beside the groups in the START module: the ledger's
+//!   pot registers and its receiver applies from the start on, the move runs
+//!   at start.
+//!
+//! The moments, the area stores and the receipt queues' writers are still
+//! the web's (the rest of card 11, listed on the cover
 //! sheet).
 //!
 //! Across the border an action, a question and an answer name their part:
@@ -36,6 +41,8 @@ use serde_json::Value;
 
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod family;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod groups;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -64,6 +71,10 @@ pub enum CircleAction {
     News(news::NewsAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Groups(groups::GroupsAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Rewards(family::RewardsAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    FamilyMove(family::MoveAction),
 }
 
 #[derive(Debug, Clone)]
@@ -76,6 +87,10 @@ pub enum CircleQuery {
     Queues(queues::QueuesQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Groups(groups::GroupsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Rewards(family::RewardsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    FamilyMove(family::MoveQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -96,6 +111,10 @@ impl<'de> Deserialize<'de> for CircleAction {
             "news" => news::NewsAction::parse(body).map(CircleAction::News),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "groups" => groups::GroupsAction::parse(body).map(CircleAction::Groups),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "rewards" => family::RewardsAction::parse(body).map(CircleAction::Rewards),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "familyMove" => family::MoveAction::parse(body).map(CircleAction::FamilyMove),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -114,6 +133,10 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "queues" => queues::QueuesQuery::parse(body).map(CircleQuery::Queues),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "groups" => groups::GroupsQuery::parse(body).map(CircleQuery::Groups),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "rewards" => family::RewardsQuery::parse(body).map(CircleQuery::Rewards),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "familyMove" => family::MoveQuery::parse(body).map(CircleQuery::FamilyMove),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -145,6 +168,10 @@ impl ViewModel for Circle {
             CircleQuery::Queues(q) => queues::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::Groups(q) => groups::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::Rewards(q) => family::query_rewards(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::FamilyMove(q) => family::query_move(cx, q),
         }
     }
 
@@ -154,6 +181,10 @@ impl ViewModel for Circle {
             CircleAction::News(a) => self.news.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::Groups(a) => groups::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleAction::Rewards(a) => family::act_rewards(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleAction::FamilyMove(a) => family::act_move(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

@@ -261,18 +261,18 @@ impl GroupsQuery {
 // ── JavaScript's ways with the two records ──────────────────────────────────
 
 /// `readJson(key, {})`: the parsed record, `{}` when none or unparsable.
-fn read_all(cx: &Context, key: &LocalKey) -> Jv {
+pub(super) fn read_all(cx: &Context, key: &LocalKey) -> Jv {
     match js::read(cx, key) {
         Some(raw) if !raw.is_empty() => js::parse_stored(&raw).unwrap_or_else(|| Jv::Obj(Jv::obj())),
         _ => Jv::Obj(Jv::obj()),
     }
 }
 
-fn members_all(cx: &Context) -> Jv {
+pub(super) fn members_all(cx: &Context) -> Jv {
     read_all(cx, &keys::AREGOLAND_GROUP_MEMBERS)
 }
 
-fn meta_all(cx: &Context) -> Jv {
+pub(super) fn meta_all(cx: &Context) -> Jv {
     read_all(cx, &keys::AREGOLAND_GROUP_META)
 }
 
@@ -293,7 +293,7 @@ fn proto_value() -> Jv {
 /// `all[id]`: `null`/`undefined` throw; an own member (a string's and an
 /// array's index and `length`), else a prototype's function — every other
 /// value reaches `Object.prototype` too.
-fn get(all: &Jv, id: &str) -> Result<Option<Jv>, CoreError> {
+pub(super) fn get(all: &Jv, id: &str) -> Result<Option<Jv>, CoreError> {
     let own = match all {
         Jv::Obj(o) => o.get(id).cloned(),
         other => js::index(Some(other), id)?,
@@ -302,7 +302,7 @@ fn get(all: &Jv, id: &str) -> Result<Option<Jv>, CoreError> {
 }
 
 /// `v?.k` — `null`/`undefined` give `undefined`, anything else is read.
-fn chain(v: Option<&Jv>, k: &str) -> Result<Option<Jv>, CoreError> {
+pub(super) fn chain(v: Option<&Jv>, k: &str) -> Result<Option<Jv>, CoreError> {
     match v {
         None | Some(Jv::Null) => Ok(None),
         Some(x) => get(x, k),
@@ -310,7 +310,7 @@ fn chain(v: Option<&Jv>, k: &str) -> Result<Option<Jv>, CoreError> {
 }
 
 /// `v.k` on a value known not to be `null`/`undefined`.
-fn member(v: &Jv, k: &str) -> Result<Option<Jv>, CoreError> {
+pub(super) fn member(v: &Jv, k: &str) -> Result<Option<Jv>, CoreError> {
     get(v, k)
 }
 
@@ -324,7 +324,7 @@ fn set(all: &mut Jv, id: &str, v: Jv) -> Result<(), CoreError> {
 }
 
 /// `Object.values(v)` / `Object.entries(v)`: `null` throws.
-fn entries(v: &Jv) -> Result<Vec<(String, Jv)>, CoreError> {
+pub(super) fn entries(v: &Jv) -> Result<Vec<(String, Jv)>, CoreError> {
     match v {
         Jv::Null => Err(js::type_err()),
         Jv::Obj(o) => Ok(o.iter().map(|(k, x)| (k.to_string(), x.clone())).collect()),
@@ -335,7 +335,7 @@ fn entries(v: &Jv) -> Result<Vec<(String, Jv)>, CoreError> {
 }
 
 /// A list a method of `Array.prototype` is called on: anything else throws.
-fn array(v: Option<&Jv>) -> Result<&Vec<Jv>, CoreError> {
+pub(super) fn array(v: Option<&Jv>) -> Result<&Vec<Jv>, CoreError> {
     match v {
         Some(Jv::Arr(a)) => Ok(a),
         _ => Err(js::type_err()),
@@ -385,12 +385,12 @@ fn proof_stamp(v: Option<&Jv>) -> f64 {
 }
 
 /// `new Date(n).toISOString()`.
-fn iso(n: f64) -> Jv {
+pub(super) fn iso(n: f64) -> Jv {
     Jv::s(&crate::js::iso(n as i64))
 }
 
 /// `Date.parse(v)` as a number (NaN for none).
-fn parse_date(v: Option<&Jv>) -> f64 {
+pub(super) fn parse_date(v: Option<&Jv>) -> f64 {
     js::date_ms(v).unwrap_or(f64::NAN)
 }
 
@@ -419,7 +419,7 @@ fn members_of(all: &Jv, id: &str) -> Result<Vec<Jv>, CoreError> {
     }
 }
 
-pub fn load_members(cx: &Context, id: &str) -> Result<Vec<Jv>, CoreError> {
+pub(super) fn load_members(cx: &Context, id: &str) -> Result<Vec<Jv>, CoreError> {
     members_of(&members_all(cx), id)
 }
 

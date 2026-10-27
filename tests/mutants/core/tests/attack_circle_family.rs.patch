@@ -1,0 +1,13 @@
+--- a/core/src/cards/circle/family.rs
++++ b/core/src/cards/circle/family.rs
+@@ -222,9 +222,7 @@
+     }
+     let mut tail = u16s(":");
+     tail.extend_from_slice(child);
+-    if !id.ends_with(&tail) {
+-        return None;
+-    }
++    let _ = tail; // mutant 3893b: an award need not be bound to its child
+     let mut o = Lit::new();
+     o.set("id", Some(Jv::Str(id.to_vec())));
+     o.set("childDeviceId", Some(Jv::Str(child.to_vec())));

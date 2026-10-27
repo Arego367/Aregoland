@@ -79,10 +79,12 @@ const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identi
 
 /**
  * Card 11's parts that live in the START module (3893a): the groups, read by
- * the receivers, the call gate and the sync pot from the start on. Card 11's
- * other parts (and its read model) are in the cards module.
+ * the receivers, the call gate and the sync pot from the start on; beside them
+ * (3893b) the family points ledger (its pot and receiver run from the start)
+ * and the old family group's move (runs at start). Card 11's other parts (and
+ * its read model) are in the cards module.
  */
-const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups']);
+const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove']);
 
 function namesPart(payload: unknown, parts: ReadonlySet<string>): boolean {
   return !!payload && typeof payload === 'object' && Object.keys(payload).some((k) => parts.has(k));
