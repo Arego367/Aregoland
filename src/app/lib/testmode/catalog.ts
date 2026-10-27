@@ -1451,7 +1451,15 @@ export const ROOT_SITE = 'https://aregoland.eu';
  * the stall.
  */
 const ROOT_SITE_ASK_MS = 6_000;
-async function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+  return fetchUntilAnswered(`${ROOT_SITE}${path}`, path.split('?')[0], init, signal);
+}
+/**
+ * 3917: the read of {@link fetchRootSite}, for any URL — a request without an
+ * HTTP answer (a network error, or none in {@link ROOT_SITE_ASK_MS}) is asked
+ * again; `label` names the read in the red.
+ */
+async function fetchUntilAnswered(url: string, label: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
   let hung = 0;
   const res = await askUntilAnswered(async () => {
     const one = new AbortController();
@@ -1459,7 +1467,7 @@ async function fetchRootSite(path: string, init: RequestInit, signal: AbortSigna
     signal.addEventListener('abort', stop, { once: true });
     const timer = setTimeout(() => { hung += 1; one.abort(); }, ROOT_SITE_ASK_MS);
     try {
-      return await fetch(`${ROOT_SITE}${path}`, { ...init, signal: one.signal });
+      return await fetch(url, { ...init, signal: one.signal });
     } catch (e: unknown) {
       if (signal.aborted) throw e;
       if (one.signal.aborted || e instanceof TypeError) return null;
@@ -1471,7 +1479,7 @@ async function fetchRootSite(path: string, init: RequestInit, signal: AbortSigna
   }, [1500, 4000]);
   if (!res) {
     const why = hung > 0 ? `${hung}× keine Antwort in ${ROOT_SITE_ASK_MS / 1000} s` : 'network';
-    throw new Error(`${path.split('?')[0]}: no answer (${why}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+    throw new Error(`${label}: no answer (${why}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
   }
   return res;
 }
@@ -2774,15 +2782,17 @@ const accentPainted = scenarioOf({
  * CORS is needed; the root domains' clean `/datenschutz` answers with an open
  * CORS header too (nginx, as /public-root).
  *
- * 3801: the page comes in some 50 ms; one that hangs names itself after
- * {@link PRIVACY_PAGE_WAIT_MS} together with a plain health GET, so a red
- * tells a page fault from a device whose whole HTTP line stood still.
+ * 3801: the page comes in some 50 ms; one that hangs names itself together
+ * with a plain health GET, so a red tells a page fault from a device whose
+ * whole HTTP line stood still. 3917: a hung ask is asked again, as the root
+ * reads are — the iPhone's line stood still for one ask on 26.10 and was
+ * green on the next loop.
  */
-const PRIVACY_PAGE_WAIT_MS = 15_000;
 export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g'] as const;
 const privacyPage = scenarioOf({
   id: 'connection.privacy-page',
-  timeoutMs: 30_000,
+  // 3917: three asks of the page, the pauses and the stall probe.
+  timeoutMs: 45_000,
   async run(ctx) {
     const de = await ctx.step('app', async () => {
       const deSpaces = ((await loadLocaleFromBundle('de')).spaces ?? {}) as Record<string, unknown>;
@@ -2797,22 +2807,9 @@ const privacyPage = scenarioOf({
       // 3483: the file, not the clean path — `/datenschutz` is an nginx line of
       // the root domains only; app. and dev. serve the page as datenschutz.html
       // (dev answered 404 on every test device).
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          void httpProbe(VIRTUAL_SERVER).then((probe) => reject(new Error(`datenschutz.html blieb ohne Antwort (${PRIVACY_PAGE_WAIT_MS / 1000} s gewartet); ${probe}`)));
-        }, PRIVACY_PAGE_WAIT_MS);
-      });
-      const asked = (async () => {
-        const res = await fetch(`${serverHttpBase()}/datenschutz.html`, { cache: 'no-store', signal: ctx.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.text()).replace(/\s+/g, ' ');
-      })();
-      try {
-        return await Promise.race([asked, late]);
-      } finally {
-        clearTimeout(timer);
-      }
+      const res = await fetchUntilAnswered(`${serverHttpBase()}/datenschutz.html`, 'datenschutz.html', { cache: 'no-store' }, ctx.signal);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.text()).replace(/\s+/g, ' ');
     });
     await ctx.step('wording', async () => {
       const off = PRIVACY_PAGE_KEYS.filter((k) => typeof de[k] !== 'string' || !html.includes(de[k] as string));

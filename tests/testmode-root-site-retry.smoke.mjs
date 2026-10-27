@@ -15,10 +15,15 @@ function ok(cond, msg) {
 }
 
 const src = readFileSync(process.argv[2] ?? 'src/app/lib/testmode/catalog.ts', 'utf8');
-const start = src.indexOf('async function fetchRootSite(');
-ok(start >= 0, 'catalog.ts has fetchRootSite');
+const root = src.indexOf('function fetchRootSite(');
+ok(root >= 0, 'catalog.ts has fetchRootSite');
+// 3917: fetchRootSite hands its URL to fetchUntilAnswered, which the privacy
+// page reads through too.
+ok(/return fetchUntilAnswered\(`\$\{ROOT_SITE\}\$\{path\}`/.test(src.slice(root, src.indexOf('\n}\n', root))), 'fetchRootSite reads through fetchUntilAnswered [core]');
+const start = src.indexOf('async function fetchUntilAnswered(');
+ok(start >= 0, 'catalog.ts has fetchUntilAnswered');
 const body = src.slice(start, src.indexOf('\n}\n', start));
-ok(/askUntilAnswered\(/.test(body), 'fetchRootSite asks through askUntilAnswered [core]');
+ok(/askUntilAnswered\(/.test(body), 'fetchUntilAnswered asks through askUntilAnswered [core]');
 ok(/if \(one\.signal\.aborted \|\| e instanceof TypeError\) return null;\s*throw e;/.test(body), 'only a network error (TypeError) or a hung ask is asked again [core]');
 // 3916: a request that hangs is given up after ROOT_SITE_ASK_MS and asked
 // again; three asks and the pauses fit inside a step of 30 s.
