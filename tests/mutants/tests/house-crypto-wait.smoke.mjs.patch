@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-crypto.ts
++++ b/src/app/lib/space-cloud-crypto.ts
+@@ -346,7 +346,7 @@
+ }
+ 
+ export async function decryptSpaceCloudName(spaceId: string, stored: string, bind: SpaceCloudBinding): Promise<string> {
+-  await ready();
++  // mutant 3835dp: a name is read without waiting for the cards module
+   const parsed = parseStoredName(stored);
+   if (parsed.form === 'error') throw new Error(parsed.error);
+   if (parsed.form === 'fn2') {

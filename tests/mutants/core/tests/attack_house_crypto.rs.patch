@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/house_crypto.rs
++++ b/core/src/cards/cloud/house_crypto.rs
+@@ -44,7 +44,8 @@
+         return None;
+     }
+     let v = |x: Option<&Jv>| x.cloned().unwrap_or(Jv::Null);
+-    Some(Jv::Arr(vec![Jv::s(AAD_LABEL), v(kind), v(space), v(folder), v(record)]).text())
++    let t = |x: Option<&Jv>| lossy(&crate::cards::world::rec::js_string(x)); // mutant 3835dp: the binding joined with "|", fields can shift
++    Some([AAD_LABEL.to_string(), t(kind), t(space), t(folder), t(record)].join("|")).filter(|_| { let _ = v; true })
+ }
+ 
+ /// `startsWithMagic` over the body's first bytes (a missing byte matches nothing).

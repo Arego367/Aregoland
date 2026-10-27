@@ -64,6 +64,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "houseSecrets" => "houseSecrets",
         "houseRelay" => "houseRelay",
         "houseApi" => "houseApi",
+        "houseCrypto" => "houseCrypto",
         _ => "wallet",
     }
 }
@@ -191,6 +192,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("houseSecrets", q) => super::house_secrets::query(cx, q, &mut m)?,
         ("houseRelay", q) => super::house_relay::query(cx, q, &mut m)?,
         ("houseApi", q) => super::house_api::query(cx, q, &mut m)?,
+        ("houseCrypto", q) => super::house_crypto::query(cx, q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };

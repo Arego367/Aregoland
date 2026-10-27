@@ -1,0 +1,1759 @@
+{
+  "about": "the house cloud's crypto rules (3835dp, card 10)",
+  "cases": [
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "kind": "\"file\"",
+        "q": "aad",
+        "recordId": "\"fi-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "aad: a file body",
+      "ret": "\"[\\\"aregoland/space-cloud/aad/v2\\\",\\\"file\\\",\\\"sp-haus-1\\\",\\\"fo-1\\\",\\\"fi-1\\\"]\""
+    },
+    {
+      "call": {
+        "folderId": "\"\"",
+        "kind": "\"folder-name\"",
+        "q": "aad",
+        "recordId": "\"fo-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "aad: a folder name (no folder)",
+      "ret": "\"[\\\"aregoland/space-cloud/aad/v2\\\",\\\"folder-name\\\",\\\"sp-haus-1\\\",\\\"\\\",\\\"fo-1\\\"]\""
+    },
+    {
+      "call": {
+        "folderId": "\"fo \\\"1\\\"]\"",
+        "kind": "\"file-name\"",
+        "q": "aad",
+        "recordId": "\"fi,[\\\"x\\\"]\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "aad: a file name with quotes and brackets",
+      "ret": "\"[\\\"aregoland/space-cloud/aad/v2\\\",\\\"file-name\\\",\\\"sp-haus-1\\\",\\\"fo \\\\\\\"1\\\\\\\"]\\\",\\\"fi,[\\\\\\\"x\\\\\\\"]\\\"]\""
+    },
+    {
+      "call": {
+        "folderId": "\"Ordner 😀\"",
+        "kind": "\"file\"",
+        "q": "aad",
+        "recordId": "\"fi-ü\"",
+        "spaceId": "\"sp-häus\""
+      },
+      "name": "aad: umlauts and an emoji",
+      "ret": "\"[\\\"aregoland/space-cloud/aad/v2\\\",\\\"file\\\",\\\"sp-häus\\\",\\\"Ordner 😀\\\",\\\"fi-ü\\\"]\""
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "kind": "\"file\"",
+        "q": "aad",
+        "recordId": "\"fi-1\"",
+        "spaceId": "\"\""
+      },
+      "name": "aad: no house",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "kind": "\"file\"",
+        "q": "aad",
+        "recordId": "\"\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "aad: no record",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv2 of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv2 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv2 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv2 of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv2 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv2 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv2 of 32",
+      "ret": "{\"bound\":true}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv2 of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv2 of 32",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv2 of 4096",
+      "ret": "{\"bound\":true}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv2 of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          50
+        ],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv2 of 4096",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv1 of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv1 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv1 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv1 of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv1 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv1 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv1 of 32",
+      "ret": "{\"bound\":false}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv1 of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv1 of 32",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SCv1 of 4096",
+      "ret": "{\"bound\":false}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SCv1 of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67,
+          118,
+          49
+        ],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SCv1 of 4096",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv2 of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv2 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv2 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv2 of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv2 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv2 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv2 of 32",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv2 of 32",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv2 of 32",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv2 of 4096",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv2 of 4096",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          50
+        ],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv2 of 4096",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv1 of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv1 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv1 of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv1 of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv1 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv1 of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv1 of 32",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv1 of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv1 of 32",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body SFv1 of 4096",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body SFv1 of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          70,
+          118,
+          49
+        ],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless SFv1 of 4096",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body plain text of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body plain text of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless plain text of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body plain text of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body plain text of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless plain text of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body plain text of 32",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body plain text of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless plain text of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body plain text of 4096",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body plain text of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          72,
+          97,
+          108,
+          108
+        ],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless plain text of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body two bytes of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body two bytes of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless two bytes of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body two bytes of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body two bytes of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless two bytes of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body two bytes of 32",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body two bytes of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless two bytes of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body two bytes of 4096",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body two bytes of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [
+          83,
+          67
+        ],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless two bytes of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 0,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body nothing of 0",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 0,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body nothing of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 0,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless nothing of 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 31,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body nothing of 31",
+      "ret": "{\"error\":\"space_cloud_crypto_blob_too_small\"}"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 31,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body nothing of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 31,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless nothing of 31",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 32,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body nothing of 32",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 32,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body nothing of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 32,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless nothing of 32",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 4096,
+        "q": "mlsBodyForm"
+      },
+      "name": "mls body nothing of 4096",
+      "ret": "{\"error\":\"space_cloud_crypto_bad_magic\"}"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 4096,
+        "q": "folderBodyBound"
+      },
+      "name": "folder body nothing of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "head": [],
+        "length": 4096,
+        "q": "legacyCarriesCipher"
+      },
+      "name": "markerless nothing of 4096",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderKeyId": "\"k-1\"",
+        "mlsEpoch": "null",
+        "q": "openPath"
+      },
+      "name": "open path: a folder key",
+      "ret": "\"folderKey\""
+    },
+    {
+      "call": {
+        "folderKeyId": "null",
+        "mlsEpoch": "3",
+        "q": "openPath"
+      },
+      "name": "open path: an epoch",
+      "ret": "\"mls\""
+    },
+    {
+      "call": {
+        "folderKeyId": "null",
+        "mlsEpoch": "0",
+        "q": "openPath"
+      },
+      "name": "open path: epoch 0",
+      "ret": "\"mls\""
+    },
+    {
+      "call": {
+        "folderKeyId": "\"k-1\"",
+        "mlsEpoch": "5",
+        "q": "openPath"
+      },
+      "name": "open path: both",
+      "ret": "\"folderKey\""
+    },
+    {
+      "call": {
+        "folderKeyId": "null",
+        "mlsEpoch": "null",
+        "q": "openPath"
+      },
+      "name": "open path: neither",
+      "ret": "\"legacy\""
+    },
+    {
+      "call": {
+        "folderKeyId": "\"\"",
+        "mlsEpoch": "7",
+        "q": "openPath"
+      },
+      "name": "open path: an empty key id",
+      "ret": "\"mls\""
+    },
+    {
+      "call": {
+        "folderKeyId": "\"\"",
+        "mlsEpoch": "null",
+        "q": "openPath"
+      },
+      "name": "open path: an empty key id alone",
+      "ret": "\"legacy\""
+    },
+    {
+      "call": {
+        "q": "plainSize",
+        "size": 0
+      },
+      "name": "plain size of 0",
+      "ret": "0"
+    },
+    {
+      "call": {
+        "q": "plainSize",
+        "size": 31
+      },
+      "name": "plain size of 31",
+      "ret": "0"
+    },
+    {
+      "call": {
+        "q": "plainSize",
+        "size": 32
+      },
+      "name": "plain size of 32",
+      "ret": "0"
+    },
+    {
+      "call": {
+        "q": "plainSize",
+        "size": 33
+      },
+      "name": "plain size of 33",
+      "ret": "1"
+    },
+    {
+      "call": {
+        "q": "plainSize",
+        "size": 1000
+      },
+      "name": "plain size of 1000",
+      "ret": "968"
+    },
+    {
+      "call": {
+        "q": "plainSize",
+        "size": 1073741856
+      },
+      "name": "plain size of 1073741856",
+      "ret": "1073741824"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"Plan.pdf\""
+      },
+      "name": "name \"Plan.pdf\"",
+      "ret": "{\"form\":\"plain\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"Plan.pdf\""
+      },
+      "name": "encrypted \"Plan.pdf\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"\""
+      },
+      "name": "name \"\"",
+      "ret": "{\"form\":\"plain\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"\""
+      },
+      "name": "encrypted \"\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn1:12:QUJD\""
+      },
+      "name": "name \"enc:sn1:12:QUJD\"",
+      "ret": "{\"form\":\"sn1\",\"epoch\":12,\"payload\":\"QUJD\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn1:12:QUJD\""
+      },
+      "name": "encrypted \"enc:sn1:12:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:7:QUJD\""
+      },
+      "name": "name \"enc:sn2:7:QUJD\"",
+      "ret": "{\"form\":\"sn2\",\"epoch\":7,\"payload\":\"QUJD\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:7:QUJD\""
+      },
+      "name": "encrypted \"enc:sn2:7:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:0:\""
+      },
+      "name": "name \"enc:sn2:0:\"",
+      "ret": "{\"form\":\"sn2\",\"epoch\":0,\"payload\":\"\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:0:\""
+      },
+      "name": "encrypted \"enc:sn2:0:\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:007:QQ==\""
+      },
+      "name": "name \"enc:sn2:007:QQ==\"",
+      "ret": "{\"form\":\"sn2\",\"epoch\":7,\"payload\":\"QQ==\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:007:QQ==\""
+      },
+      "name": "encrypted \"enc:sn2:007:QQ==\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn1:12abc:QUJD\""
+      },
+      "name": "name \"enc:sn1:12abc:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_epoch\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn1:12abc:QUJD\""
+      },
+      "name": "encrypted \"enc:sn1:12abc:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn1:-3:QUJD\""
+      },
+      "name": "name \"enc:sn1:-3:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_epoch\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn1:-3:QUJD\""
+      },
+      "name": "encrypted \"enc:sn1:-3:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:QUJD\""
+      },
+      "name": "name \"enc:sn2:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_malformed\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:QUJD\""
+      },
+      "name": "encrypted \"enc:sn2:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:1234567890123456:QUJD\""
+      },
+      "name": "name \"enc:sn2:1234567890123456:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_epoch\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:1234567890123456:QUJD\""
+      },
+      "name": "encrypted \"enc:sn2:1234567890123456:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:123456789012345:QUJD\""
+      },
+      "name": "name \"enc:sn2:123456789012345:QUJD\"",
+      "ret": "{\"form\":\"sn2\",\"epoch\":123456789012345,\"payload\":\"QUJD\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:123456789012345:QUJD\""
+      },
+      "name": "encrypted \"enc:sn2:123456789012345:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2::QUJD\""
+      },
+      "name": "name \"enc:sn2::QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_epoch\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2::QUJD\""
+      },
+      "name": "encrypted \"enc:sn2::QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn2:key-1:QUJD\""
+      },
+      "name": "name \"enc:fn2:key-1:QUJD\"",
+      "ret": "{\"form\":\"fn2\",\"keyId\":\"key-1\",\"payload\":\"QUJD\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn2:key-1:QUJD\""
+      },
+      "name": "encrypted \"enc:fn2:key-1:QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn2::QUJD\""
+      },
+      "name": "name \"enc:fn2::QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_key_id\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn2::QUJD\""
+      },
+      "name": "encrypted \"enc:fn2::QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn2:QUJD\""
+      },
+      "name": "name \"enc:fn2:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_key_id\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn2:QUJD\""
+      },
+      "name": "encrypted \"enc:fn2:QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn2:k:a:b\""
+      },
+      "name": "name \"enc:fn2:k:a:b\"",
+      "ret": "{\"form\":\"fn2\",\"keyId\":\"k\",\"payload\":\"a:b\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn2:k:a:b\""
+      },
+      "name": "encrypted \"enc:fn2:k:a:b\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn1:key-1:QUJD\""
+      },
+      "name": "name \"enc:fn1:key-1:QUJD\"",
+      "ret": "{\"form\":\"fn1\",\"keyId\":\"key-1\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn1:key-1:QUJD\""
+      },
+      "name": "encrypted \"enc:fn1:key-1:QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn1::QUJD\""
+      },
+      "name": "name \"enc:fn1::QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_key_id\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn1::QUJD\""
+      },
+      "name": "encrypted \"enc:fn1::QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:fn1:QUJD\""
+      },
+      "name": "name \"enc:fn1:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_key_id\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:fn1:QUJD\""
+      },
+      "name": "encrypted \"enc:fn1:QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"ENC:sn1:1:QUJD\""
+      },
+      "name": "name \"ENC:sn1:1:QUJD\"",
+      "ret": "{\"form\":\"plain\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"ENC:sn1:1:QUJD\""
+      },
+      "name": "encrypted \"ENC:sn1:1:QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn3:1:QUJD\""
+      },
+      "name": "name \"enc:sn3:1:QUJD\"",
+      "ret": "{\"form\":\"plain\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn3:1:QUJD\""
+      },
+      "name": "encrypted \"enc:sn3:1:QUJD\"",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "parseName",
+        "stored": "\"enc:sn2:١٢:QUJD\""
+      },
+      "name": "name \"enc:sn2:١٢:QUJD\"",
+      "ret": "{\"form\":\"error\",\"error\":\"space_cloud_crypto_name_bad_epoch\"}"
+    },
+    {
+      "call": {
+        "q": "isEncryptedName",
+        "stored": "\"enc:sn2:١٢:QUJD\""
+      },
+      "name": "encrypted \"enc:sn2:١٢:QUJD\"",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "form": "fn2",
+        "id": "\"key-1\"",
+        "payload": "\"QUJD\"",
+        "q": "composeName"
+      },
+      "name": "compose fn2 key-1",
+      "ret": "\"enc:fn2:key-1:QUJD\""
+    },
+    {
+      "call": {
+        "form": "sn2",
+        "id": "\"12\"",
+        "payload": "\"QUJD\"",
+        "q": "composeName"
+      },
+      "name": "compose sn2 12",
+      "ret": "\"enc:sn2:12:QUJD\""
+    },
+    {
+      "call": {
+        "form": "sn2",
+        "id": "\"0\"",
+        "payload": "\"\"",
+        "q": "composeName"
+      },
+      "name": "compose sn2 0",
+      "ret": "\"enc:sn2:0:\""
+    },
+    {
+      "call": {
+        "form": "fn2",
+        "id": "\"k ü\"",
+        "payload": "\"x+/=\"",
+        "q": "composeName"
+      },
+      "name": "compose fn2 k ü",
+      "ret": "\"enc:fn2:k ü:x+/=\""
+    },
+    {
+      "call": {
+        "keyId": "\"key-1\"",
+        "q": "nameKeyIdUsable"
+      },
+      "name": "key id \"key-1\" travels",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "keyId": "\"a:b\"",
+        "q": "nameKeyIdUsable"
+      },
+      "name": "key id \"a:b\" travels",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "keyId": "\"\"",
+        "q": "nameKeyIdUsable"
+      },
+      "name": "key id \"\" travels",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "keyId": "\":\"",
+        "q": "nameKeyIdUsable"
+      },
+      "name": "key id \":\" travels",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"low\"",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of low",
+      "ret": "[\"low\",\"mid\",\"top\"]"
+    },
+    {
+      "call": {
+        "folderId": "\"mid\"",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of mid",
+      "ret": "[\"mid\",\"top\"]"
+    },
+    {
+      "call": {
+        "folderId": "\"top\"",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of top",
+      "ret": "[\"top\"]"
+    },
+    {
+      "call": {
+        "folderId": "\"ring-a\"",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of ring-a",
+      "ret": "[\"ring-a\",\"ring-b\"]"
+    },
+    {
+      "call": {
+        "folderId": "\"self\"",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of self",
+      "ret": "[\"self\"]"
+    },
+    {
+      "call": {
+        "folderId": "\"unknown\"",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of unknown",
+      "ret": "[\"unknown\"]"
+    }
+  ],
+  "folders": "[{\"spaceId\":\"sp-haus-1\",\"id\":\"top\",\"parentFolderId\":null,\"name\":\"top\",\"createdByDeviceId\":\"dev\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"spaceId\":\"sp-haus-1\",\"id\":\"mid\",\"parentFolderId\":\"top\",\"name\":\"mid\",\"createdByDeviceId\":\"dev\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"spaceId\":\"sp-haus-1\",\"id\":\"low\",\"parentFolderId\":\"mid\",\"name\":\"low\",\"createdByDeviceId\":\"dev\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"spaceId\":\"sp-haus-1\",\"id\":\"ring-a\",\"parentFolderId\":\"ring-b\",\"name\":\"ring-a\",\"createdByDeviceId\":\"dev\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"spaceId\":\"sp-haus-1\",\"id\":\"ring-b\",\"parentFolderId\":\"ring-a\",\"name\":\"ring-b\",\"createdByDeviceId\":\"dev\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"spaceId\":\"sp-haus-1\",\"id\":\"self\",\"parentFolderId\":\"self\",\"name\":\"self\",\"createdByDeviceId\":\"dev\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"}]",
+  "note": "The chain cases ran on `folders` (the house index's folder pot). `ret` is JSON.stringify of the web's answer.",
+  "now": 1792584000000,
+  "sources": [
+    "src/app/lib/space-cloud-crypto.ts"
+  ],
+  "space": "sp-haus-1"
+}

@@ -58,6 +58,7 @@ pub mod house_keys;
 pub mod house_secrets;
 pub mod house_relay;
 pub mod house_api;
+pub mod house_crypto;
 pub mod house_proofs;
 pub mod backup_rules;
 pub mod capture;
@@ -374,7 +375,7 @@ impl<'de> Deserialize<'de> for CloudAction {
             "folderMode" => folder_mode_op(v).map(CloudAction::FolderMode),
             "queue" => queue_op(v).map(CloudAction::Queue),
             "capture" => capture_op(v).map(CloudAction::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs" | "houseIndex" | "houseKeys" | "houseSecrets" | "houseRelay" | "houseApi") => Ok(CloudAction::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs" | "houseIndex" | "houseKeys" | "houseSecrets" | "houseRelay" | "houseApi" | "houseCrypto") => Ok(CloudAction::Providers(providers::part(p), v)),
             other => Err(format!("cloud action: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -389,7 +390,7 @@ impl<'de> Deserialize<'de> for CloudQuery {
             "folderMode" => folder_mode_q(v).map(CloudQuery::FolderMode),
             "queue" => queue_q(v).map(CloudQuery::Queue),
             "capture" => capture_q(v).map(CloudQuery::Capture),
-            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs" | "houseIndex" | "houseKeys" | "houseSecrets" | "houseRelay" | "houseApi") => Ok(CloudQuery::Providers(providers::part(p), v)),
+            p @ ("url" | "secrets" | "access" | "wallet" | "pkce" | "storage" | "nestAuth" | "nestPieces" | "nestPlacements" | "indexRules" | "backupRules" | "backupKeys" | "backupSources" | "backupTransfer" | "backupChunks" | "restoreAnswer" | "offload" | "holders" | "transfer" | "desktopRelay" | "crossOwner" | "crossOwnerOutbox" | "houseProofs" | "houseIndex" | "houseKeys" | "houseSecrets" | "houseRelay" | "houseApi" | "houseCrypto") => Ok(CloudQuery::Providers(providers::part(p), v)),
             other => Err(format!("cloud question: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)

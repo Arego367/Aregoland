@@ -55,8 +55,6 @@ import {
 } from '@/app/lib/mls/cloud-exporter-cache';
 import {
   SPACE_NAME_FOLDER_ID,
-  isFolderKeyName,
-  folderKeyIdFromName,
   decryptNameWithFolderKey,
   generateFolderKey,
   decryptFileWithFolderKey,
@@ -65,8 +63,16 @@ import {
 import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { folderRestrictedForForwarding } from '@/app/lib/space-cloud-folder-share-policy';
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
-import { readSpaceRecords, type SpaceIndexFolderRecord } from '@/app/lib/space-cloud-index-sync';
+import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
+
+// 3835dp: the decisions around the bytes are the core's (`core/src/cards/cloud/house_crypto.rs`,
+// part `houseCrypto`, card 10 10.58): the binding text, a body's form and how it
+// opens, the open path, the plaintext size, the stored name forms, a folder's
+// chain. The sealing stays WebCrypto's here (CEO 3835w), the MLS exporter card 6's.
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseCrypto: q });
+const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
+/** Every way in waits for the cards module (its rules are read synchronously below). */
+const ready = async (): Promise<void> => { if (!cardsReady()) await whenCards(); };
 
 const MAGIC = new Uint8Array([0x53, 0x43, 0x76, 0x31]); // "SCv1"
 /** 2957 D2: MLS blob with AAD binding (`bindingAad`). */
@@ -75,7 +81,6 @@ const MAGIC_V2 = new Uint8Array([0x53, 0x43, 0x76, 0x32]); // "SCv2"
 const FOLDER_MAGIC_V2 = new Uint8Array([0x53, 0x46, 0x76, 0x32]); // "SFv2"
 const IV_BYTES = 12;
 const GCM_TAG_BYTES = 16;
-const HEADER_LEN = MAGIC.length + IV_BYTES;
 
 /**
  * 2957 D2: Where a house cloud ciphertext belongs. Bound into the AES-GCM
@@ -93,12 +98,16 @@ export interface SpaceCloudBinding {
   recordId: string;
 }
 
-const AAD_LABEL = 'aregoland/space-cloud/aad/v2';
-
 /** 2957 D2: The AAD bytes — a JSON array, so no id can shift a field boundary. */
 function bindingAad(spaceId: string, bind: SpaceCloudBinding): Uint8Array {
-  if (!spaceId || !bind.recordId) throw new Error('space_cloud_crypto_binding_incomplete');
-  return new TextEncoder().encode(JSON.stringify([AAD_LABEL, bind.kind, spaceId, bind.folderId, bind.recordId]));
+  const text = bindingAadText(spaceId, bind);
+  if (text === null) throw new Error('space_cloud_crypto_binding_incomplete');
+  return new TextEncoder().encode(text);
+}
+
+/** 3835dp: the AAD's text; null when the binding is incomplete. */
+function bindingAadText(spaceId: string, bind: SpaceCloudBinding): string | null {
+  return ask<string | null>({ q: 'aad', spaceId: J(spaceId), kind: J(bind.kind), folderId: J(bind.folderId), recordId: J(bind.recordId) });
 }
 
 /** 2957 D2: AES-GCM over `plaintext` with AAD → IV(12) || ct+tag. */
@@ -151,7 +160,7 @@ async function decryptFolderKeyBody(
   folderKey: FolderKey, spaceId: string, raw: Blob, bind: SpaceCloudBinding,
 ): Promise<ArrayBuffer> {
   const buf = new Uint8Array(await raw.arrayBuffer());
-  if (buf.length >= HEADER_LEN + GCM_TAG_BYTES && startsWithMagic(buf, FOLDER_MAGIC_V2)) {
+  if (folderBodyBound(Array.from(buf.subarray(0, 4)), buf.length)) {
     const key = await importFolderAesKey(folderKey);
     return openSealed(key, buf.subarray(FOLDER_MAGIC_V2.length), bindingAad(spaceId, bind));
   }
@@ -200,6 +209,7 @@ export async function encryptSpaceFileForUpload(
   plaintext: ArrayBuffer,
   bind: SpaceCloudBinding,
 ): Promise<{ blob: Blob; epoch: number }> {
+  await ready();
   const registrationId = await getMlsRegistrationId(spaceId);
   const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) throw new Error('space_cloud_crypto_no_mls_group');
@@ -238,15 +248,14 @@ export async function decryptSpaceFileDownload(
   epoch: number,
   bind: SpaceCloudBinding,
 ): Promise<ArrayBuffer> {
+  await ready();
   const cached = await loadEpochSecret(spaceId, epoch);
   if (!cached) throw new Error('space_cloud_crypto_no_exporter_for_epoch');
   const buf = new Uint8Array(await blob.arrayBuffer());
-  if (buf.length < HEADER_LEN + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_blob_too_small');
   // 2957 D2: SCv2 opens only with its binding; SCv1 (before 2957) without AAD.
-  let aad: Uint8Array | null;
-  if (startsWithMagic(buf, MAGIC_V2)) aad = bindingAad(spaceId, bind);
-  else if (startsWithMagic(buf, MAGIC)) aad = null;
-  else throw new Error('space_cloud_crypto_bad_magic');
+  const form = mlsBodyForm(Array.from(buf.subarray(0, 4)), buf.length);
+  if ('error' in form) throw new Error(form.error);
+  const aad: Uint8Array | null = form.bound ? bindingAad(spaceId, bind) : null;
   const key = await deriveAesKey(
     base64ToBytes(cached.exporterSecretBase64),
     spaceId,
@@ -258,38 +267,33 @@ export async function decryptSpaceFileDownload(
 
 /** Schätzt die Klartext-Größe aus der verschlüsselten Größe (UI-Anzeige). */
 export function plaintextSizeFromEncrypted(encryptedSize: number): number {
-  return Math.max(0, encryptedSize - HEADER_LEN - GCM_TAG_BYTES);
+  // While the cards module loads, the stored size stands (a display value only).
+  return queryCardOr<number, number>(CoreCard.Cloud, { houseCrypto: { q: 'plainSize', size: encryptedSize } }, encryptedSize);
 }
 
-/**
- * 366e — Haus-Wolke-Namen-Verschlüsselung (Grundsatz „Server sieht nur
- * Ciphertext"). Datei-/Ordner-Namen werden mit demselben Per-Epoch-MLS-
- * Schlüssel wie der Inhalt verschlüsselt. Die Epoch wird im String mitgeführt
- * (Ordner haben keine `mls_epoch`-Spalte), sodass der Lesepfad den richtigen
- * Schlüssel ableiten kann.
- *
- * Format: `enc:sn1:` + <epoch> + `:` + base64( IV(12) || ciphertext+GCM-Tag ).
- *
- * 418m — Kleine Räume (unter der MLS-Schwelle, kein Group-State) haben keinen
- * Epoch-Schlüssel. Statt des früheren Klartext-Fallbacks nutzen sie jetzt den
- * Space-Namens-Schlüssel (`SPACE_NAME_FOLDER_ID`, ein Ordner-Schlüssel in der
- * 418f-Infrastruktur), Format `enc:fn1:<keyId>:<base64>`. Damit sieht der Server
- * auch in kleinen Räumen keine Namen mehr — das letzte Klartext-Loch der Wolke.
- * Echter Klartext bleibt nur noch für Alt-Daten ohne Präfix. Der Schlüssel wird
- * vom Gründer über die Haus-Sync verteilt (`ensureSpaceNameKey`, Aufrufer-Seite);
- * ist er beim Verschlüsseln nicht da, wirft `encryptSpaceCloudName` einen
- * Fehler (`space_cloud_crypto_no_name_key`, fail-closed) — sollte nie feuern,
- * weil der Aufrufer vorher `ensureSpaceNameKey` abwartet.
- */
-const NAME_PREFIX_SN1 = 'enc:sn1:';
-/**
- * 2957 D2: The bound name forms — same layout as `enc:sn1:` / `enc:fn1:`, but
- * the AES-GCM additional data carries `bindingAad` (space, folder, record id).
- * A name copied onto another record no longer opens. New names are written
- * this way; sn1/fn1 names keep decrypting without AAD.
- */
-const NAME_PREFIX_SN2 = 'enc:sn2:';
-const NAME_PREFIX_FN2 = 'enc:fn2:';
+// 366e — Haus-Wolke-Namen-Verschlüsselung (Grundsatz „Server sieht nur
+// Ciphertext"). Datei-/Ordner-Namen werden mit demselben Per-Epoch-MLS-
+// Schlüssel wie der Inhalt verschlüsselt. Die Epoch wird im String mitgeführt
+// (Ordner haben keine `mls_epoch`-Spalte), sodass der Lesepfad den richtigen
+// Schlüssel ableiten kann.
+//
+// Format: `enc:sn1:` + <epoch> + `:` + base64( IV(12) || ciphertext+GCM-Tag ).
+//
+// 418m — Kleine Räume (unter der MLS-Schwelle, kein Group-State) haben keinen
+// Epoch-Schlüssel. Statt des früheren Klartext-Fallbacks nutzen sie jetzt den
+// Space-Namens-Schlüssel (`SPACE_NAME_FOLDER_ID`, ein Ordner-Schlüssel in der
+// 418f-Infrastruktur), Format `enc:fn1:<keyId>:<base64>`. Damit sieht der Server
+// auch in kleinen Räumen keine Namen mehr — das letzte Klartext-Loch der Wolke.
+// Echter Klartext bleibt nur noch für Alt-Daten ohne Präfix. Der Schlüssel wird
+// vom Gründer über die Haus-Sync verteilt (`ensureSpaceNameKey`, Aufrufer-Seite);
+// ist er beim Verschlüsseln nicht da, wirft `encryptSpaceCloudName` einen
+// Fehler (`space_cloud_crypto_no_name_key`, fail-closed) — sollte nie feuern,
+// weil der Aufrufer vorher `ensureSpaceNameKey` abwartet.
+// 2957 D2: The bound name forms `enc:sn2:` / `enc:fn2:` — same layout as
+// `enc:sn1:` / `enc:fn1:`, but the AES-GCM additional data carries
+// `bindingAad` (space, folder, record id). A name copied onto another record no
+// longer opens. New names are written this way; sn1/fn1 names keep decrypting
+// without AAD. 3835dp: reading and writing the forms is the core's.
 
 function b64Encode(bytes: Uint8Array): string {
   let s = '';
@@ -305,10 +309,12 @@ function b64Decode(s: string): Uint8Array {
 }
 
 export function isEncryptedSpaceCloudName(stored: string): boolean {
-  return typeof stored === 'string' && (stored.startsWith(NAME_PREFIX_SN1) || stored.startsWith(NAME_PREFIX_SN2));
+  // While the cards module loads, a name counts as sealed: no ciphertext is shown as a name.
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseCrypto: { q: 'isEncryptedName', stored: J(stored) } }, true);
 }
 
 export async function encryptSpaceCloudName(spaceId: string, name: string, bind: SpaceCloudBinding): Promise<string> {
+  await ready();
   const registrationId = await getMlsRegistrationId(spaceId);
   const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) {
@@ -319,10 +325,10 @@ export async function encryptSpaceCloudName(spaceId: string, name: string, bind:
     const nameKey = await loadLatestFolderKey(spaceId, SPACE_NAME_FOLDER_ID);
     if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
     // 2957 D2: bound form `enc:fn2:<keyId>:` (the key id travels as in fn1).
-    if (nameKey.keyId.includes(':')) throw new Error('space_cloud_folder_key_id_has_colon');
+    if (!nameKeyIdUsable(nameKey.keyId)) throw new Error('space_cloud_folder_key_id_has_colon');
     const key = await importFolderAesKey(nameKey);
     const sealed = await sealBound(key, new TextEncoder().encode(name) as BufferSource, bindingAad(spaceId, bind));
-    return `${NAME_PREFIX_FN2}${nameKey.keyId}:${b64Encode(sealed)}`;
+    return composeName('fn2', nameKey.keyId, b64Encode(sealed));
   }
   const epoch = rec.epoch;
   let cached = await loadEpochSecret(spaceId, epoch);
@@ -336,48 +342,60 @@ export async function encryptSpaceCloudName(spaceId: string, name: string, bind:
   );
   // 2957 D2: bound form `enc:sn2:<epoch>:`.
   const sealed = await sealBound(key, new TextEncoder().encode(name) as BufferSource, bindingAad(spaceId, bind));
-  return `${NAME_PREFIX_SN2}${epoch}:${b64Encode(sealed)}`;
+  return composeName('sn2', String(epoch), b64Encode(sealed));
 }
 
 export async function decryptSpaceCloudName(spaceId: string, stored: string, bind: SpaceCloudBinding): Promise<string> {
-  if (typeof stored === 'string' && stored.startsWith(NAME_PREFIX_FN2)) {
+  await ready();
+  const parsed = parseStoredName(stored);
+  if (parsed.form === 'error') throw new Error(parsed.error);
+  if (parsed.form === 'fn2') {
     // 2957 D2: bound small-room name.
-    const rest = stored.slice(NAME_PREFIX_FN2.length);
-    const sep = rest.indexOf(':');
-    if (sep <= 0) throw new Error('space_cloud_crypto_name_bad_key_id');
-    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, rest.slice(0, sep));
+    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, parsed.keyId);
     if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
-    const raw = b64Decode(rest.slice(sep + 1));
+    const raw = b64Decode(parsed.payload);
     if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_name_too_small');
     const key = await importFolderAesKey(nameKey);
     return new TextDecoder().decode(await openSealed(key, raw, bindingAad(spaceId, bind)));
   }
-  if (isFolderKeyName(stored)) {
+  if (parsed.form === 'fn1') {
     // 418m: kleiner Raum, Name mit dem Space-Namens-Schlüssel verschlüsselt.
-    const keyId = folderKeyIdFromName(stored);
-    if (!keyId) throw new Error('space_cloud_crypto_name_bad_key_id');
-    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, keyId);
+    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, parsed.keyId);
     if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
     return decryptNameWithFolderKey(nameKey, stored);
   }
-  if (!isEncryptedSpaceCloudName(stored)) return stored; // Klartext-Fallback / Alt-Daten
-  const bound = stored.startsWith(NAME_PREFIX_SN2);
-  const rest = stored.slice(bound ? NAME_PREFIX_SN2.length : NAME_PREFIX_SN1.length);
-  const sep = rest.indexOf(':');
-  if (sep < 0) throw new Error('space_cloud_crypto_name_malformed');
-  // Digits only: `parseInt` accepted "12abc" and "-3" as epochs.
-  const epochText = rest.slice(0, sep);
-  if (!/^\d{1,15}$/.test(epochText)) throw new Error('space_cloud_crypto_name_bad_epoch');
-  const epoch = Number(epochText);
-  const raw = b64Decode(rest.slice(sep + 1));
+  if (parsed.form === 'plain') return stored; // Klartext-Fallback / Alt-Daten
+  const raw = b64Decode(parsed.payload);
   if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_name_too_small');
-  const cached = await loadEpochSecret(spaceId, epoch);
+  const cached = await loadEpochSecret(spaceId, parsed.epoch);
   if (!cached) throw new Error('space_cloud_crypto_no_exporter_for_epoch');
   const key = await deriveAesKey(
-    base64ToBytes(cached.exporterSecretBase64), spaceId, epoch, cached.ciphersuiteName,
+    base64ToBytes(cached.exporterSecretBase64), spaceId, parsed.epoch, cached.ciphersuiteName,
   );
-  const ptBuf = await openSealed(key, raw, bound ? bindingAad(spaceId, bind) : null);
+  const ptBuf = await openSealed(key, raw, parsed.form === 'sn2' ? bindingAad(spaceId, bind) : null);
   return new TextDecoder().decode(ptBuf);
+}
+
+/** 3835dp: what a stored name is — its form and the parts its reader needs. */
+type StoredName =
+  | { form: 'fn2'; keyId: string; payload: string }
+  | { form: 'fn1'; keyId: string }
+  | { form: 'sn2' | 'sn1'; epoch: number; payload: string }
+  | { form: 'plain' }
+  | { form: 'error'; error: string };
+
+function parseStoredName(stored: string): StoredName {
+  return JSON.parse(ask<string>({ q: 'parseName', stored: J(stored) })) as StoredName;
+}
+
+/** 3835dp: a bound stored name, `enc:fn2:<keyId>:` or `enc:sn2:<epoch>:` before the payload. */
+function composeName(form: 'fn2' | 'sn2', id: string, payload: string): string {
+  return JSON.parse(ask<string>({ q: 'composeName', form, id: J(id), payload: J(payload) })) as string;
+}
+
+/** 3835dp: a key id travels in a name only without a colon. */
+function nameKeyIdUsable(keyId: string): boolean {
+  return ask<boolean>({ q: 'nameKeyIdUsable', keyId: J(keyId) });
 }
 
 // Selbstheilung: Wenn der Exporter-Cache leer ist (IDB-Reset o. ä.) versucht
@@ -427,13 +445,7 @@ export interface UploadEncryption {
 
 /** The folder and its ancestors in the house index, nearest first (cycle-safe). */
 function spaceFolderChain(spaceId: string, folderId: string): string[] {
-  const parentOf = new Map<string, string | null>();
-  for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parentOf.set(f.id, f.parentFolderId ?? null);
-  const chain = [folderId];
-  for (let cur = parentOf.get(folderId) ?? null; cur && !chain.includes(cur); cur = parentOf.get(cur) ?? null) {
-    chain.push(cur);
-  }
-  return chain;
+  return JSON.parse(ask<string>({ q: 'chain', spaceId, folderId: J(folderId) })) as string[];
 }
 
 /**
@@ -466,6 +478,7 @@ export async function resolveUploadEncryption(args: {
   /** Hat dieses Gerät einen Signier-Schlüssel? Ohne ihn gibt es Pfad 3 nicht. */
   canDistribute: boolean;
 }): Promise<UploadEncryption> {
+  await ready();
   const { spaceId, folderId, plaintext } = args;
   // 2957 D2: every path writes the bound form (SFv2 / SCv2).
   const bind: SpaceCloudBinding = { kind: 'file', folderId, recordId: args.fileId };
@@ -475,8 +488,7 @@ export async function resolveUploadEncryption(args: {
   // Schlüssel und war für alle lesbar. Ist ein Ordner der Kette eingeschränkt
   // (Merker oder unterschriebene Haus-Regel), gewinnt der nächste davon.
   const chain = spaceFolderChain(spaceId, folderId);
-  // 3835cp: the house's folder policies are the core's — wait for its cards module.
-  if (!cardsReady()) await whenCards();
+  // 3835cp: the house's folder policies are the core's — the wait at the top covers them.
   const restricted = chain.find((f) => folderRestrictedForForwarding(spaceId, f));
   let existing = restricted ? await loadLatestFolderKey(spaceId, restricted) : null;
   if (restricted && !existing) throw new Error('space_cloud_folder_key_missing');
@@ -543,6 +555,7 @@ export async function decryptSpaceFileBlob(args: {
   mimeType: string;
   raw: Blob;
 }): Promise<Blob> {
+  await ready();
   const plain = await openSpaceFileBody(args);
   if (args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
     throw new Error('space_cloud_crypto_content_not_this_file');
@@ -565,35 +578,65 @@ async function openSpaceFileBody(args: {
   raw: Blob;
 }): Promise<ArrayBuffer> {
   const bind: SpaceCloudBinding = { kind: 'file', folderId: args.folderId, recordId: args.fileId };
-  if (args.folderKeyId) {
+  const path = openPathOf(args.folderKeyId, args.mlsEpoch);
+  if (path === 'folderKey') {
     // The key may belong to an ancestor (2949r: subfolders of a restricted
     // folder are sealed with its key).
     let fk = null;
     for (const f of spaceFolderChain(args.spaceId, args.folderId)) {
-      fk = await loadFolderKey(args.spaceId, f, args.folderKeyId);
+      fk = await loadFolderKey(args.spaceId, f, args.folderKeyId as string);
       if (fk) break;
     }
     if (!fk) throw new Error('space_cloud_folder_key_missing');
     return decryptFolderKeyBody(fk, args.spaceId, args.raw, bind);
   }
-  if (args.mlsEpoch != null) {
-    return decryptSpaceFileDownload(args.spaceId, args.raw, args.mlsEpoch, bind);
+  if (path === 'mls') {
+    return decryptSpaceFileDownload(args.spaceId, args.raw, args.mlsEpoch as number, bind);
   }
   // Legacy plaintext file (from before 418g). A blob that carries one of the
   // cipher magics is NOT legacy plaintext — its markers were lost or stripped
   // from the record; handing out ciphertext as "the file" would be wrong.
   const bytes = new Uint8Array(await args.raw.arrayBuffer());
-  if (bytes.length >= HEADER_LEN + GCM_TAG_BYTES
-    && [MAGIC, MAGIC_V2, FOLDER_MAGIC, FOLDER_MAGIC_V2].some(m => startsWithMagic(bytes, m))) {
+  if (legacyCarriesCipher(Array.from(bytes.subarray(0, 4)), bytes.length)) {
     throw new Error('space_cloud_crypto_markers_missing');
   }
   return bytes.slice().buffer;
 }
 
-/** "SFv1" — the folder-key blob magic (`space-cloud-folder-key.ts`). */
-const FOLDER_MAGIC = new Uint8Array([0x53, 0x46, 0x76, 0x31]);
 
-function startsWithMagic(bytes: Uint8Array, magic: Uint8Array): boolean {
-  for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic[i]) return false;
-  return true;
+// ── 3835dp: the decisions over a body's first bytes ─────────────────────────
+
+/** Which MLS form a body has: SCv2 opens bound, SCv1 unbound; too small or neither is refused. */
+function mlsBodyForm(head: number[], length: number): { bound: boolean } | { error: string } {
+  return JSON.parse(ask<string>({ q: 'mlsBodyForm', head, length }));
 }
+
+/** A folder-key body in the bound form SFv2 (else the SFv1 reader takes it). */
+function folderBodyBound(head: number[], length: number): boolean {
+  return ask<boolean>({ q: 'folderBodyBound', head, length });
+}
+
+/** A body without markers that still carries a cipher magic is no legacy plaintext. */
+function legacyCarriesCipher(head: number[], length: number): boolean {
+  return ask<boolean>({ q: 'legacyCarriesCipher', head, length });
+}
+
+/** Which path opens a file: its folder key id wins, then its MLS epoch, else legacy plaintext. */
+function openPathOf(folderKeyId: string | null, mlsEpoch: number | null): 'folderKey' | 'mls' | 'legacy' {
+  return ask<'folderKey' | 'mls' | 'legacy'>({ q: 'openPath', folderKeyId: J(folderKeyId), mlsEpoch: J(mlsEpoch) });
+}
+
+/** 3835dp: the house cloud crypto's rules, one by one (the vectors `house-crypto.json` are written through these). */
+export const cryptoRules = {
+  aad: bindingAadText,
+  mlsBodyForm,
+  folderBodyBound,
+  legacyCarriesCipher,
+  openPath: openPathOf,
+  plainSize: plaintextSizeFromEncrypted,
+  isEncryptedName: isEncryptedSpaceCloudName,
+  parseName: parseStoredName,
+  composeName,
+  nameKeyIdUsable,
+  chain: spaceFolderChain,
+};

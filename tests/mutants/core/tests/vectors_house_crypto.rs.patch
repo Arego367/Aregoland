@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_crypto.rs
++++ b/core/src/cards/cloud/house_crypto.rs
+@@ -23,7 +23,7 @@
+ const FOLDER_MAGIC: [u8; 4] = *b"SFv1";
+ const FOLDER_MAGIC_V2: [u8; 4] = *b"SFv2";
+ /// magic(4) + IV(12), and the GCM tag(16): nothing shorter is a sealed body.
+-const SEALED_MIN: f64 = 4.0 + 12.0 + 16.0;
++const SEALED_MIN: f64 = 4.0 + 12.0 + 15.0; // mutant 3835dp: one byte short counts as sealed
+ const SN1: &str = "enc:sn1:";
+ const SN2: &str = "enc:sn2:";
+ const FN1: &str = "enc:fn1:";

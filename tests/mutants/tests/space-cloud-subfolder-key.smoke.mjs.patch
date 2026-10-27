@@ -1,13 +1,11 @@
 --- a/src/app/lib/space-cloud-crypto.ts
 +++ b/src/app/lib/space-cloud-crypto.ts
-@@ -428,9 +428,6 @@
+@@ -445,7 +445,7 @@
+ 
+ /** The folder and its ancestors in the house index, nearest first (cycle-safe). */
  function spaceFolderChain(spaceId: string, folderId: string): string[] {
-   const parentOf = new Map<string, string | null>();
-   for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parentOf.set(f.id, f.parentFolderId ?? null);
-   const chain = [folderId];
--  for (let cur = parentOf.get(folderId) ?? null; cur && !chain.includes(cur); cur = parentOf.get(cur) ?? null) {
--    chain.push(cur);
--  }
-   return chain;
+-  return JSON.parse(ask<string>({ q: 'chain', spaceId, folderId: J(folderId) })) as string[];
++  return [folderId]; // mutant 3764j: the folder alone, its ancestors' keys are not looked at
  }
  
+ /**
