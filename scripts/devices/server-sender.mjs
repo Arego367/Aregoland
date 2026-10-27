@@ -43,7 +43,7 @@
 
 /* global document, localStorage, window -- read inside page.evaluate / addInitScript, in the browser */
 import { chromium } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -86,8 +86,30 @@ const fail = async (page, why, code = 1) => {
 /** How many wake-ups B sent during this run (3522ct: none = it reached A over a standing line). */
 let wakeLines = 0;
 
+/**
+ * 3892v: one command per profile at a time. Chromium cannot open a profile a
+ * second time — the second command saw empty storage and said „this profile
+ * holds no role". The lock names the command that holds it; a lock whose
+ * process is gone is taken over.
+ */
+const LOCK = join(PROFILE, '.server-sender.lock');
+function takeProfileLock() {
+  try {
+    const [pid, what] = readFileSync(LOCK, 'utf8').split('\n');
+    let alive = false;
+    try { process.kill(Number(pid), 0); alive = true; } catch { /* gone */ }
+    if (alive && Number(pid) !== process.pid) {
+      say(`FAILED: the profile ${PROFILE} is in use by another server-sender command (pid ${pid}: ${what}) — one command per profile at a time; wait for it to end (P86: start \`online\` only after \`moment\` has ended)`);
+      process.exit(2);
+    }
+  } catch { /* no lock */ }
+  writeFileSync(LOCK, `${process.pid}\n${args.join(' ')}`);
+  process.on('exit', () => { try { if (readFileSync(LOCK, 'utf8').startsWith(`${process.pid}\n`)) unlinkSync(LOCK); } catch { /* gone */ } });
+}
+
 async function open(hash = '') {
   mkdirSync(PROFILE, { recursive: true });
+  takeProfileLock();
   const ctx = await chromium.launchPersistentContext(PROFILE, {
     headless: true,
     viewport: { width: 430, height: 900 },

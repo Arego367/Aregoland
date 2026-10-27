@@ -1,0 +1,11 @@
+--- a/src/app/lib/moments.ts
++++ b/src/app/lib/moments.ts
+@@ -2759,7 +2759,7 @@
+   // where it is, as the catch-up below would have left it too.
+   const tooBig = (bytes?.length ?? 0) > SYNC_MEDIA_BUDGET
+     || (!bytes && momentMediaChars(moment) > SYNC_MEDIA_BUDGET);
+-  if (tooBig) { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
++  if (tooBig && false) { /* mutant 3892v: the large medium rides along live again */ }
+   if (!moment.mediaId || bytes) {
+     const kind = bytesFrom?.video ?? moment.video ? "video" : "photo";
+     syncUpsert(POT_MOMENT, bytes ? { ...moment, [kind]: bytes } : moment);

@@ -4,7 +4,7 @@
 # „Erneut versuchen“; A taps it; B's app comes back and the video arrives
 # without another tap.
 # The way — the three in this order, at once (step 1 runs on the laptop):
-#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-p86.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892b build=<hash>
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-p86.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892b
 #   2. node scripts/devices/server-sender.mjs moment Video3892b --mb 50 --stay 30
 #      (ends 30 s after sharing: the author's app is closed)
 #   3. node scripts/devices/server-sender.mjs online --after 240 --stay 900
@@ -19,7 +19,7 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 30
-bundle {build}
+bundle dev
 leave-testlauf
 reach Kreis|Circle
 tap Kreis|Circle
@@ -43,7 +43,16 @@ shot p86-retry
 # B comes back (online --after 240): the transfer starts by itself
 wait~ Wird übertragen 600
 shot p86-bar
+# 3892v: the video STANDS — not only „the bar went": the waiting box is gone
+# in all its states, the blurred still frame („Standbild aus dem Video von …")
+# gave way to the player („Video von …", its label ends the same way, so the
+# still must be gone first).
 gone~ Wird übertragen 900
+gone~ Angefragt 600
+gone~ Wartet auf die Übertragung 5
+gone~ Es ist nichts angekommen 5
 gone Video laden 5
+gone~ Standbild aus dem Video 30
+wait~ Video von 30
 sleep 3
 shot p86-video

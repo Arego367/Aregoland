@@ -2702,6 +2702,15 @@ const POT_MOMENT = definePot<Moment>("moment");
  */
 const SYNC_MEDIA_BUDGET = 6_000_000;
 
+/**
+ * 3892v: about how many characters a stored medium takes as a data URL, from
+ * the size on the entry (`mediaBytes`, base64 = 4/3) — without reading it. 0
+ * where the entry names no size (an old entry): then it is read as before.
+ */
+function momentMediaChars(moment: Moment): number {
+  return typeof moment.mediaBytes === "number" && moment.mediaBytes > 0 ? Math.ceil((moment.mediaBytes * 4) / 3) : 0;
+}
+
 /** Erster Start nach dem Einbau: so viele Momente (neueste zuerst) nachreichen. */
 const SYNC_BACKFILL_CAP = 30;
 const SYNC_BACKFILL_KEY = localKey("aregoland_moments_sync_backfill", {
@@ -2742,6 +2751,15 @@ function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): v
   // schreiben, dann spiegeln", und je kürzer der Abstand, desto weniger kann
   // dazwischenkommen.
   const bytes = bytesFrom?.photo ?? bytesFrom?.video ?? moment.photo ?? moment.video;
+  // 3892v: a medium above the catch-up's budget does not ride along live. A
+  // 54 MB video handed to the own-device sync was serialized and sealed in
+  // several 74-M-character copies at once, on top of the copies the receive
+  // had just made — the Galaxy's WebView died of a V8 OOM at that moment
+  // (heap at its limit, the original lost). The entry goes; the medium stays
+  // where it is, as the catch-up below would have left it too.
+  const tooBig = (bytes?.length ?? 0) > SYNC_MEDIA_BUDGET
+    || (!bytes && momentMediaChars(moment) > SYNC_MEDIA_BUDGET);
+  if (tooBig) { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
   if (!moment.mediaId || bytes) {
     const kind = bytesFrom?.video ?? moment.video ? "video" : "photo";
     syncUpsert(POT_MOMENT, bytes ? { ...moment, [kind]: bytes } : moment);
@@ -2835,6 +2853,9 @@ async function pushMomentMediaToOwnDevices(peerId = ""): Promise<void> {
     if (!momentHasMedia(moment)) continue;
     const mark = `${moment.id}|${moment.mediaId ?? ""}`;
     if (pushed.has(mark)) continue;
+    // 3892v: the size stands on the entry — a medium that cannot fit is not
+    // read at all (before, every round read each large video in full first).
+    if (momentMediaChars(moment) > budget) continue;
     const full = await inlineMomentMedia(moment, true).catch(() => null);
     const bytes = (full?.photo?.length ?? 0) + (full?.video?.length ?? 0);
     if (!full || !bytes) continue;

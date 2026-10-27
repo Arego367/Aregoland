@@ -229,3 +229,48 @@ test('3892: a transfer the line broke off is asked again when the line is back',
   await a.ctx.close();
   await b.ctx.close();
 });
+
+/**
+ * 3892v: the receiver's JS heap while a ~50 MB original comes in — on the
+ * Galaxy the WebView died of a V8 OOM (heap ~858 MB) before the first percent
+ * showed. The receiver's CPU is slowed like a phone's (CDP throttling), so its
+ * receive queue is as far behind the sender as there. Prints the peak; holds
+ * that the heap stays under HEAP_BOUND_MB and the video arrives.
+ */
+const HEAP_BOUND_MB = Number(process.env.HEAP_BOUND_MB ?? '400');
+test('3892v: a 50 MB original comes in without the receiver heap running away', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const { a, b, gid } = await aufbau(browser);
+  const id = await postVideo(a, gid, b.deviceId, 70_000_000);
+  await expect.poll(async () => (await stand(b, id))?.waiting?.cause ?? null, { timeout: 60_000 }).toBe('small');
+  const cdp = await b.page.context().newCDPSession(b.page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU_RATE ?? '6') });
+  let peak = 0;
+  let firstProgressAt = 0;
+  const startedAt = Date.now();
+  await b.page.evaluate(() => {
+    const w = window as any;
+    w.__fortschritt = 0;
+    window.addEventListener('aregoland-moment-media-progress', (e: any) => { w.__fortschritt = e.detail.received; });
+  });
+  await b.page.evaluate(async (id) => {
+    const { askMomentMedia } = await import('/src/app/lib/moments.ts');
+    const { MOMENT_MEDIA_ASK_EVENT } = await import('/src/app/lib/moment-media-receive.ts');
+    askMomentMedia(id);
+    window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: id } }));
+  }, id);
+  let done = false;
+  while (!done && Date.now() - startedAt < 540_000) {
+    const { usedSize } = await cdp.send('Runtime.getHeapUsage') as { usedSize: number };
+    peak = Math.max(peak, usedSize);
+    if (!firstProgressAt && (await b.page.evaluate(() => (window as any).__fortschritt)) > 0) firstProgressAt = Date.now();
+    const s = await stand(b, id);
+    done = !!s && !s.small && !s.waiting;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.log(`3892v | heap peak ${(peak / 1048576).toFixed(0)} MB, first chunk after ${firstProgressAt ? ((firstProgressAt - startedAt) / 1000).toFixed(0) : '-'} s, arrived ${done} after ${((Date.now() - startedAt) / 1000).toFixed(0)} s`); // eslint-disable-line no-console
+  expect(done, 'das Original ist angekommen').toBe(true);
+  expect(peak / 1048576, 'receiver heap peak in MB').toBeLessThan(HEAP_BOUND_MB);
+  await a.ctx.close();
+  await b.ctx.close();
+});

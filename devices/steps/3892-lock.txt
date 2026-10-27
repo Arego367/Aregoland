@@ -2,7 +2,7 @@
 # unlocking, the video must still arrive without another tap (the transfer is
 # asked again by itself, 3892b).
 # The way:
-#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-lock.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892c build=<hash>
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-lock.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892c
 #   2. node scripts/devices/server-sender.mjs moment Video3892c --mb 50 --stay 900
 #
 pkg {apkg}
@@ -14,7 +14,7 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 30
-bundle {build}
+bundle dev
 leave-testlauf
 reach Kreis|Circle
 tap Kreis|Circle
@@ -31,8 +31,17 @@ sleep 20
 unlock
 sleep 3
 shot lock-after-unlock
+# 3892v: the video STANDS — not only „the bar went": the waiting box is gone
+# in all its states, the blurred still frame („Standbild aus dem Video von …")
+# gave way to the player („Video von …", its label ends the same way, so the
+# still must be gone first).
 gone~ Wird übertragen 900
+gone~ Angefragt 600
+gone~ Wartet auf die Übertragung 5
+gone~ Es ist nichts angekommen 5
 gone Video laden 5
+gone~ Standbild aus dem Video 30
+wait~ Video von 30
 gone Erneut versuchen 5
 sleep 3
 shot lock-video

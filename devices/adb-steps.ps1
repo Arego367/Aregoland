@@ -118,6 +118,20 @@
 #                          providers and their last positions, and the log's location
 #                          lines since logcat-start, into the result (<name>-<serial>.txt)
 #   logcat-watch           dump this device's log at the end of the job, without clearing it
+#   logcat-full [name]     3892v: the WHOLE device log since logcat-start (main, system,
+#                          crash, events - not only the Arego tags) into the result
+#                          (logcatfull-<name>-<serial>.txt), and prints the lines that say
+#                          why an app left the screen: crashes, kills, low memory, the
+#                          WebView renderer, focus and pause/stop of activities. Once
+#                          given, the run dumps it again at its end or on a failure
+#   app-alive              whether the app's process runs (pidof) and which window has
+#                          the focus - a crash/kill from a mere Home or a covering window
+#   heap-start             3892v: attach to the app page's WebView DevTools socket (a
+#                          debuggable build - the seat build check's APK is one) and
+#                          start V8's sampling heap profiler
+#   heap-report [name]     the JS heap now (used/total) and the 25 functions whose
+#                          sampled allocations are still alive, largest first; the
+#                          whole aggregate into heap-<name>-<serial>.txt
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
 #   record-start [name]    record the screen of this device (3522r) - half size, low
@@ -766,7 +780,87 @@ function Logcat-Dump([string]$serial) {
 	foreach ($l in ($lines | Select-Object -Last 8)) { Say "    $l" }
 }
 
+# 3892v: the app page through the WebView's DevTools socket - what holds the
+# heap when the WebView dies of a V8 OOM. One connection per run.
+$script:cdp = $null
+$script:cdpId = 0
+function Cdp-Send([string]$method, $params) {
+	$script:cdpId++
+	$id = $script:cdpId
+	$msg = @{ id = $id; method = $method; params = $(if ($params) { $params } else { @{} }) } | ConvertTo-Json -Depth 8 -Compress
+	$bytes = [Text.Encoding]::UTF8.GetBytes($msg)
+	[void]$script:cdp.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+	$buf = New-Object byte[] 1048576
+	$until = (Get-Date).AddSeconds(120)
+	while ((Get-Date) -lt $until) {
+		$ms = New-Object IO.MemoryStream
+		do {
+			$r = $script:cdp.ReceiveAsync([ArraySegment[byte]]::new($buf), [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+			$ms.Write($buf, 0, $r.Count)
+		} while (-not $r.EndOfMessage)
+		$text = [Text.Encoding]::UTF8.GetString($ms.ToArray())
+		$o = $text | ConvertFrom-Json
+		if ($o.id -eq $id) {
+			if ($o.error) { Fail "devtools $method : $($o.error.message)" }
+			return $o.result
+		}
+	}
+	Fail "devtools $method : no answer within 120 s"
+}
+function Cdp-Connect {
+	$appPid = (Adb shell pidof $script:pkg).Trim()
+	if (-not $appPid) { Fail "$($script:pkg) does not run - no page to attach to" }
+	$sock = @((Adb shell cat /proc/net/unix) -split "`r?`n" | ForEach-Object { if ($_ -match '@(webview_devtools_remote_\d+)') { $Matches[1] } } | Select-Object -Unique)
+	$mine = @($sock | Where-Object { $_ -eq "webview_devtools_remote_$appPid" })
+	if ($mine.Count -eq 0) { Fail "no webview_devtools_remote_$appPid socket (is it a debuggable build? sockets: $($sock -join ', '))" }
+	& $adb -s $script:dev forward tcp:9223 "localabstract:$($mine[0])" 2>&1 | Out-Null
+	$pages = Invoke-RestMethod -Uri 'http://127.0.0.1:9223/json' -TimeoutSec 20
+	$page = @($pages | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1)
+	if ($page.Count -eq 0) { Fail 'the DevTools socket names no page' }
+	$script:cdp = New-Object Net.WebSockets.ClientWebSocket
+	$script:cdp.Options.KeepAliveInterval = [TimeSpan]::FromSeconds(20)
+	[void]$script:cdp.ConnectAsync([Uri]$page[0].webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+	Say "  attached to $($page[0].url) (pid $appPid)"
+}
+function Heap-Report([string]$name) {
+	$u = Cdp-Send 'Runtime.getHeapUsage' $null
+	$p = Cdp-Send 'HeapProfiler.getSamplingProfile' $null
+	$agg = @{}
+	$stack = New-Object System.Collections.Stack
+	$stack.Push($p.profile.head)
+	while ($stack.Count -gt 0) {
+		$n = $stack.Pop()
+		$cf = $n.callFrame
+		$file = ($cf.url -split '/')[-1]
+		$key = "$(if ($cf.functionName) { $cf.functionName } else { '(anonymous)' }) $file`:$($cf.lineNumber + 1)"
+		if ($n.selfSize -gt 0) { $agg[$key] = [double]($agg[$key]) + $n.selfSize }
+		foreach ($c in @($n.children)) { if ($c) { $stack.Push($c) } }
+	}
+	$top = $agg.GetEnumerator() | Sort-Object Value -Descending
+	$f = Join-Path $env:KZ_RESULT "heap-$name-$($script:dev).txt"
+	Set-Content -Path $f -Value (($top | ForEach-Object { "{0,12:N0}  {1}" -f $_.Value, $_.Key }) -join "`n") -Encoding UTF8
+	Say ("  heap {0:N0} MB used of {1:N0} MB (heap-{2}-{3}.txt); live sampled allocations by function:" -f ($u.usedSize / 1MB), ($u.totalSize / 1MB), $name, $script:dev)
+	foreach ($e in ($top | Select-Object -First 25)) { Say ("    {0,8:N1} MB  {1}" -f ($e.Value / 1MB), $e.Key) }
+}
+
+# 3892v: the whole log, for "why did the app leave the screen" - the app's own
+# tags do not say it when the system or the WebView ended it.
+$script:fullLogOf = @{}
+function Logcat-Full([string]$serial, [string]$name) {
+	$lc = & $adb -s $serial logcat -d -b main,system,crash,events 2>&1 | Out-String
+	$f = Join-Path $env:KZ_RESULT "logcatfull-$name-$serial.txt"
+	Set-Content -Path $f -Value $lc -Encoding UTF8
+	$pkgRe = [regex]::Escape($script:pkg)
+	$why = @($lc -split "`r?`n" | Where-Object {
+		$_ -match '(?i)FATAL EXCEPTION|AndroidRuntime|lowmemorykiller|lmkd|am_kill|am_proc_died|am_crash|am_anr|am_low_memory|has died|Killing \d+|renderer.*(gone|crash|kill)|RenderProcessGone|chromium.*(OOM|out of memory)|Out of memory|wm_on_(paused|stop)_called|wm_pause_activity|input_focus|onTrimMemory|am_on_top_resumed_lost|wm_set_resumed_activity'
+	} | Where-Object { $_ -match $pkgRe -or $_ -match '(?i)lowmemorykiller|lmkd|am_low_memory|input_focus|wm_set_resumed_activity|launcher' })
+	Say "  whole log ${serial}: $(@($lc -split "`r?`n").Count) lines (logcatfull-$name-$serial.txt); $($why.Count) about the app leaving"
+	foreach ($l in ($why | Select-Object -Last 40)) { Say "    $($l.Trim())" }
+}
+
 function Restore-All {
+	foreach ($serial in @($script:fullLogOf.Keys)) { Logcat-Full $serial 'end' }
+	$script:fullLogOf = @{}
 	foreach ($serial in @($script:logcatOf.Keys)) { Logcat-Dump $serial }
 	$script:logcatOf = @{}
 	foreach ($serial in @($script:recOf.Keys)) { Record-Stop $serial }
@@ -1527,6 +1621,31 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark; $script:logcatOf[$script:dev] = $true }
 		'logcat-dump' { Need-Dev; Logcat-Dump $script:dev }
+		'logcat-full' {
+			Need-Dev
+			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }
+			Logcat-Full $script:dev $name
+			$script:fullLogOf[$script:dev] = $true
+		}
+		'heap-start' {
+			Need-Dev
+			Cdp-Connect
+			[void](Cdp-Send 'HeapProfiler.enable' $null)
+			[void](Cdp-Send 'HeapProfiler.startSampling' @{ samplingInterval = 32768 })
+			Say '  sampling heap profiler started'
+		}
+		'heap-report' {
+			Need-Dev
+			if (-not $script:cdp) { Fail 'heap-report wants heap-start first' }
+			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }
+			Heap-Report $name
+		}
+		'app-alive' {
+			Need-Dev
+			$appPid = (Adb shell pidof $script:pkg).Trim()
+			$focus = @((Adb shell dumpsys window) -split "`r?`n" | Where-Object { $_ -match 'mCurrentFocus=' } | Select-Object -First 1)
+			Say "  $($script:pkg): $(if ($appPid) { "running (pid $appPid)" } else { 'NOT running' }); focus: $(($focus -join '').Trim())"
+		}
 		# 3522bs: dump this device's log at the end (or a failure) WITHOUT clearing
 		# it - what came in between two jobs (the wake while the server sender sent) stays.
 		'logcat-watch' { Need-Dev; $script:logcatOf[$script:dev] = $true; Say '  its log is dumped at the end of this job' }
@@ -1775,7 +1894,10 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# dev also names the commits whose bundle is the same as its own (knownCommits).
 			$same = @(@($want) + @($known | Where-Object { $_ }) | Where-Object { $_.StartsWith($have) -or $have.StartsWith($_) })
 			if ($same.Count -eq 0) { Fail "the app carries bundle $have, $rest is $($want.Substring(0, [Math]::Min(12, $want.Length)))" }
-			Say "  bundle $have = $rest"
+			# 3892v: say what was compared - "fc0df647 = fc0df647" read as a check when
+			# the caller had only copied the app's own hash into the step.
+			$wantShort = $want.Substring(0, [Math]::Min(12, $want.Length))
+			Say "  the app carries bundle $have; $(if ($rest -eq 'dev' -or $rest -eq 'live') { "$rest's current buildCommit is $wantShort" } else { "asked for $wantShort" }) - $(if ($want.StartsWith($have) -or $have.StartsWith($want)) { 'the same' } else { "one of $rest's knownCommits" })"
 			# Opened here, closed here: the steps go on where they stood.
 			if ($opened) { Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 2 }
 		}

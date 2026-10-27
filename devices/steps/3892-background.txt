@@ -1,0 +1,52 @@
+# 3892v: why does the Galaxy test app leave the screen while a 50 MB moment
+# video loads (3892r: P86 and lock runs ended on the launcher)? The whole
+# device log from before the tap, the app's process and the focused window
+# every 15 s, and the whole log again at the end (also on a failure).
+# The way:
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-background.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892d
+#   2. node scripts/devices/server-sender.mjs moment Video3892d --mb 50 --stay 900
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+leave-testlauf
+reach Kreis|Circle
+tap Kreis|Circle
+wait~ {group} 600
+tap~ {group}
+wait~ Beitrag von 600
+tap~ Beitrag von
+wait Video laden 30
+logcat-start
+app-alive
+tap Video laden
+sleep 15
+app-alive
+screen
+sleep 15
+app-alive
+screen
+sleep 15
+app-alive
+screen
+sleep 15
+app-alive
+screen
+sleep 30
+app-alive
+screen
+sleep 30
+app-alive
+screen
+logcat-full mid
+gone~ Wird übertragen 600
+app-alive
+screen
+shot background-end
+logcat-full end

@@ -1,0 +1,47 @@
+# 3892v: WHAT fills the WebView heap while a 50 MB moment video is asked
+# (the app died of a V8 OOM, run 20261027-013026-19196)? The sampling heap
+# profiler through the WebView DevTools socket (debuggable test build), a
+# report every 10 s, and the whole device log at the end (also on a failure).
+# The way:
+#   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-heap.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892e
+#   2. node scripts/devices/server-sender.mjs moment Video3892e --mb 50 --stay 900
+#
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+leave-testlauf
+reach Kreis|Circle
+tap Kreis|Circle
+wait~ {group} 600
+tap~ {group}
+wait~ Beitrag von 600
+tap~ Beitrag von
+wait Video laden 30
+logcat-start
+heap-start
+heap-report before
+tap Video laden
+sleep 10
+heap-report t10
+sleep 10
+heap-report t20
+sleep 10
+heap-report t30
+sleep 10
+heap-report t40
+sleep 10
+heap-report t50
+sleep 10
+heap-report t60
+sleep 10
+heap-report t70
+sleep 10
+heap-report t80
+app-alive
+logcat-full end
