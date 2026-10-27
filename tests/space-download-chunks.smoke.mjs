@@ -36,6 +36,8 @@ const {
 } = await import("../src/app/lib/space-download-chunks.ts");
 const { generateFolderKey } = await import("../src/app/lib/space-cloud-folder-key.ts");
 const { Sha256Stream } = await import("../src/app/lib/sha256-stream.ts");
+// 3835aj: the running hash and the range rules are the core's — its cards module stands first.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }

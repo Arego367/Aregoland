@@ -61,7 +61,7 @@ import {
   wasKeptOnDevice, VaultFullError,
 } from '@/app/lib/space-download-vault';
 import { ensureStoragePersisted } from '@/app/lib/storage-persist';
-import { Sha256Stream } from '@/app/lib/sha256-stream';
+import { openSha256Stream } from '@/app/lib/sha256-stream';
 import { storedSizeFor } from '@/app/lib/space-download-chunks';
 import {
   streamingAvailable, openStreamUrl, releaseAllStreams,
@@ -539,7 +539,7 @@ async function verifyWholeAndFinish(
   entryKey: FolderKey,
   plan: { chunkBytes: number; chunkCount: number },
 ): Promise<void> {
-  const hash = new Sha256Stream();
+  const hash = await openSha256Stream();
   for (let i = 0; i < plan.chunkCount; i++) {
     const frame = await getVaultChunk(entry.spaceId, entry.id, i);
     if (!frame) return; // doch nicht vollständig — nichts behaupten
@@ -643,7 +643,7 @@ async function gatherChunked(
   // noch einmal.
   const reader = await makeChunkReader(entry, entryKey, plan, { autoVerify: false });
   const parts: Blob[] = [];
-  const hash = new Sha256Stream();
+  const hash = await openSha256Stream();
   try {
     for (let i = 0; i < plan.chunkCount; i++) {
       const plain = await reader.readChunk(i);

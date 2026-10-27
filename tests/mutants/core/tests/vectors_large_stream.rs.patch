@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/stream.rs
++++ b/core/src/cards/cloud/stream.rs
+@@ -113,7 +113,7 @@
+     if !start.is_finite() || !end.is_finite() {
+         return Range::None;
+     }
+-    if start >= size || start < 0.0 || end < start {
++    if start > size || start < 0.0 || end < start { // mutant 3835aj: a range starting at the file's end is taken
+         return Range::Unsatisfiable;
+     }
+     Range::Span { start, end: end.min(size - 1.0) }

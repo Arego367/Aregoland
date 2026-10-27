@@ -21,7 +21,7 @@
  * Warteschlange und entscheidet, wann gesendet wird.
  */
 
-import { Sha256Stream } from "@/app/lib/sha256-stream";
+import { openSha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
@@ -276,7 +276,7 @@ export async function downloadFromNest(
   const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
   try {
-    const hasher = new Sha256Stream();
+    const hasher = await openSha256Stream();
     const parts: Blob[] = [];
     let offset = 0;
     let size = -1;

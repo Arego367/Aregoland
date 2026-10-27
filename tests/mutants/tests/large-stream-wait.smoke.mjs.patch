@@ -1,0 +1,11 @@
+--- a/src/app/lib/sha256-stream.ts
++++ b/src/app/lib/sha256-stream.ts
+@@ -71,7 +71,7 @@
+ 
+ /** 3835aj: ein mitlaufender Rechner, sobald das cards module steht. */
+ export async function openSha256Stream(): Promise<Sha256Stream> {
+-  await cardsWasm();
++  // mutant 3835aj: the hasher is made without waiting for the cards module
+   return new Sha256Stream();
+ }
+ 

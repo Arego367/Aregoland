@@ -1,0 +1,2323 @@
+{
+  "about": "large-file streaming: the running SHA-256 and the player's ranges (3835aj, card 10)",
+  "afterSpent": {
+    "hex": "a7fed79902b79407088f9cc6584f7506f82d8be43dc419ff5ab1969dfdd245f5",
+    "more": "sha256_stream_already_finished",
+    "second": "sha256_stream_already_finished"
+  },
+  "cases": [
+    {
+      "call": {
+        "header": "null",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range null of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=0-99\" of 1000",
+      "ret": "{\"start\":0,\"end\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=500-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=500-\" of 1000",
+      "ret": "{\"start\":500,\"end\":999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-200\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=-200\" of 1000",
+      "ret": "{\"start\":800,\"end\":999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=2000-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=2000-\" of 1000",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"Zeilen=1-2\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"Zeilen=1-2\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-0\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=-0\" of 1000",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=-\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=5-3\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=5-3\" of 1000",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\" bytes=1-2 \"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \" bytes=1-2 \" of 1000",
+      "ret": "{\"start\":1,\"end\":2}"
+    },
+    {
+      "call": {
+        "header": "\"\\tbytes=0-0\\n\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"\\tbytes=0-0\\n\" of 1000",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99999\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=0-99999\" of 1000",
+      "ret": "{\"start\":0,\"end\":999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=1-2,4-5\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=1-2,4-5\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=00-01\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=00-01\" of 1000",
+      "ret": "{\"start\":0,\"end\":1}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=1e3-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=1e3-\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-99999\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=-99999\" of 1000",
+      "ret": "{\"start\":0,\"end\":999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=999-\" of 1000",
+      "ret": "{\"start\":999,\"end\":999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=1000-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=1000-\" of 1000",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"BYTES=0-1\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"BYTES=0-1\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=٣-\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=٣-\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes = 0-1\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes = 0-1\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"",
+        "q": "range",
+        "size": 1000
+      },
+      "name": "range \"bytes=0-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\" of 1000",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range null of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=0-99\" of 1",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=500-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=500-\" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=-200\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=-200\" of 1",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=2000-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=2000-\" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"Zeilen=1-2\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"Zeilen=1-2\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-0\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=-0\" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=-\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=5-3\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=5-3\" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\" bytes=1-2 \"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \" bytes=1-2 \" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"\\tbytes=0-0\\n\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"\\tbytes=0-0\\n\" of 1",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99999\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=0-99999\" of 1",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=1-2,4-5\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=1-2,4-5\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=00-01\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=00-01\" of 1",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=1e3-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=1e3-\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-99999\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=-99999\" of 1",
+      "ret": "{\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=999-\" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=1000-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=1000-\" of 1",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"BYTES=0-1\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"BYTES=0-1\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=٣-\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=٣-\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes = 0-1\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes = 0-1\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"",
+        "q": "range",
+        "size": 1
+      },
+      "name": "range \"bytes=0-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\" of 1",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range null of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=0-99\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=500-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=500-\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=-200\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=-200\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=2000-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=2000-\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"Zeilen=1-2\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"Zeilen=1-2\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-0\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=-0\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=-\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=5-3\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=5-3\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\" bytes=1-2 \"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \" bytes=1-2 \" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"\\tbytes=0-0\\n\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"\\tbytes=0-0\\n\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99999\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=0-99999\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=1-2,4-5\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=1-2,4-5\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=00-01\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=00-01\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=1e3-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=1e3-\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-99999\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=-99999\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=999-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=999-\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"bytes=1000-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=1000-\" of 0",
+      "ret": "\"unsatisfiable\""
+    },
+    {
+      "call": {
+        "header": "\"BYTES=0-1\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"BYTES=0-1\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=٣-\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=٣-\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes = 0-1\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes = 0-1\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"",
+        "q": "range",
+        "size": 0
+      },
+      "name": "range \"bytes=0-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\" of 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "chunkBytes": 1000,
+        "end": 99,
+        "q": "chunks",
+        "size": 10000,
+        "start": 0
+      },
+      "name": "chunks 0-99 by 1000 of 10000",
+      "ret": "[{\"index\":0,\"from\":0,\"to\":99}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 1000,
+        "end": 1100,
+        "q": "chunks",
+        "size": 10000,
+        "start": 900
+      },
+      "name": "chunks 900-1100 by 1000 of 10000",
+      "ret": "[{\"index\":0,\"from\":900,\"to\":999},{\"index\":1,\"from\":0,\"to\":100}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 1000,
+        "end": 5000,
+        "q": "chunks",
+        "size": 10000,
+        "start": 5000
+      },
+      "name": "chunks 5000-5000 by 1000 of 10000",
+      "ret": "[{\"index\":5,\"from\":0,\"to\":0}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 1000,
+        "end": 99999,
+        "q": "chunks",
+        "size": 10000,
+        "start": 9500
+      },
+      "name": "chunks 9500-99999 by 1000 of 10000",
+      "ret": "[{\"index\":9,\"from\":500,\"to\":999}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 0,
+        "end": 10,
+        "q": "chunks",
+        "size": 1000,
+        "start": 0
+      },
+      "name": "chunks 0-10 by 0 of 1000",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "chunkBytes": 1000,
+        "end": 10,
+        "q": "chunks",
+        "size": 0,
+        "start": 0
+      },
+      "name": "chunks 0-10 by 1000 of 0",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "chunkBytes": 4,
+        "end": 3,
+        "q": "chunks",
+        "size": 10,
+        "start": -5
+      },
+      "name": "chunks -5-3 by 4 of 10",
+      "ret": "[{\"index\":0,\"from\":0,\"to\":3}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 4,
+        "end": 2,
+        "q": "chunks",
+        "size": 10,
+        "start": 7
+      },
+      "name": "chunks 7-2 by 4 of 10",
+      "ret": "[{\"index\":1,\"from\":3,\"to\":3}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 4,
+        "end": 9,
+        "q": "chunks",
+        "size": 10,
+        "start": 0
+      },
+      "name": "chunks 0-9 by 4 of 10",
+      "ret": "[{\"index\":0,\"from\":0,\"to\":3},{\"index\":1,\"from\":0,\"to\":3},{\"index\":2,\"from\":0,\"to\":1}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 4,
+        "end": 9,
+        "q": "chunks",
+        "size": 10,
+        "start": 8
+      },
+      "name": "chunks 8-9 by 4 of 10",
+      "ret": "[{\"index\":2,\"from\":0,\"to\":1}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 8388608,
+        "end": 8388607,
+        "q": "chunks",
+        "size": 20971520,
+        "start": 0
+      },
+      "name": "chunks 0-8388607 by 8388608 of 20971520",
+      "ret": "[{\"index\":0,\"from\":0,\"to\":8388607}]"
+    },
+    {
+      "call": {
+        "chunkBytes": 8388608,
+        "end": 8388608,
+        "q": "chunks",
+        "size": 20971520,
+        "start": 8388607
+      },
+      "name": "chunks 8388607-8388608 by 8388608 of 20971520",
+      "ret": "[{\"index\":0,\"from\":8388607,\"to\":8388607},{\"index\":1,\"from\":0,\"to\":0}]"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "headPlan",
+        "size": 10000
+      },
+      "name": "head plan null of 10000",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":9999,\"spanEnd\":9999}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "nativePlan",
+        "size": 10000
+      },
+      "name": "native plan null of 10000",
+      "ret": "{\"status\":200,\"start\":0,\"end\":9999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "headPlan",
+        "size": 10000
+      },
+      "name": "head plan \"bytes=0-\" of 10000",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":9999,\"spanEnd\":9999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "nativePlan",
+        "size": 10000
+      },
+      "name": "native plan \"bytes=0-\" of 10000",
+      "ret": "{\"status\":206,\"start\":0,\"end\":9999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "headPlan",
+        "size": 10000
+      },
+      "name": "head plan \"bytes=0-99\" of 10000",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":99,\"spanEnd\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "nativePlan",
+        "size": 10000
+      },
+      "name": "native plan \"bytes=0-99\" of 10000",
+      "ret": "{\"status\":206,\"start\":0,\"end\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "headPlan",
+        "size": 10000
+      },
+      "name": "head plan \"bytes=-1000\" of 10000",
+      "ret": "{\"status\":206,\"rangeStart\":9000,\"rangeEnd\":9999,\"spanEnd\":9999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "nativePlan",
+        "size": 10000
+      },
+      "name": "native plan \"bytes=-1000\" of 10000",
+      "ret": "{\"status\":206,\"start\":9000,\"end\":9999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "headPlan",
+        "size": 10000
+      },
+      "name": "head plan \"bytes=999999999-\" of 10000",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "nativePlan",
+        "size": 10000
+      },
+      "name": "native plan \"bytes=999999999-\" of 10000",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "headPlan",
+        "size": 10000
+      },
+      "name": "head plan \"bytes=x\" of 10000",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":9999,\"spanEnd\":9999}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "nativePlan",
+        "size": 10000
+      },
+      "name": "native plan \"bytes=x\" of 10000",
+      "ret": "{\"status\":200,\"start\":0,\"end\":9999}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "headPlan",
+        "size": 67108864
+      },
+      "name": "head plan null of 67108864",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":67108863,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "nativePlan",
+        "size": 67108864
+      },
+      "name": "native plan null of 67108864",
+      "ret": "{\"status\":200,\"start\":0,\"end\":67108863}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "headPlan",
+        "size": 67108864
+      },
+      "name": "head plan \"bytes=0-\" of 67108864",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":67108863,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "nativePlan",
+        "size": 67108864
+      },
+      "name": "native plan \"bytes=0-\" of 67108864",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "headPlan",
+        "size": 67108864
+      },
+      "name": "head plan \"bytes=0-99\" of 67108864",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":99,\"spanEnd\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "nativePlan",
+        "size": 67108864
+      },
+      "name": "native plan \"bytes=0-99\" of 67108864",
+      "ret": "{\"status\":206,\"start\":0,\"end\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "headPlan",
+        "size": 67108864
+      },
+      "name": "head plan \"bytes=-1000\" of 67108864",
+      "ret": "{\"status\":206,\"rangeStart\":67107864,\"rangeEnd\":67108863,\"spanEnd\":67108863}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "nativePlan",
+        "size": 67108864
+      },
+      "name": "native plan \"bytes=-1000\" of 67108864",
+      "ret": "{\"status\":206,\"start\":67107864,\"end\":67108863}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "headPlan",
+        "size": 67108864
+      },
+      "name": "head plan \"bytes=999999999-\" of 67108864",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "nativePlan",
+        "size": 67108864
+      },
+      "name": "native plan \"bytes=999999999-\" of 67108864",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "headPlan",
+        "size": 67108864
+      },
+      "name": "head plan \"bytes=x\" of 67108864",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":67108863,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "nativePlan",
+        "size": 67108864
+      },
+      "name": "native plan \"bytes=x\" of 67108864",
+      "ret": "{\"status\":200,\"start\":0,\"end\":67108863}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "headPlan",
+        "size": 67108865
+      },
+      "name": "head plan null of 67108865",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":67108864,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "nativePlan",
+        "size": 67108865
+      },
+      "name": "native plan null of 67108865",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "headPlan",
+        "size": 67108865
+      },
+      "name": "head plan \"bytes=0-\" of 67108865",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":67108864,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "nativePlan",
+        "size": 67108865
+      },
+      "name": "native plan \"bytes=0-\" of 67108865",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "headPlan",
+        "size": 67108865
+      },
+      "name": "head plan \"bytes=0-99\" of 67108865",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":99,\"spanEnd\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "nativePlan",
+        "size": 67108865
+      },
+      "name": "native plan \"bytes=0-99\" of 67108865",
+      "ret": "{\"status\":206,\"start\":0,\"end\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "headPlan",
+        "size": 67108865
+      },
+      "name": "head plan \"bytes=-1000\" of 67108865",
+      "ret": "{\"status\":206,\"rangeStart\":67107865,\"rangeEnd\":67108864,\"spanEnd\":67108864}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "nativePlan",
+        "size": 67108865
+      },
+      "name": "native plan \"bytes=-1000\" of 67108865",
+      "ret": "{\"status\":206,\"start\":67107865,\"end\":67108864}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "headPlan",
+        "size": 67108865
+      },
+      "name": "head plan \"bytes=999999999-\" of 67108865",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "nativePlan",
+        "size": 67108865
+      },
+      "name": "native plan \"bytes=999999999-\" of 67108865",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "headPlan",
+        "size": 67108865
+      },
+      "name": "head plan \"bytes=x\" of 67108865",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":67108864,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "nativePlan",
+        "size": 67108865
+      },
+      "name": "native plan \"bytes=x\" of 67108865",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "headPlan",
+        "size": 104857600
+      },
+      "name": "head plan null of 104857600",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":104857599,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "nativePlan",
+        "size": 104857600
+      },
+      "name": "native plan null of 104857600",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "headPlan",
+        "size": 104857600
+      },
+      "name": "head plan \"bytes=0-\" of 104857600",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":104857599,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "nativePlan",
+        "size": 104857600
+      },
+      "name": "native plan \"bytes=0-\" of 104857600",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "headPlan",
+        "size": 104857600
+      },
+      "name": "head plan \"bytes=0-99\" of 104857600",
+      "ret": "{\"status\":206,\"rangeStart\":0,\"rangeEnd\":99,\"spanEnd\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "nativePlan",
+        "size": 104857600
+      },
+      "name": "native plan \"bytes=0-99\" of 104857600",
+      "ret": "{\"status\":206,\"start\":0,\"end\":99}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "headPlan",
+        "size": 104857600
+      },
+      "name": "head plan \"bytes=-1000\" of 104857600",
+      "ret": "{\"status\":206,\"rangeStart\":104856600,\"rangeEnd\":104857599,\"spanEnd\":104857599}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "nativePlan",
+        "size": 104857600
+      },
+      "name": "native plan \"bytes=-1000\" of 104857600",
+      "ret": "{\"status\":206,\"start\":104856600,\"end\":104857599}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "headPlan",
+        "size": 104857600
+      },
+      "name": "head plan \"bytes=999999999-\" of 104857600",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "nativePlan",
+        "size": 104857600
+      },
+      "name": "native plan \"bytes=999999999-\" of 104857600",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "headPlan",
+        "size": 104857600
+      },
+      "name": "head plan \"bytes=x\" of 104857600",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":104857599,\"spanEnd\":8388607}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "nativePlan",
+        "size": 104857600
+      },
+      "name": "native plan \"bytes=x\" of 104857600",
+      "ret": "{\"status\":206,\"start\":0,\"end\":8388607}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "headPlan",
+        "size": 0
+      },
+      "name": "head plan null of 0",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":0,\"spanEnd\":0}"
+    },
+    {
+      "call": {
+        "header": "null",
+        "q": "nativePlan",
+        "size": 0
+      },
+      "name": "native plan null of 0",
+      "ret": "{\"status\":200,\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "headPlan",
+        "size": 0
+      },
+      "name": "head plan \"bytes=0-\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-\"",
+        "q": "nativePlan",
+        "size": 0
+      },
+      "name": "native plan \"bytes=0-\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "headPlan",
+        "size": 0
+      },
+      "name": "head plan \"bytes=0-99\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=0-99\"",
+        "q": "nativePlan",
+        "size": 0
+      },
+      "name": "native plan \"bytes=0-99\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "headPlan",
+        "size": 0
+      },
+      "name": "head plan \"bytes=-1000\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=-1000\"",
+        "q": "nativePlan",
+        "size": 0
+      },
+      "name": "native plan \"bytes=-1000\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "headPlan",
+        "size": 0
+      },
+      "name": "head plan \"bytes=999999999-\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=999999999-\"",
+        "q": "nativePlan",
+        "size": 0
+      },
+      "name": "native plan \"bytes=999999999-\" of 0",
+      "ret": "{\"status\":416}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "headPlan",
+        "size": 0
+      },
+      "name": "head plan \"bytes=x\" of 0",
+      "ret": "{\"status\":200,\"rangeStart\":0,\"rangeEnd\":0,\"spanEnd\":0}"
+    },
+    {
+      "call": {
+        "header": "\"bytes=x\"",
+        "q": "nativePlan",
+        "size": 0
+      },
+      "name": "native plan \"bytes=x\" of 0",
+      "ret": "{\"status\":200,\"start\":0,\"end\":0}"
+    },
+    {
+      "call": {
+        "end": 10,
+        "q": "spanEnd",
+        "start": 0
+      },
+      "name": "span end 0-10",
+      "ret": "10"
+    },
+    {
+      "call": {
+        "end": 8388608,
+        "q": "spanEnd",
+        "start": 0
+      },
+      "name": "span end 0-8388608",
+      "ret": "8388607"
+    },
+    {
+      "call": {
+        "end": 8388618,
+        "q": "spanEnd",
+        "start": 5
+      },
+      "name": "span end 5-8388618",
+      "ret": "8388612"
+    },
+    {
+      "call": {
+        "end": 50,
+        "q": "spanEnd",
+        "start": 100
+      },
+      "name": "span end 100-50",
+      "ret": "50"
+    }
+  ],
+  "hashes": [
+    {
+      "bytesRead": 0,
+      "hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "length": 0,
+      "pieces": []
+    },
+    {
+      "bytesRead": 1,
+      "hex": "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879",
+      "length": 1,
+      "pieces": []
+    },
+    {
+      "bytesRead": 1,
+      "hex": "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879",
+      "length": 1,
+      "pieces": [
+        1
+      ]
+    },
+    {
+      "bytesRead": 3,
+      "hex": "647674a296197442f518bcca323ec605dd8d098b2d4f22ee1fdcdd2bb753a189",
+      "length": 3,
+      "pieces": []
+    },
+    {
+      "bytesRead": 3,
+      "hex": "647674a296197442f518bcca323ec605dd8d098b2d4f22ee1fdcdd2bb753a189",
+      "length": 3,
+      "pieces": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 55,
+      "hex": "e40272620990d5f772101e014a0fe168d9ab13215739a04bdcb4b9cadc303c75",
+      "length": 55,
+      "pieces": []
+    },
+    {
+      "bytesRead": 55,
+      "hex": "e40272620990d5f772101e014a0fe168d9ab13215739a04bdcb4b9cadc303c75",
+      "length": 55,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 56,
+      "hex": "5b3154594d65c2a11e797576e2b4ece47f48373d8acfc0ae2cc3b87ca7adaedc",
+      "length": 56,
+      "pieces": []
+    },
+    {
+      "bytesRead": 56,
+      "hex": "5b3154594d65c2a11e797576e2b4ece47f48373d8acfc0ae2cc3b87ca7adaedc",
+      "length": 56,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 57,
+      "hex": "bd73274967a968a1d4353b4096741c1c880d2356d44c63f0e7916c8efe59bccc",
+      "length": 57,
+      "pieces": []
+    },
+    {
+      "bytesRead": 57,
+      "hex": "bd73274967a968a1d4353b4096741c1c880d2356d44c63f0e7916c8efe59bccc",
+      "length": 57,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 63,
+      "hex": "2caeed71c024d190f2f9633bdac2b8f283b1cb86dfe7709023ab70f11f747a1b",
+      "length": 63,
+      "pieces": []
+    },
+    {
+      "bytesRead": 63,
+      "hex": "2caeed71c024d190f2f9633bdac2b8f283b1cb86dfe7709023ab70f11f747a1b",
+      "length": 63,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 64,
+      "hex": "3483dc12a3fea6618642162f88124ea56e797597a97483d5ba597a42d98aaf6b",
+      "length": 64,
+      "pieces": []
+    },
+    {
+      "bytesRead": 64,
+      "hex": "3483dc12a3fea6618642162f88124ea56e797597a97483d5ba597a42d98aaf6b",
+      "length": 64,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 64,
+      "hex": "3483dc12a3fea6618642162f88124ea56e797597a97483d5ba597a42d98aaf6b",
+      "length": 64,
+      "pieces": [
+        3,
+        61,
+        1,
+        63,
+        64
+      ]
+    },
+    {
+      "bytesRead": 65,
+      "hex": "3a513663aae909c328f43e2d74265dc5ec35495c99dfde7b8f9dd37f297dfa40",
+      "length": 65,
+      "pieces": []
+    },
+    {
+      "bytesRead": 65,
+      "hex": "3a513663aae909c328f43e2d74265dc5ec35495c99dfde7b8f9dd37f297dfa40",
+      "length": 65,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 65,
+      "hex": "3a513663aae909c328f43e2d74265dc5ec35495c99dfde7b8f9dd37f297dfa40",
+      "length": 65,
+      "pieces": [
+        3,
+        61,
+        1,
+        63,
+        64
+      ]
+    },
+    {
+      "bytesRead": 119,
+      "hex": "c06b1fcfb8d206bb4fe8e8cde10de7af236f619ff29c720de0083f7377491fd9",
+      "length": 119,
+      "pieces": []
+    },
+    {
+      "bytesRead": 119,
+      "hex": "c06b1fcfb8d206bb4fe8e8cde10de7af236f619ff29c720de0083f7377491fd9",
+      "length": 119,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 119,
+      "hex": "c06b1fcfb8d206bb4fe8e8cde10de7af236f619ff29c720de0083f7377491fd9",
+      "length": 119,
+      "pieces": [
+        3,
+        61,
+        1,
+        63,
+        64
+      ]
+    },
+    {
+      "bytesRead": 120,
+      "hex": "f425d2567f5c636c99335e5e8bb04669475b3b8b6f7523bbabbd11115cef8550",
+      "length": 120,
+      "pieces": []
+    },
+    {
+      "bytesRead": 120,
+      "hex": "f425d2567f5c636c99335e5e8bb04669475b3b8b6f7523bbabbd11115cef8550",
+      "length": 120,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 120,
+      "hex": "f425d2567f5c636c99335e5e8bb04669475b3b8b6f7523bbabbd11115cef8550",
+      "length": 120,
+      "pieces": [
+        3,
+        61,
+        1,
+        63,
+        64
+      ]
+    },
+    {
+      "bytesRead": 128,
+      "hex": "43a42610c7b657d1ce21bf0255e86be7ea01aa9dddf0701f596e99a4c6f61001",
+      "length": 128,
+      "pieces": []
+    },
+    {
+      "bytesRead": 128,
+      "hex": "43a42610c7b657d1ce21bf0255e86be7ea01aa9dddf0701f596e99a4c6f61001",
+      "length": 128,
+      "pieces": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bytesRead": 128,
+      "hex": "43a42610c7b657d1ce21bf0255e86be7ea01aa9dddf0701f596e99a4c6f61001",
+      "length": 128,
+      "pieces": [
+        3,
+        61,
+        1,
+        63,
+        64
+      ]
+    },
+    {
+      "bytesRead": 1000,
+      "hex": "008549d94fa71e7a0a483d84380d05a923a4b18e79ba1f8a8ddac923956d32ef",
+      "length": 1000,
+      "pieces": []
+    },
+    {
+      "bytesRead": 1000,
+      "hex": "008549d94fa71e7a0a483d84380d05a923a4b18e79ba1f8a8ddac923956d32ef",
+      "length": 1000,
+      "pieces": [
+        3,
+        61,
+        1,
+        63,
+        64
+      ]
+    },
+    {
+      "bytesRead": 300000,
+      "hex": "b2aa5e3af4c585ab3845f438c284ba8b277ca8c13130a06435e7deaa3c5680d4",
+      "length": 300000,
+      "pieces": [
+        70000,
+        1,
+        129999,
+        64
+      ]
+    },
+    {
+      "bytesRead": 1048593,
+      "hex": "016dda9740d1ce7161d4e53fd1f5eea4558b0a1c8429ac4961dc11338f2bc348",
+      "length": 1048593,
+      "pieces": [
+        1048576
+      ]
+    }
+  ],
+  "note": "Hash inputs are byte i = (i * 31 + 7) % 251; `pieces` are the update sizes in order, the rest goes in one last update. `ret` is JSON.stringify of the web's answer.",
+  "sources": [
+    "src/app/lib/sha256-stream.ts",
+    "src/app/lib/space-download-stream.ts"
+  ]
+}

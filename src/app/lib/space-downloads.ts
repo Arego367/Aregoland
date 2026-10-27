@@ -95,7 +95,7 @@ import {
   buildChunkFrame,
   readChunkFrame,
 } from "@/app/lib/space-download-chunks";
-import { Sha256Stream, sha256HexOfBlob } from "@/app/lib/sha256-stream";
+import { openSha256Stream, sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   createSpaceDownloadSeal,
   resolveSpaceDownloadSigner,
@@ -388,7 +388,7 @@ export async function putSpaceDownloadFile(args: {
   }
 
   const chunkCount = chunkCountFor(sizeBytes, chunkBytes);
-  const hash = new Sha256Stream();
+  const hash = await openSha256Stream();
   let provider = '';
   let written = 0;
   try {
@@ -643,7 +643,7 @@ export async function fetchSpaceDownloadContent(args: {
     return new Blob([plain], { type: mime });
   }
   const parts: Blob[] = [];
-  const hash = new Sha256Stream();
+  const hash = await openSha256Stream();
   for (let i = 0; i < plan.chunkCount; i++) {
     const frame = await fetchSpaceDownloadChunk(entry, i);
     if (!frame) return null;

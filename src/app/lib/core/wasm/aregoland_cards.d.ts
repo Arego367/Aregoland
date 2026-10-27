@@ -33,6 +33,20 @@ export class AppCore {
 }
 
 /**
+ * The SHA-256 that runs along with a large file's pieces (3835aj, card 10
+ * 10.59): the record's and the seal's whole-content hash without the whole
+ * file in memory. One value, then it is spent (`sha256_stream_already_finished`).
+ */
+export class Sha256Stream {
+    free(): void;
+    [Symbol.dispose](): void;
+    digestHex(): string;
+    constructor();
+    update(bytes: Uint8Array): void;
+    readonly bytesRead: number;
+}
+
+/**
  * What a stored file's first bytes say: `v1`, `v2`, `v3`, `newer` or `bad`.
  */
 export function cloud_file_kind(first: Uint8Array): string;
@@ -113,6 +127,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_appcore_free: (a: number, b: number) => void;
+    readonly __wbg_sha256stream_free: (a: number, b: number) => void;
     readonly appcore_act: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly appcore_cards: (a: number, b: number) => void;
     readonly appcore_new: (a: number, b: number, c: number, d: number) => void;
@@ -134,6 +149,10 @@ export interface InitOutput {
     readonly nest_piece_split: (a: number) => number;
     readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_sealed_ok: (a: number, b: number) => number;
+    readonly sha256stream_bytesRead: (a: number) => number;
+    readonly sha256stream_digestHex: (a: number, b: number) => void;
+    readonly sha256stream_new: () => number;
+    readonly sha256stream_update: (a: number, b: number, c: number, d: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;

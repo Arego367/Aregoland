@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/stream.rs
++++ b/core/src/cards/cloud/stream.rs
+@@ -162,7 +162,7 @@
+         Range::Span { start, end } => (start, end),
+     };
+     let whole = parsed == Range::None && size <= NATIVE_FULL_MAX_BYTES;
+-    let end = if whole { wanted_end } else { wanted_end.min(start + MAX_RANGE_SPAN_BYTES - 1.0) };
++    let end = wanted_end; // mutant 3835aj: the native answer is never cut to one span
+     Some((if whole { 200.0 } else { 206.0 }, start, end))
+ }
+ 

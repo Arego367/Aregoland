@@ -48,8 +48,16 @@ import {
   type StreamAnswer,
 } from '@/app/lib/space-download-stream-protocol';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { CoreCard, queryCard, queryCardOr, whenCards, cardsReady } from '@/app/lib/core/app-core';
 
 export { STREAM_URL_PREFIX, STREAM_RANGE_MESSAGE };
+
+// 3835aj: the ranges' rules are the core's (`core/src/cards/cloud/stream.rs`, part
+// `streamRules`, card 10 10.59): the `Range` header, the pieces of a range, the
+// answers' plans and one span's end. The pieces, their cache and the two answer
+// lines stay here.
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { streamRules: q });
+const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
 
 /**
  * So viele aufgemachte Stücke liegen höchstens gleichzeitig im Vorrat. Vier ×
@@ -98,22 +106,8 @@ export function chunksForRange(
   chunkBytes: number,
   sizeBytes: number,
 ): ChunkSlice[] {
-  const out: ChunkSlice[] = [];
-  if (chunkBytes <= 0 || sizeBytes <= 0) return out;
-  const first = Math.max(0, Math.min(start, sizeBytes - 1));
-  const last = Math.max(first, Math.min(end, sizeBytes - 1));
-  const firstChunk = Math.floor(first / chunkBytes);
-  const lastChunk = Math.floor(last / chunkBytes);
-  for (let index = firstChunk; index <= lastChunk; index++) {
-    const chunkStart = index * chunkBytes;
-    const chunkEnd = Math.min(chunkStart + chunkBytes, sizeBytes) - 1;
-    out.push({
-      index,
-      from: Math.max(first, chunkStart) - chunkStart,
-      to: Math.min(last, chunkEnd) - chunkStart,
-    });
-  }
-  return out;
+  // While the cards module loads: no pieces (nothing is handed out).
+  return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { streamRules: { q: 'chunks', start, end, chunkBytes, size: sizeBytes } }, '[]'));
 }
 
 /**
@@ -126,27 +120,29 @@ export function parseRangeHeader(
   header: string | null,
   sizeBytes: number,
 ): { start: number; end: number } | null | 'unsatisfiable' {
-  if (!header) return null;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m) return null;
-  const [, rawStart, rawEnd] = m;
-  if (rawStart === '' && rawEnd === '') return null;
-  let start: number;
-  let end: number;
-  if (rawStart === '') {
-    // `bytes=-500` — die letzten 500 Bytes.
-    const tail = Number(rawEnd);
-    if (!Number.isFinite(tail) || tail <= 0) return 'unsatisfiable';
-    start = Math.max(0, sizeBytes - tail);
-    end = sizeBytes - 1;
-  } else {
-    start = Number(rawStart);
-    end = rawEnd === '' ? sizeBytes - 1 : Number(rawEnd);
-  }
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-  if (start >= sizeBytes || start < 0) return 'unsatisfiable';
-  if (end < start) return 'unsatisfiable';
-  return { start, end: Math.min(end, sizeBytes - 1) };
+  // While the cards module loads: no range (the answers wait for it anyway).
+  return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { streamRules: { q: 'range', header: J(header), size: sizeBytes } }, 'null'));
+}
+
+// ── 3835aj: the answers' plans, one by one ───────────────────────────────────
+
+/** The service worker's head answer: 416 outside the file; else the asked range and the first span of it. */
+function headPlan(rangeHeader: string | null, sizeBytes: number):
+  | { status: 416 }
+  | { status: 200 | 206; rangeStart: number; rangeEnd: number; spanEnd: number } {
+  return JSON.parse(ask<string>({ q: 'headPlan', header: J(rangeHeader), size: sizeBytes }));
+}
+
+/** The native answer: a small file without a range goes whole (200), everything else as one span (206). */
+function nativePlan(rangeHeader: string | null, sizeBytes: number):
+  | { status: 416 }
+  | { status: 200 | 206; start: number; end: number } {
+  return JSON.parse(ask<string>({ q: 'nativePlan', header: J(rangeHeader), size: sizeBytes }));
+}
+
+/** One span from `start` toward `end`, at most MAX_RANGE_SPAN_BYTES. */
+function spanEndOf(start: number, end: number): number {
+  return ask<number>({ q: 'spanEnd', start, end });
 }
 
 // ── Register der ausgegebenen Adressen ──────────────────────────────────────
@@ -208,20 +204,17 @@ export async function answerNativeAsk(
   | { ok: true; status: 200 | 206; mimeType: string; rangeStart: number; rangeEnd: number; sizeBytes: number; bytes: Uint8Array }
   | { ok: false; status: number }
 > {
+  if (!cardsReady()) await whenCards();
   const { sizeBytes, mimeType } = live.source;
-  const parsed = parseRangeHeader(rangeHeader, sizeBytes);
-  if (parsed === 'unsatisfiable') return { ok: false, status: 416 };
-  const wantsWhole = !parsed && sizeBytes <= NATIVE_FULL_MAX_BYTES;
-  const start = parsed ? parsed.start : 0;
-  const wantedEnd = parsed ? parsed.end : Math.max(0, sizeBytes - 1);
-  const end = wantsWhole ? wantedEnd : Math.min(wantedEnd, start + MAX_RANGE_SPAN_BYTES - 1);
-  const bytes = sizeBytes > 0 ? await bytesForRange(live, start, end) : new Uint8Array(0);
+  const plan = nativePlan(rangeHeader, sizeBytes);
+  if (plan.status === 416) return { ok: false, status: 416 };
+  const bytes = sizeBytes > 0 ? await bytesForRange(live, plan.start, plan.end) : new Uint8Array(0);
   return {
     ok: true,
-    status: wantsWhole ? 200 : 206,
+    status: plan.status,
     mimeType,
-    rangeStart: start,
-    rangeEnd: end,
+    rangeStart: plan.start,
+    rangeEnd: plan.end,
     sizeBytes,
     bytes,
   };
@@ -283,23 +276,21 @@ export async function answerStreamHead(
   live: LiveStream,
   rangeHeader: string | null,
 ): Promise<StreamAnswer> {
+  if (!cardsReady()) await whenCards();
   const { sizeBytes, mimeType } = live.source;
-  const parsed = parseRangeHeader(rangeHeader, sizeBytes);
-  if (parsed === 'unsatisfiable') {
+  const plan = headPlan(rangeHeader, sizeBytes);
+  if (plan.status === 416) {
     return { ok: false, status: 416, reason: 'range_not_satisfiable' };
   }
-  const rangeStart = parsed ? parsed.start : 0;
-  const rangeEnd = parsed ? parsed.end : Math.max(0, sizeBytes - 1);
-  const spanEnd = Math.min(rangeEnd, rangeStart + MAX_RANGE_SPAN_BYTES - 1);
-  const bytes = sizeBytes > 0 ? await bytesForRange(live, rangeStart, spanEnd) : new Uint8Array(0);
+  const bytes = sizeBytes > 0 ? await bytesForRange(live, plan.rangeStart, plan.spanEnd) : new Uint8Array(0);
   const buf = bytes.slice().buffer;
   return {
     ok: true,
-    status: parsed ? 206 : 200,
+    status: plan.status,
     sizeBytes,
     mimeType,
-    rangeStart,
-    rangeEnd,
+    rangeStart: plan.rangeStart,
+    rangeEnd: plan.rangeEnd,
     bytes: buf,
   };
 }
@@ -310,8 +301,8 @@ export async function answerStreamSpan(
   start: number,
   end: number,
 ): Promise<StreamAnswer> {
-  const spanEnd = Math.min(end, start + MAX_RANGE_SPAN_BYTES - 1);
-  const bytes = await bytesForRange(live, start, spanEnd);
+  if (!cardsReady()) await whenCards();
+  const bytes = await bytesForRange(live, start, spanEndOf(start, end));
   const buf = bytes.slice().buffer;
   return { ok: true, bytes: buf };
 }
@@ -477,3 +468,11 @@ export function releaseAllStreams(): void {
   streams.clear();
 }
 
+/** 3835aj: the stream's rules, one by one (the vectors `large-stream.json` are written through these). */
+export const streamRules = {
+  range: parseRangeHeader,
+  chunks: chunksForRange,
+  headPlan,
+  nativePlan,
+  spanEnd: spanEndOf,
+};

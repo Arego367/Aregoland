@@ -151,3 +151,40 @@ pub fn cloud_file_v3_nonce(prefix: &[u8], index: u32, last: bool) -> Result<Vec<
 pub fn cloud_file_v3_plain_size(total: f64) -> f64 {
     if total.is_finite() && total >= 0.0 { v3::plain_size(total as u64) as f64 } else { 0.0 }
 }
+
+/// The SHA-256 that runs along with a large file's pieces (3835aj, card 10
+/// 10.59): the record's and the seal's whole-content hash without the whole
+/// file in memory. One value, then it is spent (`sha256_stream_already_finished`).
+#[wasm_bindgen]
+pub struct Sha256Stream {
+    inner: crate::cards::cloud::stream::Sha256Stream,
+}
+
+#[wasm_bindgen]
+impl Sha256Stream {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Sha256Stream {
+        Sha256Stream { inner: Default::default() }
+    }
+
+    pub fn update(&mut self, bytes: &[u8]) -> Result<(), JsError> {
+        self.inner.update(bytes).map_err(JsError::new)
+    }
+
+    #[wasm_bindgen(js_name = digestHex)]
+    pub fn digest_hex(&mut self) -> Result<String, JsError> {
+        self.inner.digest_hex().map_err(JsError::new)
+    }
+
+    #[wasm_bindgen(getter, js_name = bytesRead)]
+    pub fn bytes_read(&self) -> f64 {
+        self.inner.bytes_read()
+    }
+}
+
+impl Default for Sha256Stream {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
