@@ -90,7 +90,7 @@ fn ms(s: &mut Session, v: Option<&Jv>) -> f64 {
 
 impl<'a> Session<'a> {
     /// `answererEntries(members, answeringDeviceId, line)`.
-    fn answerers(&mut self, members: &[Jv], answering: Option<&Jv>) -> R<Vec<usize>> {
+    pub(crate) fn answerers(&mut self, members: &[Jv], answering: Option<&Jv>) -> R<Vec<usize>> {
         let mut hits = Vec::new();
         for (i, m) in members.iter().enumerate() {
             let id = get(Some(m), "deviceId")?.cloned();

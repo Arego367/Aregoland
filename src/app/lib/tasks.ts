@@ -44,14 +44,16 @@
  * run in the core (card 5, `core/src/cards/day/tasks.rs`); the functions of
  * that part are adapters, replaying in order what happens around the store.
  * Since 3897q the shared task's members and approvals run there too
- * (`members.rs`); the received invitations below still run here and read and
- * write through the same adapters (3897r). `ownDeviceIds()` stays here (card
- * 2's identity, the linked devices, the profiles registry — the group call's
- * ring gate reads it at start) and is handed in; `isInvitedTask` is a one-line
+ * (`members.rs`), since 3897r what other members send — task and list
+ * invites, withdrawals, keep or delete, a leave, the list's members
+ * (`received.rs`). `ownDeviceIds()` stays here (card 2's identity, the linked
+ * devices, the profiles registry — the group call's ring gate reads it at
+ * start) and is handed in, as are the distributor's deletion notes, which the
+ * core answers back as `tombMark` / `tombClear`; `isInvitedTask` is a one-line
  * twin of the core's rule, asked per task in the views.
  */
 
-import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { TaskCancelMark } from "@/app/types";
 export { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import type {
@@ -78,17 +80,14 @@ import {
   POT_TASK_LIST,
   TASKS_KEY,
   TASK_LISTS_KEY,
-  mergeOccurrenceMarks,
 } from "@/app/lib/tasks-sync";
 import {
-  isResurrection,
   tombstonedAt,
   clearTombstone,
   markTombstone,
 } from "@/app/lib/device-sync-tombstones";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { listIdentities } from "@/app/lib/identities/registry";
-import { arrivedAsOf, type ArrivedItem } from "@/app/lib/identities/item-identity";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type {
@@ -185,14 +184,16 @@ type TaskEffect =
   | { e: "listRemove"; id: string }
   | { e: "listRevoke"; list: StoredTaskList; origin: RevokeOrigin; ids: string[] }
   | { e: "push"; kind: "threshold" | "parentDone"; title: string; id: string }
-  | { e: "unreadable"; key: string; chars: number };
+  | { e: "unreadable"; key: string; chars: number }
+  | { e: "tombMark"; pot: "task" | "task_list"; id: string; at: number }
+  | { e: "tombClear"; pot: "task" | "task_list"; id: string };
 type TaskAnswer<T> = { need: TaskNeed[] } | { ret?: T; error?: string; fx?: TaskEffect[] };
 
-function answerClock(clock: TaskClock, need: TaskNeed[], peer: string | null): void {
+function answerClock(clock: TaskClock, need: TaskNeed[], prove: (id: string) => boolean): void {
   for (const n of need) {
     if (n.k === "proven") {
       // Card 4's person index: is this device the line's person (proven)?
-      clock.provens[n.t] = isSenderAccountProven(n.t, peer);
+      clock.provens[n.t] = prove(n.t);
     } else if (n.k === "day") {
       const d = new Date(n.t);
       clock.days[n.t] = Number.isNaN(d.getTime()) ? null : toDateStr(d);
@@ -226,19 +227,22 @@ function replayTaskEffects(fx: TaskEffect[] | undefined): void {
         }
         break;
       case "unreadable": logDiag("day", "task store unreadable", `key=${e.key} chars=${e.chars}`); break;
+      case "tombMark": markTombstone(e.pot === "task" ? POT_TASK : POT_TASK_LIST, e.id, e.at); break;
+      case "tombClear": clearTombstone(e.pot === "task" ? POT_TASK : POT_TASK_LIST, e.id); break;
     }
   }
 }
 
 /** One call of the core's task part, the platform's answers given until it stops asking. */
-function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>): T {
+function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string) => boolean): T {
   const clock: TaskClock = { walls: {}, days: {}, parses: {}, provens: {} };
   const peer = (args.peer as string | null | undefined) ?? null;
+  const proven = prove ?? ((id: string) => isSenderAccountProven(id, peer));
   for (;;) {
     const call = act ? actDay : askDay;
     const done = call<TaskAnswer<T>>("tasks", q, { ...args, clock });
     if ("need" in done) {
-      answerClock(clock, done.need, peer);
+      answerClock(clock, done.need, proven);
       continue;
     }
     replayTaskEffects(done.fx);
@@ -314,11 +318,6 @@ export function removeTask(id: string): void {
 
 function removeTaskInternal(id: string, notifyInvitees: boolean): void {
   tasksAct("remove", { id, notify: notifyInvitees });
-}
-
-function dropApprovalPhotos(task: Task): void {
-  if (!task.requiresApproval && !isInvitedTask(task)) return;
-  void deleteAttachmentsForGroup(task.id).catch(() => {});
 }
 
 /**
@@ -438,14 +437,6 @@ function dispatchListRevokeMessages(
 
 // ── TaskLists CRUD ──
 
-function loadStoredTaskLists(): StoredTaskList[] {
-  // Same door as `loadTasks` (shelf-aware, unreadable text kept aside — 2944).
-  return tasksAsk<StoredTaskList[]>("lists");
-}
-
-function saveStoredTaskLists(lists: StoredTaskList[]): void {
-  tasksAct("saveLists", { lists });
-}
 
 /**
  * Liefert alle TaskLists mit zur Laufzeit aufgelösten `items` aus `aregoland_tasks`.
@@ -498,7 +489,6 @@ export function parseTaskOccurrenceId(id: string): { masterId: string; date: str
 export function buildTaskOccurrenceId(masterId: string, date: string): string {
   return `${masterId}${TASK_OCCURRENCE_SEP}${date}`;
 }
-
 
 /**
  * Expandiert alle wiederkehrenden Tasks im Bestand auf ihre Vorkommen im
@@ -748,32 +738,10 @@ export function setLocalMemberStatus(
 }
 
 /**
- * Which member entries an incoming answer belongs to — the answering PERSON's
- * entries, not only the one carrying that device's literal id (1967a); only
- * proven siblings count (S13), read from the line (S17). The members' own
- * writers run this rule in the core (`members.rs` `answerers`); the received
- * decline below still asks it here until it moves too (3897r).
- */
-function answererEntries(
-  members: TaskInvitedMember[],
-  answeringDeviceId: string,
-  transportPeerId: string | null,
-): number[] {
-  const hits: number[] = [];
-  members.forEach((m, i) => {
-    if (!m.deviceId) return;
-    if (m.deviceId === answeringDeviceId || isSenderAccountProven(m.deviceId, transportPeerId)) {
-      hits.push(i);
-    }
-  });
-  return hits;
-}
-
-/**
  * Merged einen via P2P empfangenen Status-Update eines Mitglieds in den lokalen
  * Task. LWW gegen den bestehenden `updatedAt`-Stempel im Mitglieder-Eintrag.
  *
- * The entry is found per PERSON ({@link answererEntries}, 1967a) and keeps the
+ * The entry is found per PERSON (the core's `answerers`, 1967a) and keeps the
  * id it was invited under: the answer says WHAT the person reports, not which
  * of her devices she is today. Without that, a sibling's report rewrote the
  * entry's id under the delivery anchors and pushed her in twice.
@@ -840,7 +808,7 @@ export function reportLocalApproval(
  * (die Freigabe ist eine Bringschuld des Urhebers). Als reines Mitglied kein
  * Broadcast (fremde Meldung, analog `applyRemoteMemberStatus`).
  *
- * The reporting member is found per PERSON ({@link answererEntries}, 1967a).
+ * The reporting member is found per PERSON (the core's `answerers`, 1967a).
  * This is the third place with the same shape as the two the finding named —
  * and it is reached by the same door: once a shared task lands on a person's
  * proven devices, the report can come from any of them, and device-exact it
@@ -855,7 +823,6 @@ export function applyRemoteApprovalReport(
 ): boolean {
   return tasksAct<boolean>("remoteReport", { taskId, member, report, peer: transportPeerId, occDate, own: [...ownDeviceIds()] });
 }
-
 
 /**
  * Entscheidung des Urhebers über eine gemeldete Erledigung (5.60) — lokale
@@ -939,38 +906,6 @@ export function applyRemoteApprovalDecision(
  * Der Empfänger bekommt einen eigenen Mitglieder-Eintrag mit `status: 'open'`,
  * falls noch nicht vorhanden.
  */
-/** Sub-Merge der Pro-Vorkommen-Meldungen (11.24): Union pro Tag, neuere Meldung
- *  (reportedAt) gewinnt — laufende Vorkommen bleiben erhalten (kein Wholesale-Verlust). */
-function mergePendingApprovals(
-  a?: Record<string, TaskApprovalReport>,
-  b?: Record<string, TaskApprovalReport>,
-): Record<string, TaskApprovalReport> | undefined {
-  if (!a && !b) return undefined;
-  const out: Record<string, TaskApprovalReport> = { ...(a ?? {}) };
-  for (const [k, v] of Object.entries(b ?? {})) {
-    // 3005: a broken report from a peer (`null`, not an object) is dropped —
-    // reading `reportedAt` from it broke the whole receive.
-    if (!v || typeof v !== 'object' || typeof v.reportedAt !== 'string') continue;
-    const prev = out[k];
-    if (!prev || typeof prev !== 'object' || Date.parse(v.reportedAt) > Date.parse(prev.reportedAt)) out[k] = v;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
-
-/** Sub-Merge der Urheber-Bestätigungen (11.24): Union pro Tag, späteres
- *  confirmedAt gewinnt. Wächst NUR über den Urheber (Aufrufer prüft `senderIsOwner`). */
-function mergeApprovedDates(
-  a?: Record<string, string>,
-  b?: Record<string, string>,
-): Record<string, string> | undefined {
-  if (!a && !b) return undefined;
-  const out: Record<string, string> = { ...(a ?? {}) };
-  for (const [k, v] of Object.entries(b ?? {})) {
-    const prev = out[k];
-    if (!prev || Date.parse(v) > Date.parse(prev)) out[k] = v;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
 
 /**
  * 3005: die Pro-Vorkommen-Marken eines EMPFANGENEN Mitglieds-Eintrags, auf ihre
@@ -979,22 +914,8 @@ function mergeApprovedDates(
  * (`mergeOccurrenceMarks`: `v.updatedAt`) brach dort ab. Eine kaputte Marke
  * fällt weg, die heilen bleiben; nichts Heiles übrig → `undefined`.
  */
-const OCC_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TASK_STATUSES: readonly TaskStatus[] = ['open', 'done', 'snoozed'];
 export function sanitizeOccurrenceMarks(raw: unknown): Record<string, TaskOccurrenceMark> | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const out: Record<string, TaskOccurrenceMark> = {};
-  for (const [date, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!OCC_DATE_RE.test(date) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
-    const m = v as Record<string, unknown>;
-    if (!TASK_STATUSES.includes(m.status as TaskStatus) || typeof m.updatedAt !== 'string') continue;
-    out[date] = {
-      status: m.status as TaskStatus,
-      updatedAt: m.updatedAt,
-      ...(typeof m.snoozedUntil === 'string' ? { snoozedUntil: m.snoozedUntil } : {}),
-    };
-  }
-  return Object.keys(out).length ? out : undefined;
+  return tasksAsk("sanitizeMarks", { raw });
 }
 
 export function applyReceivedInvite(
@@ -1014,213 +935,10 @@ export function applyReceivedInvite(
    */
   senderIsOwner = false,
 ): Task | undefined {
-  // Wiederbelebungs-Schutz: eine hier gelöschte Aufgabe darf ein nachzügelnder
-  // Invite (Outbox-Retry / Re-Send mit altem Stand) nicht zurückbringen. Nur
-  // ein nachweislich JÜNGERER Stand (Sender-Edit nach der Löschung, während ich
-  // noch Mitglied war) überholt die Lösch-Notiz — gleiche Semantik wie der
-  // Geräte-Sync (`internalSaveTask`).
-  if (isResurrection(POT_TASK, incoming.id, incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0)) {
-    return undefined;
-  }
-  // Rückzugs-blinder Re-Invite: auch ein JÜNGERER Content-Stand bringt eine
-  // hier gelöschte Aufgabe nur zurück, wenn der Sender die Löschung GESEHEN
-  // hat. Anker ist MEIN Mitglieder-Eintrag im Paket: Nach einem Austritt
-  // (`task_invite_decline`) trägt der Sender mich aus; erst eine bewusste
-  // Neu-Einladung legt meinen Eintrag FRISCH an (DayView `buildInvitedMembers`
-  // stempelt neue Mitglieder mit jetzt). Ein Edit, der meinen Austritt noch
-  // nicht kannte, schickt dagegen meinen ALTEN Eintrag mit — nicht jünger als
-  // die Lösch-Notiz → verwerfen. Ohne diesen Anker drückte „B tritt aus, A
-  // editiert kurz danach" dem Ausgetretenen die Aufgabe wieder rein (der
-  // Content-LWW allein kann die Fälle nicht unterscheiden). Konto-weit
-  // gedacht: mein Eintrag läuft ggf. unter der Erstgeräte-ID (siehe
-  // `dispatchInviteRemovalMessages`). Gilt genauso nach einem empfangenen
-  // Rückzug (`applyRemoteInviteRevoke` setzt dieselbe Notiz).
-  const deletedAtMs = tombstonedAt(POT_TASK, incoming.id);
-  if (deletedAtMs > 0) {
-    const ownIds = new Set<string>([myDeviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
-    const myEntry = (incoming.invitedMembers ?? []).find((m) => ownIds.has(m.deviceId));
-    const myEntryTs = myEntry?.updatedAt ? Date.parse(myEntry.updatedAt) || 0 : 0;
-    if (myEntryTs <= deletedAtMs) return undefined;
-  }
-  clearTombstone(POT_TASK, incoming.id);
-
-  const all = loadTasks();
-  const idx = all.findIndex((t) => t.id === incoming.id);
-  const stamp = nowIso();
-  const existing = idx >= 0 ? all[idx] : undefined;
-
-  // 817b: Ein lokal ENTKOPPELTES Item (das Mitglied hat auf einer zurückgezogenen
-  // Liste „Behalten" gewählt → `invitedMembers`/`invitedBy` entfernt, `updatedAt`
-  // frisch gestempelt) darf ein NACHZÜGELNDER (nicht neuerer) Invite nicht wieder
-  // teilen. Sonst füllt der Member-Merge unten die alte Mitgliederliste ins
-  // behaltene, private Item zurück, und ein späteres Abhaken schickte ein
-  // `task_status_update` an ein längst zurückgezogenes Ex-Mitglied. Ein NEUERER
-  // Invite (bewusste Neu-Einladung) kommt weiter durch. Greift nur bei bereits
-  // lokal ungeteiltem Item (kein Urheber, keine Mitglieder) — der Erst-Empfang
-  // (kein `existing`) und jede geteilte Aufgabe sind ausgenommen.
-  const decoupledLocalTs = existing?.updatedAt ? Date.parse(existing.updatedAt) || 0 : 0;
-  const incomingInviteTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
-  if (existing && !existing.invitedBy && !(existing.invitedMembers?.length) && incomingInviteTs <= decoupledLocalTs) {
-    return existing;
-  }
-
-  // Freigabe-Aufgabe (5.60): der `requiresApproval`-Stand richtet sich nach dem
-  // ETABLIERTEN lokalen Wert (falls vorhanden), sonst dem eingehenden — sonst
-  // könnte ein Angreifer die Pflicht durch einen Invite ohne das Feld abstreifen.
-  const wasApprovalTask = !!existing?.requiresApproval;
-  const isApprovalTask = wasApprovalTask || !!incoming.requiresApproval;
-  // Nicht-Urheber-Invite auf einer Freigabe-Aufgabe: der Absender darf keine
-  // Erledigung/Meldung fremder Mitglieder behaupten. Bei einer bereits lokal
-  // etablierten Freigabe-Aufgabe (`wasApprovalTask`) greift der Schutz auch,
-  // wenn der eingehende Stand das Feld (böswillig) weglässt.
-  const guardMembers = (wasApprovalTask || isApprovalTask) && !senderIsOwner;
-
-  // Mitglieder pro Eintrag über den eigenen updatedAt-Anker mergen — lokaler
-  // Stand bleibt erhalten, sofern er nicht älter als der eingehende ist.
-  const memberMap = new Map<string, TaskInvitedMember>();
-  for (const m of existing?.invitedMembers ?? []) memberMap.set(m.deviceId, m);
-  // On an ESTABLISHED task only the owner's account says who is in and what
-  // the task says (2944, round-2 finding): any other proven sender — a member
-  // relaying its copy — neither adds an entry nor speaks for another member's
-  // entry. Until 2944 a member wrote a stranger into the task (who from then
-  // on received every status) or rewrote the content with a newer stamp.
-  const foreignRelay = !!existing && !senderIsOwner;
-  for (const m of incoming.invitedMembers ?? []) {
-    const local = memberMap.get(m.deviceId);
-    if (foreignRelay && (!local || m.deviceId !== senderDeviceId)) continue;
-    // Härtung (5.60): ein Nicht-Urheber-Invite darf `done`/`pendingApproval`
-    // nicht durchbringen — done kommt ausschließlich über die Urheber-Decision
-    // (`applyRemoteApprovalDecision`), eine Meldung über den gebundenen
-    // `task_approval_report`-Weg. Der lokale Stand bleibt unangetastet.
-    // Wholesale-Basis (Status/Name/Einzel-Slot pendingApproval) wie bisher:
-    let base: TaskInvitedMember;
-    if (guardMembers && (m.status === 'done' || m.pendingApproval)) {
-      // Nicht-Urheber darf done/Einzel-Slot nicht durchbringen → lokalen Stand behalten.
-      base = local ?? { deviceId: m.deviceId, name: m.name, status: 'open', updatedAt: m.updatedAt };
-    } else if (!local || Date.parse(m.updatedAt) > Date.parse(local.updatedAt)) {
-      base = m;
-    } else {
-      base = local;
-    }
-    // Pro-Vorkommen-Maps (11.24) SUB-mergen — unabhängig vom Wholesale-Stempel,
-    // sonst überschriebe ein Invite laufende Vorkommen. `approvedDates`
-    // (Bestätigt-Autorität) wächst NUR über den Urheber; `pendingApprovals`
-    // ebenso nur über einen Urheber-Invite (der Melde-Weg läuft über
-    // `task_approval_report`, nicht über den Invite).
-    const mergedPending = guardMembers
-      ? local?.pendingApprovals
-      : mergePendingApprovals(local?.pendingApprovals, m.pendingApprovals);
-    const mergedApproved = senderIsOwner
-      ? mergeApprovedDates(local?.approvedDates, m.approvedDates)
-      : local?.approvedDates;
-    // Per-occurrence marks (2944 e6) merge per key, like the maps above; on an
-    // approval task a non-owner invite brings none (the done of an occurrence
-    // there is `approvedDates`, written by the owner only).
-    const mergedOccurrences = guardMembers
-      ? local?.occurrences
-      : mergeOccurrenceMarks(local?.occurrences, sanitizeOccurrenceMarks(m.occurrences));
-    const entry: TaskInvitedMember = { ...base, pendingApprovals: mergedPending, approvedDates: mergedApproved };
-    if (mergedOccurrences) entry.occurrences = mergedOccurrences; else delete entry.occurrences;
-    memberMap.set(m.deviceId, entry);
-  }
-  // The owner's word on WHO is in (2944 e8): an entry only I still hold, that
-  // the owner's newer state does not carry and that did not change after it,
-  // was taken out there (member removed from the task or its list). Kept, it
-  // went on receiving every status of mine. Only the established owner's
-  // account removes; my own entry is never removed here (my leave/removal runs
-  // over decline/revoke).
-  const myIds = new Set<string>([myDeviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
-  if (existing && senderIsOwner && Array.isArray(incoming.invitedMembers)) {
-    const carried = new Set(incoming.invitedMembers.map((m) => m.deviceId));
-    const incomingStamp = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
-    for (const [id, m] of memberMap) {
-      if (carried.has(id) || myIds.has(id)) continue;
-      if ((Date.parse(m.updatedAt) || 0) <= incomingStamp) memberMap.delete(id);
-    }
-  }
-  // MY entry account-wide (2944 e5): a task shared to my account may carry me
-  // under my other device's id — a second entry for the same person would be a
-  // duplicate member everywhere.
-  let ownKey = memberMap.has(myDeviceId)
-    ? myDeviceId
-    : Array.from(memberMap.keys()).find((id) => myIds.has(id));
-  if (!ownKey) {
-    ownKey = myDeviceId;
-    memberMap.set(myDeviceId, {
-      deviceId: myDeviceId,
-      name: myName,
-      status: 'open',
-      updatedAt: stamp,
-    });
-  }
-  const members = Array.from(memberMap.values());
-  const ownMember = memberMap.get(ownKey)!;
-
-  // Inhalt per LWW: neuerer Stand gewinnt. Eigener Master-Stempel wird dabei
-  // nicht künstlich gebumpt (analog applyRemoteMemberStatus).
-  const existingTs = existing?.updatedAt ? Date.parse(existing.updatedAt) : 0;
-  const incomingTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : 0;
-  const content = existing && (foreignRelay || existingTs >= incomingTs) ? existing : incoming;
-
-  // Urheber (`invitedBy`) ist bei JEDER etablierten Aufgabe stabil: ein
-  // Nicht-Urheber-Invite darf ihn NICHT wechseln — sonst drehte ein Mitglied
-  // das Eigentum auf sich und löschte die Aufgabe anschließend bei allen per
-  // `task_invite_revoke` (dessen Prüfung allein an `invitedBy` hängt; ebenso
-  // die Entscheidungs-Hoheit in `applyRemoteApprovalDecision`). Auch ein
-  // lokal LEERES `invitedBy` bleibt leer — die Aufgabe ist dann selbst
-  // angelegt und gehört MIR. Beim ersten Empfang (kein `existing`) lädt der
-  // Invite legitim ein; dort gilt der behauptete Urheber.
-  const nextInvitedBy = (existing && !senderIsOwner)
-    ? existing.invitedBy
-    : (incoming.invitedBy ?? senderDeviceId);
-  // `requiresApproval` bei etablierter Freigabe-Aufgabe nicht durch einen
-  // Nicht-Urheber-Invite abschaltbar (sonst fiele der done-Guard danach weg).
-  const nextRequiresApproval = (wasApprovalTask && !senderIsOwner)
-    ? existing!.requiresApproval
-    : content.requiresApproval;
-
-  // Master-Status/-Snooze aus dem EIGENEN Mitglieder-Eintrag. Recurrente
-  // Aufgaben führen den Status pro Vorkommen — Master bleibt wie geliefert.
-  // snoozedUntil lebt nicht im Member-Eintrag, daher beim eigenen Snooze den
-  // lokalen Wert behalten (vom letzten setLocalMemberStatus).
-  const ownSnoozedUntil =
-    ownMember.status === 'snoozed' ? existing?.snoozedUntil : undefined;
-
-  const merged: Task = {
-    ...content,
-    invitedMembers: members,
-    invitedBy: nextInvitedBy,
-    requiresApproval: nextRequiresApproval,
-    status: content.recurrence ? content.status : ownMember.status,
-    snoozedUntil: content.recurrence ? content.snoozedUntil : ownSnoozedUntil,
-    // Eigener Erledigungs-Anker überlebt Sender-Inhalts-Edits (Forgejo #63) —
-    // analog zum Status: der Kalender hängt Erledigte am completedAt-Tag auf,
-    // ein Sender-Edit darf den Tag nicht verschieben/löschen.
-    completedAt: content.recurrence
-      ? content.completedAt
-      : ownMember.status === 'done'
-        ? (existing?.completedAt ?? content.completedAt)
-        : undefined,
-    // The per-occurrence maps are MY ticks on this device (2944 e6) — the
-    // sender's own ticks never come into them. Until 2944 the content LWW put
-    // the author's `completedDates` over mine: an occurrence he ticked showed
-    // done for me, one I ticked fell open again with his next edit.
-    completedDates: existing?.completedDates,
-    snoozedDates: existing?.snoozedDates,
-    occStamps: existing?.occStamps,
-    updatedAt: content.updatedAt ?? stamp,
-  };
-  // 3005x: the own identity the task ARRIVED under speaks for it (`itemSpeaker`)
-  // — recorded here on first receipt, kept after, never the sender's word.
-  const arrivedAs = existing ? arrivedAsOf(existing) : myDeviceId;
-  if (arrivedAs) (merged as Task & ArrivedItem).arrivedAs = arrivedAs;
-  else delete (merged as Task & ArrivedItem).arrivedAs;
-
-  if (idx < 0) all.push(merged);
-  else all[idx] = merged;
-  saveTasks(all);
-  reconcileTaskScheduling(merged, merged.id);
-  return merged;
+  return tasksAct<Task | undefined>("receivedInvite", {
+    incoming, myDeviceId, myName, senderDeviceId, senderIsOwner, own: [...ownDeviceIds()],
+    tomb: tombstonedAt(POT_TASK, incoming.id),
+  });
 }
 
 /**
@@ -1235,8 +953,7 @@ export function establishedTaskOwner(
   claimedOwner: string | undefined,
   myDeviceId: string,
 ): string | undefined {
-  const local = loadTasks().find((t) => t.id === taskId);
-  return local ? (local.invitedBy ?? myDeviceId) : claimedOwner;
+  return tasksAsk("establishedOwner", { taskId, claimedOwner, myDeviceId });
 }
 
 /**
@@ -1273,18 +990,7 @@ export function applyRemoteInviteRevoke(
   origin: RevokeOrigin,
   deletedAtMs: number,
 ): boolean {
-  const all = loadTasks();
-  const idx = all.findIndex((t) => t.id === taskId);
-  if (idx < 0) return false;
-  const target = all[idx];
-  // Not the creator's account on this line → not a withdrawal (see above).
-  if (!target.invitedBy || !isSenderAccountProven(target.invitedBy, transportPeerId)) return false;
-  if (target.revoked && target.revoked.origin === origin) return true; // idempotent
-  const next: Task = { ...target, revoked: { origin, at: deletedAtMs }, updatedAt: nowIso() };
-  all[idx] = next;
-  saveTasks(all);
-  broadcastTaskUpsert(next, 'update');
-  return true;
+  return tasksAct<boolean>("inviteRevoke", { taskId, peer: transportPeerId, origin, deletedAtMs });
 }
 
 /**
@@ -1294,20 +1000,7 @@ export function applyRemoteInviteRevoke(
  * Tombstone. Synct auf die eigenen Geräte.
  */
 export function keepRevokedTask(taskId: string): void {
-  const all = loadTasks();
-  const idx = all.findIndex((t) => t.id === taskId);
-  if (idx < 0 || !all[idx].revoked) return;
-  const before = all[idx];
-  const next: Task = { ...before, updatedAt: nowIso() };
-  delete next.revoked;
-  delete next.invitedMembers;
-  delete next.invitedBy;
-  delete next.requiresApproval; // Freigabe-Pflicht hängt am Teilen — privat sinnlos
-  all[idx] = next;
-  saveTasks(all);
-  broadcastTaskUpsert(next, 'update');
-  // Private now — the approval photos of the shared task have no place left (2944 e12).
-  dropApprovalPhotos(before);
+  tasksAct("keepRevoked", { taskId });
 }
 
 /**
@@ -1317,10 +1010,7 @@ export function keepRevokedTask(taskId: string): void {
  * (`removeTaskInternal` → `broadcastTaskRemove`).
  */
 export function deleteRevokedTask(taskId: string): void {
-  const target = loadTasks().find((t) => t.id === taskId);
-  if (!target?.revoked) return;
-  markTombstone(POT_TASK, taskId, Date.now());
-  removeTaskInternal(taskId, false);
+  tasksAct("deleteRevoked", { taskId });
 }
 
 /**
@@ -1335,7 +1025,7 @@ export function deleteRevokedTask(taskId: string): void {
  * dortigen Edit wieder einladen. Der Austrag IST eine Inhalts-Änderung (anders
  * als die reine Status-Kosmetik in `applyRemoteMemberStatus`).
  *
- * WHO LEFT is the person, not the device ({@link answererEntries}, 1967a) — so
+ * WHO LEFT is the person, not the device (the core's `answerers`, 1967a) — so
  * a leave sent from a sibling device is not dropped in silence any more, and it
  * takes EVERY entry of that person out. Leaving one behind would re-invite her
  * at the next edit, which is exactly what the function exists to prevent.
@@ -1350,34 +1040,9 @@ export function applyRemoteInviteDecline(
   updatedAt: string,
   transportPeerId: string | null,
 ): boolean {
-  const all = loadTasks();
-  const idx = all.findIndex((t) => t.id === taskId);
-  if (idx < 0) return false;
-  const master = all[idx];
-  const members = master.invitedMembers ?? [];
-  const hits = answererEntries(members, deviceId, transportPeerId);
-  if (hits.length === 0) return false;
-  const newest = Math.max(...hits.map((i) => Date.parse(members[i].updatedAt)));
-  if (newest >= Date.parse(updatedAt)) return false;
-  const leaving = new Set(hits.map((i) => members[i]));
-  const remaining = members.filter((m) => !leaving.has(m));
-  // Bleibt nur noch mein eigenes Konto übrig (alle eigenen Geräte-IDs zählen
-  // dazu) → Aufgabe ist nicht mehr geteilt.
-  const myIds = new Set<string>([
-    loadIdentity()?.deviceId ?? "",
-    ...ownDeviceIds(), // 3301 (H5c): profiles too
-  ]);
-  const stillShared = remaining.some((m) => !myIds.has(m.deviceId));
-  const next: Task = {
-    ...master,
-    invitedMembers: stillShared ? remaining : undefined,
-    invitedBy: stillShared ? master.invitedBy : undefined,
-    updatedAt: nowIso(),
-  };
-  all[idx] = next;
-  saveTasks(all);
-  broadcastTaskUpsert(next, 'update');
-  return true;
+  return tasksAct<boolean>("inviteDecline", {
+    taskId, deviceId, updatedAt, peer: transportPeerId, me: loadIdentity()?.deviceId ?? "", own: [...ownDeviceIds()],
+  });
 }
 
 /**
@@ -1389,7 +1054,7 @@ export function applyRemoteInviteDecline(
  * Rückzug kann aber von jedem verknüpften Gerät desselben Kontos kommen.
  */
 export function getTaskListOwner(listId: string): string | undefined {
-  return loadStoredTaskLists().find((l) => l.id === listId)?.invitedBy;
+  return tasksAsk("listOwner", { listId });
 }
 
 /**
@@ -1408,21 +1073,7 @@ export function applyRemoteListInviteRevoke(
   origin: RevokeOrigin,
   deletedAtMs: number,
 ): boolean {
-  const stored = loadStoredTaskLists();
-  const idx = stored.findIndex((l) => l.id === listId);
-  if (idx < 0) return false;
-  const list = stored[idx];
-  if (!list.invitedBy) return false; // eigene (nicht eingeladene) Liste — kein Rückzug
-  if (list.revoked && list.revoked.origin === origin) return true; // idempotent
-  const next: StoredTaskList = {
-    ...list,
-    revoked: { origin, at: deletedAtMs },
-    updatedAt: nowIso(),
-  };
-  stored[idx] = next;
-  saveStoredTaskLists(stored);
-  broadcastTaskListUpsert(next, "update");
-  return true;
+  return tasksAct<boolean>("listInviteRevoke", { listId, origin, deletedAtMs });
 }
 
 /**
@@ -1432,31 +1083,7 @@ export function applyRemoteListInviteRevoke(
  * Liste ja behalten). Die Änderung synct auf die eigenen Geräte.
  */
 export function keepRevokedList(listId: string): void {
-  const stored = loadStoredTaskLists();
-  const idx = stored.findIndex((l) => l.id === listId);
-  if (idx < 0 || !stored[idx].revoked) return;
-  const next: StoredTaskList = { ...stored[idx], updatedAt: nowIso() };
-  delete next.revoked;
-  delete next.invitedMembers;
-  delete next.invitedBy;
-  stored[idx] = next;
-  saveStoredTaskLists(stored);
-  broadcastTaskListUpsert(next, "update");
-  // Items entkoppeln — ab jetzt meine eigenen, nicht mehr geteilt.
-  const tasks = loadTasks();
-  const touched: Task[] = [];
-  for (const t of tasks) {
-    if (t.listId === listId && (t.invitedMembers || t.invitedBy)) {
-      delete t.invitedMembers;
-      delete t.invitedBy;
-      t.updatedAt = nowIso();
-      touched.push(t);
-    }
-  }
-  if (touched.length > 0) {
-    saveTasks(tasks);
-    for (const t of touched) broadcastTaskUpsert(t, "update");
-  }
+  tasksAct("keepRevokedList", { listId });
 }
 
 /**
@@ -1467,14 +1094,7 @@ export function keepRevokedList(listId: string): void {
  * mich entfernt); die eigenen Geräte ziehen über den Geräte-Sync still mit.
  */
 export function deleteRevokedList(listId: string): void {
-  const items = loadTasks().filter((t) => t.listId === listId);
-  for (const t of items) removeTaskInternal(t.id, false);
-  const stored = loadStoredTaskLists();
-  const next = stored.filter((l) => l.id !== listId);
-  if (next.length !== stored.length) {
-    saveStoredTaskLists(next);
-    broadcastTaskListRemove(listId);
-  }
+  tasksAct("deleteRevokedList", { listId });
 }
 
 /**
@@ -1488,85 +1108,9 @@ export function setListMembers(
   listId: string,
   members: TaskListInvitedMember[],
 ): TaskList | undefined {
-  const stored = loadStoredTaskLists();
-  const idx = stored.findIndex((l) => l.id === listId);
-  if (idx < 0) return undefined;
-  const prevMembers = stored[idx].invitedMembers ?? [];
-  const stamp = nowIso();
-  const nextMeta: StoredTaskList = {
-    ...stored[idx],
-    invitedMembers: members.length > 0 ? members : undefined,
-    updatedAt: stamp,
-  };
-  stored[idx] = nextMeta;
-  saveStoredTaskLists(stored);
-  broadcastTaskListUpsert(nextMeta, 'update');
-
-  // Rausgeworfene Mitglieder (817b): wer vorher drin war und jetzt nicht mehr,
-  // bekommt einen `task_list_invite_revoke` (origin `removed`) — bei ihm
-  // erscheint der Behalten/Löschen-Banner. Eigene Geräte zählen nicht als
-  // rausgeworfen (Konto-Sync). Nur der Ersteller wirft raus (Guard im Dispatch).
-  const me = loadIdentity();
-  const myIds = new Set<string>([me?.deviceId ?? "", ...ownDeviceIds()]); // 3301 (H5c): profiles too
-  const newIds = new Set(members.map((m) => m.deviceId));
-  const removed = prevMembers
-    .map((m) => m.deviceId)
-    .filter((d) => d && !newIds.has(d) && !myIds.has(d));
-  if (removed.length > 0) dispatchListRevokeMessages(nextMeta, "removed", removed);
-
-  // 2944 (e8): who left the LIST leaves its items too. Until 2944 the removed
-  // member stayed on every item — my next edit or tick of an item went on
-  // reaching them, and a removed member's kept copy was shared again by it.
-  // Leaving the list un-shared takes every former list member out.
-  const leftIds = new Set(removed);
-  const listShared = members.some((m) => !myIds.has(m.deviceId));
-  const tasks = loadTasks();
-  let mutated = false;
-  for (const t of tasks) {
-    if (t.listId !== listId) continue;
-    const memberMap = new Map<string, TaskInvitedMember>();
-    for (const m of t.invitedMembers ?? []) {
-      if (leftIds.has(m.deviceId)) { mutated = true; t.updatedAt = stamp; continue; }
-      memberMap.set(m.deviceId, m);
-    }
-    if (!listShared) {
-      // The list is not shared any more (only my own account left on it) → its
-      // items are private again, as `removeTaskList` does for a deleted shared
-      // list.
-      if ((t.invitedMembers ?? []).some((m) => !myIds.has(m.deviceId))) {
-        delete t.invitedMembers;
-        delete t.invitedBy;
-        delete t.requiresApproval;
-        t.updatedAt = stamp;
-        mutated = true;
-      }
-      continue;
-    }
-    for (const lm of members) {
-      if (!memberMap.has(lm.deviceId)) {
-        memberMap.set(lm.deviceId, {
-          deviceId: lm.deviceId,
-          name: lm.name,
-          status: 'open',
-          updatedAt: stamp,
-        });
-      }
-    }
-    const nextMembers = Array.from(memberMap.values());
-    const had = (t.invitedMembers ?? []).length;
-    if (nextMembers.length !== had || t.updatedAt === stamp) {
-      t.invitedMembers = nextMembers;
-      t.updatedAt = stamp;
-      mutated = true;
-    }
-  }
-  if (mutated) {
-    saveTasks(tasks);
-    for (const t of tasks) {
-      if (t.listId === listId) broadcastTaskUpsert(t, 'update');
-    }
-  }
-  return { ...nextMeta, items: tasks.filter((t) => t.listId === listId) };
+  return tasksAct<TaskList | undefined>("setListMembers", {
+    listId, members, me: loadIdentity()?.deviceId ?? "", own: [...ownDeviceIds()],
+  });
 }
 
 /**
@@ -1605,63 +1149,10 @@ export function applyReceivedListInvite(
    */
   senderIsOwnerOf: (ownerRef: string) => boolean = () => false,
 ): TaskList | undefined {
-  // Wiederbelebungs-Schutz analog `applyReceivedInvite`: eine hier gelöschte
-  // Liste darf ein nachzügelnder Invite mit altem Stand nicht zurückbringen.
-  const incomingListTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
-  if (isResurrection(POT_TASK_LIST, incoming.id, incomingListTs)) return undefined;
-  clearTombstone(POT_TASK_LIST, incoming.id);
-
-  const stored = loadStoredTaskLists();
-  const idx = stored.findIndex((l) => l.id === incoming.id);
-  const members = (incoming.invitedMembers ?? []).slice();
-  // My row account-wide (2944 e5): the list may carry me under my other
-  // device's id — a second row for me would be a duplicate member.
-  const myListIds = new Set<string>([myDeviceId, ...ownDeviceIds()]);
-  if (!members.some((m) => myListIds.has(m.deviceId))) {
-    members.push({ deviceId: myDeviceId, name: NO_NAME, role: 'editor' });
-  }
-  const meta: StoredTaskList = {
-    id: incoming.id,
-    title: incoming.title,
-    createdAt: incoming.createdAt,
-    updatedAt: incoming.updatedAt ?? nowIso(),
-    invitedMembers: members,
-    invitedBy: idx >= 0 ? stored[idx].invitedBy : senderDeviceId,
-  };
-  // 3005x: the identity the list arrived under (first receipt only, see `applyReceivedInvite`).
-  const listArrivedAs = idx >= 0 ? arrivedAsOf(stored[idx]) : myDeviceId;
-  if (listArrivedAs) (meta as StoredTaskList & ArrivedItem).arrivedAs = listArrivedAs;
-  // Bestands-Items materialisieren — unabhängig vom Metadaten-LWW-Ausgang, da
-  // jedes Item separat via LWW merged. Items tragen ihre `listId` bereits. Der
-  // Listen-Eigentümer ist NICHT zwangsläufig der Urheber der Items: Mitglieder
-  // dürfen eigene Items anlegen, und die reisen in diesem Paket mit. Den Urheber
-  // liest `applyReceivedInvite` deshalb am Item selbst, der Absender ist dort nur
-  // Fallback. `senderIsOwner` wird pro Item gegen den ETABLIERTEN Urheber
-  // festgestellt (analog `handleTaskInvite`) — so heilt ein gekippter Bestand
-  // (etablierter Urheber = Absender gibt ab), ohne dass ein fremdes Mitglied
-  // das Eigentum per Listen-Paket an sich drehen kann.
-  for (const item of incoming.items ?? []) {
-    if (item.listId !== incoming.id) continue;
-    const ownerRef = establishedTaskOwner(item.id, item.invitedBy, myDeviceId);
-    applyReceivedInvite(item, myDeviceId, myName, senderDeviceId, !!ownerRef && senderIsOwnerOf(ownerRef));
-  }
-  if (idx < 0) {
-    stored.push(meta);
-  } else {
-    // The list's title and members are the OWNER's (2944 e7): on an established
-    // list they change only from the line of the stored owner's account — a
-    // self-made list (no `invitedBy`) is mine, so only my own devices. Until
-    // 2944 any member's newer list invite replaced both: a member added a
-    // stranger, and the owner's next item went to the stranger too. Items
-    // above are not affected — each carries its own author.
-    const ownerRef = stored[idx].invitedBy ?? myDeviceId;
-    const existingTs = stored[idx].updatedAt ? Date.parse(stored[idx].updatedAt!) : 0;
-    const incomingTs = meta.updatedAt ? Date.parse(meta.updatedAt) : 0;
-    if (!senderIsOwnerOf(ownerRef) || existingTs >= incomingTs) {
-      return { ...stored[idx], items: loadTasks().filter((t) => t.listId === meta.id) };
-    }
-    stored[idx] = meta;
-  }
-  saveStoredTaskLists(stored);
-  return { ...meta, items: loadTasks().filter((t) => t.listId === meta.id) };
+  const tombs: Record<string, number> = {};
+  for (const item of (incoming.items as Array<Task | null> | undefined) ?? []) tombs[String(item?.id)] = tombstonedAt(POT_TASK, item?.id as string);
+  return tasksCall<TaskList | undefined>(true, "receivedListInvite", {
+    incoming, myDeviceId, myName, senderDeviceId, own: [...ownDeviceIds()],
+    tomb: tombstonedAt(POT_TASK_LIST, incoming.id), tombs,
+  }, senderIsOwnerOf);
 }

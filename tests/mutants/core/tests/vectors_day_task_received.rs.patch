@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/received.rs b/core/src/cards/day/received.rs
+--- a/core/src/cards/day/received.rs
++++ b/core/src/cards/day/received.rs
+@@ -476,7 +476,7 @@
+         let before = all[idx].clone();
+         let mut next = before.spread();
+         next.set("updatedAt", self.now_iso());
+-        for k in ["revoked", "invitedMembers", "invitedBy", "requiresApproval"] {
++        for k in ["revoked", "invitedMembers", "invitedBy"] { // mutant 3897r: a kept withdrawn task keeps the approval duty of the shared one
+             next.remove(k);
+         }
+         let next = Jv::Obj(next);

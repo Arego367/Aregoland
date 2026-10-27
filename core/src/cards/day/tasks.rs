@@ -359,7 +359,7 @@ impl<'a> Session<'a> {
         self.read_store(&keys::AREGOLAND_TASK_LISTS, &keys::AREGOLAND_TASK_LISTS_CORRUPT)
     }
 
-    fn save_lists(&mut self, lists: &[Jv]) {
+    pub(crate) fn save_lists(&mut self, lists: &[Jv]) {
         self.write(&keys::AREGOLAND_TASK_LISTS, store::stringify(&Jv::Arr(lists.to_vec())).unwrap_or_default());
         self.effect("saved", vec![("store", Jv::s("lists"))]);
     }
@@ -1670,6 +1670,9 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "locked" => Some(Jv::Bool(super::members::locked(g("item"), g("myDeviceId"), &super::members::own_of(g("own")))?)),
         "includes" => Some(Jv::Bool(includes(g("items"), g("taskId"))?)),
         "doneEvents" => Some(list(s.done_events(g("rangeStart"), g("rangeEnd"))?)),
+        "sanitizeMarks" => super::received::sanitize_marks(g("raw"))?,
+        "establishedOwner" => s.established_owner(g("taskId"), g("claimedOwner"), g("myDeviceId"))?,
+        "listOwner" => s.list_owner(g("listId"))?,
         other => return Err(CoreError::Format(format!("day tasks question: unknown variant `{other}`"))),
     };
     // A question writes nothing but the put-aside text of an unreadable store.
@@ -1722,6 +1725,23 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             s.remove_list(g("id"))?;
             (Ok(None), false)
         }
+        "receivedInvite" => {
+            let own = super::members::own_of(g("own"));
+            let sio = matches!(g("senderIsOwner"), Some(Jv::Bool(true)));
+            (Ok(s.received_invite(g("incoming"), g("myDeviceId"), g("myName"), g("senderDeviceId"), sio, &own, to_num(g("tomb")))?.0), false)
+        }
+        "receivedListInvite" => {
+            let own = super::members::own_of(g("own"));
+            (Ok(s.received_list_invite(g("incoming"), g("myDeviceId"), g("myName"), g("senderDeviceId"), &own, to_num(g("tomb")), g("tombs"))?), false)
+        }
+        "inviteRevoke" => (Ok(Some(Jv::Bool(s.invite_revoke(g("taskId"), g("origin"), g("deletedAtMs"))?))), false),
+        "keepRevoked" => (Ok(s.keep_revoked(g("taskId")).map(|_| None)?), false),
+        "deleteRevoked" => (Ok(s.delete_revoked(g("taskId")).map(|_| None)?), false),
+        "inviteDecline" => (Ok(Some(Jv::Bool(s.invite_decline(g("taskId"), g("deviceId"), g("updatedAt"), g("me"), &super::members::own_of(g("own")))?))), false),
+        "listInviteRevoke" => (Ok(Some(Jv::Bool(s.list_invite_revoke(g("listId"), g("origin"), g("deletedAtMs"))?))), false),
+        "keepRevokedList" => (Ok(s.keep_revoked_list(g("listId")).map(|_| None)?), false),
+        "deleteRevokedList" => (Ok(s.delete_revoked_list(g("listId")).map(|_| None)?), false),
+        "setListMembers" => (Ok(s.set_list_members(g("listId"), g("members"), g("me"), &super::members::own_of(g("own")))?), false),
         other => return Err(CoreError::Format(format!("day tasks action: unknown variant `{other}`"))),
     };
     if need_id || !s.clock.need.is_empty() {

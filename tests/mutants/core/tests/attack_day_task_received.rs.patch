@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/received.rs b/core/src/cards/day/received.rs
+--- a/core/src/cards/day/received.rs
++++ b/core/src/cards/day/received.rs
+@@ -292,7 +292,7 @@
+                 map.set(or_undef(get(Some(&m), "deviceId")?.cloned()), m.clone());
+             }
+         }
+-        let foreign_relay = ex.is_some() && !sio;
++        let foreign_relay = false; // mutant 3897r: any member relaying its copy speaks for the task
+         for m in iterate_or_empty(get(incoming, "invitedMembers")?)? {
+             let dev = or_undef(get(Some(&m), "deviceId")?.cloned());
+             let local = map.get(&dev).cloned();
