@@ -3119,7 +3119,10 @@ fi
   # Proof (1622a, measured 2026-09-25 on 6747c685+work): red when
   #   src/app/lib/account-key-lineage.ts convergedPredecessors(): `|| rec.kind
   #   !== "merge"` removed -> 1 red ('4 rotate'); the `judgeAccountKeyAgainstPin
-  #   (…) === "successor"` condition removed -> 2 red ('4 Gabelung'); in
+  #   (…) === "successor"` condition removed -> 2 red ('4 Gabelung') — since
+  #   3906ae both rules are in core/src/cards/account/lineage.rs `converged()`,
+  #   held there by core/tests/vectors_account_key_lineage.rs (both removed:
+  #   red — the rotate chain and the forked K3 converge into nothing); in
   #   group-actor-proof.ts verifyGroupActorProof() Glied 3 back to the strict
   #   verifyAccountKeyCertificate -> 2 red (Lage D arrives, new receiver); in
   #   buildGroupActorProof() `?? await getActorAccountKeyCertSig(lineage)`

@@ -76,10 +76,11 @@ const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports'])
  * child-link code by the scanner synchronously (3906b), the own device roster
  * by every gate on an own device's frame (3906c), the contacts' rosters by
  * every fan-out to a contact's devices (3906p), the account key by every
- * pairing payload and device list it signs (3906e). Card 2's other parts
+ * pairing payload and device list it signs (3906e), its succession graph by
+ * the person index and every received device list (3906ae). Card 2's other parts
  * (and its read model) are in the cards module.
  */
-const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey']);
+const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage']);
 
 /**
  * Card 11's parts that live in the START module (3893a): the groups, read by

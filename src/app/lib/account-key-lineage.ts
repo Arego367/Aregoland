@@ -63,8 +63,14 @@
  *    „nicht abgelöst".
  */
 
-import { deriveDeviceIdFromJwk, signData, verifyData } from "@/app/auth/crypto";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { signData } from "@/app/auth/crypto";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3906ae: the graph, its store and its verdicts live in the core's account
+// card (part `lineage`, start module, `core/src/cards/account/lineage.rs`);
+// here stay making a succession (both private halves sign), the page's
+// event and the key's declaration, where the doors read it.
 
 export type AccountKeySuccessionKind = "rotate" | "merge";
 
@@ -84,9 +90,6 @@ export interface AccountKeySuccession {
   /** Unterschrift von `next` über dieselbe Form. */
   nextSig: string;
 }
-
-/** Domänen-Trenner — mit keiner anderen Konto-Unterschrift verwechselbar. */
-const SUCCESSION_DOMAIN = "aregoland-account-key-succession:v1:";
 
 /**
  * So viele Aussagen reisen höchstens an EINER Nachricht mit — die jüngsten. Ein
@@ -113,10 +116,7 @@ export const EDGES_PER_ORIGIN = 32;
  */
 export const MAX_ORIGINS = 1024;
 
-/** Obergrenze eines Wegs durch die Nachfolge — darüber gilt „mehrdeutig". */
-const MAX_WALK = 64;
-
-const STORE_KEY = localKey("aregoland_account_key_lineage", {
+localKey("aregoland_account_key_lineage", {
   stays: "device",
   why: "Welche Konto-Schlüssel dieses Gerät als abgelöst gesehen hat, samt den Unterschriften, die das belegen.",
 });
@@ -124,15 +124,17 @@ const STORE_KEY = localKey("aregoland_account_key_lineage", {
 /** Feuert, sobald eine neue Ablösung bekannt ist — gemerkte Urteile gelten dann nicht mehr. */
 export const ACCOUNT_KEY_LINEAGE_CHANGED_EVENT = "aregoland-account-key-lineage-changed";
 
-function canonicalPub(jwk: JsonWebKey | null | undefined): string {
-  if (!jwk) return "";
-  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { lineage: question });
 }
 
-function successionCanonical(r: Pick<AccountKeySuccession, "kind" | "prev" | "next" | "at">): string {
-  return SUCCESSION_DOMAIN + JSON.stringify({
-    kind: r.kind, prev: canonicalPub(r.prev), next: canonicalPub(r.next), at: r.at,
-  });
+function act<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { lineage: action });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
 }
 
 function publicOnly(jwk: JsonWebKey): JsonWebKey {
@@ -140,16 +142,7 @@ function publicOnly(jwk: JsonWebKey): JsonWebKey {
 }
 
 export function wellFormedSuccession(r: unknown): r is AccountKeySuccession {
-  const c = r as AccountKeySuccession | null;
-  return !!c
-    && c.v === 1
-    && (c.kind === "rotate" || c.kind === "merge")
-    && !!c.prev && typeof c.prev === "object" && typeof c.prev.x === "string" && typeof c.prev.y === "string"
-    && !!c.next && typeof c.next === "object" && typeof c.next.x === "string" && typeof c.next.y === "string"
-    && typeof c.at === "string"
-    && typeof c.prevSig === "string" && !!c.prevSig
-    && typeof c.nextSig === "string" && !!c.nextSig
-    && canonicalPub(c.prev) !== canonicalPub(c.next);
+  return ask<boolean>({ q: "wellFormed", r: wire(r) });
 }
 
 /**
@@ -165,9 +158,9 @@ export async function createAccountKeySuccession(
   at: string = new Date().toISOString(),
 ): Promise<AccountKeySuccession | null> {
   const base = { kind, prev: publicOnly(prev.publicKeyJwk), next: publicOnly(next.publicKeyJwk), at };
-  if (canonicalPub(base.prev) === canonicalPub(base.next)) return null;
+  if (JSON.stringify(base.prev) === JSON.stringify(base.next)) return null;
   try {
-    const canon = successionCanonical(base);
+    const canon = ask<string>({ q: "canonical", kind: wire(base.kind), prev: wire(base.prev), next: wire(base.next), at: wire(base.at) });
     const prevSig = await signData({ keyType: "jwk", privateKeyJwk: prev.privateKeyJwk }, canon);
     const nextSig = await signData({ keyType: "jwk", privateKeyJwk: next.privateKeyJwk }, canon);
     const rec: AccountKeySuccession = { v: 1, ...base, prevSig, nextSig };
@@ -179,33 +172,10 @@ export async function createAccountKeySuccession(
   }
 }
 
-/** Nachgerechnete Aussagen dieser Sitzung (kanonische Form + beide Unterschriften). */
-const verifiedMemo = new Set<string>();
-
-function memoKey(r: AccountKeySuccession): string {
-  return `${successionCanonical(r)}|${r.prevSig}|${r.nextSig}`;
-}
-
 /** Beide Unterschriften nachrechnen. Kein Rückfall, keine halbe Aussage. */
 export async function verifyAccountKeySuccession(raw: unknown): Promise<boolean> {
-  if (!wellFormedSuccession(raw)) return false;
-  const key = memoKey(raw);
-  if (verifiedMemo.has(key)) return true;
-  const canon = successionCanonical(raw);
-  const ok = await verifyData(raw.prev, raw.prevSig, canon).catch(() => false)
-    && await verifyData(raw.next, raw.nextSig, canon).catch(() => false);
-  if (ok) {
-    if (verifiedMemo.size >= 4096) verifiedMemo.clear();
-    verifiedMemo.add(key);
-  }
-  return ok;
+  return ask<boolean>({ q: "verify", raw: wire(raw) });
 }
-
-// ── Fingerabdruck ────────────────────────────────────────────────────────────
-
-const fingerprintMemo = new Map<string, string>();
-/** Die Gegenrichtung für die synchronen Leser: Fingerabdruck → kanonischer Schlüssel. */
-const canonByFingerprint = new Map<string, string>();
 
 /**
  * Der Fingerabdruck eines Konto-Schlüssels — dieselbe Ableitung wie der
@@ -213,131 +183,7 @@ const canonByFingerprint = new Map<string, string>();
  * dieselbe Sprache sprechen. Leer bei einem unbrauchbaren Schlüssel.
  */
 export async function accountKeyFingerprint(jwk: JsonWebKey | null | undefined): Promise<string> {
-  const canon = canonicalPub(jwk);
-  if (!canon || !jwk) return "";
-  const known = fingerprintMemo.get(canon);
-  if (known) return known;
-  try {
-    const fp = await deriveDeviceIdFromJwk(publicOnly(jwk));
-    if (fingerprintMemo.size >= 8192) { fingerprintMemo.clear(); canonByFingerprint.clear(); }
-    fingerprintMemo.set(canon, fp);
-    canonByFingerprint.set(fp, canon);
-    return fp;
-  } catch {
-    return "";
-  }
-}
-
-// ── Der Speicher: Schlüsse je Herkunft ────────────────────────────────────────
-
-type Edge = [prev: string, next: string];
-
-interface OriginPart {
-  /** Nachfolge-Schlüsse dieser Herkunft, älteste zuerst. */
-  edges: Edge[];
-  /** Letzte Lieferung (ms) — nur Auskunft. */
-  at: number;
-}
-
-/** Auf der Platte gehaltene Herkünfte. */
-let stored = new Map<string, OriginPart>();
-/** Herkünfte über dem Deckel — nur für diese Sitzung. */
-let sessionOnly = new Map<string, OriginPart>();
-/**
- * Nachgerechnete Aussagen DIESER Sitzung, als Kanten. Nur sie (und die, die mit
- * einer geprüften Aussage mitreisen) tragen ein `successor` — siehe Kopf.
- */
-let proven = new Map<string, Set<string>>();
-/** Die Vereinigung aller Schlüsse: Fingerabdruck → Nachfolger / Vorgänger. */
-let successors = new Map<string, Set<string>>();
-let predecessors = new Map<string, Set<string>>();
-let loading: Promise<void> | null = null;
-
-function addTo(map: Map<string, Set<string>>, a: string, b: string): boolean {
-  let set = map.get(a);
-  if (!set) { set = new Set(); map.set(a, set); }
-  if (set.has(b)) return false;
-  set.add(b);
-  return true;
-}
-
-function rebuildEdges(): void {
-  successors = new Map();
-  predecessors = new Map();
-  for (const part of [...stored.values(), ...sessionOnly.values()]) {
-    for (const [prev, next] of part.edges) {
-      addTo(successors, prev, next);
-      addTo(predecessors, next, prev);
-    }
-  }
-  for (const [prev, nexts] of proven) {
-    for (const next of nexts) { addTo(successors, prev, next); addTo(predecessors, next, prev); }
-  }
-}
-
-async function edgeOf(rec: AccountKeySuccession): Promise<Edge | null> {
-  const prev = await accountKeyFingerprint(rec.prev);
-  const next = await accountKeyFingerprint(rec.next);
-  return prev && next && prev !== next ? [prev, next] : null;
-}
-
-const FP_RE = /^[0-9A-Za-z_-]{8,64}$/;
-
-/**
- * Den Speicher laden. Einmal je Sitzung; jede Abfrage wartet darauf, damit
- * kein Urteil vor dem Laden gegen einen leeren Stand fällt.
- *
- * Die erste Fassung (1843g) legte eine LISTE von Aussagen ab. Sie wird einmal
- * nachgerechnet und unter der Herkunft `legacy` übernommen — was eine Flut
- * dort schon verdrängt hatte, ist nicht wiederzuholen.
- */
-function ensureLoaded(): Promise<void> {
-  if (!loading) {
-    loading = (async () => {
-      let parsed: unknown = null;
-      try { parsed = JSON.parse(readLocal(STORE_KEY) ?? "null"); } catch { parsed = null; }
-      const next = new Map<string, OriginPart>();
-      if (Array.isArray(parsed)) {
-        const edges: Edge[] = [];
-        for (const r of parsed.slice(-256)) {
-          if (!(await verifyAccountKeySuccession(r))) continue;
-          const e = await edgeOf(r as AccountKeySuccession);
-          if (e) edges.push(e);
-        }
-        if (edges.length) next.set("legacy", { edges, at: Date.now() });
-      } else if (parsed && typeof parsed === "object" && (parsed as { v?: unknown }).v === 2) {
-        const origins = (parsed as { origins?: unknown }).origins;
-        if (origins && typeof origins === "object") {
-          for (const [origin, raw] of Object.entries(origins as Record<string, unknown>).slice(0, MAX_ORIGINS)) {
-            const part = raw as { edges?: unknown; at?: unknown } | null;
-            if (!part || !Array.isArray(part.edges)) continue;
-            const edges = (part.edges as unknown[])
-              .filter((e): e is Edge => Array.isArray(e) && e.length === 2
-                && typeof e[0] === "string" && typeof e[1] === "string"
-                && FP_RE.test(e[0]) && FP_RE.test(e[1]) && e[0] !== e[1])
-              .slice(-EDGES_PER_ORIGIN);
-            if (edges.length) next.set(origin, { edges, at: typeof part.at === "number" ? part.at : 0 });
-          }
-        }
-      }
-      // Was während des Ladens schon gelernt wurde, bleibt obendrauf.
-      for (const [origin, part] of stored) {
-        const into = next.get(origin) ?? { edges: [], at: part.at };
-        for (const e of part.edges) if (!into.edges.some((x) => x[0] === e[0] && x[1] === e[1])) into.edges.push(e);
-        into.edges = into.edges.slice(-EDGES_PER_ORIGIN);
-        next.set(origin, into);
-      }
-      stored = next;
-      rebuildEdges();
-    })();
-  }
-  return loading;
-}
-
-function persist(): void {
-  const origins: Record<string, OriginPart> = {};
-  for (const [origin, part] of stored) origins[origin] = part;
-  try { writeLocal(STORE_KEY, JSON.stringify({ v: 2, origins })); } catch { /* Quota — gilt für diese Sitzung */ }
+  return ask<string>({ q: "fingerprint", jwk: wire(jwk) });
 }
 
 /**
@@ -354,88 +200,12 @@ function persist(): void {
  * Gerät vorher gar nicht kannte (unter keiner Herkunft).
  */
 export async function absorbAccountKeySuccessions(raw: unknown, origin: string): Promise<number> {
-  if (!Array.isArray(raw) || raw.length === 0 || !origin) return 0;
-  await ensureLoaded();
-  const edges: Edge[] = [];
-  for (const r of raw.slice(-MAX_CARRIED_SUCCESSIONS)) {
-    if (!(await verifyAccountKeySuccession(r))) continue;
-    const e = await edgeOf(r as AccountKeySuccession);
-    if (e) edges.push(e);
-  }
-  if (!edges.length) return 0;
-  let learned = 0;
-  // Der Sitzungs-Beleg ist nur zum ÖFFNEN da; läuft er voll, wird er geleert —
-  // das kostet höchstens ein `unproven`, nie eine Ablösung.
-  if (proven.size > 8192) proven = new Map();
-  for (const [prev, next] of edges) {
-    if (!successors.get(prev)?.has(next)) learned++;
-    addTo(proven, prev, next);
-  }
-  const persisted = stored.has(origin) || stored.size < MAX_ORIGINS;
-  const pot = persisted ? stored : sessionOnly;
-  const part = pot.get(origin) ?? { edges: [], at: 0 };
-  let changed = false;
-  for (const e of edges) {
-    if (part.edges.some((x) => x[0] === e[0] && x[1] === e[1])) continue;
-    if (part.edges.length >= EDGES_PER_ORIGIN) {
-      // Voll. Weichen darf nur eine Kante, deren Ablösung dieses Gerät danach
-      // NOCH hält — über eine andere Kante desselben Vorgängers, hier oder in
-      // einer anderen Herkunft. Gibt es keine, wird die NEUE nicht abgelegt:
-      // eine gehaltene Ablösung geht nie an eine spätere Aussage verloren.
-      const idx = part.edges.findIndex(([prev, next]) => heldElsewhere(prev, next, part));
-      if (idx < 0) continue;
-      part.edges.splice(idx, 1);
-    }
-    part.edges.push(e);
-    changed = true;
-  }
-  part.at = Date.now();
-  pot.set(origin, part);
-  rebuildEdges();
-  if (changed && persisted) persist();
+  if (typeof origin !== "string") return 0;
+  const learned = act<number>({ op: "absorb", raw: wire(raw), origin });
   if (learned) {
     try { window.dispatchEvent(new Event(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
   }
   return learned;
-}
-
-/** Hält dieses Gerät die Ablösung von `prev` auch ohne die Kante `prev → next` in `part`? */
-function heldElsewhere(prev: string, next: string, part: OriginPart): boolean {
-  if (part.edges.some(([a, b]) => a === prev && b !== next)) return true;
-  for (const other of [...stored.values(), ...sessionOnly.values()]) {
-    if (other === part) continue;
-    if (other.edges.some(([a]) => a === prev)) return true;
-  }
-  return false;
-}
-
-// ── Die Urteile ──────────────────────────────────────────────────────────────
-
-/**
- * Eine mitreisende Kette für EIN Urteil: nachgerechnet, nicht abgelegt. Sie
- * ergänzt die gehaltenen Schlüsse, sie ersetzt keinen.
- */
-async function extraEdges(extra: readonly unknown[] | null | undefined): Promise<Edge[]> {
-  if (!Array.isArray(extra) || extra.length === 0) return [];
-  const out: Edge[] = [];
-  for (const r of extra.slice(-MAX_CARRIED_SUCCESSIONS)) {
-    if (!(await verifyAccountKeySuccession(r))) continue;
-    const e = await edgeOf(r as AccountKeySuccession);
-    if (e) out.push(e);
-  }
-  return out;
-}
-
-function nextsOf(fp: string, extra: readonly Edge[]): Set<string> {
-  const out = new Set(successors.get(fp) ?? []);
-  for (const [a, b] of extra) if (a === fp) out.add(b);
-  return out;
-}
-
-function prevsOf(fp: string, extra: readonly Edge[]): Set<string> {
-  const out = new Set(predecessors.get(fp) ?? []);
-  for (const [a, b] of extra) if (b === fp) out.add(a);
-  return out;
 }
 
 /** Ist dieser Schlüssel abgelöst — hat er mindestens einen bekannten Nachfolger? */
@@ -443,51 +213,7 @@ export async function isAccountKeyRetired(
   jwk: JsonWebKey | null | undefined,
   extra?: readonly unknown[] | null,
 ): Promise<boolean> {
-  const fp = await accountKeyFingerprint(jwk);
-  if (!fp) return false;
-  await ensureLoaded();
-  return nextsOf(fp, await extraEdges(extra)).size > 0;
-}
-
-/**
- * Die Enden der Nachfolge ab einem Schlüssel: Schlüssel ohne eigenen Nachfolger.
- * Leer, wenn der Weg zu lang wird oder im Kreis läuft — beides heißt
- * „mehrdeutig", nie „frei".
- */
-function headsFrom(fp: string, extra: readonly Edge[]): string[] {
-  const heads: string[] = [];
-  const seen = new Set<string>([fp]);
-  const stack = [fp];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    const next = nextsOf(cur, extra);
-    if (next.size === 0) { heads.push(cur); continue; }
-    for (const n of next) {
-      if (seen.has(n)) continue;
-      if (seen.size >= MAX_WALK) return [];
-      seen.add(n);
-      stack.push(n);
-    }
-  }
-  return heads;
-}
-
-/** Führt ein Weg aus NACHGERECHNETEN Aussagen von `from` zu `to`? */
-function provenPath(from: string, to: string, extra: readonly Edge[]): boolean {
-  const seen = new Set<string>([from]);
-  const stack = [from];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    if (cur === to) return true;
-    const next = new Set(proven.get(cur) ?? []);
-    for (const [a, b] of extra) if (a === cur) next.add(b);
-    for (const n of next) {
-      if (seen.has(n) || seen.size >= MAX_WALK) continue;
-      seen.add(n);
-      stack.push(n);
-    }
-  }
-  return false;
+  return ask<boolean>({ q: "retired", jwk: wire(jwk), extra: wire(extra) });
 }
 
 /**
@@ -521,23 +247,12 @@ export async function judgeAccountKeyAgainstPin(
   candidate: JsonWebKey | null | undefined,
   extra?: readonly unknown[] | null,
 ): Promise<PinVerdict> {
-  const cand = await accountKeyFingerprint(candidate);
-  if (!pinFingerprint || !cand) return "retired";
-  await ensureLoaded();
-  const ex = await extraEdges(extra);
-  const pinRetired = nextsOf(pinFingerprint, ex).size > 0;
-  if (!pinRetired) {
-    if (cand === pinFingerprint) return "same";
-    return nextsOf(cand, ex).size > 0 ? "retired" : "unrelated";
-  }
-  const heads = headsFrom(pinFingerprint, ex);
-  if (heads.length !== 1) return "ambiguous";
-  if (heads[0] !== cand) return "retired";
-  return provenPath(pinFingerprint, cand, ex) ? "successor" : "unproven";
+  if (typeof pinFingerprint !== "string") return "retired";
+  return ask<PinVerdict>({ q: "judge", pin: pinFingerprint, candidate: wire(candidate), extra: wire(extra) });
 }
 
 export function pinVerdictAccepts(v: PinVerdict): boolean {
-  return v === "same" || v === "successor" || v === "unrelated";
+  return typeof v === "string" && ask<boolean>({ q: "accepts", verdict: v });
 }
 
 /**
@@ -572,27 +287,7 @@ export async function convergedPredecessors(
   current: JsonWebKey | null | undefined,
   carried: readonly unknown[] | null | undefined,
 ): Promise<JsonWebKey[]> {
-  const head = await accountKeyFingerprint(current);
-  if (!head || !Array.isArray(carried) || carried.length === 0) return [];
-  const merges: Array<{ prev: JsonWebKey; prevFp: string; nextFp: string }> = [];
-  for (const r of carried.slice(-MAX_CARRIED_SUCCESSIONS)) {
-    const rec = r as AccountKeySuccession;
-    if (!(await verifyAccountKeySuccession(rec)) || rec.kind !== "merge") continue;
-    const e = await edgeOf(rec);
-    if (e) merges.push({ prev: publicOnly(rec.prev), prevFp: e[0], nextFp: e[1] });
-  }
-  const out: JsonWebKey[] = [];
-  const reached = new Set<string>([head]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const m of merges) {
-      if (!reached.has(m.nextFp) || reached.has(m.prevFp)) continue;
-      reached.add(m.prevFp);
-      grew = true;
-      if (await judgeAccountKeyAgainstPin(m.prevFp, current, carried) === "successor") out.push(m.prev);
-    }
-  }
-  return out;
+  return JSON.parse(ask<string>({ q: "converged", current: wire(current), carried: wire(carried) })) as JsonWebKey[];
 }
 
 /**
@@ -603,11 +298,7 @@ export async function convergedPredecessors(
  * von selbst.
  */
 export async function isAccountKeyPinAmbiguous(pin: JsonWebKey | null | undefined): Promise<boolean> {
-  const fp = await accountKeyFingerprint(pin);
-  if (!fp) return false;
-  await ensureLoaded();
-  if ((successors.get(fp)?.size ?? 0) === 0) return false;
-  return headsFrom(fp, []).length !== 1;
+  return ask<boolean>({ q: "ambiguous", pin: wire(pin) });
 }
 
 /**
@@ -621,23 +312,7 @@ export async function isAccountKeyContested(
   jwk: JsonWebKey | null | undefined,
   extra?: readonly unknown[] | null,
 ): Promise<boolean> {
-  const fp = await accountKeyFingerprint(jwk);
-  if (!fp) return false;
-  await ensureLoaded();
-  const ex = await extraEdges(extra);
-  const seen = new Set<string>([fp]);
-  const stack = [fp];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const p of prevsOf(cur, ex)) {
-      if (seen.has(p)) continue;
-      if (seen.size >= MAX_WALK) return true;
-      seen.add(p);
-      if (headsFrom(p, ex).length !== 1) return true;
-      stack.push(p);
-    }
-  }
-  return false;
+  return ask<boolean>({ q: "contested", jwk: wire(jwk), extra: wire(extra) });
 }
 
 /**
@@ -647,8 +322,7 @@ export async function isAccountKeyContested(
  * die harmlose Richtung (kein Umbinden, keine Zusammenfassung).
  */
 export function isAccountKeyRetiredSync(jwk: JsonWebKey | null | undefined): boolean {
-  const fp = fingerprintMemo.get(canonicalPub(jwk));
-  return !!fp && (successors.get(fp)?.size ?? 0) > 0;
+  return ask<boolean>({ q: "retiredSync", jwk: wire(jwk) });
 }
 
 /**
@@ -658,17 +332,12 @@ export function isAccountKeyRetiredSync(jwk: JsonWebKey | null | undefined): boo
  * zusammenfassen), nie für eine Berechtigung.
  */
 export function accountKeyHeadCanonSync(jwk: JsonWebKey | null | undefined): string {
-  const start = canonicalPub(jwk);
-  const fp = fingerprintMemo.get(start);
-  if (!start || !fp) return start;
-  const heads = headsFrom(fp, []);
-  if (heads.length !== 1) return start;
-  return canonByFingerprint.get(heads[0]) ?? start;
+  return ask<string>({ q: "headCanonSync", jwk: wire(jwk) });
 }
 
-/** Den Speicher im Hintergrund laden, damit die synchronen Leser ihn früh sehen. */
+/** Den Speicher laden, damit die synchronen Leser ihn früh sehen. */
 export function primeAccountKeyLineage(): void {
-  void ensureLoaded();
+  act({ op: "prime" });
 }
 
 /**
@@ -677,19 +346,10 @@ export function primeAccountKeyLineage(): void {
  * ({@link account-key}); hier wird nur gekappt.
  */
 export function carriedSuccessions(chain: readonly unknown[] | null | undefined): AccountKeySuccession[] {
-  if (!Array.isArray(chain)) return [];
-  return chain.filter(wellFormedSuccession).slice(-MAX_CARRIED_SUCCESSIONS);
+  return JSON.parse(ask<string>({ q: "carried", chain: wire(chain) })) as AccountKeySuccession[];
 }
 
 /** Nur für Tests: Sitzungs-Stand vergessen (die Platte bleibt). */
 export function resetAccountKeyLineageForTests(): void {
-  stored = new Map();
-  sessionOnly = new Map();
-  proven = new Map();
-  successors = new Map();
-  predecessors = new Map();
-  loading = null;
-  verifiedMemo.clear();
-  fingerprintMemo.clear();
-  canonByFingerprint.clear();
+  act({ op: "reset" });
 }

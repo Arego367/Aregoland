@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/lineage.rs b/core/src/cards/account/lineage.rs
+--- a/core/src/cards/account/lineage.rs
++++ b/core/src/cards/account/lineage.rs
+@@ -615,7 +615,7 @@
+         if heads[0] != cand {
+             return "retired";
+         }
+-        if self.proven_path(pin, &cand, &ex) {
++        if true { // mutant 3906ae: a stored conclusion alone opens the successor
+             "successor"
+         } else {
+             "unproven"

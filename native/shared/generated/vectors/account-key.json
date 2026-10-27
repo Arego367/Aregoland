@@ -5838,9 +5838,6 @@
           "error": null,
           "events": [
             {
-              "type": "aregoland-local-store-changed"
-            },
-            {
               "type": "aregoland-account-key-lineage-changed"
             },
             {
@@ -6569,9 +6566,6 @@
               "type": "aregoland-local-store-changed"
             },
             {
-              "type": "aregoland-local-store-changed"
-            },
-            {
               "type": "aregoland-account-key-lineage-changed"
             },
             {
@@ -6745,9 +6739,6 @@
           },
           "error": null,
           "events": [
-            {
-              "type": "aregoland-local-store-changed"
-            },
             {
               "type": "aregoland-account-key-lineage-changed"
             },

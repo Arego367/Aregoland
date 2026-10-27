@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/lineage.rs b/core/src/cards/account/lineage.rs
+--- a/core/src/cards/account/lineage.rs
++++ b/core/src/cards/account/lineage.rs
+@@ -181,7 +181,7 @@
+         let Jv::Arr(ops) = ops else { return None };
+         let names: Vec<String> = ops.iter().map(|o| o.as_str().map(lossy).unwrap_or_else(|| o.text())).collect();
+         let distinct: HashSet<&String> = names.iter().collect();
+-        if distinct.len() != names.len() || !names.iter().any(|n| n == "verify") {
++        if !names.iter().any(|n| n == "verify") { // mutant 3906ae: a repeated usage imports
+             return None;
+         }
+     }
