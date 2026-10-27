@@ -121,7 +121,7 @@ export function attachSpaceSocketAuth(
   else ws.addEventListener('open', sendAuth, { once: true });
 
   return (data: unknown): boolean => {
-    const msg = data as { type?: string; proven?: unknown; session_token?: unknown } | null;
+    const msg = data as { type?: string; proven?: unknown; session_token?: unknown; session_token_ttl_ms?: unknown } | null;
     if (!msg || typeof msg.type !== 'string') return false;
     // 2955bq: the line's nonce — read by `getLineProof`, nothing for the caller.
     if (msg.type === 'auth_challenge') return true;
@@ -153,7 +153,7 @@ export function attachSpaceSocketAuth(
       // bringt den neuen mit.
       // 3301 (H2): the line is logged in as the identity this device is in the
       // Haus — a profile's token goes to its own slot, never the page's.
-      if (typeof msg.session_token === 'string' && msg.session_token) keepSessionTokenOf(identity.deviceId, msg.session_token);
+      if (typeof msg.session_token === 'string' && msg.session_token) keepSessionTokenOf(identity.deviceId, msg.session_token, msg.session_token_ttl_ms);
       if (!ready) { ready = true; onReady(); }
       return true;
     }

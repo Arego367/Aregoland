@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -8334,7 +8334,7 @@
+   const prev = sessionTokenByDeviceId.get(deviceId);
+   if (prev) {
+     const rec = readSessionTokenRow(prev.token);
+-    if (rec && rec.authOwner && rec.expiresAt - Date.now() > SESSION_TOKEN_RENEW_MARGIN_MS) return prev.token;
++    if (rec && rec.authOwner && rec.expiresAt > Date.now()) return prev.token;
+     sessionTokenByDeviceId.delete(deviceId);
+     if (rec && rec.expiresAt <= Date.now()) dropSessionToken(prev.token);
+   }

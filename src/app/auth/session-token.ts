@@ -28,7 +28,31 @@ import { dropLocal } from "@/app/lib/local-store";
 /** 3359: where versions before 3359 kept the token — only ever dropped now. */
 const RETIRED_STORAGE_KEY = "aregoland_session_token";
 let cached: string | null = null;
+/** 3961c: when `cached` ends on this device's clock (null: the server named no lifetime). */
+let cachedEndsAt: number | null = null;
 let retiredDropped = false;
+
+/**
+ * 3961c: a token this close to its end is no longer sent — the call would
+ * arrive after it ran out. The server renews one with less than 30 min left at
+ * the next login (`issueSessionToken`), so the fresh `auth_ok` never hands back
+ * one already inside this margin.
+ */
+export const SESSION_TOKEN_END_MARGIN_MS = 60_000;
+
+/**
+ * 3961c: the lifetime the server sent with a token (`session_token_ttl_ms` in
+ * `auth_ok` / `auth_identity_ok`) as a time on this device's clock, or null
+ * when it sent none (an older server).
+ */
+export function sessionTokenEndsAt(ttlMs: unknown): number | null {
+  return typeof ttlMs === "number" && Number.isFinite(ttlMs) && ttlMs >= 0 ? Date.now() + ttlMs : null;
+}
+
+/** 3961c: whether a token ending at `endsAt` is spent (inside the margin). */
+export function sessionTokenSpent(endsAt: number | null | undefined): boolean {
+  return endsAt != null && Date.now() >= endsAt - SESSION_TOKEN_END_MARGIN_MS;
+}
 
 function dropRetiredCopy(): void {
   if (retiredDropped) return;
@@ -53,24 +77,40 @@ export const SESSION_TOKEN_CHANGED_EVENT = 'aregoland-session-token-changed';
  */
 export const SESSION_TOKEN_REFUSED_EVENT = 'aregoland-session-token-refused';
 
-/** Speichert den vom Server (auth_ok) ausgestellten Token. */
-export function setSessionToken(token: string): void {
+/**
+ * Speichert den vom Server (auth_ok) ausgestellten Token. 3961c: `ttlMs` is
+ * the lifetime the server sent with it (`session_token_ttl_ms`).
+ */
+export function setSessionToken(token: string, ttlMs?: unknown): void {
   dropRetiredCopy();
   const changed = cached !== token;
   cached = token;
+  cachedEndsAt = sessionTokenEndsAt(ttlMs);
   if (!changed) return;
   try { window.dispatchEvent(new CustomEvent(SESSION_TOKEN_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
-/** Liefert den in diesem Lauf bestätigten Token oder null (noch kein `auth_ok`). */
+/**
+ * Liefert den in diesem Lauf bestätigten Token oder null (noch kein `auth_ok`).
+ *
+ * 3961c: a token past its end counts no more. Diagnose #147: the app came back
+ * after 1.5 h in the background with a token whose 12 h had run out while it
+ * slept; the first calls (revocation and suspension check, device list, TURN)
+ * all went out with it and came back 401 before the line logged in again. Now
+ * the first caller that asks finds none, the line is asked to log in again
+ * ({@link SESSION_TOKEN_REFUSED_EVENT}), and each caller takes its way without
+ * a token — signed, or waiting for {@link SESSION_TOKEN_CHANGED_EVENT}.
+ */
 export function getSessionToken(): string | null {
   dropRetiredCopy();
+  if (cached && sessionTokenSpent(cachedEndsAt)) dropRefusedSessionToken(cached);
   return cached;
 }
 
 /** Verwirft den Token (Konto-Reset/Abmeldung). */
 export function clearSessionToken(): void {
   cached = null;
+  cachedEndsAt = null;
   dropRetiredCopy();
 }
 
@@ -81,11 +121,13 @@ export function clearSessionToken(): void {
  * asked to log in again ({@link SESSION_TOKEN_REFUSED_EVENT}).
  *
  * Only for calls whose 401 can mean nothing but the token: a route that also
- * answers 401 for a missing or bad signature must not land here.
+ * answers 401 for a missing or bad signature must not land here. 3961c: also
+ * the way out for a token that reached its end ({@link getSessionToken}).
  */
 export function dropRefusedSessionToken(token: string | null | undefined): void {
   if (!token || cached !== token) return;
   cached = null;
+  cachedEndsAt = null;
   try { window.dispatchEvent(new CustomEvent(SESSION_TOKEN_REFUSED_EVENT)); } catch { /* SSR/Tests */ }
 }
 

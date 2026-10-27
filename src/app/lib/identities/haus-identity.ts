@@ -113,11 +113,11 @@ export function hausSessionToken(spaceId: string | null | undefined): string | n
  * got a session token: it is that identity's — a further identity's token goes
  * to its own slot and never overwrites the page's (which every main route uses).
  */
-export function keepSessionTokenOf(deviceId: string | null | undefined, token: string): void {
+export function keepSessionTokenOf(deviceId: string | null | undefined, token: string, ttlMs?: unknown): void {
   if (!deviceId || !token) return;
   const further = furtherIdentityOfDevice(deviceId);
-  if (further) setIdentitySessionToken(further, token);
-  else if (loadIdentity()?.deviceId === deviceId) setSessionToken(token);
+  if (further) setIdentitySessionToken(further, token, ttlMs);
+  else if (loadIdentity()?.deviceId === deviceId) setSessionToken(token, ttlMs);
 }
 
 /**

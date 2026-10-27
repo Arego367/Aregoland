@@ -13,6 +13,9 @@
 //   5. guardian targets without a token sign at once on a key that signs for
 //      free (no unsigned probe that can only be refused) — 3536j: the Android
 //      hardware key is one of them (no prompt); only a passkey keeps the probe.
+//   6. 3961c (#147): a token past the lifetime the server sent with it is not
+//      sent — the first caller finds none, the line is asked to log in again,
+//      and the flag check goes signed at once instead of via a 401.
 //
 // Runs as:  npx tsx tests/session-token-start.smoke.mjs
 
@@ -139,6 +142,29 @@ st.setSessionToken("tok-3");
 refuse = new Set(["/call/guardian-targets"]);
 await resolveGuardianTargets(ME, { keyType: "jwk", privateKeyJwk }, "peer-3", publicKeyJwk);
 ok(st.getSessionToken() === null, "5 a 401 on the token-only ask drops the token");
+
+// 6. A token at its end (3961c).
+refuse = new Set();
+const realNow = Date.now;
+st.setSessionToken("tok-4", 12 * 60 * 60 * 1000);
+ok(st.getSessionToken() === "tok-4", "6 a token with hours left counts");
+st.setSessionToken("tok-4", 30_000);
+events.length = 0;
+ok(st.getSessionToken() === null, "6 the same token handed back with less than the margin left does not");
+ok(events.includes(st.SESSION_TOKEN_REFUSED_EVENT), "6 … and the line is asked to log in again");
+st.setSessionToken("tok-5", 12 * 60 * 60 * 1000);
+Date.now = () => realNow() + 13 * 60 * 60 * 1000; // 13 h in the background
+before = calls.length;
+await postFlagCheck("/identity/revocation-check", identity, "device-revocation-check");
+const asked = calls.slice(before);
+ok(asked.length === 1 && !!asked[0].body?.signature && !asked[0].headers?.["x-session-token"],
+  "6 back after 13 h: the flag check goes signed at once, no 401 with the spent token");
+before = calls.length;
+ok((await readOwnClusterDevices()).self === "unanswered" && calls.length === before,
+  "6 … and the device list waits for the new token instead of asking with the spent one");
+Date.now = realNow;
+st.setSessionToken("tok-6");
+ok(st.getSessionToken() === "tok-6", "6 a token without a named lifetime (older server) counts as before");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

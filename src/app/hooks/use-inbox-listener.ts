@@ -1087,7 +1087,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // die unsere Identität unfälschbar brauchen (z.B. /space-sync für
           // Soft-Block-/Bann-Durchsetzung). Wird bei jedem (Re-)Auth erneuert.
           if (typeof msg.session_token === 'string' && msg.session_token) {
-            setSessionToken(msg.session_token);
+            setSessionToken(msg.session_token, msg.session_token_ttl_ms);
             // 2729x: an answer from the support may have waited for this login.
             void checkSupportAnswers();
           }

@@ -32,6 +32,7 @@
  */
 
 import { getIdentityLineProof } from '@/app/auth/ownership-proof';
+import { sessionTokenEndsAt, sessionTokenSpent } from '@/app/auth/session-token';
 import type { InboxProofContext } from '@/app/lib/inbox-sender-proof';
 import { dropLocal, listLocalKeys } from '@/app/lib/local-store';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
@@ -45,7 +46,8 @@ import { IDENTITY_SESSION_TOKEN_PREFIX, listIdentityKeyIds, readIdentityKeys } f
  * are dropped once.
  */
 const RETIRED_TOKEN_PREFIX = IDENTITY_SESSION_TOKEN_PREFIX;
-const tokens = new Map<string, string>();
+/** 3961c: with the time it ends (`sessionTokenEndsAt`, null: no lifetime named). */
+const tokens = new Map<string, { token: string; endsAt: number | null }>();
 let retiredDropped = false;
 
 function dropRetiredTokens(): void {
@@ -62,16 +64,21 @@ export function getIdentitySessionToken(identityId: string): string | null {
   dropRetiredTokens();
   if (!identityId) return null;
   if (!readIdentityKeys(identityId)) { tokens.delete(identityId); return null; }
-  return tokens.get(identityId) ?? null;
+  const held = tokens.get(identityId);
+  if (!held) return null;
+  // 3961c: past its end it counts no more — proven again on the open line
+  // instead of a call that can only come back 401 (as `getSessionToken`).
+  if (sessionTokenSpent(held.endsAt)) { dropRefusedIdentitySessionToken(held.token); return null; }
+  return held.token;
 }
 
 /**
  * 3301 (H2): keep a further identity's token that came on ANOTHER line of it
  * (a Haus call line logged in as that identity) — never into the page's slot.
  */
-export function setIdentitySessionToken(identityId: string, token: string): void {
+export function setIdentitySessionToken(identityId: string, token: string, ttlMs?: unknown): void {
   dropRetiredTokens();
-  if (identityId && token) tokens.set(identityId, token);
+  if (identityId && token) tokens.set(identityId, { token, endsAt: sessionTokenEndsAt(ttlMs) });
 }
 
 /**
@@ -82,7 +89,7 @@ export function setIdentitySessionToken(identityId: string, token: string): void
 export function dropRefusedIdentitySessionToken(token: string | null | undefined): void {
   if (!token) return;
   let dropped = false;
-  for (const [id, held] of tokens) if (held === token) { tokens.delete(id); dropped = true; }
+  for (const [id, held] of tokens) if (held.token === token) { tokens.delete(id); dropped = true; }
   // 2702fo: prove it again on the open line instead of waiting for the next login.
   if (dropped) void proveMissingIdentitiesOnLine().catch(() => 0);
 }
@@ -206,7 +213,8 @@ export async function proveMissingIdentitiesOnLine(): Promise<number> {
   const waiting = awaited.get(ws);
   let sent = 0;
   for (const identityId of listIdentityKeyIds()) {
-    if (tokens.has(identityId)) continue;
+    const held = tokens.get(identityId);
+    if (held && !sessionTokenSpent(held.endsAt)) continue;
     const keys = readIdentityKeys(identityId);
     if (!keys || waiting?.has(keys.deviceId)) continue;
     if (await proveOne(ws, identityId, own)) sent++;
@@ -257,7 +265,7 @@ export function routeIdentityFrame(
     }
     if (msg.type === 'auth_identity_ok') {
       if (typeof msg.session_token === 'string' && msg.session_token) {
-        setIdentitySessionToken(identityId, msg.session_token);
+        setIdentitySessionToken(identityId, msg.session_token, msg.session_token_ttl_ms);
         for (const fn of tokenListeners) {
           try { fn(deviceId); } catch { /* a listener never breaks the line */ }
         }

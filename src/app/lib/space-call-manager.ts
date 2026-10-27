@@ -716,7 +716,7 @@ export class SpaceCallManager {
         // 3301 (H2): the line is logged in as the identity this device is in
         // the Haus — a profile's token goes to its own slot, never the page's.
         if (typeof msg.session_token === 'string' && msg.session_token) {
-          keepSessionTokenOf(this.myDeviceId, msg.session_token);
+          keepSessionTokenOf(this.myDeviceId, msg.session_token, msg.session_token_ttl_ms);
         }
         logCallDiag('Haus-Anruf angemeldet');
         if (ws.readyState === ws.OPEN) {

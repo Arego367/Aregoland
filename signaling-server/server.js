@@ -8320,14 +8320,23 @@ function tokenHash(token) {
 //
 // Die TTL bleibt absolut (kein Nachschieben beim Wiederverwenden) — ein Token
 // altert weiter aus, statt bei einem Dauer-Online-Gerät ewig zu leben.
+//
+// 3961c: "the same one back" holds only while it still has
+// SESSION_TOKEN_RENEW_MARGIN_MS left. Measured on #147: the webview restarted
+// at 18:10 and got back the token first issued around 07:12 — it ran out at
+// 19:12, and the app, back in front at 19:48, sent its first calls with it
+// (401 on revocation/suspension check, device list, TURN). A token near its
+// end is replaced by a fresh one; the old row stays valid until its own expiry
+// for a session that still holds it.
+const SESSION_TOKEN_RENEW_MARGIN_MS = 30 * 60 * 1000;
 function issueSessionToken(deviceId, authOwner) {
   if (!deviceId || !authOwner) return null;
   const prev = sessionTokenByDeviceId.get(deviceId);
   if (prev) {
     const rec = readSessionTokenRow(prev.token);
-    if (rec && rec.authOwner && rec.expiresAt > Date.now()) return prev.token;
+    if (rec && rec.authOwner && rec.expiresAt - Date.now() > SESSION_TOKEN_RENEW_MARGIN_MS) return prev.token;
     sessionTokenByDeviceId.delete(deviceId);
-    if (rec) dropSessionToken(prev.token);
+    if (rec && rec.expiresAt <= Date.now()) dropSessionToken(prev.token);
   }
   const token = nodeRandomBytes(32).toString('hex');
   const expiresAt = Date.now() + SESSION_TOKEN_TTL_MS;
@@ -8335,6 +8344,14 @@ function issueSessionToken(deviceId, authOwner) {
     [tokenHash(token), deviceId, expiresAt]);
   sessionTokenByDeviceId.set(deviceId, { token, expiresAt });
   return token;
+}
+
+// 3961c: how long `token` still counts, in ms (0 when gone) — sent with it, so
+// the app stops using it at its end instead of learning that from a 401. A
+// span, not a time: the device's clock need not agree with ours.
+function sessionTokenTtlMs(token) {
+  const rec = token ? readSessionTokenRow(token) : null;
+  return rec ? Math.max(0, rec.expiresAt - Date.now()) : 0;
 }
 
 // 3471k: one stored token by its hash → { deviceId, authOwner, expiresAt }, or null.
@@ -32933,7 +32950,7 @@ wss.on('connection', (ws, req) => {
       const alId = assignAlIdIfAbsent(id, 'person');
       // An inbox room of this identity joined before the proof takes its seat now.
       inboxPlaetzeNachNachweis(ws);
-      reply('auth_identity_ok', { session_token: token, al_id: alId });
+      reply('auth_identity_ok', { session_token: token, session_token_ttl_ms: sessionTokenTtlMs(token), al_id: alId });
       return;
     }
 
@@ -33362,7 +33379,7 @@ wss.on('connection', (ws, req) => {
         // 1171e: Das Feld fehlt, wenn kein Eigentums-Nachweis vorlag — eine
         // unbewiesene Sitzung bekommt keinen Token. Der Client überschreibt
         // seinen gespeicherten Token darum nur, wenn hier wirklich einer steht.
-        ...(sessionToken ? { session_token: sessionToken } : {}),
+        ...(sessionToken ? { session_token: sessionToken, session_token_ttl_ms: sessionTokenTtlMs(sessionToken) } : {}),
         ...(authOwner ? {
           // 1314: `fsk_stufe` and `nickname_self_edit` stood outside this block
           // and were read from the database for the CLAIMED id. Measured: an
