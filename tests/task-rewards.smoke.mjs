@@ -38,6 +38,7 @@ const {
   settleRewardLedger, normalizeLedger, mergeRewardLedgers, REWARD_LEDGER_MAX_WEEKS,
   saveRewardConfig, loadRewardConfig, settleRewardWeeks,
 } = await import("../src/app/lib/task-rewards.ts");
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failures = 0;
 function check(name, cond) {

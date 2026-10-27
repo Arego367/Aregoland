@@ -62,7 +62,7 @@ pub const DONE_TASK_PREFIX: &str = "done-task:";
 pub const CANCEL_MARK_ONE_OFF: &str = "*";
 const DAY_MS: f64 = 86_400_000.0;
 
-fn obj(members: Vec<(&str, Jv)>) -> Jv {
+pub(crate) fn obj(members: Vec<(&str, Jv)>) -> Jv {
     let mut o = JsObject::new();
     for (k, v) in members {
         o.set(k, v);
@@ -70,12 +70,12 @@ fn obj(members: Vec<(&str, Jv)>) -> Jv {
     Jv::Obj(o)
 }
 
-fn key_text(k: Option<&Jv>) -> String {
+pub(crate) fn key_text(k: Option<&Jv>) -> String {
     String::from_utf16_lossy(&to_str(k))
 }
 
 /// `a + b` as JavaScript adds: a string on either side joins.
-fn js_add(a: Option<&Jv>, b: Option<&Jv>) -> Jv {
+pub(crate) fn js_add(a: Option<&Jv>, b: Option<&Jv>) -> Jv {
     let is_str = |v: Option<&Jv>| matches!(def(v), Some(Jv::Str(_)) | Some(Jv::Arr(_)) | Some(Jv::Obj(_)));
     if is_str(a) || is_str(b) {
         let mut s = to_str(a);
@@ -87,7 +87,7 @@ fn js_add(a: Option<&Jv>, b: Option<&Jv>) -> Jv {
 }
 
 /// `Object.entries(v)` (a marker member is `undefined`).
-fn entries(v: Option<&Jv>) -> Vec<(String, Jv)> {
+pub(crate) fn entries(v: Option<&Jv>) -> Vec<(String, Jv)> {
     match def(v) {
         Some(Jv::Obj(o)) => o.iter().map(|(k, x)| (k.to_string(), x.clone())).collect(),
         Some(Jv::Arr(a)) => a.iter().enumerate().map(|(i, x)| (i.to_string(), x.clone())).collect(),
@@ -102,7 +102,7 @@ fn keys_len(v: Option<&Jv>) -> usize {
 
 /// `v[k]` of a stored value (a member of an object, an index of an array or
 /// a string, nothing of anything else; `undefined` and `null` throw).
-fn index<'a>(v: Option<&'a Jv>, k: &str) -> R<Option<Jv>> {
+pub(crate) fn index<'a>(v: Option<&'a Jv>, k: &str) -> R<Option<Jv>> {
     match def(v) {
         None => Err(type_error(&format!("Cannot read properties of undefined (reading '{k}')"))),
         Some(Jv::Null) => Err(type_error(&format!("Cannot read properties of null (reading '{k}')"))),
@@ -114,7 +114,7 @@ fn index<'a>(v: Option<&'a Jv>, k: &str) -> R<Option<Jv>> {
 }
 
 /// `v?.[k]` — `undefined` and `null` give `undefined`.
-fn opt_index(v: Option<&Jv>, k: &str) -> R<Option<Jv>> {
+pub(crate) fn opt_index(v: Option<&Jv>, k: &str) -> R<Option<Jv>> {
     match def(v) {
         None | Some(Jv::Null) => Ok(None),
         _ => index(v, k),
@@ -122,14 +122,14 @@ fn opt_index(v: Option<&Jv>, k: &str) -> R<Option<Jv>> {
 }
 
 /// `{...(v ?? {})}`.
-fn spread_or_empty(v: Option<&Jv>) -> JsObject<Jv> {
+pub(crate) fn spread_or_empty(v: Option<&Jv>) -> JsObject<Jv> {
     match def(v) {
         None | Some(Jv::Null) => JsObject::new(),
         Some(x) => x.spread(),
     }
 }
 
-fn set(o: &mut JsObject<Jv>, k: &str, v: Option<Jv>) {
+pub(crate) fn set(o: &mut JsObject<Jv>, k: &str, v: Option<Jv>) {
     o.set(k, or_undef(v));
 }
 
@@ -190,6 +190,7 @@ pub struct Clock {
     walls: Vec<(U16, Option<f64>)>,
     days: Vec<(U16, Option<Jv>)>,
     parses: Vec<(U16, Option<f64>)>,
+    provens: Vec<(U16, bool)>,
     pub need: Vec<(&'static str, U16)>,
 }
 
@@ -210,7 +211,22 @@ impl Clock {
         for (k, x) in entries(o.get("parses")) {
             c.parses.push((u16s(&k), num(&x)));
         }
+        for (k, x) in entries(o.get("provens")) {
+            c.provens.push((u16s(&k), matches!(x, Jv::Bool(true))));
+        }
         c
+    }
+
+    /// `isSenderAccountProven(id, line)` (card 4's person index); `false`
+    /// until answered.
+    pub(crate) fn proven(&mut self, t: &[u16]) -> bool {
+        match self.provens.iter().find(|(k, _)| k.as_slice() == t) {
+            Some((_, v)) => *v,
+            None => {
+                self.ask("proven", t);
+                false
+            }
+        }
     }
 
     fn ask(&mut self, kind: &'static str, t: &[u16]) {
@@ -242,7 +258,7 @@ impl Clock {
     }
 
     /// `Date.parse(text)`; NaN until answered.
-    fn parse(&mut self, t: &[u16]) -> f64 {
+    pub(crate) fn parse(&mut self, t: &[u16]) -> f64 {
         match self.parses.iter().find(|(k, _)| k.as_slice() == t) {
             Some((_, v)) => v.unwrap_or(f64::NAN),
             None => {
@@ -254,7 +270,7 @@ impl Clock {
 }
 
 pub struct Session<'a> {
-    cx: &'a Context,
+    pub(crate) cx: &'a Context,
     overlay: Vec<(LocalKey, String)>,
     writes: Vec<(LocalKey, String)>,
     pub fx: Vec<Jv>,
@@ -268,11 +284,11 @@ impl<'a> Session<'a> {
         Session { cx, overlay: Vec::new(), writes: Vec::new(), fx: Vec::new(), clock, today: None, local_today: None }
     }
 
-    fn now_iso(&self) -> Jv {
+    pub(crate) fn now_iso(&self) -> Jv {
         Jv::s(&crate::js::iso(self.cx.clock.now()))
     }
 
-    fn now_ms(&self) -> f64 {
+    pub(crate) fn now_ms(&self) -> f64 {
         self.cx.clock.now() as f64
     }
 
@@ -298,7 +314,7 @@ impl<'a> Session<'a> {
         ok
     }
 
-    fn effect(&mut self, kind: &str, members: Vec<(&str, Jv)>) {
+    pub(crate) fn effect(&mut self, kind: &str, members: Vec<(&str, Jv)>) {
         let mut all = vec![("e", Jv::s(kind))];
         all.extend(members);
         self.fx.push(obj(all));
@@ -339,7 +355,7 @@ impl<'a> Session<'a> {
         self.effect("saved", vec![("store", Jv::s("tasks"))]);
     }
 
-    fn load_lists(&mut self) -> Vec<Jv> {
+    pub(crate) fn load_lists(&mut self) -> Vec<Jv> {
         self.read_store(&keys::AREGOLAND_TASK_LISTS, &keys::AREGOLAND_TASK_LISTS_CORRUPT)
     }
 
@@ -348,17 +364,17 @@ impl<'a> Session<'a> {
         self.effect("saved", vec![("store", Jv::s("lists"))]);
     }
 
-    fn upsert(&mut self, task: &Jv, mode: &str) {
+    pub(crate) fn upsert(&mut self, task: &Jv, mode: &str) {
         self.effect("upsert", vec![("task", task.clone()), ("mode", Jv::s(mode))]);
     }
 
-    fn schedule(&mut self, task: &Jv) {
+    pub(crate) fn schedule(&mut self, task: &Jv) {
         self.effect("schedule", vec![("task", task.clone())]);
     }
 }
 
 /// `t.id === id` over a list; `null` members throw as JavaScript's did.
-fn position(all: &[Jv], id: Option<&Jv>) -> R<Option<usize>> {
+pub(crate) fn position(all: &[Jv], id: Option<&Jv>) -> R<Option<usize>> {
     for (i, t) in all.iter().enumerate() {
         if same(get(Some(t), "id")?, id) {
             return Ok(Some(i));
@@ -1642,6 +1658,16 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             s.became_visible(g("task"), &all, g("events"))?
         }
         "cap" => Some(split_at_cap(g("open"), g("max"))?),
+        "ownMember" => {
+            let members = match def(g("members")) {
+                None | Some(Jv::Null) => Vec::new(),
+                Some(Jv::Arr(a)) => a.clone(),
+                Some(_) => return Err(type_error("members.findIndex is not a function")),
+            };
+            Some(Jv::Num(super::members::own_member_index(&members, g("myDeviceId"), &super::members::own_of(g("own")))?.map_or(-1.0, |i| i as f64)))
+        }
+        "memberOn" => super::members::member_on(g("member"), g("date"))?,
+        "locked" => Some(Jv::Bool(super::members::locked(g("item"), g("myDeviceId"), &super::members::own_of(g("own")))?)),
         "includes" => Some(Jv::Bool(includes(g("items"), g("taskId"))?)),
         "doneEvents" => Some(list(s.done_events(g("rangeStart"), g("rangeEnd"))?)),
         other => return Err(CoreError::Format(format!("day tasks question: unknown variant `{other}`"))),
@@ -1684,6 +1710,12 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "reopen" => (Ok(s.reopen(g("id"))?), false),
         "cancelMark" => (Ok(s.cancel_mark(g("taskId"), g("key"), g("mark"))?), false),
         "cascadeUp" => (Ok(s.cascade_up(g("taskId"))?), false),
+        "myStatus" => (Ok(s.my_status(g("taskId"), g("deviceId"), g("name"), g("status"), g("snoozedUntil"), &super::members::own_of(g("own")))?), false),
+        "remoteStatus" => (Ok(Some(Jv::Bool(s.remote_status(g("taskId"), g("member"), g("occDate"), g("snoozedUntil"))?))), false),
+        "report" => (Ok(s.report(g("taskId"), g("deviceId"), g("name"), g("report"), g("occDate"), &super::members::own_of(g("own")))?), false),
+        "remoteReport" => (Ok(Some(Jv::Bool(s.remote_report(g("taskId"), g("member"), g("report"), g("occDate"), &super::members::own_of(g("own")))?))), false),
+        "decide" => (Ok(s.decide(g("taskId"), g("memberDeviceId"), g("decision"), g("occDate"), &super::members::own_of(g("own")))?), false),
+        "remoteDecision" => (Ok(Some(Jv::Bool(s.remote_decision(g("taskId"), g("memberDeviceId"), g("decision"), g("updatedAt"), g("occDate"), &super::members::own_of(g("own")))?))), false),
         "addList" => ret_of(s.add_list(g("input"), g("newId"))?),
         "updateList" => (Ok(s.update_list(g("id"), g("patch"))?), false),
         "removeList" => {

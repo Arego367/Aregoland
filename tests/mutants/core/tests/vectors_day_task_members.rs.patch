@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/members.rs b/core/src/cards/day/members.rs
+--- a/core/src/cards/day/members.rs
++++ b/core/src/cards/day/members.rs
+@@ -220,7 +220,7 @@
+             if is("done") {
+                 let cur = def(completed.get(&date)).filter(|v| !matches!(v, Jv::Null)).cloned().unwrap_or(Jv::Num(0.0));
+                 completed.set(&date, Jv::Num(super::js::max(1.0, to_num(Some(&cur)))));
+-                snoozed.remove(&date);
++                // mutant 3897q: my own tick on a shared series leaves that day's snooze behind
+             } else if is("snoozed") {
+                 completed.remove(&date);
+                 if truthy(until) {

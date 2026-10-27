@@ -47,6 +47,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod events;
 pub mod frame;
 pub mod layout;
+pub mod members;
 pub mod store;
 pub mod tasks;
 

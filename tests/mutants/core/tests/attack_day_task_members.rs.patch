@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/tasks.rs b/core/src/cards/day/tasks.rs
+--- a/core/src/cards/day/tasks.rs
++++ b/core/src/cards/day/tasks.rs
+@@ -212,7 +212,7 @@
+             c.parses.push((u16s(&k), num(&x)));
+         }
+         for (k, x) in entries(o.get("provens")) {
+-            c.provens.push((u16s(&k), matches!(x, Jv::Bool(true))));
++            c.provens.push((u16s(&k), x.truthy())); // mutant 3897q: any truthy proof answer proves the device
+         }
+         c
+     }

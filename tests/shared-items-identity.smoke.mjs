@@ -52,6 +52,7 @@ const items = await import("../src/app/lib/identities/item-identity.ts");
 const haus = await import("../src/app/lib/identities/haus-identity.ts");
 const helpers = await import("../src/app/lib/app-helpers.ts");
 const tasks = await import("../src/app/lib/tasks.ts");
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const inv = await import("../src/app/lib/calendar-invitations.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
 
