@@ -46,19 +46,22 @@ wait~ Wartet auf die Übertragung 20
 gone Erneut versuchen 5
 shot p86-retry
 # B comes back (online --after 240): the transfer starts by itself
-wait~ Wird übertragen 600
-shot p86-bar
+# 3892ag: no wait for the bar here — a 50 MB load runs in under a minute and
+# the bar can pass between two looks; the end check below decides.
 # 3892v: the video STANDS — not only „the bar went": the waiting box is gone
 # in all its states, the blurred still frame („Standbild aus dem Video von …")
 # gave way to the player. 3892ab: the WebView's player shows in the dump by its
 # own controls („Wiedergeben", „Stumm", „Vollbildmodus aktivieren"), not by the
 # app's label — „Wiedergeben" stands nowhere in the app's own texts.
-gone~ Wird übertragen 900
-gone~ Angefragt 600
+# 3892ag: the still frame goes only when the original lies here — the one sure
+# sign, so it is waited for first and long; the waiting box's states must be
+# gone by then.
+gone~ Standbild aus dem Video 900
+gone~ Wird übertragen 30
+gone~ Angefragt 30
 gone~ Wartet auf die Übertragung 5
 gone~ Es ist nichts angekommen 5
 gone Video laden 5
-gone~ Standbild aus dem Video 30
 wait Wiedergeben 30
 sleep 3
 shot p86-video

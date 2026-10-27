@@ -33,8 +33,9 @@ wait~ Beitrag von 600
 tap~ Beitrag von
 wait Video laden 30
 tap Video laden
-wait~ Wird übertragen 180
-shot lock-before
+# 3892ag: no wait for the bar (it can pass between two looks) — the load runs
+# ~a minute, so the app leaves the screen 8 s after the tap, in the middle.
+sleep 8
 home
 sleep 20
 launch
@@ -45,12 +46,15 @@ shot lock-after-back
 # gave way to the player. 3892ab: the WebView's player shows in the dump by its
 # own controls („Wiedergeben", „Stumm", „Vollbildmodus aktivieren"), not by the
 # app's label — „Wiedergeben" stands nowhere in the app's own texts.
-gone~ Wird übertragen 900
-gone~ Angefragt 600
+# 3892ag: the still frame goes only when the original lies here — the one sure
+# sign, so it is waited for first and long; the waiting box's states must be
+# gone by then.
+gone~ Standbild aus dem Video 900
+gone~ Wird übertragen 30
+gone~ Angefragt 30
 gone~ Wartet auf die Übertragung 5
 gone~ Es ist nichts angekommen 5
 gone Video laden 5
-gone~ Standbild aus dem Video 30
 wait Wiedergeben 30
 gone Erneut versuchen 5
 sleep 3
