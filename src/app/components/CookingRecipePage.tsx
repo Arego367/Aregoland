@@ -20,7 +20,10 @@ interface CookingRecipePageProps {
   settings: CookingSettings;
   onBack: () => void;
   onToggleFavorite: () => void;
-  onCook: () => void;
+  /** „Jetzt kochen" with the persons the stepper stands at. */
+  onCook: (persons: number) => void;
+  /** Where the stepper starts — back from cooking mode it keeps the chosen persons. */
+  initialPersons?: number;
   /** „In den Wochenplan". */
   onPlan: () => void;
   onEdit: () => void;
@@ -39,11 +42,11 @@ interface CookingRecipePageProps {
  */
 export default function CookingRecipePage({
   recipe, settings, onBack, onToggleFavorite, onCook, onPlan, onEdit, onDelete,
-  onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp,
+  onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialPersons,
 }: CookingRecipePageProps) {
   const { t } = useTranslation();
   const base = servingsOf(recipe);
-  const [persons, setPersons] = useState(base);
+  const [persons, setPersons] = useState(() => initialPersons ?? base);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sharing, setSharing] = useState(false);
   const factor = persons / base;
@@ -165,7 +168,7 @@ export default function CookingRecipePage({
             )}
           </section>
 
-          <Button block onClick={onCook}>
+          <Button block onClick={() => onCook(persons)}>
             <Play size={15} aria-hidden="true" />
             {t("cooking.cookNow")}
           </Button>

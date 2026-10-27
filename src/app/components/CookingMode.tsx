@@ -5,6 +5,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import type { Recipe } from "@/app/types";
+import { scaleAmount, servingsOf } from "@/app/lib/cooking";
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -47,6 +48,8 @@ function useScreenStaysOn(): boolean {
 
 interface CookingModeProps {
   recipe: Recipe;
+  /** Persons chosen on the recipe page; the amounts scale to it (3968b). Missing = as stored. */
+  persons?: number;
   onDone: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -55,13 +58,14 @@ interface CookingModeProps {
 }
 
 /** „Jetzt kochen" (0.1.106): ingredients to tick off, one step large at a time. */
-export default function CookingMode({ recipe, onDone, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CookingModeProps) {
+export default function CookingMode({ recipe, persons, onDone, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CookingModeProps) {
   const { t } = useTranslation();
   const screenOn = useScreenStaysOn();
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   const [step, setStep] = useState(0);
   const ingredients = recipe.ingredients ?? [];
   const steps = recipe.steps ?? [];
+  const factor = persons ? persons / servingsOf(recipe) : 1;
   const at = Math.min(step, Math.max(0, steps.length - 1));
 
   return (
@@ -105,7 +109,7 @@ export default function CookingMode({ recipe, onDone, onOpenProfile, onOpenQRCod
                         {on && <Check size={12} />}
                       </span>
                       <span className={`flex-1 min-w-0 text-sm ${on ? "line-through text-fg-muted" : "text-fg"}`}>{ing.name}</span>
-                      {ing.amount && <span className="text-sm text-fg-muted">{ing.amount}</span>}
+                      {ing.amount && <span className="text-sm text-fg-muted">{scaleAmount(ing.amount, factor)}</span>}
                     </button>
                   );
                 })}

@@ -114,6 +114,23 @@ test.describe('Kochen', () => {
     await expect(h.getByRole('button', { name: 'Jetzt kochen' })).toBeVisible();
   });
 
+  test('Kochmodus: mit den Personen der Rezeptseite', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
+    await h.getByRole('button', { name: 'Mehr Personen' }).click();
+    await h.getByRole('button', { name: 'Mehr Personen' }).click();
+    await expect(h.getByText('500 g')).toBeVisible();
+    await h.getByRole('button', { name: 'Jetzt kochen' }).click();
+    await expect(h.getByText('Zutaten · 0 von 3 bereit')).toBeVisible();
+    await expect(h.getByRole('button', { name: /Mehl/ })).toContainText('500 g');
+    await h.getByRole('button', { name: 'Weiter' }).click();
+    await h.getByRole('button', { name: 'Fertig gekocht' }).click();
+    // Back on the page the stepper still stands at the chosen persons; the stored recipe is unchanged.
+    await expect(h.getByText('500 g')).toBeVisible();
+    expect(await page.evaluate(async (m) => (await import(m)).recipeAmounts('Pfannkuchen'), MODUL)).toEqual(['2', '250 g', '500 ml', '3 Stück']);
+  });
+
   test('Zahnrad: Einstellungen › Kochen', async ({ page }) => {
     await mount(page);
     const h = host(page);

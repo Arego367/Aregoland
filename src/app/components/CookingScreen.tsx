@@ -70,6 +70,8 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(initialRecipeId ?? null);
   const [cookingId, setCookingId] = useState<string | null>(null);
+  // The persons chosen on the recipe page travel into cooking mode and back (3968b); the stored recipe stays as it is.
+  const [cookPersons, setCookPersons] = useState<{ id: string; n: number } | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [filterSheet, setFilterSheet] = useState(false);
   const [filterEditing, setFilterEditing] = useState<FilterEditing>(null);
@@ -161,7 +163,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   // Einstellungen › Kochen through the gear (0.1.61): the same page as Menü ›
   // Einstellungen › Kochen; „Zurück" leads back into Kochen.
   if (settingsOpen) return <CookingSettingsTab initialSection={settingsOpen.section} onBack={() => setSettingsOpen(false)} {...headerProps} />;
-  if (cooking) return <CookingMode recipe={cooking} onDone={() => setCookingId(null)} {...headerProps} />;
+  if (cooking) return <CookingMode recipe={cooking} persons={cookPersons?.id === cooking.id ? cookPersons.n : undefined} onDone={() => setCookingId(null)} {...headerProps} />;
 
   const item = (r: Recipe) => {
     const props = { recipe: r, settings, t, onOpen: () => setOpenId(r.id), onToggleFavorite: () => toggleFavorite(r) };
@@ -183,7 +185,8 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           settings={settings}
           onBack={() => setOpenId(null)}
           onToggleFavorite={() => toggleFavorite(opened)}
-          onCook={() => setCookingId(opened.id)}
+          initialPersons={cookPersons?.id === opened.id ? cookPersons.n : undefined}
+          onCook={(n) => { setCookPersons({ id: opened.id, n }); setCookingId(opened.id); }}
           onPlan={() => setPlanning(opened)}
           onEdit={() => setEditing({ recipe: opened })}
           onDelete={() => deleteRecipe(opened)}

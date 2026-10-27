@@ -76,3 +76,8 @@ export function planNow(): string[] {
 export function listNow(): string[] {
   return loadShoppingItems().filter((i) => !i.removed).map((i) => i.key).sort();
 }
+
+export function recipeAmounts(name: string): string[] {
+  const r = loadRecipes().find((x) => x.name === name);
+  return r ? [String(r.servings), ...(r.ingredients ?? []).map((i) => i.amount ?? '')] : [];
+}
