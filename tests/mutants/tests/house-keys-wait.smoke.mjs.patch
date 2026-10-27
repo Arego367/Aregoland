@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-folder-key-sync.ts
++++ b/src/app/lib/space-cloud-folder-key-sync.ts
+@@ -395,7 +395,7 @@
+   myPrivateKeyJwk: JsonWebKey,
+   envelope: CloudFolderKeyEnvelope,
+ ): Promise<boolean> {
+-  if (!cardsReady()) await whenCards();
++  // mutant 3835cr: a key message asks the core without waiting for it
+   // The house is the envelope's; the message may only repeat it. Only a
+   // current member of this house (founder, member or sibling device) is
+   // heard; a request is answered to the AUTHENTICATED sender, never to

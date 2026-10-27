@@ -46,17 +46,17 @@ import { getSigningKey } from '@/app/auth/identity';
 import {
   createDelegationGrant,
   verifyDelegationGrant,
-  CAP_MANAGE,
   type DelegationGrant,
 } from '@/app/lib/space-cloud-delegation';
 import { cacheDelegation } from '@/app/lib/space-cloud-delegation-cache';
-import { loadDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
+import { loadDelegationPolicy, saveDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
 import { actsForFounder, isFounderSender } from "@/app/lib/founder-acting";
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Grant gecacht wurde — die
  *  offene Wolke-Ansicht prüft dann `loadUsableDelegation` neu (Knöpfe frei). */
@@ -163,6 +163,45 @@ export interface CloudDelegationEnvelope {
 const REQUEST_ANSWER_INTERVAL_MS = 30 * 1000;
 const lastAnswered = new Map<string, number>();
 
+// 3835cr: these rules are the core's (`core/src/cards/cloud/house_keys.rs`,
+// part `houseKeys`, card 10 10.54); membership is card 6's, asked here.
+const askKeys = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseKeys: q });
+
+/** The capabilities a grant carries: the given ones, else `manage`. */
+function grantCapabilities(caps: readonly string[] | undefined): string[] {
+  return askKeys({ q: 'capabilities', caps: caps === undefined ? null : [...caps] });
+}
+
+/** Who receives a grant: each id once, none empty, never the founder's own device. */
+function grantRecipients(ids: readonly string[], founder: string): string[] {
+  return askKeys({ q: 'keyRecipients', ids: [...ids], distributor: founder });
+}
+
+/** A requester whose roles the founder's choice names gets a grant (none named: nobody). */
+function policyAllows(policy: Pick<DelegationPolicy, 'roles'>, requesterRoles: readonly string[]): boolean {
+  return askKeys({ q: 'policyAllows', roles: [...policy.roles], requesterRoles: [...requesterRoles] });
+}
+
+/** An unwrapped grant counts only for the house and grantee its message names. */
+function grantFitsMessage(grant: DelegationGrant, message: CloudDelegationMessage, me: string): boolean {
+  return askKeys({ q: 'grantFits', grant: JSON.stringify(grant), message: JSON.stringify(message), me });
+}
+
+type DelegationVerdict = { action: 'drop' } | { action: 'request'; requester: string } | { action: 'take' };
+
+/** What an arriving delegation message is: dropped, a request (answered to whom), or a grant to open. */
+function delegationMessageVerdict(a: {
+  message: CloudDelegationSyncMessage;
+  envelope?: CloudDelegationEnvelope;
+  me: string;
+  senderIsMember: () => boolean;
+}): DelegationVerdict {
+  return askKeys({
+    q: 'delegationVerdict', message: JSON.stringify(a.message ?? null), envelope: JSON.stringify(a.envelope ?? null), me: a.me,
+    senderIsMember: !!a.envelope && a.senderIsMember(),
+  });
+}
+
 /**
  * Gründer-Pfad. Stellt pro Empfänger einen EIGENEN Grant aus, wrappt ihn per
  * ECIES und pusht ihn live über die Haus-Sync — KEINE Server-Ablage (eiserne
@@ -178,14 +217,13 @@ export async function distributeDelegation(args: {
   founderDeviceId: string;
   founderPublicKeyJwk: JsonWebKey;
 }): Promise<DistributeDelegationResult> {
+  if (!cardsReady()) await whenCards();
   const { spaceId, signingKey, founderDeviceId, founderPublicKeyJwk } = args;
-  const capabilities = args.capabilities && args.capabilities.length > 0 ? args.capabilities : [CAP_MANAGE];
+  const capabilities = grantCapabilities(args.capabilities);
   const setAt = new Date().toISOString();
 
   // Empfänger-Liste dedupliziert + ohne den Gründer selbst (er braucht keinen Grant).
-  const recipients = Array.from(new Set(args.granteeDeviceIds)).filter(
-    (id) => id && id !== founderDeviceId,
-  );
+  const recipients = grantRecipients(args.granteeDeviceIds, founderDeviceId);
 
   const delivered: string[] = [];
   const skippedNoKey: string[] = [];
@@ -259,26 +297,23 @@ export async function applyIncomingCloudDelegation(
   myPrivateKeyJwk: JsonWebKey,
   envelope?: CloudDelegationEnvelope,
 ): Promise<boolean> {
-  if (!message || !message.space_id) return false;
+  if (!cardsReady()) await whenCards();
   // With the envelope (the dispatcher passes it): the house is the envelope's
   // and the sender a current member — the request is answered to the
   // AUTHENTICATED sender, never to `requester_id` from the body.
-  if (envelope) {
-    const sender = (envelope.senderDeviceId ?? '').trim();
-    if (!envelope.spaceId || message.space_id !== envelope.spaceId) return false;
-    if (!sender || sender === myDeviceId || !isSpaceMemberDevice(envelope.spaceId, sender)) return false;
-  }
-  if ('op' in message) {
-    if (message.op !== 'request') return false;
-    const requester = envelope ? envelope.senderDeviceId.trim() : message.requester_id;
-    await respondToDelegationRequest(message.space_id, requester, myDeviceId);
+  const verdict = delegationMessageVerdict({
+    message, envelope, me: myDeviceId,
+    senderIsMember: () => !!envelope && isSpaceMemberDevice(envelope.spaceId, (envelope.senderDeviceId ?? '').trim()),
+  });
+  if (verdict.action === 'drop') return false;
+  if (verdict.action === 'request') {
+    await respondToDelegationRequest(message.space_id, verdict.requester, myDeviceId);
     return true;
   }
-  if (message.grantee_device_id !== myDeviceId) return false;
-  if (!message.wrapped_blob) return false;
+  message = message as CloudDelegationMessage;
   try {
     const grant = await unwrapGrant(message.wrapped_blob, myPrivateKeyJwk, myDeviceId);
-    if (grant.space_id !== message.space_id || grant.grantee_device_id !== myDeviceId) return false;
+    if (!grantFitsMessage(grant, message, myDeviceId)) return false;
     const grantSpace = loadSpaces().find((s) => s.id === message.space_id);
     // 3510ab: issued by any device of the founder.
     if (!(await verifyDelegationGrant(grant, grantSpace ? (id) => isFounderSender(grantSpace, id) : null))) return false;
@@ -333,6 +368,7 @@ async function respondToDelegationRequest(
   requesterId: string,
   myDeviceId: string,
 ): Promise<void> {
+  if (!cardsReady()) await whenCards();
   if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   // 3510ab: the founder device that acts right now answers — one of them, not each.
@@ -340,10 +376,9 @@ async function respondToDelegationRequest(
   const requester = (space.members ?? []).find(m => memberHasDevice(m, requesterId));
   if (!requester) return; // kein aktuelles Mitglied — kein Nachweis
   const policy = loadDelegationPolicy(spaceId);
-  if (!policy || policy.roles.length === 0) return;
+  if (!policy) return;
   const requesterRoles = memberRoleList(requester);
-  const allowed = policy.roles.some((r) => requesterRoles.includes(r));
-  if (!allowed) return;
+  if (!policyAllows(policy, requesterRoles)) return;
   const throttleKey = `${spaceId}|${requesterId}`;
   const now = Date.now();
   if (now - (lastAnswered.get(throttleKey) ?? 0) < REQUEST_ANSWER_INTERVAL_MS) return;
@@ -375,3 +410,13 @@ async function respondToDelegationRequest(
     });
   }
 }
+
+// ── 3835cr: the rules, one call each ─────────────────────────────────────────
+// The vectors (`scripts/native-shared/vectors/house-keys.ts`) drive these.
+export const delegationSyncRules = {
+  capabilities: (caps: readonly string[] | undefined): string[] => grantCapabilities(caps),
+  recipients: (ids: readonly string[], founder: string): string[] => grantRecipients(ids, founder),
+  policyAllows: (policy: Pick<DelegationPolicy, 'roles'>, roles: readonly string[]): boolean => policyAllows(policy, roles),
+  grantFits: (grant: DelegationGrant, message: CloudDelegationMessage, me: string): boolean => grantFitsMessage(grant, message, me),
+  messageVerdict: (a: Parameters<typeof delegationMessageVerdict>[0]): DelegationVerdict => delegationMessageVerdict(a),
+};

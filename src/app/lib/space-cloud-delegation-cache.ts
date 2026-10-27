@@ -19,7 +19,7 @@
 
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { isGrantUsable, verifyDelegationGrant } from '@/app/lib/space-cloud-delegation';
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { isFounderSender } from "@/app/lib/founder-acting";
 
@@ -82,13 +82,27 @@ async function withDb<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
 /** Legt einen entpackten Grant lokal ab. Ein älterer Grant (kleineres
  *  `issued_at`) überschreibt einen schon gecachten jüngeren NICHT — schützt vor
  *  einem verspätet eintreffenden Live-Push oder Catch-up nach einer Erneuerung. */
+// 3835cr: which grant is kept is the core's (part `houseKeys`, card 10 10.54).
+const askKeys = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseKeys: q });
+
+/** A grant worth keeping names its house and grantee (v1). */
+function grantCacheable(grant: DelegationGrant | null | undefined): grant is DelegationGrant {
+  return askKeys({ q: 'grantCacheable', grant: JSON.stringify(grant ?? null) });
+}
+
+/** A newer grant replaces the kept one; the same or an older one does not. */
+function grantReplaces(existing: DelegationGrant | null, grant: DelegationGrant): boolean {
+  return askKeys({ q: 'grantReplaces', existing: JSON.stringify(existing), grant: JSON.stringify(grant) });
+}
+
 export async function cacheDelegation(grant: DelegationGrant): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  if (!grant || grant.v !== 1 || !grant.space_id || !grant.grantee_device_id) return;
+  if (!cardsReady()) await whenCards();
+  if (!grantCacheable(grant)) return;
   const key = recordKey(grant.space_id, grant.grantee_device_id);
   await withDb(async (db) => {
     const existing = await getRecord(db, key);
-    if (existing && existing.grant.issued_at >= grant.issued_at) return;
+    if (!grantReplaces(existing ? existing.grant : null, grant)) return;
     const full: CachedDelegation = {
       key,
       spaceId: grant.space_id,
@@ -135,3 +149,9 @@ export async function loadUsableDelegation(
   // 3510ab: issued by any device of the founder.
   return (await verifyDelegationGrant(grant, space ? (id) => isFounderSender(space, id) : null)) ? grant : null;
 }
+
+// ── 3835cr: the rules, one call each ─────────────────────────────────────────
+export const delegationCacheRules = {
+  cacheable: (grant: DelegationGrant | null | undefined): boolean => grantCacheable(grant),
+  replaces: (existing: DelegationGrant | null, grant: DelegationGrant): boolean => grantReplaces(existing, grant),
+};

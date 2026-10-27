@@ -23,7 +23,8 @@
  * startet dann nur ohne Vorbelegung, und ohne Merker wird nicht mehr erneuert.
  */
 
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
+import { actCard, queryCardOr, CoreCard } from "@/app/lib/core/app-core";
 
 export interface DelegationPolicy {
   /** Rollen-Namen, die „darf verwalten" (`manage`) bekommen haben. */
@@ -43,41 +44,22 @@ const delegationKey = localKeyFamily("aregoland_space_delegation:", {
   why: "Der Verwalter-Rechte-Merker des Gründers liegt nur auf dem Gerät, auf dem er ihn gesetzt hat.",
 });
 
-function storageKey(spaceId: string): LocalKey {
-  return delegationKey(spaceId);
-}
+// 3835cr: the core keeps the founder's choice (part `houseKeys`, card 10
+// 10.54) and names the key itself; declared here for the door list.
+void delegationKey;
 
-/** Liest den Verwalter-Rechte-Merker eines Hauses (oder `null`, wenn keiner da
- *  ist). */
+/** Liest den Merker (oder `null`); während das Karten-Modul lädt: keiner (kein Nachweis geht raus). */
 export function loadDelegationPolicy(spaceId: string): DelegationPolicy | null {
-  try {
-    const raw = localStorage.getItem(storageKey(spaceId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<DelegationPolicy>;
-    if (!Array.isArray(parsed.roles)) return null;
-    return {
-      roles: parsed.roles.filter((r) => typeof r === 'string'),
-      issuedDeviceIds: Array.isArray(parsed.issuedDeviceIds)
-        ? parsed.issuedDeviceIds.filter((m) => typeof m === 'string')
-        : [],
-      lastIssuedAt: typeof parsed.lastIssuedAt === 'string' ? parsed.lastIssuedAt : '',
-      expiresAt: typeof parsed.expiresAt === 'number' ? parsed.expiresAt : 0,
-    };
-  } catch {
-    return null;
-  }
+  const text = queryCardOr<string | null, null>(CoreCard.Cloud, { houseKeys: { q: 'policy', spaceId } }, null);
+  return text === null ? null : JSON.parse(text);
 }
 
-/** Speichert den Verwalter-Rechte-Merker eines Hauses. */
+/** Speichert den Merker. */
 export function saveDelegationPolicy(spaceId: string, policy: DelegationPolicy): void {
-  writeLocal(storageKey(spaceId), JSON.stringify(policy));
+  actCard(CoreCard.Cloud, { houseKeys: { op: 'savePolicy', spaceId, policy: JSON.stringify(policy) } });
 }
 
-/** Entfernt den Merker (z. B. wenn der Gründer alle Rollen wieder abschaltet). */
+/** Entfernt den Merker (Delegation komplett widerrufen). */
 export function clearDelegationPolicy(spaceId: string): void {
-  try {
-    localStorage.removeItem(storageKey(spaceId));
-  } catch {
-    /* egal */
-  }
+  actCard(CoreCard.Cloud, { houseKeys: { op: 'clearPolicy', spaceId } });
 }

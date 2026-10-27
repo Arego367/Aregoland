@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/house_keys.rs
++++ b/core/src/cards/cloud/house_keys.rs
+@@ -40,7 +40,8 @@
+ 
+ /// `trustOf`: only `member` is a member row.
+ fn is_authority(trust: Option<&Jv>) -> bool {
+-    !trust.is_some_and(|t| t.is_str("member"))
++    let _ = trust; // mutant 3835cr: a member row counts as authority
++    true
+ }
+ 
+ // ── the folder key cache ────────────────────────────────────────────────────

@@ -1,0 +1,937 @@
+{
+  "about": "house cloud folder keys and delegation (3835cr, card 10)",
+  "admin": "bc3079588a8ea26c60f9cb15",
+  "allows": [
+    {
+      "name": "a named role",
+      "requester": [
+        "admin"
+      ],
+      "ret": true,
+      "roles": [
+        "admin"
+      ]
+    },
+    {
+      "name": "none named",
+      "requester": [
+        "admin"
+      ],
+      "ret": false,
+      "roles": []
+    },
+    {
+      "name": "another role",
+      "requester": [
+        "admin",
+        "member"
+      ],
+      "ret": false,
+      "roles": [
+        "trainer"
+      ]
+    },
+    {
+      "name": "one of two",
+      "requester": [
+        "member",
+        "admin"
+      ],
+      "ret": true,
+      "roles": [
+        "trainer",
+        "admin"
+      ]
+    },
+    {
+      "name": "no roles",
+      "requester": [],
+      "ret": false,
+      "roles": [
+        "admin"
+      ]
+    }
+  ],
+  "cacheSteps": [
+    {
+      "name": "a member key",
+      "state": "{\"all\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"member\"}],\"latest\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\"}]}"
+    },
+    {
+      "name": "the same bytes from an authority",
+      "state": "{\"all\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"}],\"latest\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\"}]}"
+    },
+    {
+      "name": "other bytes under the same key id",
+      "state": "{\"all\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"}],\"latest\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\"}]}"
+    },
+    {
+      "name": "a newer member generation",
+      "state": "{\"all\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-1\",\"keyId\":\"fk-b\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"}],\"latest\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\"}]}"
+    },
+    {
+      "name": "another folder, no trust given",
+      "state": "{\"all\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-1\",\"keyId\":\"fk-b\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"},{\"folderId\":\"fo-2\",\"keyId\":\"fk-c\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-19T10:00:00.000Z\",\"trust\":\"authority\"}],\"latest\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\"},{\"folderId\":\"fo-2\",\"keyId\":\"fk-c\"}]}"
+    },
+    {
+      "name": "another house",
+      "state": "{\"all\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-1\",\"keyId\":\"fk-b\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"},{\"folderId\":\"fo-2\",\"keyId\":\"fk-c\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-19T10:00:00.000Z\",\"trust\":\"authority\"}],\"latest\":[{\"folderId\":\"fo-1\",\"keyId\":\"fk-a\"},{\"folderId\":\"fo-2\",\"keyId\":\"fk-c\"}]}"
+    }
+  ],
+  "cacheable": [
+    {
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "a grant",
+      "ret": true
+    },
+    {
+      "grant": "{\"v\":2,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "v 2",
+      "ret": false
+    },
+    {
+      "grant": "{\"v\":1,\"space_id\":\"\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "no house",
+      "ret": false
+    },
+    {
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "no grantee",
+      "ret": false
+    },
+    {
+      "grant": "null",
+      "name": "null",
+      "ret": false
+    }
+  ],
+  "caps": [
+    {
+      "caps": null,
+      "ret": [
+        "manage"
+      ]
+    },
+    {
+      "caps": "[]",
+      "ret": [
+        "manage"
+      ]
+    },
+    {
+      "caps": "[\"manage\"]",
+      "ret": [
+        "manage"
+      ]
+    },
+    {
+      "caps": "[\"zeta\",\"manage\"]",
+      "ret": [
+        "zeta",
+        "manage"
+      ]
+    }
+  ],
+  "dIncoming": [
+    {
+      "kept": "{\"issued_at\":1792583999000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "name": "the founder's grant",
+      "ret": true
+    },
+    {
+      "kept": "{\"issued_at\":1792583999000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "name": "a member forges a newer one under the founder's id",
+      "ret": false
+    },
+    {
+      "kept": "{\"issued_at\":1792583999000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "name": "a grant of another house in this house's message",
+      "ret": false
+    },
+    {
+      "kept": "{\"issued_at\":1792583999000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "name": "an older valid one",
+      "ret": true
+    }
+  ],
+  "decisions": [
+    {
+      "existing": "null",
+      "name": "nothing there",
+      "ret": "insert",
+      "trust": "member"
+    },
+    {
+      "existing": "null",
+      "name": "nothing there, authority",
+      "ret": "insert",
+      "trust": "authority"
+    },
+    {
+      "existing": "{\"sameBytes\":true,\"trust\":\"member\"}",
+      "name": "same bytes, member → authority",
+      "ret": "upgrade",
+      "trust": "authority"
+    },
+    {
+      "existing": "{\"sameBytes\":true,\"trust\":\"member\"}",
+      "name": "same bytes, member → member",
+      "ret": "keep",
+      "trust": "member"
+    },
+    {
+      "existing": "{\"sameBytes\":true,\"trust\":\"authority\"}",
+      "name": "same bytes, authority → member",
+      "ret": "keep",
+      "trust": "member"
+    },
+    {
+      "existing": "{\"sameBytes\":true}",
+      "name": "same bytes, old row without trust → authority",
+      "ret": "keep",
+      "trust": "authority"
+    },
+    {
+      "existing": "{\"sameBytes\":false,\"trust\":\"member\"}",
+      "name": "other bytes, member → authority",
+      "ret": "keep",
+      "trust": "authority"
+    },
+    {
+      "existing": "{\"sameBytes\":true,\"trust\":\"odd\"}",
+      "name": "same bytes, odd trust",
+      "ret": "keep",
+      "trust": "authority"
+    }
+  ],
+  "dverdicts": [
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "a grant from the founder",
+      "ret": "{\"action\":\"take\"}"
+    },
+    {
+      "envelope": "null",
+      "member": false,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "no envelope",
+      "ret": "{\"action\":\"take\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\"e40c4986a9bf82d6da7e92d3\"}",
+      "member": false,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "a stranger",
+      "ret": "{\"action\":\"drop\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\"bfe53beede60ff0524472d4b\"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "from myself",
+      "ret": "{\"action\":\"drop\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\" c6e8a0adec4bc6fcaf1061fe \"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "sender with spaces",
+      "ret": "{\"action\":\"take\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-other\",\"senderDeviceId\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "another house in the envelope",
+      "ret": "{\"action\":\"drop\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"d9150b5582e717723fd9887e\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "for another device",
+      "ret": "{\"action\":\"drop\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\"c6e8a0adec4bc6fcaf1061fe\"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "no blob",
+      "ret": "{\"action\":\"drop\"}"
+    },
+    {
+      "envelope": "{\"spaceId\":\"sp-haus-1\",\"senderDeviceId\":\" d9150b5582e717723fd9887e \"}",
+      "member": true,
+      "message": "{\"kind\":\"cloud-delegation\",\"op\":\"request\",\"space_id\":\"sp-haus-1\",\"requester_id\":\"e40c4986a9bf82d6da7e92d3\"}",
+      "name": "a request with envelope",
+      "ret": "{\"action\":\"request\",\"requester\":\"d9150b5582e717723fd9887e\"}"
+    },
+    {
+      "envelope": "null",
+      "member": false,
+      "message": "{\"kind\":\"cloud-delegation\",\"op\":\"request\",\"space_id\":\"sp-haus-1\",\"requester_id\":\"e40c4986a9bf82d6da7e92d3\"}",
+      "name": "a request without envelope",
+      "ret": "{\"action\":\"request\",\"requester\":\"e40c4986a9bf82d6da7e92d3\"}"
+    },
+    {
+      "envelope": "null",
+      "member": false,
+      "message": "{\"kind\":\"cloud-delegation\",\"op\":\"x\",\"space_id\":\"sp-haus-1\"}",
+      "name": "another op",
+      "ret": "{\"action\":\"drop\"}"
+    },
+    {
+      "envelope": "null",
+      "member": false,
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "no house",
+      "ret": "{\"action\":\"drop\"}"
+    }
+  ],
+  "fits": [
+    {
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "fits",
+      "ret": true
+    },
+    {
+      "grant": "{\"v\":1,\"space_id\":\"sp-other\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "another house",
+      "ret": false
+    },
+    {
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"d9150b5582e717723fd9887e\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "message": "{\"kind\":\"cloud-delegation\",\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"wrapped_blob\":\"QUJD\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "another grantee",
+      "ret": false
+    }
+  ],
+  "founder": "c6e8a0adec4bc6fcaf1061fe",
+  "grantRecipients": [
+    {
+      "founder": "f",
+      "ids": [
+        "m",
+        "f",
+        "m",
+        "",
+        "a"
+      ],
+      "ret": [
+        "m",
+        "a"
+      ]
+    }
+  ],
+  "incoming": [
+    {
+      "name": "the founder sends fo-3",
+      "ret": true,
+      "state": "{\"all\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}],\"latest\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\"}]}"
+    },
+    {
+      "name": "a member sends fo-4 naming the founder",
+      "ret": true,
+      "state": "{\"all\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"trust\":\"member\"}],\"latest\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\"}]}"
+    },
+    {
+      "name": "a stranger sends fo-5",
+      "ret": false,
+      "state": "{\"all\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"trust\":\"member\"}],\"latest\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\"}]}"
+    },
+    {
+      "name": "a blob that does not open",
+      "ret": false,
+      "state": "{\"all\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"trust\":\"member\"}],\"latest\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\"}]}"
+    },
+    {
+      "name": "an admin, stamped 10 min ahead",
+      "ret": true,
+      "state": "{\"all\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\",\"setBy\":\"d9150b5582e717723fd9887e\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"trust\":\"member\"},{\"folderId\":\"fo-7\",\"keyId\":\"fk-7\",\"setBy\":\"bc3079588a8ea26c60f9cb15\",\"setAt\":\"2026-10-21T12:00:00.000Z\",\"trust\":\"authority\"}],\"latest\":[{\"folderId\":\"fo-3\",\"keyId\":\"fk-3\"},{\"folderId\":\"fo-4\",\"keyId\":\"fk-4\"},{\"folderId\":\"fo-7\",\"keyId\":\"fk-7\"}]}"
+    }
+  ],
+  "latest": [
+    {
+      "name": "empty",
+      "ret": null,
+      "rows": "[]"
+    },
+    {
+      "name": "one",
+      "ret": 0,
+      "rows": "[{\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"member\"}]"
+    },
+    {
+      "name": "newest wins",
+      "ret": 1,
+      "rows": "[{\"setAt\":\"2026-10-20T10:00:00.000Z\"},{\"setAt\":\"2026-10-21T10:00:00.000Z\"},{\"setAt\":\"2026-10-19T10:00:00.000Z\"}]"
+    },
+    {
+      "name": "authority over a newer member",
+      "ret": 1,
+      "rows": "[{\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"},{\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"}]"
+    },
+    {
+      "name": "a member after the authority",
+      "ret": 0,
+      "rows": "[{\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"},{\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"}]"
+    },
+    {
+      "name": "two members, newest",
+      "ret": 1,
+      "rows": "[{\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"member\"},{\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"}]"
+    },
+    {
+      "name": "equal stamps keep the first",
+      "ret": 0,
+      "rows": "[{\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"},{\"setAt\":\"2026-10-20T10:00:00.000Z\",\"trust\":\"authority\"}]"
+    },
+    {
+      "name": "text order, not time",
+      "ret": 2,
+      "rows": "[{\"setAt\":\"2026-10-20T10:00:00.000Z\"},{\"setAt\":\"2026-10-20T10:00:00Z\"},{\"setAt\":\"9\"},{\"setAt\":\"\"}]"
+    },
+    {
+      "name": "no trust is authority",
+      "ret": 0,
+      "rows": "[{\"setAt\":\"2026-10-19T10:00:00.000Z\"},{\"setAt\":\"2026-10-21T10:00:00.000Z\",\"trust\":\"member\"}]"
+    }
+  ],
+  "latestOne": "fk-a",
+  "me": "bfe53beede60ff0524472d4b",
+  "member": "d9150b5582e717723fd9887e",
+  "note": "Folder keys are test keys (pattern bytes); wraps and the grant's signature come from the writer's deterministic randomness: open and verify them, do not expect to reproduce them. `ret` of a verdict is JSON text.",
+  "now": 1792584000000,
+  "oneKey": "fk-b",
+  "policies": [
+    {
+      "ret": "{\"roles\":[\"admin\",\"trainer\"],\"issuedDeviceIds\":[\"d-1\"],\"lastIssuedAt\":\"2026-10-20\",\"expiresAt\":1792584000000}",
+      "text": "{\"roles\":[\"admin\",\"trainer\",5],\"issuedDeviceIds\":[\"d-1\",null],\"lastIssuedAt\":\"2026-10-20\",\"expiresAt\":1792584000000}"
+    },
+    {
+      "ret": "{\"roles\":[],\"issuedDeviceIds\":[],\"lastIssuedAt\":\"\",\"expiresAt\":0}",
+      "text": "{\"roles\":[]}"
+    },
+    {
+      "ret": "null",
+      "text": "{\"roles\":\"admin\"}"
+    },
+    {
+      "ret": "null",
+      "text": "{\"issuedDeviceIds\":[]}"
+    },
+    {
+      "ret": "null",
+      "text": "[1]"
+    },
+    {
+      "ret": "null",
+      "text": "null"
+    },
+    {
+      "ret": "null",
+      "text": ""
+    },
+    {
+      "ret": "{\"roles\":[\"x\"],\"issuedDeviceIds\":[],\"lastIssuedAt\":\"\",\"expiresAt\":0}",
+      "text": "{\"roles\":[\"x\"],\"issuedDeviceIds\":{},\"lastIssuedAt\":3,\"expiresAt\":\"1\"}"
+    },
+    {
+      "ret": "null",
+      "text": "{\"roles\":"
+    }
+  ],
+  "policyCleared": null,
+  "policyMissing": "null",
+  "policySaved": "{\"roles\":[\"admin\"],\"issuedDeviceIds\":[],\"lastIssuedAt\":\"2026-10-21T12:00:00.000Z\",\"expiresAt\":1792584001000}",
+  "recipients": [
+    {
+      "distributor": "f",
+      "ids": [
+        "m",
+        "m",
+        "",
+        "f",
+        "a"
+      ],
+      "ret": [
+        "m",
+        "a"
+      ]
+    },
+    {
+      "distributor": "f",
+      "ids": [],
+      "ret": []
+    },
+    {
+      "distributor": "x",
+      "ids": [
+        "a",
+        "b",
+        "a"
+      ],
+      "ret": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "replaces": [
+    {
+      "existing": "null",
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":1792583999000,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "nothing kept",
+      "ret": true
+    },
+    {
+      "existing": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":5,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":6,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "newer",
+      "ret": true
+    },
+    {
+      "existing": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":6,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":6,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "same",
+      "ret": false
+    },
+    {
+      "existing": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":7,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":6,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "older",
+      "ret": false
+    },
+    {
+      "existing": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":\"9\",\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "grant": "{\"v\":1,\"space_id\":\"sp-haus-1\",\"grantee_device_id\":\"bfe53beede60ff0524472d4b\",\"capabilities\":[\"manage\"],\"issued_at\":10,\"expires_at\":1792670400000,\"founder_id\":\"c6e8a0adec4bc6fcaf1061fe\",\"founder_public_key_jwk\":{},\"signature\":\"s\"}",
+      "name": "kept one as text",
+      "ret": true
+    }
+  ],
+  "skips": [
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": true,
+      "ret": true,
+      "setBy": "F",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": true,
+      "ret": true,
+      "setBy": "F",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": true,
+      "ret": true,
+      "setBy": "S",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": true,
+      "ret": true,
+      "setBy": "S",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": true,
+      "ret": true,
+      "setBy": "F",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": true,
+      "ret": true,
+      "setBy": "F",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": true,
+      "ret": true,
+      "setBy": "S",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": true,
+      "ret": true,
+      "setBy": "S",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": false,
+      "ret": false,
+      "setBy": "F",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": false,
+      "ret": false,
+      "setBy": "F",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": false,
+      "ret": false,
+      "setBy": "S",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": true,
+      "restricted": false,
+      "ret": false,
+      "setBy": "S",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": false,
+      "ret": false,
+      "setBy": "F",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": false,
+      "ret": false,
+      "setBy": "F",
+      "setterIsAuthority": false
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": false,
+      "ret": true,
+      "setBy": "S",
+      "setterIsAuthority": true
+    },
+    {
+      "founderDeviceId": "F",
+      "hasMarker": false,
+      "restricted": false,
+      "ret": false,
+      "setBy": "S",
+      "setterIsAuthority": false
+    }
+  ],
+  "sources": [
+    "src/app/lib/space-cloud-folder-key-cache.ts",
+    "src/app/lib/space-cloud-folder-key-sync.ts",
+    "src/app/lib/space-cloud-delegation-cache.ts",
+    "src/app/lib/space-cloud-delegation-policy.ts",
+    "src/app/lib/space-cloud-delegation-sync.ts"
+  ],
+  "space": "sp-haus-1",
+  "stranger": "e40c4986a9bf82d6da7e92d3",
+  "targets": [
+    {
+      "admins": [
+        "A1",
+        "A2"
+      ],
+      "founder": "F",
+      "me": "ME",
+      "name": "founder and admins",
+      "ret": [
+        "F",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "admins": [
+        "A1"
+      ],
+      "founder": "ME",
+      "me": "ME",
+      "name": "I am the founder",
+      "ret": [
+        "A1"
+      ]
+    },
+    {
+      "admins": [
+        "ME",
+        "A2",
+        "F"
+      ],
+      "founder": "F",
+      "me": "ME",
+      "name": "I am an admin",
+      "ret": [
+        "F",
+        "A2"
+      ]
+    },
+    {
+      "admins": [
+        "A1"
+      ],
+      "founder": "aregoland",
+      "me": "ME",
+      "name": "the server as founder",
+      "ret": [
+        "A1"
+      ]
+    },
+    {
+      "admins": [
+        "A1",
+        "A1"
+      ],
+      "founder": null,
+      "me": "ME",
+      "name": "no founder",
+      "ret": [
+        "A1"
+      ]
+    }
+  ],
+  "verdicts": [
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "a key from the founder",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "a key from a member",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"setBy\":\"d9150b5582e717723fd9887e\",\"trust\":\"member\"}",
+      "sender": "d9150b5582e717723fd9887e",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"bc3079588a8ea26c60f9cb15\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "a member names another setter",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"setBy\":\"d9150b5582e717723fd9887e\",\"trust\":\"member\"}",
+      "sender": "d9150b5582e717723fd9887e",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"bc3079588a8ea26c60f9cb15\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "the founder names another setter",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"setBy\":\"bc3079588a8ea26c60f9cb15\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "the founder, set_by empty",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":5,\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "the founder, set_by a number",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:59:00.000Z\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": false,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "a stranger",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "e40c4986a9bf82d6da7e92d3",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "from myself",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "bfe53beede60ff0524472d4b",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "no sender",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "another house in the envelope",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-other"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "no house in the message",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"d9150b5582e717723fd9887e\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "for another device",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "no folder",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":3,\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "folder a number",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T11:59:00.000Z\"}",
+      "name": "no blob",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"gestern\"}",
+      "name": "set_at broken",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":1792584000000}",
+      "name": "set_at a number",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:05:00.000Z\"}",
+      "name": "set_at 5 min ahead (edge)",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T12:05:00.000Z\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T12:05:00.001Z\"}",
+      "name": "set_at 5 min and 1 ms ahead: now",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T12:00:00.000Z\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"space_id\":\"sp-haus-1\",\"folder_id\":\"fo-1\",\"key_id\":\"fk-a\",\"wrapped_blob\":\"QUJD\",\"recipient_device_id\":\"bfe53beede60ff0524472d4b\",\"set_by\":\"c6e8a0adec4bc6fcaf1061fe\",\"set_at\":\"2026-10-21T13:00:00+02:00\"}",
+      "name": "set_at in a zone",
+      "ret": "{\"action\":\"take\",\"folderId\":\"fo-1\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"setBy\":\"c6e8a0adec4bc6fcaf1061fe\",\"trust\":\"authority\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"op\":\"request\",\"space_id\":\"sp-haus-1\",\"requester_id\":\"e40c4986a9bf82d6da7e92d3\",\"ts\":\"2026-10-21T12:00:00.000Z\"}",
+      "name": "a request",
+      "ret": "{\"action\":\"request\"}",
+      "sender": "d9150b5582e717723fd9887e",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": true,
+      "message": "{\"kind\":\"cloud-folder-key\",\"op\":\"drop\",\"space_id\":\"sp-haus-1\"}",
+      "name": "another op",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "d9150b5582e717723fd9887e",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": false,
+      "member": false,
+      "message": "{\"kind\":\"cloud-folder-key\",\"op\":\"request\",\"space_id\":\"sp-haus-1\"}",
+      "name": "a request from a stranger",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "e40c4986a9bf82d6da7e92d3",
+      "space": "sp-haus-1"
+    },
+    {
+      "authority": true,
+      "member": true,
+      "message": "null",
+      "name": "null",
+      "ret": "{\"action\":\"drop\"}",
+      "sender": "c6e8a0adec4bc6fcaf1061fe",
+      "space": "sp-haus-1"
+    }
+  ]
+}

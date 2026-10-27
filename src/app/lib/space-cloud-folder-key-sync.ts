@@ -62,7 +62,7 @@ import {
   folderKeyForwardAllowed,
   publishFolderSharePoliciesForSpace,
 } from '@/app/lib/space-cloud-folder-share-policy';
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
 import { isFounderSender } from "@/app/lib/founder-acting";
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Ordner-Schlüssel gecacht wurde —
@@ -130,14 +130,63 @@ export interface CloudFolderKeyEnvelope {
   senderDeviceId: string;
 }
 
-/** How far a distribution time may lie in the future before it is clamped to
- *  "now" on arrival (clock skew). Without the clamp a `set_at` in the year 9999
- *  made a pushed key the newest generation for good. */
-const MAX_SET_AT_SKEW_MS = 5 * 60 * 1000;
+// A distribution time more than 5 minutes ahead is clamped to "now" on
+// arrival (clock skew; without it a `set_at` in the year 9999 made a pushed key
+// the newest generation for good) — the core's, 3835cr.
 
 /** A catch-up request of the same member is answered at most this often. */
 const REQUEST_ANSWER_INTERVAL_MS = 30 * 1000;
 const lastAnswered = new Map<string, number>();
+
+// 3835cr: these rules are the core's (`core/src/cards/cloud/house_keys.rs`,
+// part `houseKeys`, card 10 10.54); the roster facts they need (member,
+// founder or admin) are card 6's and asked here.
+const askKeys = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseKeys: q });
+
+/** Who receives a distribution: each id once, none empty, never the distributor. */
+function keyRecipients(ids: readonly string[], distributor: string): string[] {
+  return askKeys({ q: 'keyRecipients', ids: [...ids], distributor });
+}
+
+/**
+ * A new member does not get a restricted folder's key (by marker or the
+ * signed house policy), nor — without a marker here — one another founder or
+ * admin device set (it may be restricted there).
+ */
+function skipForNewMember(f: { restricted: boolean; hasMarker: boolean; setBy: string; founderDeviceId: string; setterIsAuthority: boolean }): boolean {
+  return askKeys({ q: 'skipForNewMember', ...f });
+}
+
+/** Whom a catch-up request asks: the founder, then the admins; never myself or the server. */
+function requestTargets(founderId: string | undefined, adminIds: readonly string[], me: string): Set<string> {
+  return new Set(askKeys<string[]>({ q: 'requestTargets', founderId: founderId ?? null, admins: [...adminIds], me }));
+}
+
+type KeyVerdict =
+  | { action: 'drop' }
+  | { action: 'request' }
+  | { action: 'take'; folderId: string; setAt: string; setBy: string; trust: FolderKeyTrust };
+
+/**
+ * What an arriving folder-key message is: dropped, a request, or a key to
+ * take — its stamp at most 5 minutes ahead (else now), its setter the named
+ * one only from an authority, its trust.
+ */
+function keyMessageVerdict(a: {
+  message: CloudFolderKeySyncMessage;
+  envelopeSpaceId: string;
+  sender: string;
+  me: string;
+  senderIsMember: () => boolean;
+  senderIsAuthority: () => boolean;
+  now: number;
+}): KeyVerdict {
+  const asked = !!a.sender && !!a.envelopeSpaceId;
+  return askKeys({
+    q: 'keyVerdict', message: JSON.stringify(a.message ?? null), envelopeSpaceId: a.envelopeSpaceId, sender: a.sender, me: a.me,
+    senderIsMember: asked && a.senderIsMember(), senderIsAuthority: asked && a.senderIsAuthority(), now: a.now,
+  });
+}
 
 /**
  * Who distributes folder keys with authority: the founder (any of the founder's
@@ -178,6 +227,7 @@ export async function distributeFolderKey(args: {
   /** Original distribution time of an EXISTING generation. Default: now. */
   setAt?: string;
 }): Promise<DistributeFolderKeyResult> {
+  if (!cardsReady()) await whenCards();
   const { spaceId, folderId, folderKey, founderDeviceId } = args;
   const setAt = args.setAt || new Date().toISOString();
   const setBy = args.setBy || founderDeviceId;
@@ -189,9 +239,7 @@ export async function distributeFolderKey(args: {
   await cacheFolderKey({ spaceId, folderId, folderKey, setBy, setAt, trust });
 
   // Empfänger-Liste dedupliziert + ohne den Verteiler selbst.
-  const recipients = Array.from(new Set(args.recipientDeviceIds)).filter(
-    (id) => id && id !== founderDeviceId,
-  );
+  const recipients = keyRecipients(args.recipientDeviceIds, founderDeviceId);
 
   const wrappedByRecipient = new Map<string, string>();
   const skippedNoKey: string[] = [];
@@ -300,28 +348,21 @@ export async function redistributeFolderKeysToMember(args: {
   void publishFolderSharePoliciesForSpace(spaceId).catch(() => {});
   const latestByFolder = await loadLatestFolderKeyGenerationsForSpace(spaceId);
   for (const [folderId, gen] of latestByFolder) {
-    if (folderId !== SPACE_NAME_FOLDER_ID) {
-      // Eingeschränkte Ordner überspringen — Beitritt gewährt sie nicht (der
-      // Namens-Schlüssel ist nie eingeschränkt und wird immer nachgereicht).
-      // 2957: restricted by the local marker OR by the founder-signed house
-      // policy — the latter also holds on a device without (or after losing)
-      // the marker.
-      const policy = loadFolderSharePolicy(spaceId, folderId);
-      if (folderRestrictedForForwarding(spaceId, folderId)) {
-        result.skippedRestricted.push(folderId);
-        continue;
-      }
-      // The restriction marker lives only on the device that restricted the
-      // folder. No marker here does not mean "open to all" when the key was set
-      // by ANOTHER founder/admin device — that is exactly how a restricted key
-      // reaches an admin in the restricted set. Forward only what this device
-      // set itself, or a plain member's first-upload key (never restricted:
-      // only the founder/admin restrict). The setter answers the newcomer's
-      // catch-up request for the rest, with its own marker.
-      if (!policy && gen.setBy !== founderDeviceId && isFolderKeyAuthority(spaceId, gen.setBy)) {
-        result.skippedRestricted.push(folderId);
-        continue;
-      }
+    // Eingeschränkte Ordner überspringen — Beitritt gewährt sie nicht (der
+    // Namens-Schlüssel ist nie eingeschränkt und wird immer nachgereicht);
+    // 2957: the local marker OR the founder-signed house policy restricts.
+    // Without a marker here, a key ANOTHER founder/admin device set is not
+    // forwarded either (it may be restricted there); its setter answers the
+    // newcomer's catch-up request with its own marker.
+    if (folderId !== SPACE_NAME_FOLDER_ID && skipForNewMember({
+      restricted: folderRestrictedForForwarding(spaceId, folderId),
+      hasMarker: !!loadFolderSharePolicy(spaceId, folderId),
+      setBy: gen.setBy,
+      founderDeviceId,
+      setterIsAuthority: isFolderKeyAuthority(spaceId, gen.setBy),
+    })) {
+      result.skippedRestricted.push(folderId);
+      continue;
     }
     // The generation travels with its ORIGINAL setter and time: a redistribution
     // is a copy, not a new generation (else an old key turned "newest").
@@ -354,37 +395,30 @@ export async function applyIncomingCloudFolderKey(
   myPrivateKeyJwk: JsonWebKey,
   envelope: CloudFolderKeyEnvelope,
 ): Promise<boolean> {
-  if (!message || !message.space_id) return false;
-  // The house is the envelope's; the message may only repeat it. Otherwise a
-  // harmless house in the envelope passed the dead-house and removal gates of
-  // the listener while the body named another house.
+  if (!cardsReady()) await whenCards();
+  // The house is the envelope's; the message may only repeat it. Only a
+  // current member of this house (founder, member or sibling device) is
+  // heard; a request is answered to the AUTHENTICATED sender, never to
+  // `requester_id`. The ECIES wrap authenticates nobody: what a key may do
+  // depends on WHO sent it — the founder or an admin distributes with
+  // authority; a plain member's key stays readable, never outranks an
+  // authority key for new uploads, and is filed under the sender himself.
   const spaceId = envelope?.spaceId ?? '';
   const sender = (envelope?.senderDeviceId ?? '').trim();
-  if (!spaceId || message.space_id !== spaceId) return false;
-  if (!sender || sender === myDeviceId) return false;
-  // Only a current member of this house (founder, member or sibling device).
-  if (!isSpaceMemberDevice(spaceId, sender)) return false;
-  if ('op' in message) {
-    if (message.op !== 'request') return false;
-    // The answer goes to the AUTHENTICATED sender, never to `requester_id`.
+  const verdict = keyMessageVerdict({
+    message, envelopeSpaceId: spaceId, sender, me: myDeviceId,
+    senderIsMember: () => isSpaceMemberDevice(spaceId, sender),
+    senderIsAuthority: () => isFolderKeyAuthority(spaceId, sender),
+    now: Date.now(),
+  });
+  if (verdict.action === 'drop') return false;
+  if (verdict.action === 'request') {
     await respondToFolderKeyRequest(spaceId, sender, myDeviceId);
     return true;
   }
-  if (message.recipient_device_id !== myDeviceId) return false;
-  if (typeof message.folder_id !== 'string' || !message.folder_id) return false;
-  if (typeof message.wrapped_blob !== 'string' || !message.wrapped_blob) return false;
-  const setAtMs = typeof message.set_at === 'string' ? Date.parse(message.set_at) : NaN;
-  if (!Number.isFinite(setAtMs)) return false;
-  const now = Date.now();
-  const setAt = new Date(setAtMs > now + MAX_SET_AT_SKEW_MS ? now : setAtMs).toISOString();
-  // The ECIES wrap authenticates nobody — anyone who knows my public key can
-  // build one. What a key may do here depends on WHO sent it: the founder or an
-  // admin distributes with authority; a plain member's key stays readable, but
-  // never outranks an authority key for new uploads, and is filed under the
-  // sender himself (he may not name another setter — the setter answers
-  // catch-ups for it).
-  const authority = isFolderKeyAuthority(spaceId, sender);
-  const setBy = authority && typeof message.set_by === 'string' && message.set_by ? message.set_by : sender;
+  const { setAt, setBy, trust } = verdict;
+  const authority = trust === 'authority';
+  message = message as CloudFolderKeyMessage;
   try {
     const folderKey = await unwrapFolderKey(message.wrapped_blob, myPrivateKeyJwk, myDeviceId);
     await cacheFolderKey({
@@ -411,17 +445,16 @@ export async function applyIncomingCloudFolderKey(
  * Verteiler gerade offline, folgt der Catch-up beim nächsten Öffnen.
  */
 export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void> {
+  if (!cardsReady()) await whenCards();
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
-  const targets = new Set<string>();
-  if (space.founderId) targets.add(space.founderId);
-  for (const m of space.members ?? []) {
-    if (m.deviceId && memberRoleList(m).includes('admin')) targets.add(m.deviceId);
-  }
-  targets.delete(me);
-  targets.delete('aregoland');
+  const targets = requestTargets(
+    space.founderId,
+    (space.members ?? []).filter((m) => m.deviceId && memberRoleList(m).includes('admin')).map((m) => m.deviceId),
+    me,
+  );
   const message: CloudFolderKeyRequestMessage = {
     kind: 'cloud-folder-key',
     op: 'request',
@@ -521,3 +554,12 @@ async function respondToFolderKeyRequest(
     }
   }
 }
+
+// ── 3835cr: the rules, one call each ─────────────────────────────────────────
+// The vectors (`scripts/native-shared/vectors/house-keys.ts`) drive these.
+export const folderKeySyncRules = {
+  keyRecipients: (ids: readonly string[], distributor: string): string[] => keyRecipients(ids, distributor),
+  skipForNewMember: (f: Parameters<typeof skipForNewMember>[0]): boolean => skipForNewMember(f),
+  requestTargets: (founderId: string | undefined, adminIds: readonly string[], me: string): string[] => [...requestTargets(founderId, adminIds, me)],
+  keyMessageVerdict: (a: Parameters<typeof keyMessageVerdict>[0]): KeyVerdict => keyMessageVerdict(a),
+};

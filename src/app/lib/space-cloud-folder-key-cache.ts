@@ -20,6 +20,7 @@
 // MLS-Cache dasselbe Muster nutzt (kein neues Storage-Konzept erfinden).
 
 import type { FolderKey } from '@/app/lib/space-cloud-folder-key';
+import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 const DB_NAME = 'aregoland-space-cloud-folder-keys';
 const DB_VERSION = 1;
@@ -60,16 +61,21 @@ function trustOf(rec: Pick<CachedFolderKey, 'trust'>): FolderKeyTrust {
  * The generation new uploads use: the newest AUTHORITY generation; only when the
  * folder has none, the newest member generation. Ordering by `setAt` (ISO).
  */
+// 3835cr: which row is laid down and which generation is the latest are the
+// core's (`core/src/cards/cloud/house_keys.rs`, part `houseKeys`, card 10
+// 10.54) — it sees a row's stamp and trust and whether the bytes match, never
+// the key itself.
+const askKeys = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseKeys: q });
+
+/** none here → insert; the same bytes from an authority lift a member row → upgrade; else keep. */
+function cacheDecision(existing: { sameBytes: boolean; trust?: FolderKeyTrust } | null, trust: FolderKeyTrust): 'insert' | 'upgrade' | 'keep' {
+  return askKeys({ q: 'cacheDecision', existing: existing === null ? null : JSON.stringify(existing), trust });
+}
+
+/** An authority row before any member row, then the newest `setAt`. */
 function pickLatest<T extends Pick<CachedFolderKey, 'setAt' | 'trust'>>(rows: readonly T[]): T | null {
-  let best: T | null = null;
-  for (const r of rows) {
-    if (!best) { best = r; continue; }
-    const rt = trustOf(r) === 'authority';
-    const bt = trustOf(best) === 'authority';
-    if (rt !== bt) { if (rt) best = r; continue; }
-    if (best.setAt < r.setAt) best = r;
-  }
-  return best;
+  const at = askKeys<number | null>({ q: 'pickLatest', rows: JSON.stringify(rows.map((r) => ({ setAt: r.setAt, trust: r.trust }))) });
+  return at === null ? null : rows[at];
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -159,6 +165,7 @@ export async function cacheFolderKey(args: {
   setAt: string;
   trust?: FolderKeyTrust;
 }): Promise<void> {
+  if (!cardsReady()) await whenCards();
   if (typeof indexedDB === 'undefined') return;
   const trust: FolderKeyTrust = args.trust === 'member' ? 'member' : 'authority';
   const full: CachedFolderKey = {
@@ -176,12 +183,10 @@ export async function cacheFolderKey(args: {
     const req = store.get(full.key);
     req.onsuccess = () => {
       const existing = req.result as CachedFolderKey | undefined;
+      const decision = cacheDecision(existing ? { sameBytes: existing.keyBytesBase64 === full.keyBytesBase64, trust: existing.trust } : null, trust);
       let row: CachedFolderKey | null = null;
-      if (!existing) row = full;
-      else if (existing.keyBytesBase64 === full.keyBytesBase64
-        && trustOf(existing) === 'member' && trust === 'authority') {
-        row = { ...existing, trust: 'authority', updatedAt: Date.now() };
-      }
+      if (decision === 'insert') row = full;
+      else if (decision === 'upgrade') row = { ...existing!, trust: 'authority', updatedAt: Date.now() };
       // Otherwise leave the stored row as it is.
       if (!row) { done(); return; }
       tx.oncomplete = () => done();
@@ -212,6 +217,7 @@ export async function loadLatestFolderKey(
   spaceId: string,
   folderId: string,
 ): Promise<FolderKey | null> {
+  if (!cardsReady()) await whenCards();
   if (typeof indexedDB === 'undefined') return null;
   return withStore<FolderKey | null>('readonly', (store, _tx, done, fail) => {
     const req = store.index('folder').getAll(folderId);
@@ -258,6 +264,7 @@ export async function loadAllFolderKeyGenerationsForSpace(spaceId: string): Prom
  *  distribution metadata. Basis of the join redistribution, which must pass
  *  `setBy`/`setAt` on unchanged. */
 export async function loadLatestFolderKeyGenerationsForSpace(spaceId: string): Promise<Map<string, FolderKeyGeneration>> {
+  if (!cardsReady()) await whenCards();
   const byFolder = new Map<string, FolderKeyGeneration[]>();
   for (const g of await loadAllFolderKeyGenerationsForSpace(spaceId)) {
     const list = byFolder.get(g.folderId) ?? [];
@@ -304,3 +311,10 @@ export async function forgetFolderKeysForSpace(spaceId: string): Promise<number>
     req.onerror = () => fail(req.error);
   });
 }
+
+// ── 3835cr: the rules, one call each ─────────────────────────────────────────
+// The vectors (`scripts/native-shared/vectors/house-keys.ts`) drive these.
+export const folderKeyCacheRules = {
+  cacheDecision: (existing: { sameBytes: boolean; trust?: FolderKeyTrust } | null, trust: FolderKeyTrust) => cacheDecision(existing, trust),
+  pickLatest: <T extends Pick<CachedFolderKey, 'setAt' | 'trust'>>(rows: readonly T[]): T | null => pickLatest(rows),
+};

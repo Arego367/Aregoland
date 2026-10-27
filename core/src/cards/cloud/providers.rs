@@ -60,6 +60,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "crossOwnerOutbox" => "crossOwnerOutbox",
         "houseProofs" => "houseProofs",
         "houseIndex" => "houseIndex",
+        "houseKeys" => "houseKeys",
         _ => "wallet",
     }
 }
@@ -183,6 +184,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("crossOwnerOutbox", q) => outbox_q(cx, q, &mut m)?,
         ("houseProofs", q) => super::house_proofs::query(cx, q, &mut m)?,
         ("houseIndex", q) => super::house_index::query(cx, q, &mut m)?,
+        ("houseKeys", q) => super::house_keys::query(cx, q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -399,6 +401,7 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
         ("crossOwnerOutbox", op) => outbox_act(cx, op, &mut m)?,
         ("houseProofs", op) => super::house_proofs::act(cx, op, &mut m)?,
         ("houseIndex", op) => super::house_index::act(cx, op, &mut m)?,
+        ("houseKeys", op) => super::house_keys::act(cx, op, &mut m)?,
         ("backupRules", "setTile") => {
             let id = m.string("id").map_err(bad)?;
             let patch = opt_jv(&mut m, "patch")?.unwrap_or(Jv::Obj(Jv::obj()));
