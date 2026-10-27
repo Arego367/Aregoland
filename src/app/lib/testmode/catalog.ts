@@ -3309,12 +3309,15 @@ const houseMlsRemove = scenarioOf({
   async run(ctx) {
     // 3811: nothing runs between steps — an iPhone whose web view stood
     // still timed out here with no step named. The engine load (a lazy chunk)
-    // names itself after MLS_ENGINE_WAIT_MS.
+    // names itself after MLS_ENGINE_WAIT_MS. 3915: together with a plain
+    // health GET, so a stalled HTTP line tells itself apart from the library.
     let e!: MlsEngine;
     const g = await ctx.step('group', async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`die MLS-Bibliothek lud nicht (${MLS_ENGINE_WAIT_MS / 1000} s gewartet)`)), MLS_ENGINE_WAIT_MS);
+        timer = setTimeout(() => {
+          void httpProbe(VIRTUAL_SERVER).then((probe) => reject(new Error(`die MLS-Bibliothek lud nicht (${MLS_ENGINE_WAIT_MS / 1000} s gewartet); ${probe}`)));
+        }, MLS_ENGINE_WAIT_MS);
       });
       try {
         e = await Promise.race([mlsEngine(), late]);
