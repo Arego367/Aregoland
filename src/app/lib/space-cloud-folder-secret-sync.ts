@@ -39,29 +39,38 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { extractProviderSecrets, FOLDER_PROVIDER_SECRET_FIELDS } from '@/app/lib/cloud-folder-secret-sync';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { loadSpaces, memberHasDevice, memberRoleList, type Space } from '@/app/lib/spaces-domain';
+import { loadSpaces } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { loadDelegationPolicy, saveDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
+import { loadDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 
 import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
-import {
-  markTombstone,
-  clearTombstone,
-  isResurrection,
-} from '@/app/lib/device-sync-tombstones';
-import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
 const STORE_KEY = localKey("aregoland_space_cloud_folder_secrets", {
   travels: "space",
   how: "Speicher-Geheimnisse der Haus-Wolke reisen verschlüsselt im Haus-Abgleich an die Brücken-Geräte.",
 });
-const POT = 'space_folder_secret'; // Lösch-Notiz-Topf (370)
-const NOTIFY = 'aregoland-space-cloud-folder-secrets-changed'; // UI-Reaktivität
+// 3835cs: the store, its deletion notes (pot `space_folder_secret`) and the
+// rules are the core's (`core/src/cards/cloud/house_secrets.rs`, part
+// `houseSecrets`, card 10 10.55); the core names the key itself — declared
+// here for the door list.
+void STORE_KEY;
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseSecrets: q });
+/** A question with its closed answer while the cards module loads. */
+const askOr = <T>(q: Record<string, unknown>, whileLoading: T): T => queryCardOr<T, T>(CoreCard.Cloud, { houseSecrets: q }, whileLoading);
+function act<T>(a: Record<string, unknown>): T {
+  const done = actCard<{ out: T; events: string[] }>(CoreCard.Cloud, { houseSecrets: a });
+  for (const name of done.events) { try { window.dispatchEvent(new Event(name)); } catch { /* SSR */ } }
+  return done.out;
+}
+const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
+/** The house record (card 6) the bridge rules read. */
+const houseOf = (spaceId: string): string | null => J(loadSpaces().find((sp) => sp.id === spaceId) ?? null);
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -141,36 +150,20 @@ export function isSpaceFolderProviderSecretMessage(
 function nowIso(): string { return new Date().toISOString(); }
 
 /** Fehlender Zeitstempel → epoch (= verliert immer). */
-function ts(updatedAt?: string): number { return updatedAt ? Date.parse(updatedAt) || 0 : 0; }
 
 function safeRead(): SpaceFolderProviderSecretRecord[] {
-  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
-  return readLocalList<SpaceFolderProviderSecretRecord>(STORE_KEY);
+  // Through the shelf; nothing while the cards module loads.
+  return JSON.parse(askOr<string>({ q: 'all' }, '[]'));
 }
 
 /** Ablegen — `false` heisst, das Geheimnis liegt NICHT da (1409g). */
-function safeWrite(list: SpaceFolderProviderSecretRecord[]): boolean {
-  return writeLocal(STORE_KEY, JSON.stringify(list));
-}
 
-function dispatch(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(NOTIFY));
-}
 
 /** Stabiler Schlüssel — Haus-skopiert (anders als die Nutzer-Wolke). */
 export function spaceFolderProviderSecretId(spaceId: string, folderId: string, position: number): string {
   return `${spaceId}:${folderId}:${position}`;
 }
 
-/**
- * Anbieter ohne Zugangsdaten. Dieser Store ist die EINZIGE client-seitige Quelle
- * der Haus-Kette (es gibt keinen providerAccountRef-Index wie in der Nutzer-Wolke)
- * — ein Anbieter, der gar kein Geheimnis hat, bekommt darum trotzdem einen Slot,
- * sonst verschwände sein Ketten-Eintrag beim Speichern wieder. „Eigener PC"
- * (`aregoland-desktop`) hat als Speicher einen Ordner auf der Platte des
- * Verwalter-PCs; sein Slot trägt nur die Geräte-Bindung, keine Zugangsdaten.
- */
-const SECRETLESS_PROVIDERS = new Set(['aregoland-desktop']);
 
 /**
  * 524bv: Komplement zu `extractProviderSecrets` — alle Config-Felder OHNE die
@@ -182,15 +175,8 @@ export function extractNonSecretConfig(
   provider: string,
   config: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> | undefined {
-  if (!config || typeof config !== 'object') return undefined;
-  const secretFields = new Set<string>(FOLDER_PROVIDER_SECRET_FIELDS[provider] ?? []);
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(config)) {
-    if (secretFields.has(k)) continue;
-    if (v === undefined || v === null || v === '') continue;
-    out[k] = v;
-  }
-  return Object.keys(out).length ? out : undefined;
+  const t = ask<string | null>({ q: 'nonSecret', provider, config: J(config ?? null) });
+  return t === null ? undefined : JSON.parse(t);
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -206,50 +192,16 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-/** How far a record time may lie in the future before it is clamped to now on
- *  arrival. A far-future `updatedAt`/`set_at` used to win every later LWW compare
- *  (or, as a removal tombstone, block every later save of the slot) for good. */
-const MAX_TIME_SKEW_MS = 5 * 60 * 1000;
 
-function clampToNowIso(ms: number, now: number = Date.now()): string {
-  return new Date(ms > now + MAX_TIME_SKEW_MS ? now : ms).toISOString();
-}
 
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
 function internalSave(record: SpaceFolderProviderSecretRecord): boolean {
-  if (isResurrection(POT, record.id, ts(record.updatedAt))) return false;
-  const all = safeRead();
-  const idx = all.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(record.updatedAt)) return false;
-    all[idx] = record;
-  } else {
-    all.push(record);
-  }
-  // Erst ablegen, dann die Loesch-Notiz raeumen und „uebernommen" melden
-  // (1409g). Hier ist es MEHR als eine Meldung zu viel: das Ordner-Geheimnis ist
-  // der Schluessel zum Ordner. Galt es als uebernommen, ohne zu liegen, fragte
-  // dieses Geraet nicht wieder danach — der Ordner bliebe hier zu, waehrend
-  // ueberall sonst alles in Ordnung aussieht. Mit `false` schreibt der Verteiler
-  // nichts in die Historie, und das Geheimnis kommt beim naechsten Abgleich
-  // wieder.
-  if (!safeWrite(all)) return false;
-  clearTombstone(POT, record.id);
-  dispatch();
-  return true;
+  return act<boolean>({ op: 'save', record: J(record) });
 }
 
 function internalRemove(id: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT, id, deletedAtMs);
-  const all = safeRead();
-  const filtered = all.filter((r) => r.id !== id);
-  if (filtered.length === all.length) return false;
-  // Die Loesch-Notiz steht schon (`markTombstone`) — bleibt der Satz liegen,
-  // holt ihn der naechste Durchgang. Gemeldet wird trotzdem ehrlich (1409g).
-  if (!safeWrite(filtered)) return false;
-  dispatch();
-  return true;
+  return act<boolean>({ op: 'remove', id, at: deletedAtMs });
 }
 
 // ── Brücken-Identität ─────────────────────────────────────────────────────────
@@ -263,17 +215,8 @@ function internalRemove(id: string, deletedAtMs = Date.now()): boolean {
  * Gründer (Founder-Pfad), für den die Liste vollständig ist.
  */
 export function listBridgeDeviceIds(spaceId: string): string[] {
-  const ids = new Set<string>();
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (space?.founderId) ids.add(space.founderId);
-  const policy = loadDelegationPolicy(spaceId);
-  if (space && policy && policy.expiresAt > Date.now()) {
-    for (const d of policy.issuedDeviceIds) {
-      if (d && isCurrentBridgeDelegate(space, policy, d)) ids.add(d);
-    }
-  }
-  ids.delete('aregoland');
-  return Array.from(ids);
+  // No bridge while the cards module loads (closed: nothing is handed on).
+  return askOr<string[]>({ q: 'bridges', spaceId, space: houseOf(spaceId) }, []);
 }
 
 /**
@@ -285,26 +228,12 @@ export function listBridgeDeviceIds(spaceId: string): string[] {
  * be a current member of the house holding one of the policy's roles today
  * (the same test `respondToDelegationRequest` applies).
  */
-function isCurrentBridgeDelegate(space: Space, policy: DelegationPolicy, deviceId: string): boolean {
-  if (!policy.issuedDeviceIds.includes(deviceId)) return false;
-  const member = (space.members ?? []).find((m) => memberHasDevice(m, deviceId));
-  if (!member) return false;
-  const roles = memberRoleList(member);
-  return policy.roles.some((r) => roles.includes(r));
-}
 
 /** The founder, from any of the founder's own devices (sibling devices count). */
-function isFounderDevice(space: Space, deviceId: string): boolean {
-  if (!space.founderId || !deviceId) return false;
-  if (space.founderId === deviceId) return true;
-  const founder = (space.members ?? []).find((m) => memberHasDevice(m, space.founderId));
-  return !!founder && memberHasDevice(founder, deviceId);
-}
 
 /** Is `deviceId` one of the founder's devices of this house (2949r)? */
 export function isSpaceFounderDevice(spaceId: string, deviceId: string): boolean {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  return !!space && isFounderDevice(space, deviceId);
+  return askOr<boolean>({ q: 'founderDevice', space: houseOf(spaceId), deviceId: deviceId ?? '' }, false);
 }
 
 /**
@@ -317,12 +246,6 @@ export function isSpaceFounderDevice(spaceId: string, deviceId: string): boolean
  * — any member, an ex-member with an old session — was able to redirect the
  * bridge's uploads to a storage of his choice, or wipe a slot.
  */
-function maySendSecrets(spaceId: string, senderDeviceId: string): boolean {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !senderDeviceId) return false;
-  if (isFounderDevice(space, senderDeviceId)) return true;
-  return listBridgeDeviceIds(spaceId).includes(senderDeviceId);
-}
 
 /**
  * SICHERHEITS-KERN des Catch-ups (524bw): Wer darf einen Geheimnis-Snapshot
@@ -343,15 +266,7 @@ export function isEligibleBridgeRequester(
   myDeviceId: string,
   now: number = Date.now(),
 ): boolean {
-  if (!requesterId || requesterId === 'aregoland' || requesterId === myDeviceId) return false;
-  // Nur der Gründer antwortet auf Geheimnis-Anfragen (3510ab: jedes seiner Geräte).
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !space.founderId || !isFounderDevice(space, myDeviceId)) return false;
-  // Der Anfrager muss ein delegiertes Brücken-Gerät mit noch gültigem Grant sein.
-  const policy = loadDelegationPolicy(spaceId);
-  if (!policy) return false;
-  if (!(policy.expiresAt > now)) return false;
-  return isCurrentBridgeDelegate(space, policy, requesterId);
+  return askOr<boolean>({ q: 'eligible', spaceId, space: houseOf(spaceId), requester: requesterId ?? '', me: myDeviceId ?? '', now }, false);
 }
 
 // ── Lese-Seite (für das Wiring) ───────────────────────────────────────────────
@@ -362,9 +277,8 @@ export function getSpaceFolderProviderSecret(
   folderId: string,
   position: number,
 ): Record<string, unknown> | null {
-  const id = spaceFolderProviderSecretId(spaceId, folderId, position);
-  const rec = safeRead().find((r) => r.id === id);
-  return rec ? rec.secrets : null;
+  const t = askOr<string | null>({ q: 'secret', id: spaceFolderProviderSecretId(spaceId, folderId, position) }, null);
+  return t === null ? null : JSON.parse(t);
 }
 
 /**
@@ -378,10 +292,8 @@ export function getSpaceFolderProviderFullConfig(
   folderId: string,
   position: number,
 ): Record<string, unknown> | null {
-  const id = spaceFolderProviderSecretId(spaceId, folderId, position);
-  const rec = safeRead().find((r) => r.id === id);
-  if (!rec) return null;
-  return { ...(rec.config ?? {}), ...rec.secrets };
+  const t = askOr<string | null>({ q: 'fullConfig', id: spaceFolderProviderSecretId(spaceId, folderId, position) }, null);
+  return t === null ? null : JSON.parse(t);
 }
 
 /** Alle gespeicherten Haus-Anbieter-Geheimnisse (Export/Debug). */
@@ -467,9 +379,8 @@ export async function distributeSpaceFolderProviderSecret(args: {
   setByDeviceId: string;
 }): Promise<DistributeSpaceSecretResult> {
   const { record, setByDeviceId } = args;
-  const recipients = Array.from(new Set(args.bridgeDeviceIds)).filter(
-    (id) => id && id !== setByDeviceId && id !== 'aregoland',
-  );
+  if (!cardsReady()) await whenCards();
+  const recipients = ask<string[]>({ q: 'recipients', ids: [...args.bridgeDeviceIds], setBy: setByDeviceId });
   const delivered: string[] = [];
   const skippedNoKey: string[] = [];
   for (const recipient of recipients) {
@@ -501,23 +412,8 @@ export function setSpaceFolderProviderSecret(
   provider: string,
   config: Record<string, unknown> | null | undefined,
 ): SpaceFolderProviderSecretRecord | null {
-  const secrets = extractProviderSecrets(provider, config);
-  if (!secrets) return null;
-  const record: SpaceFolderProviderSecretRecord = {
-    id: spaceFolderProviderSecretId(spaceId, folderId, position),
-    spaceId,
-    folderId,
-    position,
-    provider,
-    secrets,
-    // 524bv: non-secret Config mitführen, damit die Brücke ohne Server den
-    // Direkt-Adapter bauen kann.
-    config: extractNonSecretConfig(provider, config),
-    updatedAt: nowIso(),
-  };
-  // `null` also when the record did NOT land (storage full, or a stored copy that
-  // claims a later time) — the caller must not distribute what this device lacks.
-  return saveLocalIntent(record) ? record : null;
+  const t = act<string | null>({ op: 'set', spaceId, folderId, position: J(position), provider, config: J(config ?? null) });
+  return t === null ? null : JSON.parse(t);
 }
 
 /**
@@ -527,14 +423,6 @@ export function setSpaceFolderProviderSecret(
  * deliberate local save wins anyway. Its time is lifted just past the stored
  * one, so the copy also wins on the other bridges. `false` = not stored.
  */
-function saveLocalIntent(record: SpaceFolderProviderSecretRecord): boolean {
-  const existing = safeRead().find((r) => r.id === record.id);
-  if (existing && ts(existing.updatedAt) >= ts(record.updatedAt)) {
-    record.updatedAt = new Date(ts(existing.updatedAt) + 1).toISOString();
-  }
-  clearTombstone(POT, record.id);
-  return internalSave(record);
-}
 
 /** Entfernt das Geheimnis eines Slots lokal (kein Broadcast — siehe prune). */
 export function removeSpaceFolderProviderSecret(spaceId: string, folderId: string, position: number): void {
@@ -546,12 +434,7 @@ export function removeSpaceFolderProviderSecret(spaceId: string, folderId: strin
  * für den Fall, dass die Provider-Kette gekürzt/umsortiert wurde.
  */
 export function pruneSpaceFolderProviderSecrets(spaceId: string, folderId: string, keepIds: Set<string>): void {
-  const prefix = `${spaceId}:${folderId}:`;
-  for (const rec of safeRead()) {
-    if (rec.id.startsWith(prefix) && !keepIds.has(rec.id)) {
-      internalRemove(rec.id);
-    }
-  }
+  act({ op: 'prune', spaceId, folderId, keep: [...keepIds] });
 }
 
 /** Ergebnis der synchronen lokalen Capture — Eingabe für die Brücken-Verteilung. */
@@ -579,16 +462,7 @@ export function spaceProviderIdentity(
   provider: string,
   config: Record<string, unknown> | null | undefined,
 ): string {
-  const c = config && typeof config === 'object' ? (config as Record<string, unknown>) : {};
-  const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v));
-  switch (provider) {
-    case 'custom-s3':
-      return `custom-s3|${s(c.endpoint)}|${s(c.region)}|${s(c.bucket)}|${s(c.accessKey)}`;
-    case 'webdav':
-      return `webdav|${s(c.url)}|${s(c.username)}`;
-    default:
-      return `${provider}|${Object.keys(c).sort().map((k) => `${k}=${s(c[k])}`).join('&')}`;
-  }
+  return ask({ q: 'identity', provider, config: J(config ?? null) });
 }
 
 /**
@@ -598,24 +472,6 @@ export function spaceProviderIdentity(
  * wenn die Config nicht mitgesendet wurde). Bereits zugeordnete Records (`consumed`)
  * werden nicht ein zweites Mal vergeben.
  */
-function findCarrySecret(
-  existing: SpaceFolderProviderSecretRecord[],
-  consumed: Set<string>,
-  provider: string,
-  nonSecretConfig: Record<string, unknown> | undefined,
-  position: number,
-): SpaceFolderProviderSecretRecord | null {
-  const wantId = spaceProviderIdentity(provider, nonSecretConfig);
-  for (const r of existing) {
-    if (consumed.has(r.id) || r.provider !== provider) continue;
-    if (spaceProviderIdentity(r.provider, r.config) === wantId) return r;
-  }
-  for (const r of existing) {
-    if (consumed.has(r.id) || r.provider !== provider) continue;
-    if (r.position === position) return r;
-  }
-  return null;
-}
 
 /** Plan-Ergebnis der reinen Capture-Logik (kein localStorage, kein Netz). */
 export interface SpaceChainSecretPlan {
@@ -646,47 +502,10 @@ export function planSpaceProviderChainSecrets(args: {
   resultProviders: Array<{ position: number; provider: string }>;
   nowIso: string;
 }): SpaceChainSecretPlan {
-  const { spaceId, folderId, existing, inputProviders, resultProviders, nowIso: now } = args;
-  const consumed = new Set<string>();
-  const keep = new Set<string>();
-  const save: SpaceFolderProviderSecretRecord[] = [];
-
-  for (const p of resultProviders) {
-    const id = spaceFolderProviderSecretId(spaceId, folderId, p.position);
-    const input = inputProviders[p.position];
-    const nonSecret = extractNonSecretConfig(p.provider, input?.config);
-    const freshSecret = extractProviderSecrets(p.provider, input?.config);
-
-    // Den passenden Alt-Record bestimmen (für Carry bzw. um ihn zu konsumieren).
-    const match = findCarrySecret(existing, consumed, p.provider, nonSecret, p.position);
-    if (match) consumed.add(match.id);
-
-    const secrets = freshSecret ?? match?.secrets ?? (SECRETLESS_PROVIDERS.has(p.provider) ? {} : null);
-    if (!secrets) continue; // weder eingegeben noch übertragbar → kein Record (wie bisher)
-
-    keep.add(id);
-    save.push({
-      id,
-      spaceId,
-      folderId,
-      position: p.position,
-      provider: p.provider,
-      secrets,
-      // non-secret Config aus der Eingabe bevorzugen (aktuell), sonst die des
-      // übernommenen Records — so bleibt die Config beim reinen Reorder erhalten.
-      config: nonSecret ?? match?.config,
-      updatedAt: now,
-    });
-  }
-
-  const removeIds: string[] = [];
-  const removed: Array<{ folderId: string; position: number }> = [];
-  for (const rec of existing) {
-    if (keep.has(rec.id)) continue;
-    removeIds.push(rec.id);
-    removed.push({ folderId: rec.folderId, position: rec.position });
-  }
-  return { save, removeIds, removed };
+  return JSON.parse(ask<string>({
+    q: 'plan', spaceId: J(args.spaceId), folderId: J(args.folderId), existing: J(args.existing),
+    input: J(args.inputProviders), result: J(args.resultProviders), nowIso: args.nowIso,
+  }));
 }
 
 /**
@@ -706,26 +525,7 @@ export function captureSpaceProviderChainSecretsLocal(args: {
   /** Server-bestätigte Positionen (zur id-Bildung). */
   resultProviders: Array<{ position: number; provider: string }>;
 }): SpaceProviderChainCaptureResult {
-  const { spaceId, folderId, inputProviders, resultProviders } = args;
-  const prefix = `${spaceId}:${folderId}:`;
-  // Snapshot der Alt-Records dieses Ordners VOR der Mutation (für Carry-by-Identity).
-  const existing = readSpaceFolderProviderSecrets().filter((r) => r.id.startsWith(prefix));
-  const plan = planSpaceProviderChainSecrets({
-    spaceId,
-    folderId,
-    existing,
-    inputProviders,
-    resultProviders,
-    nowIso: nowIso(),
-  });
-  const stored: SpaceFolderProviderSecretRecord[] = [];
-  const notStored: string[] = [];
-  for (const rec of plan.save) {
-    if (saveLocalIntent(rec)) stored.push(rec);
-    else notStored.push(rec.id);
-  }
-  for (const id of plan.removeIds) internalRemove(id);
-  return { stored, removed: plan.removed, notStored };
+  return JSON.parse(act<string>({ op: 'capture', spaceId: args.spaceId, folderId: args.folderId, input: J(args.inputProviders), result: J(args.resultProviders) }));
 }
 
 /**
@@ -740,9 +540,8 @@ export async function distributeSpaceProviderChainSecrets(
   setByDeviceId: string,
 ): Promise<DistributeSpaceSecretResult> {
   const result: DistributeSpaceSecretResult = { delivered: [], skippedNoKey: [] };
-  const bridges = listBridgeDeviceIds(spaceId).filter(
-    (d) => d && d !== setByDeviceId && d !== 'aregoland',
-  );
+  if (!cardsReady()) await whenCards();
+  const bridges = ask<string[]>({ q: 'recipients', ids: listBridgeDeviceIds(spaceId), setBy: setByDeviceId });
   for (const recipient of bridges) {
     let publicKeyJwk: JsonWebKey | null = null;
     try {
@@ -776,11 +575,12 @@ export async function distributeSpaceProviderChainSecrets(
  * away (Card 10). Best effort; called when the founder opens the house cloud.
  */
 export async function revokeStaleBridges(spaceId: string, myDeviceId: string): Promise<string[]> {
-  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!cardsReady()) await whenCards();
+  // The founder's choice drops the delegates no longer current (the core
+  // says which); each is told the house's slots are gone.
   const policy = loadDelegationPolicy(spaceId);
-  if (!space || !policy || !isFounderDevice(space, myDeviceId)) return [];
-  const stale = policy.issuedDeviceIds.filter((d) => d && !isCurrentBridgeDelegate(space, policy, d));
-  if (stale.length === 0) return [];
+  const stale = ask<string[]>({ q: 'stale', spaceId, space: houseOf(spaceId), me: myDeviceId });
+  if (!policy || stale.length === 0) return [];
   saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: policy.issuedDeviceIds.filter((d) => !stale.includes(d)) });
   const slots = safeRead().filter((r) => r.spaceId === spaceId);
   for (const device of stale) {
@@ -884,55 +684,33 @@ export async function applyIncomingSpaceFolderProviderSecret(
   myPrivateKeyJwk: JsonWebKey,
   envelope: SpaceFolderProviderSecretEnvelope,
 ): Promise<boolean> {
-  if (!message || !message.space_id) return false;
+  if (!cardsReady()) await whenCards();
+  // The house is the envelope's; only a current member is heard, a request is
+  // answered to the AUTHENTICATED sender; a secret only from a founder device
+  // or a bridge, for this device, at a whole position (the core's verdict).
   const spaceId = envelope?.spaceId ?? '';
   const sender = (envelope?.senderDeviceId ?? '').trim();
-  if (!spaceId || message.space_id !== spaceId) return false;
-  if (!sender || sender === myDeviceId) return false;
-  if (!isSpaceMemberDevice(spaceId, sender)) return false;
-  // Catch-up-Anfrage (524bw): nur der Gründer beantwortet sie, und nur an gültige
-  // Brücken-Geräte (Gating in respondToSecretRequest). Geantwortet wird dem
-  // beglaubigten Absender, nie dem `requester_id` aus dem Rumpf.
-  if (message.op === 'request') {
+  const verdict = ask<{ action: 'drop' } | { action: 'request' } | { action: 'remove'; id: string; at: number } | { action: 'upsert'; id: string }>({
+    q: 'verdict', message: J(message ?? null), space: houseOf(spaceId), envelopeSpaceId: spaceId, sender, me: myDeviceId,
+    senderIsMember: !!spaceId && !!sender && isSpaceMemberDevice(spaceId, sender),
+  });
+  if (verdict.action === 'drop') return false;
+  if (verdict.action === 'request') {
     await respondToSecretRequest(spaceId, sender, myDeviceId);
     return true;
   }
-  if (message.recipient_device_id !== myDeviceId) return false;
-  if (typeof message.folder_id !== 'string' || !message.folder_id) return false;
-  if (typeof message.position !== 'number' || !Number.isInteger(message.position) || message.position < 0) return false;
-  if (!maySendSecrets(spaceId, sender)) return false;
-  const now = Date.now();
-  if (message.op === 'remove') {
-    const at = Date.parse(message.set_at);
-    internalRemove(
-      spaceFolderProviderSecretId(spaceId, message.folder_id, message.position),
-      Number.isFinite(at) ? Date.parse(clampToNowIso(at, now)) : now,
-    );
+  if (verdict.action === 'remove') {
+    internalRemove(verdict.id, verdict.at);
     return true;
   }
-  if (typeof message.wrapped_blob !== 'string' || !message.wrapped_blob) return false;
+  const m = message as SpaceFolderProviderSecretOpMessage;
   try {
-    const buf = base64ToBytes(message.wrapped_blob);
+    const buf = base64ToBytes(m.wrapped_blob as string);
     const plain = await decryptFromSender(myPrivateKeyJwk, myDeviceId, new Blob([buf as BlobPart]));
-    const raw = JSON.parse(textDecoder.decode(plain)) as Partial<SpaceFolderProviderSecretRecord>;
-    if (!raw || typeof raw !== 'object') return false;
-    if (typeof raw.provider !== 'string' || !raw.provider) return false;
-    if (!raw.secrets || typeof raw.secrets !== 'object' || Array.isArray(raw.secrets)) return false;
-    if (raw.config !== undefined && (raw.config === null || typeof raw.config !== 'object' || Array.isArray(raw.config))) return false;
-    const updatedMs = typeof raw.updatedAt === 'string' ? Date.parse(raw.updatedAt) : NaN;
-    if (!Number.isFinite(updatedMs)) return false;
-    // Nur die bekannten Felder; id und Ort aus den Routing-Feldern.
-    const record: SpaceFolderProviderSecretRecord = {
-      id: spaceFolderProviderSecretId(spaceId, message.folder_id, message.position),
-      spaceId,
-      folderId: message.folder_id,
-      position: message.position,
-      provider: raw.provider,
-      secrets: raw.secrets as Record<string, unknown>,
-      ...(raw.config ? { config: raw.config as Record<string, unknown> } : {}),
-      updatedAt: clampToNowIso(updatedMs, now),
-    };
-    return internalSave(record);
+    // The record the core makes of it: provider, secrets, config, a readable stamp clamped to now.
+    const record = ask<string | null>({ q: 'fromWire', raw: textDecoder.decode(plain), spaceId, folderId: J(m.folder_id), position: J(m.position) });
+    if (record === null) return false;
+    return internalSave(JSON.parse(record));
   } catch (err) {
     console.warn('[space-folder-secret] Entpacken/Ablegen fehlgeschlagen', err);
     return false;

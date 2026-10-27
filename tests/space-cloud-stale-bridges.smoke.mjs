@@ -6,9 +6,10 @@
 // ex-manager kept the house storage secrets with nothing telling his device to
 // drop them. SpaceCloudTab calls it when the house cloud opens.
 //
-// The function and its two helpers (`isFounderDevice`, `isCurrentBridgeDelegate`)
-// are cut out of the file and driven with the real `memberHasDevice` /
-// `memberRoleList`; storage, policy and the send are recorded:
+// The function is cut out of the file and driven with the real core (3835cs:
+// which grants are stale is the core's, part `houseSecrets`, reading the
+// founder's choice from its store); storage, policy saves and the send are
+// recorded:
 //   1  the function is found in the file
 //   2  the stale devices are returned (role dropped, left the house)
 //   3  the saved policy keeps only the current manager
@@ -34,7 +35,9 @@ globalThis.localStorage = {
 };
 globalThis.window ??= { addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true, location: { origin: 'https://localhost', protocol: 'https:', host: 'localhost' } };
 
-const { cut, drive, importsFor, code } = await import('./harness/source-reader.mjs');
+const { cut, drive, code } = await import('./harness/source-reader.mjs');
+const appCore = await import('../src/app/lib/core/app-core.ts');
+await appCore.whenCards();
 
 let passed = 0;
 let failed = 0;
@@ -46,9 +49,6 @@ function ok(cond, label) {
 }
 
 const FILE = 'src/app/lib/space-cloud-folder-secret-sync.ts';
-const real = await importsFor(FILE, ['memberHasDevice', 'memberRoleList']);
-const isFounderDevice = drive(cut(FILE, 'isFounderDevice').text, { ...real }, { strict: true }).value;
-const isCurrentBridgeDelegate = drive(cut(FILE, 'isCurrentBridgeDelegate').text, { ...real }, { strict: true }).value;
 const revokeSrc = cut(FILE, 'revokeStaleBridges').text;
 ok(revokeSrc.length > 0, 'revokeStaleBridges found');
 
@@ -79,12 +79,16 @@ const slots = [
 function run({ policy, me, failFor = null }) {
   const saves = [];
   const pushes = [];
+  // The core reads the founder's choice from its store.
+  if (policy) store.set(`aregoland_space_delegation:${S}`, JSON.stringify(policy));
+  else store.delete(`aregoland_space_delegation:${S}`);
   const scope = {
-    loadSpaces: () => [space],
+    cardsReady: () => true,
+    whenCards: async () => {},
+    ask: (q) => appCore.queryCard(appCore.CoreCard.Cloud, { houseSecrets: q }),
+    houseOf: (id) => JSON.stringify(id === S ? space : null),
     loadDelegationPolicy: (id) => (id === S ? policy : null),
     saveDelegationPolicy: (id, p) => { saves.push({ id, p }); },
-    isFounderDevice,
-    isCurrentBridgeDelegate,
     safeRead: () => slots,
     pushRemovalToBridge: async (spaceId, folderId, position, device, setBy) => {
       pushes.push({ spaceId, folderId, position, device, setBy });

@@ -1,11 +1,11 @@
 --- a/src/app/lib/space-cloud-folder-secret-sync.ts
 +++ b/src/app/lib/space-cloud-folder-secret-sync.ts
-@@ -778,7 +778,7 @@
-   const space = loadSpaces().find((s) => s.id === spaceId);
+@@ -579,7 +579,7 @@
+   // The founder's choice drops the delegates no longer current (the core
+   // says which); each is told the house's slots are gone.
    const policy = loadDelegationPolicy(spaceId);
-   if (!space || !policy || !isFounderDevice(space, myDeviceId)) return [];
--  const stale = policy.issuedDeviceIds.filter((d) => d && !isCurrentBridgeDelegate(space, policy, d));
+-  const stale = ask<string[]>({ q: 'stale', spaceId, space: houseOf(spaceId), me: myDeviceId });
 +  const stale: string[] = []; // mutant 3006a: the list is never pruned
-   if (stale.length === 0) return [];
+   if (!policy || stale.length === 0) return [];
    saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: policy.issuedDeviceIds.filter((d) => !stale.includes(d)) });
    const slots = safeRead().filter((r) => r.spaceId === spaceId);
