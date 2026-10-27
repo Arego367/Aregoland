@@ -3021,12 +3021,15 @@ const lineProof = scenarioOf({
  * The failed `send` of a self wake-up, in words (3633: `not_pushed` is the push
  * service's refusal, not the device). 3810: an unanswered POST names a plain
  * health GET with it, so a red tells a wake-up fault from a device whose whole
- * HTTP line stood still (the iPhone's did, on every scenario at once).
+ * HTTP line stood still (the iPhone's did, on every scenario at once). 3939:
+ * a POST that threw outright (`network`) names it too.
  */
 async function wakeRefusal(reason: string | undefined): Promise<string> {
   if (reason === 'timeout') return `/push/wakeup blieb ohne Antwort (${TEST_WAKEUP_FETCH_TIMEOUT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`;
   if (reason === 'no_tokens') return 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)';
   if (reason === 'not_pushed') return 'der Server hat den Weckruf versucht, aber der Push-Dienst nahm ihn bei keinem Token an (pushed=0)';
+  // 3939: a POST that threw (iOS „Load failed") names the same health GET.
+  if (reason === 'network') return `/push/wakeup brach mit einem Netzfehler ab; ${await httpProbe(VIRTUAL_SERVER)}`;
   return `der Server nahm den Weckruf nicht an (${reason ?? '?'})`;
 }
 
