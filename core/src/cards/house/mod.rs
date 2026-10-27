@@ -1,0 +1,159 @@
+//! Card 6, the houses (`Doku/6 Spaces Module.md`), in the core (N2, 3642s;
+//! cover 3901). Part 1 — MLS — is the core's `mls` with its own WebAssembly
+//! module (3901a/3901s); this card holds the rest, moved part by part.
+//!
+//! **It lives in the START module (card 0.134.5).** The house store is read
+//! synchronously by fifty-odd files of the app from the first second on — the
+//! inbox listener's house sync, the P2P receivers, the Menschen list's house
+//! rows, the node and cloud pieces — and its two load-time migrations run when
+//! `spaces-domain.ts` loads, before any screen. In the cards module each of
+//! them would throw `CoreNotReady` until the module stands.
+//!
+//! The parts moved so far (3901b, the house store and its list):
+//!
+//! * `store` — the houses `aregoland_spaces`: the loader with every lift of an
+//!   older record (posts, channels, rooms, reports, member roles, custom role
+//!   rights, features, the join requirement, the pay state, the succession
+//!   fields gone), the save, the two migrations at load, the „seen" reports
+//!   `aregoland_space_report_seen` and the own order `aregoland_spaces_order`.
+//! * `look` — a house's appearance `aregoland_space_appearance` (icon, banner,
+//!   text color, look) with the reader of an incoming one, and this device's
+//!   „own look instead" `aregoland_space_look_off`.
+//! * `lists` — the strictly local list records on a house: the ids this device
+//!   deleted (`listDeletedIds`, 2957cx) and the ids each sender has shown
+//!   (`listKnownBy`, 3004/3004b).
+//! * `ids` — the house id that binds its founder (1267/1273/1535) and the ids
+//!   of things inside a house (1275); the randomness comes from the web.
+//! * `emojis` — a house's own emojis `aregoland_space_custom_emojis` with the
+//!   reader of an incoming list (239c).
+//! * `helper` — whether this device helps a house's network
+//!   (`aregoland_network_helper`).
+//!
+//! Across the border an action or question names its part and its op:
+//! `{"store": {"op": "save", …}}`, `{"look": {"q": "appearance", …}}`.
+//! Records cross as JSON text, so a stored record keeps its member order and
+//! its exact strings. Where the web code threw a `TypeError` on a stored value
+//! of the wrong shape, the core refuses with
+//! [`TYPE_ERROR`](crate::cards::people::js::TYPE_ERROR) and the adapter
+//! throws the `TypeError` (`src/app/lib/core/house-core.ts`).
+
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+
+use crate::jsv::wire::Members;
+use crate::viewmodel::{Card, Context, CoreError, ViewModel};
+
+pub mod emojis;
+mod js;
+pub mod helper;
+pub mod ids;
+pub mod lists;
+pub mod look;
+pub mod store;
+
+#[derive(Debug, Default)]
+pub struct House;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HouseRead {}
+
+/// One action or question: its part, its op and the members it carries.
+#[derive(Debug, Clone)]
+pub struct HouseCall {
+    pub part: String,
+    pub op: String,
+    pub args: Map<String, Value>,
+}
+
+impl HouseCall {
+    fn read(v: Value, tag: &str, what: &'static str) -> Result<HouseCall, String> {
+        let Value::Object(m) = v else { return Err(format!("{what}: expected an object")) };
+        let mut it = m.into_iter();
+        let (part, body) = match (it.next(), it.next()) {
+            (Some(one), None) => one,
+            _ => return Err(format!("{what}: expected exactly one part")),
+        };
+        let Value::Object(mut args) = body else { return Err(format!("{what}: `{part}` is no object")) };
+        let op = match args.remove(tag) {
+            Some(Value::String(s)) => s,
+            _ => return Err(format!("{what}: `{part}` has no `{tag}`")),
+        };
+        Ok(HouseCall { part, op, args })
+    }
+
+    /// The members, read once each.
+    pub fn members(self) -> Members {
+        Members::object(Value::Object(self.args), "house").expect("an object")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct HouseAction(pub HouseCall);
+
+#[derive(Debug, Clone)]
+pub struct HouseQuery(pub HouseCall);
+
+impl<'de> Deserialize<'de> for HouseAction {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        HouseCall::read(Value::deserialize(d)?, "op", "house action").map(HouseAction).map_err(D::Error::custom)
+    }
+}
+
+impl<'de> Deserialize<'de> for HouseQuery {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        HouseCall::read(Value::deserialize(d)?, "q", "house query").map(HouseQuery).map_err(D::Error::custom)
+    }
+}
+
+/// An argument the adapter got wrong: the adapter's fault, never the person's.
+pub(crate) fn bad(e: String) -> CoreError {
+    CoreError::Format(e)
+}
+
+pub(crate) fn unknown(part: &str, op: &str) -> CoreError {
+    CoreError::Format(format!("house: no `{op}` in part `{part}`"))
+}
+
+impl ViewModel for House {
+    const CARD: Card = Card::House;
+    type Read = HouseRead;
+    type Action = HouseAction;
+    type Query = HouseQuery;
+    type Done = Value;
+
+    fn read(&self, _cx: &Context) -> Result<HouseRead, CoreError> {
+        Ok(HouseRead {})
+    }
+
+    fn query(&self, cx: &Context, HouseQuery(c): HouseQuery) -> Result<Value, CoreError> {
+        let (part, op) = (c.part.clone(), c.op.clone());
+        let mut m = c.members();
+        let out = match part.as_str() {
+            "store" => store::query(cx, &op, &mut m)?,
+            "look" => look::query(cx, &op, &mut m)?,
+            "lists" => lists::query(&op, &mut m)?,
+            "ids" => ids::query(&op, &mut m)?,
+            "emojis" => emojis::query(cx, &op, &mut m)?,
+            "helper" => helper::query(cx, &op, &mut m)?,
+            _ => return Err(unknown(&part, &op)),
+        };
+        m.done().map_err(bad)?;
+        Ok(out)
+    }
+
+    fn act(&mut self, cx: &Context, HouseAction(c): HouseAction) -> Result<Value, CoreError> {
+        let (part, op) = (c.part.clone(), c.op.clone());
+        let mut m = c.members();
+        let out = match part.as_str() {
+            "store" => store::act(cx, &op, &mut m)?,
+            "look" => look::act(cx, &op, &mut m)?,
+            "emojis" => emojis::act(cx, &op, &mut m)?,
+            "helper" => helper::act(cx, &op, &mut m)?,
+            _ => return Err(unknown(&part, &op)),
+        };
+        m.done().map_err(bad)?;
+        cx.changes.changed(Card::House);
+        Ok(out)
+    }
+}

@@ -18,34 +18,23 @@
  * STRICTLY LOCAL, kept on the house object next to `listAuthorityVersion`
  * (`buildSyncPayload` picks its fields, it never travels). Bounded: only ids
  * the house still holds after the merge are kept.
+ *
+ * 3901b: the rules run in the core (`core/src/cards/house/lists.rs`, start
+ * module); these functions are adapters — values cross as JSON text, sets as
+ * lists.
  */
+
+import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 export type ListKnownBy = Record<string, string[]>;
 
 type Removed = { channelIds: string[]; roomIds: string[] };
 
+const ask = <T>(q: string, args: Record<string, unknown>): T => houseAsk<T>("lists", { q, ...args });
+
 /** Every channel / room id in a (wire or local) list pair, room channels included. */
 export function listIdsOf(channels: unknown, rooms: unknown): Set<string> {
-  const out = new Set<string>();
-  const add = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const x of list) {
-      const id = (x as { id?: unknown } | null)?.id;
-      if (typeof id === "string" && id) out.add(id);
-    }
-  };
-  add(channels);
-  if (Array.isArray(rooms)) {
-    add(rooms);
-    for (const r of rooms) add((r as { channels?: unknown } | null)?.channels);
-  }
-  return out;
-}
-
-function knownSet(knownBy: unknown, sender: string): Set<string> {
-  if (!sender || !knownBy || typeof knownBy !== "object") return new Set();
-  const list = (knownBy as Record<string, unknown>)[sender];
-  return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : []);
+  return new Set(houseValue<string[]>(ask("idsOf", { channels: houseText(channels), rooms: houseText(rooms) })));
 }
 
 /**
@@ -58,18 +47,7 @@ export function removalsKnownToSender(
   sender: string,
   localRooms: unknown,
 ): Removed {
-  const known = knownSet(knownBy, sender);
-  const roomIds = removed.roomIds.filter(id => known.has(id));
-  const goneWithRoom = new Set<string>();
-  if (Array.isArray(localRooms)) {
-    for (const r of localRooms) {
-      const room = r as { id?: unknown; channels?: unknown } | null;
-      if (typeof room?.id !== "string" || !roomIds.includes(room.id)) continue;
-      for (const id of listIdsOf(room.channels, undefined)) goneWithRoom.add(id);
-    }
-  }
-  const channelIds = removed.channelIds.filter(id => known.has(id) || goneWithRoom.has(id));
-  return { channelIds, roomIds };
+  return houseValue(ask("knownToSender", { removed: JSON.stringify(removed), knownBy: houseText(knownBy), sender: houseText(sender), localRooms: houseText(localRooms) }));
 }
 
 /**
@@ -83,21 +61,10 @@ export function recordListKnownBy(
   incomingIds: ReadonlySet<string>,
   heldIds: ReadonlySet<string>,
 ): ListKnownBy | undefined {
-  const out: ListKnownBy = {};
-  if (prev && typeof prev === "object") {
-    for (const [dev, list] of Object.entries(prev as Record<string, unknown>)) {
-      if (!Array.isArray(list)) continue;
-      const kept = list.filter((x): x is string => typeof x === "string" && heldIds.has(x));
-      if (kept.length) out[dev] = kept;
-    }
-  }
-  if (sender && senderMayChangeLists) {
-    const mine = new Set(out[sender] ?? []);
-    for (const id of incomingIds) if (heldIds.has(id)) mine.add(id);
-    if (mine.size) out[sender] = [...mine];
-    else delete out[sender];
-  }
-  return Object.keys(out).length ? out : undefined;
+  return houseValue(ask("recordKnownBy", {
+    prev: houseText(prev), sender: houseText(sender), may: senderMayChangeLists,
+    incoming: JSON.stringify([...incomingIds]), held: JSON.stringify([...heldIds]),
+  }));
 }
 
 /**
@@ -115,21 +82,10 @@ export function recordListKnownBy(
  * taken over and is usually exactly that.
  */
 export function listGained(before: ReadonlySet<string>, after: ReadonlySet<string>): boolean {
-  for (const id of after) if (!before.has(id)) return true;
-  return false;
+  return ask("gained", { before: JSON.stringify([...before]), after: JSON.stringify([...after]) });
 }
 
 /** Did the record change (order of ids does not count)? */
 export function listKnownByChanged(prev: unknown, next: ListKnownBy | undefined): boolean {
-  const norm = (v: unknown): string => {
-    if (!v || typeof v !== "object") return "{}";
-    const out: Record<string, string[]> = {};
-    for (const [dev, list] of Object.entries(v as Record<string, unknown>)) {
-      if (!Array.isArray(list)) continue;
-      const ids = list.filter((x): x is string => typeof x === "string");
-      if (ids.length) out[dev] = [...new Set(ids)].sort();
-    }
-    return JSON.stringify(Object.keys(out).sort().map(k => [k, out[k]]));
-  };
-  return norm(prev) !== norm(next);
+  return ask("knownByChanged", { prev: houseText(prev), next: houseText(next) });
 }

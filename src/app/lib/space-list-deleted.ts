@@ -22,43 +22,38 @@
  * `buildSyncPayload` picks its fields). Bounded to the newest
  * {@link MAX_LIST_DELETED} ids; ids are random, so an old id dropping out of
  * the record can only matter for a copy that old still circulating.
+ *
+ * 3901b: the rules run in the core (`core/src/cards/house/lists.rs`, start
+ * module); these functions are adapters — values cross as JSON text, sets as
+ * lists.
  */
 
-import { listIdsOf } from "@/app/lib/space-list-known-by";
+import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 export const MAX_LIST_DELETED = 256;
 
 type Entry = { id?: unknown };
 
+const ask = <T>(q: string, args: Record<string, unknown>): T => houseValue(houseAsk("lists", { q, ...args }));
+
 /** The record after removing `ids` (newest last, bounded). */
 export function noteListDeleted(prev: unknown, ids: Iterable<string>): string[] | undefined {
-  const out = Array.isArray(prev) ? prev.filter((x): x is string => typeof x === "string" && !!x) : [];
-  for (const id of ids) {
-    if (typeof id !== "string" || !id) continue;
-    const at = out.indexOf(id);
-    if (at >= 0) out.splice(at, 1);
-    out.push(id);
-  }
-  const kept = out.slice(-MAX_LIST_DELETED);
-  return kept.length ? kept : undefined;
+  return ask("noteDeleted", { prev: houseText(prev), ids: JSON.stringify([...ids]) });
 }
 
 /** The deleted ids as a set (empty for a missing / broken record). */
 export function listDeletedSet(record: unknown): Set<string> {
-  return new Set(Array.isArray(record) ? record.filter((x): x is string => typeof x === "string") : []);
+  return new Set(ask<string[]>("deletedSet", { record: houseText(record) }));
 }
 
 /** `list` without the entries this device deleted. */
 export function withoutDeleted<T extends Entry>(list: readonly T[] | undefined, deleted: ReadonlySet<string>): T[] {
-  return (list ?? []).filter(x => !(typeof x?.id === "string" && deleted.has(x.id)));
+  return ask("without", { list: houseText(list), deleted: JSON.stringify([...deleted]) });
 }
 
 /** Rooms without deleted rooms, and without deleted channels inside them. */
 export function roomsWithoutDeleted<R extends Entry & { channels?: Entry[] }>(rooms: readonly R[] | undefined, deleted: ReadonlySet<string>): R[] {
-  if (!deleted.size) return [...(rooms ?? [])];
-  return withoutDeleted(rooms, deleted).map(r => (Array.isArray(r.channels) && r.channels.some(ch => typeof ch?.id === "string" && deleted.has(ch.id))
-    ? { ...r, channels: withoutDeleted(r.channels, deleted) }
-    : r));
+  return ask("roomsWithout", { rooms: houseText(rooms), deleted: JSON.stringify([...deleted]) });
 }
 
 /**
@@ -74,32 +69,11 @@ export function listEntriesNewToDevice<C extends Entry, R extends Entry & { chan
   incomingRooms: readonly R[] | undefined;
   deleted: ReadonlySet<string>;
 }): { channels: C[]; rooms: R[]; added: boolean } {
-  const held = listIdsOf(args.localChannels, args.localRooms);
-  const fresh = (x: Entry | null | undefined): boolean =>
-    typeof x?.id === "string" && !!x.id && !held.has(x.id) && !args.deleted.has(x.id);
-  let added = false;
-  const channels = [...(args.localChannels ?? [])];
-  for (const ch of args.incomingChannels ?? []) {
-    if (!fresh(ch)) continue;
-    channels.push(ch);
-    held.add(ch.id as string);
-    added = true;
-  }
-  const incomingById = new Map<string, R>();
-  for (const r of args.incomingRooms ?? []) if (typeof r?.id === "string") incomingById.set(r.id, r);
-  const rooms: R[] = (args.localRooms ?? []).map(room => {
-    const inc = typeof room?.id === "string" ? incomingById.get(room.id) : undefined;
-    const extra = (inc?.channels ?? []).filter(ch => fresh(ch));
-    if (!extra.length) return room;
-    for (const ch of extra) held.add(ch.id as string);
-    added = true;
-    return { ...room, channels: [...(room.channels ?? []), ...extra] };
+  return ask("newToDevice", {
+    localChannels: houseText(args.localChannels),
+    localRooms: houseText(args.localRooms),
+    incomingChannels: houseText(args.incomingChannels),
+    incomingRooms: houseText(args.incomingRooms),
+    deleted: JSON.stringify([...args.deleted]),
   });
-  for (const r of args.incomingRooms ?? []) {
-    if (!fresh(r)) continue;
-    rooms.push({ ...r, channels: withoutDeleted(r.channels, args.deleted) });
-    held.add(r.id as string);
-    added = true;
-  }
-  return { channels, rooms, added };
 }

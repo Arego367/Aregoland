@@ -24,14 +24,13 @@
  */
 
 import {
-  ACCENT_CHOICES,
-  TINT_CHOICES,
   applyTheme,
   loadTheme,
   type AccentChoice,
   type TintChoice,
 } from "@/app/lib/theme";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseAct, houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 export interface SpaceLook {
   /** Grundfarbe der App im Haus — einer der acht Palette-Töne. */
@@ -52,13 +51,10 @@ export interface SpaceLook {
  * Empfängern nicht mehr erklärbar.
  */
 export function sanitizeSpaceLook(raw: unknown): SpaceLook | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const l = raw as { accent?: unknown; background?: unknown };
-  if (typeof l.accent !== "string" || typeof l.background !== "string") return undefined;
-  const accent = ACCENT_CHOICES.find((a) => a === l.accent);
-  const background = TINT_CHOICES.find((b) => b === l.background);
-  if (!accent || !background) return undefined;
-  return { accent, background };
+  // 3901b: the comparison against the two lists runs in the core
+  // (`core/src/cards/house/look.rs`; tests/house-core.smoke.mjs holds its
+  // lists equal to ACCENT_CHOICES / TINT_CHOICES).
+  return houseValue(houseAsk("look", { q: "sanitizeLook", raw: houseText(raw) }));
 }
 
 /**
@@ -82,24 +78,12 @@ export const SPACE_LOOK_OFF_KEY = localKey("aregoland_space_look_off", {
   why: "Die Wahl „eigenes Aussehen statt Haus-Look“ gehört dem Menschen, reist aber nie.",
 });
 
-function loadOffMap(): Record<string, true> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SPACE_LOOK_OFF_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
 /** Hat dieses Gerät den Look dieses Hauses abgeschaltet? */
 export function isSpaceLookOff(spaceId: string): boolean {
-  return loadOffMap()[spaceId] === true;
+  return houseAsk<boolean>("look", { q: "off", id: spaceId });
 }
 
 /** Abschalter setzen. `false` räumt den Eintrag weg statt ihn auf false zu legen. */
 export function setSpaceLookOff(spaceId: string, off: boolean): void {
-  const map = loadOffMap();
-  if (off) map[spaceId] = true;
-  else delete map[spaceId];
-  writeLocal(SPACE_LOOK_OFF_KEY, JSON.stringify(map));
+  houseAct("look", { op: "setOff", id: spaceId, off });
 }

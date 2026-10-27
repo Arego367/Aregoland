@@ -4,6 +4,16 @@
 // extrahierte Sub-Komponenten in components/spaces/.
 //
 // `migrateSpaceFeaturesV1` läuft beim Modul-Load (einmalig pro Tab/Session).
+//
+// 3901b (card 6 part 2, N2): the house store runs in the core
+// (`core/src/cards/house/store.rs` and `look.rs`, start module): the loader
+// with every lift, the save, the two migrations at load, the „seen" reports,
+// the own order, the appearance with its reader of an incoming one, and the
+// rules the loader shares (features, roles, the event web flag). The
+// functions here are adapters through `core/house-core.ts`; the change event,
+// the removal of the undeclared old key `aregoland_space_anchor_claims` and
+// the receive path's in-place strip of the succession fields (the house sync,
+// 3901ak) stay here.
 
 import { ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -29,12 +39,12 @@ import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule
 import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
 import { loadSpaceImageRefs } from "@/app/lib/space-image-refs";
-import { toSpaceTextColor, type SpaceTextColor } from "@/app/lib/space-text-color";
-import { sanitizeSpaceLook, type SpaceLook } from "@/app/lib/space-look";
+import type { SpaceTextColor } from "@/app/lib/space-text-color";
+import type { SpaceLook } from "@/app/lib/space-look";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
-import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subscription";
+import type { SpacePayStatus } from "@/app/auth/space-subscription";
 import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spaces-api";
 // Aufgabe 863: Rollen-/Gründer-Signatur. Nur TYPEN (kein Laufzeit-Import → kein
 // Zyklus, space-role-signature importiert Werte aus diesem Modul).
@@ -47,7 +57,8 @@ import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
 import type { SignedFolderSharePolicy } from "@/app/lib/space-cloud-folder-share-policy";
 import type { NodeGrant } from "@/app/lib/node-grant";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseAct, houseAsk, houseText, houseValue, HOUSE_UNDEFINED } from "@/app/lib/core/house-core";
 
 // ── Types ──
 
@@ -1014,21 +1025,8 @@ export const LEGACY_FEATURE_KEYS: readonly LegacyFeatureKey[] = ["channels", "cu
 
 /** Normalisiert ein SpaceFeatures-Objekt: füllt fehlende Keys mit dem Fallback auf. */
 export function normalizeFeatures(value: unknown, fallback: SpaceFeatures): SpaceFeatures {
-  const v = (value ?? {}) as Partial<SpaceFeatures>;
-  return {
-    channels: v.channels ?? fallback.channels,
-    // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben `subrooms` statt `rooms`.
-    rooms: v.rooms ?? (v as { subrooms?: boolean }).subrooms ?? fallback.rooms,
-    tasks: v.tasks ?? fallback.tasks,
-    events: v.events ?? fallback.events,
-    news: v.news ?? fallback.news,
-    timetable: v.timetable ?? fallback.timetable,
-    absence: v.absence ?? fallback.absence,
-    customRoles: v.customRoles ?? fallback.customRoles,
-    fsk: v.fsk ?? fallback.fsk,
-    publicVisibility: v.publicVisibility ?? fallback.publicVisibility,
-    wishes: v.wishes ?? fallback.wishes,
-  };
+  // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben `subrooms` statt `rooms`.
+  return houseValue(houseAsk("store", { q: "features", value: houseText(value), fallback: houseText(fallback) }));
 }
 
 // Aufgabe 1170a: Idempotente Einmal-Migration. Räume, die vor 1170a angelegt
@@ -1041,22 +1039,7 @@ export const SPACE_FEATURES_INIT_MARKER = localKey("aregoland_space_features_ini
 });
 
 export function migrateSpaceFeaturesV1(): void {
-  try {
-    if (localStorage.getItem(SPACE_FEATURES_INIT_MARKER) === "1") return;
-    const raw = localStorage.getItem(SPACES_KEY);
-    if (raw) {
-      const spaces: Array<Record<string, unknown>> = JSON.parse(raw);
-      let changed = false;
-      for (const s of spaces) {
-        if (!s.features) {
-          s.features = { ...ALL_FEATURES_ON };
-          changed = true;
-        }
-      }
-      if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces));
-    }
-    writeLocal(SPACE_FEATURES_INIT_MARKER, "1");
-  } catch { /* ignore */ }
+  try { houseAct("store", { op: "migrate", only: "features" }); } catch { /* ignore */ }
 }
 
 // Migration läuft beim Modul-Load (einmalig pro Tab/Session, dann gesperrt
@@ -1112,17 +1095,12 @@ export const ERBFOLGE_ALTSCHLUESSEL = ["aregoland_space_anchor_claims"] as const
 
 export function migrateErbfolgeRausV1(): void {
   try {
+    // The old key has no door any more: its removal is the platform's own call.
     for (const key of ERBFOLGE_ALTSCHLUESSEL) {
       if (localStorage.getItem(key) !== null) localStorage.removeItem(key);
     }
-    const raw = localStorage.getItem(SPACES_KEY);
-    if (!raw) return;
-    const spaces: unknown[] = JSON.parse(raw);
-    if (!Array.isArray(spaces)) return;
-    let changed = false;
-    for (const s of spaces) if (stripErbfolgeAltfelder(s)) changed = true;
-    if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces));
   } catch { /* ignore */ }
+  try { houseAct("store", { op: "migrate", only: "succession" }); } catch { /* ignore */ }
 }
 
 migrateErbfolgeRausV1();
@@ -1138,11 +1116,7 @@ migrateErbfolgeRausV1();
  * `role` (Anzeige/Alt-Client-Kompat) wird daraus abgeleitet.
  */
 export function primaryRole(roles: readonly (SpaceRole | string)[]): SpaceRole | string {
-  if (roles.includes("founder")) return "founder";
-  if (roles.includes("admin")) return "admin";
-  const custom = roles.find(r => r !== "guest");
-  if (custom !== undefined) return custom;
-  return roles[0] ?? "guest";
+  return houseValue(houseAsk("store", { q: "primaryRole", roles: houseText(roles) }));
 }
 
 /**
@@ -1287,12 +1261,7 @@ export function applyFounderHandover<M extends SpaceMember>(
  * Idempotent.
  */
 export function normalizeMemberRoles<M extends SpaceMember>(member: M): M {
-  const mapLegacy = (r: string) => (r === "member" ? "guest" : r);
-  const baseRole = mapLegacy((member.role as string) ?? "guest");
-  const roles = (Array.isArray(member.roles) && member.roles.length > 0)
-    ? Array.from(new Set(member.roles.map(r => mapLegacy(r as string))))
-    : [baseRole];
-  return { ...member, roles, role: primaryRole(roles) as SpaceRole };
+  return houseValue(houseAsk("store", { q: "normalizeRoles", member: houseText(member) ?? "null" }));
 }
 
 /**
@@ -1315,10 +1284,9 @@ export function spaceFskLevels(space: Pick<Space, "fsk" | "fskLevels">): FskLeve
  * events onto the web by itself. Once set, the flag is never touched again.
  */
 export function migrateEventWebPublic(posts: SpacePost[], visibility: Space["visibility"] | undefined): SpacePost[] {
-  if (!posts.some(p => p.badge === "event" && p.webPublic === undefined)) return posts;
-  return posts.map(p => p.badge === "event" && p.webPublic === undefined
-    ? { ...p, webPublic: p.public === true && visibility === "public" }
-    : p);
+  // `null`: nothing to lift — the same array, as before.
+  const lifted = houseAsk<string | null>("store", { q: "eventWebFlag", posts: houseText(posts) ?? "null", visibility: houseText(visibility) });
+  return lifted === null ? posts : JSON.parse(lifted);
 }
 
 /** 3399: what goes onto the web — the web flag, and only with the guest flag. */
@@ -1327,59 +1295,13 @@ export function isEventOnWeb(p: Pick<SpacePost, "public" | "webPublic">): boolea
 }
 
 export function loadSpaces(): Space[] {
-  try {
-    const raw: Array<Space & { subrooms?: Room[] }> = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
-    // Migration: ensure posts, channels, rooms arrays exist.
-    // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Persistenz nutzt noch `subrooms`.
-    return raw.map(s => ensureSpacePayState({
-      ...s,
-      fsk: s.fsk ?? 18,
-      posts: migrateEventWebPublic(s.posts ?? [], s.visibility),
-      channels: s.channels ?? [],
-      rooms: s.rooms ?? s.subrooms ?? [],
-      reports: s.reports ?? [],
-      // Bestand-Migration: ältere Persistenz speicherte role="member" — neues Schema
-      // kennt nur founder/admin/guest, also auf "guest" mappen.
-      // 187i: zusätzlich `roles` aus `role` auffüllen (Single → Liste), damit das
-      // ganze Lese-System (memberRoleList/memberHasRole) konsistent eine Liste sieht.
-      // 3404: a child flag stored before 3404 goes (see `SpaceMember`).
-      members: (s.members ?? []).map(({ is_child: _c, ...m }: SpaceMember & { is_child?: unknown }) => normalizeMemberRoles({ ...m, joinedAt: m.joinedAt ?? s.createdAt })),
-      customRoles: (s.customRoles ?? []).map((cr: any) => ({
-        ...cr,
-        permissions: {
-          inviteMembers: cr.permissions?.inviteMembers ?? false,
-          removeMembers: cr.permissions?.removeMembers ?? false,
-          manageChats: cr.permissions?.manageChats ?? false,
-          postNews: cr.permissions?.postNews ?? false,
-          createEvents: cr.permissions?.createEvents ?? false,
-          reactNews: cr.permissions?.reactNews ?? false,
-          viewSettings: cr.permissions?.viewSettings ?? false,
-          visibleSettingsSections: cr.permissions?.visibleSettingsSections ?? [],
-          manageSchedule: cr.permissions?.manageSchedule ?? false,
-          reportAbsence: cr.permissions?.reportAbsence ?? false,
-          viewAbsenceDetails: cr.permissions?.viewAbsenceDetails ?? false,
-          manageBookingSlots: cr.permissions?.manageBookingSlots ?? false,
-          moderateCalls: cr.permissions?.moderateCalls ?? false,
-          // 225e: Bestands-Rollen ohne dieses Feld erben `false` — der Gründer
-          // muss das Schreibrecht bewusst neu vergeben (kein stiller Voll-Zugriff).
-          manageRoles: cr.permissions?.manageRoles ?? false,
-          // 2912am: off unless the founder switched it on.
-          moderateBlocks: cr.permissions?.moderateBlocks === true,
-          // 2702: off unless the founder gave it to the role.
-          moderateWishes: cr.permissions?.moderateWishes === true,
-        },
-      })),
-      // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne
-      // features-Feld. Doppelte Sicherung neben der Einmal-Migration:
-      // Race-Conditions oder neu hereinkommende Sync-Räume ohne features
-      // werden hier ebenfalls aufgefangen.
-      features: normalizeFeatures(s.features, ALL_FEATURES_ON),
-      // Aufgabe 415: Beitritts-Anforderung — Bestand ohne Feld erbt das heutige
-      // Verhalten 'displayName' (Anzeigename reist mit der Anfrage).
-      joinIdentityRequirement: s.joinIdentityRequirement ?? 'displayName',
-    })).map(s => { stripErbfolgeAltfelder(s); return s; });
-  }
-  catch { return []; }
+  // The lifts of every older record (core `store.rs`, 3901b): fsk, posts and
+  // their web flag (3399), channels, rooms from `subrooms` (a4), reports,
+  // members (the old child flag of 3404 out, `joinedAt`, 187i's role list),
+  // the custom role rights (225e, 2912am, 2702), features (1170a), the join
+  // requirement (415), the pay state, the succession fields (1617). A stored
+  // house the lifts cannot read makes the answer an empty list.
+  return houseValue(houseAsk("store", { q: "spaces" }));
 }
 
 /**
@@ -1475,7 +1397,7 @@ export function createGlobalChannel(spaceId: string): SpaceChannel {
  * Fangnetz, und ein Wurf risse dort die ganze Oberfläche mit.
  */
 export function saveSpaces(spaces: Space[]): boolean {
-  const ok = writeLocal(SPACES_KEY, JSON.stringify(spaces));
+  const ok = houseAct<boolean>("store", { op: "save", spaces: JSON.stringify(spaces) });
   notifySpacesChanged();
   return ok;
 }
@@ -1496,17 +1418,15 @@ export const ICON_MAX_DIM = 256;
 export const APPEARANCE_IMAGE_MAX_CHARS = 512 * 1024;
 
 export function loadAppearance(spaceId: string): SpaceAppearance {
-  try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); return all[spaceId] ?? {}; }
-  catch { return {}; }
+  const answer = houseAsk<string | null>("look", { q: "appearance", id: spaceId });
+  // `null`: the id names a member of `Object.prototype` — read as it was.
+  return answer === null ? ({} as Record<string, SpaceAppearance>)[spaceId] : JSON.parse(answer);
 }
 // 194b: Gibt zurück, ob das Speichern geklappt hat. Bei vollem localStorage
 // (QuotaExceededError) ist das `false` — der Aufrufer zeigt dann eine Meldung,
 // statt den Fehler stumm zu schlucken.
 export function saveAppearance(spaceId: string, app: SpaceAppearance): boolean {
-  let all: Record<string, SpaceAppearance>;
-  try { all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); } catch { return false; }
-  all[spaceId] = app;
-  return writeLocal(APPEARANCE_KEY, JSON.stringify(all));
+  return houseAct<boolean>("look", { op: "save", id: spaceId, app: JSON.stringify(app) });
 }
 
 /**
@@ -1555,28 +1475,9 @@ export async function resizeIconImage(file: File): Promise<string | null> {
  * Bild-Banner waren nie erzeugbar/gerendert und werden verworfen.
  */
 export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const a = raw as { icon?: { type?: string; value?: unknown }; banner?: { type?: string; value?: unknown }; textColor?: unknown; look?: unknown };
-  const out: SpaceAppearance = {};
-  if (a.icon && typeof a.icon.value === "string") {
-    const typeOk = a.icon.type === "emoji" || a.icon.type === "image";
-    const sizeOk = a.icon.type !== "image" || a.icon.value.length <= APPEARANCE_IMAGE_MAX_CHARS;
-    if (typeOk && sizeOk) out.icon = { type: a.icon.type as "emoji" | "image", value: a.icon.value };
-  }
-  if (a.banner && typeof a.banner.value === "string" && a.banner.type === "color") {
-    out.banner = { type: "color", value: a.banner.value };
-  }
-  // Schriftfarbe: nur die zwei bekannten Wörter, alles andere fällt auf „nichts
-  // gewählt". Der Sync-Sender ist jedes Mitglied — ein erfundener Wert würde
-  // sonst als Klassen-Name in die Oberfläche wandern.
-  const textColor = toSpaceTextColor(a.textColor);
-  if (textColor) out.textColor = textColor;
-  // Haus-Look (0.1.54): dieselbe Lage wie die Schriftfarbe — der Wert reist im
-  // Sync jedes Mitglieds und landet als Zahl in einer CSS-Variablen. Geprüft
-  // wird in `sanitizeSpaceLook`, hier kommt nur Fertiges an.
-  const look = sanitizeSpaceLook(a.look);
-  if (look) out.look = look;
-  return (out.icon || out.banner || out.textColor || out.look) ? out : undefined;
+  // Schriftfarbe nur als eines der zwei bekannten Wörter, der Look nur als
+  // bekanntes Paar (`sanitizeSpaceLook`) — der Sync-Sender ist jedes Mitglied.
+  return houseValue(houseAsk("look", { q: "sanitize", raw: houseText(raw) }));
 }
 
 /**
@@ -1585,7 +1486,7 @@ export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
  * Knoten-Baum, Raum-Avatar, Haus-Marker). `undefined` = nichts gewählt.
  */
 export function loadSpaceTextColor(spaceId: string): SpaceTextColor | undefined {
-  return toSpaceTextColor(loadAppearance(spaceId).textColor);
+  return houseValue(houseAsk("look", { q: "textColor", id: spaceId }));
 }
 
 /**
@@ -1595,7 +1496,7 @@ export function loadSpaceTextColor(spaceId: string): SpaceTextColor | undefined 
  * (`isSpaceLookOff` in space-look.ts) und nicht die Wahl des Hauses.
  */
 export function loadSpaceLook(spaceId: string): SpaceLook | undefined {
-  return sanitizeSpaceLook(loadAppearance(spaceId).look);
+  return houseValue(houseAsk("look", { q: "look", id: spaceId }));
 }
 
 // Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —
@@ -1606,15 +1507,13 @@ export const REPORT_SEEN_KEY = localKey("aregoland_space_report_seen", {
 });
 
 export function loadReportSeen(): Record<string, true> {
-  try { return JSON.parse(localStorage.getItem(REPORT_SEEN_KEY) ?? "{}"); } catch { return {}; }
+  return JSON.parse(houseAsk<string>("store", { q: "seenAll" }));
 }
 export function isReportSeen(reportId: string): boolean {
-  return loadReportSeen()[reportId] === true;
+  return houseAsk<boolean>("store", { q: "seen", id: reportId });
 }
 export function markReportSeen(reportId: string) {
-  const map = loadReportSeen();
-  map[reportId] = true;
-  writeLocal(REPORT_SEEN_KEY, JSON.stringify(map));
+  houseAct("store", { op: "markSeen", id: reportId });
 }
 
 /**
@@ -3626,18 +3525,16 @@ export const ORDER_KEY = localKey("aregoland_spaces_order", {
 
 export function applyOrder(spaces: Space[]): Space[] {
   try {
-    const order: string[] = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]");
-    if (!order.length) return spaces;
-    const map = new Map(spaces.map(s => [s.id, s]));
-    const ordered: Space[] = [];
-    for (const id of order) { const s = map.get(id); if (s) { ordered.push(s); map.delete(id); } }
-    map.forEach(s => ordered.push(s));
-    return ordered;
+    // The ids (`undefined` marked) and whether each house is there at all;
+    // the core answers the positions, so the houses keep their identity.
+    const ids = spaces.map(s => (s.id === undefined ? HOUSE_UNDEFINED : s.id));
+    const at = houseAsk<number[]>("store", { q: "order", ids: JSON.stringify(ids), truthy: spaces.map(s => !!s) });
+    return at.map(i => spaces[i]);
   } catch { return spaces; }
 }
 
 export function saveOrder(spaces: Space[]) {
-  writeLocal(ORDER_KEY, JSON.stringify(spaces.map(s => s.id)));
+  houseAct("store", { op: "saveOrder", ids: JSON.stringify(spaces.map(s => s.id)) });
 }
 
 // ── Invite Payload ──

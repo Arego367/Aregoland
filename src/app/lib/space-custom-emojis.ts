@@ -1,4 +1,5 @@
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseAct, houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 // Aufgabe 1172a: Custom Emojis pro Raum — Speicher + Helpers.
 //
@@ -6,6 +7,11 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 // Insider-Bilder) hochgeladen werden. Die Datei wird clientseitig auf max
 // 128x128 px verkleinert und als Base64-DataURL im localStorage abgelegt.
 // Im Chat ersetzt der Parser `:shortcode:` durch das Bild.
+//
+// 3901b: the store and the reader of an incoming list run in the core
+// (`core/src/cards/house/emojis.rs`, start module); the functions below are
+// adapters. The change event, the picture's shrinking (canvas) and the chat's
+// shortcode parser stay here.
 
 export interface SpaceCustomEmoji {
   /** Stabile interne ID — entkoppelt vom Shortcode, damit Umbenennen möglich bleibt. */
@@ -47,14 +53,9 @@ export const MAX_CUSTOM_EMOJIS_PER_SPACE = 200;
 // so 200 of them stay below 6 MB. Entries beyond the cap are dropped (first win).
 export const MAX_CUSTOM_EMOJIS_TOTAL_CHARS = 8 * 1024 * 1024;
 
-// The data URL itself says what it is; the separate `mime` field is only a
-// claim. Accept PNG/WEBP base64 data URLs and take the type FROM the URL.
-const EMOJI_DATAURL_SHAPE = /^data:(image\/(?:png|webp));base64,[A-Za-z0-9+/]+={0,2}$/;
-
 /** Type of a PNG/WEBP base64 data URL, or null when it is anything else. */
 export function emojiDataUrlMime(dataUrl: string): "image/png" | "image/webp" | null {
-  const m = EMOJI_DATAURL_SHAPE.exec(dataUrl);
-  return m ? (m[1] as "image/png" | "image/webp") : null;
+  return houseAsk<"image/png" | "image/webp" | null>("emojis", { q: "mime", url: houseText(dataUrl) ?? "null" });
 }
 
 // 239c: Empfangenen Emoji-Sync härten — analog zu sanitizeAppearance (194b).
@@ -68,83 +69,29 @@ export function emojiDataUrlMime(dataUrl: string): "image/png" | "image/webp" | 
 // Doppelte Shortcodes werden verworfen (erster gewinnt), die Liste auf
 // MAX_CUSTOM_EMOJIS_PER_SPACE und MAX_CUSTOM_EMOJIS_TOTAL_CHARS gekappt.
 export function sanitizeCustomEmojis(raw: unknown, spaceId: string): SpaceCustomEmoji[] {
-  if (!Array.isArray(raw)) return [];
-  const out: SpaceCustomEmoji[] = [];
-  const seenShortcodes = new Set<string>();
-  let totalChars = 0;
-  for (const item of raw) {
-    if (out.length >= MAX_CUSTOM_EMOJIS_PER_SPACE) break;
-    if (!item || typeof item !== "object") continue;
-    const e = item as Record<string, unknown>;
-    const shortcode = typeof e.shortcode === "string" ? e.shortcode : "";
-    if (!EMOJI_SHORTCODE_PATTERN.test(shortcode)) continue;
-    if (seenShortcodes.has(shortcode)) continue;
-    const imageData = typeof e.imageData === "string" ? e.imageData : "";
-    if (imageData.length > EMOJI_DATAURL_MAX_CHARS) continue;
-    const mime = emojiDataUrlMime(imageData);
-    if (!mime) continue;
-    if (totalChars + imageData.length > MAX_CUSTOM_EMOJIS_TOTAL_CHARS) continue;
-    const id = typeof e.id === "string" && e.id ? e.id : "";
-    if (!id) continue;
-    seenShortcodes.add(shortcode);
-    totalChars += imageData.length;
-    out.push({
-      id,
-      spaceId,
-      shortcode,
-      imageData,
-      mime,
-      createdAt: typeof e.createdAt === "string" && e.createdAt ? e.createdAt : new Date().toISOString(),
-      createdBy: typeof e.createdBy === "string" && e.createdBy ? e.createdBy : undefined,
-    });
-  }
-  return out;
+  return houseValue(houseAsk("emojis", { q: "sanitize", raw: houseText(raw), spaceId: houseText(spaceId) ?? "null" }));
 }
 
-type Storage = Record<string, SpaceCustomEmoji[]>;
-
-function readAll(): Storage {
-  try {
-    // Ueber `readLocal` (1409n) — eine Sicht auf den Bestand, nicht zwei.
-    return JSON.parse(readLocal(STORAGE_KEY) ?? "{}") as Storage;
-  } catch {
-    return {};
-  }
-}
-
-/**
- * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409g).
- *
- * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
- * MELDET. Sein Kommentar sagte „Aufrufer prueft Rueckgabe" — es gab keine.
- */
-function writeAll(all: Storage): boolean {
-  const written = writeLocal(STORAGE_KEY, JSON.stringify(all));
-  dispatchChanged();
-  return written;
+/** A write's answer: whether it landed, and whether it ran (then the change event). */
+function written(r: { ok: boolean; told: boolean }): boolean {
+  if (r.told) dispatchChanged();
+  return r.ok;
 }
 
 export function loadCustomEmojis(spaceId: string): SpaceCustomEmoji[] {
-  return readAll()[spaceId] ?? [];
+  const answer = houseAsk<string | null>("emojis", { q: "list", id: spaceId });
+  // `null`: the id names a member of `Object.prototype` — read as it was.
+  return answer === null ? ({} as Record<string, SpaceCustomEmoji[]>)[spaceId] : JSON.parse(answer);
 }
 
 export function addCustomEmoji(emoji: SpaceCustomEmoji): boolean {
-  if (!EMOJI_SHORTCODE_PATTERN.test(emoji.shortcode)) return false;
-  const all = readAll();
-  const list = all[emoji.spaceId] ?? [];
-  if (list.some(e => e.shortcode === emoji.shortcode)) return false;
-  list.push(emoji);
-  all[emoji.spaceId] = list;
   // Nicht abgelegt ⇒ nicht angelegt (1409g): sonst zeigt der Raum ein Zeichen,
   // das nach dem naechsten Start weg ist — und der Aufrufer faechert es.
-  return writeAll(all);
+  return written(houseAct("emojis", { op: "add", emoji: houseText(emoji) ?? "null" }));
 }
 
 export function deleteCustomEmoji(spaceId: string, emojiId: string): boolean {
-  const all = readAll();
-  const list = all[spaceId] ?? [];
-  all[spaceId] = list.filter(e => e.id !== emojiId);
-  return writeAll(all);
+  return written(houseAct("emojis", { op: "delete", spaceId, emojiId: houseText(emojiId) }));
 }
 
 /**
@@ -153,11 +100,7 @@ export function deleteCustomEmoji(spaceId: string, emojiId: string): boolean {
  * nach jedem geschlossenen Haus ein `"<id>":[]` für immer liegen.
  */
 export function replaceCustomEmojis(spaceId: string, list: SpaceCustomEmoji[]): boolean {
-  const all = readAll();
-  if (list.length) all[spaceId] = list.map(e => ({ ...e, spaceId }));
-  else if (spaceId in all) delete all[spaceId];
-  else return true;
-  return writeAll(all);
+  return written(houseAct("emojis", { op: "replace", spaceId, list: JSON.stringify(list) }));
 }
 
 export function dispatchChanged(): void {

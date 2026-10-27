@@ -31,13 +31,16 @@ import { signData } from '@/app/auth/crypto';
 import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseAct, houseAsk } from "@/app/lib/core/house-core";
 import { memberHasRole, spaceMemberDeviceIds, type SpaceMember } from '@/app/lib/spaces-domain';
 
 const STORAGE_KEY = localKey("aregoland_network_helper", {
   stays: "device",
   why: "Ob DIESES Gerät als Netzwerk-Helfer eine eigene Verbindung hält.",
 });
+// The store door's declaration of the record the core reads and writes.
+void STORAGE_KEY;
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
 const RECONNECT_DELAY_MS = 4000;
 // 2941h: Eine abgelehnte Helfer-Anmeldung (`helper_sub_error`) wird erneut
@@ -51,46 +54,27 @@ export interface HelperConfig {
   mobileData: boolean;
 }
 
-type HelperStore = Record<string, HelperConfig>;
-
-const DEFAULT_CONFIG: HelperConfig = { enabled: false, mobileData: false };
-
-// ── Persistenz (localStorage) ───────────────────────────────────────────────
-
-function loadStore(): HelperStore {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    if (raw && typeof raw === 'object') return raw as HelperStore;
-  } catch { /* ignore */ }
-  return {};
-}
-
-function saveStore(store: HelperStore): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(store));
-}
+// ── Persistenz ──────────────────────────────────────────────────────────────
+// 3901b: der Datensatz `aregoland_network_helper` läuft im Kern
+// (`core/src/cards/house/helper.rs`, Start-Modul); hier bleiben die eigene
+// Verbindung, die Mobilfunk-Erkennung und das Änderungs-Ereignis.
 
 export function getHelperConfig(spaceId: string): HelperConfig {
-  const cfg = loadStore()[spaceId];
-  return cfg ? { ...DEFAULT_CONFIG, ...cfg } : { ...DEFAULT_CONFIG };
+  return JSON.parse(houseAsk<string>("helper", { q: "config", id: spaceId }));
 }
 
 export function setHelperEnabled(spaceId: string, enabled: boolean): void {
-  const store = loadStore();
-  store[spaceId] = { ...DEFAULT_CONFIG, ...store[spaceId], enabled };
-  saveStore(store);
+  houseAct("helper", { op: "setEnabled", id: spaceId, on: enabled });
   notifyHelperChanged(spaceId);
 }
 
 export function setHelperMobileData(spaceId: string, mobileData: boolean): void {
-  const store = loadStore();
-  store[spaceId] = { ...DEFAULT_CONFIG, ...store[spaceId], mobileData };
-  saveStore(store);
+  houseAct("helper", { op: "setMobileData", id: spaceId, on: mobileData });
   notifyHelperChanged(spaceId);
 }
 
 export function listEnabledHelperSpaces(): string[] {
-  const store = loadStore();
-  return Object.keys(store).filter((id) => store[id]?.enabled);
+  return houseAsk<string[]>("helper", { q: "enabled" });
 }
 
 // ── Helper list (2957 B2) ────────────────────────────────────────────────────

@@ -51,54 +51,29 @@
  * kanonische Form hier als eine Funktion und nicht zweimal ausgeschrieben.
  */
 
-import { deviceIdHex } from "@/app/lib/device-pairing";
+import { houseAsk, houseText } from "@/app/lib/core/house-core";
 
 /** 16 Byte = 128 Bit Zufall, als 32 Hex-Zeichen. */
 const RAND_BYTES = 16;
-/** Breite des Markers in Hex-Zeichen — 96 Bit, wie bei der Personen-Kennung. */
-const MARKER_HEX = 24;
-
-/**
- * Die neue Form, streng. `space-` + 32 Hex + `-` + 24 Hex.
- *
- * Bewusst eng: alles andere gilt als Bestands-Form und wird für ein dem Server
- * unbekanntes Haus abgewiesen. Ein „fast passender" Sonderfall wäre genau die
- * Lücke, durch die das Besetzen zurückkäme.
- */
-const BOUND_FORM = /^space-([0-9a-f]{32})-([0-9a-f]{24})$/;
 
 const toHex = (bytes: Uint8Array): string =>
   Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 
 /**
- * Die kanonische Zeichenkette, aus der der Marker entsteht.
- *
- * Der Namensraum vorne (`aregoland-space-id-v1`) trennt diesen Hash von jedem
- * anderen im Baum und macht eine spätere Form unterscheidbar. Die
- * Gründer-Kennung geht **normalisiert** ein (`deviceIdHex`: ohne `AC-`, ohne
- * Bindestriche) — sonst hinge die Kennung daran, wie der Aufrufer sie gerade
- * geschrieben hat, und dieselbe Person bekäme zwei verschiedene Marker.
- *
- * **Die Kleinschreibung steht hier ausdrücklich, statt sich auf `deviceIdHex`
- * zu verlassen.** Die beiden Helfer sind sich darin nämlich NICHT einig: der
- * hiesige gibt Kleinbuchstaben zurück, der gleichnamige in `server.js` gibt
- * GROSSE. Beide Dateien lesen sich für sich richtig, und der Unterschied fiele
- * erst auf, wenn kein einziges neu gegründetes Haus mehr durch den Anker käme.
- * Das `.toLowerCase()` an dieser einen Stelle ist der Riegel dagegen — er hält
- * auch dann, wenn jemand später an einem der beiden Helfer die Schreibweise
- * dreht.
+ * 3901b: die Form, der Marker (SHA-256 über die kanonische Zeichenkette
+ * `aregoland-space-id-v1|<rand>|<gründer-hex>`, die ersten 24 Hex) und der
+ * Vergleich laufen im Kern (`core/src/cards/house/ids.rs`, Start-Modul). Der
+ * Zufall bleibt beim CSPRNG der Plattform und geht als 32 Hex hinein — der
+ * Kern nimmt keine andere Breite an.
  */
-const canonical = (rand: string, founderHex: string): string =>
-  `aregoland-space-id-v1|${rand}|${founderHex.toLowerCase()}`;
-
-const sha256Hex = async (s: string): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s) as BufferSource);
-  return toHex(new Uint8Array(digest));
-};
+function csprngHex(what: string): string {
+  if (!crypto?.getRandomValues) throw new Error(`${what}: kein CSPRNG verfügbar`);
+  return toHex(crypto.getRandomValues(new Uint8Array(RAND_BYTES)));
+}
 
 /** Trägt diese Kennung die neue, gebundene Form? (Sagt nichts über den Gründer.) */
 export function isBoundSpaceId(spaceId: string): boolean {
-  return typeof spaceId === "string" && BOUND_FORM.test(spaceId);
+  return houseAsk<boolean>("ids", { q: "bound", id: houseText(spaceId) });
 }
 
 /**
@@ -110,12 +85,17 @@ export function isBoundSpaceId(spaceId: string): boolean {
  * (**S10**: keine Antwort ist ein Nein).
  */
 export async function createSpaceId(founderId: string): Promise<string> {
-  const founderHex = deviceIdHex(founderId);
-  if (!founderHex) throw new Error("createSpaceId: unbrauchbare Gründer-Kennung");
-  if (!crypto?.getRandomValues) throw new Error("createSpaceId: kein CSPRNG verfügbar");
-  const rand = toHex(crypto.getRandomValues(new Uint8Array(RAND_BYTES)));
-  const marker = (await sha256Hex(canonical(rand, founderHex))).slice(0, MARKER_HEX);
-  return `space-${rand}-${marker}`;
+  let rand: string | undefined;
+  const ask = () => houseAsk<string>("ids", { q: "spaceId", founder: houseText(founderId), rand: rand ?? "0".repeat(32) });
+  // An unusable founder id is refused before any randomness is drawn.
+  try {
+    ask();
+  } catch (err) {
+    if ((err as { rule?: string })?.rule === "house-founder-id") throw new Error("createSpaceId: unbrauchbare Gründer-Kennung");
+    throw err;
+  }
+  rand = csprngHex("createSpaceId");
+  return ask();
 }
 
 /**
@@ -126,12 +106,7 @@ export async function createSpaceId(founderId: string): Promise<string> {
  * durchlassen will, prüft das ausdrücklich mit {@link isBoundSpaceId}.
  */
 export async function spaceIdBindsTo(spaceId: string, founderId: string): Promise<boolean> {
-  const m = typeof spaceId === "string" ? spaceId.match(BOUND_FORM) : null;
-  if (!m) return false;
-  const founderHex = deviceIdHex(founderId);
-  if (!founderHex) return false;
-  const erwartet = (await sha256Hex(canonical(m[1], founderHex))).slice(0, MARKER_HEX);
-  return erwartet === m[2];
+  return houseAsk<boolean>("ids", { q: "bindsTo", id: houseText(spaceId), founder: houseText(founderId) });
 }
 
 /** Was im Haus eine eigene Kennung bekommt: Kanal, Raum, Beitrag, Kommentar, Rolle. */
@@ -158,6 +133,5 @@ export type SpaceItemKind = "ch" | "sub" | "post" | "cmt" | "role";
  * (**S12**). Hier fällt nur das Durchprobieren weg.
  */
 export function createSpaceItemId(kind: SpaceItemKind): string {
-  if (!crypto?.getRandomValues) throw new Error("createSpaceItemId: kein CSPRNG verfügbar");
-  return `${kind}-${toHex(crypto.getRandomValues(new Uint8Array(RAND_BYTES)))}`;
+  return houseAsk<string>("ids", { q: "itemId", kind: String(kind), rand: csprngHex("createSpaceItemId") });
 }

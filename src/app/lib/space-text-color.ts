@@ -23,6 +23,8 @@
  * Verbesserung, die wir empfehlen.
  */
 
+import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
+
 export type SpaceTextColor = "light" | "dark";
 
 /**
@@ -36,9 +38,8 @@ export type SpaceTextColor = "light" | "dark";
  * jedem Mitglied — hier darf nichts durchrutschen.
  */
 export function toSpaceTextColor(raw: unknown): SpaceTextColor | undefined {
-  if (raw === "light") return "light";
-  if (raw === "dark") return "dark";
-  return undefined;
+  // 3901b: in the core (`core/src/cards/house/look.rs`).
+  return houseValue(houseAsk("look", { q: "toTextColor", raw: houseText(raw) }));
 }
 
 /**

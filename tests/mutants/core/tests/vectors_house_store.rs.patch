@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/store.rs b/core/src/cards/house/store.rs
+--- a/core/src/cards/house/store.rs
++++ b/core/src/cards/house/store.rs
+@@ -208,7 +208,8 @@
+         if nullish(Some(x)) {
+             return Err(type_err());
+         }
+-        let mut one = js::rest(x, &["is_child"]);
++        // mutant 3901b: the old child flag stays on a loaded member
++        let mut one = js::rest(x, &[]);
+         let joined = one.get("joinedAt").cloned();
+         let joined = if nullish(joined.as_ref()) { created.clone() } else { joined };
+         match joined {

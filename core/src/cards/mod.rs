@@ -36,6 +36,11 @@ pub mod dashboard;
 pub mod day;
 pub mod diary;
 pub mod discover;
+// Card 6 lives in the start module (3901b, card 0.134.5): the house store is
+// read at start. Native builds carry it too; the cards, test and MLS modules
+// do not.
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+pub mod house;
 pub mod money;
 // Card 4 lives in the start module (3882a, card 0.134.5): the contacts are
 // read at start. Native builds carry it too; the cards module does not.
@@ -58,6 +63,10 @@ fn start_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(account::Account::default()),
         Box::new(people::People),
     ];
+    // Card 6 (3901b): not in the MLS module, which compiles this list but
+    // registers no card — so that module stays byte for byte.
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "mls-module")))]
+    out.push(Box::new(house::House));
     // Card 11's groups (3893a): native builds have them in the one card of
     // `later_cards`.
     #[cfg(target_arch = "wasm32")]
