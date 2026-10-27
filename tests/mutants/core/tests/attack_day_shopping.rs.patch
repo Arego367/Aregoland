@@ -1,0 +1,15 @@
+diff --git a/core/src/cards/day/shopping.rs b/core/src/cards/day/shopping.rs
+--- a/core/src/cards/day/shopping.rs
++++ b/core/src/cards/day/shopping.rs
+@@ -153,9 +153,8 @@
+     }
+     let recipe = |v: Option<&Jv>| v.is_some_and(|x| x.is_str("recipe"));
+     let manual = !recipe(get(local, "origin")?) || !recipe(get(incoming, "origin")?);
+-    if manual && (truthy(get(local, "removed")?) || truthy(get(incoming, "removed")?)) {
+-        m.set("removed", Jv::Bool(true));
+-    }
++    // mutant 3897c: a deleted manual item comes back with a newer live copy
++    let _ = manual;
+     Ok(Jv::Obj(m))
+ }
+ 

@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/day/shopping.rs b/core/src/cards/day/shopping.rs
+--- a/core/src/cards/day/shopping.rs
++++ b/core/src/cards/day/shopping.rs
+@@ -271,9 +271,7 @@
+                     if gt(Some(&p_at), ni.o.get("plannedAt")) {
+                         ni.o.set("plannedAt", p_at.clone());
+                     }
+-                    if !truthy(ni.o.get("store")) && store.is_some() {
+-                        set(&mut ni.o, "store", store.clone());
+-                    }
++                    // mutant 3897c: a later recipe no longer fills a missing store
+                     if !same(def(ni.o.get("amount")), amount.as_ref()) {
+                         ni.o.set("amount", undef());
+                     }

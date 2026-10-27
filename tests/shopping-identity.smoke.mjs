@@ -68,6 +68,8 @@ registry.putIdentity({ id: "profile-Q", deviceIds: [Q], alId: null, nickname: "Q
 
 const engine = await import("../src/app/lib/sync-engine.ts");
 const shop = await import("../src/app/lib/shopping-list.ts");
+// 3897c: the list's own store is card 5's, in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 shop.initShoppingListSync();
 engine.initSyncEngine();
 
@@ -149,6 +151,7 @@ ok(!hiddenFull.some((c) => c.pot.endsWith("_identity")), "5: hidden, it stays ho
       findContactByDevice: (id) => owners[id] ?? null,
       isShoppingSenderMember: () => true,
       gateIncomingShare: () => "apply",
+      afterCards: (fn) => fn(),
       applyReceivedShoppingList: (payload) => { applied = payload; },
     }).value;
     await handler("room", { senderDeviceId: PROF_CONTACT, payload: { items: [], members: [

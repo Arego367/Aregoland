@@ -1673,6 +1673,10 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "sanitizeMarks" => super::received::sanitize_marks(g("raw"))?,
         "establishedOwner" => s.established_owner(g("taskId"), g("claimedOwner"), g("myDeviceId"))?,
         "listOwner" => s.list_owner(g("listId"))?,
+        other if other.starts_with("shop") => match super::shopping::query(&mut s, other, &|n| g(n).cloned())? {
+            Some(v) => v,
+            None => return Err(CoreError::Format(format!("day tasks question: unknown variant `{other}`"))),
+        },
         other if other.starts_with("rw") => match super::rewards::query(&mut s, other, &|n| g(n).cloned())? {
             Some(v) => v,
             None => return Err(CoreError::Format(format!("day tasks question: unknown variant `{other}`"))),
@@ -1746,6 +1750,21 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "keepRevokedList" => (Ok(s.keep_revoked_list(g("listId")).map(|_| None)?), false),
         "deleteRevokedList" => (Ok(s.delete_revoked_list(g("listId")).map(|_| None)?), false),
         "setListMembers" => (Ok(s.set_list_members(g("listId"), g("members"), g("me"), &super::members::own_of(g("own")))?), false),
+        other if other.starts_with("shop") => match super::shopping::act(&mut s, other, &|n| g(n).cloned())? {
+            Some(w) => {
+                if !s.clock.need.is_empty() {
+                    s.fx.clear();
+                    return Ok(Some(finish(&s, Ok(w.ret), false)));
+                }
+                if !s.commit() {
+                    // The store refused: nothing travels, the change event stays (1409e).
+                    s.fx.retain(|e| e.get("e").is_some_and(|k| k.is_str("shopChanged")));
+                    return Ok(Some(finish(&s, Ok(w.refused), true)));
+                }
+                return Ok(Some(finish(&s, Ok(w.ret), true)));
+            }
+            None => return Err(CoreError::Format(format!("day tasks action: unknown variant `{other}`"))),
+        },
         other if other.starts_with("rw") => match super::rewards::act(&mut s, other, &|n| g(n).cloned())? {
             Some(v) => (Ok(v), false),
             None => return Err(CoreError::Format(format!("day tasks action: unknown variant `{other}`"))),

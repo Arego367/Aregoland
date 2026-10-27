@@ -320,7 +320,8 @@ registerShareHandler("shopping_list", {
   },
   apply: (p) => {
     const d = p as { payload: unknown; senderDeviceId: string; scope?: string | null };
-    applyReceivedShoppingList(d.payload, d.senderDeviceId, d.scope ?? null);
+    // 3897c: the list's store is card 5's, in the core's cards module.
+    afterCards(() => { applyReceivedShoppingList(d.payload, d.senderDeviceId, d.scope ?? null); });
   },
 });
 /**
@@ -3179,40 +3180,43 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // kein Fremder eine Liste unter; ein neues Mitglied kommt trotzdem sauber rein.
     manager.onShoppingList((roomId, msg) => {
       if (!msg?.payload) return;
-      const me = ownIdentityForRoom(roomId);
-      if (!me) return;
-      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      // 2944f #1: in meinen Roster kommen nur Menschen, die ich kenne — ich
-      // selbst, das Konto des Absenders, meine Kontakte (samt ihrer Geräte) und
-      // wer ohnehin schon drinsteht. Sonst schrieb ein Absender beliebige
-      // Fremde in meinen Haushalt, und meine nächste Änderung ging an sie.
-      // 3301 (H5c): over a profile's room it is the profile's household list —
-      // its own roster, its own contacts.
-      const scope = furtherIdentityOfDevice(me.deviceId);
-      const contactIds = new Set(scope
-        ? listIdentityContacts(scope).map((c) => c.deviceId)
-        : loadContacts().map((c) => c.deviceId));
-      const localRoster = new Set(loadShoppingMembers(scope).map((m) => m.deviceId));
-      // 3005x: a further device counts through the contact it belongs to — and
-      // the device rosters are the page's store. In a profile's scope only a
-      // contact OF THE PROFILE carries its devices in; else a contact of the
-      // profile could seat a page contact's second device in the profile's
-      // household (a profile/page link).
-      const isContactsDevice = (deviceId: string) => {
-        const owner = findContactByDevice(deviceId);
-        return !!owner && (!scope || contactIds.has(owner));
-      };
-      const members = (Array.isArray(msg.payload.members) ? msg.payload.members : []).filter((m) =>
-        !!m && typeof m.deviceId === 'string' && (
-          m.deviceId === me.deviceId || localRoster.has(m.deviceId) || contactIds.has(m.deviceId)
-          || isContactsDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
-      const payload = { ...msg.payload, members };
-      if (!isShoppingSenderMember(msg.senderDeviceId, members, scope)) return;
-      // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
-      // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
-      if (gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } }) !== 'apply') return;
-      applyReceivedShoppingList(payload, msg.senderDeviceId, scope);
+      // 3897c: the list's store is card 5's, in the core's cards module.
+      afterCards(() => {
+        const me = ownIdentityForRoom(roomId);
+        if (!me) return;
+        const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+        if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
+        // 2944f #1: in meinen Roster kommen nur Menschen, die ich kenne — ich
+        // selbst, das Konto des Absenders, meine Kontakte (samt ihrer Geräte) und
+        // wer ohnehin schon drinsteht. Sonst schrieb ein Absender beliebige
+        // Fremde in meinen Haushalt, und meine nächste Änderung ging an sie.
+        // 3301 (H5c): over a profile's room it is the profile's household list —
+        // its own roster, its own contacts.
+        const scope = furtherIdentityOfDevice(me.deviceId);
+        const contactIds = new Set(scope
+          ? listIdentityContacts(scope).map((c) => c.deviceId)
+          : loadContacts().map((c) => c.deviceId));
+        const localRoster = new Set(loadShoppingMembers(scope).map((m) => m.deviceId));
+        // 3005x: a further device counts through the contact it belongs to — and
+        // the device rosters are the page's store. In a profile's scope only a
+        // contact OF THE PROFILE carries its devices in; else a contact of the
+        // profile could seat a page contact's second device in the profile's
+        // household (a profile/page link).
+        const isContactsDevice = (deviceId: string) => {
+          const owner = findContactByDevice(deviceId);
+          return !!owner && (!scope || contactIds.has(owner));
+        };
+        const members = (Array.isArray(msg.payload.members) ? msg.payload.members : []).filter((m) =>
+          !!m && typeof m.deviceId === 'string' && (
+            m.deviceId === me.deviceId || localRoster.has(m.deviceId) || contactIds.has(m.deviceId)
+            || isContactsDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
+        const payload = { ...msg.payload, members };
+        if (!isShoppingSenderMember(msg.senderDeviceId, members, scope)) return;
+        // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
+        // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
+        if (gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } }) !== 'apply') return;
+        applyReceivedShoppingList(payload, msg.senderDeviceId, scope);
+      });
     });
 
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —
