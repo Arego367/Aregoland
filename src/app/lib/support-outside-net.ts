@@ -15,10 +15,10 @@ const TIMEOUT_MS = 20_000;
 
 export interface OutsideChallenge { challenge: string; bits: number; key: PublicJwk; max: { text: number; reply: number } }
 
-/** The task, or the HTTP status that refused it (0 = no answer). */
-export async function fetchOutsideChallenge(apiBase: string): Promise<OutsideChallenge | number> {
+/** The task, or the HTTP status that refused it (0 = no answer within `timeoutMs`). */
+export async function fetchOutsideChallenge(apiBase: string, timeoutMs = TIMEOUT_MS): Promise<OutsideChallenge | number> {
   try {
-    const res = await fetch(`${apiBase}/support-outside/challenge`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetch(`${apiBase}/support-outside/challenge`, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return res.status;
     const j = (await res.json()) as Partial<OutsideChallenge> | null;
     if (!j || typeof j.challenge !== "string" || typeof j.bits !== "number" || !j.key || !j.max) return 0;

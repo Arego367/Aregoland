@@ -1471,9 +1471,17 @@ const supportOutside = scenarioOf({
   timeoutMs: 90_000,
   async run(ctx) {
     const base = serverHttpBase();
+    // 3933: the iPhone's HTTP standing still (26.10, as 3916) held the one
+    // ask for its 20 s and turned red with a bare „no answer". The task is a
+    // read — asked again after a pause like the live-root reads, and a stall
+    // that stays is named with the health probe.
     const c = await ctx.step('challenge', async () => {
-      const r = await fetchOutsideChallenge(base);
-      if (typeof r === 'number') throw new Error(r ? `HTTP ${r}` : 'no answer');
+      const r = await askUntilAnswered(async () => {
+        const one = await fetchOutsideChallenge(base, ROOT_SITE_ASK_MS);
+        return one === 0 ? null : one;
+      }, [1500, 4000]);
+      if (r === null) throw new Error(`no answer (3× in ${ROOT_SITE_ASK_MS / 1000} s); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+      if (typeof r === 'number') throw new Error(`HTTP ${r}`);
       return r;
     });
     const sealed = await ctx.step('seal', () => sealMessage(c.key, { text: `Testlauf ${new Date().toISOString()}`, reply: '' }));
