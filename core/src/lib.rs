@@ -1,7 +1,7 @@
 //! Aregoland's shared core (Native-Umbau.md, N1). Today it holds the 1:1
 //! sessions on vodozemac (`olm`), the wire forms the web app puts around them
-//! (`wire`, 3640g), the MLS groups on openmls (`mls`, 3640h) and the
-//! WebAssembly face (`wasm`) for the web app
+//! (`wire`, 3640g), the MLS groups on openmls (`mls`, 3640h; on the web since
+//! 3901a) and the WebAssembly face (`wasm`) for the web app
 //! (3534c); the native apps grow the rest of the core from here.
 
 // The frame every module of N2 stands on (3642j): the doors as types, the
@@ -33,21 +33,25 @@ pub mod calls;
 // app ships stays as it is.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod device_accent;
-#[cfg(not(target_arch = "wasm32"))]
+// MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).
+#[cfg(any(not(target_arch = "wasm32"), feature = "mls-module"))]
 pub mod mls;
 
 // The app model's face (`AppCore`) in the start and the cards module; the
 // test module (feature `test-module`, 3642bl) carries no card and has its own
 // face (`testmode::TestCore`).
-#[cfg(all(target_arch = "wasm32", not(feature = "test-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "test-module"), not(feature = "mls-module")))]
 pub mod wasm;
 // The 1:1 sessions only in the start module (card 0.134.5).
-#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module")))]
 pub mod wasm_olm;
 // The P2P line's frames, also only in the start module: the first P2P line
 // opens at start, before the cards module stands (card 0.134.5).
-#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module")))]
 pub mod wasm_p2p;
+// The MLS module's face (3901a): the group operations over stored bytes.
+#[cfg(all(target_arch = "wasm32", feature = "mls-module"))]
+pub mod wasm_mls;
 // Card 10's byte face only in the cards module (3835k).
 #[cfg(all(target_arch = "wasm32", feature = "cards-module"))]
 pub mod wasm_cloud;

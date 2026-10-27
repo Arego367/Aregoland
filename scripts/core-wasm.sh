@@ -27,6 +27,11 @@
 # `test-module`: the test mode's rules, no card), loaded only by the test
 # app's bundle (src/app/lib/testmode/testmode-core.ts) — never by a store
 # bundle (scripts/check-store-bundle.mjs). Same manifest.
+#
+# A FOURTH module (3901a; CEO 3901n, card 0.134.5): `aregoland_mls` (cargo
+# feature `mls-module`: the MLS groups on openmls, no card), fetched only on
+# a device that holds a house on MLS (src/app/lib/core/mls-core.ts). Same
+# manifest.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -36,6 +41,7 @@ OUT="$REPO_ROOT/src/app/lib/core/wasm"
 NAME=aregoland_core
 CARDS=aregoland_cards
 TESTMODE=aregoland_testmode
+MLS=aregoland_mls
 BINDGEN_VERSION="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$CORE/Cargo.toml")"
 
 mode=write
@@ -67,8 +73,11 @@ wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$CARDS" \
 ( cd "$CORE" && cargo build --release --locked --target wasm32-unknown-unknown --features test-module --target-dir "$scratch/target-testmode" )
 wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$TESTMODE" \
 	"$scratch/target-testmode/wasm32-unknown-unknown/release/$NAME.wasm"
+( cd "$CORE" && cargo build --release --locked --target wasm32-unknown-unknown --features mls-module --target-dir "$scratch/target-mls" )
+wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$MLS" \
+	"$scratch/target-mls/wasm32-unknown-unknown/release/$NAME.wasm"
 
-files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.js" "$CARDS.d.ts" "${CARDS}_bg.wasm" "${CARDS}_bg.wasm.d.ts" "$TESTMODE.js" "$TESTMODE.d.ts" "${TESTMODE}_bg.wasm" "${TESTMODE}_bg.wasm.d.ts")
+files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.js" "$CARDS.d.ts" "${CARDS}_bg.wasm" "${CARDS}_bg.wasm.d.ts" "$TESTMODE.js" "$TESTMODE.d.ts" "${TESTMODE}_bg.wasm" "${TESTMODE}_bg.wasm.d.ts" "$MLS.js" "$MLS.d.ts" "${MLS}_bg.wasm" "${MLS}_bg.wasm.d.ts")
 manifest() { # dir → MANIFEST.json on stdout
 	printf '{\n  "built_by": "scripts/core-wasm.sh (3534c)",\n  "wasm_bindgen": "%s",\n  "files": {\n' "$BINDGEN_VERSION"
 	local i=0
@@ -85,7 +94,8 @@ manifest "$scratch/out" >"$scratch/out/MANIFEST.json"
 # THIRD-PARTY.md is the readable list; THIRD-PARTY.json carries the same rows
 # with each crate's licence files, for the web app's „Lizenzen" page (3640f) —
 # the land gate builds without the cargo registry, so the texts travel here.
-( cd "$CORE" && cargo metadata --format-version 1 --locked --filter-platform wasm32-unknown-unknown ) |
+# With the MLS module's feature: its crates ship too (3901a).
+( cd "$CORE" && cargo metadata --format-version 1 --locked --filter-platform wasm32-unknown-unknown --features mls-module ) |
 	python3 -c '
 import hashlib, json, os, sys
 out = sys.argv[1]
@@ -105,8 +115,9 @@ while todo:
 rows = sorted((pk[i]["name"], pk[i]["version"], pk[i].get("license") or "see crate", pk[i].get("repository") or "", i) for i in seen if i != root)
 with open(os.path.join(out, "THIRD-PARTY.md"), "w") as f:
     f.write("# Third-party crates in the WebAssembly core\n\n")
-    f.write("Written by `scripts/core-wasm.sh` (3534c) from `core/Cargo.lock`. Every crate the module\n")
-    f.write("`aregoland_core_bg.wasm` is built from (build-time macros included), with its licence as\n")
+    f.write("Written by `scripts/core-wasm.sh` (3534c) from `core/Cargo.lock`. Every crate the modules\n")
+    f.write("`aregoland_core_bg.wasm`, `aregoland_cards_bg.wasm`, `aregoland_testmode_bg.wasm` and\n")
+    f.write("`aregoland_mls_bg.wasm` are built from (build-time macros included), with its licence as\n")
     f.write("the crate declares it. The licence texts are in each crate at its source.\n\n")
     f.write("| Crate | Version | Licence | Source |\n| --- | --- | --- | --- |\n")
     for name, version, lic, repo, _ in rows:
@@ -142,7 +153,7 @@ with open(os.path.join(out, "THIRD-PARTY.json"), "w") as f:
 if [ "$mode" = write ]; then
 	mkdir -p "$OUT"
 	for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do cp "$scratch/out/$f" "$OUT/$f"; done
-	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes start module, $(stat -c %s "$OUT/${CARDS}_bg.wasm") bytes cards module, $(stat -c %s "$OUT/${TESTMODE}_bg.wasm") bytes test module)"
+	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes start module, $(stat -c %s "$OUT/${CARDS}_bg.wasm") bytes cards module, $(stat -c %s "$OUT/${TESTMODE}_bg.wasm") bytes test module, $(stat -c %s "$OUT/${MLS}_bg.wasm") bytes MLS module)"
 	exit 0
 fi
 

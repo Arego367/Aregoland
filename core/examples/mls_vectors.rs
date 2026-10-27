@@ -14,6 +14,12 @@
 //!       a commit and a message after it. `pnpm build` opens all of it with
 //!       ts-mls.
 //!
+//!   cargo run --example mls_vectors -- legacy
+//!       reads `mls-legacy.json` (3901a) and writes `mls-legacy-core.json`:
+//!       Alice's ts-mls group record, opened by the core, speaks, removes
+//!       Carol and speaks after it. `pnpm build` opens it with ts-mls (Bob and
+//!       Carol at the records' point).
+//!
 //! openmls draws from the system here, so both files are written once and
 //! committed, not compared.
 
@@ -105,6 +111,29 @@ fn main() {
                 }),
             );
         }
-        _ => eprintln!("usage: cargo run --example mls_vectors -- client|line"),
+        Some("legacy") => {
+            let doc = read("mls-legacy.json");
+            let space = doc["groupId"].as_str().unwrap().trim_start_matches("aregoland-space:").to_string();
+            let state = aregoland_core::crypto::b64_decode(doc["records"]["alice"]["encodedState"].as_str().unwrap()).unwrap();
+            let alice = aregoland_core::mls::import_group_state(&state).unwrap();
+            let mut g = alice.load_group(&space).unwrap().unwrap();
+            let epoch = g.epoch();
+            let hello = g.encrypt(&alice, "Alice spricht jetzt aus dem Kern".as_bytes()).unwrap();
+            let removal = g.remove_members(&alice, &["AL-ALT-C"]).unwrap();
+            let after = g.encrypt(&alice, "ohne Carol".as_bytes()).unwrap();
+            write(
+                "mls-legacy-core.json",
+                &json!({
+                    "format": "mls-legacy-core",
+                    "note": "Written by the native core (cargo run --example mls_vectors -- legacy), committed once: Alice's ts-mls record of mls-legacy.json, opened by the core (import_group_state), sends in order — application, commit (removes AL-ALT-C), application after the removal (Bob reads it, Carol must not).",
+                    "messages": [
+                        { "kind": "application", "hex": hex(&hello), "text": "Alice spricht jetzt aus dem Kern", "epoch": epoch },
+                        { "kind": "commit", "hex": hex(&removal), "epoch": epoch + 1 },
+                        { "kind": "after-removal", "hex": hex(&after), "text": "ohne Carol", "epoch": epoch + 1 },
+                    ],
+                }),
+            );
+        }
+        _ => eprintln!("usage: cargo run --example mls_vectors -- client|line|legacy"),
     }
 }

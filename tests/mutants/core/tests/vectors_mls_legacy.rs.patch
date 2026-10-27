@@ -1,0 +1,12 @@
+diff --git a/core/src/mls/legacy.rs b/core/src/mls/legacy.rs
+--- a/core/src/mls/legacy.rs
++++ b/core/src/mls/legacy.rs
+@@ -285,7 +285,7 @@
+     let mut past = Vec::new();
+     for back in 1..=window.min(r.generation) {
+         let g = r.generation - back;
+-        past.push(match r.unused.iter().find(|(u, _)| *u == g) {
++        past.push(match r.unused.iter().find(|(u, _)| *u == g).filter(|_| false) { // mutant 3901a: skipped generations dropped
+             Some((_, s)) => {
+                 let key = expand_with_label(provider, s, "key", &g.to_be_bytes(), 16)?;
+                 let nonce = expand_with_label(provider, s, "nonce", &g.to_be_bytes(), 12)?;

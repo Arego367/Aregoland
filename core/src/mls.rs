@@ -23,7 +23,12 @@ use openmls::prelude::tls_codec::{Deserialize, Serialize};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
+use openmls_traits::storage::StorageProvider;
 use std::collections::BTreeMap;
+
+mod legacy;
+pub mod ops;
+pub use legacy::{import_bag_value, import_group_state, import_private_key_package, is_legacy_state, MAX_LEGACY_STATE};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -54,11 +59,20 @@ fn bytes_out(m: &MlsMessageOut) -> Result<Vec<u8>> {
     m.tls_serialize_detached().map_err(err)
 }
 
+// What a member keeps for late messages, as ts-mls kept it for the web app
+// (`defaultKeyRetentionConfig`: four past epochs, ten skipped generations,
+// 200 steps ahead) — the switch to the core changes no reader's patience.
+fn ratchet_config() -> SenderRatchetConfiguration {
+    SenderRatchetConfiguration::new(legacy::OUT_OF_ORDER, legacy::MAX_FORWARD)
+}
+
 fn create_config() -> MlsGroupCreateConfig {
     MlsGroupCreateConfig::builder()
         .ciphersuite(CIPHERSUITE)
         .use_ratchet_tree_extension(true)
         .wire_format_policy(MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .max_past_epochs(legacy::PAST_EPOCHS)
+        .sender_ratchet_configuration(ratchet_config())
         .build()
 }
 
@@ -66,7 +80,60 @@ fn join_config() -> MlsGroupJoinConfig {
     MlsGroupJoinConfig::builder()
         .use_ratchet_tree_extension(true)
         .wire_format_policy(MIXED_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .max_past_epochs(legacy::PAST_EPOCHS)
+        .sender_ratchet_configuration(ratchet_config())
         .build()
+}
+
+/// The device id a key package names (its basic credential), or `None`.
+pub fn key_package_identity(key_package: &[u8]) -> Option<String> {
+    let MlsMessageBodyIn::KeyPackage(kp) = message_in(key_package).ok()?.extract() else {
+        return None;
+    };
+    let kp = kp.validate(OpenMlsRustCrypto::default().crypto(), ProtocolVersion::Mls10).ok()?;
+    identity_of(kp.leaf_node().credential())
+}
+
+/// The wire format an `MLSMessage` names (RFC 9420 §6): `"public"`,
+/// `"private"`, `"welcome"`, `"groupInfo"`, `"keyPackage"` — or `None` when the
+/// bytes are no MLS 1.0 message head.
+pub fn wire_kind(message: &[u8]) -> Option<&'static str> {
+    if message.len() < 4 || message[..2] != [0, 1] {
+        return None;
+    }
+    Some(match u16::from_be_bytes([message[2], message[3]]) {
+        1 => "public",
+        2 => "private",
+        3 => "welcome",
+        4 => "groupInfo",
+        5 => "keyPackage",
+        _ => return None,
+    })
+}
+
+/// MLS-Exporter (RFC 9420 §8.5) over an epoch's exporter secret: what the
+/// house cloud derives its file keys from (`space-cloud-crypto.ts`), also for
+/// epochs this device keeps only the secret of (`cloud-exporter-cache.ts`).
+pub fn exporter(exporter_secret: &[u8], label: &str, context: &[u8], length: usize) -> Result<Vec<u8>> {
+    if length > u16::MAX as usize || exporter_secret.is_empty() {
+        return Err("mls: exporter length".into());
+    }
+    let provider = OpenMlsRustCrypto::default();
+    let derived = legacy::expand_with_label(&provider, exporter_secret, label, &[], 32)?;
+    let hashed = sha256(&provider, context)?;
+    legacy::expand_with_label(&provider, &derived, "exported", &hashed, length)
+}
+
+/// What [`MlsClient::resync`] did.
+pub enum Resync {
+    /// Caught up by external commit: the group at the GroupInfo's epoch + 1,
+    /// and the commit for the members (a public message).
+    Joined(Box<Group>, Vec<u8>),
+    /// The GroupInfo's tree has no leaf with this device's signature key: it
+    /// was removed while it was away. Nothing joined (a removal is final).
+    SelfRemoved,
+    /// The GroupInfo is not ahead of this device's group: nothing to do.
+    NotAhead,
 }
 
 /// One device's MLS side: its identity, signature key and storage.
@@ -88,7 +155,7 @@ pub enum Processed {
     Proposal,
 }
 
-pub struct Group(MlsGroup);
+pub struct Group(pub(crate) MlsGroup);
 
 impl MlsClient {
     pub fn new(device_id: &str) -> Result<Self> {
@@ -153,6 +220,48 @@ impl MlsClient {
             .map_err(err)?;
         let (commit, _, _) = bundle.into_contents();
         Ok((Group(group), bytes_out(&commit)?))
+    }
+
+    /// Catches up with a member's GroupInfo after missed commits (the web's
+    /// epoch resync, 596b/596d): only when it is ahead of the group this
+    /// client holds, and only when this device's leaf is still in its tree
+    /// (else [`Resync::SelfRemoved`]). openmls' external commit removes the
+    /// own old leaf by its signature key and adds a fresh one.
+    pub fn resync(&self, space_id: &str, group_info: &[u8]) -> Result<Resync> {
+        let MlsMessageBodyIn::GroupInfo(gi) = message_in(group_info)?.extract() else {
+            return Err("mls: not a GroupInfo".into());
+        };
+        if gi.group_id().as_slice() != group_id_of(space_id) {
+            return Err("mls: a GroupInfo of another house".into());
+        }
+        let mut old = self.load_group(space_id)?.ok_or("mls: no group to resync")?;
+        if gi.epoch().as_u64() <= old.epoch() {
+            return Ok(Resync::NotAhead);
+        }
+        let tree = gi.extensions().ratchet_tree().ok_or("mls: a GroupInfo without its tree")?.ratchet_tree().clone();
+        let tree = tree.into_verified(CIPHERSUITE, self.provider.crypto(), gi.group_id()).map_err(err)?;
+        let own = serde_json::to_value(self.signer.public()).map_err(err)?;
+        let nodes = serde_json::to_value(&tree).map_err(err)?;
+        let present = nodes.as_array().is_some_and(|a| a.iter().any(|n| n["LeafNode"]["payload"]["signature_key"]["value"]["vec"] == own));
+        if !present {
+            return Ok(Resync::SelfRemoved);
+        }
+        old.0.delete(self.provider.storage()).map_err(err)?;
+        let (group, commit) = self.join_external(group_info)?;
+        Ok(Resync::Joined(Box::new(group), commit))
+    }
+
+    /// Forgets a key package's private half (after founding with it: the
+    /// founder's leaf is its own, the package's keys are never used).
+    pub fn forget_key_packages(&self) -> Result<()> {
+        let mut values = self.provider.storage().values.write().map_err(err)?;
+        values.retain(|k, _| !k.starts_with(b"KeyPackage"));
+        Ok(())
+    }
+
+    /// The signature public key of this client (its leaf's, in every group).
+    pub fn signature_key(&self) -> &[u8] {
+        self.signer.public()
     }
 
     /// Loads a group this client holds, by its house.
@@ -328,6 +437,42 @@ impl Group {
         }
     }
 
+    /// Removes the devices of `device_ids` that are in the group, in one
+    /// commit; `None` when none is (the web's `commitRemoveMembers`: a device
+    /// without a leaf is passed over). Returns the commit and how many left.
+    pub fn remove_present(&mut self, client: &MlsClient, device_ids: &[&str]) -> Result<Option<(Vec<u8>, usize)>> {
+        let present: Vec<String> = self.members().into_iter().filter(|m| device_ids.contains(&m.as_str())).collect();
+        if present.is_empty() {
+            return Ok(None);
+        }
+        let ids: Vec<&str> = present.iter().map(String::as_str).collect();
+        Ok(Some((self.remove_members(client, &ids)?, ids.len())))
+    }
+
+    /// Whether `commit` (a message of this group's epoch) carries an
+    /// UpdatePath, read without merging it — the test mode's proof that a
+    /// removal renews the keys (3645c). The group stays where it is.
+    pub fn commit_has_path(&mut self, client: &MlsClient, commit: &[u8]) -> Result<bool> {
+        let pm = message_in(commit)?.try_into_protocol_message().map_err(err)?;
+        let processed = self.0.process_message(&client.provider, pm).map_err(err)?;
+        match processed.into_content() {
+            ProcessedMessageContent::StagedCommitMessage(c) => Ok(c.update_path_leaf_node().is_some()),
+            _ => Err("mls: not a commit".into()),
+        }
+    }
+
+    /// This epoch's exporter secret (for the house cloud's key cache).
+    pub fn exporter_secret(&self, client: &MlsClient) -> Result<Vec<u8>> {
+        let v: Option<legacy::J> = client.provider.storage().group_epoch_secrets(self.0.group_id()).map_err(err)?;
+        let v = v.ok_or("mls: no epoch secrets")?;
+        serde_json::from_value(v.0["exporter_secret"]["secret"]["value"]["vec"].clone()).map_err(err)
+    }
+
+    /// The own leaf's index in the tree.
+    pub fn own_leaf_index(&self) -> u32 {
+        self.0.own_leaf_index().u32()
+    }
+
     /// The GroupInfo with external key and ratchet tree, for a device that
     /// joins by external commit (`exportGroupInfo` in group-manager.ts).
     pub fn group_info(&self, client: &MlsClient) -> Result<Vec<u8>> {
@@ -379,6 +524,35 @@ mod tests {
         assert_eq!(s, b.export_state().unwrap(), "the same state gives the same bytes");
         assert!(MlsClient::import_state(&s[..s.len() - 1]).is_err());
         assert!(MlsClient::import_state(&[[2u8].as_slice(), &s[1..]].concat()).is_err());
+    }
+
+    #[test]
+    fn a_removal_carries_a_path() {
+        let a = MlsClient::new("AL-A").unwrap();
+        let b = MlsClient::new("AL-B").unwrap();
+        let c = MlsClient::new("AL-C").unwrap();
+        let mut ga = a.create_group("haus").unwrap();
+        let (_, w) = ga.add_members(&a, &[&b.key_package().unwrap()]).unwrap();
+        let mut gb = b.join_from_welcome(&w).unwrap();
+        let (add, _) = ga.add_members(&a, &[&c.key_package().unwrap()]).unwrap();
+        // Read on a copy of the stored state: reading spends the commit's
+        // key in memory (ops::commit_has_path hands nothing back to store).
+        let copy = |c: &MlsClient| MlsClient::import_state(&c.export_state().unwrap()).unwrap();
+        let b2 = copy(&b);
+        // openmls renews the committer's keys on an add too (ts-mls did not;
+        // a commit without a path is read in tests/vectors_mls_legacy.rs).
+        assert!(b2.load_group("haus").unwrap().unwrap().commit_has_path(&b2, &add).unwrap());
+        assert_eq!(b2.load_group("haus").unwrap().unwrap().epoch(), 1, "reading for the path merges nothing");
+        gb.process(&b, &add).unwrap();
+        let removal = ga.remove_members(&a, &["AL-C"]).unwrap();
+        let b3 = copy(&b);
+        assert!(b3.load_group("haus").unwrap().unwrap().commit_has_path(&b3, &removal).unwrap(), "a removal renews the keys");
+        assert!(matches!(gb.process(&b, &removal).unwrap(), Processed::Commit { still_member: true, .. }));
+        assert_eq!(wire_kind(&removal), Some("private"));
+        assert_eq!(wire_kind(&w), Some("welcome"));
+        assert_eq!(wire_kind(&b.key_package().unwrap()), Some("keyPackage"));
+        assert_eq!(wire_kind(&[0, 1, 0, 9]), None);
+        assert_eq!(wire_kind(&[1]), None);
     }
 
     #[test]

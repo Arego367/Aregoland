@@ -73,13 +73,24 @@ export const CORE_TESTMODE_MODULE_MEASURED = 181_363; // texts, table, selection
 export const CORE_TESTMODE_MODULE_MARGIN = 16 * 1024;
 export const CORE_TESTMODE_MODULE_BUDGET = CORE_TESTMODE_MODULE_MEASURED + CORE_TESTMODE_MODULE_MARGIN;
 
+/**
+ * The MLS module (3901a; CEO 3901n, card 0.134.5: cargo feature `mls-module`,
+ * the house groups on openmls, no card) is fetched only on a device that
+ * holds a house on MLS — never in the start load, never with the cards
+ * module. Its wall keeps it from growing unnoticed (a card pulled into it, or
+ * openmls into another module, would show here or at the walls above).
+ */
+export const CORE_MLS_MODULE_MEASURED = 1_422_589; // openmls 0.7.4 with its `js` feature, the ts-mls import and the group operations (3901a), 26.10.2026
+export const CORE_MLS_MODULE_MARGIN = 16 * 1024;
+export const CORE_MLS_MODULE_BUDGET = CORE_MLS_MODULE_MEASURED + CORE_MLS_MODULE_MARGIN;
+
 export function checkCoreWasm(folder = dir) {
   const manifest = JSON.parse(readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8'));
   const findings = [];
   const names = Object.keys(manifest.files ?? {});
   if (!names.some((n) => n.endsWith('.wasm'))) findings.push('MANIFEST.json names no .wasm');
-  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm', 'aregoland_testmode_bg.wasm']) {
-    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (the modules of the split, card 0.134.5, and the test module, 0.130)`);
+  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm', 'aregoland_testmode_bg.wasm', 'aregoland_mls_bg.wasm']) {
+    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (the modules of the split and the MLS module, card 0.134.5, and the test module, 0.130)`);
   }
   for (const name of names) {
     let bytes;
@@ -97,6 +108,9 @@ export function checkCoreWasm(folder = dir) {
     }
     if (name === 'aregoland_testmode_bg.wasm' && bytes.length > CORE_TESTMODE_MODULE_BUDGET) {
       findings.push(`${name}: ${bytes.length} bytes — over the test-module budget ${CORE_TESTMODE_MODULE_BUDGET} (card 0.130, 3642bl)`);
+    }
+    if (name === 'aregoland_mls_bg.wasm' && bytes.length > CORE_MLS_MODULE_BUDGET) {
+      findings.push(`${name}: ${bytes.length} bytes — over the MLS-module budget ${CORE_MLS_MODULE_BUDGET} (card 0.134.5, 3901n)`);
     }
     const got = createHash('sha256').update(bytes).digest('hex');
     if (got !== manifest.files[name]) findings.push(`${name}: sha256 ${got} ≠ manifest ${manifest.files[name]}`);

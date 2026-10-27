@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/core/mls-core.ts b/src/app/lib/core/mls-core.ts
+--- a/src/app/lib/core/mls-core.ts
++++ b/src/app/lib/core/mls-core.ts
+@@ -26,7 +26,7 @@
+     } else {
+       await init({ module_or_path: new URL('./wasm/aregoland_mls_bg.wasm', import.meta.url) });
+     }
+-    ready = true;
++    // mutant 3901a: never marked as standing
+     return wasm;
+   })().catch((e: unknown) => {
+     loading = null;

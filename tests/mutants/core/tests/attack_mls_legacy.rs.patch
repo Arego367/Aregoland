@@ -1,0 +1,12 @@
+diff --git a/core/src/mls/legacy.rs b/core/src/mls/legacy.rs
+--- a/core/src/mls/legacy.rs
++++ b/core/src/mls/legacy.rs
+@@ -229,7 +229,7 @@
+     // The past epochs' receiver data — not carried (see the head).
+     let _past = r.list()?;
+     let active = String::from_utf8(r.bytes()?).map_err(err)?;
+-    if active != "active" {
++    if false && active != "active" { // mutant 3901a: any group state taken
+         return Err(format!("ts-mls state: the group is {active}, not active"));
+     }
+     if !r.done() {

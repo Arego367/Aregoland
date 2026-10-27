@@ -43,6 +43,7 @@ import * as guardian from './vectors/guardian';
 import * as handover from './vectors/handover';
 import * as nest from './vectors/nest';
 import * as mls from './vectors/mls';
+import * as mlsLegacy from './vectors/mls-legacy';
 import * as olm from './vectors/olm';
 import * as p2p from './vectors/p2p';
 import * as passwords from './vectors/passwords';
@@ -131,6 +132,9 @@ const FILES: VectorFile[] = [
   { file: 'mls-core-client.json', ...mls.coreClient },
   { file: 'mls.json', ...mls },
   { file: 'mls-core.json', ...mls.core },
+  // 3901a: the web's stored MLS forms of the ts-mls days, opened by the core.
+  { file: 'mls-legacy.json', ...mlsLegacy },
+  { file: 'mls-legacy-core.json', ...mlsLegacy.core },
   // 3642k: the formats the core implements (core/src/formats/), the
   // web-written half and the core-written half of each.
   { file: 'device-sync.json', ...deviceSync },
@@ -365,6 +369,8 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`mls.json\` | MLS groups as the web's ts-mls runs them (N1, 3640h): a house founded by a web device that adds the core device of \`mls-core-client.json\` and a second web device in one commit; application messages from both, a removal, a message after it, the GroupInfo for an external join, and a web key package with its private half for the core to add. All \`MLSMessage\` bytes in hex; reproducible (the stand-in seeds X25519/Ed25519 keys and ts-mls' \`Math.random\` greasing) |
 | \`mls-core-client.json\` | the core device the web group adds: its key package and its whole state (\`MlsClient::export_state\`), written once by \`cargo run --example mls_vectors -- client\` and passed through |
 | \`mls-core.json\` | the other way: the core joins the web group by external commit and speaks, and founds its own group that adds the web device, with a message, a key update and a message after it (\`cargo run --example mls_vectors -- line\`, committed once, passed through); \`pnpm build\` opens all of it with ts-mls |
+| \`mls-legacy.json\` | the web's stored MLS forms of the ts-mls days (3901a, card 0.132), which the core opens once when the web moves onto it (\`core/src/mls/legacy.rs\`): two group records as \`group-store.ts\` keeps them (\`encodedState\` = ts-mls' \`encodeGroupState\`, base64, with two skipped generations in the member's), the messages the member skipped and the one it read before its record, the line after the records (a message, a commit that adds a device, a message), that device's key package bag value (base64 JSON of the three private keys) with its Welcome, and the house cloud's file key of the founder's epoch (\`mlsExporter\`). Written with ts-mls 1.6.4 under the seeded stand-in; reproducible |
+| \`mls-legacy-core.json\` | the other way: the founder's ts-mls record opened by the core speaks, removes a member and speaks after it (\`cargo run --example mls_vectors -- legacy\`, committed once, passed through); \`pnpm build\` opens it with ts-mls — the other members read on, the removed one reads nothing after its removal |
 | \`olm-core.json\` | the other way: a line the native core wrote (\`cargo run --example olm_vectors\` in \`core/\`, same layout), committed once — vodozemac takes its randomness from the system there, so the writer passes it through unchanged — and opened on every \`pnpm build\` by the same check as \`olm.json\`, with the web app's own functions |
 
 | \`device-sync.json\` | own-device sync (3642k): channel id and key from the account secret, the AES-GCM envelope with its \`_bind\`, the sealed \`_dsack2\` receipt and the clear one, the pair room |
