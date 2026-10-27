@@ -44,10 +44,34 @@ export function partnerListStale(cache: { at: number; list: Partner[] } | null, 
  */
 export async function partners(now = Date.now(), deviceId?: string): Promise<Partner[]> {
   if (!partnerListStale(partnerCache, now, deviceId)) return partnerCache!.list;
-  const list = partnerListAfterFetch(partnerCache, await fetchPartners());
+  const list = partnerListAfterFetch(partnerCache, partnerCache ? await fetchPartners() : await fetchPartnersPatiently());
   if (!list) throw new Error('die Partner-Liste des Testservers ist nicht zu holen');
   if (list !== partnerCache?.list) partnerCache = { at: now, list };
   return list;
+}
+
+const PARTNER_RETRY_MS = 5_000;
+const PARTNER_RETRY_BUDGET_MS = 35_000;
+
+/**
+ * 3924: with no list yet, a refused ask is asked again for a while. A landing
+ * restarts the test server; kind's „partners" step asked in that minute, the
+ * server gave nothing, and the scenario went red though the next run was green.
+ * A fast refusal (the server down) is retried every 5 s; a slow one (no session
+ * token, a 15 s timeout) uses up the budget and is not.
+ */
+export async function fetchPartnersPatiently(
+  ask: () => Promise<Partner[] | null> = fetchPartners,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  clock: () => number = Date.now,
+): Promise<Partner[] | null> {
+  const start = clock();
+  for (;;) {
+    const list = await ask();
+    if (list) return list;
+    if (clock() - start + PARTNER_RETRY_MS >= PARTNER_RETRY_BUDGET_MS) return null;
+    await sleep(PARTNER_RETRY_MS);
+  }
 }
 
 /**

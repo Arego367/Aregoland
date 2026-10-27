@@ -2,7 +2,8 @@
 // (3754). skript-sender's first run after `server-sender.mjs setup` went red
 // at „mutual": kind held a partner list up to 5 minutes old without the new
 // account, and its stranger switch dropped the request.
-// The server giving no list keeps the last one (3797).
+// The server giving no list keeps the last one (3797); with none yet it is
+// asked again for a while (3924).
 //
 // Runs as:  npx tsx tests/testmode-partner-miss.smoke.mjs
 
@@ -26,7 +27,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { partnerListAfterFetch, partnerListStale } = await import('../src/app/lib/testmode/peer.ts');
+const { fetchPartnersPatiently, partnerListAfterFetch, partnerListStale } = await import('../src/app/lib/testmode/peer.ts');
 
 const t0 = 1_000_000;
 const cache = { at: t0, list: [{ role: 'kind', deviceId: 'known' }] };
@@ -43,5 +44,27 @@ const fresh = [{ role: 'kind', deviceId: 'fresh' }];
 assert.equal(partnerListAfterFetch(cache, fresh), fresh, 'the server answered: its list');
 assert.equal(partnerListAfterFetch(cache, null), cache.list, 'no answer: the last list stays, the partner half still answers');
 assert.equal(partnerListAfterFetch(null, null), null, 'no answer and never a list: none');
+
+// 3924: a landing restarts the test server — the first ask is refused, a
+// later one answers. A slow refusal uses up the budget instead.
+{
+  let now = 0;
+  const sleep = async (ms) => { now += ms; };
+  const clock = () => now;
+  const answers = [null, null, fresh];
+  let asked = 0;
+  const got = await fetchPartnersPatiently(async () => { asked++; return answers.shift() ?? null; }, sleep, clock);
+  assert.equal(got, fresh, 'refused twice, then the list: the list');
+  assert.equal(asked, 3, 'asked until it answered');
+
+  now = 0; asked = 0;
+  const none = await fetchPartnersPatiently(async () => { asked++; return null; }, sleep, clock);
+  assert.equal(none, null, 'never an answer: none');
+  assert.ok(asked >= 3 && now < 60_000, `asked ${asked}× within the step's minute (${now} ms)`);
+
+  now = 0; asked = 0;
+  await fetchPartnersPatiently(async () => { asked++; now += 45_000; return null; }, sleep, clock);
+  assert.equal(asked, 1, 'a slow refusal is not asked again');
+}
 
 console.log('testmode-partner-miss: ok');
