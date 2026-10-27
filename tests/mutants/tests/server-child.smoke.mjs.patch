@@ -1,0 +1,11 @@
+--- a/scripts/devices/server-child-args.mjs
++++ b/scripts/devices/server-child-args.mjs
+@@ -31,7 +31,7 @@
+   };
+   if (cmd === 'link') {
+     const code = (arg ?? '').trim();
+-    if (!CODE_RE.test(code)) return { error: 'link needs the child code from elternteil, „AG1k:…" (the run\'s trail of family.child-setup shows it)' };
++    // mutant: no code check
+     out.code = code;
+   }
+   if (cmd === 'shot') {

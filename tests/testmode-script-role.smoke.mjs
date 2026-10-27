@@ -26,13 +26,13 @@ const ok = (label, cond) => {
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 
-const { isScriptRole, SCRIPT_SENDER_ROLE, SCRIPT_ROLE_SCENARIOS } = await import("../src/app/lib/testmode/script-roles.ts");
+const { isScriptRole, SCRIPT_SENDER_ROLE, SCRIPT_CHILD_ROLE, SCRIPT_ROLE_SCENARIOS } = await import("../src/app/lib/testmode/script-roles.ts");
 const server = read("signaling-server/testgeraete.js");
 
 // 1
 const serverRoles = [...server.matchAll(/\{ role: '([a-z0-9-]+)', partnerOf: '([a-z0-9-]+)' \}/g)].map((m) => m[1]);
-ok(`app and server name the same script roles (${serverRoles.join(", ")})`, serverRoles.length === 1 && serverRoles[0] === SCRIPT_SENDER_ROLE);
-ok("a script role is told apart from the device roles", isScriptRole("skript-sender") && !isScriptRole("kind") && !isScriptRole(null));
+ok(`app and server name the same script roles (${serverRoles.join(", ")})`, JSON.stringify(serverRoles) === JSON.stringify([SCRIPT_SENDER_ROLE, SCRIPT_CHILD_ROLE]));
+ok("a script role is told apart from the device roles", isScriptRole("skript-sender") && isScriptRole("skript-kind") && !isScriptRole("kind") && !isScriptRole(null));
 
 // 2
 const run = read("src/app/lib/testmode/test-run.ts");
@@ -51,7 +51,8 @@ ok("partnerContact never picks it", /find\(\(x\) => isContact\(x\.deviceId\) && 
 const drive = read("src/app/lib/testmode/setup-drive.ts");
 ok("the setup drive takes the hidden role on the server",
   /if \(isScriptRole\(wanted\)\) \{[\s\S]*?takeRoleOnServer\(wanted, 'CC-Server \(Skript\)'\)[\s\S]*?rememberRole\(wanted\)/.test(drive));
-ok("the role has its name for the Testlauf screen", JSON.parse(read("src/i18n/locales/de.json")).testmode.role.names["skript-sender"] === "Skript-Sender (Server)");
+ok("the role has its name for the Testlauf screen", JSON.parse(read("src/i18n/locales/de.json")).testmode.role.names["skript-sender"] === "Skript-Sender (Server)"
+  && JSON.parse(read("src/i18n/locales/de.json")).testmode.role.names["skript-kind"] === "Skript-Kind (Server)");
 
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");

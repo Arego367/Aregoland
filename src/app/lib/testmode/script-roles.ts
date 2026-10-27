@@ -14,8 +14,13 @@
 
 /** P98/P99 (card 4): sends the picture to the Galaxy (kind) and reads what arrived. */
 export const SCRIPT_SENDER_ROLE = 'skript-sender';
+/**
+ * 3964h — P152 (card 2): the child below 12 linked to the iPhone (elternteil)
+ * as its guardian (scripts/devices/server-child.mjs); the partner of elternteil only.
+ */
+export const SCRIPT_CHILD_ROLE = 'skript-kind';
 
-const SCRIPT_ROLES: readonly string[] = [SCRIPT_SENDER_ROLE];
+const SCRIPT_ROLES: readonly string[] = [SCRIPT_SENDER_ROLE, SCRIPT_CHILD_ROLE];
 
 /** The only scenarios a script role's page runs. */
 export const SCRIPT_ROLE_SCENARIOS: readonly string[] = ['connection.contacts'];

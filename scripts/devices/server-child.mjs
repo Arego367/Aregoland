@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// The server child — Prüf-K of card 2 P152 (3964h, CEO 3824ag d).
+//
+// P152 needs a child below 12 linked to elternteil (the iPhone) as its
+// guardian. kind and kind2 are shared partner roles every round talks to, and
+// the laptop runs no emulators any more — so the child is this: a headless
+// Chromium on the CC server under Playwright, on dev, in the hidden test role
+// `skript-kind`. Like `skript-sender` (server-sender.mjs) the role is the last
+// partner of one role only — `elternteil` — (signaling-server/testgeraete.js,
+// src/app/lib/testmode/script-roles.ts); its page runs no test round but the
+// contacts scenario, and its partner halves while this script holds it.
+//
+//   node scripts/devices/server-child.mjs setup
+//       first time: a new test account in the role at „Ab 12" (a level-0
+//       account may ask nobody for contact, 441i), waits (up to 15 min) until
+//       elternteil is its contact. Its guardian lowers the level later
+//       (family.child-setup on elternteil).
+//   node scripts/devices/server-child.mjs status
+//       role, level, the guardian link as the Familie screen shows it.
+//   node scripts/devices/server-child.mjs link <AG1k:…>
+//       elternteil's stamped child code into the child's „Kein QR? Code
+//       eingeben" (the scan without a camera) and „Verknüpfen" — the signed
+//       link request (`requestGuardianLink`); stays online 2 min so it goes out.
+//   node scripts/devices/server-child.mjs hold [--stay 900]
+//       the page online for --stay seconds: its partner halves answer
+//       elternteil's scenarios (house.call-questions: join the house, join the
+//       call on the house screen). `shot` asks this page for its screenshots.
+//   node scripts/devices/server-child.mjs shot <name>
+//       a screenshot of the page into --shots/<name>.png — of the running
+//       `hold` page when one runs (it takes it within seconds), else of a
+//       page opened for it.
+//
+// Options for every command: --profile <dir> (default ~/skript-kind-profile,
+// the account's keys live there — keep it), --base <url> (default dev),
+// --shots <dir> (default ./server-child-shots). Dev only.
+
+/* global localStorage, window -- read inside page.evaluate, in the browser */
+import { chromium } from '@playwright/test';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { CHILD_ROLE as ROLE, parseChildArgs } from './server-child-args.mjs';
+
+const a = parseChildArgs(process.argv.slice(2));
+if (a.error) { console.log(a.error); process.exit(2); }
+const SHOTS = resolve(a.shots);
+const LOCK = join(a.profile, '.server-child.lock');
+/** `shot` while `hold` runs: the request it leaves and the hold page answers. */
+const SHOT_REQUEST = join(a.profile, '.server-child.shot');
+
+const say = (line) => console.log(`${new Date().toLocaleTimeString('de-DE')} ${line}`);
+const shut = async (page) => {
+  if (!page) return;
+  await page.close().catch(() => {});
+  await page.context().close().catch(() => {});
+};
+const fail = async (page, why, code = 1) => {
+  say(`FAILED: ${why}`);
+  if (page) {
+    try {
+      mkdirSync(SHOTS, { recursive: true });
+      const f = join(SHOTS, `failed-${Date.now()}.png`);
+      await page.screenshot({ path: f, fullPage: true });
+      say(`  screenshot ${f}`);
+    } catch { /* the page may be gone */ }
+  }
+  await shut(page);
+  process.exit(code);
+};
+
+/** The pid holding the profile, or null (a lock whose process is gone does not count). */
+function lockHolder() {
+  try {
+    const [pid, what] = readFileSync(LOCK, 'utf8').split('\n');
+    process.kill(Number(pid), 0);
+    return Number(pid) === process.pid ? null : { pid, what };
+  } catch { return null; }
+}
+
+/** One command per profile at a time — Chromium cannot open a profile twice (as 3892v). */
+function takeProfileLock() {
+  const held = lockHolder();
+  if (held) {
+    say(`FAILED: the profile ${a.profile} is in use by another server-child command (pid ${held.pid}: ${held.what}) — wait for it to end`);
+    process.exit(2);
+  }
+  writeFileSync(LOCK, `${process.pid}\n${process.argv.slice(2).join(' ')}`);
+  process.on('exit', () => { try { if (readFileSync(LOCK, 'utf8').startsWith(`${process.pid}\n`)) unlinkSync(LOCK); } catch { /* gone */ } });
+}
+
+async function open(hash = '') {
+  mkdirSync(a.profile, { recursive: true });
+  takeProfileLock();
+  const ctx = await chromium.launchPersistentContext(a.profile, {
+    headless: true,
+    viewport: { width: 430, height: 900 },
+    locale: 'de-DE',
+    // The house call asks for the microphone: a fake one, granted.
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+    permissions: ['microphone'],
+  });
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await page.goto(`${a.base}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  return page;
+}
+
+/** The app anew in a new tab, after the gap of a closed page (as server-sender.mjs `reopen`, 3947). */
+async function reopen(page, hash, hook = () => {}) {
+  const next = await page.context().newPage();
+  hook(next);
+  await page.close().catch(() => {});
+  await next.waitForTimeout(3_500);
+  await next.goto(`${a.base}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  return next;
+}
+
+async function leaveTestlauf(page) {
+  for (let i = 0; i < 3; i++) {
+    if (!(await page.getByRole('heading', { name: 'Testlauf', exact: true }).isVisible().catch(() => false))) return;
+    await page.getByRole('button', { name: /^Zurück$/ }).first().click().catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+}
+
+async function heldRole(page, waitMs = 30_000) {
+  const read = () => page.evaluate(() => { try { return localStorage.getItem('aregoland_testrolle'); } catch { return null; } }).catch(() => null);
+  const end = Date.now() + waitMs;
+  let role = await read();
+  while (!role && Date.now() < end) { await page.waitForTimeout(2000); role = await read(); }
+  return role;
+}
+
+async function level(page) {
+  return page.evaluate(() => {
+    try { const f = JSON.parse(localStorage.getItem('aregoland_fsk') ?? 'null'); return typeof f?.level === 'number' ? f.level : null; } catch { return null; }
+  }).catch(() => null);
+}
+
+/** The Familie screen — the event the app's own toasts open it with. */
+async function toFamily(page) {
+  await leaveTestlauf(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('aregoland-open-family')));
+  await page.getByText('QR-Code scannen').or(page.getByText(/^Verknüpft mit /)).or(page.getByText(/Deine Bitte ist unterwegs|Bitte ist unterwegs/))
+    .first().waitFor({ timeout: 60_000 });
+}
+
+/** What the Familie screen says about the guardian link. */
+async function linkState(page) {
+  if (await page.getByText(/^Verknüpft mit /).first().isVisible().catch(() => false)) return (await page.getByText(/^Verknüpft mit /).first().textContent())?.trim() ?? 'verknüpft';
+  if (await page.getByText(/unterwegs/).first().isVisible().catch(() => false)) return 'Bitte unterwegs — wartet auf die Bestätigung des Verwalters';
+  return 'kein Verwalter verknüpft';
+}
+
+async function main() {
+  // `shot` beside a running hold: the hold page takes it.
+  if (a.cmd === 'shot' && lockHolder()?.what?.startsWith('hold')) {
+    const file = join(SHOTS, `${a.name}.png`);
+    mkdirSync(SHOTS, { recursive: true });
+    try { unlinkSync(file); } catch { /* none yet */ }
+    writeFileSync(SHOT_REQUEST, file);
+    const end = Date.now() + 30_000;
+    while (Date.now() < end && !existsSync(file)) await new Promise((r) => setTimeout(r, 500));
+    if (!existsSync(file)) { say(`FAILED: the hold page did not take the screenshot in 30 s`); process.exit(1); }
+    say(`screenshot ${file} (of the hold page)`);
+    return;
+  }
+  let page = await open('');
+  try {
+    if (a.cmd === 'setup') {
+      const end = Date.now() + 15 * 60_000;
+      if ((await heldRole(page, 15_000)) !== ROLE) {
+        say(`setting up ${ROLE} on ${a.base} (profile ${a.profile}) — account at „Ab 12", role, then elternteil as contact (up to 15 min)`);
+        let roleAnswer = null;
+        page = await reopen(page, `#testwelt=1&einrichten=${ROLE}`, (p) => p.on('response', async (r) => {
+          if (r.request().method() === 'POST' && r.url().endsWith('/testgeraete/rolle')) {
+            roleAnswer = `${r.status()} ${(await r.text().catch(() => '')).slice(0, 120)}`;
+            say(`  the server on taking ${ROLE}: ${roleAnswer}`);
+          }
+        }));
+        while (Date.now() < end && (await heldRole(page, 5_000)) !== ROLE) await page.waitForTimeout(3000);
+        if ((await heldRole(page, 5_000)) !== ROLE) {
+          return fail(page, roleAnswer?.includes('role_taken')
+            ? `the role ${ROLE} is held by another account (an older setup) — free it with \`kz-host action app dev-testrolle freigeben ${ROLE}\`, then setup again`
+            : `the role ${ROLE} was not taken (server: ${roleAnswer ?? 'never asked — the role pick did not come up'})`);
+        }
+      }
+      say(`role ${ROLE} held, level ${await level(page) ?? '?'}; waiting for elternteil as contact`);
+      while (Date.now() < end) {
+        await leaveTestlauf(page);
+        const tile = page.getByText('Menschen', { exact: true }).first();
+        if (await tile.isVisible().catch(() => false)) await tile.click().catch(() => {});
+        if (await page.locator('[aria-label^="Chat mit "]').first().isVisible().catch(() => false)) {
+          say('contact: elternteil — next: family.child-setup on elternteil, then `link <code>`');
+          return;
+        }
+        await page.waitForTimeout(5000);
+      }
+      return fail(page, 'elternteil did not become a contact within 15 min (is elternteil\'s test loop running on the iPhone?)');
+    }
+    if ((await heldRole(page)) !== ROLE) return fail(page, `this profile holds no ${ROLE} role — run "setup" first`, 2);
+    if (a.cmd === 'status') {
+      await toFamily(page).catch(() => {});
+      say(`role ${ROLE}; level ${await level(page) ?? '?'}; guardian: ${await linkState(page)}`);
+      return;
+    }
+    if (a.cmd === 'link') {
+      await toFamily(page);
+      if (!(await page.getByText('QR-Code scannen').first().isVisible().catch(() => false))) return fail(page, `no code entry here — ${await linkState(page)}`, 2);
+      await page.getByRole('button', { name: 'Kein QR? Code eingeben' }).click();
+      await page.getByLabel('Verknüpfungscode vom Elternteil').fill(a.code);
+      await page.getByRole('button', { name: 'Verknüpfen' }).first().click();
+      // The question before the link (1353e): the same word confirms it.
+      const confirm = page.getByRole('button', { name: 'Verknüpfen' }).first();
+      await page.waitForTimeout(1500);
+      if (await page.getByLabel('Verknüpfungscode vom Elternteil').isVisible().catch(() => false)) {
+        return fail(page, 'the app did not take the code (wrong, expired or used — have family.child-setup show a new one)');
+      }
+      await confirm.click();
+      await page.getByText(/unterwegs|^Verknüpft mit /).first().waitFor({ timeout: 30_000 })
+        .catch(() => fail(page, 'after „Verknüpfen" no request stands on the Familie screen'));
+      say(`link request sent: ${await linkState(page)} — staying online 2 min so it goes out`);
+      await page.waitForTimeout(120_000);
+      say(`now: ${await linkState(page)}`);
+      return;
+    }
+    if (a.cmd === 'hold') {
+      await leaveTestlauf(page);
+      say(`holding ${ROLE} online for ${a.stay} s (level ${await level(page) ?? '?'}) — \`shot <name>\` takes the page's screenshot`);
+      const until = Date.now() + a.stay * 1000;
+      let lastSay = Date.now();
+      while (Date.now() < until) {
+        if (existsSync(SHOT_REQUEST)) {
+          const file = readFileSync(SHOT_REQUEST, 'utf8').trim();
+          try { unlinkSync(SHOT_REQUEST); } catch { /* taken */ }
+          await page.screenshot({ path: file, fullPage: true }).then(() => say(`  screenshot ${file}`), (e) => say(`  screenshot failed: ${e?.message ?? e}`));
+        }
+        if (Date.now() - lastSay > 300_000) { lastSay = Date.now(); say(`  still holding, ${Math.round((until - Date.now()) / 1000)} s left`); }
+        await page.waitForTimeout(1000);
+      }
+      say('hold over');
+      return;
+    }
+    if (a.cmd === 'shot') {
+      await leaveTestlauf(page);
+      await page.waitForTimeout(3000);
+      mkdirSync(SHOTS, { recursive: true });
+      const file = join(SHOTS, `${a.name}.png`);
+      await page.screenshot({ path: file, fullPage: true });
+      say(`screenshot ${file}`);
+    }
+  } finally {
+    await shut(page);
+  }
+}
+
+main().catch((err) => { say(`FAILED: ${err?.message ?? err}`); process.exit(2); });

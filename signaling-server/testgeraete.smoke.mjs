@@ -167,6 +167,19 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'skript-unbekannt', deviceId: 's8', alId: 'AL-S8', deviceLabel: 'x', now: 9 }).error, 'unknown_role', 'only the listed script roles');
     freeRole(db, 'grosseltern');
   });
+  await check('3964h: the server child is hidden and the last partner of elternteil only', async () => {
+    const { role, partnerOf } = TEST_SCRIPT_ROLES[1];
+    eq([role, partnerOf], ['skript-kind', 'elternteil'], 'the server child serves elternteil');
+    eq(takeRole(db, { role: 'elternteil', deviceId: 'e7', alId: 'AL-E7', deviceLabel: 'iPhone', now: 9 }).ok, true, 'take elternteil');
+    eq(takeRole(db, { role, deviceId: 'sk9', alId: 'AL-SK', deviceLabel: 'CC-Server (Skript)', now: 9 }).ok, true, 'take it');
+    eq(listRoles(db).some((r) => r.role === role), false, 'not in the picker');
+    eq(partnersOf(db, 'AL-E7').at(-1)?.role, role, 'elternteil sees it, last');
+    eq(partnersOf(db, 'AL-K').some((p) => p.role === role), false, 'kind does not see it');
+    eq(partnersOf(db, 'AL-SK').map((p) => p.role), ['elternteil'], 'it sees elternteil only');
+    eq(isTestRolePair(db, 'sk9', 'e7'), true, 'a test pair with elternteil (requests pass)');
+    eq(freeRole(db, role), true, 'freed like any role');
+    freeRole(db, 'elternteil');
+  });
   await check('3497: a profile reaches only the account that saved it; a freed or retaken role loses it', async () => {
     ensureTestgeraeteProfileTable(db);
     const copy = { kind: 'aregoland-testkopie', v: 1, made: 'x', pots: { own_profile: [{ id: 'v', value: { name: 'Echt' } }] } };

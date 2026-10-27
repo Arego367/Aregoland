@@ -30,7 +30,7 @@ const TOTAL_MS = 10 * 60_000;
 const ROLE_NAMES: Record<string, string> = {
   kind: 'Kind', elternteil: 'Elternteil', freund: 'Freund', grosseltern: 'Großelternteil', kind2: 'Zweites Kind',
   'safari-mac': 'Safari (Mac)', 'firefox-laptop': 'Firefox (Laptop)', 'edge-laptop': 'Edge (Laptop)', 'chrome-laptop': 'Chrome (Laptop)',
-  'skript-sender': 'Skript-Sender (Server)',
+  'skript-sender': 'Skript-Sender (Server)', 'skript-kind': 'Skript-Kind (Server)',
 };
 
 /** The name the role pick shows for `role`, as the drive looks for it. */
@@ -38,9 +38,12 @@ export function roleName(role: string): string {
   return ROLE_NAMES[role] ?? role;
 }
 
-/** A level-0 account may ask nobody for contact (441i): the Kind roles take 12, the rest 18. */
+/**
+ * A level-0 account may ask nobody for contact (441i): the Kind roles take 12,
+ * the rest 18. 3964h: the server child too — its guardian lowers it later.
+ */
 export function roleLevel(role: string): string {
-  return role.startsWith('kind') ? 'Ab 12' : 'Ab 18 — Erwachsen';
+  return role.startsWith('kind') || role === 'skript-kind' ? 'Ab 12' : 'Ab 18 — Erwachsen';
 }
 
 /** The role from the fragment (`einrichten=<role>`), or null. */

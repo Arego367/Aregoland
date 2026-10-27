@@ -82,8 +82,11 @@ const SCENARIO_ROLES_SQL = TEST_SCENARIO_ROLES.map((r) => `'${r}'`).join(', ');
 // devices never see it. It is a partner only while it is taken.
 //   skript-sender  P98/P99 (card 4): sends the picture to the Galaxy (kind) and
 //                  reads what arrived (scripts/devices/server-sender.mjs).
+//   skript-kind    P152 (card 2, 3964h): the child below 12 linked to the
+//                  iPhone (elternteil) as its guardian (scripts/devices/server-child.mjs).
 export const TEST_SCRIPT_ROLES = Object.freeze([
   { role: 'skript-sender', partnerOf: 'kind' },
+  { role: 'skript-kind', partnerOf: 'elternteil' },
 ]);
 const scriptRole = (role) => TEST_SCRIPT_ROLES.find((r) => r.role === role) ?? null;
 /** A role the server accepts to be taken and freed: the picker's, the scenario accounts', the scripts'. */

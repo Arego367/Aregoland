@@ -1,0 +1,65 @@
+// 3964h — the server child (scripts/devices/server-child.mjs), Prüf-K of card
+// 2 P152: a hidden script role, the partner of elternteil only (CEO 3824ag d).
+//   1. app and server name skript-kind as a script role, partner of elternteil;
+//      the setup drive takes it at „Ab 12" (a level-0 account asks nobody for
+//      contact, 441i) under its own name;
+//   2. the script's commands and options: setup | status | link <AG1k:…> |
+//      hold [--stay] | shot <name>, the profile ~/skript-kind-profile by
+//      default; a link without a child code, a shot name with a path in it and
+//      a stay out of range are refused before any browser starts;
+//   3. the script runs in that role, and `shot` beside a running `hold` asks
+//      the hold page instead of opening the profile a second time.
+//
+// Counter-check (tests/mutants/tests/server-child.smoke.mjs.patch): the link
+// code check removed → 2 goes red.
+//
+// Runs as:  npx tsx tests/server-child.smoke.mjs
+
+import { readFileSync } from "node:fs";
+
+let failed = 0;
+const ok = (label, cond) => {
+  console.log((cond ? "✓ " : "✗ ") + label);
+  if (!cond) failed++;
+};
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+
+// 1
+const { isScriptRole, SCRIPT_CHILD_ROLE } = await import("../src/app/lib/testmode/script-roles.ts");
+const { roleLevel, roleName } = await import("../src/app/lib/testmode/setup-drive.ts");
+const { TEST_SCRIPT_ROLES } = await import("../signaling-server/testgeraete.js");
+ok("the app names skript-kind a script role", SCRIPT_CHILD_ROLE === "skript-kind" && isScriptRole("skript-kind"));
+ok("the server: hidden script role, partner of elternteil only",
+  TEST_SCRIPT_ROLES.some((r) => r.role === "skript-kind" && r.partnerOf === "elternteil"));
+ok("the setup drive takes it at „Ab 12“, under its own name", roleLevel("skript-kind") === "Ab 12" && roleName("skript-kind") === "Skript-Kind (Server)"
+  && roleLevel("skript-sender") === "Ab 18 — Erwachsen");
+
+// 2
+const { parseChildArgs, CHILD_ROLE, STAY_MAX } = await import("../scripts/devices/server-child-args.mjs");
+const p = (s) => parseChildArgs(s.split(" ").filter(Boolean), "/home/t");
+const setup = p("setup");
+ok("setup: the role's own profile, dev, its shots folder", CHILD_ROLE === "skript-kind" && setup.cmd === "setup"
+  && setup.profile === "/home/t/skript-kind-profile" && setup.base === "https://dev.aregoland.eu" && setup.shots === "server-child-shots");
+ok("status runs", p("status").cmd === "status");
+ok("unknown or no command: the usage", !!p("send x").error && !!p("").error);
+ok("link takes elternteil's stamped child code", p("link AG1k:0a1b2c3d4e5f.Zx9_-k").code === "AG1k:0a1b2c3d4e5f.Zx9_-k");
+ok("link without a child code is refused", !!p("link").error && !!p("link 0a1b2c3d4e5f").error && !!p("link AG1s:0a1b2c3d4e5f").error && !!p("link AG1k:x").error);
+ok("hold stays 900 s, or --stay", p("hold").stay === 900 && p("hold --stay 1800").stay === 1800);
+ok("a stay out of range is refused", !!p("hold --stay 0").error && !!p(`hold --stay ${STAY_MAX + 1}`).error && !!p("hold --stay 10m").error);
+ok("shot takes a plain name", p("shot vor-aus").name === "vor-aus");
+ok("a shot name with a path is refused", !!p("shot ../x").error && !!p("shot a/b").error && !!p("shot").error);
+ok("--profile, --base and --shots are taken", (() => {
+  const r = p("status --profile /p --base https://x.test/ --shots /s");
+  return r.profile === "/p" && r.base === "https://x.test" && r.shots === "/s";
+})());
+
+// 3
+const script = read("scripts/devices/server-child.mjs");
+ok("the script runs in that role, from the argument module", /import \{ CHILD_ROLE as ROLE, parseChildArgs \} from '\.\/server-child-args\.mjs';/.test(script)
+  && /#testwelt=1&einrichten=\$\{ROLE\}/.test(script));
+ok("a shot beside a running hold asks the hold page", /if \(a\.cmd === 'shot' && lockHolder\(\)\?\.what\?\.startsWith\('hold'\)\)/.test(script) && /existsSync\(SHOT_REQUEST\)/.test(script));
+ok("link goes through the child's code entry (the scan without a camera)", /getByRole\('button', \{ name: 'Kein QR\? Code eingeben' \}\)/.test(script)
+  && /getByLabel\('Verknüpfungscode vom Elternteil'\)\.fill\(a\.code\)/.test(script));
+
+if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
+console.log("\nall checks green");
