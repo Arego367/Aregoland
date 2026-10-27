@@ -1,7 +1,10 @@
 // 3372g — the cancel mark of a shared task (task-cancel.ts, 3300n). One pure
 // rule used by tasks.ts (apply) and tasks-sync.ts (merge): a call-off sets
 // `cancelledAt` (one-off, key "*") or `cancelledDates[date]`; a lift removes
-// it, and an emptied date map goes away instead of staying `{}`.
+// it, and an emptied date map goes away instead of staying `{}`. Since 3897b
+// the apply side runs in the core (`tasks.rs` `cancel_mark_applied`, held
+// equal by day-tasks.json); the merge between own devices keeps this file
+// until it moves too (card 5 part 6).
 //
 // Runs as:  npx tsx tests/task-cancel-mark.smoke.mjs
 
@@ -34,7 +37,7 @@ ok(JSON.stringify(Object.keys(d.cancelledDates)) === '["2026-10-27"]', "a lift r
 const e = withCancelMarkApplied(c, "2026-10-20", lift);
 ok(e.cancelledDates === undefined, "the last lift leaves no empty map");
 
-ok(/withCancelMarkApplied\(/.test(code("src/app/lib/tasks.ts")), "tasks.ts applies marks through this rule");
+ok(/"cancelMark"/.test(code("src/app/lib/tasks.ts")) && /fn cancel_mark_applied\(/.test(code("core/src/cards/day/tasks.rs")), "tasks.ts applies marks through the core's copy of this rule");
 ok(/withCancelMarkApplied\(/.test(code("src/app/lib/tasks-sync.ts")), "tasks-sync.ts merges marks through this rule");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

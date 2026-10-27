@@ -781,6 +781,8 @@ const taskBehindCap = scenarioOf({
   id: 'calendar.task-behind-cap',
   timeoutMs: 10_000,
   async run(ctx) {
+    // 3897b: the cap's rule runs in the core's cards module.
+    await whenCards();
     const open = ['alt-a', 'alt-b', 'alt-c', 'neu'].map((id) => ({ id }));
     const { shown, behind } = splitAtCap(open, 3);
     await ctx.step('split', async () => {

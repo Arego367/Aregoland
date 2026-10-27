@@ -34,6 +34,8 @@ if (typeof globalThis.CustomEvent !== "function") {
   globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 }
 
+// 3897b: card 5's task store runs in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const G0 = await import("../src/app/lib/day-wire-guard.ts");
 // Ohne die Grenzen (Gegenprobe vor dem Fix) mit ihren Werten weiterlaufen.
 const G = { ...G0, SPAN_DAYS_MAX: G0.SPAN_DAYS_MAX ?? 3660, RECURRING_SPAN_DAYS_MAX: G0.RECURRING_SPAN_DAYS_MAX ?? 62 };

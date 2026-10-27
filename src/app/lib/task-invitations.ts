@@ -13,6 +13,7 @@
  *     die anderen Eingeladenen + den ursprünglichen Sender.
  */
 
+import { whenCards } from "@/app/lib/core/app-core";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { Task } from "@/app/types";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
@@ -612,6 +613,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
     const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
+    // 3897b: the task store is read by the core's cards module.
+    await whenCards();
     const task = loadTasks().find((t) => t.id === domKey);
     if (!task) return "gone";
     if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
@@ -635,6 +638,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
     const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
+    // 3897b: the task store is read by the core's cards module.
+    await whenCards();
     const task = loadTasks().find((t) => t.id === domKey);
     if (!task) return "gone";
     const mine = task.invitedMembers?.find((m) => m.deviceId === me.deviceId);
@@ -668,6 +673,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
     const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
+    // 3897b: the task store is read by the core's cards module.
+    await whenCards();
     const list = loadTaskLists().find((l) => l.id === domKey);
     if (!list) return "gone";
     if (!peerStillInvolved(list.invitedMembers, peerDeviceId)) return "gone";
@@ -690,6 +697,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
     const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
+    // 3897b: the task store is read by the core's cards module.
+    await whenCards();
     const sep = domKey.indexOf(":");
     if (sep < 0) return "gone";
     const listId = domKey.slice(0, sep);

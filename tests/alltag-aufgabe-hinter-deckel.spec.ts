@@ -27,6 +27,8 @@ async function openAlltag(page: Page, seed: string[]): Promise<void> {
     recordPrivacyConsent();
     const { saveFsk } = await import('/src/app/auth/fsk.ts');
     saveFsk({ level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' });
+    // 3897b: the task store runs in the core's cards module.
+    await (await import('/src/app/lib/core/app-core.ts')).whenCards();
     const { addTask } = await import('/src/app/lib/tasks.ts');
     for (const title of titles) addTask({ title });
   }, seed);

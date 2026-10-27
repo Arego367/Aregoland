@@ -41,6 +41,8 @@ globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) 
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } };
 
+// 3897b: card 5's task store runs in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { deriveDeviceIdFromJwk, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
 async function makeKeys() {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);

@@ -35,6 +35,8 @@ if (typeof globalThis.CustomEvent !== "function") {
   globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 }
 
+// 3897b: card 5's task store runs in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   buildDoneTaskCalendarEvents,
   makeDoneTaskEventId,

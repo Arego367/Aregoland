@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/tasks.rs b/core/src/cards/day/tasks.rs
+--- a/core/src/cards/day/tasks.rs
++++ b/core/src/cards/day/tasks.rs
+@@ -1126,7 +1126,7 @@
+         let kt = String::from_utf16_lossy(&k);
+         let one_off = key.is_some_and(|x| x.is_str(CANCEL_MARK_ONE_OFF));
+         let series = truthy(get(Some(&master), "recurrence")?);
+-        let refused = if one_off { series } else { !(series && is_ymd_shape(&k)) };
++        let refused = if one_off { series } else { !series }; // mutant 3897b: any key calls off an occurrence
+         if refused {
+             return Ok(None);
+         }

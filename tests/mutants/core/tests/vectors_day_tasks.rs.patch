@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/tasks.rs b/core/src/cards/day/tasks.rs
+--- a/core/src/cards/day/tasks.rs
++++ b/core/src/cards/day/tasks.rs
+@@ -559,7 +559,7 @@
+         if mv == OccMove::Snooze {
+             snoozed.set(&d, or_undef(until.cloned()));
+         } else {
+-            snoozed.remove(&d);
++            // mutant 3897b: ticking an occurrence leaves its snooze behind
+         }
+         let stamp = self.now_iso();
+         let cancelled = if mv == OccMove::Cancel {

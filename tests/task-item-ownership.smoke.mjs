@@ -37,6 +37,8 @@ const sent = [];
 globalThis.dispatchEvent = (ev) => { sent.push(ev); return true; };
 const lastSent = (type) => [...sent].reverse().find((e) => e.type === type)?.detail;
 
+// 3897b: card 5's task store runs in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { handleTaskInvite, handleTaskListInvite, handleTaskInviteRevoke } =
   await import("../src/app/lib/task-invitations.ts");
 const { loadTasks, removeTask, TASKS_KEY, TASK_LISTS_KEY, isContentLockedFor } = await import("../src/app/lib/tasks.ts");

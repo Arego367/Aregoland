@@ -193,7 +193,7 @@ import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-ar
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSuggestionPending, removeMealSuggestionPending } from "@/app/lib/meal-suggestions";
-import { whenCards } from "@/app/lib/core/app-core";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -427,6 +427,9 @@ registerShareHandler("budget", {
 });
 registerShareHandler("task", {
   isKnown: (p) => {
+    // 3897b: the task store lives in the cards module — until it stands the
+    // share is „not known yet" and stays parked; the next reconcile takes it.
+    if (!cardsReady()) return false;
     // 2944e #1/#13: an der Kennung der AUFGABE (nicht der Hülle) — und ein
     // Listen-Item ist nur bekannt, wenn der Transport-Peer zu dieser Liste gehört.
     const d = p as { msg: { taskId: string; task: { id: string; listId?: string } }; peerId: string | null };
@@ -444,6 +447,9 @@ registerShareHandler("task", {
 });
 registerShareHandler("task_list", {
   isKnown: (p) => {
+    // 3897b: the task store lives in the cards module — until it stands the
+    // share is „not known yet" and stays parked; the next reconcile takes it.
+    if (!cardsReady()) return false;
     // 2944e #13: the list id alone is no proof — known only when the transport
     // peer is the owner or a member of that list.
     const d = p as { msg: { listId: string }; peerId: string | null };
@@ -2665,7 +2671,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return FILED;
     });
 
-    manager.onTaskInvite((roomId, msg) => {
+    manager.onTaskInvite(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Transport-Peer für Absender-Bindung + Freigabe-Härtung (5.60): der
@@ -3312,6 +3320,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     manager.onAttachmentAdmit((roomId, head) => attachmentSenderAdmitted(roomId, head));
     manager.onAttachment(async (roomId, info) => {
+      // 3897b: a task's proof photo is matched against the task store (cards module).
+      await whenCards();
       if (!info?.attachmentId || !info.groupId || !info.dataUrl) return neverFiled(CIRCLE_MALFORMED_WHY);
       if (!attachmentSenderAdmitted(roomId, info)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // `scope` bleibt am Blob: liefert dieses Gerät den Anhang später an ein
@@ -3349,7 +3359,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // zum verifizierten Peer der Transport-Pair-Room gehören (Zweitgerät
     // spricht legitim für den Erstgeräte-Eintrag) — sonst könnte ein Mitglied
     // im Namen eines anderen dessen Status setzen. Analog Gruppen-Events.
-    manager.onTaskStatusUpdate((roomId, msg) => {
+    manager.onTaskStatusUpdate(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       if (!handleTaskStatusUpdate(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
@@ -3386,7 +3398,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return FILED;
     });
 
-    manager.onTaskListInviteRevoke((roomId, msg) => {
+    manager.onTaskListInviteRevoke(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Kein Push-Trigger (stiller Rückzug); die Liste wird nur entscheidungs-
@@ -3397,7 +3411,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         : notYetFiled(REVOKE_NO_TARGET_WHY);
     });
 
-    manager.onTaskInviteRevoke((roomId, msg) => {
+    manager.onTaskInviteRevoke(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       return handleTaskInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId))
@@ -3405,7 +3421,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         : notYetFiled(REVOKE_NO_TARGET_WHY);
     });
 
-    manager.onTaskInviteDecline((roomId, msg) => {
+    manager.onTaskInviteDecline(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Der Austritt eines Mitglieds: übernommen heisst, es steht nicht mehr in
@@ -3421,7 +3439,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) — Hinweis vor allem für
     // den Urheber, der bestätigen/ablehnen soll. Fälschungen unterdrücken den
     // Push (handleTaskApprovalReport liefert dann false).
-    manager.onTaskApprovalReport((roomId, msg) => {
+    manager.onTaskApprovalReport(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 1975: erst ablegen, dann melden — und quittiert wird das Ablegen. Der
@@ -3444,7 +3464,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Urheber-Entscheidung über eine gemeldete Erledigung (5.60) — Hinweis nur
     // für das gemeldete Mitglied selbst (bestätigt/abgelehnt).
-    manager.onTaskApprovalDecision((roomId, msg) => {
+    manager.onTaskApprovalDecision(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       if (!handleTaskApprovalDecision(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
@@ -3465,7 +3487,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return FILED;
     });
 
-    manager.onTaskListInvite((roomId, msg) => {
+    manager.onTaskListInvite(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -3497,7 +3521,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           );
     });
 
-    manager.onTaskListItemStatus((roomId, msg) => {
+    manager.onTaskListItemStatus(async (roomId, msg) => {
+      // 3897b: the task store is read and written by the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       if (!handleTaskListItemStatus(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {

@@ -26,10 +26,14 @@
  * `MonthView`/`DaysView` erkennt die Bridge-Events am ID-Präfix
  * {@link DONE_TASK_EVENT_PREFIX} und stellt sie abgehakt dar (Haken +
  * Durchstreichung, gedämpft); Tap springt in den Alltag-Tab des Tages.
+ *
+ * 3897b: the bridge's rule runs in the core (card 5,
+ * `core/src/cards/day/tasks.rs`); the id helpers stay here — the views ask
+ * them per entry, and the core reads the same form.
  */
 
 import type { CalendarEvent, Task } from '@/app/types';
-import { loadTasks } from '@/app/lib/tasks';
+import { askDay } from '@/app/lib/day-core';
 import { toDateStr } from '@/app/lib/calendar-grid';
 
 /** Stabiles ID-Präfix für Bridge-Events; enthält `:`, damit der Parser eindeutig ist. */
@@ -69,38 +73,21 @@ export function taskCompletionDay(task: Task): string | null {
   return toDateStr(d);
 }
 
-function toVirtualEvent(task: Task, date: string): CalendarEvent {
-  return {
-    id: makeDoneTaskEventId(task.id, date),
-    title: task.title,
-    date,
-    startTime: '00:00',
-    duration: 'allday',
-    reminder: 'none',
-    color: task.color ?? 'green',
-  };
-}
-
 /**
  * Alle erledigten Aufgaben mit Erledigungstag im Bereich
  * `[rangeStart, rangeEnd]` (YYYY-MM-DD inklusiv) als virtuelle
  * `CalendarEvent`-Liste. Read-only Source für den `eventsMap`-Aggregator.
+ * 3897b: the rule runs in the core (`core/src/cards/day/tasks.rs`); the local
+ * day of a stamp is this platform's answer when the core asks.
  */
 export function buildDoneTaskCalendarEvents(rangeStart: string, rangeEnd: string): CalendarEvent[] {
-  const out: CalendarEvent[] = [];
-  for (const t of loadTasks()) {
-    if (t.parentTaskId || t.listId) continue;
-    if (t.recurrence) {
-      for (const [date, count] of Object.entries(t.completedDates ?? {})) {
-        if (count > 0 && date >= rangeStart && date <= rangeEnd) {
-          out.push(toVirtualEvent(t, date));
-        }
-      }
-      continue;
+  const days: Record<string, string | null> = {};
+  for (;;) {
+    const done = askDay<{ need: { k: string; t: string }[] } | { ret: CalendarEvent[] }>("tasks", "doneEvents", { rangeStart, rangeEnd, clock: { walls: {}, days, parses: {} } });
+    if (!("need" in done)) return done.ret;
+    for (const n of done.need) {
+      const d = new Date(n.t);
+      days[n.t] = Number.isNaN(d.getTime()) ? null : toDateStr(d);
     }
-    if (t.status !== 'done') continue;
-    const day = taskCompletionDay(t);
-    if (day && day >= rangeStart && day <= rangeEnd) out.push(toVirtualEvent(t, day));
   }
-  return out;
 }

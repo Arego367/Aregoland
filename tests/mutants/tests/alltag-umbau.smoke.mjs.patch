@@ -1,11 +1,10 @@
---- a/src/app/lib/tasks.ts
-+++ b/src/app/lib/tasks.ts
-@@ -932,7 +932,7 @@
- export function cancelTask(id: string): Task | undefined {
-   const occ = parseTaskOccurrenceId(id);
-   if (occ) return cancelTaskOccurrence(occ.masterId, occ.date);
--  return updateTask(id, { status: 'done', snoozedUntil: undefined, completedAt: undefined, cancelledAt: nowIso() });
-+  return updateTask(id, { status: 'done', snoozedUntil: undefined, completedAt: nowIso(), cancelledAt: nowIso() }); // mutant 3300: a call-off counts as done
- }
+--- a/core/src/cards/day/tasks.rs
++++ b/core/src/cards/day/tasks.rs
+@@ -1089,6 +1089,6 @@
+             return self.occurrence(Some(&Jv::Str(m)), Some(&Jv::Str(d)), OccMove::Cancel, None);
+         }
+         let now = self.now_iso();
+-        self.update_plain(id, vec![("status", Some(Jv::s("done"))), ("snoozedUntil", None), ("completedAt", None), ("cancelledAt", Some(now))])
++        self.update_plain(id, vec![("status", Some(Jv::s("done"))), ("snoozedUntil", None), ("completedAt", Some(now.clone())), ("cancelledAt", Some(now))]) // mutant 3300: a call-off counts as done
+     }
  
- /**

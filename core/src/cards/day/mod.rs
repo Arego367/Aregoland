@@ -48,6 +48,7 @@ pub mod events;
 pub mod frame;
 pub mod layout;
 pub mod store;
+pub mod tasks;
 
 use js::{decode, mark, or_undef, R};
 
@@ -66,6 +67,7 @@ pub enum Part {
     Days,
     Grid,
     Frame,
+    Tasks,
 }
 
 impl Part {
@@ -81,6 +83,7 @@ impl Part {
             "days" => Part::Days,
             "grid" => Part::Grid,
             "frame" => Part::Frame,
+            "tasks" => Part::Tasks,
             _ => return None,
         })
     }
@@ -97,6 +100,7 @@ impl Part {
             Part::Days => "days",
             Part::Grid => "grid",
             Part::Frame => "frame",
+            Part::Tasks => "tasks",
         }
     }
 }
@@ -237,6 +241,9 @@ fn list(v: Vec<Jv>) -> Jv {
 fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     let g = |n: &str| arg(a, n);
     let none = || Err(unknown(part.name(), q));
+    if part == Part::Tasks {
+        return tasks::query(cx, q, a);
+    }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
         (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
@@ -266,6 +273,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
 /// The actions of the store parts (3897a).
 fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     let g = |n: &str| arg(a, n);
+    if part == Part::Tasks {
+        return tasks::act(cx, q, a);
+    }
     Ok(match (part, q) {
         (Part::Events, "save") => {
             events::save(cx, g("events"))?;
