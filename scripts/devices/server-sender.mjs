@@ -117,11 +117,18 @@ async function open(hash = '') {
     args: ['--use-fake-ui-for-media-stream'],
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await wire(page);
+  await page.goto(`${BASE}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  return { ctx, page };
+}
+
+/** What every page of this script reports (B's own send lines), wired once per page. */
+async function wire(page) {
   // 3522co: what B itself does about the send — each wake-up it sends (and
   // whether its rhythm held it: 'gedrosselt' / 'pausiert', a server refusal
   // '429'), and the page's send errors. The Galaxy's log shows only what came in.
   await page.exposeFunction('__serverSenderLine', (line) => { wakeLines++; say(`  [B] ${line}`); });
-  await ctx.addInitScript(() => {
+  await page.addInitScript(() => {
     window.addEventListener('aregoland-wakeup-sent', (e) => {
       const d = e.detail ?? {};
       window.__serverSenderLine?.(`wakeup gesendet typ=${d.kind ?? '?'} ergebnis=${d.result ?? '?'}`);
@@ -131,8 +138,24 @@ async function open(hash = '') {
     const t = m.text();
     if (/\[P2P\]|sendFile|stalled|channel_|Weckruf|wakeup/i.test(t)) say(`  [B console ${m.type()}] ${t.slice(0, 300)}`);
   });
-  await page.goto(`${BASE}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
-  return { ctx, page };
+}
+
+/**
+ * 3947: the app anew — as a person closes the tab and opens it again: the old
+ * page closed, the gap of a closed page (card 0.130, CLOSED_HIDDEN_MS = 3 s in
+ * src/app/lib/testmode/metrics.ts), then a new tab. A reload or a goto on the
+ * standing page came back within the gap and the test mode counted it as a
+ * restart — each `moment` and `setup` run raised „neustart". `hook` is laid on
+ * the new tab before it loads. Answers the new page.
+ */
+async function reopen(page, hash = '', hook = () => {}) {
+  const next = await page.context().newPage();
+  await wire(next);
+  hook(next);
+  await page.close().catch(() => {});
+  await next.waitForTimeout(3_500);
+  await next.goto(`${BASE}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  return next;
 }
 
 /** The Testlauf screen opens over everything at start — closed by its header arrow. */
@@ -238,9 +261,9 @@ async function messagesNaming(page, names) {
   }, names);
 }
 
-/** The Kreis list: the page anew, the Testlauf screen closed, the dashboard tile. */
-async function toKreis(page) {
-  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+/** The Kreis list: the page anew, the Testlauf screen closed, the dashboard tile. Answers the new page. */
+async function toKreis(old) {
+  const page = await reopen(old);
   const tile = page.locator('[data-testid="dashboard-tile-kreis"]');
   const end = Date.now() + 120_000;
   while (Date.now() < end) {
@@ -252,6 +275,7 @@ async function toKreis(page) {
     await page.waitForTimeout(2000);
   }
   await page.getByRole('heading', { name: 'Kreis' }).first().waitFor({ timeout: 60_000 });
+  return page;
 }
 
 const groupRow = (page, group) => page.getByRole('button', { name: new RegExp(group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first();
@@ -260,9 +284,10 @@ const groupRow = (page, group) => page.getByRole('button', { name: new RegExp(gr
  * 3892: the group <group> with kind (toA), moments switched on — made through
  * the screens as a person does („Gruppe erstellen", „Gruppe verwalten"); an
  * existing group of that name is taken as it is, with moments switched on.
+ * Answers the page it ends on (toKreis opens the app anew).
  */
-async function ensureMomentGroup(page, group, toA) {
-  await toKreis(page);
+async function ensureMomentGroup(old, group, toA) {
+  let page = await toKreis(old);
   if (!(await groupRow(page, group).isVisible({ timeout: 5_000 }).catch(() => false))) {
     await page.getByRole('button', { name: 'Gruppe erstellen' }).first().click();
     const sheet = page.getByRole('dialog', { name: 'Neue Gruppe' });
@@ -274,7 +299,7 @@ async function ensureMomentGroup(page, group, toA) {
     await sheet.waitFor({ state: 'hidden', timeout: 60_000 });
     say(`  group ${group} made with ${toA}`);
     // The app goes on into the new group — back to the list, the one way in below.
-    await toKreis(page);
+    page = await toKreis(page);
   }
   await groupRow(page, group).click();
   await page.getByRole('button', { name: new RegExp(`Gruppe ${group} verwalten|^Gruppe verwalten$`) }).first().click();
@@ -283,6 +308,7 @@ async function ensureMomentGroup(page, group, toA) {
   if ((await sw.getAttribute('aria-checked')) !== 'true') { await sw.click(); say('  moments switched on'); }
   await manage.getByRole('button', { name: 'Schließen' }).first().click();
   await manage.waitFor({ state: 'hidden', timeout: 30_000 });
+  return page;
 }
 
 /**
@@ -342,7 +368,9 @@ async function main() {
     const after = Number(opt('after', '0'));
     if (after > 0) { say(`  away for ${after} s — the author's app is closed`); await new Promise((r) => setTimeout(r, after * 1000)); }
   }
-  const { ctx, page } = await open('');
+  const opened = await open('');
+  const { ctx } = opened;
+  let { page } = opened; // 3947: reopen() hands on a new tab
   try {
     if (cmd === 'setup') {
       // 3522bx: setup can run again at any time — a profile that holds the role
@@ -353,17 +381,13 @@ async function main() {
         // 3892q: the server's answer to taking the role — the page keeps it to itself,
         // and a role still held by an older account looked like a 15-minute timeout.
         let roleAnswer = null;
-        page.on('response', async (r) => {
+        // 3892q: the app reads the wish only at its start — the tab opened anew with it (3947).
+        page = await reopen(page, `#testwelt=1&einrichten=${ROLE}`, (p) => p.on('response', async (r) => {
           if (r.request().method() === 'POST' && r.url().endsWith('/testgeraete/rolle')) {
             roleAnswer = `${r.status()} ${(await r.text().catch(() => '')).slice(0, 120)}`;
             say(`  the server on taking ${ROLE}: ${roleAnswer}`);
           }
-        });
-        await page.goto(`${BASE}/#testwelt=1&einrichten=${ROLE}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
-        // 3892q: the page stands already (opened without the fragment) — a change of
-        // the fragment alone loads nothing, and the app reads the wish only at its
-        // start. The reload starts it with the fragment.
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
+        }));
         while (Date.now() < end && (await heldRole(page, 5_000)) !== ROLE) await page.waitForTimeout(3000);
         if ((await heldRole(page, 5_000)) !== ROLE) {
           return fail(page, roleAnswer?.includes('role_taken')
@@ -418,7 +442,7 @@ async function main() {
       if (!group || group.startsWith('--')) return fail(page, 'moment wants a group name, e.g. Video3892', 2);
       const mb = Number(opt('mb', '50'));
       const stay = Number(opt('stay', '600'));
-      await ensureMomentGroup(page, group, names[0]);
+      page = await ensureMomentGroup(page, group, names[0]);
       await page.getByRole('button', { name: 'Moment teilen' }).first().click();
       const sheet = page.getByRole('dialog', { name: new RegExp(`Moment an .* teilen`) });
       await sheet.waitFor({ timeout: 30_000 });
