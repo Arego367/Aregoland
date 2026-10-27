@@ -453,7 +453,10 @@ console.log("\n── Transport ──");
   const inbox = src("src/app/hooks/use-inbox-listener.ts");
   ok(/resolveIncomingSpaceAlIdGrant\(/.test(inbox),
     "der Empfangs-Pfad lässt jeden eingehenden Nachweis durch das Gate");
-  ok(/alIdGrant:\s*space\.alIdGrant/.test(inbox),
+  // 3901u: die Antwort auf `space_sync_request` ist der Haus-Sync selbst
+  // (`buildSyncPayload`, oben mit Nachweis geprüft), keine Abschrift mehr.
+  ok(/answerSpaceSyncRequest\(msg\.requester_id/.test(inbox)
+    && /buildSyncPayload\(space, requesterId\)/.test(src("src/app/lib/space-sync-answer.ts")),
     "die Antwort auf `space_sync_request` trägt ihn ebenfalls (frisch beigetretenes Gerät)");
   ok(/alIdChanged1107/.test(inbox),
     "er läuft am Versions-Gate vorbei — sonst käme ein still beglaubigter Nachweis nie an");

@@ -15,7 +15,9 @@
 //       guests and a custom role are not on it; no doubles
 //   H3  it is in the founder's lists (`founderAclsOf`), which SpacesScreen publishes (one signed push)
 //   H4  the sync-request answer carries founderTransfer, the chain and the
-//       folder restrictions — the latter two only when there are any
+//       folder restrictions — the latter two only when there are any (since
+//       3901u the answer IS the house sync, `buildSyncPayload` through
+//       `answerSpaceSyncRequest`; read there)
 //   H5  a stranger (listed house, not a member) gets none of the three;
 //       a member gets all (`syncPayloadForRecipient`, the same filter the
 //       answer passes through)
@@ -96,15 +98,18 @@ ok(computeHelperAcl([{ deviceId: "M1", role: "member" }, { deviceId: "G1", role:
   ok(aclsDecl.length === 1 && publishes.length > 0, "H3b that list is what publishSpaceChannelAcl sends");
 }
 
-// H4 — drive the answer's three fields as written.
+// H4 — drive the answer's three fields as written. 3901u: the answer to
+// `space_sync_request` is `buildSyncPayload` (src/app/lib/space-sync-answer.ts),
+// so its object literal is the one read.
 const lsf = parse("src/app/hooks/use-inbox-listener.ts");
-const answerObj = findAll(lsf, (n) => ts.isObjectLiteralExpression(n)
-  && n.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(lsf) === "attachmentCloudFolder")
-  && n.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(lsf) === "versionMeta"))[0];
+const dsf = parse("src/app/lib/spaces-domain.ts");
+const answerObj = findAll(dsf, (n) => ts.isObjectLiteralExpression(n)
+  && n.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(dsf) === "attachmentCloudFolder")
+  && n.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(dsf) === "versionMeta"))[0];
 const parts = [];
 for (const p of answerObj?.properties ?? []) {
-  if (ts.isPropertyAssignment(p) && p.name.getText(lsf) === "founderTransfer") parts.push(p.getText(lsf));
-  if (ts.isSpreadAssignment(p) && /founderTransferChain|folderSharePolicies/.test(p.getText(lsf))) parts.push(p.getText(lsf));
+  if (ts.isPropertyAssignment(p) && p.name.getText(dsf) === "founderTransfer") parts.push(p.getText(dsf));
+  if (ts.isSpreadAssignment(p) && /founderTransferChain|folderSharePolicies/.test(p.getText(dsf))) parts.push(p.getText(dsf));
 }
 ok(parts.length === 3, "H4a the sync answer names founderTransfer, the chain and the folder restrictions");
 const answerFields = (space) => drive(`({ ${parts.join(", ")} })`, { space }).value;

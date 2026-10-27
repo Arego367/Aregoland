@@ -68,7 +68,7 @@ import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unr
 import { endInAppCalendarSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
-import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -108,16 +108,17 @@ import { listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsK
 import { listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians } from "@/app/lib/guardian-relay-outbox";
-import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
-import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
-import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
+import { replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
+import { replaceTimetableForSpace } from "@/app/lib/timetable";
+import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { localGuardiansOfChild, isOwnChildData } from "@/app/lib/space-child-guardians";
 import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, localChildDataAudience, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { answerSpaceSyncRequest } from "@/app/lib/space-sync-answer";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
@@ -2538,185 +2539,13 @@ export function useInboxListener(args: InboxListenerArgs) {
             answerWithSpaceRemoval(msg.requester_id, msg.space_id);
             return;
           }
+          // Gossip: Jedes Mitglied kann antworten (nicht nur Founder).
+          // 3901u: with the one builder of every house sync (`buildSyncPayload`,
+          // through `answerSpaceSyncRequest`) — the hand-built copy that stood
+          // here had lost `roleGrant`, so a role given while the member was
+          // offline never reached it.
           try {
-            const spaces: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-            // Gossip: Jedes Mitglied kann antworten (nicht nur Founder)
-            const space = spaces.find((s: any) => s.id === msg.space_id);
-            if (space) {
-              // 814: Bild-Bytes reisen nicht mehr inline — nur Emoji-Icon +
-              // Banner-Farbe bleiben im appearance-Feld, das Bild-Icon geht als
-              // Ref (spaceImages, unten) mit — wie buildSyncPayload.
-              const appearance = (() => {
-                try {
-                  const all = JSON.parse(readLocal(APPEARANCE_KEY) ?? '{}');
-                  const a = all[space.id] ?? {};
-                  const inline: typeof a = {};
-                  if (a.icon?.type === 'emoji') inline.icon = a.icon;
-                  if (a.banner) inline.banner = a.banner;
-                  // Schriftfarbe (0.1.42) reist inline mit — sonst sähe der
-                  // Empfänger die Haus-Farbe, aber nicht die Aufschrift darauf.
-                  if (a.textColor) inline.textColor = a.textColor;
-                  // Haus-Look (0.1.54) ebenso — zwei Wörter, keine Bytes. Ohne
-                  // die Zeile bekäme ein Mitglied, das per Sync-Anfrage
-                  // nachlädt, den Look nie zu sehen.
-                  if (a.look) inline.look = a.look;
-                  return (inline.icon || inline.banner || inline.textColor || inline.look) ? inline : undefined;
-                } catch { return undefined; }
-              })();
-              const imageRefs = loadSpaceImageRefs(space.id);
-              const childAudience3404 = localChildDataAudience(space);
-              const payload: SpaceSyncPayload = {
-                space_id: space.id,
-                name: space.name,
-                description: space.description ?? '',
-                template: space.template,
-                color: space.color,
-                founderId: space.founderId,
-                // 187i: `roles` (Multi-Role) mitschicken — sonst kommt beim Anfrager
-                // nur die Primär-`role` an. Fallback [role] für Bestand ohne roles.
-                // Der Klarnamen-Roster geht nur an Anfrager, die selbst Mitglied
-                // sind (filterMembersForRecipient) — wie buildSyncPayload. Sonst
-                // bekäme jeder Fremde mit bekannter Raum-ID die komplette
-                // Klarnamen-Liste; die Inhalts-Filter darunter greifen längst.
-                // 1172c: `rewardAwards` (Belohnungs-Ledger) wie buildSyncPayload
-                // mitschicken — sonst antwortet ausgerechnet der Anfrage-Pfad,
-                // über den ein frisches Gerät seinen Erst-Stand holt, ohne die
-                // Punkte-Bilanz der Kinder.
-                // 903: `lastSeen` (Lebenszeichen) aus demselben Grund — dieser
-                // Responder ist der Weg, über den ein Gerät nach längerer Pause
-                // den Roster nachlädt. Fehlte das Feld hier, käme genau dort ein
-                // Haus an, in dem alle verwaist aussehen.
-                // 880: `wake`/`wakeAt` (Weck-Wunsch) aus demselben Grund — sonst
-                // kommt ein nach der Pause nachgeladenes Haus ohne die Wahl der
-                // Mitglieder an und jedes „Stumm" wäre für dieses Gerät weg.
-                // 1101a: `alId`/`alIdAt` (öffentliche Kennung) ebenso — sonst käme
-                // ausgerechnet über den Nachlade-Weg ein Haus an, in dem die
-                // Mitgliederliste bei jedem Namenlosen gar keine Kennung zeigt,
-                // und das Gerät müsste sie über den Server erfragen (S2, verboten).
-                // 1221: `memberDevices` (konto-signierte Geräte-Liste) ebenso —
-                // sonst käme ausgerechnet über den Nachlade-Weg ein Haus an, das
-                // die eigenen Geschwister-Geräte nicht mehr erreicht.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 && mayReceiveChildData(m.deviceId, msg.requester_id, childAudience3404) ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
-                // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
-                // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
-                // an Mitglieder.
-                removedMembers: isSpaceMemberDevice((space.members ?? []) as any[], msg.requester_id)
-                  ? (space.removedMembers ?? [])
-                  : [],
-                // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
-                // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
-                // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
-                // schickte allen Anfragern die Struktur auch nicht-öffentlicher
-                // Kanäle. `public` mit-senden, damit der Empfänger den Vorraum-Status
-                // kennt (vorher fehlte das Feld hier).
-                channels: filterChannelsForRecipient(space.channels, msg.requester_id, space.members).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })),
-                customRoles: space.customRoles ?? [],
-                // 925: Den Nachweis über die Matrix mitschicken — wie
-                // buildSyncPayload. Ohne ihn nimmt der Anfrager die Matrix nicht
-                // an (fail-closed) und ein frisch beigetretenes Gerät sähe die
-                // eigenen Rollen des Hauses nie.
-                roleMatrix: space.roleMatrix,
-                // 1107: Kennungs-Nachweis ebenso — wie buildSyncPayload. Ein
-                // frisch beigetretenes Gerät fragt genau hier nach dem Haus-Stand;
-                // fehlte er in der Antwort, sähe es die Haus-Kennung nie und
-                // könnte das Haus nicht benennen.
-                alIdGrant: space.alIdGrant,
-                // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
-                // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.
-                // 237e: Pro Anfrager auf das filtern, was seine Rolle sehen darf
-                // (canSeeContent) — wie buildSyncPayload. Sonst liefe dieser Inline-
-                // Responder am Sende-Filter vorbei und schickte allen Anfragern den
-                // vollen Text auch nicht-öffentlicher Beiträge.
-                posts: filterPostsForRecipient(space.posts, msg.requester_id, space.members),
-                // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
-                // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
-                // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
-                // 'house_members' beim Empfänger (Migration in lib/org-tree.ts).
-                // 187j: visibleRoles (Raum-Sichtbarkeit über Rolle) mit-syncen, analog moderatorId/orgVisibility.
-                // 237g: Pro Anfrager auf die sichtbaren Räume filtern
-                // (filterRoomsForRecipient, gleiche Sicht wie das Organigramm), inkl.
-                // der darin sichtbaren Kanäle — wie buildSyncPayload.
-                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: (sr.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}), ...(sr.cloudFolderId ? { cloudFolderId: sr.cloudFolderId } : {}), ...(sr.cloudFolderSetAt ? { cloudFolderSetAt: sr.cloudFolderSetAt } : {}) })),
-                tags: space.tags ?? [],
-                visibility: space.visibility ?? 'private',
-                appearance,
-                features: space.features ?? {
-                  channels: true, rooms: true, tasks: true, events: true,
-                  news: true, timetable: true, absence: true, customRoles: true,
-                  fsk: true, publicVisibility: true,
-                },
-                // 213g: Reagieren-Beschränkung in die Sync-Antwort.
-                restrictReactions: space.restrictReactions ?? false,
-                // 1140/1151: Wie in `buildSyncPayload` — `fsk`/`fskLevels` sind
-                // ungedeckt und nur noch für Alt-Empfänger da, gelesen wird beim
-                // aktuellen Empfänger allein der Nachweis. Der MUSS hier mit:
-                // ein frisch beigetretenes Gerät fragt genau hier nach dem
-                // Haus-Stand; fehlte er, bliebe es auf der strengsten Stufe 18
-                // stehen und zeigte für ein freigegebenes Kinder-Haus die falsche.
-                fsk: space.fsk ?? 18,
-                ...(space.fskLevels ? { fskLevels: space.fskLevels } : {}),
-                fskGrant: space.fskGrant,
-                // 814: Emojis reisen als Bündel-Ref (spaceImages), nicht mehr
-                // inline. Die Refs MÜSSEN mit — ein Sync ohne Bündel-Ref und
-                // ohne Inline-Feld liest der Empfänger als „Sender hat keine
-                // Emojis" und leert seine Liste.
-                spaceImages: (imageRefs.icon || imageRefs.emojiBundle)
-                  ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
-                  : undefined,
-                // 237e: Wie buildSyncPayload — Meldungen sind vertraulich, NUR die
-                // mit der Ziel-Rolle des Anfragers senden. Dieser Inline-Responder
-                // verschickte sie bislang roh an jeden Anfrager (nur der Empfangs-
-                // Filter fing es ab); jetzt verlassen fremde Meldungen das Gerät gar
-                // nicht erst.
-                reports: filterReportsForRecipient(space.reports, msg.requester_id, space.members),
-                taskTemplates: loadTemplatesForSpace(space.id),
-                // Aufgabe 214b: Stundenplan-Einträge in die Sync-Antwort, sonst
-                // sieht nur die Lehrkraft den Plan.
-                timetableEntries: getTimetableEntriesBySpace(space.id),
-                // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs in die
-                // Sync-Antwort, sonst sieht nur der Moderator sie.
-                schoolHolidays: getHolidaysBySpace(space.id),
-                // 3404: per recipient, like buildSyncPayload.
-                childScheduleConfigs: filterChildConfigsForRecipient(getConfigsBySpace(space.id), msg.requester_id, childAudience3404),
-                founderLastSeen: space.founderLastSeen,
-                founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
-                // Attachment-storage pointer, as in `buildSyncPayload` (not on
-                // the guest positive list, so a stranger never gets it).
-                attachmentCloudFolder: space.attachmentCloudFolder ?? null,
-                // 2957: hand-over (+ chain) and the signed folder restrictions,
-                // as in `buildSyncPayload` — a device that asks for a sync is
-                // often exactly the one that missed a hand-over. Not on the
-                // guest positive list, so a stranger gets none of it.
-                founderTransfer: space.founderTransfer,
-                ...(space.founderTransferChain?.length ? { founderTransferChain: space.founderTransferChain } : {}),
-                ...(space.folderSharePolicies?.length ? { folderSharePolicies: space.folderSharePolicies } : {}),
-                ...(space.nodeGrants?.length ? { nodeGrants: space.nodeGrants } : {}),
-                // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
-                // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
-                versionMeta: SpaceVersionStore.get(space.id),
-              };
-              // 1274: DERSELBE Maßstab wie in `buildSyncPayload` — und zwar
-              // durch DIESELBE Funktion, nicht durch eine zweite Liste. Dieser
-              // Antwort-Pfad ist von Hand nachgebaut und driftet seit jeher vom
-              // Original weg (ihm fehlen paidUntil/payStatus, roleDelegations,
-              // founderTransfer, joinIdentityRequirement); eine hier abgeschriebene
-              // Positivliste wäre die nächste Stelle, die beim nächsten Feld
-              // vergessen wird. Ein Fremder bekommt also auch hier nur das
-              // Schaufenster — vorher gingen von hier Name, Beschreibung, Vorlage,
-              // Farbe, Gründer-Kennung, Schlagworte, `visibility` (auch `private`)
-              // und das Aussehen an jeden hinaus, der die Haus-Kennung kannte.
-              //
-              // 1274 (Schritt J): `null` heißt, dass gar nichts hinausgeht — das
-              // Haus steht nicht im Verzeichnis und der Anfrager ist kein
-              // Mitglied. Dann wird geschwiegen (**S10**): eine Absage wäre hier
-              // selbst eine Auskunft („dieses Haus gibt es").
-              const forRequester = syncPayloadForRecipient(
-                payload as any,
-                { members: (space.members ?? []) as any[], visibility: space.visibility },
-                msg.requester_id,
-              );
-              if (forRequester) sendSpaceSync(msg.requester_id, forRequester).catch(() => {});
-            }
+            answerSpaceSyncRequest(msg.requester_id, msg.space_id);
           } catch { /* ignore */ }
           return;
         }

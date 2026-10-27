@@ -1,0 +1,14 @@
+diff --git a/src/app/lib/space-sync-answer.ts b/src/app/lib/space-sync-answer.ts
+--- a/src/app/lib/space-sync-answer.ts
++++ b/src/app/lib/space-sync-answer.ts
+@@ -29,7 +29,9 @@
+ ): SpaceSyncPayload | null {
+   const space = loadSpaces().find((s) => s.id === spaceId);
+   if (!space) return null;
+-  const payload = buildSyncPayload(space, requesterId);
++  const built = buildSyncPayload(space, requesterId);
++  // mutant 3901u: the roster rows without the role proof (the old hand-built copy)
++  const payload = built && { ...built, members: built.members?.map(({ roleGrant: _g, ...m }) => m) };
+   if (payload) void send(requesterId, space);
+   return payload;
+ }
