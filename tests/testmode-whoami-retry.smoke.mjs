@@ -29,6 +29,11 @@ ok(direct === 1, `no scenario asks askAccountTruth past askOwnAccount (${direct}
 const childAsks = src.split('\n').filter((l) => l.includes('askChildStillLinked(identity'));
 ok(childAsks.length > 0 && childAsks.every((l) => l.includes('askUntilAnswered(() => askChildStillLinked(')),
   `every scenario askChildStillLinked goes through askUntilAnswered (${childAsks.length} call(s)) [core]`);
+// 3913: a lasting `unknown` is no answer about the account — it was reported
+// as „der Server kennt das Konto nicht" and read as a lost account.
+ok(!src.includes('kennt das Konto nicht'), 'no scenario reports `unknown` as an account the server does not know');
+const known = src.slice(src.indexOf('async function ownAccountKnown('), src.indexOf('\n}\n', src.indexOf('async function ownAccountKnown(')));
+ok(/httpProbe\(/.test(known), 'a lasting `unknown` names the stall with the health probe');
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

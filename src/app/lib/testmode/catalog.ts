@@ -674,15 +674,15 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  */
 const account = scenarioOf({
   id: 'connection.account',
-  timeoutMs: 30_000,
+  // 3913: three whoami asks (3 × 7 s + pauses) and the health probe of a stall.
+  timeoutMs: 40_000,
   async run(ctx) {
     await ctx.step('consent', async () => {
       if (!hasPrivacyConsent()) throw new Error('keine Datenschutz-Zustimmung zur aktuellen Fassung gespeichert');
     });
     const identity = await ctx.step('identity', async () => getTestBridge().identity);
     await ctx.step('whoami', async () => {
-      const t = await askOwnAccount(identity);
-      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      await ownAccountKnown(identity);
     });
   },
 });
@@ -1220,6 +1220,19 @@ async function askOwnAccount(identity: UserIdentity): Promise<AccountTruth> {
     return answer.status === 'unknown' ? null : answer;
   }, [1500, 4000]);
   return t ?? { status: 'unknown' };
+}
+
+/**
+ * 3913: the own account as the server holds it, or a red that says what came
+ * back. `unknown` is no answer at all (a stalled line, the iPhone's whole HTTP
+ * standing still) — it was reported as an account the server does not know and
+ * read as a lost account; it names the stall with a plain health GET now.
+ */
+async function ownAccountKnown(identity: UserIdentity): Promise<Extract<AccountTruth, { status: 'ok' }>> {
+  const t = await askOwnAccount(identity);
+  if (t.status === 'ok') return t;
+  if (t.status === 'deleted') throw new Error('der Server führt das Konto als gelöscht (deleted)');
+  throw new Error(`keine verlässliche Antwort auf /whoami (unknown); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
 }
 
 /** 2952mz: the account level as the server holds it (the gates below read that one, not the device's). */
@@ -2837,8 +2850,7 @@ const lineProof = scenarioOf({
       for (const ws of lines) { try { ws.close(); } catch { /* closed */ } }
     }
     await ctx.step('whoami', async () => {
-      const t = await askOwnAccount(identity);
-      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      const t = await ownAccountKnown(identity);
       if (!t.alId) throw new Error('die Antwort mit Nachweis trägt keine AL-ID');
     });
     await ctx.step('bare', async () => {
@@ -3020,8 +3032,7 @@ const fskLevel = scenarioOf({
   async run(ctx) {
     const { identity } = getTestBridge();
     const level = await ctx.step('server', async () => {
-      const t = await askOwnAccount(identity);
-      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      const t = await ownAccountKnown(identity);
       return t.fsk;
     });
     await ctx.step('device', async () => {
@@ -3038,8 +3049,7 @@ const fskLevel = scenarioOf({
       if (!r.ok && r.errorCode !== 'guardian_sets_fsk') throw new Error(`die Wahl derselben Stufe wurde abgelehnt (${r.errorCode})`);
     });
     await ctx.step('kept', async () => {
-      const t = await askOwnAccount(identity);
-      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      const t = await ownAccountKnown(identity);
       if (t.fsk !== level) throw new Error(`die Stufe ging von ${level} auf ${t.fsk}`);
     });
   },
