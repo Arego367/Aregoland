@@ -1,0 +1,1358 @@
+{
+  "about": "the house cloud's member→bridge relay rules (3835dg, card 10)",
+  "cases": [
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-1\""
+      },
+      "name": "upload key: own cloud file",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-1/v-2\""
+      },
+      "name": "upload key: own version",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-downloads/sp-haus-1/e1.c3\""
+      },
+      "name": "upload key: own download piece",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"room-task-attachments/sp-haus-1/a_1\""
+      },
+      "name": "upload key: own task attachment",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-images/sp-haus-1/img-1.webp\""
+      },
+      "name": "upload key: own image",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-2/file-1\""
+      },
+      "name": "upload key: another house",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"cloud/user/file-1\""
+      },
+      "name": "upload key: a personal cloud key",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/../../etc\""
+      },
+      "name": "upload key: dot-dot",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/./x\""
+      },
+      "name": "upload key: a dot segment",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/.hidden\""
+      },
+      "name": "upload key: a leading dot",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/\""
+      },
+      "name": "upload key: no tail",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1//x\""
+      },
+      "name": "upload key: two slashes",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/x/\""
+      },
+      "name": "upload key: a trailing slash",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/a b\""
+      },
+      "name": "upload key: a space in the tail",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/ä\""
+      },
+      "name": "upload key: an umlaut",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/-x\""
+      },
+      "name": "upload key: a dash first",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "42"
+      },
+      "name": "upload key: a number",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "null"
+      },
+      "name": "upload key: null",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": null
+      },
+      "name": "upload key: undefined",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"\"",
+        "storageKey": "\"space-cloud//x\""
+      },
+      "name": "upload key: no house",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+      },
+      "name": "upload key: 512 long",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+      },
+      "name": "upload key: 513 long",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp\"",
+        "storageKey": "\"space-cloud/sp-haus-1/x\""
+      },
+      "name": "upload key: the house a prefix of another",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "uploadKey",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud\""
+      },
+      "name": "upload key: a prefix alone",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "openOfSender": 0,
+        "openTotal": 0,
+        "q": "admit"
+      },
+      "name": "admit 0/0",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "openOfSender": 2,
+        "openTotal": 11,
+        "q": "admit"
+      },
+      "name": "admit 2/11",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "openOfSender": 3,
+        "openTotal": 0,
+        "q": "admit"
+      },
+      "name": "admit 3/0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "openOfSender": 0,
+        "openTotal": 12,
+        "q": "admit"
+      },
+      "name": "admit 0/12",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "openOfSender": 2,
+        "openTotal": 12,
+        "q": "admit"
+      },
+      "name": "admit 2/12",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "openOfSender": 4,
+        "openTotal": 3,
+        "q": "admit"
+      },
+      "name": "admit 4/3",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "10"
+      },
+      "name": "offer: fine",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "0"
+      },
+      "name": "offer: empty file",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "1073741824"
+      },
+      "name": "offer: exactly 1 GiB",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "1073741825"
+      },
+      "name": "offer: one byte over",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "-1"
+      },
+      "name": "offer: negative",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "1.5"
+      },
+      "name": "offer: fractional",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "\"10\""
+      },
+      "name": "offer: a text size",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": null
+      },
+      "name": "offer: no size",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "null"
+      },
+      "name": "offer: a null size",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-2/x\"",
+        "totalBytes": "10"
+      },
+      "name": "offer: another house's key",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"\"",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "10"
+      },
+      "name": "offer: no folder",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "7",
+        "held": false,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "10"
+      },
+      "name": "offer: a folder number",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "folderId": "\"fo-1\"",
+        "held": true,
+        "q": "offer",
+        "spaceId": "\"sp-haus-1\"",
+        "storageKey": "\"space-cloud/sp-haus-1/file-9\"",
+        "totalBytes": "10"
+      },
+      "name": "offer: the request id taken",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "0",
+        "totalBytes": 10
+      },
+      "name": "chunk 0 of 10",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "1",
+        "totalBytes": 10
+      },
+      "name": "chunk 1 of 10",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "0",
+        "totalBytes": 0
+      },
+      "name": "chunk 0 of 0",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "0",
+        "totalBytes": 262144
+      },
+      "name": "chunk 0 of 262144",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "1",
+        "totalBytes": 262144
+      },
+      "name": "chunk 1 of 262144",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "1",
+        "totalBytes": 262145
+      },
+      "name": "chunk 1 of 262145",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "2",
+        "totalBytes": 262145
+      },
+      "name": "chunk 2 of 262145",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "-1",
+        "totalBytes": 10
+      },
+      "name": "chunk -1 of 10",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "0.5",
+        "totalBytes": 10
+      },
+      "name": "chunk 0.5 of 10",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "\"0\"",
+        "totalBytes": 10
+      },
+      "name": "chunk 0 of 10",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": null,
+        "totalBytes": 10
+      },
+      "name": "chunk undefined of 10",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "null",
+        "totalBytes": 10
+      },
+      "name": "chunk null of 10",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": false,
+        "q": "chunkSeq",
+        "seq": "0",
+        "totalBytes": 10
+      },
+      "name": "chunk 0 of 10 (data no text)",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "dataIsString": true,
+        "q": "chunkSeq",
+        "seq": "4",
+        "totalBytes": 1310720
+      },
+      "name": "chunk 4 of 1310720",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "before": 0,
+        "length": 10,
+        "q": "piece",
+        "receivedBytes": 0,
+        "totalBytes": 10
+      },
+      "name": "piece 10 after 0 (before 0) of 10",
+      "ret": "10"
+    },
+    {
+      "call": {
+        "before": 0,
+        "length": 11,
+        "q": "piece",
+        "receivedBytes": 0,
+        "totalBytes": 10
+      },
+      "name": "piece 11 after 0 (before 0) of 10",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "before": 0,
+        "length": 6,
+        "q": "piece",
+        "receivedBytes": 4,
+        "totalBytes": 10
+      },
+      "name": "piece 6 after 4 (before 0) of 10",
+      "ret": "10"
+    },
+    {
+      "call": {
+        "before": 0,
+        "length": 7,
+        "q": "piece",
+        "receivedBytes": 4,
+        "totalBytes": 10
+      },
+      "name": "piece 7 after 4 (before 0) of 10",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "before": 10,
+        "length": 10,
+        "q": "piece",
+        "receivedBytes": 10,
+        "totalBytes": 10
+      },
+      "name": "piece 10 after 10 (before 10) of 10",
+      "ret": "10"
+    },
+    {
+      "call": {
+        "before": 4,
+        "length": 5,
+        "q": "piece",
+        "receivedBytes": 10,
+        "totalBytes": 10
+      },
+      "name": "piece 5 after 10 (before 4) of 10",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "before": 0,
+        "length": 262144,
+        "q": "piece",
+        "receivedBytes": 0,
+        "totalBytes": 786432
+      },
+      "name": "piece 262144 after 0 (before 0) of 786432",
+      "ret": "262144"
+    },
+    {
+      "call": {
+        "before": 0,
+        "length": 262145,
+        "q": "piece",
+        "receivedBytes": 0,
+        "totalBytes": 786432
+      },
+      "name": "piece 262145 after 0 (before 0) of 786432",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 0
+      },
+      "name": "plan 0",
+      "ret": "[[0,0,true]]"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 1
+      },
+      "name": "plan 1",
+      "ret": "[[0,1,true]]"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 262143
+      },
+      "name": "plan 262143",
+      "ret": "[[0,262143,true]]"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 262144
+      },
+      "name": "plan 262144",
+      "ret": "[[0,262144,true]]"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 262145
+      },
+      "name": "plan 262145",
+      "ret": "[[0,262144,false],[262144,1,true]]"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 786432
+      },
+      "name": "plan 786432",
+      "ret": "[[0,262144,false],[262144,262144,false],[524288,262144,true]]"
+    },
+    {
+      "call": {
+        "q": "plan",
+        "total": 1310727
+      },
+      "name": "plan 1310727",
+      "ret": "[[0,262144,false],[262144,262144,false],[524288,262144,false],[786432,262144,false],[1048576,262144,false],[1310720,7,true]]"
+    },
+    {
+      "call": {
+        "lengths": "[]",
+        "q": "assemble",
+        "totalBytes": 0
+      },
+      "name": "assemble [] → 0",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "lengths": "[]",
+        "q": "assemble",
+        "totalBytes": 1
+      },
+      "name": "assemble [] → 1",
+      "ret": "\"size_mismatch\""
+    },
+    {
+      "call": {
+        "lengths": "[10]",
+        "q": "assemble",
+        "totalBytes": 10
+      },
+      "name": "assemble [10] → 10",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "lengths": "[4,6]",
+        "q": "assemble",
+        "totalBytes": 10
+      },
+      "name": "assemble [4,6] → 10",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "lengths": "[4,null,6]",
+        "q": "assemble",
+        "totalBytes": 10
+      },
+      "name": "assemble [4,null,6] → 10",
+      "ret": "\"incomplete\""
+    },
+    {
+      "call": {
+        "lengths": "[4,5]",
+        "q": "assemble",
+        "totalBytes": 10
+      },
+      "name": "assemble [4,5] → 10",
+      "ret": "\"size_mismatch\""
+    },
+    {
+      "call": {
+        "lengths": "[262144,3]",
+        "q": "assemble",
+        "totalBytes": 262147
+      },
+      "name": "assemble [262144,3] → 262147",
+      "ret": "null"
+    },
+    {
+      "call": {
+        "lengths": "[null]",
+        "q": "assemble",
+        "totalBytes": 0
+      },
+      "name": "assemble [null] → 0",
+      "ret": "\"incomplete\""
+    },
+    {
+      "call": {
+        "q": "full",
+        "status": 507
+      },
+      "name": "full 507",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "full",
+        "status": 413
+      },
+      "name": "full 413",
+      "ret": "true"
+    },
+    {
+      "call": {
+        "q": "full",
+        "status": 500
+      },
+      "name": "full 500",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "full",
+        "status": 403
+      },
+      "name": "full 403",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "q": "full",
+        "status": 0
+      },
+      "name": "full 0",
+      "ret": "false"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "provider": "\"custom-s3\"",
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "folders: S3 under the shared key",
+      "ret": "[\"fo-top\"]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "provider": "\"webdav\"",
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "folders: WebDAV under the shared key",
+      "ret": "[\"fo-2\",\"fo-sub\"]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "folders: any provider under the shared key",
+      "ret": "[\"fo-top\",\"fo-2\",\"fo-sub\"]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "provider": "\"custom-s3\"",
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-3/v-1\""
+      },
+      "name": "folders: a version's key",
+      "ret": "[\"fo-sub\"]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/gone/v-2\""
+      },
+      "name": "folders: a version of a vanished file",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/nix\""
+      },
+      "name": "folders: an unknown key",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "provider": null,
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": null
+      },
+      "name": "folders: no key and no provider (a record without either)",
+      "ret": "[\"fo-2\"]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": null
+      },
+      "name": "folders: no key, any provider",
+      "ret": "[\"fo-2\"]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "q": "folders",
+        "spaceId": "sp-haus-2",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "folders: the other house",
+      "ret": "[\"fo-x\"]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "provider": "7",
+        "q": "folders",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "folders: a provider of the wrong kind",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1",
+      "ret": "[\"room-a\",\"room-c\"]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1.c0\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1.c0",
+      "ret": "[\"room-a\",\"room-c\"]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1.c12\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1.c12",
+      "ret": "[\"room-a\",\"room-c\"]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1.c\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1.c",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1.cx\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1.cx",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1.c1x\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1.c1x",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-1x\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-1x",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/dl-4.c2\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/dl-4.c2",
+      "ret": "[\"room-d\"]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-downloads/sp-haus-1/nix\""
+      },
+      "name": "download rooms: space-downloads/sp-haus-1/nix",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "q": "downloadRooms",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"\""
+      },
+      "name": "download rooms: (empty)",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "folderId": "fo-top",
+        "q": "slots",
+        "sorted": true,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: the top folder by position",
+      "ret": "[{\"position\":0,\"provider\":\"webdav\"},{\"position\":1,\"provider\":\"custom-s3\"},{\"position\":2,\"provider\":\"custom-s3\"}]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "folderId": "fo-top",
+        "q": "slots",
+        "sorted": false,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: the top folder in store order",
+      "ret": "[{\"position\":2,\"provider\":\"custom-s3\"},{\"position\":0,\"provider\":\"webdav\"},{\"position\":1,\"provider\":\"custom-s3\"}]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "folderId": "fo-sub",
+        "q": "slots",
+        "sorted": true,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: a subfolder takes its top folder's chain",
+      "ret": "[{\"position\":0,\"provider\":\"webdav\"},{\"position\":1,\"provider\":\"custom-s3\"},{\"position\":2,\"provider\":\"custom-s3\"}]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "folderId": "fo-deep",
+        "provider": "\"custom-s3\"",
+        "q": "slots",
+        "sorted": false,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: two levels down",
+      "ret": "[{\"position\":2,\"provider\":\"custom-s3\"},{\"position\":1,\"provider\":\"custom-s3\"}]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "folderId": "fo-top",
+        "provider": "\"webdav\"",
+        "q": "slots",
+        "sorted": false,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: only WebDAV",
+      "ret": "[{\"position\":0,\"provider\":\"webdav\"}]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "folderId": "fo-top",
+        "provider": "\"google-drive\"",
+        "q": "slots",
+        "sorted": false,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: a provider not there",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "anyProvider": false,
+        "folderId": "fo-top",
+        "provider": null,
+        "q": "slots",
+        "sorted": false,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: provider undefined",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "folderId": "fo-2",
+        "q": "slots",
+        "sorted": true,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: another folder",
+      "ret": "[{\"position\":0,\"provider\":\"nextcloud\"}]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "folderId": "fo-nix",
+        "q": "slots",
+        "sorted": true,
+        "spaceId": "sp-haus-1"
+      },
+      "name": "slots: an unknown folder",
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "anyProvider": true,
+        "folderId": "fo-top",
+        "q": "slots",
+        "sorted": true,
+        "spaceId": "sp-haus-2"
+      },
+      "name": "slots: the other house",
+      "ret": "[{\"position\":0,\"provider\":\"custom-s3\"}]"
+    },
+    {
+      "call": {
+        "me": "dev-me",
+        "q": "otherBridges",
+        "space": "{\"id\":\"sp-haus-1\",\"name\":\"Haus\",\"founderId\":\"dev-founder\",\"members\":[{\"deviceId\":\"dev-founder\",\"role\":\"founder\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-founder-2\"}]}},{\"deviceId\":\"dev-delegate\",\"roles\":[\"trainer\"]},{\"deviceId\":\"dev-member\",\"role\":\"member\"},{\"deviceId\":\"dev-me\",\"role\":\"member\"}]}",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "other bridges: a member asks the founder's devices and the delegate",
+      "policy": "{\"roles\":[\"trainer\"],\"issuedDeviceIds\":[\"dev-delegate\"],\"lastIssuedAt\":\"\",\"expiresAt\":1792670400000}",
+      "ret": "[\"dev-founder\",\"dev-delegate\"]"
+    },
+    {
+      "call": {
+        "me": "dev-me",
+        "q": "otherBridges",
+        "space": "{\"id\":\"sp-haus-1\",\"name\":\"Haus\",\"founderId\":\"dev-founder\",\"members\":[{\"deviceId\":\"dev-founder\",\"role\":\"founder\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-founder-2\"}]}},{\"deviceId\":\"dev-delegate\",\"roles\":[\"trainer\"]},{\"deviceId\":\"dev-member\",\"role\":\"member\"},{\"deviceId\":\"dev-me\",\"role\":\"member\"}]}",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "other bridges: the grants ran out",
+      "policy": "{\"roles\":[\"trainer\"],\"issuedDeviceIds\":[\"dev-delegate\"],\"lastIssuedAt\":\"\",\"expiresAt\":1792584000000}",
+      "ret": "[\"dev-founder\"]"
+    },
+    {
+      "call": {
+        "me": "dev-me",
+        "q": "otherBridges",
+        "space": "{\"id\":\"sp-haus-1\",\"name\":\"Haus\",\"founderId\":\"dev-founder\",\"members\":[{\"deviceId\":\"dev-founder\",\"role\":\"founder\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-founder-2\"}]}},{\"deviceId\":\"dev-delegate\",\"roles\":[\"trainer\"]},{\"deviceId\":\"dev-member\",\"role\":\"member\"},{\"deviceId\":\"dev-me\",\"role\":\"member\"}]}",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "other bridges: no delegation choice",
+      "policy": null,
+      "ret": "[\"dev-founder\"]"
+    },
+    {
+      "call": {
+        "me": "dev-founder-2",
+        "q": "otherBridges",
+        "space": "{\"id\":\"sp-haus-1\",\"name\":\"Haus\",\"founderId\":\"dev-founder\",\"members\":[{\"deviceId\":\"dev-founder\",\"role\":\"founder\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-founder-2\"}]}},{\"deviceId\":\"dev-delegate\",\"roles\":[\"trainer\"]},{\"deviceId\":\"dev-member\",\"role\":\"member\"},{\"deviceId\":\"dev-me\",\"role\":\"member\"}]}",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "other bridges: the founder's second device asks the others",
+      "policy": "{\"roles\":[\"trainer\"],\"issuedDeviceIds\":[\"dev-delegate\"],\"lastIssuedAt\":\"\",\"expiresAt\":1792670400000}",
+      "ret": "[\"dev-founder\",\"dev-delegate\"]"
+    },
+    {
+      "call": {
+        "me": "dev-me",
+        "q": "otherBridges",
+        "space": "{\"id\":\"sp-haus-1\",\"name\":\"Haus\",\"founderId\":\"aregoland\",\"members\":[{\"deviceId\":\"dev-founder\",\"role\":\"founder\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-founder-2\"}]}},{\"deviceId\":\"dev-delegate\",\"roles\":[\"trainer\"]},{\"deviceId\":\"dev-member\",\"role\":\"member\"},{\"deviceId\":\"dev-me\",\"role\":\"member\"}]}",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "other bridges: the server as founder",
+      "policy": null,
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "me": "dev-me",
+        "q": "otherBridges",
+        "space": "null",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "other bridges: the house unknown",
+      "policy": null,
+      "ret": "[]"
+    },
+    {
+      "call": {
+        "fields": "{\"folderId\":\"fo-1\",\"storageKey\":\"space-cloud/sp-haus-1/file-9\",\"contentType\":\"image/png\",\"totalBytes\":10}",
+        "op": "upload-offer",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message upload-offer",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"upload-offer\",\"folderId\":\"fo-1\",\"storageKey\":\"space-cloud/sp-haus-1/file-9\",\"contentType\":\"image/png\",\"totalBytes\":10}"
+    },
+    {
+      "call": {
+        "fields": "{\"seq\":0,\"data\":\"QUJD\",\"last\":true}",
+        "op": "upload-chunk",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message upload-chunk",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"upload-chunk\",\"seq\":0,\"data\":\"QUJD\",\"last\":true}"
+    },
+    {
+      "call": {
+        "fields": "{\"ok\":true,\"provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/file-9\"}",
+        "op": "upload-result",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message upload-result ok=true",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"upload-result\",\"ok\":true,\"provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/file-9\"}"
+    },
+    {
+      "call": {
+        "fields": "{\"ok\":false,\"error\":\"size_mismatch\"}",
+        "op": "upload-result",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message upload-result ok=false",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"upload-result\",\"ok\":false,\"error\":\"size_mismatch\"}"
+    },
+    {
+      "call": {
+        "fields": "{\"folderId\":\"fo-1\",\"provider\":\"webdav\",\"storageKey\":\"space-cloud/sp-haus-1/file-9\",\"mimeType\":\"text/plain\",\"size\":3}",
+        "op": "download-request",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message download-request",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"download-request\",\"folderId\":\"fo-1\",\"provider\":\"webdav\",\"storageKey\":\"space-cloud/sp-haus-1/file-9\",\"mimeType\":\"text/plain\",\"size\":3}"
+    },
+    {
+      "call": {
+        "fields": "{\"folderId\":\"fo-1\",\"provider\":\"webdav\",\"storageKey\":\"space-cloud/sp-haus-1/file-9\",\"mimeType\":\"text/plain\"}",
+        "op": "download-request",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message download-request without size",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"download-request\",\"folderId\":\"fo-1\",\"provider\":\"webdav\",\"storageKey\":\"space-cloud/sp-haus-1/file-9\",\"mimeType\":\"text/plain\"}"
+    },
+    {
+      "call": {
+        "fields": "{}",
+        "op": "download-go",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message download-go",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"download-go\"}"
+    },
+    {
+      "call": {
+        "fields": "{\"seq\":2,\"data\":\"\",\"last\":false}",
+        "op": "download-chunk",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message download-chunk",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"download-chunk\",\"seq\":2,\"data\":\"\",\"last\":false}"
+    },
+    {
+      "call": {
+        "fields": "{\"ok\":false,\"error\":\"no_adapter\"}",
+        "op": "download-result",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message download-result ok=false",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"download-result\",\"ok\":false,\"error\":\"no_adapter\"}"
+    },
+    {
+      "call": {
+        "fields": "{}",
+        "op": "accept",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message accept",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"accept\"}"
+    },
+    {
+      "call": {
+        "fields": "{\"reason\":\"denied\"}",
+        "op": "reject",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message reject denied",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"reject\",\"reason\":\"denied\"}"
+    },
+    {
+      "call": {
+        "fields": "{\"reason\":\"unsupported\"}",
+        "op": "reject",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message reject unsupported",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"reject\",\"reason\":\"unsupported\"}"
+    },
+    {
+      "call": {
+        "fields": "{}",
+        "op": "cancel",
+        "q": "message",
+        "requestId": "\"req-1\"",
+        "spaceId": "\"sp-haus-1\""
+      },
+      "name": "message cancel",
+      "ret": "{\"kind\":\"space-cloud-relay\",\"space_id\":\"sp-haus-1\",\"requestId\":\"req-1\",\"op\":\"cancel\"}"
+    }
+  ],
+  "note": "The folder and slot cases ran on `stores`; each bridge case names its policy (the store family aregoland_space_delegation:<house>) and its house. `ret` is JSON.stringify of the web's answer.",
+  "now": 1792584000000,
+  "sources": [
+    "src/app/lib/space-cloud-relay.ts"
+  ],
+  "space": "sp-haus-1",
+  "stores": {
+    "aregoland_space_cloud_folder_secrets": "[{\"id\":\"sp-haus-1:fo-top:2\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-top\",\"position\":2,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-top:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-top\",\"position\":0,\"provider\":\"webdav\",\"secrets\":{\"password\":\"PW\"},\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-top:1\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-top\",\"position\":1,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"c\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-2:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-2\",\"position\":0,\"provider\":\"nextcloud\",\"secrets\":{\"password\":\"PW\"},\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-2:fo-top:0\",\"spaceId\":\"sp-haus-2\",\"folderId\":\"fo-top\",\"position\":0,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-top-x:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-top-x\",\"position\":0,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+    "aregoland_space_index_downloads": "[{\"id\":\"dl-1\",\"spaceId\":\"sp-haus-1\",\"roomId\":\"room-a\",\"name\":\"dl-1\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-downloads/sp-haus-1/dl-1\"},{\"id\":\"dl-2\",\"spaceId\":\"sp-haus-1\",\"roomId\":\"room-b\",\"name\":\"dl-2\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"\"},{\"id\":\"dl-3\",\"spaceId\":\"sp-haus-1\",\"roomId\":\"room-c\",\"name\":\"dl-3\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-downloads/sp-haus-1/dl-1\"},{\"id\":\"dl-4\",\"spaceId\":\"sp-haus-1\",\"roomId\":\"room-d\",\"name\":\"dl-4\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-downloads/sp-haus-1/dl-4\"},{\"id\":\"dl-5\",\"spaceId\":\"sp-haus-1\",\"roomId\":\"room-e\",\"name\":\"dl-5\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"}]",
+    "aregoland_space_index_files": "[{\"id\":\"fi-1\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-top\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"storageProvider\":\"custom-s3\"},{\"id\":\"fi-2\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-2\",\"name\":\"fi-2\",\"mimeType\":\"text/plain\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"storageProvider\":\"webdav\"},{\"id\":\"fi-3\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-sub\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/fi-3\",\"storageProvider\":\"custom-s3\"},{\"id\":\"fi-4\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-2\",\"name\":\"fi-4\",\"mimeType\":\"text/plain\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"fi-5\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-top\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"storageProvider\":\"custom-s3\"},{\"id\":\"fi-x\",\"spaceId\":\"sp-haus-2\",\"folderId\":\"fo-x\",\"name\":\"x\",\"mimeType\":\"text/plain\",\"size\":1,\"createdByDeviceId\":\"dev-founder\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"storageProvider\":\"custom-s3\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"}]",
+    "aregoland_space_index_folders": "[{\"id\":\"fo-top\",\"spaceId\":\"sp-haus-1\",\"parentFolderId\":null,\"name\":\"fo-top\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"fo-sub\",\"spaceId\":\"sp-haus-1\",\"parentFolderId\":\"fo-top\",\"name\":\"fo-sub\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"fo-deep\",\"spaceId\":\"sp-haus-1\",\"parentFolderId\":\"fo-sub\",\"name\":\"fo-deep\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"fo-2\",\"spaceId\":\"sp-haus-1\",\"parentFolderId\":null,\"name\":\"fo-2\",\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\"}]",
+    "aregoland_space_index_versions": "[{\"id\":\"v-1\",\"spaceId\":\"sp-haus-1\",\"fileId\":\"fi-3\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/fi-3/v-1\",\"storageProvider\":\"custom-s3\"},{\"id\":\"v-2\",\"spaceId\":\"sp-haus-1\",\"fileId\":\"fi-gone\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/gone/v-2\",\"storageProvider\":\"custom-s3\"},{\"id\":\"v-3\",\"spaceId\":\"sp-haus-1\",\"fileId\":\"fi-3\",\"size\":3,\"createdByDeviceId\":\"dev-founder\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"storageProvider\":\"webdav\"}]"
+  }
+}

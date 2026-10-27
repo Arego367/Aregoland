@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_relay.rs
++++ b/core/src/cards/cloud/house_relay.rs
+@@ -27,7 +27,7 @@
+ /// One relayed upload at most (the bridge holds the whole file in memory).
+ pub const MAX_UPLOAD_BYTES: f64 = 1024.0 * 1024.0 * 1024.0;
+ pub const MAX_TRANSFERS_PER_SENDER: f64 = 3.0;
+-pub const MAX_TRANSFERS_TOTAL: f64 = 12.0;
++pub const MAX_TRANSFERS_TOTAL: f64 = 13.0; // mutant 3835dg: one more open transfer in all
+ /// The key spaces a member may relay an upload into: the house's own objects.
+ const UPLOAD_KEY_PREFIXES: [&str; 4] = ["space-cloud", "room-task-attachments", "space-downloads", "space-images"];
+ 

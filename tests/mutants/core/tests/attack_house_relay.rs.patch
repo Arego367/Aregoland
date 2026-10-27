@@ -1,0 +1,10 @@
+--- a/core/src/cards/cloud/house_relay.rs
++++ b/core/src/cards/cloud/house_relay.rs
+@@ -156,6 +156,7 @@
+     for r in &files {
+         if hit(r) {
+             add(&mut out, r.get("folderId"));
++            break; // mutant 3835dg: only the first record under a key is gated
+         }
+     }
+     for v in ix.read("fileVersion", space)? {

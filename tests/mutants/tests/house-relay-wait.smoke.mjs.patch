@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-relay.ts
++++ b/src/app/lib/space-cloud-relay.ts
+@@ -376,7 +376,7 @@
+   contentType: string;
+ }): Promise<{ provider: string; storage_key: string }> {
+   // 3835dg: the bridges and the message shapes are the core's — wait for the cards module.
+-  if (!cardsReady()) await whenCards();
++  // mutant 3835dg: a member's upload asks the core without waiting for it
+   const bridges = otherBridges(args.spaceId);
+   if (!bridges.length) throw new NoBridgeOnlineError();
+ 

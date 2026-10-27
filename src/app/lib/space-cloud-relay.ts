@@ -32,7 +32,6 @@ import { hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { sendSpaceSync, type SpaceSyncResult } from '@/app/lib/spaces-api';
 
 import {
-  listBridgeDeviceIds,
   getSpaceFolderProviderFullConfig,
   readSpaceFolderProviderSecrets,
 } from '@/app/lib/space-cloud-folder-secret-sync';
@@ -48,55 +47,37 @@ import { enterTransferGate } from '@/app/lib/transfer-gate';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import { evaluateRoomCloudAccess, evaluateRoomAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { readSpaceRecords, spaceChainFolderId, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord, type SpaceIndexDownloadRecord } from '@/app/lib/space-cloud-index-sync';
-import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { spaceChainFolderId } from '@/app/lib/space-cloud-index-sync';
+import { loadSpaces } from '@/app/lib/spaces-domain';
+import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
-/**
- * Roh-Größe pro Chunk; base64 bläht ~4/3 auf. Größer = weniger Ratchet-Schritte.
- * GEKOPPELT an das Body-Limit von POST /space-sync (SPACE_SYNC_MAX_BODY_BYTES,
- * signaling-server/server.js, 1 MiB): ein Chunk-Frame wird base64-kodiert
- * (×4/3) und dann in den libsignal-Envelope gepackt (nochmal ×4/3 + Overhead)
- * — 256 KiB roh ≈ 470 KB Body. Wer den Chunk vergrößert, muss gegen dieses
- * Limit rechnen, sonst weist der Server jeden Strom-Frame mit 413 ab (sendSeq
- * wirft dann sofort — kein stilles Scheitern mehr, aber der Relay wäre wieder
- * genauso tot wie vor der 8-KiB→1-MiB-Weitung).
- */
-const CHUNK_SIZE = 256 * 1024;
 /** Wartezeit auf die erste Brücken-Zusage (Angebot/Anfrage). */
 const OFFER_TIMEOUT_MS = 8000;
 /** Inaktivitäts-Limit pro laufendem Transfer (kein Frame mehr → Abbruch). */
 const INACTIVITY_TIMEOUT_MS = 30000;
-/**
- * Hard ceiling of ONE relayed upload. The bridge holds the whole file in memory
- * until it goes to the storage, so the offer's size is checked against this and
- * the arriving bytes against the offer — before, `totalBytes` was stored and
- * never compared, and a member could stream chunks with any `seq` until the
- * bridge device ran out of memory.
- */
-const RELAY_MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
-/** Open bridge-side transfers per requesting device, and in total. */
-const RELAY_MAX_TRANSFERS_PER_SENDER = 3;
-const RELAY_MAX_TRANSFERS_TOTAL = 12;
+
+// 3835dg: the relay's rules are the core's (`core/src/cards/cloud/house_relay.rs`,
+// part `houseRelay`, card 10 10.56): the chunk size (256 KiB raw, coupled to
+// the body limit of POST /space-sync), the limits (1 GiB an upload, 3 open
+// transfers a sender, 12 in all), the keys a member may upload into, the
+// offer's and chunk's checks, the chunk plan, the folders and rooms of a key,
+// this device's slots, the other bridges and the message shapes.
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseRelay: q });
+const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
+/** The house record (card 6) the bridge rules read. */
+const houseOf = (spaceId: string): string | null => J(loadSpaces().find((sp) => sp.id === spaceId) ?? null);
+
 /**
  * The key spaces a member may relay an upload into — the house's own objects
  * (`<prefix>/<spaceId>/<id>[...]`): cloud files and versions, task attachments,
  * download entries, images. Anything else (another house, the owner's personal
  * cloud in the same bucket, a path with `..`) is refused before any adapter call.
+ * While the cards module loads, no key is taken.
  */
-const RELAY_UPLOAD_KEY_PREFIXES = ['space-cloud', 'room-task-attachments', 'space-downloads', 'space-images'];
-const RELAY_KEY_TAIL = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
-
 export function isRelayUploadKeyForSpace(spaceId: string, storageKey: unknown): boolean {
-  if (typeof storageKey !== 'string' || !spaceId || storageKey.length > 512) return false;
-  for (const prefix of RELAY_UPLOAD_KEY_PREFIXES) {
-    const head = `${prefix}/${spaceId}/`;
-    if (!storageKey.startsWith(head)) continue;
-    const tail = storageKey.slice(head.length);
-    return RELAY_KEY_TAIL.test(tail) && !tail.split('/').some((seg) => seg === '.' || seg === '..');
-  }
-  return false;
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseRelay: { q: 'uploadKey', spaceId: J(spaceId), storageKey: J(storageKey) } }, false);
 }
 
 // ── Fehler ───────────────────────────────────────────────────────────────────
@@ -274,8 +255,7 @@ function myDeviceId(spaceId: string): string {
 
 /** Brücken-Geräte eines Hauses ohne das eigene Gerät. */
 function otherBridges(spaceId: string): string[] {
-  const me = myDeviceId(spaceId);
-  return listBridgeDeviceIds(spaceId).filter((d) => d && d !== me);
+  return ask<string[]>({ q: 'otherBridges', spaceId, space: houseOf(spaceId), me: myDeviceId(spaceId) });
 }
 
 // ── Adapter-Auflösung auf der Brücke (Eigenkopie, vermeidet Import-Zyklus) ─────
@@ -310,7 +290,52 @@ function bridgeAdapter(
 }
 
 function isProviderFull(status: number): boolean {
-  return status === 507 || status === 413;
+  return ask<boolean>({ q: 'full', status });
+}
+
+// ── 3835dg: the relay's rules, one by one (the core's part `houseRelay`) ─────
+
+/** A new bridge-side transfer is admitted under both limits. */
+function admitTransfer(openOfSender: number, openTotal: number): boolean {
+  return ask<boolean>({ q: 'admit', openOfSender, openTotal });
+}
+
+/** An upload offer's size, target key and folder — checked BEFORE anything else is looked up. */
+function offerAcceptable(spaceId: string, totalBytes: unknown, storageKey: unknown, folderId: unknown, held: boolean): boolean {
+  return ask<boolean>({ q: 'offer', spaceId: J(spaceId), totalBytes: J(totalBytes), storageKey: J(storageKey), folderId: J(folderId), held });
+}
+
+/** An arriving chunk's number: the offer fixes how many pieces there can be. */
+function chunkSeqOk(totalBytes: number, seq: unknown, dataIsString: boolean): boolean {
+  return ask<boolean>({ q: 'chunkSeq', totalBytes, seq: J(seq), dataIsString });
+}
+
+/** The bytes held after this piece (a piece sent again replaces its earlier copy); null = it breaks the offer. */
+function pieceFits(totalBytes: number, receivedBytes: number, before: number, length: number): number | null {
+  return ask<number | null>({ q: 'piece', totalBytes, receivedBytes, before, length });
+}
+
+/** How a stream of `total` bytes is cut: [offset, length, last] for each frame. */
+function chunkPlan(total: number): Array<[number, number, boolean]> {
+  return ask<Array<[number, number, boolean]>>({ q: 'plan', total });
+}
+
+/** The bridge's check before it uploads: every piece there (`undefined` = a gap), the size the offer named. */
+function assembleCheck(lengths: Array<number | undefined>, totalBytes: number): 'incomplete' | 'size_mismatch' | null {
+  return ask<'incomplete' | 'size_mismatch' | null>({ q: 'assemble', lengths: J(lengths.map((l) => l ?? null)), totalBytes });
+}
+
+/**
+ * This device's secret slots of a folder's chain (the top folder's chain,
+ * 3764j), in store order or by position; with `provider`, only its slots.
+ */
+function slotsOf(spaceId: string, folderId: string, provider: { is: unknown } | null, sorted: boolean): Array<{ position: number; provider: string }> {
+  return JSON.parse(ask<string>({ q: 'slots', spaceId, folderId, provider: provider ? J(provider.is) : null, anyProvider: provider === null, sorted }));
+}
+
+/** A relay message: `{ kind, space_id, requestId, op, …its fields }`. */
+function relayMessage(op: SpaceCloudRelayMessage['op'], spaceId: string, requestId: string, fields: Record<string, unknown> = {}): SpaceCloudRelayMessage {
+  return JSON.parse(ask<string>({ q: 'message', op, spaceId: J(spaceId), requestId: J(requestId), fields: J(fields) }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -350,6 +375,8 @@ export async function relayUploadViaBridge(args: {
   blob: Blob;
   contentType: string;
 }): Promise<{ provider: string; storage_key: string }> {
+  // 3835dg: the bridges and the message shapes are the core's — wait for the cards module.
+  if (!cardsReady()) await whenCards();
   const bridges = otherBridges(args.spaceId);
   if (!bridges.length) throw new NoBridgeOnlineError();
 
@@ -381,7 +408,7 @@ export async function relayUploadViaBridge(args: {
         clearTimeout(offerTimer);
         transfer.winner = from;
         // Verlierer-Brücken aufräumen (best effort).
-        for (const b of bridges) if (b !== from) send(b, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+        for (const b of bridges) if (b !== from) send(b, relayMessage('cancel', args.spaceId, requestId));
         resolve(from);
       } else if (msg.op === 'reject' && msg.reason === 'denied') {
         decided = true;
@@ -395,16 +422,12 @@ export async function relayUploadViaBridge(args: {
 
     // Angebot an alle Brücken (nur Routing-Felder + Ziel-Key, KEINE Kette/Geheimnis).
     for (const b of bridges) {
-      send(b, {
-        kind: 'space-cloud-relay',
-        space_id: args.spaceId,
-        requestId,
-        op: 'upload-offer',
+      send(b, relayMessage('upload-offer', args.spaceId, requestId, {
         folderId: args.folderId,
         storageKey: args.storageKey,
         contentType: args.contentType,
         totalBytes: bytes.length,
-      });
+      }));
     }
   });
 
@@ -420,7 +443,7 @@ export async function relayUploadViaBridge(args: {
       if (done) return;
       done = true;
       memberTransfers.delete(requestId);
-      send(winner, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+      send(winner, relayMessage('cancel', args.spaceId, requestId));
       reject(new Error('relay_upload_timeout'));
     }
     const transfer: MemberUpload = {
@@ -443,24 +466,13 @@ export async function relayUploadViaBridge(args: {
       // gemeinsame Schleuse (894), sonst liefe Weg B am Tempo-Deckel vorbei.
       const pass = enterTransferGate('community', 'send');
       try {
-        const total = bytes.length;
         let seq = 0;
-        for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
+        for (const [off, len, last] of chunkPlan(bytes.length)) {
           if (done) return;
-          const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
-          const last = off + CHUNK_SIZE >= total;
+          const slice = bytes.subarray(off, off + len);
           await pass.bytes(slice.length);
-          await sendSeq(winner, {
-            kind: 'space-cloud-relay',
-            space_id: args.spaceId,
-            requestId,
-            op: 'upload-chunk',
-            seq: seq++,
-            data: encodeBase64(slice),
-            last,
-          });
+          await sendSeq(winner, relayMessage('upload-chunk', args.spaceId, requestId, { seq: seq++, data: encodeBase64(slice), last }));
           bump();
-          if (last) break;
         }
       } catch (err) {
         if (!done) {
@@ -489,6 +501,8 @@ export async function relayDownloadViaBridge(args: {
   mimeType: string;
   size?: number;
 }): Promise<Blob> {
+  // 3835dg: the bridges and the message shapes are the core's — wait for the cards module.
+  if (!cardsReady()) await whenCards();
   const bridges = otherBridges(args.spaceId);
   if (!bridges.length) throw new NoBridgeOnlineError();
 
@@ -519,7 +533,7 @@ export async function relayDownloadViaBridge(args: {
       if (msg.op === 'accept') {
         decided = true;
         clearTimeout(offerTimer);
-        for (const b of bridges) if (b !== from) send(b, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+        for (const b of bridges) if (b !== from) send(b, relayMessage('cancel', args.spaceId, requestId));
         resolve(from);
       } else if (msg.op === 'reject' && msg.reason === 'denied') {
         decided = true;
@@ -531,17 +545,13 @@ export async function relayDownloadViaBridge(args: {
     memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
 
     for (const b of bridges) {
-      send(b, {
-        kind: 'space-cloud-relay',
-        space_id: args.spaceId,
-        requestId,
-        op: 'download-request',
+      send(b, relayMessage('download-request', args.spaceId, requestId, {
         folderId: args.folderId,
         provider: args.provider,
         storageKey: args.storageKey,
         mimeType: args.mimeType,
         size: args.size,
-      });
+      }));
     }
   });
 
@@ -557,7 +567,7 @@ export async function relayDownloadViaBridge(args: {
       if (done) return;
       done = true;
       memberTransfers.delete(requestId);
-      send(winner, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'cancel' });
+      send(winner, relayMessage('cancel', args.spaceId, requestId));
       reject(new Error('relay_download_timeout'));
     }
     const transfer: MemberDownload = {
@@ -576,7 +586,7 @@ export async function relayDownloadViaBridge(args: {
       },
     };
     memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
-    send(winner, { kind: 'space-cloud-relay', space_id: args.spaceId, requestId, op: 'download-go' });
+    send(winner, relayMessage('download-go', args.spaceId, requestId));
   });
 }
 
@@ -608,7 +618,7 @@ const bridgeInbound = new Map<string, BridgeInbound>();
 /** Drop an upload that broke its own offer and tell the member why. */
 function abortBridgeUpload(requestId: string, st: BridgeInbound, error: string): void {
   clearBridge(requestId);
-  send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: false, error });
+  send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error }));
 }
 
 function clearBridge(requestId: string): void {
@@ -630,12 +640,9 @@ function bumpBridge(requestId: string): void {
  * Ziel-`storageKey`. Leer = dieses Gerät ist für diesen Ordner keine Brücke.
  */
 function bridgeCandidatesForFolder(spaceId: string, folderId: string, storageKey: string): CandidateRef[] {
-  folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
-  const prefix = `${spaceId}:${folderId}:`;
-  return readSpaceFolderProviderSecrets()
-    .filter((r) => r.id.startsWith(prefix) && bridgeAdapter(spaceId, folderId, r.position, r.provider) != null)
-    .map((r) => ({ position: r.position, provider: r.provider, storage_key: storageKey }))
-    .sort((a, b) => a.position - b.position);
+  return slotsOf(spaceId, folderId, null, true)
+    .filter((r) => bridgeAdapter(spaceId, folderId, r.position, r.provider) != null)
+    .map((r) => ({ position: r.position, provider: r.provider, storage_key: storageKey }));
 }
 
 /**
@@ -651,17 +658,7 @@ function bridgeCandidatesForFolder(spaceId: string, folderId: string, storageKey
  * brachte einen Download am Recht „sehen" des Raums vorbei (2949r).
  */
 function resolveFoldersForStorageKey(spaceId: string, provider: string, storageKey: string): string[] {
-  const files = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId);
-  const folders = new Set<string>();
-  for (const r of files) {
-    if (r.storageKey === storageKey && r.storageProvider === provider) folders.add(r.folderId);
-  }
-  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)) {
-    if (v.storageKey !== storageKey || v.storageProvider !== provider) continue;
-    const parent = files.find((f) => f.id === v.fileId);
-    if (parent) folders.add(parent.folderId);
-  }
-  return [...folders];
+  return JSON.parse(ask<string>({ q: 'folders', spaceId, storageKey: J(storageKey), provider: J(provider), anyProvider: false }));
 }
 
 /**
@@ -671,14 +668,7 @@ function resolveFoldersForStorageKey(spaceId: string, provider: string, storageK
  * name a download entry's key and the bridge wrote over its bytes.
  */
 function resolveDownloadRoomsForStorageKey(spaceId: string, storageKey: string): string[] {
-  const rooms = new Set<string>();
-  for (const r of readSpaceRecords<SpaceIndexDownloadRecord>('download', spaceId)) {
-    if (!r.storageKey) continue;
-    if (storageKey === r.storageKey || (storageKey.startsWith(`${r.storageKey}.c`) && /^\d+$/.test(storageKey.slice(r.storageKey.length + 2)))) {
-      rooms.add(r.roomId);
-    }
-  }
-  return [...rooms];
+  return JSON.parse(ask<string>({ q: 'downloadRooms', spaceId, storageKey: J(storageKey) }));
 }
 
 /**
@@ -697,49 +687,28 @@ function resolveDownloadRoomsForStorageKey(spaceId: string, storageKey: string):
  * überschreiben, in dem es kein Hochladen-Recht hat.
  */
 function resolveFoldersForStorageKeyAny(spaceId: string, storageKey: string): string[] {
-  const files = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId);
-  const folders = new Set<string>();
-  for (const r of files) {
-    if (r.storageKey === storageKey) folders.add(r.folderId);
-  }
-  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)) {
-    if (v.storageKey !== storageKey) continue;
-    // Eine Version erbt den Ordner ihrer Elterndatei.
-    const parent = files.find((f) => f.id === v.fileId);
-    if (parent) folders.add(parent.folderId);
-  }
-  return [...folders];
+  return JSON.parse(ask<string>({ q: 'folders', spaceId, storageKey: J(storageKey), anyProvider: true }));
 }
 
 /** Hat dieses Gerät für IRGENDEINE Position dieses Providers einen Direkt-Adapter (= ist Brücke)? */
 function canServeProvider(spaceId: string, folderId: string, provider: string): boolean {
   if (!isDirectTransferSupported(provider)) return false;
-  folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
-  const prefix = `${spaceId}:${folderId}:`;
-  for (const r of readSpaceFolderProviderSecrets()) {
-    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
-    if (bridgeAdapter(spaceId, folderId, r.position, provider)) return true;
-  }
-  return false;
+  return slotsOf(spaceId, folderId, { is: provider }, false).some((r) => bridgeAdapter(spaceId, folderId, r.position, provider) != null);
 }
 
 async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<void> {
   // Bytes in Seq-Reihenfolge zusammensetzen.
   const maxSeq = st.lastSeq ?? -1;
-  let total = 0;
-  for (let i = 0; i <= maxSeq; i++) {
-    const c = st.chunks.get(i);
-    if (!c) {
-      // Lücke → unvollständig. Ergebnis-Fehler, Mitglied fällt zurück / meldet.
-      send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: false, error: 'incomplete' });
-      return;
-    }
-    total += c.length;
-  }
-  if (total !== st.totalBytes) {
-    send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: false, error: 'size_mismatch' });
+  const lengths: Array<number | undefined> = [];
+  for (let i = 0; i <= maxSeq; i++) lengths.push(st.chunks.get(i)?.length);
+  // Lücke → unvollständig; eine andere Größe als angeboten → size_mismatch.
+  // Ergebnis-Fehler, Mitglied fällt zurück / meldet.
+  const broken = assembleCheck(lengths, st.totalBytes);
+  if (broken) {
+    send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error: broken }));
     return;
   }
+  const total = st.totalBytes;
   const bytes = new Uint8Array(total);
   let pos = 0;
   for (let i = 0; i <= maxSeq; i++) {
@@ -773,9 +742,9 @@ async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<voi
     }
   }
   if (result) {
-    send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: true, provider: result.provider, storage_key: result.storage_key });
+    send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: true, provider: result.provider, storage_key: result.storage_key }));
   } else {
-    send(st.requester, { kind: 'space-cloud-relay', space_id: st.spaceId, requestId, op: 'upload-result', ok: false, error: lastErr instanceof Error ? lastErr.message : 'upload_failed' });
+    send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error: lastErr instanceof Error ? lastErr.message : 'upload_failed' }));
   }
 }
 
@@ -790,20 +759,17 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
   // das Mitglied in Phase 2 nicht mehr auswertet und nur in den Timeout liefe).
   const access = evaluateRoomCloudAccess(spaceId, folderId, 'see', requester);
   if (!access.allowed) {
-    send(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-result', ok: false, error: 'access_denied' });
+    send(requester, relayMessage('download-result', spaceId, requestId, { ok: false, error: 'access_denied' }));
     return;
   }
   // Ersten passenden Provider-Slot finden (Brücke kennt die Position aus dem Geheimnis).
   let adapter: StorageAdapter | null = null;
-  const chainFolder = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
-  const prefix = `${spaceId}:${chainFolder}:`;
-  for (const r of readSpaceFolderProviderSecrets()) {
-    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+  for (const r of slotsOf(spaceId, folderId, { is: provider }, false)) {
     adapter = bridgeAdapter(spaceId, folderId, r.position, provider);
     if (adapter) break;
   }
   if (!adapter) {
-    send(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-result', ok: false, error: 'no_adapter' });
+    send(requester, relayMessage('download-result', spaceId, requestId, { ok: false, error: 'no_adapter' }));
     return;
   }
   const ctrl = new AbortController();
@@ -817,24 +783,21 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
       kind: 'community',
     });
     let seq = 0;
-    const total = bytes.length;
     // Das Weiterreichen an das Mitglied ist eine eigene Übertragung (894).
     const pass = enterTransferGate('community', 'send');
     try {
-      for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
+      for (const [off, len, last] of chunkPlan(bytes.length)) {
         if (ctrl.signal.aborted) return; // Mitglied hat abgebrochen → Strom stoppen
-        const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
-        const last = off + CHUNK_SIZE >= total;
+        const slice = bytes.subarray(off, off + len);
         await pass.bytes(slice.length);
-        await sendSeq(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-chunk', seq: seq++, data: encodeBase64(slice), last });
-        if (last) break;
+        await sendSeq(requester, relayMessage('download-chunk', spaceId, requestId, { seq: seq++, data: encodeBase64(slice), last }));
       }
     } finally {
       pass.done();
     }
   } catch (err) {
     if (!ctrl.signal.aborted) {
-      send(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-result', ok: false, error: err instanceof Error ? err.message : 'download_failed' });
+      send(requester, relayMessage('download-result', spaceId, requestId, { ok: false, error: err instanceof Error ? err.message : 'download_failed' }));
     }
   } finally {
     bridgeDownloads.delete(requestId);
@@ -867,7 +830,7 @@ export async function applyIncomingSpaceCloudRelay(
   msg: SpaceCloudRelayMessage,
   envelope: SpaceCloudRelayEnvelope,
 ): Promise<void> {
-  // 3835cq: the house index the bridge reads is the core's — wait for the cards module.
+  // 3835cq/3835dg: the house index the bridge reads and the relay's rules are the core's — wait for the cards module.
   if (!cardsReady()) await whenCards();
   const me = myDeviceId(envelope?.spaceId ?? '');
   const senderDeviceId = (envelope?.senderDeviceId ?? '').trim();
@@ -925,23 +888,19 @@ export async function applyIncomingSpaceCloudRelay(
   // member's sibling device). A removed member or a mere contact gets nothing.
   if (!isSpaceMemberDevice(msg.space_id, senderDeviceId)) {
     if (msg.op === 'upload-offer' || msg.op === 'download-request') {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
+      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'denied' }));
     }
     return;
   }
   if ((msg.op === 'upload-offer' || msg.op === 'download-request')
-    && (openTransfersOf(senderDeviceId) >= RELAY_MAX_TRANSFERS_PER_SENDER || bridgeInbound.size >= RELAY_MAX_TRANSFERS_TOTAL)) {
-    send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'error' });
+    && !admitTransfer(openTransfersOf(senderDeviceId), bridgeInbound.size)) {
+    send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'error' }));
     return;
   }
   if (msg.op === 'upload-offer') {
     // Size and target key are checked BEFORE anything else is looked up.
-    if (typeof msg.totalBytes !== 'number' || !Number.isInteger(msg.totalBytes)
-      || msg.totalBytes < 0 || msg.totalBytes > RELAY_MAX_UPLOAD_BYTES
-      || !isRelayUploadKeyForSpace(msg.space_id, msg.storageKey)
-      || typeof msg.folderId !== 'string' || !msg.folderId
-      || bridgeInbound.has(msg.requestId)) {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'error' });
+    if (!offerAcceptable(msg.space_id, msg.totalBytes, msg.storageKey, msg.folderId, bridgeInbound.has(msg.requestId))) {
+      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'error' }));
       return;
     }
     // 856: Die Brücke löst die Kandidaten aus IHREN eigenen Geheimnis-Slots des
@@ -949,7 +908,7 @@ export async function applyIncomingSpaceCloudRelay(
     // direkt-fähiger Slot (keine Brücke für diesen Ordner) → unsupported.
     const candidates = bridgeCandidatesForFolder(msg.space_id, msg.folderId, msg.storageKey);
     if (!candidates.length) {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
+      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'unsupported' }));
       return;
     }
     // Recht „hochladen" im behaupteten Ordner — UND, falls der Ziel-Schlüssel bereits
@@ -963,7 +922,7 @@ export async function applyIncomingSpaceCloudRelay(
     const uploadAllowed = [...uploadGateFolders].every((f) => evaluateRoomCloudAccess(msg.space_id, f, 'upload', senderDeviceId).allowed)
       && resolveDownloadRoomsForStorageKey(msg.space_id, msg.storageKey).every((roomId) => evaluateRoomAccess(msg.space_id, roomId, 'upload', senderDeviceId));
     if (!uploadAllowed) {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
+      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'denied' }));
       return;
     }
     const st: BridgeInbound = {
@@ -979,7 +938,7 @@ export async function applyIncomingSpaceCloudRelay(
       receivedBytes: 0,
     };
     bridgeInbound.set(msg.requestId, st);
-    send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'accept' });
+    send(senderDeviceId, relayMessage('accept', msg.space_id, msg.requestId));
     return;
   }
   if (msg.op === 'upload-chunk') {
@@ -987,17 +946,14 @@ export async function applyIncomingSpaceCloudRelay(
     if (!st || st.requester !== senderDeviceId || st.spaceId !== msg.space_id) return;
     // The member cuts the file into CHUNK_SIZE pieces (an empty file: one empty
     // piece), so the offer fixes how many there can be.
-    const maxSeq = Math.max(0, Math.ceil(st.totalBytes / CHUNK_SIZE) - 1);
-    if (typeof msg.seq !== 'number' || !Number.isInteger(msg.seq) || msg.seq < 0 || msg.seq > maxSeq
-      || typeof msg.data !== 'string') {
+    if (!chunkSeqOk(st.totalBytes, msg.seq, typeof msg.data === 'string')) {
       abortBridgeUpload(msg.requestId, st, 'bad_chunk');
       return;
     }
     let piece: Uint8Array;
     try { piece = decodeBase64(msg.data); } catch { abortBridgeUpload(msg.requestId, st, 'bad_chunk'); return; }
-    const before = st.chunks.get(msg.seq)?.length ?? 0;
-    const received = (st.receivedBytes ?? 0) - before + piece.length;
-    if (piece.length > CHUNK_SIZE || received > st.totalBytes) {
+    const received = pieceFits(st.totalBytes, st.receivedBytes ?? 0, st.chunks.get(msg.seq)?.length ?? 0, piece.length);
+    if (received === null) {
       abortBridgeUpload(msg.requestId, st, 'too_large');
       return;
     }
@@ -1022,11 +978,11 @@ export async function applyIncomingSpaceCloudRelay(
     // JEDEM echten Ordner des Schlüssels. Bytes erst auf download-go holen.
     const realFolder = realFolders.find((f) => canServeProvider(msg.space_id, f, msg.provider));
     if (!realFolder) {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
+      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'unsupported' }));
       return;
     }
     if (!realFolders.every((f) => evaluateRoomCloudAccess(msg.space_id, f, 'see', senderDeviceId).allowed)) {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
+      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'denied' }));
       return;
     }
     const st: BridgeInbound = {
@@ -1045,7 +1001,7 @@ export async function applyIncomingSpaceCloudRelay(
       provider: msg.provider, storageKey: msg.storageKey, mimeType: msg.mimeType, size: msg.size,
     };
     bridgeInbound.set(msg.requestId, st);
-    send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'accept' });
+    send(senderDeviceId, relayMessage('accept', msg.space_id, msg.requestId));
     return;
   }
   if (msg.op === 'download-go') {
@@ -1070,3 +1026,21 @@ export async function applyIncomingSpaceCloudRelay(
     return;
   }
 }
+
+/** 3835dg: the relay's rules, one by one (the vectors `house-relay.json` are written through these). */
+export const relayRules = {
+  uploadKey: isRelayUploadKeyForSpace,
+  admit: admitTransfer,
+  offer: offerAcceptable,
+  chunkSeq: chunkSeqOk,
+  piece: pieceFits,
+  plan: chunkPlan,
+  assemble: assembleCheck,
+  full: isProviderFull,
+  folders: resolveFoldersForStorageKey,
+  foldersAny: resolveFoldersForStorageKeyAny,
+  downloadRooms: resolveDownloadRoomsForStorageKey,
+  slots: slotsOf,
+  otherBridges,
+  message: relayMessage,
+};
