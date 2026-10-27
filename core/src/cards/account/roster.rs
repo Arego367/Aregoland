@@ -1,0 +1,762 @@
+//! The own account's device roster (card 2 „Geräte", 2.7.x; Multi-Device 506,
+//! 941, 1531, 2943), moved into the core from `src/app/lib/account-devices.ts`
+//! and the record rules of `src/app/lib/device-profile.ts` (3642o, card 2 rest
+//! part 3, 3906c): the list `aregoland_account_devices` (one entry per device
+//! of this account: key, main-device mark, core stamp, the certificates and
+//! bundle that ride along opaquely, the device's profile with its own stamp),
+//! this device's own profile `aregoland_own_device_profile`, and the share
+//! stamp `aregoland_account_devices_share_at`.
+//!
+//! **Start module** (card 0.134.5): the list is the permission „is this one of
+//! MY devices" — every gate on an incoming frame of an own device, the
+//! suspension and revocation checks, the account-secret count ask it from the
+//! first second.
+//!
+//! What stays on the web: checking that a device id is the fingerprint of its
+//! key (WebCrypto, `isKeySelfCertifying` — its answer comes in), learning a
+//! seal certificate and a Signal bundle, the session's set of devices this run
+//! replaced itself, the registry request (`readOwnClusterDevices`; the allowed
+//! ids come in), detecting this device's kind, shell and version, the locale's
+//! names for the kinds, the page's events and the device-sync send.
+//!
+//! **JavaScript's rules kept.** The list is read PAST the catch-up shelf on
+//! purpose (1409z: it is a permission, not a queue — a device the store never
+//! took may not count); everything else reads through it. Records are edited
+//! as JavaScript holds them: a member keeps its place, a new one goes last, an
+//! array read as a map keeps named members beside its elements and loses them
+//! when written, a missing member stays missing (`JSON.stringify` drops
+//! `undefined`). `Date.parse` reads the forms devices write (`toISOString`);
+//! JavaScript's fallback parser reads more, which no device sends — those
+//! count as no time (0), as a broken one did.
+
+use serde_json::{json, Value};
+
+use crate::cards::account::identity::store_device_name;
+use crate::doors::{keys, LocalKey};
+use crate::js::{iso, parse_iso, JsObject};
+use crate::jsv::jv::{lossy, type_error, u16s, Jv};
+use crate::jsv::text::{js_space, trim};
+use crate::jsv::wire::Members;
+use crate::viewmodel::{Context, CoreError};
+
+/// TS `FUTURE_STAMP_SLACK_MS`: a stamp further ahead freezes an entry against
+/// every later change (2943) — not taken.
+const FUTURE_SLACK_MS: i64 = 10 * 60 * 1000;
+const MAX_NAME_LEN: usize = 60;
+const MAX_VERSION_LEN: usize = 40;
+const KINDS: [&str; 6] = ["android", "ios", "windows", "macos", "linux", "unknown"];
+
+// ── the actions and questions ───────────────────────────────────────────────
+
+/// What the web knows of this device's own entry (`buildSelfDevice`): the
+/// identity's id, key and main-device mark and the opaque companions — only
+/// those that are there.
+#[derive(Debug, Clone)]
+pub struct SelfParts {
+    pub device_id: String,
+    pub public_jwk: Jv,
+    pub is_main: bool,
+    pub account_key_cert: Option<Jv>,
+    pub seal_cert: Option<Jv>,
+    pub signal_bundle: Option<Jv>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// `getShareUpdatedAt`: set once when missing.
+    ShareAt,
+    /// `ensureSelf`; `{entry, changed}`.
+    Ensure(SelfParts),
+    /// `mergeDevice` after the web's self-certification and learning.
+    Merge { device: Jv, self_id: String },
+    /// `refreshOwnDeviceProfile` with the detected facts and the kind's label.
+    Refresh { self_id: String, facts: Jv, label: String },
+    /// `renameAccountDevice`: the entry to send on, or `null`.
+    Rename { device_id: String, name: String, self_id: String },
+    /// `applyPeerDeviceName`: the entry to send on, or `null`.
+    PeerName { device_id: String, name: String, profile_at: String, self_id: String },
+    /// `forgetAccountDevice`'s list half.
+    Forget { device_id: String },
+    /// `pruneUnlinked`'s list half: only these ids stay.
+    Prune { allowed: Vec<String> },
+}
+
+#[derive(Debug, Clone)]
+pub enum Query {
+    /// `getAccountRoster` as JSON text.
+    List,
+    /// The truthy device ids of the list (`ownAccountDeviceCount`'s own half).
+    Ids,
+    /// `getOwnDeviceProfile` as JSON text.
+    OwnProfile,
+    /// The first look of `mergeDevice` (all but the key's self-certification).
+    Admit { device: Jv, forgotten: bool },
+    /// TS `sanitizeDeviceProfile` of any value (the contact rosters and the
+    /// names given to a contact's devices read profiles by the same rule).
+    Sanitize { raw: Jv },
+    /// TS `suggestDeviceName` over the kind's label and the names taken.
+    Suggest { base: String, taken: Vec<String> },
+}
+
+/// A member that carries `JSON.stringify(value)`.
+fn text(m: &mut Members, k: &str) -> Result<Jv, String> {
+    Jv::parse(&m.string(k)?).ok_or_else(|| format!("roster: `{k}` is no JSON text"))
+}
+
+fn opt_text(m: &mut Members, k: &str) -> Result<Option<Jv>, String> {
+    match m.opt_string(k)? {
+        Some(t) => Jv::parse(&t).map(Some).ok_or_else(|| format!("roster: `{k}` is no JSON text")),
+        None => Ok(None),
+    }
+}
+
+impl Action {
+    pub fn from_value(v: Value) -> Result<Action, String> {
+        let (op, mut m) = Members::tagged(v, "op", "roster action")?;
+        let out = match op.as_str() {
+            "shareAt" => Action::ShareAt,
+            "ensure" => Action::Ensure(SelfParts {
+                device_id: m.string("deviceId")?,
+                public_jwk: text(&mut m, "publicKeyJwk")?,
+                is_main: m.bool("isMain")?,
+                account_key_cert: opt_text(&mut m, "accountKeyCert")?,
+                seal_cert: opt_text(&mut m, "sealCert")?,
+                signal_bundle: opt_text(&mut m, "signalBundle")?,
+            }),
+            "merge" => Action::Merge { device: text(&mut m, "device")?, self_id: m.string("selfId")? },
+            "refresh" => Action::Refresh { self_id: m.string("selfId")?, facts: text(&mut m, "facts")?, label: m.string("label")? },
+            "rename" => Action::Rename { device_id: m.string("deviceId")?, name: m.string("name")?, self_id: m.string("selfId")? },
+            "peerName" => Action::PeerName {
+                device_id: m.string("deviceId")?,
+                name: m.string("name")?,
+                profile_at: m.string("profileAt")?,
+                self_id: m.string("selfId")?,
+            },
+            "forget" => Action::Forget { device_id: m.string("deviceId")? },
+            "prune" => Action::Prune { allowed: m.strings("allowed")? },
+            other => return Err(format!("roster action: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+impl Query {
+    pub fn from_value(v: Value) -> Result<Query, String> {
+        let (q, mut m) = Members::tagged(v, "q", "roster question")?;
+        let out = match q.as_str() {
+            "list" => Query::List,
+            "ids" => Query::Ids,
+            "ownProfile" => Query::OwnProfile,
+            "admit" => Query::Admit { device: text(&mut m, "device")?, forgotten: m.bool("forgotten")? },
+            "sanitize" => Query::Sanitize { raw: text(&mut m, "raw")? },
+            "suggest" => Query::Suggest { base: m.string("base")?, taken: m.strings("taken")? },
+            other => return Err(format!("roster question: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+// ── the store ───────────────────────────────────────────────────────────────
+
+struct Io<'a> {
+    cx: &'a Context,
+    now: i64,
+    wrote: bool,
+}
+
+impl Io<'_> {
+    /// `readLocal(key)`: a refused write on the shelf counts.
+    fn get(&self, key: &LocalKey) -> Option<String> {
+        self.cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+    }
+    /// `localStorage.getItem(key)`: only what the store took (1409z).
+    fn committed(&self, key: &LocalKey) -> Option<String> {
+        self.cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+    }
+    /// `writeLocal(key, value)`: `false` when the store refused.
+    fn put(&mut self, key: &LocalKey, value: &str) -> bool {
+        self.wrote = true;
+        self.cx.store.put(key, value.as_bytes()).is_ok()
+    }
+}
+
+// ── values as JavaScript reads them ─────────────────────────────────────────
+
+/// `v.k` of a value JavaScript holds: an object's member; nothing on anything
+/// else (`null.k` is checked where the web would throw).
+fn member<'a>(v: Option<&'a Jv>, k: &str) -> Option<&'a Jv> {
+    v.and_then(|v| v.get(k))
+}
+
+fn truthy(v: Option<&Jv>) -> bool {
+    v.is_some_and(Jv::truthy)
+}
+
+/// `a === b` where either side may be `undefined`.
+fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.strict_eq(b),
+        _ => false,
+    }
+}
+
+/// `v ?? ""`.
+fn or_empty(v: Option<&Jv>) -> Jv {
+    match v {
+        None | Some(Jv::Null) => Jv::s(""),
+        Some(x) => x.clone(),
+    }
+}
+
+/// `v ?? w` over `undefined` and `null`.
+fn nullish_or(v: Option<&Jv>, w: Option<&Jv>) -> Option<Jv> {
+    match v {
+        None | Some(Jv::Null) => w.cloned(),
+        Some(x) => Some(x.clone()),
+    }
+}
+
+/// TS `stampOf`: `Date.parse(iso ?? "")`, broken or missing = 0.
+fn stamp(v: Option<&Jv>) -> i64 {
+    match v {
+        Some(Jv::Str(s)) => parse_iso(&lossy(s)).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// The property key JavaScript makes of a value (`map[v]`).
+fn key_of(v: &Jv) -> String {
+    match v {
+        Jv::Str(s) => lossy(s),
+        other => other.text(),
+    }
+}
+
+fn lower(s: &[u16]) -> Vec<u16> {
+    u16s(&String::from_utf16_lossy(s).to_lowercase())
+}
+
+// ── the profile's record rules (device-profile.ts) ──────────────────────────
+
+/// TS `cleanText`: control characters become spaces, white space runs one
+/// space, trimmed, cut to `max` UTF-16 units (it may cut a pair, as `slice` did).
+fn clean_text(raw: Option<&Jv>, max: usize) -> Vec<u16> {
+    let Some(Jv::Str(s)) = raw else { return Vec::new() };
+    let mut out: Vec<u16> = Vec::with_capacity(s.len());
+    for &u in s {
+        let u = if u < 0x20 || u == 0x7f { b' ' as u16 } else { u };
+        if js_space(u) {
+            if out.last() != Some(&(b' ' as u16)) {
+                out.push(b' ' as u16);
+            }
+        } else {
+            out.push(u);
+        }
+    }
+    let mut t = trim(&out).to_vec();
+    t.truncate(max);
+    t
+}
+
+/// TS `sanitizeDeviceProfile`: only the known members in their known shapes,
+/// and none at all without a readable, not-too-far-ahead `profileAt` (a
+/// profile without its stamp could never be ordered against another).
+fn sanitize(raw: Option<&Jv>, now: i64) -> JsObject<Jv> {
+    let src = raw.filter(|v| matches!(v, Jv::Obj(_)));
+    let mut out = JsObject::new();
+    let name = clean_text(member(src, "name"), MAX_NAME_LEN);
+    if !name.is_empty() {
+        out.set("name", Jv::Str(name));
+    }
+    if let Some(k @ Jv::Str(_)) = member(src, "kind") {
+        if KINDS.iter().any(|x| k.is_str(x)) {
+            out.set("kind", k.clone());
+        }
+    }
+    if let Some(s) = member(src, "shell").filter(|s| s.is_str("app") || s.is_str("browser")) {
+        out.set("shell", s.clone());
+    }
+    let version = clean_text(member(src, "appVersion"), MAX_VERSION_LEN);
+    if !version.is_empty() {
+        out.set("appVersion", Jv::Str(version));
+    }
+    if let Some(p @ Jv::Str(s)) = member(src, "profileAt") {
+        if parse_iso(&lossy(s)).is_some_and(|t| t <= now + FUTURE_SLACK_MS) {
+            out.set("profileAt", p.clone());
+        }
+    }
+    if !out.contains("profileAt") {
+        return JsObject::new();
+    }
+    out
+}
+
+/// TS `sameDeviceProfile`: name, kind, shell and version (the stamp is no content).
+fn same_profile(a: Option<&Jv>, b: &Jv) -> bool {
+    if !truthy(a) {
+        return false;
+    }
+    ["name", "kind", "shell", "appVersion"].iter().all(|k| or_empty(member(a, k)).strict_eq(&or_empty(b.get(k))))
+}
+
+/// TS `suggestDeviceName`: the kind's label, numbered past the names taken
+/// (case- and space-blind), up to 99; past that the bare label.
+fn suggest_name(base: &str, taken: &[Vec<u16>]) -> Vec<u16> {
+    let used: Vec<Vec<u16>> = taken.iter().map(|t| lower(trim(t))).filter(|t| !t.is_empty()).collect();
+    let free = |c: &str| !used.contains(&lower(&u16s(c)));
+    if free(base) {
+        return u16s(base);
+    }
+    (2..100).map(|n| format!("{base} {n}")).find(|c| free(c)).map_or_else(|| u16s(base), |c| u16s(&c))
+}
+
+// ── the list as JavaScript holds it ─────────────────────────────────────────
+
+/// The parsed list: an object, or an array (read as a map, its named members
+/// stay beside the elements and are lost when written).
+enum Map {
+    Obj(JsObject<Jv>),
+    Arr(Vec<Jv>, JsObject<Jv>),
+}
+
+impl Map {
+    fn get(&self, k: &str) -> Option<&Jv> {
+        match self {
+            Map::Obj(o) => o.get(k),
+            Map::Arr(_, named) => named.get(k),
+        }
+    }
+    fn set(&mut self, k: &str, v: Jv) {
+        match self {
+            Map::Obj(o) => o.set(k, v),
+            Map::Arr(_, named) => named.set(k, v),
+        }
+    }
+    fn contains(&self, k: &str) -> bool {
+        self.get(k).is_some()
+    }
+    fn remove(&mut self, k: &str) -> bool {
+        match self {
+            Map::Obj(o) => o.remove(k).is_some(),
+            Map::Arr(_, named) => named.remove(k).is_some(),
+        }
+    }
+    /// `Object.values(map)`.
+    fn values(&self) -> Vec<Jv> {
+        match self {
+            Map::Obj(o) => o.iter().map(|(_, v)| v.clone()).collect(),
+            Map::Arr(a, named) => a.iter().cloned().chain(named.iter().map(|(_, v)| v.clone())).collect(),
+        }
+    }
+    fn text(&self) -> String {
+        match self {
+            Map::Obj(o) => Jv::Obj(o.clone()).text(),
+            Map::Arr(a, _) => Jv::Arr(a.clone()).text(),
+        }
+    }
+}
+
+/// TS `loadRoster`: past the shelf (1409z); anything but an object or an array is empty.
+fn load(io: &Io) -> Map {
+    match Jv::parse(&io.committed(&keys::AREGOLAND_ACCOUNT_DEVICES).unwrap_or_else(|| "{}".into())) {
+        Some(Jv::Obj(o)) => Map::Obj(o),
+        Some(Jv::Arr(a)) => Map::Arr(a, JsObject::new()),
+        _ => Map::Obj(JsObject::new()),
+    }
+}
+
+fn save(io: &mut Io, map: &Map) -> bool {
+    io.put(&keys::AREGOLAND_ACCOUNT_DEVICES, &map.text())
+}
+
+/// TS `bumpShareUpdatedAt` (1531s): the stamp is a version number and rises
+/// strictly — two changes in one millisecond would otherwise share a stamp,
+/// and the receivers' last-writer-wins would refuse the shrunk list (a removed
+/// device stayed a recipient of a child's reports). A stamp that does not
+/// read as a time throws, as `toISOString` of an invalid date did.
+fn notify(io: &mut Io) -> Result<(), CoreError> {
+    let now = u16s(&iso(io.now));
+    let standing = u16s(&io.get(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_AT).unwrap_or_default());
+    let next = if now > standing {
+        lossy(&now)
+    } else {
+        let t = parse_iso(&lossy(&standing)).ok_or_else(|| CoreError::Format("RangeError: Invalid time value".into()))?;
+        iso(t + 1)
+    };
+    io.put(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_AT, &next);
+    Ok(())
+}
+
+/// TS `getOwnDeviceProfile`.
+fn own_profile(io: &Io) -> JsObject<Jv> {
+    match Jv::parse(&io.get(&keys::AREGOLAND_OWN_DEVICE_PROFILE).unwrap_or_else(|| "{}".into())) {
+        Some(v) => sanitize(Some(&v), io.now),
+        None => JsObject::new(),
+    }
+}
+
+fn save_own_profile(io: &mut Io, p: JsObject<Jv>) -> bool {
+    io.put(&keys::AREGOLAND_OWN_DEVICE_PROFILE, &Jv::Obj(p).text())
+}
+
+/// `{ ...a, name, profileAt }`.
+fn with_name(a: &Jv, name: Jv, at: Jv) -> JsObject<Jv> {
+    let mut o = a.spread();
+    o.set("name", name);
+    o.set("profileAt", at);
+    o
+}
+
+// ── the rules ───────────────────────────────────────────────────────────────
+
+/// TS `sameDeviceContent`: what is shared changed? (`updatedAt` and
+/// `profileAt` are only the stamps; the profile counts — a new version or a
+/// new name must be shared again.)
+fn same_content(a: Option<&Jv>, b: &Jv) -> bool {
+    if !truthy(a) {
+        return false;
+    }
+    let sub = |v: Option<&Jv>, k: &str| member(v.filter(|x| !matches!(x, Jv::Null)), k).cloned();
+    same(member(a, "deviceId"), b.get("deviceId"))
+        && same(member(a, "isMain"), b.get("isMain"))
+        && member(a, "publicKeyJwk").map(Jv::text) == b.get("publicKeyJwk").map(Jv::text)
+        && or_empty(member(a, "accountKeyCert")).strict_eq(&or_empty(b.get("accountKeyCert")))
+        && or_empty(sub(member(a, "sealCert"), "sig").as_ref()).strict_eq(&or_empty(sub(b.get("sealCert"), "sig").as_ref()))
+        && or_empty(sub(member(a, "signalBundle"), "accountSig").as_ref()).strict_eq(&or_empty(sub(b.get("signalBundle"), "accountSig").as_ref()))
+        && same_profile(a, b)
+}
+
+/// TS `ensureSelf`: this device's entry in the list, re-stamped only when its
+/// content changed (no new version, signature and share at every start).
+fn ensure(io: &mut Io, p: SelfParts) -> Result<(Value, bool), CoreError> {
+    let mut map = load(io);
+    let mut base = JsObject::new();
+    base.set("deviceId", Jv::s(&p.device_id));
+    base.set("publicKeyJwk", p.public_jwk);
+    base.set("isMain", Jv::Bool(p.is_main));
+    base.set("updatedAt", Jv::s(&iso(io.now)));
+    if let Some(c) = p.account_key_cert {
+        base.set("accountKeyCert", c);
+    }
+    if let Some(c) = p.seal_cert {
+        base.set("sealCert", c);
+    }
+    if let Some(b) = p.signal_bundle {
+        base.set("signalBundle", b);
+    }
+    for (k, v) in own_profile(io).iter() {
+        base.set(k, v.clone());
+    }
+    let base = Jv::Obj(base);
+    if let Some(existing) = map.get(&p.device_id).filter(|e| same_content(Some(e), &base)) {
+        return Ok((json!(existing.text()), false));
+    }
+    map.set(&p.device_id, base.clone());
+    // 2943: only a stored list raises the share stamp.
+    let saved = save(io, &map);
+    if saved {
+        notify(io)?;
+    }
+    Ok((json!(base.text()), saved))
+}
+
+/// TS `entryIsNewer`: a newer core or a newer profile.
+fn entry_is_newer(existing: Option<&Jv>, device: &Jv, now: i64) -> bool {
+    if !truthy(existing) || stamp(device.get("updatedAt")) > stamp(member(existing, "updatedAt")) {
+        return true;
+    }
+    let incoming = sanitize(Some(device), now);
+    incoming.get("profileAt").is_some_and(|at| stamp(Some(at)) > stamp(member(existing, "profileAt")))
+}
+
+/// `mergeDevice`'s first look: the members it needs, not forgotten this run,
+/// no core stamp far ahead (2943: it would freeze the entry), and something
+/// newer than what the list holds.
+fn admit(io: &Io, device: &Jv, forgotten: bool) -> bool {
+    if !device.truthy() || !["deviceId", "publicKeyJwk", "updatedAt"].iter().all(|k| truthy(device.get(k))) || forgotten {
+        return false;
+    }
+    if stamp(device.get("updatedAt")) > io.now + FUTURE_SLACK_MS {
+        return false;
+    }
+    let map = load(io);
+    entry_is_newer(map.get(&key_of(device.get("deviceId").expect("checked"))), device, io.now)
+}
+
+/// TS `mergeDevice`, after the key's self-certification and the learning:
+/// two lanes, each with its own stamp (941) — the core (key, main mark,
+/// `updatedAt`) and the profile (`profileAt`). A sender with a stale core who
+/// only renames does not reset the core; a sender without a profile (an old
+/// device) does not wipe one. The certificates and the bundle follow the core,
+/// and an incoming state without them keeps the ones there (1221k, 2952,
+/// 3305: lasting statements nobody can make for another device).
+fn merge(io: &mut Io, device: &Jv, self_id: &str) -> Result<bool, CoreError> {
+    let Some(id) = device.get("deviceId").map(key_of) else { return Ok(false) };
+    let mut map = load(io);
+    let existing = map.get(&id).filter(|e| e.truthy()).cloned();
+    let ex = existing.as_ref();
+    let core_newer = ex.is_none() || stamp(device.get("updatedAt")) > stamp(member(ex, "updatedAt"));
+    let incoming = sanitize(Some(device), io.now);
+    let profile_newer = incoming.get("profileAt").is_some_and(|at| stamp(Some(at)) > stamp(member(ex, "profileAt")));
+    if !core_newer && !profile_newer {
+        return Ok(false);
+    }
+    let pick = |k: &str| -> Option<Jv> {
+        let ours = member(ex, k);
+        let mine = if core_newer { device.get(k) } else { ours };
+        nullish_or(mine, ours)
+    };
+    let (cert, seal, bundle) = (pick("accountKeyCert"), pick("sealCert"), pick("signalBundle"));
+    let mut entry = JsObject::new();
+    entry.set("deviceId", device.get("deviceId").cloned().expect("read above"));
+    let core = |k: &str| if core_newer { device.get(k).cloned() } else { member(ex, k).cloned() };
+    if let Some(v) = core("publicKeyJwk") {
+        entry.set("publicKeyJwk", v);
+    }
+    let main = if core_newer { Some(Jv::Bool(device.get("isMain").is_some_and(|v| *v == Jv::Bool(true)))) } else { member(ex, "isMain").cloned() };
+    if let Some(v) = main {
+        entry.set("isMain", v);
+    }
+    if let Some(v) = core("updatedAt") {
+        entry.set("updatedAt", v);
+    }
+    for (k, v) in [("accountKeyCert", cert), ("sealCert", seal), ("signalBundle", bundle)] {
+        if let Some(v) = v.filter(Jv::truthy) {
+            entry.set(k, v);
+        }
+    }
+    // `stripEmpty`: empty profile members are not written at all.
+    for k in ["name", "kind", "shell", "appVersion", "profileAt"] {
+        let v = if profile_newer { incoming.get(k) } else { member(ex, k) };
+        if let Some(v) = v.filter(|v| v.truthy()) {
+            entry.set(k, v.clone());
+        }
+    }
+    map.set(&id, Jv::Obj(entry));
+    if !save(io, &map) {
+        return Ok(false);
+    }
+    // This device renamed by a sibling: the own profile and name follow, or
+    // `ensureSelf` would write the old name straight back (ping-pong).
+    if profile_newer && id == self_id {
+        let name = incoming.get("name").cloned();
+        save_own_profile(io, incoming);
+        if let Some(Jv::Str(n)) = name {
+            store_device_name(io.cx, &lossy(&n));
+            io.wrote = true;
+        }
+    }
+    notify(io)?;
+    Ok(true)
+}
+
+/// TS `refreshOwnDeviceProfile` (941): this device's facts and — while it has
+/// none — a numbered suggested name; stamped only on a real change (a new
+/// version), so a start does not make a new list version every time.
+fn refresh(io: &mut Io, self_id: &str, facts: &Jv, label: &str) -> Result<bool, CoreError> {
+    let stored = own_profile(io);
+    let typed = trim(stored.get("name").and_then(Jv::as_str).unwrap_or(&[])).to_vec();
+    let name = if typed.is_empty() {
+        let mut taken = Vec::new();
+        for d in load(io).values() {
+            if d == Jv::Null {
+                return Err(type_error("Cannot read properties of null (reading 'deviceId')"));
+            }
+            if !d.get("deviceId").is_some_and(|x| x.is_str(self_id)) {
+                if let Some(Jv::Str(n)) = d.get("name") {
+                    taken.push(n.clone());
+                }
+            }
+        }
+        suggest_name(label, &taken)
+    } else {
+        typed
+    };
+    let mut next = facts.spread();
+    next.set("name", Jv::Str(name.clone()));
+    if same_profile(Some(&Jv::Obj(stored)), &Jv::Obj(next.clone())) {
+        return Ok(false);
+    }
+    // Stored first, announced after (1409f): a profile that lies nowhere is
+    // detected again at the next start.
+    next.set("profileAt", Jv::s(&iso(io.now)));
+    if !save_own_profile(io, next) {
+        return Ok(false);
+    }
+    store_device_name(io.cx, &lossy(&name));
+    Ok(true)
+}
+
+/// The own profile follows a new name of this device.
+fn mirror_own(io: &mut Io, name: &Jv, at: &Jv) {
+    let own = with_name(&Jv::Obj(own_profile(io)), name.clone(), at.clone());
+    save_own_profile(io, own);
+    if let Jv::Str(n) = name {
+        store_device_name(io.cx, &lossy(n));
+    }
+}
+
+/// TS `renameAccountDevice` (941, step C): only the profile lane rises, never
+/// the core — this device's view of key and main mark may be older than the
+/// renamed device's own.
+fn rename(io: &mut Io, device_id: &str, name: &str, self_id: &str) -> Result<Option<Jv>, CoreError> {
+    if device_id.is_empty() {
+        return Ok(None);
+    }
+    let at = Jv::s(&iso(io.now));
+    let clean = clean_text(Some(&Jv::s(name)), MAX_NAME_LEN);
+    if clean.is_empty() {
+        return Ok(None);
+    }
+    let clean = Jv::Str(clean);
+    let mut map = load(io);
+    let Some(existing) = map.get(device_id).filter(|e| e.truthy()).cloned() else { return Ok(None) };
+    if existing.get("name").is_some_and(|n| n.strict_eq(&clean)) {
+        return Ok(None);
+    }
+    let entry = Jv::Obj(with_name(&existing, clean.clone(), at.clone()));
+    map.set(device_id, entry.clone());
+    if !save(io, &map) {
+        return Ok(None);
+    }
+    if device_id == self_id {
+        mirror_own(io, &clean, &at);
+    }
+    notify(io)?;
+    Ok(Some(entry))
+}
+
+/// TS `applyPeerDeviceName` (941): a name an entitled other gave one of my
+/// devices (who may is the caller's rule — the guardian line); the newer stamp
+/// wins, the core stays untouched.
+fn peer_name(io: &mut Io, device_id: &str, name: &str, profile_at: &str, self_id: &str) -> Result<Option<Jv>, CoreError> {
+    let mut src = JsObject::new();
+    src.set("name", Jv::s(name));
+    src.set("profileAt", Jv::s(profile_at));
+    let clean = sanitize(Some(&Jv::Obj(src)), io.now);
+    let (Some(n), Some(at)) = (clean.get("name").cloned(), clean.get("profileAt").cloned()) else { return Ok(None) };
+    let mut map = load(io);
+    let Some(existing) = map.get(device_id).filter(|e| e.truthy()).cloned() else { return Ok(None) };
+    if stamp(Some(&at)) <= stamp(existing.get("profileAt")) || existing.get("name").is_some_and(|x| x.strict_eq(&n)) {
+        return Ok(None);
+    }
+    let entry = Jv::Obj(with_name(&existing, n.clone(), at.clone()));
+    map.set(device_id, entry.clone());
+    if !save(io, &map) {
+        return Ok(None);
+    }
+    if device_id == self_id {
+        mirror_own(io, &n, &at);
+    }
+    notify(io)?;
+    Ok(Some(entry))
+}
+
+/// TS `forgetAccountDevice`'s list half (1531s): out at once, with a raised
+/// share stamp — the shrunk list must win at the receivers.
+fn forget(io: &mut Io, device_id: &str) -> Result<bool, CoreError> {
+    let mut map = load(io);
+    if !map.contains(device_id) {
+        return Ok(false);
+    }
+    map.remove(device_id);
+    if !save(io, &map) {
+        return Ok(false);
+    }
+    notify(io)?;
+    Ok(true)
+}
+
+/// TS `pruneUnlinked`'s list half: entries the registry no longer names under
+/// the anchor go (the web asks only an answer that lists this device itself,
+/// 1131a, and adds this device to the allowed ids).
+fn prune(io: &mut Io, allowed: &[String]) -> Result<bool, CoreError> {
+    let mut map = load(io);
+    let keep = |k: &str| allowed.iter().any(|a| a == k);
+    let mut changed = false;
+    match &mut map {
+        Map::Obj(o) => {
+            let before = o.len();
+            o.retain(|k, _| keep(k));
+            changed = o.len() != before;
+        }
+        Map::Arr(a, named) => {
+            // `delete arr[i]` leaves a hole, written as `null`.
+            for (i, v) in a.iter_mut().enumerate() {
+                if !keep(&i.to_string()) {
+                    *v = Jv::Null;
+                    changed = true;
+                }
+            }
+            let before = named.len();
+            named.retain(|k, _| keep(k));
+            changed |= named.len() != before;
+        }
+    }
+    if changed && save(io, &map) {
+        notify(io)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+// ── the part ────────────────────────────────────────────────────────────────
+
+pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
+    let mut io = Io { cx, now: cx.clock.now(), wrote: false };
+    let out = match a {
+        Action::ShareAt => {
+            let ts = io.get(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_AT).filter(|t| !t.is_empty());
+            json!(match ts {
+                Some(t) => t,
+                None => {
+                    let t = iso(io.now);
+                    io.put(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_AT, &t);
+                    t
+                }
+            })
+        }
+        Action::Ensure(p) => {
+            let (entry, changed) = ensure(&mut io, p)?;
+            json!({ "entry": entry, "changed": changed })
+        }
+        Action::Merge { device, self_id } => json!(merge(&mut io, &device, &self_id)?),
+        Action::Refresh { self_id, facts, label } => json!(refresh(&mut io, &self_id, &facts, &label)?),
+        Action::Rename { device_id, name, self_id } => json!(rename(&mut io, &device_id, &name, &self_id)?.map(|e| e.text())),
+        Action::PeerName { device_id, name, profile_at, self_id } => {
+            json!(peer_name(&mut io, &device_id, &name, &profile_at, &self_id)?.map(|e| e.text()))
+        }
+        Action::Forget { device_id } => json!(forget(&mut io, &device_id)?),
+        Action::Prune { allowed } => json!(prune(&mut io, &allowed)?),
+    };
+    Ok((out, io.wrote))
+}
+
+pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
+    let io = Io { cx, now: cx.clock.now(), wrote: false };
+    Ok(match q {
+        Query::List => json!(Jv::Arr(load(&io).values()).text()),
+        Query::Ids => json!(Jv::Arr(load(&io).values().iter().filter_map(|d| d.get("deviceId").filter(|v| v.truthy()).cloned()).collect()).text()),
+        Query::OwnProfile => json!(Jv::Obj(own_profile(&io)).text()),
+        Query::Admit { device, forgotten } => json!(admit(&io, &device, forgotten)),
+        Query::Sanitize { raw } => json!(Jv::Obj(sanitize(Some(&raw), io.now)).text()),
+        Query::Suggest { base, taken } => json!(lossy(&suggest_name(&base, &taken.iter().map(|t| u16s(t)).collect::<Vec<_>>()))),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_text_and_names() {
+        assert_eq!(lossy(&clean_text(Some(&Jv::s(" Mein \u{7} Handy\t ")), 60)), "Mein Handy");
+        assert_eq!(lossy(&clean_text(Some(&Jv::s("\u{85}x")), 60)), "\u{85}x");
+        let taken = vec![u16s(" linux "), u16s("Linux 2")];
+        assert_eq!(lossy(&suggest_name("Linux", &taken)), "Linux 3");
+        assert_eq!(lossy(&suggest_name("Mac", &taken)), "Mac");
+    }
+}

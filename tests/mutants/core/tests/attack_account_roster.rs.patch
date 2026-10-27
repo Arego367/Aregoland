@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/roster.rs b/core/src/cards/account/roster.rs
+--- a/core/src/cards/account/roster.rs
++++ b/core/src/cards/account/roster.rs
+@@ -377,7 +377,7 @@
+ fn notify(io: &mut Io) -> Result<(), CoreError> {
+     let now = u16s(&iso(io.now));
+     let standing = u16s(&io.get(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_AT).unwrap_or_default());
+-    let next = if now > standing {
++    let next = if now >= standing { // mutant 3906c: a second change in the same millisecond keeps the stamp (1531s)
+         lossy(&now)
+     } else {
+         let t = parse_iso(&lossy(&standing)).ok_or_else(|| CoreError::Format("RangeError: Invalid time value".into()))?;

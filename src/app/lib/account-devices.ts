@@ -28,15 +28,9 @@ import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/aut
 import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { ensureSealCert, getOwnSealCert, type SealCert } from "@/app/lib/device-seal-key";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
-import {
-  detectOwnDeviceFacts,
-  FUTURE_STAMP_SLACK_MS,
-  sameDeviceProfile,
-  sanitizeDeviceProfile,
-  suggestDeviceName,
-  type DeviceProfile,
-} from "@/app/lib/device-profile";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { deviceKindLabel, detectOwnDeviceFacts, type DeviceProfile } from "@/app/lib/device-profile";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
@@ -117,41 +111,31 @@ export const OWN_PROFILE_KEY = localKey("aregoland_own_device_profile", {
 /** Event, das bei jeder Listen-Änderung feuert (Phase 2 hört darauf zum Neu-Teilen). */
 export const ACCOUNT_DEVICES_UPDATED_EVENT = "aregoland-account-devices-updated";
 
-type RosterMap = Record<string, AccountDevice>;
+/**
+ * 3906c: the list, the own profile and the share stamp — and every rule on
+ * them — run in the core's account card (part `roster`, start module:
+ * `core/src/cards/account/roster.rs`); these are the only ways in. The
+ * reasons live with the rules there. Values cross as JSON text.
+ */
+function rosterAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { roster: action });
+}
+function rosterAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { roster: question });
+}
+const asText = (v: unknown): string => JSON.stringify(v);
 
 function nowIso(): string {
   return new Date().toISOString();
 }
 
 /**
- * Die Konto-Geraete-Liste lesen — **bewusst OHNE Nachhol-Brett** (1409z).
- *
- * Dieselbe Trennlinie wie beim Anker-Satz: die Liste ist eine ERLAUBNIS, keine
- * Warteschlange. An ihr haengt „ist das eines MEINER Geraete" — wer eine
- * Stilllegung ausstellen darf (`device-suspension.ts`), wessen Nachricht als
- * eigene gilt (`use-child-actions.ts`), wer beim Konto-Geheimnis mitzaehlt.
- * Ein Geraet, das der Speicher nie angenommen hat, darf davon nichts bekommen.
- *
- * Gemessen in 1409z: ueber `readLocal` gelesen lieferte `getAccountRoster()`
- * ein Geraet mit, das nachweislich nicht im Speicher stand.
+ * Die volle Konto-Geräte-Liste (alle eigenen Geräte) — **bewusst OHNE
+ * Nachhol-Brett** gelesen (1409z): die Liste ist eine ERLAUBNIS, keine
+ * Warteschlange. Ein Gerät, das der Speicher nie angenommen hat, zählt nicht.
  */
-function loadRoster(): RosterMap {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(ROSTER_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? (parsed as RosterMap) : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Ablegen — `false` heisst, die Geraete-Liste liegt NICHT so da (1409f). */
-function saveRoster(map: RosterMap): boolean {
-  return writeLocal(ROSTER_KEY, JSON.stringify(map));
-}
-
-/** Die volle Konto-Geräte-Liste (alle eigenen Geräte). */
 export function getAccountRoster(): AccountDevice[] {
-  return Object.values(loadRoster());
+  return JSON.parse(rosterAsk<string>({ q: "list" })) as AccountDevice[];
 }
 
 /**
@@ -194,7 +178,7 @@ export function getAccountRoster(): AccountDevice[] {
  * permission: no recipient, no key and no envelope comes out of it (**S17**).
  */
 export async function ownAccountDeviceCount(): Promise<number | null> {
-  const mine = getAccountRoster().map((d) => d.deviceId).filter(Boolean);
+  const mine = JSON.parse(rosterAsk<string>({ q: "ids" })) as string[];
   if (!mine.length) return null;          // die eigene Liste steht noch nicht — kein Grund
   let snapshot;
   try { snapshot = await readOwnClusterDevices(); } catch { return null; }
@@ -214,39 +198,17 @@ export async function ownAccountDeviceCount(): Promise<number | null> {
  * wird er einmalig auf „jetzt" gesetzt, damit der erste Versand greift.
  */
 export function getShareUpdatedAt(): string {
-  let ts = readLocal(SHARE_AT_KEY);
-  // `writeLocal` wirft seit 1445 nicht mehr, es meldet — das alte `try` war ein
-  // Fangnetz um etwas, das nicht faellt (1409h). Geht der Stempel nicht hinein,
-  // gilt fuer diesen Lauf „jetzt"; der naechste Versuch holt ihn nach.
-  if (!ts) { ts = nowIso(); writeLocal(SHARE_AT_KEY, ts); }
-  return ts;
+  // Geht der Stempel nicht hinein, gilt fuer diesen Lauf „jetzt"; der naechste
+  // Versuch holt ihn nach (1409h).
+  return rosterAct<string>({ op: "shareAt" });
 }
 
 /**
- * Hebt den Teilen-Versionsstempel — und zwar STRENG, nie auf denselben Wert.
- *
- * 1531 (Befund 1531s): An diesem Stempel hängt der ganze Widerruf. Die
- * Empfänger-Seite entscheidet per LWW; kommt die geschrumpfte Liste mit GLEICHEM
- * Stempel, wird sie abgewiesen und ein entferntes Gerät bleibt beim Kind
- * Empfänger seiner Kinderschutz-Meldungen. Genau das kann passieren, wenn zwei
- * Listen-Änderungen in dieselbe Millisekunde fallen — `nowIso()` hat keine
- * feinere Auflösung, und dann steht die neue Liste mit dem Stempel der alten da.
- *
- * Darum: ist der neue Wert nicht echt größer als der stehende, wird er um eine
- * Millisekunde vorgerückt. Der Stempel ist eine Versions-Nummer, keine Uhrzeit —
- * er muss steigen, nicht die Zeit treffen. Eine Millisekunde Vorlauf kostet
- * nichts; ein verschluckter Widerruf schon.
+ * Meldet eine Listen-Änderung. Den Teilen-Versionsstempel hat der Core dabei
+ * schon STRENG gehoben (1531s: nie auf denselben Wert, sonst verschluckt die
+ * LWW der Empfänger einen Widerruf).
  */
-function bumpShareUpdatedAt(): void {
-  const jetzt = nowIso();
-  const stehend = readLocal(SHARE_AT_KEY) ?? "";
-  const naechster = jetzt > stehend ? jetzt : new Date(Date.parse(stehend) + 1).toISOString();
-  writeLocal(SHARE_AT_KEY, naechster);
-}
-
-/** Meldet eine Listen-Änderung (hebt den Teilen-Versionsstempel + feuert das Event). */
 function notifyRosterChanged(): void {
-  bumpShareUpdatedAt();
   try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
@@ -254,23 +216,7 @@ function notifyRosterChanged(): void {
 
 /** Der gespeicherte eigene Steckbrief (leer, solange noch keiner festgestellt wurde). */
 export function getOwnDeviceProfile(): DeviceProfile {
-  try {
-    return sanitizeDeviceProfile(JSON.parse(readLocal(OWN_PROFILE_KEY) ?? "{}"));
-  } catch {
-    return {};
-  }
-}
-
-/** Ablegen — `false` heisst, der Steckbrief liegt NICHT so da (1409f). */
-function saveOwnDeviceProfile(profile: DeviceProfile): boolean {
-  return writeLocal(OWN_PROFILE_KEY, JSON.stringify(profile));
-}
-
-/** Die Namen aller ANDEREN bekannten Konto-Geräte — Grundlage fürs Durchnummerieren. */
-function takenDeviceNames(exceptDeviceId: string): string[] {
-  return Object.values(loadRoster())
-    .filter((d) => d.deviceId !== exceptDeviceId && typeof d.name === "string")
-    .map((d) => d.name as string);
+  return JSON.parse(rosterAsk<string>({ q: "ownProfile" })) as DeviceProfile;
 }
 
 /**
@@ -289,20 +235,12 @@ export async function refreshOwnDeviceProfile(): Promise<void> {
   if (!id?.deviceId) return;
 
   const facts = await detectOwnDeviceFacts();
-  const stored = getOwnDeviceProfile();
-  const name = (stored.name ?? "").trim()
-    || suggestDeviceName(facts.kind ?? "unknown", takenDeviceNames(id.deviceId));
-  const next: DeviceProfile = { ...facts, name };
-
-  if (sameDeviceProfile(stored, next)) return;
-
-  // Erst ablegen, dann ankuendigen (1409f): ein Steckbrief, der nirgends liegt,
-  // wird beim naechsten Start neu erhoben — angekuendigt haetten wir dann einen
-  // Stand, den dieses Geraet selbst nicht hat.
-  if (!saveOwnDeviceProfile({ ...next, profileAt: nowIso() })) return;
-  // App-weit EIN Name: die Änderungs-Historie des Abgleichs schreibt denselben.
-  setOwnDeviceName(name);
-  announceSelfDevice(); // zieht ensureSelf() mit → Liste + Teilen-Version nach
+  // Erst ablegen, dann ankuendigen (1409f) — der Core legt ab und nennt den
+  // Namen app-weit EINEN (die Änderungs-Historie des Abgleichs schreibt denselben).
+  const changed = rosterAct<boolean>({
+    op: "refresh", selfId: id.deviceId, facts: asText(facts), label: deviceKindLabel(facts.kind ?? "unknown"),
+  });
+  if (changed) announceSelfDevice(); // zieht ensureSelf() mit → Liste + Teilen-Version nach
 }
 
 /**
@@ -319,27 +257,10 @@ export async function refreshOwnDeviceProfile(): Promise<void> {
  */
 export function renameAccountDevice(deviceId: string, name: string): boolean {
   if (!deviceId) return false;
-  const at = nowIso();
-  const clean = sanitizeDeviceProfile({ name, profileAt: at }).name;
-  if (!clean) return false;
-
-  const map = loadRoster();
-  const existing = map[deviceId];
-  if (!existing) return false;
-  if (existing.name === clean) return false;
-
-  map[deviceId] = { ...existing, name: clean, profileAt: at };
-  if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht umbenannt
-
-  // Ist es dieses Gerät, muss der eigene Steckbrief mit — sonst schriebe
-  // ensureSelf() beim nächsten Durchlauf den alten Namen zurück.
-  if (deviceId === loadIdentity()?.deviceId) {
-    saveOwnDeviceProfile({ ...getOwnDeviceProfile(), name: clean, profileAt: at });
-    setOwnDeviceName(clean);
-  }
-
+  const entry = rosterAct<string | null>({ op: "rename", deviceId, name, selfId: loadIdentity()?.deviceId ?? "" });
+  if (!entry) return false;
   notifyRosterChanged();
-  syncUpsert(POT_ACCOUNT_DEVICE, map[deviceId]);
+  syncUpsert(POT_ACCOUNT_DEVICE, JSON.parse(entry) as AccountDevice);
   return true;
 }
 
@@ -353,30 +274,18 @@ export function renameAccountDevice(deviceId: string, name: string): boolean {
  * jedem Fall unberührt. Gibt `true` zurück, wenn der Name übernommen wurde.
  */
 export function applyPeerDeviceName(deviceId: string, name: string, profileAt: string): boolean {
-  const clean = sanitizeDeviceProfile({ name, profileAt });
-  if (!clean.name || !clean.profileAt) return false;
-
-  const map = loadRoster();
-  const existing = map[deviceId];
-  if (!existing) return false; // nicht mein Gerät → geht mich nichts an
-  if (stampOf(clean.profileAt) <= stampOf(existing.profileAt)) return false;
-  if (existing.name === clean.name) return false;
-
-  map[deviceId] = { ...existing, name: clean.name, profileAt: clean.profileAt };
-  if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
-
-  if (deviceId === loadIdentity()?.deviceId) {
-    saveOwnDeviceProfile({ ...getOwnDeviceProfile(), name: clean.name, profileAt: clean.profileAt });
-    setOwnDeviceName(clean.name);
-  }
-
+  const entry = rosterAct<string | null>({ op: "peerName", deviceId, name, profileAt, selfId: loadIdentity()?.deviceId ?? "" });
+  if (!entry) return false;
   notifyRosterChanged();
-  syncUpsert(POT_ACCOUNT_DEVICE, map[deviceId]);
+  syncUpsert(POT_ACCOUNT_DEVICE, JSON.parse(entry) as AccountDevice);
   return true;
 }
 
-/** Baut den Selbst-Eintrag aus der lokalen Identität — inklusive Steckbrief (941). */
-function buildSelfDevice(updatedAt: string): AccountDevice | null {
+/**
+ * Was die Identität zum Selbst-Eintrag beiträgt — der Core baut ihn (mit dem
+ * Steckbrief, 941) und entscheidet, ob er sich geändert hat.
+ */
+function selfParts(): Record<string, unknown> | null {
   const id = loadIdentity();
   if (!id || !id.deviceId || !id.publicKeyJwk) return null;
   // 1221k: die eigene Beglaubigung mitgeben, sobald es sie gibt. Sie entsteht
@@ -388,69 +297,30 @@ function buildSelfDevice(updatedAt: string): AccountDevice | null {
   const signalBundle = loadLocalSignalBundle(id.deviceId);
   return {
     deviceId: id.deviceId,
-    publicKeyJwk: id.publicKeyJwk,
+    publicKeyJwk: asText(id.publicKeyJwk),
     isMain: id.isMainDevice === true,
-    updatedAt,
-    ...(cert ? { accountKeyCert: cert } : {}),
-    ...(sealCert ? { sealCert } : {}),
-    ...(signalBundle ? { signalBundle } : {}),
-    ...getOwnDeviceProfile(),
+    ...(cert ? { accountKeyCert: asText(cert) } : {}),
+    ...(sealCert ? { sealCert: asText(sealCert) } : {}),
+    ...(signalBundle ? { signalBundle: asText(signalBundle) } : {}),
   };
 }
 
 /**
- * Nur das fachlich Relevante vergleichen — `updatedAt`/`profileAt` sind nur die
- * LWW-Stempel. Der Steckbrief zählt mit: ändert er sich (neue App-Version,
- * Umbenennen), muss der Eintrag neu geteilt werden.
- */
-function sameDeviceContent(a: AccountDevice | undefined, b: AccountDevice): boolean {
-  if (!a) return false;
-  return a.deviceId === b.deviceId
-    && a.isMain === b.isMain
-    && JSON.stringify(a.publicKeyJwk) === JSON.stringify(b.publicKeyJwk)
-    && (a.accountKeyCert ?? "") === (b.accountKeyCert ?? "")
-    && (a.sealCert?.sig ?? "") === (b.sealCert?.sig ?? "")
-    && (a.signalBundle?.accountSig ?? "") === (b.signalBundle?.accountSig ?? "")
-    && sameDeviceProfile(a, b);
-}
-
-/**
  * Stellt sicher, dass der eigene Geräte-Eintrag in der Liste steht. Ändert sich
- * der Inhalt (Public-Key, Hauptgerät-Marker) gegenüber dem gespeicherten Stand —
- * oder fehlt der Eintrag —, wird `updatedAt` auf „jetzt" gehoben; sonst bleibt der
- * stabile Stand erhalten (kein unnötiges Neu-Teilen bei jedem App-Start). Gibt den
- * aktuellen Selbst-Eintrag zurück (oder null ohne Identität).
+ * der Inhalt gegenüber dem gespeicherten Stand — oder fehlt der Eintrag —, wird
+ * `updatedAt` auf „jetzt" gehoben; sonst bleibt der stabile Stand erhalten (kein
+ * unnötiges Neu-Teilen bei jedem App-Start). Gibt den aktuellen Selbst-Eintrag
+ * zurück (oder null ohne Identität).
  */
-function ensureSelf(): AccountDevice | null {
-  const map = loadRoster();
-  const base = buildSelfDevice(nowIso());
-  if (!base) return null;
-  const existing = map[base.deviceId];
-  if (sameDeviceContent(existing, base)) return existing;
-  // Inhalt geändert oder Eintrag fehlt → mit „jetzt"-Stempel (base) übernehmen.
-  map[base.deviceId] = base;
-  // 2943: nur ein abgelegter Stand hebt den Teilen-Stempel.
-  if (saveRoster(map)) notifyRosterChanged();
-  return base;
+export function ensureSelf(): AccountDevice | null {
+  const parts = selfParts();
+  if (!parts) return null;
+  const { entry, changed } = rosterAct<{ entry: string; changed: boolean }>({ op: "ensure", ...parts });
+  // 2943: nur ein abgelegter Stand hebt den Teilen-Stempel und meldet.
+  if (changed) notifyRosterChanged();
+  return JSON.parse(entry) as AccountDevice;
 }
 
-/** Zeitstempel als Zahl; fehlend/kaputt zählt als Epoche. */
-function stampOf(iso: string | undefined): number {
-  const n = Date.parse(iso ?? "");
-  return Number.isNaN(n) ? 0 : n;
-}
-
-/**
- * Übernimmt einen empfangenen Geräte-Eintrag per LWW. Selbst-zertifizierend:
- * akzeptiert nur, wenn `deviceId` der Fingerabdruck von `publicKeyJwk` ist. Gibt
- * `true` zurück, wenn die Liste sich geändert hat.
- *
- * 941: ZWEI Bahnen, jede mit eigenem Stempel. Kern (Schlüssel, Hauptgerät-Marke)
- * folgt `updatedAt`, Steckbrief (Name, Art, Version) folgt `profileAt`. Ein
- * Absender mit veraltetem Kern-Blick, der nur umbenennt, setzt so den Kern NICHT
- * zurück — und umgekehrt löscht ein Absender ohne Steckbrief (Alt-Gerät) den
- * vorhandenen Steckbrief nicht weg.
- */
 /**
  * 2943: Geräte, die dieses Gerät in dieser Sitzung selbst abgelöst hat
  * ({@link forgetAccountDevice}). Der Abgleich kennt kein Entfernen
@@ -460,29 +330,25 @@ function stampOf(iso: string | undefined): number {
  */
 const forgottenDevices = new Set<string>();
 
-/** Whether `device` carries a newer core or a newer profile than `existing`. */
-function entryIsNewer(existing: AccountDevice | undefined, device: AccountDevice): boolean {
-  if (!existing || stampOf(device.updatedAt) > stampOf(existing.updatedAt)) return true;
-  const profileAt = sanitizeDeviceProfile(device).profileAt;
-  return !!profileAt && stampOf(profileAt) > stampOf(existing.profileAt);
-}
-
-async function mergeDevice(device: AccountDevice): Promise<boolean> {
-  if (!device || !device.deviceId || !device.publicKeyJwk || !device.updatedAt) return false;
-  if (forgottenDevices.has(device.deviceId)) return false;
-  // 2943: ein Kern-Stempel weit in der Zukunft fröre den Eintrag gegen jede
-  // spätere Änderung ein — nicht annehmen.
-  if (stampOf(device.updatedAt) > Date.now() + FUTURE_STAMP_SLACK_MS) return false;
+/**
+ * Übernimmt einen empfangenen Geräte-Eintrag per LWW. Selbst-zertifizierend:
+ * akzeptiert nur, wenn `deviceId` der Fingerabdruck von `publicKeyJwk` ist. Gibt
+ * `true` zurück, wenn die Liste sich geändert hat. 941: ZWEI Bahnen, jede mit
+ * eigenem Stempel — Kern (Schlüssel, Hauptgerät-Marke) nach `updatedAt`,
+ * Steckbrief nach `profileAt` (die Regeln im Core, `roster.rs`).
+ */
+export async function mergeDevice(device: AccountDevice): Promise<boolean> {
+  if (!device) return false;
+  // The first look (members, the session's forgotten set, a core stamp far in
+  // the future — 2943 —, something newer than the list holds) is the core's;
+  // 3347c: a stale entry is skipped before any bundle is learned off it.
+  const forgotten = typeof device === "object" && forgottenDevices.has(device.deviceId);
+  if (!rosterAsk<boolean>({ q: "admit", device: asText(device), forgotten })) return false;
   // 1949: through the canonical answer (`isKeySelfCertifying`). The raw
   // comparison that stood here judged the FORMAT of the id, so a stock device
   // whose id carries the same hash bytes in `AC-` groups could never enter its
   // own account roster.
   if (!(await isKeySelfCertifying(device.deviceId, device.publicKeyJwk))) return false; // forged/invalid entry
-
-  // 3347c: a first look only, to skip learning a bundle off a stale entry. The
-  // map that is WRITTEN is read again after the await below — a sibling merged
-  // in the meantime would otherwise be overwritten by this stale copy.
-  if (!entryIsNewer(loadRoster()[device.deviceId], device)) return false;
 
   if (device.sealCert) void learnSealCert(device.deviceId, device.publicKeyJwk, device.sealCert);
   // 3305: the bundle follows the core, and is learned BEFORE the list event
@@ -502,70 +368,17 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
     } catch { /* SSR/Tests */ }
   }
 
-  const map = loadRoster();
-  const existing = map[device.deviceId];
-  const coreNewer = !existing || stampOf(device.updatedAt) > stampOf(existing.updatedAt);
-  const incomingProfile = sanitizeDeviceProfile(device);
-  const profileNewer = !!incomingProfile.profileAt
-    && stampOf(incomingProfile.profileAt) > stampOf(existing?.profileAt);
-  if (!coreNewer && !profileNewer) return false;
-
-  const keptProfile: DeviceProfile = profileNewer
-    ? incomingProfile
-    : {
-        name: existing?.name,
-        kind: existing?.kind,
-        shell: existing?.shell,
-        appVersion: existing?.appVersion,
-        profileAt: existing?.profileAt,
-      };
-
-  // 1221k: Die Beglaubigung folgt dem KERN (sie gehört zum Schlüssel-Material,
-  // nicht zum Steckbrief). Ein eingehender Stand ohne sie löscht eine vorhandene
-  // NICHT weg — ein Alt-Gerät kennt das Feld gar nicht, und die Beglaubigung ist
-  // eine dauerhaft wahre Aussage, die niemand für ein anderes Gerät erfinden kann.
-  const keptCert = (coreNewer ? device.accountKeyCert : existing?.accountKeyCert) ?? existing?.accountKeyCert;
-  // 2952: die Siegel-Beglaubigung ebenso — und gelernt (oben), damit auch die
-  // eigenen Geräte einander auf den Siegel-Schlüssel siegeln.
-  const keptSealCert = (coreNewer ? device.sealCert : existing?.sealCert) ?? existing?.sealCert;
-  const keptBundle = (coreNewer ? device.signalBundle : existing?.signalBundle) ?? existing?.signalBundle;
-  map[device.deviceId] = {
-    deviceId: device.deviceId,
-    publicKeyJwk: coreNewer ? device.publicKeyJwk : existing!.publicKeyJwk,
-    isMain: coreNewer ? device.isMain === true : existing!.isMain,
-    updatedAt: coreNewer ? device.updatedAt : existing!.updatedAt,
-    ...(keptCert ? { accountKeyCert: keptCert } : {}),
-    ...(keptSealCert ? { sealCert: keptSealCert } : {}),
-    ...(keptBundle ? { signalBundle: keptBundle } : {}),
-    ...stripEmpty(keptProfile),
-  };
-  if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
-
-  // Wurde DIESES Gerät von einem Geschwister-Gerät umbenannt, den eigenen
-  // Steckbrief mitziehen — sonst schriebe ensureSelf() den alten Namen sofort
-  // wieder zurück (Ping-Pong zwischen den beiden Geräten).
-  if (profileNewer && device.deviceId === loadIdentity()?.deviceId) {
-    saveOwnDeviceProfile(incomingProfile);
-    if (incomingProfile.name) setOwnDeviceName(incomingProfile.name);
-  }
-
-  notifyRosterChanged();
-  return true;
-}
-
-/** Leere Steckbrief-Felder gar nicht erst schreiben (hält die Liste schlank). */
-function stripEmpty(profile: DeviceProfile): DeviceProfile {
-  const out: DeviceProfile = {};
-  if (profile.name) out.name = profile.name;
-  if (profile.kind) out.kind = profile.kind;
-  if (profile.shell) out.shell = profile.shell;
-  if (profile.appVersion) out.appVersion = profile.appVersion;
-  if (profile.profileAt) out.profileAt = profile.profileAt;
-  return out;
+  // 3347c: the list is read again in the core, after the awaits above — a
+  // sibling merged in the meantime is not overwritten by a stale copy. The
+  // two lanes (941), the kept certificates and bundle (1221k, 2952, 3305) and
+  // this device's own profile and name (renamed by a sibling) are its rules.
+  const changed = rosterAct<boolean>({ op: "merge", device: asText(device), selfId: loadIdentity()?.deviceId ?? "" });
+  if (changed) notifyRosterChanged();
+  return changed;
 }
 
 /** Verwirft Listen-Einträge, die unter dem EUDI-Hash nicht mehr verknüpft sind. */
-async function pruneUnlinked(): Promise<void> {
+export async function pruneUnlinked(): Promise<void> {
   let snapshot;
   // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt — ein
   // abgespaltenes Profil behält nicht die Haupt-Cluster-Geräte in der Liste.
@@ -578,12 +391,7 @@ async function pruneUnlinked(): Promise<void> {
   const allowed = new Set(snapshot.devices.map((d) => d.deviceId));
   const self = loadIdentity()?.deviceId;
   if (self) allowed.add(self); // sich selbst nie verwerfen
-  const map = loadRoster();
-  let changed = false;
-  for (const deviceId of Object.keys(map)) {
-    if (!allowed.has(deviceId)) { delete map[deviceId]; changed = true; }
-  }
-  if (changed && saveRoster(map)) notifyRosterChanged();
+  if (rosterAct<boolean>({ op: "prune", allowed: [...allowed] })) notifyRosterChanged();
 }
 
 /**
@@ -629,10 +437,7 @@ export function forgetAccountDevice(deviceId: string): boolean {
   // first message of it may open a new session on its old signed keys.
   void import("@/app/lib/olm/sessions").then((m) => m.dropOlmPeer(deviceId)).catch(() => {});
   void import("@/app/lib/signal/peer-bundle-store").then((m) => m.forgetLearnedBundle(deviceId)).catch(() => {});
-  const map = loadRoster();
-  if (!(deviceId in map)) return false;
-  delete map[deviceId];
-  if (!saveRoster(map)) return false;
+  if (!rosterAct<boolean>({ op: "forget", deviceId })) return false;
   notifyRosterChanged();
   return true;
 }

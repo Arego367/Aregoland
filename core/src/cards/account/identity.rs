@@ -1087,6 +1087,19 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     })
 }
 
+/// TS `setOwnDeviceName`: the trimmed name, an empty one changes nothing.
+/// Shared with the roster part (a renamed own device carries its name here).
+/// `true` = written.
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub(super) fn store_device_name(cx: &Context, name: &str) -> bool {
+    let clean = trimmed(name);
+    if clean.is_empty() {
+        return false;
+    }
+    let _ = cx.store.put(&keys::AREGOLAND_OWN_DEVICE_NAME, clean.as_bytes());
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/roster.rs b/core/src/cards/account/roster.rs
+--- a/core/src/cards/account/roster.rs
++++ b/core/src/cards/account/roster.rs
+@@ -495,7 +495,7 @@
+     let mut map = load(io);
+     let existing = map.get(&id).filter(|e| e.truthy()).cloned();
+     let ex = existing.as_ref();
+-    let core_newer = ex.is_none() || stamp(device.get("updatedAt")) > stamp(member(ex, "updatedAt"));
++    let core_newer = true; // mutant 3906c: a rename carries the core along (941)
+     let incoming = sanitize(Some(device), io.now);
+     let profile_newer = incoming.get("profileAt").is_some_and(|at| stamp(Some(at)) > stamp(member(ex, "profileAt")));
+     if !core_newer && !profile_newer {

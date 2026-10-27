@@ -2,15 +2,17 @@
 //! One view model with one part per area: the device pairing guards
 //! (`pairing`) and the recovery vault's fingerprint (`recovery`, both 3642o),
 //! the stored identity with the main-device election (`identity`, 3642 part 2),
-//! the child-link code (`childLink`, 3906b).
+//! the child-link code (`childLink`, 3906b), the own account's device roster
+//! (`roster`, 3906c).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
-//! the vault fingerprint are in the cards module; the child-link code is in the
-//! start module beside the identity (the scanner reads it synchronously). Card 2 is registered in both
-//! WebAssembly builds, each with its own parts (as card 0); native builds
-//! carry one `Account` with all of them. The web routes a payload that names
-//! `identity` to the start module (`app-core.ts`).
+//! the vault fingerprint are in the cards module; the child-link code (the
+//! scanner reads it synchronously) and the device roster (every gate on an
+//! own device's frame asks it) are in the start module beside the identity.
+//! Card 2 is registered in both WebAssembly builds, each with its own parts
+//! (as card 0); native builds carry one `Account` with all of them. The web
+//! routes a payload that names a start part to the start module (`app-core.ts`).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"pairing": {"op": "remember", …}}`, `{"recovery": {"q": "fingerprint",
@@ -26,6 +28,8 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod child_link;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod identity;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pairing;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -50,6 +54,8 @@ pub struct AccountRead {
 pub enum AccountAction {
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Identity(identity::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Roster(roster::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -60,6 +66,8 @@ pub enum AccountQuery {
     Identity(identity::Query),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     ChildLink(child_link::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Roster(roster::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -82,6 +90,8 @@ impl<'de> Deserialize<'de> for AccountAction {
         match k.as_str() {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "identity" => identity::Action::from_value(inner).map(AccountAction::Identity),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "roster" => roster::Action::from_value(inner).map(AccountAction::Roster),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -98,6 +108,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "identity" => identity::Query::from_value(inner).map(AccountQuery::Identity),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "childLink" => child_link::Query::from_value(inner).map(AccountQuery::ChildLink),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "roster" => roster::Query::from_value(inner).map(AccountQuery::Roster),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -129,6 +141,8 @@ impl ViewModel for Account {
             AccountQuery::Identity(q) => identity::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AccountQuery::ChildLink(q) => child_link::query(q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::Roster(q) => roster::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -142,6 +156,8 @@ impl ViewModel for Account {
             // something was written.
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AccountAction::Identity(a) => identity::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::Roster(a) => roster::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

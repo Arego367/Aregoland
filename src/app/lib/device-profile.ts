@@ -22,6 +22,7 @@ import i18n from "@/i18n/i18n";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { getShellVersion } from "@/app/lib/desktop-updater";
 import { appStateLabel } from "@/app/lib/app-state";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Art des Geräts — grob nach Betriebssystem, das reicht zum Unterscheiden. */
 export type DeviceKind = "android" | "ios" | "windows" | "macos" | "linux" | "unknown";
@@ -45,12 +46,6 @@ export interface DeviceProfile {
    */
   profileAt?: string;
 }
-
-/** Obergrenzen gegen aufgeblähte/feindliche Fremd-Angaben. */
-const MAX_NAME_LEN = 60;
-const MAX_VERSION_LEN = 40;
-
-const KIND_VALUES: readonly DeviceKind[] = ["android", "ios", "windows", "macos", "linux", "unknown"];
 
 /** 2708: Die Wörter stehen in `deviceProfile.kind.*`; ausgeschrieben, damit
  *  die Sprach-Prüfläufe jeden Schlüssel finden. */
@@ -125,7 +120,7 @@ function webAppVersion(): string {
 
 /** Art als Wort — „Android-Handy", „Windows-PC", … */
 export function deviceKindLabel(kind: DeviceKind | undefined): string {
-  // A stored profile can carry a kind outside KIND_VALUES (an older build wrote
+  // A stored profile can carry a kind outside the known ones (an older build wrote
   // "desktop"). Before 2708 that read as `undefined`; now the labels are
   // functions, and calling a missing one threw and blanked the device list.
   return (KIND_LABEL[kind as DeviceKind] ?? KIND_LABEL.unknown)();
@@ -148,21 +143,13 @@ export function deviceArtLabel(profile: DeviceProfile | null | undefined): strin
 /**
  * Vorschlags-Name für ein neues Gerät: die Art als Wort, bei mehreren gleichen
  * durchnummeriert („Android-Handy", „Android-Handy 2", …). `taken` sind die
- * bereits vergebenen Namen der bekannten Konto-Geräte.
+ * bereits vergebenen Namen der bekannten Konto-Geräte. 3906c: the numbering
+ * rule runs in the core (`roster.rs`); the word for the kind is the locale's.
  */
 export function suggestDeviceName(kind: DeviceKind, taken: Iterable<string>): string {
-  const base = deviceKindLabel(kind);
-  const used = new Set<string>();
-  for (const t of taken) {
-    const clean = (t ?? "").trim().toLowerCase();
-    if (clean) used.add(clean);
-  }
-  if (!used.has(base.toLowerCase())) return base;
-  for (let n = 2; n < 100; n++) {
-    const candidate = `${base} ${n}`;
-    if (!used.has(candidate.toLowerCase())) return candidate;
-  }
-  return base;
+  return queryCard<string>(CoreCard.Account, {
+    roster: { q: "suggest", base: deviceKindLabel(kind), taken: Array.from(taken, (t) => t ?? "") },
+  });
 }
 
 /**
@@ -190,50 +177,19 @@ export async function detectOwnDeviceFacts(): Promise<Omit<DeviceProfile, "name"
 export const FUTURE_STAMP_SLACK_MS = 10 * 60 * 1000;
 
 export function sanitizeDeviceProfile(raw: unknown): DeviceProfile {
-  const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const out: DeviceProfile = {};
-
-  const name = cleanText(src.name, MAX_NAME_LEN);
-  if (name) out.name = name;
-
-  if (typeof src.kind === "string" && (KIND_VALUES as readonly string[]).includes(src.kind)) {
-    out.kind = src.kind as DeviceKind;
-  }
-  if (src.shell === "app" || src.shell === "browser") out.shell = src.shell;
-
-  const version = cleanText(src.appVersion, MAX_VERSION_LEN);
-  if (version) out.appVersion = version;
-
-  // 2943: Ein Stempel weit in der Zukunft gewänne jede spätere LWW-Runde und
-  // fröre den Steckbrief ein — er zählt nicht (10 Minuten Luft für Uhr-Drift).
-  if (typeof src.profileAt === "string" && !Number.isNaN(Date.parse(src.profileAt))
-    && Date.parse(src.profileAt) <= Date.now() + FUTURE_STAMP_SLACK_MS) {
-    out.profileAt = src.profileAt;
-  }
-
-  // Ohne Stempel gibt es keine Konfliktauflösung — dann zählt der Steckbrief nicht.
-  if (!out.profileAt) return {};
-  return out;
-}
-
-/** Zeilenumbrüche/Steuerzeichen raus, mehrfache Leerzeichen zusammenziehen, kürzen. */
-function cleanText(raw: unknown, max: number): string {
-  if (typeof raw !== "string") return "";
-  return raw.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  // 3906c: the rule runs in the core's account card (part `roster`,
+  // `core/src/cards/account/roster.rs`): known members in their known shapes,
+  // names and versions cut (60/40) without control characters, and nothing at
+  // all without a readable `profileAt` that is not far ahead (2943: it would
+  // win every later round and freeze the profile). Values cross as JSON text.
+  const text = JSON.stringify(raw);
+  if (text === undefined) return {};
+  return JSON.parse(queryCard<string>(CoreCard.Account, { roster: { q: "sanitize", raw: text } })) as DeviceProfile;
 }
 
 /** True, wenn der Steckbrief überhaupt etwas Anzeigbares enthält. */
 export function hasDeviceProfile(profile: DeviceProfile | null | undefined): boolean {
   return !!profile && !!(profile.name || profile.kind || profile.appVersion);
-}
-
-/** Nur die fachlichen Steckbrief-Felder vergleichen (ohne Stempel). */
-export function sameDeviceProfile(a: DeviceProfile | undefined, b: DeviceProfile): boolean {
-  if (!a) return false;
-  return (a.name ?? "") === (b.name ?? "")
-    && (a.kind ?? "") === (b.kind ?? "")
-    && (a.shell ?? "") === (b.shell ?? "")
-    && (a.appVersion ?? "") === (b.appVersion ?? "");
 }
 
 // ── Anzeige-Namen für eine ganze Liste ───────────────────────────────────────
