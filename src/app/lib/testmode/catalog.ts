@@ -1641,7 +1641,10 @@ const rootNodePage = scenarioOf({
  */
 const rootNodeCalendar = scenarioOf({
   id: 'connection.root-node-calendar',
-  timeoutMs: 30_000,
+  // 3954: two reads (the node's calendar, our old address), each may take
+  // its three asks and the stall probe (3916) — at 30 s a stall in „node"
+  // left nothing for „old-gone", and the bare fetch there could hang the run.
+  timeoutMs: 60_000,
   async run(ctx) {
     await ctx.step('node', async () => {
       const res = await fetchRootSite('/calendar.ics', { cache: 'no-store' }, ctx.signal);
@@ -1654,7 +1657,7 @@ const rootNodeCalendar = scenarioOf({
       if (res.status !== 404 || body?.error !== 'not_found') throw new Error(`HTTP ${res.status} ${JSON.stringify(body)} — not the node's calendar`);
     });
     await ctx.step('old-gone', async () => {
-      const res = await fetch(apiUrl(`/spaces/aregoland/calendar.ics?token=${'0'.repeat(32)}`), { cache: 'no-store', signal: ctx.signal });
+      const res = await fetchUntilAnswered(apiUrl(`/spaces/aregoland/calendar.ics?token=${'0'.repeat(32)}`), '/spaces/aregoland/calendar.ics', { cache: 'no-store' }, ctx.signal);
       if (res.status !== 404 && res.status !== 410) throw new Error(`HTTP ${res.status} — our old calendar address still answers`);
     });
   },

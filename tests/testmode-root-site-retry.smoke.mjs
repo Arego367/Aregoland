@@ -69,5 +69,13 @@ const rnpBlock = rnp.slice(0, rnp.indexOf('\n});\n'));
 const rnpMs = Number((/timeoutMs: ([\d_]+)/.exec(rnpBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
 ok(rnpMs >= 3 * (askMs * 3 + 1500 + 4000 + 3000), `connection.root-node-page leaves room for three root reads (${rnpMs} ms)`);
 
+// 3954: root-node-calendar's old-address read asks again when it hangs, and
+// the run leaves room for its two reads.
+const rnc = src.slice(src.indexOf("id: 'connection.root-node-calendar'"));
+const rncBlock = rnc.slice(0, rnc.indexOf('\n});\n'));
+ok(/fetchUntilAnswered\(apiUrl\(/.test(rncBlock) && !/\bfetch\(/.test(rncBlock), 'connection.root-node-calendar reads through fetchUntilAnswered [core]');
+const rncMs = Number((/timeoutMs: ([\d_]+)/.exec(rncBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(rncMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000), `connection.root-node-calendar leaves room for two reads (${rncMs} ms)`);
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
