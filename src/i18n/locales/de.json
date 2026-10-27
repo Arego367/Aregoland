@@ -9350,6 +9350,15 @@
             "split": "Drei Aufgaben stehen, eine dahinter",
             "reveal": "Neue Aufgabe wird hinter der Zeile gefunden"
           }
+        },
+        "series": {
+          "title": "Serien und Tagesstücke",
+          "steps": {
+            "expand": "Wöchentliche Serie steht an ihren Tagen",
+            "split": "„Diesen und alle zukünftigen“ teilt die Serie",
+            "span": "48 Stunden ab 20 Uhr liegen auf drei Tagen",
+            "cap": "Endlose Dauer bleibt bei 3.660 Tagen stehen"
+          }
         }
       },
       "house": {

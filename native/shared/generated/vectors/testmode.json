@@ -26209,6 +26209,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.series",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26563,6 +26567,10 @@
           },
           {
             "id": "calendar.task-form-cards",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.series",
             "st": "reihe"
           },
           {
@@ -26957,6 +26965,10 @@
           },
           {
             "id": "calendar.task-form-cards",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.series",
             "st": "reihe"
           },
           {
@@ -27318,6 +27330,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.series",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27668,6 +27684,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.series",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27750,6 +27770,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.series",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -27813,6 +27834,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.series",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -27884,6 +27906,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.series",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -27957,6 +27980,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.series",
           "house.family",
           "house.call",
           "house.page-text",
@@ -28040,6 +28064,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.series",
           "house.family",
           "house.call",
           "house.page-text",
@@ -30440,6 +30465,25 @@
         "choice",
         "editing",
         "names"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.series",
+      "needs": [],
+      "sections": [
+        "5",
+        "5.*",
+        "5.5",
+        "5.5.1",
+        "5.25",
+        "5.26"
+      ],
+      "steps": [
+        "expand",
+        "split",
+        "span",
+        "cap"
       ]
     },
     {

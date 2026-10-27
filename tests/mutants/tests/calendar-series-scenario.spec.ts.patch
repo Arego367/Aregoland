@@ -1,0 +1,11 @@
+--- a/src/app/lib/rrule-split.ts
++++ b/src/app/lib/rrule-split.ts
+@@ -105,7 +105,7 @@
+   edited: CalendarEvent,
+   newId: string,
+ ): SeriesSplit {
+-  return askDay<SeriesSplit>("series", "split", { master, instanceDate, edited, newId });
++  void edited; return askDay<SeriesSplit>("series", "split", { master, instanceDate, edited: master, newId }); // mutant 3770l: the form's values are lost in the cut
+ }
+ 
+ /**

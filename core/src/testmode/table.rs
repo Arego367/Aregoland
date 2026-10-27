@@ -123,6 +123,10 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),
     row("calendar.task-behind-cap", "calendar", &[], &["5.59"], &["split", "reveal"], None),
     row("calendar.task-form-cards", "calendar", &[], &["5.39", "5.71"], &["default", "choice", "editing", "names"], None),
+    // 3770: card 5's occurrence model in the cards module — series, the
+    // „Diesen und alle zukünftigen" cut, day pieces and their cap; the whole
+    // card (5.*) moved its first part with it.
+    row("calendar.series", "calendar", &[], &["5", "5.*", "5.5", "5.5.1", "5.25", "5.26"], &["expand", "split", "span", "cap"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
