@@ -12,6 +12,11 @@
 #
 pkg {apkg}
 on {a}
+# 3892ab: the whole device log from the start — the app left the screen here
+# once before any load; at the end (or on a failure) it is dumped with its
+# crash/kill/focus lines.
+logcat-start
+logcat-full start
 launch
 sleep 8
 reach Menschen|People
@@ -45,14 +50,17 @@ wait~ Wird übertragen 600
 shot p86-bar
 # 3892v: the video STANDS — not only „the bar went": the waiting box is gone
 # in all its states, the blurred still frame („Standbild aus dem Video von …")
-# gave way to the player („Video von …", its label ends the same way, so the
-# still must be gone first).
+# gave way to the player. 3892ab: the WebView's player shows in the dump by its
+# own controls („Wiedergeben", „Stumm", „Vollbildmodus aktivieren"), not by the
+# app's label — „Wiedergeben" stands nowhere in the app's own texts.
 gone~ Wird übertragen 900
 gone~ Angefragt 600
 gone~ Wartet auf die Übertragung 5
 gone~ Es ist nichts angekommen 5
 gone Video laden 5
 gone~ Standbild aus dem Video 30
-wait~ Video von 30
+wait Wiedergeben 30
 sleep 3
 shot p86-video
+app-alive
+logcat-full end

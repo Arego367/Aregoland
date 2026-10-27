@@ -66,6 +66,8 @@ export const HANDOVER_INLINE_MAX = 16 * 1024;
 const OPENED_LINES_MAX_CHARS = 32 * 1024 * 1024;
 /** Records read per transaction. */
 const BATCH = 50;
+/** 3892ab: values read per transaction, in characters/bytes — at least one record. */
+const BATCH_CHARS = 8 * 1024 * 1024;
 const FLUSH_DEBOUNCE_MS = 3_000;
 const BOOT_FULL_PASS_DELAY_MS = 30_000;
 
@@ -600,8 +602,16 @@ function storeMeta(db: IDBDatabase, store: string): StoreMeta {
   return { keyPath: os.keyPath as string | string[] | null, autoIncrement: os.autoIncrement, indexes };
 }
 
-/** The next records after `after` (exclusive), keys and values from one transaction. */
-function readBatch(db: IDBDatabase, store: string, after: IDBValidKey | undefined): Promise<{ keys: IDBValidKey[]; values: unknown[] }> {
+/**
+ * The next records after `after` (exclusive), keys and values from one
+ * transaction — at most {@link BATCH} records, and 3892ab: at most about
+ * {@link BATCH_CHARS} of their values, so a store of large values (moment
+ * videos, 74 M characters each) is read one record at a time. Before, a batch
+ * of 50 held every video of the store at once while its parts were sealed
+ * over the shell — on the Galaxy 583 MB stayed alive after a 54 MB moment
+ * video came in, the next one was an OOM. `done`: nothing comes after.
+ */
+function readBatch(db: IDBDatabase, store: string, after: IDBValidKey | undefined): Promise<{ keys: IDBValidKey[]; values: unknown[]; done: boolean }> {
   return new Promise((resolve, reject) => {
     let tx: IDBTransaction;
     try {
@@ -612,20 +622,54 @@ function readBatch(db: IDBDatabase, store: string, after: IDBValidKey | undefine
     }
     const os = tx.objectStore(store);
     const range = after === undefined ? undefined : IDBKeyRange.lowerBound(after, true);
-    const keysReq = os.getAllKeys(range, BATCH);
-    const valsReq = os.getAll(range, BATCH);
-    tx.oncomplete = () => resolve({ keys: keysReq.result as IDBValidKey[], values: valsReq.result as unknown[] });
+    const keys: IDBValidKey[] = [];
+    const values: unknown[] = [];
+    let chars = 0;
+    let done = false;
+    const req = os.openCursor(range);
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { done = true; return; }
+      keys.push(cur.primaryKey);
+      values.push(cur.value);
+      chars += approxChars(cur.value, 0);
+      if (keys.length < BATCH && chars < BATCH_CHARS) cur.continue();
+    };
+    tx.oncomplete = () => resolve({ keys, values, done });
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error('handover_tx_aborted'));
   });
 }
 
+/** 3892ab: about how many characters/bytes a value holds — for the batch bound, not exact. */
+function approxChars(v: unknown, depth: number): number {
+  if (typeof v === 'string') return v.length;
+  if (v === null || typeof v !== 'object') return 8;
+  if (v instanceof ArrayBuffer) return v.byteLength;
+  if (ArrayBuffer.isView(v)) return v.byteLength;
+  if (typeof Blob !== 'undefined' && v instanceof Blob) return v.size;
+  if (depth >= 4) return 64;
+  let n = 0;
+  for (const x of Array.isArray(v) ? v : v instanceof Map ? [...v.values()] : v instanceof Set ? [...v] : Object.values(v as Record<string, unknown>)) n += approxChars(x, depth + 1);
+  return n;
+}
+
+/** 3892ab: the batch reader, for the test only (`tests/native-handover.mount.ts`). */
+export const readBatchForTest = (db: IDBDatabase, store: string, after: IDBValidKey | undefined) => readBatch(db, store, after);
+export const HANDOVER_BATCH_CHARS = BATCH_CHARS;
+
 async function* records(db: IDBDatabase, store: string): AsyncGenerator<{ key: IDBValidKey; value: unknown }> {
   let after: IDBValidKey | undefined;
   for (;;) {
-    const { keys, values } = await readBatch(db, store, after);
-    for (let i = 0; i < keys.length; i++) yield { key: keys[i], value: values[i] };
-    if (keys.length < BATCH) return;
+    const batch = await readBatch(db, store, after);
+    const { keys, done } = batch;
+    // Handed out one by one and let go behind: a value is alive only while its record is worked on.
+    for (let i = 0; i < keys.length; i++) {
+      const value = batch.values[i];
+      batch.values[i] = undefined;
+      yield { key: keys[i], value };
+    }
+    if (done || keys.length === 0) return;
     after = keys[keys.length - 1];
   }
 }

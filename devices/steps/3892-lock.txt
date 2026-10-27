@@ -1,6 +1,15 @@
-# 3892: the phone locked in the middle of a moment video's transfer — after
-# unlocking, the video must still arrive without another tap (the transfer is
-# asked again by itself, 3892b).
+# 3892: the app leaves the screen in the middle of a moment video's transfer —
+# back in front, the video must still arrive without another tap (the transfer
+# is asked again by itself, 3892b).
+# 3892ab: the Galaxy has a PIN. Without `lockpin=yes` the runner keeps a PIN
+# phone's screen on (`lock` would test nothing); with it, `unlock` stops at the
+# PIN keypad, which only a person can pass — the runner never waits for a tap.
+# So this file sends the app to the background (Home, 20 s, back) — what a
+# locked screen does to the app's page. A REAL screen lock is run with a person
+# at the phone: replace `home` / `sleep 20` / `launch` below by `lock` /
+# `sleep 20` / `sleep 60` (NO `unlock` — at a PIN keypad it fails at once) and
+# start the job with `lockpin=yes`; the person unlocks the phone with the PIN
+# during the `sleep 60`, and the run goes on with the app in front.
 # The way:
 #   1. kz-device laptop start <jobs> adb-steps devices/steps/3892-lock.txt a=RZGL618P50X apkg=eu.aregoland.app.test group=Video3892c
 #   2. node scripts/devices/server-sender.mjs moment Video3892c --mb 50 --stay 900
@@ -26,22 +35,23 @@ wait Video laden 30
 tap Video laden
 wait~ Wird übertragen 180
 shot lock-before
-lock
+home
 sleep 20
-unlock
-sleep 3
-shot lock-after-unlock
+launch
+sleep 5
+shot lock-after-back
 # 3892v: the video STANDS — not only „the bar went": the waiting box is gone
 # in all its states, the blurred still frame („Standbild aus dem Video von …")
-# gave way to the player („Video von …", its label ends the same way, so the
-# still must be gone first).
+# gave way to the player. 3892ab: the WebView's player shows in the dump by its
+# own controls („Wiedergeben", „Stumm", „Vollbildmodus aktivieren"), not by the
+# app's label — „Wiedergeben" stands nowhere in the app's own texts.
 gone~ Wird übertragen 900
 gone~ Angefragt 600
 gone~ Wartet auf die Übertragung 5
 gone~ Es ist nichts angekommen 5
 gone Video laden 5
 gone~ Standbild aus dem Video 30
-wait~ Video von 30
+wait Wiedergeben 30
 gone Erneut versuchen 5
 sleep 3
 shot lock-video

@@ -102,3 +102,18 @@ test('handover: dump, reopen byte-equal, sealed only, refresh, refusal, no key s
   await call(page, 'runHandover');
   expect(await call<string[]>(page, 'fileNames')).toEqual([]);
 });
+
+// 3892ab: on the Galaxy 583 MB of moment videos stayed alive after one came in —
+// a batch of 50 held them all while their parts were sealed. Counter-check by
+// hand (27.10.2026): batches bounded by count only (`if (keys.length < BATCH)`)
+// → this test red at „no batch went on past its bound".
+test('3892ab: a store of large values is read in batches bounded by size', async ({ page }) => {
+  await page.goto('/');
+  const r = await call<{ batches: number[][]; seen: string[]; overBound: number; bound: number }>(page, 'batchBound');
+  const want = Array.from({ length: 33 }, (_, i) => `m${String(i).padStart(2, '0')}`);
+  expect(r.seen, 'every record once, in key order').toEqual(want);
+  expect(r.overBound, 'no batch went on past its bound').toBe(0);
+  const bigPerBatch = r.batches.map((b) => b.filter((n) => n > 1_000_000).length);
+  expect(Math.max(...bigPerBatch), 'one large value per batch (9 M each, over the 8 M bound, as a video is)').toBe(1);
+  expect(r.batches.length, 'the 30 small ones still come in few batches').toBeLessThanOrEqual(6);
+});

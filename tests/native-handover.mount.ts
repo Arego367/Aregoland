@@ -10,7 +10,7 @@
  * it again with `readHandover` and compares every record with the live
  * database, byte by byte.
  */
-import { checkHandover as boundedHandoverCheck, flushHandover, initHandover, readHandover, HANDOVER_PREFIX } from '@/app/lib/native/handover';
+import { checkHandover as boundedHandoverCheck, flushHandover, initHandover, readHandover, readBatchForTest, HANDOVER_BATCH_CHARS, HANDOVER_PREFIX } from '@/app/lib/native/handover';
 import { putChatMedia, newChatMediaId } from '@/app/lib/chat-media';
 
 type Mode = 'keystore' | 'none' | 'refuse';
@@ -363,4 +363,48 @@ export async function breakPart(how: 'drop' | 'flip' | 'restore'): Promise<void>
     const other = await shell('plugin:aregolandnative|mirror_seal', { dataB64: b64(new Uint8Array([1, 2, 3])) }) as { dataB64: string };
     files.set(key, unb64(other.dataB64));
   }
+}
+
+/**
+ * 3892ab: a store of large values is read in batches bounded by size — three
+ * 9-M-character videos (each over the bound, like a real one) and 30 small records: no batch holds more than one
+ * large value beyond the bound, every record comes once, in key order.
+ */
+export async function batchBound(): Promise<{ batches: number[][]; seen: string[]; overBound: number; bound: number }> {
+  const name = 'handover-test-big';
+  await new Promise<void>((resolve) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open(name, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('media'); };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  const big = 'A'.repeat(9_000_000);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('media', 'readwrite');
+    const os = tx.objectStore('media');
+    for (let i = 0; i < 33; i++) {
+      const k = `m${String(i).padStart(2, '0')}`;
+      os.put(i % 11 === 5 ? { id: k, dataUrl: `data:video/webm;base64,${big}` } : { id: k, dataUrl: 'data:image/jpeg;base64,AAAA' }, k);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  const batches: number[][] = [];
+  const seen: string[] = [];
+  let overBound = 0;
+  let after: IDBValidKey | undefined;
+  for (let guard = 0; guard < 100; guard++) {
+    const { keys, values, done } = await readBatchForTest(db, 'media', after);
+    const sizes = values.map((v) => ((v as { dataUrl: string }).dataUrl).length);
+    batches.push(sizes);
+    // Over the bound only by its last record — that one is the record that crossed it.
+    if (sizes.slice(0, -1).reduce((a, b) => a + b, 0) >= HANDOVER_BATCH_CHARS) overBound++;
+    seen.push(...keys.map(String));
+    if (done || keys.length === 0) break;
+    after = keys[keys.length - 1];
+  }
+  db.close();
+  await new Promise<void>((resolve) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
+  return { batches, seen, overBound, bound: HANDOVER_BATCH_CHARS };
 }
