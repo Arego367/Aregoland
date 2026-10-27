@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/rosters.rs b/core/src/cards/account/rosters.rs
+--- a/core/src/cards/account/rosters.rs
++++ b/core/src/cards/account/rosters.rs
+@@ -366,7 +366,7 @@
+ }
+ 
+ fn intersect(ids: &[String], known: &[Jv]) -> Vec<String> {
+-    ids.iter().filter(|id| known.iter().any(|k| k.is_str(id))).cloned().collect()
++    let _ = known; ids.to_vec() // mutant 3906p: a device foreign to the list counts as proven (1500)
+ }
+ 
+ /// `saveContactRoster`'s gate: a contact, a version stamp that reads and is

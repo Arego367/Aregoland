@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/rosters.rs b/core/src/cards/account/rosters.rs
+--- a/core/src/cards/account/rosters.rs
++++ b/core/src/cards/account/rosters.rs
+@@ -456,7 +456,7 @@
+         Jv::Str(s) => s.len(),
+         _ => 0,
+     };
+-    if len == 0 {
++    if len == 0 || true { // mutant 3906p: an older received profile replaces a newer stored one (941)
+         return Ok(next);
+     }
+     let previous = list(previous, "previous.map")?;

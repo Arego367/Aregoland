@@ -41,8 +41,8 @@ use crate::viewmodel::{Context, CoreError};
 
 /// TS `FUTURE_STAMP_SLACK_MS`: a stamp further ahead freezes an entry against
 /// every later change (2943) — not taken.
-const FUTURE_SLACK_MS: i64 = 10 * 60 * 1000;
-const MAX_NAME_LEN: usize = 60;
+pub(super) const FUTURE_SLACK_MS: i64 = 10 * 60 * 1000;
+pub(super) const MAX_NAME_LEN: usize = 60;
 const MAX_VERSION_LEN: usize = 40;
 const KINDS: [&str; 6] = ["android", "ios", "windows", "macos", "linux", "unknown"];
 
@@ -99,7 +99,7 @@ pub enum Query {
 }
 
 /// A member that carries `JSON.stringify(value)`.
-fn text(m: &mut Members, k: &str) -> Result<Jv, String> {
+pub(super) fn text(m: &mut Members, k: &str) -> Result<Jv, String> {
     Jv::parse(&m.string(k)?).ok_or_else(|| format!("roster: `{k}` is no JSON text"))
 }
 
@@ -186,11 +186,11 @@ impl Io<'_> {
 
 /// `v.k` of a value JavaScript holds: an object's member; nothing on anything
 /// else (`null.k` is checked where the web would throw).
-fn member<'a>(v: Option<&'a Jv>, k: &str) -> Option<&'a Jv> {
+pub(super) fn member<'a>(v: Option<&'a Jv>, k: &str) -> Option<&'a Jv> {
     v.and_then(|v| v.get(k))
 }
 
-fn truthy(v: Option<&Jv>) -> bool {
+pub(super) fn truthy(v: Option<&Jv>) -> bool {
     v.is_some_and(Jv::truthy)
 }
 
@@ -204,7 +204,7 @@ fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
 }
 
 /// `v ?? ""`.
-fn or_empty(v: Option<&Jv>) -> Jv {
+pub(super) fn or_empty(v: Option<&Jv>) -> Jv {
     match v {
         None | Some(Jv::Null) => Jv::s(""),
         Some(x) => x.clone(),
@@ -220,7 +220,7 @@ fn nullish_or(v: Option<&Jv>, w: Option<&Jv>) -> Option<Jv> {
 }
 
 /// TS `stampOf`: `Date.parse(iso ?? "")`, broken or missing = 0.
-fn stamp(v: Option<&Jv>) -> i64 {
+pub(super) fn stamp(v: Option<&Jv>) -> i64 {
     match v {
         Some(Jv::Str(s)) => parse_iso(&lossy(s)).unwrap_or(0),
         _ => 0,
@@ -228,7 +228,7 @@ fn stamp(v: Option<&Jv>) -> i64 {
 }
 
 /// The property key JavaScript makes of a value (`map[v]`).
-fn key_of(v: &Jv) -> String {
+pub(super) fn key_of(v: &Jv) -> String {
     match v {
         Jv::Str(s) => lossy(s),
         other => other.text(),
@@ -243,7 +243,7 @@ fn lower(s: &[u16]) -> Vec<u16> {
 
 /// TS `cleanText`: control characters become spaces, white space runs one
 /// space, trimmed, cut to `max` UTF-16 units (it may cut a pair, as `slice` did).
-fn clean_text(raw: Option<&Jv>, max: usize) -> Vec<u16> {
+pub(super) fn clean_text(raw: Option<&Jv>, max: usize) -> Vec<u16> {
     let Some(Jv::Str(s)) = raw else { return Vec::new() };
     let mut out: Vec<u16> = Vec::with_capacity(s.len());
     for &u in s {
@@ -264,7 +264,7 @@ fn clean_text(raw: Option<&Jv>, max: usize) -> Vec<u16> {
 /// TS `sanitizeDeviceProfile`: only the known members in their known shapes,
 /// and none at all without a readable, not-too-far-ahead `profileAt` (a
 /// profile without its stamp could never be ordered against another).
-fn sanitize(raw: Option<&Jv>, now: i64) -> JsObject<Jv> {
+pub(super) fn sanitize(raw: Option<&Jv>, now: i64) -> JsObject<Jv> {
     let src = raw.filter(|v| matches!(v, Jv::Obj(_)));
     let mut out = JsObject::new();
     let name = clean_text(member(src, "name"), MAX_NAME_LEN);
@@ -317,41 +317,56 @@ fn suggest_name(base: &str, taken: &[Vec<u16>]) -> Vec<u16> {
 
 /// The parsed list: an object, or an array (read as a map, its named members
 /// stay beside the elements and are lost when written).
-enum Map {
+pub(super) enum Map {
     Obj(JsObject<Jv>),
     Arr(Vec<Jv>, JsObject<Jv>),
 }
 
 impl Map {
-    fn get(&self, k: &str) -> Option<&Jv> {
+    pub(super) fn get(&self, k: &str) -> Option<&Jv> {
         match self {
             Map::Obj(o) => o.get(k),
             Map::Arr(_, named) => named.get(k),
         }
     }
-    fn set(&mut self, k: &str, v: Jv) {
+    pub(super) fn set(&mut self, k: &str, v: Jv) {
         match self {
             Map::Obj(o) => o.set(k, v),
             Map::Arr(_, named) => named.set(k, v),
         }
     }
-    fn contains(&self, k: &str) -> bool {
+    pub(super) fn contains(&self, k: &str) -> bool {
         self.get(k).is_some()
     }
-    fn remove(&mut self, k: &str) -> bool {
+    pub(super) fn remove(&mut self, k: &str) -> bool {
         match self {
             Map::Obj(o) => o.remove(k).is_some(),
             Map::Arr(_, named) => named.remove(k).is_some(),
         }
     }
     /// `Object.values(map)`.
-    fn values(&self) -> Vec<Jv> {
+    pub(super) fn values(&self) -> Vec<Jv> {
         match self {
             Map::Obj(o) => o.iter().map(|(_, v)| v.clone()).collect(),
             Map::Arr(a, named) => a.iter().cloned().chain(named.iter().map(|(_, v)| v.clone())).collect(),
         }
     }
-    fn text(&self) -> String {
+    /// `Object.entries(map)`: an array's indices first, then its named members.
+    pub(super) fn entries(&self) -> Vec<(String, Jv)> {
+        match self {
+            Map::Obj(o) => o.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+            Map::Arr(a, named) => a.iter().enumerate().map(|(i, v)| (i.to_string(), v.clone())).chain(named.iter().map(|(k, v)| (k.to_string(), v.clone()))).collect(),
+        }
+    }
+    /// `JSON.parse(text ?? "{}")` taken when it is an object or an array, else empty.
+    pub(super) fn parse(text: Option<String>) -> Map {
+        match Jv::parse(&text.unwrap_or_else(|| "{}".into())) {
+            Some(Jv::Obj(o)) => Map::Obj(o),
+            Some(Jv::Arr(a)) => Map::Arr(a, JsObject::new()),
+            _ => Map::Obj(JsObject::new()),
+        }
+    }
+    pub(super) fn text(&self) -> String {
         match self {
             Map::Obj(o) => Jv::Obj(o.clone()).text(),
             Map::Arr(a, _) => Jv::Arr(a.clone()).text(),
@@ -361,11 +376,7 @@ impl Map {
 
 /// TS `loadRoster`: past the shelf (1409z); anything but an object or an array is empty.
 fn load(io: &Io) -> Map {
-    match Jv::parse(&io.committed(&keys::AREGOLAND_ACCOUNT_DEVICES).unwrap_or_else(|| "{}".into())) {
-        Some(Jv::Obj(o)) => Map::Obj(o),
-        Some(Jv::Arr(a)) => Map::Arr(a, JsObject::new()),
-        _ => Map::Obj(JsObject::new()),
-    }
+    Map::parse(io.committed(&keys::AREGOLAND_ACCOUNT_DEVICES))
 }
 
 fn save(io: &mut Io, map: &Map) -> bool {

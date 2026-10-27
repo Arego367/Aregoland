@@ -26,6 +26,7 @@
 
 import { verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { readLocal } from "@/app/lib/local-store";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import {
   absorbAccountKeySuccessions,
   accountKeyFingerprint,
@@ -84,7 +85,6 @@ import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
  * mit keiner anderen verwechselbar sein — insbesondere nicht mit der über
  * {@link canonicalRoster}, die dieselben Geräte in anderer Form deckt.
  */
-const ROSTER_ATTEST_DOMAIN = "aregoland-contact-device-roster:v1:";
 
 /**
  * 1500: WELCHE Geräte einer Liste beglaubigt werden können — genau die, die ihre
@@ -104,8 +104,11 @@ const ROSTER_ATTEST_DOMAIN = "aregoland-contact-device-roster:v1:";
  * Beweis (Behauptung statt Beweis), es erschleicht keinen.
  */
 export function attestableDevices(devices: AccountDevice[]): AccountDevice[] {
-  if (!Array.isArray(devices)) return [];
-  return devices.filter((d) => !!d?.deviceId && !!d.publicKeyJwk && !!d.accountKeyCert);
+  // 3906p: the rule and the canonical form below run in the core's account
+  // card (part `rosters`, start module, `core/src/cards/account/rosters.rs`).
+  const text = JSON.stringify(devices);
+  if (text === undefined) return [];
+  return JSON.parse(queryCard<string>(CoreCard.Account, { rosters: { q: "attestable", devices: text } })) as AccountDevice[];
 }
 
 /**
@@ -178,48 +181,11 @@ export function canonicalRosterAttestation(
   devices: AccountDevice[],
   updatedAt: string,
 ): string {
-  const sorted = devices
-    .map((d) => ({
-      id: d.deviceId,
-      key: JSON.stringify({ kty: d.publicKeyJwk?.kty, crv: d.publicKeyJwk?.crv, x: d.publicKeyJwk?.x, y: d.publicKeyJwk?.y }),
-      cert: d.accountKeyCert,
-      main: d.isMain === true,
-    }))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return ROSTER_ATTEST_DOMAIN + JSON.stringify({ sender: senderDeviceId, devices: sorted, updatedAt });
+  return queryCard<string>(CoreCard.Account, {
+    rosters: { q: "canonAttestation", sender: JSON.stringify(senderDeviceId), devices: JSON.stringify(devices), updatedAt: JSON.stringify(updatedAt) },
+  });
 }
 
-/**
- * 1500: DER BEWEIS. Liefert die Geräte-Kennungen, die diese Liste BELEGT — leer,
- * wenn sie nur behauptet.
- *
- * Verankert wird auf `contactDeviceId`, der Kennung des authentifizierten
- * Kanal-Partners. Was der Absender über sich selbst in die Nachricht schreibt
- * (`msg.senderDeviceId`), geht in diese Prüfung NICHT ein — es ist eine
- * Behauptung, und die gilt nicht (**S17**).
- *
- * DER ANKER IST DIE TRAGENDE ZEILE: `attestable.find(d => d.deviceId ===
- * contactDeviceId)`. Wer ausliefert, muss beglaubigt in der Liste STEHEN, die er
- * ausliefert — und in der Liste stehen kann nur, wer den privaten Geräte-
- * Schlüssel zu seiner Kanal-Kennung hält (die Kennung ist dessen Fingerabdruck,
- * und die Leitung ist daran gebunden). Damit fällt die weitergereichte Liste,
- * ohne dass irgendetwas an ihrem Inhalt geprüft sein müsste. Gemessen: Anker
- * weg → 3 rote Prüfungen; `sender` aus der signierten Form weg → alles grün.
- *
- * Vier Glieder, wie beim Haus-Beweis (`space-member-devices.ts`, 1221k):
- *  1. Die KANAL-Kennung hasht self-zertifizierend zum Geräte-Schlüssel ihres
- *     Eintrags — der Anker, siehe oben.
- *  2. Dieser Geräte-Schlüssel hat GENAU DIESEN Konto-Schlüssel beglaubigt.
- *  3. Der Konto-Schlüssel unterschreibt die kanonische Form (in der zusätzlich
- *     die Kanal-Kennung steht).
- *  4. JEDES aufgeführte Gerät belegt seine Konto-Zugehörigkeit SELBST. Das kann
- *     der Aussteller nicht für ein fremdes Gerät erfinden — dafür bräuchte er
- *     dessen privaten Geräte-Schlüssel.
- *
- * Glied 1 schließt das Weiterreichen (1477x/1501d), Glied 4 das Einkopieren
- * fremder Geräte (1414bn — Glied 4 ausgebaut: 2 rote Prüfungen). Beides in EINER
- * Signatur, weil beide Hälften dieselbe kanonische Form decken.
- */
 export async function verifyRosterAttestation(
   contactDeviceId: string,
   msg: DeviceRosterMessage,

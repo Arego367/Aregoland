@@ -53,9 +53,11 @@ import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } fro
 import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-const SIG_CACHE_KEY = localKey("aregoland_account_devices_share_sig", {
+// The cache key's door declaration (its reads and writes are the core's).
+localKey("aregoland_account_devices_share_sig", {
   stays: "cache",
   why: "Zwischengespeicherte Signatur der Geräte-Liste je Versions-Stempel, jederzeit neu erzeugbar.",
 });
@@ -105,11 +107,8 @@ export function pairRoomsForProvenDevices(myDeviceId: string, detail: ContactDev
 }
 
 /** Deterministische Serialisierung der Liste fürs Signieren/Prüfen. */
-function canonicalRoster(devices: AccountDevice[], updatedAt: string): string {
-  const sorted = [...devices]
-    .map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: d.isMain === true }))
-    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
-  return JSON.stringify({ devices: sorted, updatedAt });
+export function canonicalRoster(devices: AccountDevice[], updatedAt: string): string {
+  return rostersAsk<string>({ q: "canonRoster", devices: JSON.stringify(devices), updatedAt: JSON.stringify(updatedAt) });
 }
 
 /**
@@ -120,19 +119,8 @@ function canonicalRoster(devices: AccountDevice[], updatedAt: string): string {
  * die Steckbrief-Felder und nimmt die Liste unverändert an; es gibt keinen
  * Stichtag, an dem alle Geräte gleichzeitig umsteigen müssten.
  */
-function canonicalProfiles(devices: AccountDevice[]): string {
-  const rows = devices
-    .filter((d) => typeof d.profileAt === "string" && d.profileAt)
-    .map((d) => ({
-      deviceId: d.deviceId,
-      name: d.name ?? "",
-      kind: d.kind ?? "",
-      shell: d.shell ?? "",
-      appVersion: d.appVersion ?? "",
-      profileAt: d.profileAt,
-    }))
-    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
-  return JSON.stringify({ profiles: rows });
+export function canonicalProfiles(devices: AccountDevice[]): string {
+  return rostersAsk<string>({ q: "canonProfiles", devices: JSON.stringify(devices) });
 }
 
 /**
@@ -140,25 +128,29 @@ function canonicalProfiles(devices: AccountDevice[]): string {
  * vergeben habe. Wieder ein eigener Abschnitt mit eigener Signatur, damit die
  * beiden schon bestehenden kanonischen Formen unangetastet bleiben.
  */
-function canonicalPeerProfiles(rows: PeerProfileRow[]): string {
-  const sorted = [...rows]
-    .map((r) => ({ deviceId: r.deviceId, name: r.name, profileAt: r.profileAt }))
-    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
-  return JSON.stringify({ peerProfiles: sorted });
+export function canonicalPeerProfiles(rows: PeerProfileRow[]): string {
+  return rostersAsk<string>({ q: "canonPeer", rows: JSON.stringify(rows) });
 }
 
 interface SigCache { updatedAt: string; signature: string; }
 
-function readSigCache(): SigCache | null {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SIG_CACHE_KEY) ?? "null");
-    if (parsed && typeof parsed.updatedAt === "string" && typeof parsed.signature === "string") return parsed;
-  } catch { /* ignore */ }
-  return null;
+/**
+ * 3906p: the signed forms, the signature cache and the stores behind them run
+ * in the core's account card (part `rosters`, start module,
+ * `core/src/cards/account/rosters.rs`); values cross as JSON text.
+ */
+function rostersAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { rosters: question });
 }
 
-function writeSigCache(cache: SigCache): void {
-  writeLocal(SIG_CACHE_KEY, JSON.stringify(cache));
+
+/** The cached signature of this list version, or `null`. */
+export function cachedRosterSignature(updatedAt: string): string | null {
+  return rostersAsk<string | null>({ q: "cachedSig", updatedAt });
+}
+
+export function writeSigCache(cache: SigCache): void {
+  actCard(CoreCard.Account, { rosters: { op: "writeSig", updatedAt: cache.updatedAt, signature: cache.signature } });
 }
 
 /** Eine Zeile des `peerProfiles`-Abschnitts (941, Schritt C). */
@@ -218,9 +210,9 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
   const canonical = canonicalRoster(devices, updatedAt);
 
   let signature = "";
-  const cached = readSigCache();
-  if (cached && cached.updatedAt === updatedAt) {
-    signature = cached.signature;
+  const cached = cachedRosterSignature(updatedAt);
+  if (cached !== null) {
+    signature = cached;
   } else if (!requiresTouchToSign(identity)) {
     try {
       signature = await signData(getSigningKey(identity), canonical);

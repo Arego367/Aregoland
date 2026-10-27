@@ -29,17 +29,18 @@
 import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { verifyRosterAttestation } from "@/app/lib/roster-attestation";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
-import { sanitizeDeviceProfile, FUTURE_STAMP_SLACK_MS } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage";
 
-const STORE_KEY = localKey("aregoland_contact_device_rosters", {
+// The store key's door declaration (its reads and writes are the core's).
+localKey("aregoland_contact_device_rosters", {
   travels: "sender",
   how: "Geräte-Listen, die ein Kontakt über die Leitung an jedes meiner Geräte teilt.",
 });
 
-interface StoredRoster {
+export interface StoredRoster {
   devices: AccountDevice[];
   updatedAt: string; // ISO — LWW gegen ältere Empfänge
   /**
@@ -86,8 +87,6 @@ interface StoredRoster {
   attested?: string[];
 }
 
-type RosterStore = Record<string, StoredRoster>;
-
 /**
  * 1606m: Die belegten Kennungen je Kontakt — FLÜCHTIG, nur Laufzeit.
  *
@@ -106,29 +105,27 @@ const provenAttested = new Map<string, string[]>();
 
 /** 2943: Zähler je Kontakt, wie oft seine Liste entfernt wurde (nur Laufzeit) — siehe {@link removeContactRoster}. */
 const rosterRemovals = new Map<string, number>();
-/** 2943: So viele Geräte nimmt eine geteilte Liste höchstens an — ein Konto hat eine Handvoll. */
-const MAX_ROSTER_DEVICES = 32;
 
-function loadStore(): RosterStore {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? (parsed as RosterStore) : {};
-  } catch {
-    return {};
-  }
+/**
+ * 3906p: the store and its rules run in the core's account card (part
+ * `rosters`, start module, `core/src/cards/account/rosters.rs`) — read past
+ * the shelf as before. The session's proven ids and removal counter stay
+ * here and come in. Values cross as JSON text.
+ */
+function rostersAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { rosters: action });
+}
+function rostersAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { rosters: question });
 }
 
-function saveStore(store: RosterStore): void {
-  writeLocal(STORE_KEY, JSON.stringify(store));
-}
 
 /**
  * Die geteilten Geräte eines Kontakts (über seine bekannte Geräte-ID). Leeres
  * Array, wenn der Kontakt (noch) keine Liste geteilt hat.
  */
 export function getContactDevices(contactDeviceId: string): AccountDevice[] {
-  if (!contactDeviceId) return [];
-  return loadStore()[contactDeviceId]?.devices ?? [];
+  return JSON.parse(rostersAsk<string>({ q: "devices", contact: contactDeviceId })) as AccountDevice[];
 }
 
 /**
@@ -151,12 +148,8 @@ export function getContactDevices(contactDeviceId: string): AccountDevice[] {
  * Liste ärgerlich, nicht gefährlich.
  */
 export function getAttestedContactDevices(contactDeviceId: string): AccountDevice[] {
-  if (!contactDeviceId) return [];
-  const entry = loadStore()[contactDeviceId];
-  if (!entry) return [];
-  const attested = provenAttested.get(contactDeviceId) ?? [];
-  if (attested.length === 0) return [];
-  return (entry.devices ?? []).filter((d) => !!d?.deviceId && attested.includes(d.deviceId));
+  const ids = provenAttested.get(contactDeviceId) ?? [];
+  return JSON.parse(rostersAsk<string>({ q: "attested", contact: contactDeviceId, ids })) as AccountDevice[];
 }
 
 /**
@@ -167,20 +160,7 @@ export function getAttestedContactDevices(contactDeviceId: string): AccountDevic
  * keine geteilte Liste die ID enthält.
  */
 export function findContactByDevice(deviceId: string): string | null {
-  if (!deviceId) return null;
-  const store = loadStore();
-  for (const [contactDeviceId, entry] of Object.entries(store)) {
-    // 2943 (H LOW 10e): only devices that carry their PROOF in this session
-    // ({@link provenAttested}). The raw list is what the contact wrote into it:
-    // contact M listing Z's device id would otherwise file Z's messages, names
-    // and history-restore rights under M. Before `verifyStoredAttestations()`
-    // has run (start window) a second device simply maps to nobody — the
-    // callers then keep the transport room / ask the direct contact lists.
-    const attested = provenAttested.get(contactDeviceId);
-    if (!attested?.includes(deviceId)) continue;
-    if ((entry.devices ?? []).some((d) => d?.deviceId === deviceId)) return contactDeviceId;
-  }
-  return null;
+  return rostersAsk<string | null>({ q: "find", deviceId, proven: JSON.stringify(Object.fromEntries(provenAttested)) });
 }
 
 /**
@@ -190,14 +170,8 @@ export function findContactByDevice(deviceId: string): string | null {
  * Geräte EINER Person über alle Listen hinweg zu EINER Person zusammenführen.
  */
 export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: AccountDevice[]; attestedIds: string[] }> {
-  return Object.entries(loadStore()).map(([knownDeviceId, entry]) => ({
-    knownDeviceId,
-    devices: entry.devices,
-    // 1606m: aus dem FLÜCHTIGEN Topf, nicht von der Platte. Was dort steht, hat
-    // die Prüfung in dieser Sitzung bestanden — ein Schluss, den jemand in den
-    // Speicher geschrieben hat, kommt hier nicht mehr an.
-    attestedIds: provenAttested.get(knownDeviceId) ?? [],
-  }));
+  const rows = JSON.parse(rostersAsk<string>({ q: "all" })) as Array<{ knownDeviceId: string; devices: AccountDevice[] }>;
+  return rows.map(({ knownDeviceId, devices }) => ({ knownDeviceId, devices, attestedIds: provenAttested.get(knownDeviceId) ?? [] }));
 }
 
 /**
@@ -208,38 +182,24 @@ export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: 
  * die Steckbrief-Signatur aufgegangen ist ({@link device-roster-share}); sonst
  * fällt der Steckbrief weg und die Liste zeigt die neutrale Bezeichnung.
  */
-async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean): Promise<AccountDevice[]> {
-  const out: AccountDevice[] = [];
+async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean): Promise<string[]> {
+  const out: string[] = [];
   for (const d of devices) {
-    if (!d || !d.deviceId || !d.publicKeyJwk) continue;
+    if (!d) continue;
+    // The entry as it is kept is the core's; the key check and the seal
+    // certificate are WebCrypto's.
+    const kept = rostersAsk<string | null>({ q: "kept", device: JSON.stringify(d), withProfiles });
+    if (kept === null) continue;
     try {
-      // 1949: the canonical answer, not a raw comparison of the derived string.
       if (await isKeySelfCertifying(d.deviceId, d.publicKeyJwk)) {
         if (d.sealCert) await learnSealCert(d.deviceId, d.publicKeyJwk, d.sealCert).catch(() => false);
-        out.push({
-          deviceId: d.deviceId,
-          publicKeyJwk: d.publicKeyJwk,
-          isMain: d.isMain === true,
-          updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : updatedAtFallback(),
-          // 1606m: Die Konto-Beglaubigung des Geräts bleibt liegen. Sie ist ein
-          // Teil des Beweismaterials — ohne sie ließe sich die kanonische Form
-          // beim nächsten Start nicht mehr bilden, und der Beleg wäre nicht
-          // nachrechenbar. Sie ist ohnehin öffentlich (sie reist in jeder
-          // geteilten Liste mit) und wird opak durchgereicht.
-          ...(d.accountKeyCert ? { accountKeyCert: d.accountKeyCert } : {}),
-          // 2952: opak mitgeführt, geprüft und gelernt in `learnSealCert`.
-          ...(d.sealCert ? { sealCert: d.sealCert } : {}),
-          ...(withProfiles ? sanitizeDeviceProfile(d) : {}),
-        });
+        out.push(kept);
       }
     } catch { /* ungültiger Schlüssel → verwerfen */ }
   }
   return out;
 }
 
-function updatedAtFallback(): string {
-  return new Date(0).toISOString();
-}
 
 /**
  * Speichert die von einem Kontakt geteilte Geräte-Liste per LWW. Jeder Eintrag wird
@@ -256,14 +216,9 @@ export async function saveContactRoster(
   msg: DeviceRosterMessage,
   withProfiles = false,
 ): Promise<boolean> {
-  const devices = msg?.devices;
-  const updatedAt = msg?.updatedAt;
-  if (!contactDeviceId || !updatedAt || !Array.isArray(devices)) return false;
-  // 2943: Ein Stempel weit in der Zukunft gewönne jede spätere LWW-Runde und
-  // fröre die Liste ein; eine Liste mit hunderten Einträgen ist kein Konto.
-  const stamp = Date.parse(updatedAt);
-  if (!Number.isFinite(stamp) || stamp > Date.now() + FUTURE_STAMP_SLACK_MS) return false;
-  if (devices.length > MAX_ROSTER_DEVICES) return false;
+  // The gate (a contact, a stamp that reads and is not far ahead, a list of at
+  // most 32 devices) is the core's.
+  if (!msg || !rostersAsk<boolean>({ q: "gate", contact: contactDeviceId, msg: JSON.stringify(msg) })) return false;
   const removalsBefore = rosterRemovals.get(contactDeviceId) ?? 0;
   // 1606: DER BEWEIS WIRD HIER GERECHNET, NICHT ENTGEGENGENOMMEN.
   //
@@ -282,43 +237,40 @@ export async function saveContactRoster(
   // bleibt es, **P16**: nichts fällt still durch, es trägt nur keine
   // Berechtigung).
   const attestedIds = await verifyRosterAttestation(contactDeviceId, msg);
-  // 1606m: Der Beleg selbst, damit er den Neustart überlebt — der SCHLUSS
-  // dagegen wandert in den flüchtigen Topf und wird beim nächsten Start neu
-  // gerechnet. Nur ein Beleg, der gerade aufgegangen ist, wird abgelegt: sonst
-  // stünde Material auf der Platte, das nichts trägt.
-  const attestation = attestedIds.length && msg.rosterAttestation && msg.accountKeyJwk
-    ? {
-      sig: msg.rosterAttestation,
-      accountKeyJwk: msg.accountKeyJwk,
-      ...(Array.isArray(msg.accountKeyLineage) && msg.accountKeyLineage.length ? { lineage: msg.accountKeyLineage.slice(-16) } : {}),
-    }
-    : undefined;
-  const store = loadStore();
-  const existing = store[contactDeviceId];
-  if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) {
-    return upgradeAttestation(store, contactDeviceId, existing, updatedAt, attestedIds, attestation);
-  }
+  return saveVerifiedContactRoster(contactDeviceId, msg, withProfiles, attestedIds, removalsBefore);
+}
 
-  const verified = await keepSelfCertified(devices, withProfiles);
+/**
+ * The part of {@link saveContactRoster} after the attestation was checked:
+ * `attestedIds` are the devices the attestation proved (empty: none), and
+ * `removalsBefore` the removal count seen before the check began.
+ */
+async function saveVerifiedContactRoster(
+  contactDeviceId: string,
+  msg: DeviceRosterMessage,
+  withProfiles: boolean,
+  attestedIds: string[],
+  removalsBefore: number,
+): Promise<boolean> {
+  const wire = JSON.stringify(msg);
+  // Same version or older than the stored one: at most the attestation is
+  // upgraded (the list stays).
+  if (rostersAsk<boolean>({ q: "stale", contact: contactDeviceId, updatedAt: JSON.stringify(msg.updatedAt ?? null) })) {
+    const ids = rostersAct<string[] | null>({
+      op: "upgrade", contact: contactDeviceId, msg: wire, attested: attestedIds, before: provenAttested.get(contactDeviceId) ?? [],
+    });
+    if (!ids) return false;
+    noteProven(contactDeviceId, ids);
+    return true;
+  }
+  const verified = await keepSelfCertified(msg.devices, withProfiles);
   if (!verified.length) return false;
-  // 2943: Nach dem `await` frisch lesen — ein paralleles Speichern (oder das
-  // Entfernen des Kontakts) in der Zwischenzeit ginge sonst verloren bzw.
-  // würde von einem älteren Stand überschrieben.
+  // Removed while the check ran: the removal wins.
   if ((rosterRemovals.get(contactDeviceId) ?? 0) !== removalsBefore) return false;
-  const freshStore = loadStore();
-  const current = freshStore[contactDeviceId];
-  if (current && Date.parse(current.updatedAt) >= Date.parse(updatedAt)) return false;
-  const known = new Set(verified.map((d) => d.deviceId));
-  freshStore[contactDeviceId] = {
-    devices: keepNewerProfiles(verified, current?.devices ?? []),
-    updatedAt,
-    ...(attestation ? { attestation } : {}),
-  };
-  saveStore(freshStore);
-  // Nur Kennungen, die auch wirklich in der abgelegten Liste stehen — sonst
-  // stünde im Beweis ein Gerät, das die Selbst-Zertifizierung nicht bestanden
-  // hat.
-  noteProven(contactDeviceId, attestedIds.filter((id) => known.has(id)));
+  // Read again in the core: a list that became as new or newer meanwhile wins.
+  const ids = rostersAct<string[] | null>({ op: "save", contact: contactDeviceId, msg: wire, kept: verified, attested: attestedIds });
+  if (ids === null) return false;
+  noteProven(contactDeviceId, ids);
   return true;
 }
 
@@ -339,31 +291,6 @@ export async function saveContactRoster(
  * Stand darf sie weiterhin nicht überschreiben (Replay-Schutz). Und beglaubigt
  * gilt nur, was auch in der abgelegten Liste steht.
  */
-function upgradeAttestation(
-  store: RosterStore,
-  contactDeviceId: string,
-  existing: StoredRoster,
-  updatedAt: string,
-  attestedIds: readonly string[],
-  attestation: StoredRoster["attestation"],
-): boolean {
-  if (!attestedIds.length || !attestation) return false;
-  if (Date.parse(existing.updatedAt) !== Date.parse(updatedAt)) return false;
-  const known = new Set(existing.devices.map((d) => d.deviceId));
-  const next = attestedIds.filter((id) => known.has(id));
-  if (!next.length) return false;
-  const before = provenAttested.get(contactDeviceId) ?? [];
-  // 1843: Derselbe Stempel, dieselben Geräte — aber ein ANDERER Konto-Schlüssel
-  // (der Kontakt hat gewechselt, seine Liste nicht). Der abgelegte Beleg lautet
-  // dann auf den abgelösten Schlüssel und trüge nach dem nächsten Start nichts
-  // mehr; der neue muss an seine Stelle.
-  const sameKey = JSON.stringify(existing.attestation?.accountKeyJwk ?? null) === JSON.stringify(attestation.accountKeyJwk);
-  if (sameKey && before.length === next.length && next.every((id) => before.includes(id))) return false;
-  store[contactDeviceId] = { ...existing, attestation };
-  saveStore(store);
-  noteProven(contactDeviceId, next);
-  return true;
-}
 
 /**
  * **S15 (1650): der Weg für die alten Daten.**
@@ -391,20 +318,7 @@ function upgradeAttestation(
  * heraus, sie sind die Schlüssel des eigenen Speichers.
  */
 export function legacyRosterAnchors(): string[] {
-  const out: string[] = [];
-  for (const [contactDeviceId, entry] of Object.entries(loadStore())) {
-    // Das AUSSCHLUSS-Kriterium ist der Beleg, nicht das Verschwinden des alten
-    // Merkmals. Hier stand kurz eine Zeile, die `attested` beim Anheben des
-    // Belegs mit wegraeumte — sie war nicht falsch, sie aenderte nur nichts:
-    // gemessen (Mutant, 1650) blieb der Lauf ohne sie 3 von 3 gruen, weil ein
-    // Eintrag MIT Beleg ohnehin schon hier heraus faellt. Eine Zeile, deren
-    // Schaden sich nicht benennen laesst, gehoert weg.
-    if (!contactDeviceId || entry?.attestation) continue;
-    if (!Array.isArray(entry?.attested) || entry.attested.length === 0) continue;
-    if (!entry.devices?.length) continue;
-    out.push(contactDeviceId);
-  }
-  return out;
+  return rostersAsk<string[]>({ q: "legacy" });
 }
 
 /**
@@ -463,31 +377,17 @@ export interface ContactDevicesProvenDetail {
  * für den Aufrufer, der es messen will, nicht für eine Anzeige.
  */
 export async function verifyStoredAttestations(): Promise<{ geprueft: number; belegt: number }> {
-  const store = loadStore();
+  const stored = rostersAsk<Array<{ contact: string; msg: string; known: string; sig: unknown }>>({ q: "stored" });
   let geprueft = 0;
   let belegt = 0;
-  for (const [contactDeviceId, entry] of Object.entries(store)) {
-    if (!entry?.attestation) continue;
+  for (const entry of stored) {
     geprueft++;
-    const ids = await verifyRosterAttestation(contactDeviceId, {
-      devices: entry.devices,
-      updatedAt: entry.updatedAt,
-      rosterAttestation: entry.attestation.sig,
-      accountKeyJwk: entry.attestation.accountKeyJwk,
-      ...(entry.attestation.lineage ? { accountKeyLineage: entry.attestation.lineage } : {}),
-    } as DeviceRosterMessage);
-    const known = new Set(entry.devices.map((d) => d.deviceId));
+    const ids = await verifyRosterAttestation(entry.contact, JSON.parse(entry.msg) as DeviceRosterMessage);
+    const known = new Set(JSON.parse(entry.known) as unknown[]);
     const next = ids.filter((id) => known.has(id));
-    // 1843: Das Nachrechnen ist asynchron. Liegt inzwischen ein ANDERER Beleg
-    // unter dieser Kennung (eine neue Liste kam an, während hier gerechnet
-    // wurde), hat dessen Ablage ihren Schluss selbst gezogen — der hier geprüfte
-    // alte darf ihn nicht überschreiben.
-    if (loadStore()[contactDeviceId]?.attestation?.sig !== entry.attestation.sig) continue;
-    // 1843: Läuft das auch MITTEN in der Sitzung (eine Ablösung wurde bekannt),
-    // muss ein Beleg, der nicht mehr trägt, seinen Schluss auch verlieren — beim
-    // App-Start ist der Topf ohnehin leer, dort ändert die Zeile nichts.
-    if (next.length) { belegt++; noteProven(contactDeviceId, next); }
-    else noteProven(contactDeviceId, []);
+    if (rostersAsk<unknown>({ q: "storedSig", contact: entry.contact }) !== entry.sig) continue;
+    if (next.length) { belegt++; noteProven(entry.contact, next); }
+    else noteProven(entry.contact, []);
   }
   return { geprueft, belegt };
 }
@@ -503,23 +403,6 @@ try {
 } catch { /* SSR/Tests ohne window */ }
 
 /** Bekannte Steckbriefe übernehmen, wo die neue Liste keinen neueren mitbringt. */
-function keepNewerProfiles(next: AccountDevice[], previous: AccountDevice[]): AccountDevice[] {
-  if (!previous.length) return next;
-  const before = new Map(previous.map((d) => [d.deviceId, d]));
-  return next.map((d) => {
-    const old = before.get(d.deviceId);
-    if (!old?.profileAt) return d;
-    const incoming = Date.parse(d.profileAt ?? "");
-    if (!Number.isNaN(incoming) && incoming >= Date.parse(old.profileAt)) return d;
-    return {
-      deviceId: d.deviceId,
-      publicKeyJwk: d.publicKeyJwk,
-      isMain: d.isMain,
-      updatedAt: d.updatedAt,
-      ...sanitizeDeviceProfile(old),
-    };
-  });
-}
 
 /** Die belegten Kennungen vergessen — test seam (2943l). */
 export function clearProvenAttestations(): void {
@@ -528,12 +411,7 @@ export function clearProvenAttestations(): void {
 
 export function removeContactRoster(contactDeviceId: string): void {
   if (!contactDeviceId) return;
-  // 2943: ein gerade laufendes Speichern für diesen Kontakt darf danach nichts
-  // mehr ablegen — sonst stünde nach dem Entfernen eine Geister-Liste da.
   rosterRemovals.set(contactDeviceId, (rosterRemovals.get(contactDeviceId) ?? 0) + 1);
-  const store = loadStore();
-  if (!(contactDeviceId in store)) return;
-  delete store[contactDeviceId];
-  saveStore(store);
+  if (!rostersAct<boolean>({ op: "remove", contact: contactDeviceId })) return;
   provenAttested.delete(contactDeviceId); // 1606m: der Schluss geht mit dem Beleg
 }

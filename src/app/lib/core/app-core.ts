@@ -74,10 +74,11 @@ const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports'])
  * Card 2's parts that live in the START module (card 0.134.5, 3642 card 2
  * part 2): the identity is read at boot and by the first screen, the
  * child-link code by the scanner synchronously (3906b), the own device roster
- * by every gate on an own device's frame (3906c). Card 2's other parts
+ * by every gate on an own device's frame (3906c), the contacts' rosters by
+ * every fan-out to a contact's devices (3906p). Card 2's other parts
  * (and its read model) are in the cards module.
  */
-const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster']);
+const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters']);
 
 /**
  * Card 11's parts that live in the START module (3893a): the groups, read by

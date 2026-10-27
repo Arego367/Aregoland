@@ -20,8 +20,8 @@
  * EISERNE REGEL: rein lokal + P2P. Der Server erfährt keinen dieser Namen.
  */
 
-import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 export const STORE_KEY = localKey("aregoland_peer_device_names", {
   stays: "unserved",
@@ -36,80 +36,47 @@ export interface PeerDeviceName {
   profileAt: string;
 }
 
-type Store = Record<string, PeerDeviceName>;
-
-function loadStore(): Store {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? (parsed as Store) : {};
-  } catch {
-    return {};
-  }
+/**
+ * 3906p: the store and its rules run in the core's account card (part
+ * `rosters`, start module, `core/src/cards/account/rosters.rs`).
+ */
+function rostersAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { rosters: action });
 }
-
-function saveStore(store: Store): void {
-  writeLocal(STORE_KEY, JSON.stringify(store));
+function rostersAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { rosters: question });
 }
 
 /**
- * Einen Namen für ein fremdes Gerät vergeben. Gibt den Eintrag zurück (bzw. null,
- * wenn der Name leer oder unbrauchbar ist). Der Aufrufer teilt ihn danach über
- * die Geräte-Liste mit — hier wird nichts verschickt.
+ * 941 (Schritt C): Einen Namen für ein Gerät eines Kontakts vergeben —
+ * gesäubert (wie ein Steckbrief-Name) und mit frischem Stempel. `null`, wenn
+ * Gerät oder Name unbrauchbar sind.
  */
 export function setPeerDeviceName(deviceId: string, name: string): PeerDeviceName | null {
-  if (!deviceId) return null;
-  const at = new Date().toISOString();
-  // Über dieselbe Säuberung wie ein empfangener Steckbrief — gleiche Längen,
-  // gleiche Zeichen-Regeln, damit der Name unterwegs nicht noch beschnitten wird.
-  const clean = sanitizeDeviceProfile({ name, profileAt: at }).name;
-  if (!clean) return null;
-
-  const store = loadStore();
-  const entry: PeerDeviceName = { deviceId, name: clean, profileAt: at };
-  store[deviceId] = entry;
-  saveStore(store);
-  return entry;
+  const entry = rostersAct<string | null>({ op: "setPeerName", deviceId, name });
+  return entry === null ? null : JSON.parse(entry) as PeerDeviceName;
 }
 
-/** Der selbst vergebene Name für ein fremdes Gerät (oder null). */
+/** Der hier vergebene Name für dieses Gerät — oder `null`. */
 export function getPeerDeviceName(deviceId: string): PeerDeviceName | null {
-  if (!deviceId) return null;
-  const entry = loadStore()[deviceId];
-  if (!entry || typeof entry.name !== "string" || !entry.name) return null;
-  if (typeof entry.profileAt !== "string" || Number.isNaN(Date.parse(entry.profileAt))) return null;
-  return entry;
+  const entry = rostersAsk<string | null>({ q: "peerName", deviceId });
+  return entry === null ? null : JSON.parse(entry) as PeerDeviceName;
 }
 
-/** Alle selbst vergebenen Namen — zum Mitschicken auf der Geräte-Liste. */
+/** Alle hier vergebenen Namen (lesbare Einträge). */
 export function getAllPeerDeviceNames(): PeerDeviceName[] {
-  return Object.values(loadStore()).filter((e): e is PeerDeviceName =>
-    !!e && typeof e.name === "string" && !!e.name
-    && typeof e.deviceId === "string" && !!e.deviceId
-    && typeof e.profileAt === "string" && !Number.isNaN(Date.parse(e.profileAt)));
+  return JSON.parse(rostersAsk<string>({ q: "peerNames" })) as PeerDeviceName[];
 }
 
 /**
- * Einen selbst vergebenen Namen fallen lassen, sobald der Besitzer sein Gerät
- * NEUER benannt hat — sonst würde mein alter Name ihn bei jedem Verbinden
- * wieder überschreiben (Ping-Pong zwischen Verwalter und Kind).
+ * Den eigenen Namen verwerfen, wenn das Gerät selbst einen NEUEREN führt — der
+ * Name des Geräts selbst gewinnt dann. `true`, wenn verworfen.
  */
 export function dropPeerDeviceNameIfOlder(deviceId: string, otherProfileAt: string | undefined): boolean {
-  const mine = getPeerDeviceName(deviceId);
-  if (!mine || !otherProfileAt) return false;
-  const theirs = Date.parse(otherProfileAt);
-  if (Number.isNaN(theirs) || theirs <= Date.parse(mine.profileAt)) return false;
-  const store = loadStore();
-  delete store[deviceId];
-  saveStore(store);
-  return true;
+  return rostersAct<boolean>({ op: "dropPeerName", deviceId, ...(otherProfileAt === undefined ? {} : { other: otherProfileAt }) });
 }
 
-/** 2943: Die Namen dieser Geräte vergessen — wenn ihr Mensch getilgt wird (`person-purge.ts`). */
+/** Namen von Geräten vergessen (z. B. wenn das Kind getrennt wurde). */
 export function forgetPeerDeviceNames(deviceIds: Iterable<string>): void {
-  const store = loadStore();
-  let changed = false;
-  for (const id of deviceIds) {
-    if (id in store) { delete store[id]; changed = true; }
-  }
-  if (changed) saveStore(store);
+  rostersAct({ op: "forgetPeerNames", ids: Array.from(deviceIds) });
 }
