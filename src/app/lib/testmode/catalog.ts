@@ -3659,15 +3659,38 @@ async function serverMovedOn(listCommit: string, bundleCommit: string): Promise<
   }
 }
 
+/**
+ * 3918: a load that hung (the iPhone's whole web view stood still for one ask
+ * on 26.10, the same minutes the privacy page and the root reads hung, and was
+ * green on the next loop) is asked once more; a second hang names itself
+ * together with a plain health GET, so a red tells a list fault from a device
+ * whose whole HTTP line stood still.
+ */
+async function loadLicencesTwice(): Promise<Awaited<ReturnType<typeof loadLicences>>> {
+  const hung = (e: unknown) => e instanceof Error && e.message.includes('blieb ohne Antwort');
+  try {
+    return await loadLicences();
+  } catch (e: unknown) {
+    if (!hung(e)) throw e;
+  }
+  try {
+    return await loadLicences();
+  } catch (e: unknown) {
+    if (!hung(e)) throw e;
+    throw new Error(`${(e as Error).message}, zweimal; ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+  }
+}
+
 const licencesList = scenarioOf({
   id: 'connection.licences',
-  timeoutMs: 30_000,
+  // 3918: two asks of LICENCES_WAIT_MS each and the stall probe.
+  timeoutMs: 50_000,
   async run(ctx) {
     await ctx.step('local', async () => {
       const target = rewriteForBackend('/licences.json');
       if (target !== '/licences.json') throw new Error(`the list would come from ${target}, not from this bundle`);
     });
-    const list = await ctx.step('list', async () => loadLicences());
+    const list = await ctx.step('list', async () => loadLicencesTwice());
     await ctx.step('whole', async () => {
       const commit = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
       if (/^[0-9a-f]{40}$/.test(commit) && list.commit !== commit && !(await serverMovedOn(list.commit, commit))) {

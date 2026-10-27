@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -3690,7 +3690,7 @@
+       const target = rewriteForBackend('/licences.json');
+       if (target !== '/licences.json') throw new Error(`the list would come from ${target}, not from this bundle`);
+     });
+-    const list = await ctx.step('list', async () => loadLicencesTwice());
++    const list = await ctx.step('list', async () => loadLicences());
+     await ctx.step('whole', async () => {
+       const commit = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
+       if (/^[0-9a-f]{40}$/.test(commit) && list.commit !== commit && !(await serverMovedOn(list.commit, commit))) {
