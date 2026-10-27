@@ -61,6 +61,11 @@ function installClock(): () => void {
 const T = (id: string, over: Record<string, unknown> = {}) => ({ id, title: `T ${id}`, status: 'open', createdAt: '2026-10-01T08:00:00.000Z', updatedAt: '2026-10-01T08:00:00.000Z', ...over });
 
 export async function build() {
+  // The local days of stamps and the local instants of wall-clock times are
+  // the device zone's: the file is written in one zone, whatever the machine's
+  // (Europe/Berlin, as the diary's — it also holds the clock change of 25.10).
+  const hadTz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
   const env = installEnv('day-tasks-vectors');
   const restoreClock = installClock();
   const g = globalThis as Record<string, unknown>;
@@ -400,6 +405,8 @@ export async function build() {
     else delete g.dispatchEvent;
     restoreClock();
     env.restore();
+    if (hadTz === undefined) delete process.env.TZ;
+    else process.env.TZ = hadTz;
   }
 }
 
