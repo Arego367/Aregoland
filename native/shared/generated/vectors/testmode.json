@@ -26197,6 +26197,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.identity-start",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -26563,6 +26567,10 @@
           },
           {
             "id": "connection.link-safety",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.identity-start",
             "st": "reihe"
           },
           {
@@ -26965,6 +26973,10 @@
           },
           {
             "id": "connection.link-safety",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.identity-start",
             "st": "reihe"
           },
           {
@@ -27338,6 +27350,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.identity-start",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -27700,6 +27716,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.identity-start",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -27807,6 +27827,7 @@
           "connection.founder-devices",
           "connection.world",
           "connection.link-safety",
+          "connection.identity-start",
           "media.moment-video-cellular",
           "calendar.reminder",
           "calendar.label-remove",
@@ -27873,6 +27894,7 @@
           "connection.founder-devices",
           "connection.world",
           "connection.link-safety",
+          "connection.identity-start",
           "media.moment-video-cellular",
           "calendar.reminder",
           "calendar.label-remove",
@@ -27942,6 +27964,7 @@
           "connection.founder-devices",
           "connection.world",
           "connection.link-safety",
+          "connection.identity-start",
           "chat.text",
           "chat.read-mark",
           "media.picture",
@@ -28018,6 +28041,7 @@
           "connection.founder-devices",
           "connection.world",
           "connection.link-safety",
+          "connection.identity-start",
           "chat.text",
           "chat.read-mark",
           "media.picture",
@@ -28104,6 +28128,7 @@
           "connection.founder-devices",
           "connection.world",
           "connection.link-safety",
+          "connection.identity-start",
           "chat.text",
           "chat.read-mark",
           "media.picture",
@@ -30649,6 +30674,22 @@
         "host",
         "table",
         "status"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.identity-start",
+      "needs": [],
+      "sections": [
+        "2",
+        "2.*",
+        "0.134",
+        "0.134.5"
+      ],
+      "steps": [
+        "read",
+        "guardians",
+        "main"
       ]
     }
   ],

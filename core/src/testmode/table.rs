@@ -139,4 +139,6 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.world", "connection", &[], &["7", "7.16", "7.17", "7.18", "7.19", "7.22", "7.23", "7.*"], &["filter", "override", "ceiling", "list", "seen", "remove"], None),
     // 3825k: link safety on the core (card 2 2.4.47, card 7 part `links`), local only.
     row("connection.link-safety", "connection", &[], &["2.4.47", "2.*"], &["host", "table", "status"], None),
+    // 3824k: card 2's identity on this device's start module (0.134.5), read only.
+    row("connection.identity-start", "connection", &[], &["2", "2.*", "0.134", "0.134.5"], &["read", "guardians", "main"], None),
 ];

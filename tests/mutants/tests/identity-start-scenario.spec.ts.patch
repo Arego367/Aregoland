@@ -1,0 +1,12 @@
+diff --git a/src/app/auth/identity.ts b/src/app/auth/identity.ts
+--- a/src/app/auth/identity.ts
++++ b/src/app/auth/identity.ts
+@@ -2423,7 +2423,7 @@
+  * Deterministisch über createdAt (ASC) mit deviceId als Tiebreak.
+  */
+ export function electMainDeviceId(devices: LinkedDevice[]): string | null {
+-  return askIdentity<string | null>({ q: "elect", devices });
++  return devices[0]?.deviceId ?? null; // mutant 3824k: the first device wins, not the oldest person device
+ }
+ 
+ /**
