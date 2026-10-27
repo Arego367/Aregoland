@@ -1,5 +1,6 @@
 // Check run: a getUserMedia that hangs (Safari's unanswered microphone prompt,
-// 3572) leaves one call-trail line naming the permission state; one that
+// 3572) leaves one call-trail line naming the permission state — also when
+// that state never answers (3951); one that
 // settles in time leaves none. A camera already refused (3574) makes a video
 // call ask for the microphone alone.
 //
@@ -59,6 +60,14 @@ since = Date.now();
 M.notePendingMedia(new Promise(() => {}), 20, async () => { throw new Error('no permissions api'); });
 await wait(60);
 ok(D.callDiagnosticsTrail(since) === 'getUserMedia wartet: seit 0 s, Mikrofon-Freigabe=unbekannt', 'no permission answer → „unbekannt"');
+
+// 3951: the permission query itself hangs (the Mac app's broken audio server) —
+// the line still comes, without the state.
+await wait(5);
+since = Date.now();
+M.notePendingMedia(new Promise(() => {}), 20, () => new Promise(() => {}), 20);
+await wait(80);
+ok(D.callDiagnosticsTrail(since) === 'getUserMedia wartet: seit 0 s, Mikrofon-Freigabe=keine Antwort', 'a permission query that never answers → the line with „keine Antwort" [core]');
 
 // 3574: a camera the browser already refuses → a video call asks for the
 // microphone alone (Safari refuses the audio fallback after a refused audio+video ask).

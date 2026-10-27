@@ -40,23 +40,37 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
 export const MEDIA_PENDING_NOTE_MS = 8000;
 
 /**
+ * 3951 — how long the permission state may take to answer before the line is
+ * written without it.
+ */
+export const PERMISSION_ANSWER_MS = 2000;
+
+/**
  * 3572 — a getUserMedia that hangs is almost always the browser's own
  * permission prompt that nobody answers (Safari asks per site; Chromium test
  * roles never ask). If `pending` has not settled after `waitMs`, one call-trail
  * line says so, with the microphone permission state the browser reports —
  * the red scenario then names the prompt instead of ending at „anfordern".
+ * 3951: the Mac app with a broken audio server hung in getUserMedia for 90 s
+ * and its permission query never answered either — the line waited on it and
+ * never came. After `answerMs` it is written with „keine Antwort".
  */
 export function notePendingMedia(
   pending: Promise<unknown>,
   waitMs: number = MEDIA_PENDING_NOTE_MS,
   query: () => Promise<string> = micPermissionState,
+  answerMs: number = PERMISSION_ANSWER_MS,
 ): void {
   let settled = false;
   const done = () => { settled = true; clearTimeout(timer); };
   pending.then(done, done);
+  const ask = () => Promise.race([
+    query(),
+    new Promise<string>((resolve) => setTimeout(() => resolve('keine Antwort'), answerMs)),
+  ]);
   const timer = setTimeout(() => {
     if (settled) return;
-    void query().catch(() => 'unbekannt').then((state) => {
+    void ask().catch(() => 'unbekannt').then((state) => {
       if (settled) return;
       logCallDiag('getUserMedia wartet', `seit ${Math.round(waitMs / 1000)} s, Mikrofon-Freigabe=${state}${state === 'prompt' ? ' (Browser-Abfrage offen)' : ''}`);
     });
