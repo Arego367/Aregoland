@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/test-run.ts
 +++ b/src/app/lib/testmode/test-run.ts
-@@ -141,7 +141,7 @@
- export function watchStart(send: (r: ScenarioResult) => Promise<unknown> = reportResult): () => void {
+@@ -150,7 +150,7 @@
+ ): () => void {
    const at = Date.now();
    const timer = setTimeout(() => {
 -    if (startStage !== 'started') void send(startResult(false, at));
 +    if (startStage === 'account') void send(startResult(false, at));
    }, START_WATCH_MS);
-   const stopLoad = startPageLoad(send, Date.now, () => state.pausedAt !== null);
+   const stopLoad = isScriptRole(role) ? () => {} : load(send, Date.now, () => state.pausedAt !== null);
    return () => { clearTimeout(timer); stopLoad(); };

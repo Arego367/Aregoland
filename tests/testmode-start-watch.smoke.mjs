@@ -2,7 +2,9 @@
 // The iPhone's page reloaded for a new dev build stood at „Angehalten“ without
 // a role for hours and sent nothing. `watchStart` reports a red
 // `connection.run-start` naming the stage when the run is not up after
-// START_WATCH_MS, nothing when it came up.
+// START_WATCH_MS, nothing when it came up. A script role's page measures no
+// page load (3950; counter-checked by hand: the script-role check dropped in
+// watchStart turns its check red — the mutant file holds the stage mutant).
 //
 // Runs as:  npx tsx tests/testmode-start-watch.smoke.mjs
 
@@ -19,7 +21,7 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
-globalThis.document = { addEventListener() {}, removeEventListener() {}, documentElement: { style: {} }, createElement() { return { style: {} }; }, body: {} };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, documentElement: { style: {} }, createElement() { return { style: {}, setAttribute() {} }; }, body: {} };
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -59,6 +61,14 @@ ok(getStartStage() === 'started', 'a started run does not fall back to an earlie
 const quiet = [];
 armed(async (r) => { quiet.push(r); }).fire();
 ok(quiet.length === 0, 'a run that came up sends no red [core]');
+
+// 3950: a script role's page is driven by server-sender.mjs from its first
+// second — its page load is not measured; a device role's is.
+const loads = [];
+const load = (role) => { globalThis.setTimeout = () => 0; try { watchStart(async () => {}, role, () => { loads.push(role); return () => {}; }); } finally { globalThis.setTimeout = realSetTimeout; } };
+load('skript-sender');
+load('kind');
+ok(loads.length === 1 && loads[0] === 'kind', 'a script role\'s page load is not measured, a device role\'s is [core]');
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('all green');

@@ -139,13 +139,20 @@ function startResult(ok: boolean, at: number): ScenarioResult {
  * 3644: with it the page measures what keeps it busy (page-load.ts) — the
  * iPhone's page was ended every few minutes, before any scenario finished.
  * Time paused is not measured there (3657): a device job drives the device.
+ * Nor is a script role's page measured at all (3950): server-sender.mjs drives
+ * it from its first second — reloads, clicks, a noise video recorded in the
+ * page — so its busy start minute is the script's, not the app's.
  */
-export function watchStart(send: (r: ScenarioResult) => Promise<unknown> = reportResult): () => void {
+export function watchStart(
+  send: (r: ScenarioResult) => Promise<unknown> = reportResult,
+  role: string | null = null,
+  load: typeof startPageLoad = startPageLoad,
+): () => void {
   const at = Date.now();
   const timer = setTimeout(() => {
     if (startStage !== 'started') void send(startResult(false, at));
   }, START_WATCH_MS);
-  const stopLoad = startPageLoad(send, Date.now, () => state.pausedAt !== null);
+  const stopLoad = isScriptRole(role) ? () => {} : load(send, Date.now, () => state.pausedAt !== null);
   return () => { clearTimeout(timer); stopLoad(); };
 }
 

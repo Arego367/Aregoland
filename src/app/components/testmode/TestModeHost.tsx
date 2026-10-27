@@ -47,7 +47,7 @@ export default function TestModeHost({ ready, navigateTo, screen }: {
     if (screen === "chatConversation") setRunScreenOpen(false);
   }, [screen]);
   // 3621: a run that does not come up names where it stands (test-run.ts watchStart).
-  useEffect(() => (on && role ? watchStart() : undefined), [on, role]);
+  useEffect(() => (on && role ? watchStart(undefined, role) : undefined), [on, role]);
   useEffect(() => {
     if (!on || !ready || !role) return;
     let cancelled = false;
