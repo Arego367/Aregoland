@@ -78,7 +78,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.dashboard", "connection", &[], &["3", "3.3", "3.*"], &["tiles", "columns", "start", "names"], None),
     row("connection.diary", "connection", &[], &["12", "12.2", "12.5", "12.6", "12.7", "12.9", "12.*"], &["write", "read", "lookback", "mood", "questions", "delete"], None),
     row("connection.vault", "connection", &[], &["13.1", "13.2", "13.3", "13.4", "13.5", "13.10", "13.12", "13.13"], &["write", "read", "code", "link", "generate", "edit", "card", "delete"], None),
-    row("connection.pairing-guards", "connection", &[], &["2.7.2", "2.7.19", "2.6.4a"], &["code", "ack", "device-code", "inbox", "fingerprint"], None),
+    row("connection.pairing-guards", "connection", &[], &["2", "2.7.2", "2.7.19", "2.6.4a", "2.*"], &["code", "ack", "device-code", "inbox", "fingerprint"], None),
     row("connection.cooking", "connection", &[], &["14.*", "14.1", "14.2"], &["recipe", "plan", "rename", "settings", "share", "delete"], None),
     // 3749e: also '11.*' — a sheet touching card 11 as a whole is covered only by a
     // scenario that names the whole card (3461dk); this one runs the card's core part.
