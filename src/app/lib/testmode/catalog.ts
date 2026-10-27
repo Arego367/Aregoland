@@ -4003,6 +4003,10 @@ async function serverMovedOn(listCommit: string, bundleCommit: string): Promise<
     // knownCommits runs newest first: the list's build came after the page's.
     const listAt = known.indexOf(listCommit);
     const pageAt = known.indexOf(bundleCommit);
+    // 3970: a page the server no longer remembers (more builds deployed since
+    // than it keeps — the Linux test app's page stood 5 h on one commit) is
+    // older than every one of them; the server never serves an older list.
+    if (pageAt < 0) return known.length > 0;
     return listAt >= 0 && pageAt > listAt;
   } catch {
     return false;
