@@ -143,13 +143,30 @@ export async function askAccountTruth(identity: UserIdentity, waitMs = ACCOUNT_T
  *           Aufrufer lässt alles, wie es ist (**S10**).
  */
 export async function askChildStillLinked(identity: UserIdentity, childId: string): Promise<boolean | null> {
+  if (!childId) return null;
+  const linked = await askLinkedChildren(identity);
+  return linked === null ? null : linked.includes(childId);
+}
+
+/**
+ * 3936: a whoami ask that hangs is a „nothing reliable" too. Unbounded, one
+ * stalled fetch on the iPhone held the test scenario's „partners" step until
+ * the scenario's own 60 s ran out — no error said what hung.
+ */
+const LINKED_CHILDREN_TIMEOUT_MS = 10_000;
+
+/**
+ * The child ids my own account carries (`linked_children` of my `/whoami`
+ * with owner proof); `null` → nothing reliable learnt, as above (**S10**).
+ * One ask answers for every child — the test scenario checks several partners.
+ */
+export async function askLinkedChildren(identity: UserIdentity): Promise<string[] | null> {
   try {
-    if (!childId) return null;
-    const r = await fetch(await buildWhoamiUrl(identity));
+    const r = await fetch(await buildWhoamiUrl(identity), { signal: AbortSignal.timeout(LINKED_CHILDREN_TIMEOUT_MS) });
     if (!r.ok) return null;
     const list = ((await r.json()) as { linked_children?: unknown })?.linked_children;
     if (!Array.isArray(list)) return null;
-    return list.some(c => (c as { child_id?: unknown })?.child_id === childId);
+    return list.map(c => (c as { child_id?: unknown })?.child_id).filter((id): id is string => typeof id === 'string');
   } catch {
     return null;
   }

@@ -62,7 +62,7 @@ import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor } from '@/app/lib/child-account-anchor';
 import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
-import { askAccountTruth, askChildStillLinked, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
+import { askAccountTruth, askLinkedChildren, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { includesTask, splitAtCap } from '@/app/lib/day-task-cap';
@@ -1380,14 +1380,12 @@ const childAnchorGate = scenarioOf({
   async run(ctx) {
     const { identity } = getTestBridge();
     const strangers = await ctx.step('partners', async () => {
-      const out: string[] = [];
-      for (const p of await partners()) {
-        // 3593: asked again on „nothing reliable", like askOwnAccount (3569)
-        const mine = await askUntilAnswered(() => askChildStillLinked(identity, p.deviceId), [1500, 4000]);
-        if (mine === null) throw new Error('der Server sagt nicht, welche Kinder dieses Konto hat');
-        if (!mine) out.push(p.deviceId);
-      }
-      return out;
+      const list = await partners();
+      // 3593: asked again on „nothing reliable", like askOwnAccount (3569);
+      // 3936: once for all partners, each ask bounded
+      const mine = await askUntilAnswered(() => askLinkedChildren(identity), [1500, 4000]);
+      if (mine === null) throw new Error('der Server sagt nicht, welche Kinder dieses Konto hat');
+      return list.map((p) => p.deviceId).filter((id) => !mine.includes(id));
     });
     await ctx.step('refused', async () => {
       for (const id of strangers) {
