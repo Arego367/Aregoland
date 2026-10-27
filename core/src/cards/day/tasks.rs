@@ -247,7 +247,7 @@ impl Clock {
     }
 
     /// `toDateStr(new Date(stamp))`, `null` for an invalid date.
-    fn day(&mut self, t: &[u16]) -> Option<Jv> {
+    pub(crate) fn day(&mut self, t: &[u16]) -> Option<Jv> {
         match self.days.iter().find(|(k, _)| k.as_slice() == t) {
             Some((_, v)) => v.clone(),
             None => {
@@ -292,14 +292,14 @@ impl<'a> Session<'a> {
         self.cx.clock.now() as f64
     }
 
-    fn read(&self, key: &LocalKey) -> Option<String> {
+    pub(crate) fn read(&self, key: &LocalKey) -> Option<String> {
         match self.overlay.iter().find(|(k, _)| k == key) {
             Some((_, v)) => Some(v.clone()),
             None => store::read(self.cx, key),
         }
     }
 
-    fn write(&mut self, key: &LocalKey, text: String) {
+    pub(crate) fn write(&mut self, key: &LocalKey, text: String) {
         self.overlay.retain(|(k, _)| k != key);
         self.overlay.push((key.clone(), text.clone()));
         self.writes.push((key.clone(), text));
@@ -1673,6 +1673,10 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "sanitizeMarks" => super::received::sanitize_marks(g("raw"))?,
         "establishedOwner" => s.established_owner(g("taskId"), g("claimedOwner"), g("myDeviceId"))?,
         "listOwner" => s.list_owner(g("listId"))?,
+        other if other.starts_with("rw") => match super::rewards::query(&mut s, other, &|n| g(n).cloned())? {
+            Some(v) => v,
+            None => return Err(CoreError::Format(format!("day tasks question: unknown variant `{other}`"))),
+        },
         other => return Err(CoreError::Format(format!("day tasks question: unknown variant `{other}`"))),
     };
     // A question writes nothing but the put-aside text of an unreadable store.
@@ -1742,6 +1746,10 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "keepRevokedList" => (Ok(s.keep_revoked_list(g("listId")).map(|_| None)?), false),
         "deleteRevokedList" => (Ok(s.delete_revoked_list(g("listId")).map(|_| None)?), false),
         "setListMembers" => (Ok(s.set_list_members(g("listId"), g("members"), g("me"), &super::members::own_of(g("own")))?), false),
+        other if other.starts_with("rw") => match super::rewards::act(&mut s, other, &|n| g(n).cloned())? {
+            Some(v) => (Ok(v), false),
+            None => return Err(CoreError::Format(format!("day tasks action: unknown variant `{other}`"))),
+        },
         other => return Err(CoreError::Format(format!("day tasks action: unknown variant `{other}`"))),
     };
     if need_id || !s.clock.need.is_empty() {

@@ -50,6 +50,8 @@ const { isGuardianLocked, guardianLockSetterId, isGuardianCategorySelfDetermined
   await import("../src/app/lib/guardian-locks.ts");
 const { parseGuardianRewardSetting, guardianRewardPayload, loadRewardConfig, saveRewardConfig, REWARD_PRESETS } =
   await import("../src/app/lib/task-rewards.ts");
+// 3897ad: the reward settings are card 5's, in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { keepUnreadableGuardianSetting, unreadableCategories } = await import("../src/app/lib/guardian-setting-unreadable.ts");
 const { adoptReportedSetting, CHILD_GUARDIAN_SETTINGS_KEY } = await import("../src/app/lib/guardian-mirror.ts");
 const { auditEntryLabelKey } = await import("../src/app/lib/child-audit-labels.ts");

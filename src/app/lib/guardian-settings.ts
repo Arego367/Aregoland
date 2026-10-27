@@ -23,6 +23,7 @@ import { recordGuardianLock, isGuardianCategorySelfDetermined } from "@/app/lib/
 import { parseGuardianRewardSetting, applyGuardianRewardSetting } from "@/app/lib/task-rewards";
 import { lastLocalWriteRejection, localWriteRejections, writeLocal, localKey, type LocalWriteFailure } from "@/app/lib/local-store";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
@@ -609,6 +610,8 @@ export async function applyGuardianSettingEncrypted(
     // Entschlüsselung fehlgeschlagen (fremder Sender / beschädigt) — nicht anwenden.
     return NOT_OPENED;
   }
+  // 3897ad: the reward settings are card 5's, in the core's cards module.
+  if (kategorie === "rewards" && !cardsReady()) await whenCards();
   return applyGuardianSetting(kategorie, plaintext, guardianId);
 }
 

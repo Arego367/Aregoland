@@ -67,6 +67,7 @@ import { GUARDIAN_GRANT_LEDGER_KEY, contactGrantSubject } from "@/app/lib/guardi
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { currentGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 /** Was dieses Kind-Gerät von seinen Verwaltern übernommen hat. */
 export const CHILD_GUARDIAN_STATE_KEY = localKey("aregoland_child_guardian_state", {
@@ -387,6 +388,8 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {}): Promise<number> {
   const identity = loadIdentity();
   if (!identity?.deviceId || !isChildAccount() || getVerwalter().length === 0) return 0;
+  // 3897ad: the legacy reward value is read from card 5's settings, in the cards module.
+  if (!cardsReady()) await whenCards();
   migrateLegacyGuardianState();
   const state = loadChildGuardianState();
   if (isEmpty(state) && !opts.answerEmpty) return 0;

@@ -30,19 +30,58 @@
  * Moment, in dem sie abgeschlossen wurde; eine später nachgetragene Erledigung
  * darf sie nur noch WACHSEN lassen (Maximum), nie schrumpfen. Nur die laufende
  * Woche rechnet live mit dem aktuellen Schema.
+ *
+ * 3897ad: the settings store, the frozen weeks, the activity per day and the
+ * week maths run in the core (card 5, `core/src/cards/day/rewards.rs`); the
+ * functions here are adapters. The own devices and today come in; the local
+ * day of a stamp is answered when the core asks. The strict guardian reader
+ * and its payload stay here as a twin — the guardian mirror, the resend and
+ * the legacy migration read them synchronously, before the cards module may
+ * stand — and the vectors hold both equal (`day-task-rewards.json`).
  */
 
 import type { Task } from "@/app/types";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { ownDeviceIds, ownMemberIndex } from "@/app/lib/tasks";
+import { localKey } from "@/app/lib/local-store";
+import { ownDeviceIds } from "@/app/lib/tasks";
+import { actDay, askDay } from "@/app/lib/day-core";
+import { toDateStr } from "@/app/lib/calendar-grid";
 
-const CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
+export const REWARD_CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
 export const REWARD_EVENT = "aregoland-reward-config-changed";
 
 /** Eine erledigte Aufgabe = 1 Mini-Punkt. Fest, damit die Basis stabil bleibt. */
 export const POINTS_PER_TASK = 1;
+
+type RewardNeed = { k: "day"; t: string };
+type RewardAnswer<T> = { need: RewardNeed[] } | { ret?: T; error?: string; fx?: Array<{ e: string }> };
+
+/** One call of the core's reward piece (part `tasks`), the local days given until it stops asking. */
+function rewardsCall<T>(act: boolean, q: string, args: Record<string, unknown>): T {
+  const clock = { walls: {}, days: {} as Record<string, string | null>, parses: {}, provens: {} };
+  for (;;) {
+    const done = (act ? actDay : askDay)<RewardAnswer<T>>("tasks", q, { ...args, clock });
+    if ("need" in done) {
+      for (const n of done.need) {
+        const d = new Date(n.t);
+        clock.days[n.t] = Number.isNaN(d.getTime()) ? null : toDateStr(d);
+      }
+      continue;
+    }
+    for (const e of done.fx ?? []) if (e.e === "rewardChanged") announceChange();
+    if (done.error !== undefined) throw new Error(done.error);
+    return done.ret as T;
+  }
+}
+
+function announceChange(): void {
+  try {
+    window.dispatchEvent(new Event(REWARD_EVENT));
+  } catch {
+    /* kein window (Test/SSR) */
+  }
+}
 
 // ── Konfiguration ────────────────────────────────────────────────────────────
 
@@ -117,136 +156,26 @@ function isPreset(v: unknown): v is RewardPreset {
   return v === "gentle" || v === "push" || v === "pointsOnly" || v === "custom";
 }
 
-function clampInt(n: unknown, lo: number, hi: number, fallback: number): number {
-  const x = typeof n === "number" && Number.isFinite(n) ? Math.round(n) : fallback;
-  return Math.min(hi, Math.max(lo, x));
-}
-
-function clampScheme(s: Partial<RewardScheme> | null | undefined): RewardScheme {
-  return {
-    weeklyBonus: clampInt(s?.weeklyBonus, 0, REWARD_MAX_WEEKLY_BONUS, DEFAULT_REWARD_CONFIG.scheme.weeklyBonus),
-    weeklyGoalDays: clampInt(s?.weeklyGoalDays, 1, 7, DEFAULT_REWARD_CONFIG.scheme.weeklyGoalDays),
-  };
-}
-
 /**
  * Roh-Wert säubern. Benannte Beispiele bekommen IMMER die kanonischen Werte
  * (ändert man ein Beispiel später, greift es überall); nur „custom" trägt eigene.
  */
 export function normalizeRewardConfig(c: Partial<RewardConfig> | null | undefined): RewardConfig {
-  const preset = isPreset(c?.preset) ? c!.preset : DEFAULT_REWARD_CONFIG.preset;
-  const scheme = preset === "custom" ? clampScheme(c?.scheme) : REWARD_PRESETS[preset];
-  const enabled = typeof c?.enabled === "boolean" ? c!.enabled : DEFAULT_REWARD_CONFIG.enabled;
-  const ledger = normalizeLedger(c?.ledger);
-  return ledger ? { enabled, preset, scheme, ledger } : { enabled, preset, scheme };
-}
-
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function count(n: unknown, hi: number): number {
-  return typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(0, Math.floor(n))) : 0;
+  return rewardsCall(false, "rwNormalize", { c });
 }
 
 /** Festgeschriebene Wochen säubern (kommen auch per Abgleich von außen). */
 export function normalizeLedger(raw: unknown): RewardLedger | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const r = raw as Partial<RewardLedger>;
-  const byWeek = new Map<string, RewardWeek>();
-  for (const e of Array.isArray(r.weeks) ? r.weeks : []) {
-    if (!e || typeof e !== "object" || typeof e.w !== "string" || !DAY_RE.test(e.w)) continue;
-    if (mondayOf(e.w) !== e.w) continue;
-    const week: RewardWeek = {
-      w: e.w,
-      tasks: count(e.tasks, 100_000),
-      days: count(e.days, 7),
-      bonus: count(e.bonus, REWARD_MAX_WEEKLY_BONUS),
-      goal: Math.max(1, count(e.goal, 7)),
-    };
-    const prev = byWeek.get(week.w);
-    byWeek.set(week.w, prev ? mergeWeek(prev, week) : week);
-  }
-  let carry: RewardCarry | undefined;
-  const c = r.carry;
-  if (c && typeof c === "object" && typeof c.until === "string" && DAY_RE.test(c.until)) {
-    carry = {
-      until: mondayOf(c.until),
-      tasks: count(c.tasks, 10_000_000),
-      bonusPoints: count(c.bonusPoints, 10_000_000),
-      weeksMet: count(c.weeksMet, 100_000),
-    };
-  }
-  const weeks = Array.from(byWeek.values())
-    .filter((e) => !carry || e.w > carry.until)
-    .sort((a, b) => (a.w < b.w ? -1 : a.w > b.w ? 1 : 0));
-  if (weeks.length === 0 && !carry) return undefined;
-  return foldLedger(carry ? { weeks, carry } : { weeks });
-}
-
-/**
- * Dieselbe Woche von zwei Geräten: Stand = das Größere (eine Woche wächst nur).
- * Das Schema bleibt das zuerst festgeschriebene — bei Gleichstand das mit dem
- * kleineren Bonus, damit beide Geräte dasselbe Ergebnis haben.
- */
-function mergeWeek(a: RewardWeek, b: RewardWeek): RewardWeek {
-  const schemeFrom = a.bonus < b.bonus || (a.bonus === b.bonus && a.goal >= b.goal) ? a : b;
-  return {
-    w: a.w,
-    tasks: Math.max(a.tasks, b.tasks),
-    days: Math.max(a.days, b.days),
-    bonus: schemeFrom.bonus,
-    goal: schemeFrom.goal,
-  };
-}
-
-function weekMetFrozen(e: RewardWeek): boolean {
-  return e.bonus > 0 && e.days >= e.goal;
-}
-
-/** Älteste Wochen über {@link REWARD_LEDGER_MAX_WEEKS} in die Summe legen. */
-function foldLedger(ledger: RewardLedger): RewardLedger {
-  const extra = ledger.weeks.length - REWARD_LEDGER_MAX_WEEKS;
-  if (extra <= 0) return ledger;
-  const folded = ledger.weeks.slice(0, extra);
-  const carry: RewardCarry = ledger.carry
-    ? { ...ledger.carry }
-    : { until: folded[0].w, tasks: 0, bonusPoints: 0, weeksMet: 0 };
-  for (const e of folded) {
-    carry.tasks += e.tasks;
-    if (weekMetFrozen(e)) {
-      carry.bonusPoints += e.bonus;
-      carry.weeksMet += 1;
-    }
-    if (e.w > carry.until) carry.until = e.w;
-  }
-  return { weeks: ledger.weeks.slice(extra), carry };
+  return rewardsCall(false, "rwNormalizeLedger", { raw });
 }
 
 /** Zwei Stände zusammenlegen (Abgleich): jede Woche aus beiden, je das Größere. */
 export function mergeRewardLedgers(a: RewardLedger | undefined, b: RewardLedger | undefined): RewardLedger | undefined {
-  if (!a) return b;
-  if (!b) return a;
-  const carry = !a.carry ? b.carry : !b.carry ? a.carry
-    : (a.carry.until > b.carry.until || (a.carry.until === b.carry.until && a.carry.tasks >= b.carry.tasks) ? a.carry : b.carry);
-  return normalizeLedger({ weeks: [...a.weeks, ...b.weeks], carry });
+  return rewardsCall(false, "rwMerge", { a, b });
 }
 
 export function loadRewardConfig(): RewardConfig {
-  try {
-    const raw = readLocal(CONFIG_KEY);
-    if (!raw) return { ...DEFAULT_REWARD_CONFIG, scheme: { ...DEFAULT_REWARD_CONFIG.scheme } };
-    return normalizeRewardConfig(JSON.parse(raw) as Partial<RewardConfig>);
-  } catch {
-    return { ...DEFAULT_REWARD_CONFIG, scheme: { ...DEFAULT_REWARD_CONFIG.scheme } };
-  }
-}
-
-function writeConfig(cfg: RewardConfig): void {
-  writeLocal(CONFIG_KEY, JSON.stringify(cfg));
-  try {
-    window.dispatchEvent(new Event(REWARD_EVENT));
-  } catch {
-    /* kein window (Test/SSR) */
-  }
+  return rewardsCall(false, "rwLoad", {});
 }
 
 /**
@@ -255,9 +184,7 @@ function writeConfig(cfg: RewardConfig): void {
  * Seite reicht nur `enabled`/`preset`/`scheme` weiter.
  */
 export function saveRewardConfig(config: RewardConfig): void {
-  const next = normalizeRewardConfig(config);
-  const ledger = mergeRewardLedgers(loadRewardConfig().ledger, next.ledger);
-  writeConfig(ledger ? { ...next, ledger } : next);
+  rewardsCall(true, "rwSave", { config });
 }
 
 /**
@@ -265,11 +192,8 @@ export function saveRewardConfig(config: RewardConfig): void {
  * Schalter und Schema gelten wie gesendet (LWW); die festgeschriebenen Wochen
  * werden mit den eigenen zusammengelegt, damit kein Gerät eine Woche verliert.
  */
-function applyIncomingRewardConfig(value: unknown): void {
-  if (!value || typeof value !== "object") return;
-  const incoming = normalizeRewardConfig(value as Partial<RewardConfig>);
-  const ledger = mergeRewardLedgers(loadRewardConfig().ledger, incoming.ledger);
-  writeConfig(ledger ? { ...incoming, ledger } : incoming);
+export function applyIncomingRewardConfig(value: unknown): void {
+  rewardsCall(true, "rwApplyIncoming", { value });
 }
 
 let rewardSyncWired = false;
@@ -343,8 +267,7 @@ export function guardianRewardPayload(s: GuardianRewardSetting): string {
 
 /** The guardian-relevant part of this account's current reward config. */
 export function currentGuardianRewardSetting(): GuardianRewardSetting {
-  const c = loadRewardConfig();
-  return { enabled: c.enabled, preset: c.preset, scheme: { ...c.scheme } };
+  return rewardsCall(false, "rwCurrentGuardian", {});
 }
 
 /**
@@ -354,36 +277,10 @@ export function currentGuardianRewardSetting(): GuardianRewardSetting {
  * whether the effective value changed (only then the child is told).
  */
 export function applyGuardianRewardSetting(s: GuardianRewardSetting): boolean {
-  const prev = currentGuardianRewardSetting();
-  const changed = prev.enabled !== s.enabled || prev.preset !== s.preset
-    || prev.scheme.weeklyBonus !== s.scheme.weeklyBonus || prev.scheme.weeklyGoalDays !== s.scheme.weeklyGoalDays;
-  saveRewardConfig({ enabled: s.enabled, preset: s.preset, scheme: { ...s.scheme } });
-  return changed;
+  return rewardsCall(true, "rwApplyGuardian", { s });
 }
 
 // ── Reine Ableitung (testbar, ohne Datum/Identität) ──────────────────────────
-
-/** Lokaler Kalendertag `YYYY-MM-DD` eines UTC-Zeitstempels (wie DayView, Bug 174b). */
-function localDayFromStamp(stamp: string): string | undefined {
-  const d = new Date(stamp);
-  if (Number.isNaN(d.getTime())) return undefined;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/**
- * Eigener Status einer (ggf. geteilten) Aufgabe — wie `effectiveStatus` im DayView.
- * My entry is found account-wide (`ownMemberIndex`, 2944 e5): a task shared to
- * my account carries me under the id it was invited with, which can be my
- * other device — matched by this device's id only, its tick gave no point here.
- */
-function myStatus(task: Task, myDeviceId: string, own: Set<string>): string {
-  const members = task.invitedMembers;
-  if (members && members.length > 0) {
-    const i = ownMemberIndex(members, myDeviceId, own);
-    return i >= 0 ? members[i].status : "open";
-  }
-  return task.status;
-}
 
 /**
  * Erledigungen pro Kalendertag ableiten — ausschließlich die EIGENEN.
@@ -402,57 +299,15 @@ export function rewardActivityByDay(
   myDeviceId: string,
   own: Set<string> = ownDeviceIds(),
 ): Record<string, number> {
-  const byDay: Record<string, number> = {};
-  const add = (day: string | undefined, n: number) => {
-    if (!day || n <= 0) return;
-    byDay[day] = (byDay[day] ?? 0) + n;
-  };
-  for (const t of tasks) {
-    if (t.parentTaskId) continue;
-    if (t.recurrence) {
-      // Geteilte wiederkehrende Aufgaben zählen NICHT: ihr `completedDates` ist
-      // ein GETEILTER Tages-Counter (alle Mitglieder erhöhen denselben, und der
-      // Inhalts-Merge überschreibt den lokalen mit dem des Urhebers) — er lässt
-      // sich pro Person nicht auftrennen, sonst zählten fremde Erledigungen als
-      // eigene Punkte. Persönliche wiederkehrende Aufgaben zählen normal;
-      // geteilte EINMALIGE zählen korrekt über den eigenen Mitglieds-Status unten.
-      if (t.invitedMembers && t.invitedMembers.length > 0) continue;
-      const cd = t.completedDates;
-      if (cd) for (const [day, count] of Object.entries(cd)) add(day, count);
-      continue;
-    }
-    // Abgesagt (3300c) is out of the day, but nothing was done — no point.
-    if (t.cancelledAt) continue;
-    if (myStatus(t, myDeviceId, own) === "done") {
-      const stamp = t.completedAt ?? t.updatedAt;
-      const day = stamp ? localDayFromStamp(stamp) : undefined;
-      add(day ?? t.dueDate, 1);
-    }
-  }
-  return byDay;
+  return rewardsCall(false, "rwActivity", { tasks, myDeviceId, own: [...own] });
 }
 
 // Wochen-Rechnung über reine Datums-Strings (UTC-parse = zeitzonen-unabhängig,
 // weil der Tag bereits ein Kalenderdatum ist — kein Uhrzeit-Anteil verrutscht).
-function isoFromUTC(dt: Date): string {
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
-}
 
 /** Montag (Wochenanfang, ISO) der Woche, in der `day` liegt. */
 export function mondayOf(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
-  const dow = dt.getUTCDay(); // 0 = So .. 6 = Sa
-  const backToMonday = dow === 0 ? 6 : dow - 1;
-  dt.setUTCDate(dt.getUTCDate() - backToMonday);
-  return isoFromUTC(dt);
-}
-
-function addWeeks(monday: string, weeks: number): string {
-  const [y, m, d] = monday.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
-  dt.setUTCDate(dt.getUTCDate() + weeks * 7);
-  return isoFromUTC(dt);
+  return rewardsCall(false, "rwMonday", { day });
 }
 
 export interface RewardStats {
@@ -475,28 +330,6 @@ export interface RewardStats {
   todayCount: number;
 }
 
-/** Erledigungen und aktive Tage je Woche (nur Tage bis `today`, nach der Summe). */
-function liveWeeks(
-  activityByDay: Record<string, number>,
-  today: string,
-  carryUntil: string | undefined,
-): Map<string, { tasks: number; days: number }> {
-  // Nur bis heute zählen: eine vorausgestellte Uhr auf einem anderen Gerät kann
-  // ein Erledigungsdatum in der Zukunft schreiben — das würde sonst Wochen-Bonus
-  // und Serie aufblähen (analog `deriveStreak` im Haus, das Zukunftstage ignoriert).
-  const out = new Map<string, { tasks: number; days: number }>();
-  for (const [d, n] of Object.entries(activityByDay)) {
-    if (!(n > 0) || d > today || !DAY_RE.test(d)) continue;
-    const wk = mondayOf(d);
-    if (carryUntil && wk <= carryUntil) continue; // steckt schon in der Summe
-    const cur = out.get(wk) ?? { tasks: 0, days: 0 };
-    cur.tasks += n;
-    cur.days += 1; // ein aktiver Tag zählt einmal
-    out.set(wk, cur);
-  }
-  return out;
-}
-
 /**
  * Punkte, Wochen-Bonus und Serie aus der Tages-Aktivität ableiten.
  * Vollständig deterministisch — `today` als lokaler `YYYY-MM-DD` reingereicht.
@@ -511,63 +344,7 @@ export function computeReward(
   today: string,
   ledger?: RewardLedger,
 ): RewardStats {
-  const thisWeek = mondayOf(today);
-  const carry = ledger?.carry && ledger.carry.until < thisWeek ? ledger.carry : undefined;
-  const live = liveWeeks(activityByDay, today, carry?.until);
-  const frozen = new Map<string, RewardWeek>();
-  for (const e of ledger?.weeks ?? []) {
-    // Eine „abgeschlossene" laufende oder künftige Woche (Uhr eines anderen
-    // Geräts vorgestellt) gilt nicht — die läuft hier noch.
-    if (e.w < thisWeek && (!carry || e.w > carry.until)) frozen.set(e.w, e);
-  }
-
-  const goal = scheme.weeklyGoalDays;
-  const weekOf = (wk: string): { tasks: number; days: number; met: boolean; bonus: number } => {
-    const l = live.get(wk) ?? { tasks: 0, days: 0 };
-    const f = frozen.get(wk);
-    if (f) {
-      const days = Math.max(f.days, l.days);
-      return { tasks: Math.max(f.tasks, l.tasks), days, met: f.bonus > 0 && days >= f.goal, bonus: f.bonus };
-    }
-    return { tasks: l.tasks, days: l.days, met: scheme.weeklyBonus > 0 && l.days >= goal, bonus: scheme.weeklyBonus };
-  };
-
-  let totalTasks = carry?.tasks ?? 0;
-  let bonusPoints = carry?.bonusPoints ?? 0;
-  let weeksMet = carry?.weeksMet ?? 0;
-  for (const wk of new Set([...live.keys(), ...frozen.keys()])) {
-    const w = weekOf(wk);
-    totalTasks += w.tasks;
-    if (w.met) {
-      weeksMet += 1;
-      bonusPoints += w.bonus;
-    }
-  }
-
-  // Serie: aufeinanderfolgende erreichte Wochen bis jetzt. Die laufende Woche
-  // bricht die Serie NICHT, wenn ihr Ziel noch nicht erreicht ist (Karenz) —
-  // dann zählen wir ab der Vorwoche zurück.
-  const current = weekOf(thisWeek);
-  let weekStreak = 0;
-  let cursor = current.met ? thisWeek : addWeeks(thisWeek, -1);
-  // Hart gedeckelt gegen Endlos; an der Summe endet die Serie (Einzelwochen fehlen dort).
-  for (let i = 0; i < REWARD_LEDGER_MAX_WEEKS && (!carry || cursor > carry.until) && weekOf(cursor).met; i += 1) {
-    weekStreak += 1;
-    cursor = addWeeks(cursor, -1);
-  }
-
-  return {
-    totalPoints: totalTasks * POINTS_PER_TASK + bonusPoints,
-    taskPoints: totalTasks * POINTS_PER_TASK,
-    bonusPoints,
-    totalTasks,
-    weeksMet,
-    weekStreak,
-    thisWeekActiveDays: live.get(thisWeek)?.days ?? 0,
-    thisWeekGoalDays: goal,
-    thisWeekMet: current.met,
-    todayCount: activityByDay[today] ?? 0,
-  };
+  return rewardsCall(false, "rwCompute", { activity: activityByDay, scheme, today, ledger });
 }
 
 /**
@@ -583,23 +360,7 @@ export function settleRewardLedger(
   today: string,
   ledger: RewardLedger | undefined,
 ): RewardLedger | null {
-  const thisWeek = mondayOf(today);
-  const live = liveWeeks(activityByDay, today, ledger?.carry?.until);
-  const byWeek = new Map((ledger?.weeks ?? []).map((e) => [e.w, e] as const));
-  let changed = false;
-  for (const [wk, l] of live) {
-    if (wk >= thisWeek) continue;
-    const f = byWeek.get(wk);
-    if (!f) {
-      byWeek.set(wk, { w: wk, tasks: l.tasks, days: l.days, bonus: scheme.weeklyBonus, goal: scheme.weeklyGoalDays });
-      changed = true;
-    } else if (l.tasks > f.tasks || l.days > f.days) {
-      byWeek.set(wk, { ...f, tasks: Math.max(f.tasks, l.tasks), days: Math.max(f.days, l.days) });
-      changed = true;
-    }
-  }
-  if (!changed) return null;
-  return normalizeLedger({ weeks: Array.from(byWeek.values()), carry: ledger?.carry }) ?? null;
+  return rewardsCall(false, "rwSettleLedger", { activity: activityByDay, scheme, today, ledger });
 }
 
 /**
@@ -608,10 +369,7 @@ export function settleRewardLedger(
  * Tag ändern; bei ausgeschalteter Belohnung passiert nichts.
  */
 export function settleRewardWeeks(activityByDay: Record<string, number>, today: string): void {
-  const cfg = loadRewardConfig();
-  if (!cfg.enabled) return;
-  const next = settleRewardLedger(activityByDay, cfg.scheme, today, cfg.ledger);
-  if (next) writeConfig({ ...cfg, ledger: next });
+  rewardsCall(true, "rwSettleWeeks", { activity: activityByDay, today });
 }
 
 /** Heutiger lokaler Kalendertag `YYYY-MM-DD`. */

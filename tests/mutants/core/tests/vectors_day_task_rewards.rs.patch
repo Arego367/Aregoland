@@ -1,0 +1,15 @@
+diff --git a/core/src/cards/day/rewards.rs b/core/src/cards/day/rewards.rs
+--- a/core/src/cards/day/rewards.rs
++++ b/core/src/cards/day/rewards.rs
+@@ -303,9 +303,8 @@
+         return None;
+     }
+     let (mut y, m, d) = (y.trunc(), m.trunc(), d.trunc());
+-    if (0.0..=99.0).contains(&y) {
+-        y += 1900.0;
+-    }
++    // mutant 3897ad: a two-digit year read as written, not as Date.UTC reads it
++    let _ = &mut y;
+     let ym = y + (m / 12.0).floor();
+     let mn = m.rem_euclid(12.0);
+     if ym.abs() > 400_000.0 {

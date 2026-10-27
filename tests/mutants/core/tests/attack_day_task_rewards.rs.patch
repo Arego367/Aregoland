@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/day/rewards.rs b/core/src/cards/day/rewards.rs
+--- a/core/src/cards/day/rewards.rs
++++ b/core/src/cards/day/rewards.rs
+@@ -369,9 +369,7 @@
+         None => return Jv::Null,
+     };
+     let Jv::Obj(o) = &v else { return Jv::Null };
+-    if o.keys().any(|k| !["enabled", "preset", "scheme"].contains(&k)) {
+-        return Jv::Null;
+-    }
++    // mutant 3897ad: a field the app does not know (a ledger too) passes
+     let Some(Jv::Bool(enabled)) = def(o.get("enabled")).cloned() else { return Jv::Null };
+     let Some(preset) = preset_of(o.get("preset")) else { return Jv::Null };
+     let sch = def(o.get("scheme")).cloned();

@@ -49,6 +49,7 @@ pub mod frame;
 pub mod layout;
 pub mod members;
 pub mod received;
+pub mod rewards;
 pub mod store;
 pub mod tasks;
 
