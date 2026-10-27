@@ -162,12 +162,18 @@ import { desktopRelayPieces } from '@/app/lib/desktop-cloud-relay';
 import { detectFolderMode, resolveFolderMode, topFolderBookmarkMode, type CloudFolderMode } from '@/app/lib/cloud-folder-mode';
 import { CLOUD_INDEX_KINDS, readRecords, readRecord } from '@/app/lib/cloud-index-sync';
 
+/**
+ * 3926: a network drop („Failed to fetch") is asked again, as the directory
+ * read is (3919) — the kind phone lost one ask on 26.10 and was green on the
+ * next loop; a second and third miss name themselves with the stall probe.
+ */
 const serverVersion = scenarioOf({
   id: 'connection.server-version',
-  timeoutMs: 20_000,
+  // 3926: three asks of ROOT_SITE_ASK_MS, the pauses and the stall probe.
+  timeoutMs: 40_000,
   async run(ctx) {
     const res = await ctx.step('request', () =>
-      fetch(apiUrl('/version'), { cache: 'no-store', signal: ctx.signal }),
+      fetchUntilAnswered(apiUrl('/version'), '/version', { cache: 'no-store' }, ctx.signal),
     );
     await ctx.step('answer', async () => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

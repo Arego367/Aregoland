@@ -43,6 +43,13 @@ const dirBlock = dir.slice(0, dir.indexOf('\n});\n'));
 ok(/fetchUntilAnswered\(apiUrl\(path\)/.test(dirBlock) && !/\bfetch\(/.test(dirBlock), 'connection.no-directory reads through fetchUntilAnswered [core]');
 const dirMs = Number((/timeoutMs: ([\d_]+)/.exec(dirBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
 ok(dirMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000), `connection.no-directory leaves room for two reads (${dirMs} ms)`);
+// 3926: the server-version read asks again too (the kind phone lost one ask
+// on 26.10 with „Failed to fetch"), and the run leaves room for it.
+const ver = src.slice(src.indexOf("id: 'connection.server-version'"));
+const verBlock = ver.slice(0, ver.indexOf('\n});\n'));
+ok(/fetchUntilAnswered\(apiUrl\('\/version'\)/.test(verBlock) && !/\bfetch\(/.test(verBlock), 'connection.server-version reads through fetchUntilAnswered [core]');
+const verMs = Number((/timeoutMs: ([\d_]+)/.exec(verBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(verMs >= askMs * 3 + 1500 + 4000 + 3000, `connection.server-version leaves room for one read (${verMs} ms)`);
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
