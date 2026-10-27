@@ -1956,7 +1956,14 @@ export default function App() {
       window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type } }));
       return;
     }
-    pendingChatCallRef.current = { chatId, type, until: Date.now() + 15_000 };
+    const pending = { chatId, type, until: Date.now() + 15_000 };
+    pendingChatCallRef.current = pending;
+    // 3934: a call the chat never took is named in the call trail, not lost silently.
+    setTimeout(() => {
+      if (pendingChatCallRef.current !== pending) return;
+      pendingChatCallRef.current = null;
+      logCallDiag("Anruf nicht gestartet", "Chat meldete sich nicht bereit (15 s)");
+    }, 15_500);
   };
   useEffect(() => {
     const onReady = (e: Event) => {

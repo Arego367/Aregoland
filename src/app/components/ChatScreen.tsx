@@ -1815,7 +1815,11 @@ export default function ChatScreen({
   // bis die Verbindung steht. Der woken Empfänger reconnectet, der vorgemerkte
   // Offer geht dann automatisch raus (Effekt unten). Wecken läuft best-effort.
   const initiateCall = useCallback((type: CallType, opts?: { anyway?: boolean }) => {
+    // 3934: every way out before the ring says so in the call trail — a call
+    // that never rang was otherwise silent (the test's „kein Anruf-Push“).
+    const held = (why: string) => logCallDiag('Anruf nicht gestartet', why);
     if (lockLine) {
+      held('Leitung gesperrt');
       setCallError(t('chat.call.errLocked'));
       return;
     }
@@ -1824,6 +1828,7 @@ export default function ChatScreen({
     // zugleich den entkoppelten Einstieg über das 'aregoland-start-call'-Ereignis
     // (Menschen-Liste, Kontakt-Detail) mit ab, der hier zusammenläuft.
     if (areChildCallsBlocked()) {
+      held('Anrufe vom Verwalter aus');
       setCallError(t('groupCall.callsDisabled'));
       return;
     }
@@ -1842,6 +1847,7 @@ export default function ChatScreen({
     if (!isGroup && !opts?.anyway) {
       const away = isAbsentToday(chatId);
       if (away) {
+        held('Abwesenheit fragt');
         setAbsenceCall({ type, shown: away });
         return;
       }
@@ -1853,11 +1859,13 @@ export default function ChatScreen({
     // 'aregoland-start-call' (Menschen, Kontakt-Details) läuft hier zusammen.
     const latchReason = listenDownReason();
     if (latchReason) {
+      held(`Empfang aus: ${latchReason}`);
       setCallError(latchReason);
       return;
     }
     // 2958il (P64): known before ringing — wake nobody, say the plain words.
     if (allCallTargetsRefused()) {
+      held('alle Ziele lehnen ab');
       setCallError(t('chat.call.errUnreachable'));
       return;
     }
@@ -1867,6 +1875,7 @@ export default function ChatScreen({
     // aber ohne diesen Schutz liefen die UI-Nebenwirkungen (Weck-Push-Fan-out,
     // Pending-Timer) doppelt. Ref statt State, weil im useCallback synchron gelesen.
     if (outgoingDialingRef.current || prevCallStateRef.current !== 'idle') {
+      held(outgoingDialingRef.current ? 'wählt schon' : `Anruf läuft schon (${prevCallStateRef.current})`);
       return;
     }
     // 435b: Sofort sichtbares Feedback — ausgehender Anruf-Bildschirm noch bevor
@@ -1877,6 +1886,7 @@ export default function ChatScreen({
     setOutgoingDialing(true);
     if (!isGroup) {
       const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
+      if (!identity) held('keine eigene Identität zum Raum — kein Weck-Push');
       if (identity) {
         const signingKey = getSigningKey(identity);
         // 538o: Den Weck-Push an ALLE Geräte der Person fan-outen, nicht nur an das
@@ -1899,6 +1909,7 @@ export default function ChatScreen({
           if (how) sendDeliveryWake(waker, tgt, how, { callType: type });
         };
         const targets = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
+        if (!how || targets.length === 0) held(!how ? 'Zeile call weckt nicht' : 'kein Ziel-Gerät zum Wecken');
         for (const tgt of targets) {
           ring(tgt);
           // 635 (Schicht 3): Pair-Room JEDES Ziel-Geräts sofort wärmen (lazy mesh),

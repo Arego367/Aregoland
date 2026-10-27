@@ -1,0 +1,57 @@
+// 3934 — a 1:1 call that never rang says why in the call trail.
+//
+// The iPhone's calls.accept went red 26.10. with „kein Anruf-Push an den
+// Server gegangen (20 s gewartet)" and nothing else: between opening the chat
+// and the ring push the call start has several ways out (line locked, calls
+// off, absence dialog, reception down, all targets refusing, already dialling,
+// no identity, nothing to wake) and the pending call in App can go stale —
+// each was silent. Now each writes „Anruf nicht gestartet: <why>" into the call
+// diagnostics, and the rung step's red carries that trail.
+//
+// HOLDS (source reading — the call start lives in a component):
+//   T1  every `return` of `initiateCall` before the ring is preceded by `held(`
+//   T2  the ring itself names a missing identity, wake rule or target
+//   T3  App's pending chat call logs when the chat never took it
+//   T4  the rung step's red carries callDiagnosticsTrail(since)
+//
+// Runs as:  node tests/call-held-trail.smoke.mjs
+
+import { readFileSync } from "node:fs";
+
+let failed = 0;
+let passed = 0;
+const ok = (cond, label) => {
+  if (cond) { passed++; console.log(`  ok  ${label}`); }
+  else { failed++; console.error(`  XX  ${label}`); }
+};
+
+const chat = readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8");
+const start = chat.indexOf("const initiateCall = useCallback(");
+const ringAt = chat.indexOf("const how = deliveryWakeFor(\"call\");", start);
+ok(start > 0 && ringAt > start, "T1 initiateCall and its ring found");
+const before = chat.slice(start, ringAt).split("\n");
+let returns = 0;
+for (let i = 0; i < before.length; i++) {
+  if (!/^\s*return;/.test(before[i])) continue;
+  // The group call hands over to App, which rings itself.
+  if (before.slice(Math.max(0, i - 2), i).some((l) => l.includes("onStartGroupCall("))) continue;
+  returns++;
+  const near = before.slice(Math.max(0, i - 4), i).join("\n");
+  ok(near.includes("held("), `T1 way out at initiateCall line ${i + 1} writes held()`);
+}
+ok(returns >= 6, `T1 the ways out were found (${returns})`);
+
+const ring = chat.slice(ringAt, chat.indexOf("for (const tgt of targets)", ringAt));
+ok(/held\(!how \?/.test(ring), "T2 no wake rule or no target is named");
+ok(/if \(!identity\) held\(/.test(chat.slice(start, ringAt)), "T2 a missing identity is named");
+
+const app = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+const req = app.slice(app.indexOf("const requestChatCall = "), app.indexOf("useEffect(() => {", app.indexOf("const requestChatCall = ")));
+ok(/logCallDiag\("Anruf nicht gestartet", "Chat meldete sich nicht bereit/.test(req), "T3 a stale pending chat call is logged");
+
+const cat = readFileSync(new URL("../src/app/lib/testmode/catalog.ts", import.meta.url), "utf8");
+const rung = cat.slice(cat.indexOf("await ctx.step('rung'"), cat.indexOf("CALL_PUSH_NO_ANSWER)", cat.indexOf("await ctx.step('rung'")));
+ok(rung.includes("callDiagnosticsTrail(since)"), "T4 the rung red carries the call trail");
+
+console.log(`\n${passed} ok, ${failed} failed`);
+process.exit(failed ? 1 : 0);

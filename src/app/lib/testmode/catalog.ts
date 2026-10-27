@@ -631,7 +631,10 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               if (ctx.signal.aborted) throw err;
               // 3803: the push has its own 15 s limit — silence here means the
               // call never sent it, not a request the network swallowed.
-              throw new Error('kein Anruf-Push an den Server gegangen (20 s gewartet)');
+              // 3934: the call trail says which way out kept it back.
+              const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
+              const failed = 'kein Anruf-Push an den Server gegangen (20 s gewartet)';
+              throw new Error(`${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`);
             }
             if (rings.every((r) => r === CALL_PUSH_NO_ANSWER)) {
               throw new Error(`der Anruf-Push ging los, der Server antwortete nicht (${CALL_PUSH_FETCH_TIMEOUT_MS / 1000} s)`);

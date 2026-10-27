@@ -1,0 +1,10 @@
+--- a/src/app/components/ChatScreen.tsx
++++ b/src/app/components/ChatScreen.tsx
+@@ -1865,7 +1865,6 @@
+     }
+     // 2958il (P64): known before ringing — wake nobody, say the plain words.
+     if (allCallTargetsRefused()) {
+-      held('alle Ziele lehnen ab');
+       setCallError(t('chat.call.errUnreachable'));
+       return;
+     }
