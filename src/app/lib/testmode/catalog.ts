@@ -1295,11 +1295,14 @@ async function ownAccountKnown(identity: UserIdentity): Promise<Extract<AccountT
   throw new Error(`keine verlässliche Antwort auf /whoami (unknown); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
 }
 
-/** 2952mz: the account level as the server holds it (the gates below read that one, not the device's). */
+/**
+ * 2952mz: the account level as the server holds it (the gates below read that one, not the device's).
+ * 3942: read through ownAccountKnown — a lasting `unknown` (the iPhone's HTTP
+ * standing still, 26.10 evening) names the stall with the health probe instead
+ * of a bare „nennt die Stufe nicht (unknown)".
+ */
 async function serverFsk(identity: UserIdentity): Promise<number> {
-  const t = await askOwnAccount(identity);
-  if (t.status !== 'ok') throw new Error(`der Server nennt die Stufe nicht (${t.status})`);
-  return t.fsk;
+  return (await ownAccountKnown(identity)).fsk;
 }
 
 /**
@@ -1329,7 +1332,9 @@ const noDirectory = scenarioOf({
  */
 const requestSwitch = scenarioOf({
   id: 'connection.request-switch',
-  timeoutMs: 30_000,
+  // 3942: the read asked up to three times, then the level (three whoami
+  // asks, up to 26.5 s, and the stall probe).
+  timeoutMs: 60_000,
   async run(ctx) {
     const { identity } = getTestBridge();
     const accept = await ctx.step('read', async () => {
@@ -1416,7 +1421,9 @@ const childAnchorGate = scenarioOf({
  */
 const youngJoin = scenarioOf({
   id: 'connection.young-join',
-  timeoutMs: 30_000,
+  // 3942: three whoami asks with pauses (up to 26.5 s) and the stall probe
+  // (3 s), then the join request itself.
+  timeoutMs: 45_000,
   async run(ctx) {
     const { identity } = getTestBridge();
     const fsk = await ctx.step('level', () => serverFsk(identity));
