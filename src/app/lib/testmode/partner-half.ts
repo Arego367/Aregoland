@@ -16,6 +16,8 @@
  *     answers the announcement with `<nonce>b` instead (3483, `callBusy`).
  *   * the house scenario's invitation, `house.leave`, and the clearing of a
  *     closed test house (3511) → house-partner.ts.
+ *   * `house.call-join` (3964): join the partner's test house call on the
+ *     house screen and hold it for the tester → house-partner.ts.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
@@ -27,7 +29,7 @@ import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
-import { clearClosedTestHouses, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
+import { checkHouseCallHold, clearClosedTestHouses, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
@@ -161,6 +163,22 @@ let pausedByPerson = false;
 export function setPausedByPerson(paused: boolean): void { pausedByPerson = paused; }
 
 /**
+ * 3964: this device holds a partner's test house call for the tester (P152,
+ * house-partner.ts) until this time. Meanwhile no scenario of its own starts
+ * (test-run.ts), no reload for new code comes, and a partner's call
+ * announcement is answered busy: the microphone and the screen belong to the
+ * house call. Memory only — a page that starts again holds nothing.
+ */
+let houseCallHoldUntil = 0;
+export function holdForHouseCall(until: number | null): void { houseCallHoldUntil = until ?? 0; }
+export function houseCallHeld(now = Date.now()): boolean { return houseCallHoldUntil > now; }
+
+/** 3964: a scenario of this device's own round runs now (test-run.ts) — the hold waits for its end. */
+let roundBusy = false;
+export function setRoundBusy(busy: boolean): void { roundBusy = busy; }
+export function isRoundBusy(): boolean { return roundBusy; }
+
+/**
  * 3489: a partner's chat left open here (a call taken, ended before its line
  * stood, …) makes that partner's next call ring inside the chat, without the
  * banner nothing here takes — red at „Klingeln bestätigt › Ring-Timeout". Left
@@ -170,7 +188,7 @@ export async function leaveStrayChat(
   calls: { openChat(): string | null; inCall(): boolean; leave(): void } = getTestBridge().calls,
   ids?: Set<string>,
 ): Promise<boolean> {
-  if (pausedByPerson || serving || holdsChat(ownCall) || calls.inCall()) return false;
+  if (pausedByPerson || serving || houseCallHeld() || holdsChat(ownCall) || calls.inCall()) return false;
   const open = calls.openChat();
   if (!open) return false;
   if (!(ids ?? await partnerIds()).has(open)) return false;
@@ -338,7 +356,7 @@ export function pageHidden(): boolean {
 
 /** 3489: is the partner half serving a partner's call right now (due here, or running)? */
 export function servingPartnerCall(): boolean {
-  if (serving || armedForIncomingCall()) return true;
+  if (serving || armedForIncomingCall() || houseCallHeld()) return true;
   try { return getTestBridge().calls.inCall(); } catch { return false; }
 }
 
@@ -498,9 +516,14 @@ async function answerTexts(): Promise<void> {
         await leaveTestHouses(peer, t.nonce).catch(() => answered.delete(t.nonce));
         continue;
       }
+      // 3964: the held call scenario asks this device into its test house's call.
+      if (t.scenario === 'house.call-join') {
+        await joinTestHouseCall(peer, t.nonce, m.at).catch(() => answered.delete(t.nonce));
+        continue;
+      }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving, waiting: waitingCallers, ownSince, paused: pausedByPerson })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving: serving || houseCallHeld(), waiting: waitingCallers, ownSince, paused: pausedByPerson })) {
           noteWaiting(waitingCallers, peer, Date.now());
           noteCall(`Ankündigung von ${short(peer)}: besetzt${pausedByPerson ? ' (angehalten)' : ''}`, Date.now(), peer);
           // Its next try must ring on the banner too — unless our own call to it
@@ -583,7 +606,7 @@ export function startPartnerHalf(): () => void {
   };
   const onInvitations = () => { void answerInvitations(); };
   // 3511: a joined test house arrived, or a partner's test house was closed.
-  const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); };
+  const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); checkHouseCallHold(); };
   const onCall = (e: Event) => {
     const d = (e as CustomEvent<{ chatId?: string; roomId?: string }>).detail;
     if (d?.chatId) { try { answerCall(d.chatId, d.roomId); } catch { noteCall(`Anruf von ${short(d.chatId)}: App nicht bereit`, Date.now(), d.chatId); } }

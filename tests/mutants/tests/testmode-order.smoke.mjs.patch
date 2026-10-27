@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/test-run.ts
++++ b/src/app/lib/testmode/test-run.ts
+@@ -198,7 +198,7 @@
+   // 3522bs: a script role's page runs the contacts scenario only (script-roles.ts).
+   const all = isScriptRole(role) ? SCENARIO_CATALOG.filter((s) => SCRIPT_ROLE_SCENARIOS.includes(s.id)) : SCENARIO_CATALOG;
+   // 3964: a scenario on the tester's order is never in the round (order.ts).
+-  const catalog = all.filter((s) => !s.onOrder);
++  const catalog = all;
+   let measured = probed;
+   return async () => {
+     // 3483: dev has a newer build → load it before the next scenario, not after days.

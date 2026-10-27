@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +64,21 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(setVorrang(db, ['4.30'], 'x').error, 'bad_at', 'bad time');
     eq(setVorrang(db, ['6.91'], 1000 + VORRANG_KEPT_MS + 1).ok, true, 'a month later');
     eq(listVorrang(db), { '6.91': 1000 + VORRANG_KEPT_MS + 1 }, 'the old ones are gone');
+  });
+  await check('3964: an order starts a scenario for a role, ends once, and a new one replaces it', async () => {
+    ensureTestgeraeteAuftragTable(db);
+    eq(auftragOf(db, 'elternteil'), null, 'none yet');
+    eq(setAuftrag(db, { role: 'elternteil', scenario: 'house.call-questions', action: 'start', now: 100 }), { ok: true, at: 100 }, 'start');
+    eq(auftragOf(db, 'elternteil'), { scenario: 'house.call-questions', at: 100, endedAt: null }, 'open');
+    eq(setAuftrag(db, { role: 'elternteil', scenario: 'house.call', action: 'ende', now: 150 }).ended, false, 'another scenario does not end it');
+    eq(setAuftrag(db, { role: 'elternteil', scenario: 'house.call-questions', action: 'ende', now: 200 }).ended, true, 'end');
+    eq(setAuftrag(db, { role: 'elternteil', scenario: 'house.call-questions', action: 'ende', now: 300 }).ended, false, 'ended once');
+    eq(auftragOf(db, 'elternteil'), { scenario: 'house.call-questions', at: 100, endedAt: 200 }, 'ended');
+    eq(setAuftrag(db, { role: 'elternteil', scenario: 'house.call-questions', action: 'start', now: 400 }).at, 400, 'again');
+    eq(auftragOf(db, 'elternteil'), { scenario: 'house.call-questions', at: 400, endedAt: null }, 'replaced');
+    eq(setAuftrag(db, { role: 'chef', scenario: 'house.call', action: 'start', now: 1 }).error, 'unknown_role', 'unknown role');
+    eq(setAuftrag(db, { role: 'kind', scenario: "x'; DROP", action: 'start', now: 1 }).error, 'bad_scenario', 'junk scenario');
+    eq(setAuftrag(db, { role: 'kind', scenario: 'house.call', action: 'weg', now: 1 }).error, 'bad_action', 'junk action');
   });
   await check('3479: two role devices are a test pair, a role device and a stranger are not', async () => {
     eq(takeRole(db, { role: 'elternteil', deviceId: 'e1', alId: 'AL-E', deviceLabel: 'iPhone', now: 7 }).ok, true, 'take');
@@ -250,6 +265,16 @@ try {
     const kind = l.roles.find((x) => x.role === 'kind');
     eq([kind.taken, kind.device], [true, 'Galaxy A17'], 'kind');
   });
+  await check('3964: only the admin gives an order, only the role\'s account reads it', async () => {
+    const order = { role: 'kind', scenario: 'house.call-questions', action: 'start' };
+    eq((await post('/admin/testgeraete/auftrag', order)).status, 401, 'no admin');
+    const w = await post('/admin/testgeraete/auftrag', order, { Authorization: `Bearer ${ADMIN}` });
+    eq(w.status, 200, `admin ${await w.clone().text()}`);
+    eq((await fetch(`${dev.base}/testgeraete/auftrag`)).status, 401, 'no account');
+    eq((await fetch(`${dev.base}/testgeraete/auftrag`, { headers: { 'x-session-token': tokens[other.id] } })).status, 403, 'no role');
+    const r = await (await fetch(`${dev.base}/testgeraete/auftrag`, { headers: { 'x-session-token': tokens[role.id] } })).json();
+    eq([r.auftrag?.scenario, r.auftrag?.endedAt], ['house.call-questions', null], 'read');
+  });
   await check('a taken role is refused to another account (409)', async () => {
     const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, { 'x-session-token': tokens[other.id] });
     eq([r.status, (await r.json()).error], [409, 'role_taken'], 'refusal');
@@ -403,6 +428,7 @@ try {
   await check('on live every route of it answers 404', async () => {
     eq((await fetch(`${live.base}/testgeraete/rollen`)).status, 404, 'roles');
     eq((await fetch(`${live.base}/testgeraete/vorrang`)).status, 404, 'priority');
+    eq((await fetch(`${live.base}/testgeraete/auftrag`)).status, 404, 'order');
     eq((await fetch(`${live.base}/testgeraete/ergebnis`, { method: 'POST', body: '{}' })).status, 404, 'result');
     eq((await fetch(`${live.base}/testgeraete/reihe`, { method: 'POST', body: '{}' })).status, 404, 'queue');
     eq((await fetch(`${live.base}/admin/testgeraete/sweep`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: '{}' })).status, 404, 'sweep');

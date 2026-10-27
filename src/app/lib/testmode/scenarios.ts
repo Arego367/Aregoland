@@ -69,6 +69,12 @@ export interface Scenario {
    * one connection share. Runs every round when missing.
    */
   everyMs?: number;
+  /**
+   * 3964: never in the round — it runs only when the tester orders it for
+   * this device's role (order.ts), and holds what it set up until the tester
+   * ends it.
+   */
+  onOrder?: boolean;
   run(ctx: ScenarioContext): Promise<void>;
 }
 
@@ -77,6 +83,8 @@ export interface ScenarioBody {
   id: string;
   /** Upper bound for one run; the runner's default when missing. */
   timeoutMs?: number;
+  /** 3964: runs only on the tester's order (`Scenario.onOrder`). */
+  onOrder?: boolean;
   run(ctx: ScenarioContext): Promise<void>;
 }
 
@@ -102,6 +110,7 @@ export function scenarioOf(body: ScenarioBody): Scenario {
     get sections() { return meta().sections; },
     get everyMs() { return meta().everyMs; },
     ...(body.timeoutMs !== undefined ? { timeoutMs: body.timeoutMs } : {}),
+    ...(body.onOrder ? { onOrder: true } : {}),
     async run(ctx) {
       await loadTestCore();
       return body.run(ctx);

@@ -36,6 +36,10 @@ import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
+import { fetchOrder } from '@/app/lib/testmode/roles-api';
+import { orderStands } from '@/app/lib/testmode/order';
+import { isLinkedChildSelfDetermined, isMyChild } from '@/app/lib/guardian-children';
+import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { SpaceCallManager, type SpaceCallE2EE } from '@/app/lib/space-call-manager';
@@ -3679,6 +3683,196 @@ const houseCall = scenarioOf({
   },
 });
 
+/**
+ * 3964 (card 2 P152, card 6.25 P71): the house call a person checks by hand —
+ * elternteil (guardian, founder, call moderator) and its linked child kind
+ * (below 12) in one running call of a test house with one question standing —
+ * set up on the tester's order and HELD until the tester ends it, so P152
+ * itself is the guardian's switch and its screenshots. About 50 hand steps on
+ * two devices before.
+ *
+ * Never in the round (`onOrder`, order.ts) — the tester starts it on
+ * elternteil and ends it:
+ *   kz-host action app dev-testauftrag elternteil house.call-questions
+ *   kz-host action app dev-testauftrag elternteil house.call-questions ende
+ * It also ends after {@link HELD_MAX_MS} or when the run is paused here.
+ *
+ * Steps: kind is a contact and linked here as this account's child below 12 —
+ * named when not, never linked from here · a test house · kind gets its code
+ * and knocks; its request goes straight to its own guardian as founder
+ * (3329au), this device takes it in, the house stands on kind · this device
+ * joins the call on its own engine (as `house.call`) · kind joins it on its
+ * house screen (house-partner.ts), so the tester sees and works it there ·
+ * this device asks „Prüf-Frage 1" and reads it back · hold · kind leaves the
+ * house, this device hangs up and closes it.
+ *
+ * Measured against the round (3964): while it holds, the microphone is the
+ * house call's on both devices. This device answers partners' call
+ * announcements busy (`setOwnCall`) and runs nothing else (its loop is this
+ * scenario); kind holds too (`holdForHouseCall`): no scenario of its own —
+ * a call scenario would open a chat over the house screen and end the call —,
+ * no reload for new code, partners' calls answered busy. A role whose call
+ * scenario picks kind or elternteil waits „besetzt" and goes red after its
+ * wait — the price of a held call, kept short by ending it after P152.
+ */
+const HELD_MAX_MS = 60 * 60_000;
+const ORDER_POLL_MS = 15_000;
+/** kind may wait 10 min for its own scenario to end before it joins (house-partner.ts). */
+const CHILD_CALL_WAIT_MS = 12 * 60_000;
+const CALL_QUESTION_TEXT = 'Prüf-Frage 1';
+
+const houseCallQuestions = scenarioOf({
+  id: 'house.call-questions',
+  onOrder: true,
+  timeoutMs: HELD_MAX_MS + CHILD_CALL_WAIT_MS + 10 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    const startedOn = await fetchOrder();
+    const { identity, calls } = getTestBridge();
+    let space: Space | null = null;
+    let mgr: SpaceCallManager | null = null;
+    let childIn: { deviceId: string; spaceId: string } | null = null;
+    try {
+      for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
+        await closeHouse(identity, old).catch(() => {});
+      }
+      const kind = await ctx.step('linked', async () => {
+        const p = (await partners()).find((x) => x.role === 'kind');
+        if (!p) throw new Error('die Rolle kind ist nicht vergeben');
+        if (!isContact(p.deviceId)) throw new Error('kind ist auf diesem Gerät kein Kontakt');
+        if (!isMyChild(p.deviceId)) throw new Error('kind ist nicht als Kind dieses Kontos verknüpft — von Hand verknüpfen (Familie), dann neu starten');
+        if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error('kind steht hier auf Stufe 12 oder höher — die Verwalter-Schalter wirken erst darunter; die Stufe von Hand senken, dann neu starten');
+        return p;
+      });
+      const founded = await ctx.step('found', async () => {
+        const fsk = await serverFsk(identity);
+        if (fsk < 18) throw new Error(`dieses Gerät steht auf Stufe ${fsk} — das Haus gründet ein Gerät der Stufe 18`);
+        const auth = tryOwnerAuth(identity);
+        if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
+        const tmpl = getTemplate('community');
+        const sp = await newHouseRecord({
+          founderId: identity.deviceId, name: testHouseName(newNonce()), description: '', template: 'community',
+          color: tmpl.gradient, tags: [],
+          features: { ...tmpl.defaultFeatures, publicVisibility: false },
+        });
+        if (!saveSpaces([...loadSpaces(), sp])) throw houseNotSaved();
+        space = sp;
+        const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
+        if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
+        return sp;
+      });
+      const nonce = await ctx.step('invite', async () => {
+        const r = await issueHouseInvite(identity, founded, 'guest', new Date(Date.now() + 2 * 60 * 60_000).toISOString());
+        if (!r.ok) throw new Error(`kein Einladungscode (${r.error})`);
+        const n = newNonce();
+        await sendText(kind.deviceId, houseInviteText(n, r.code));
+        await approveWhenAsked(identity, founded.id, kind.deviceId, 150_000, ctx.signal, 'kind', () => partnerSaid(kind.deviceId, n));
+        childIn = { deviceId: kind.deviceId, spaceId: founded.id };
+        return n;
+      });
+      await ctx.step('childIn', async () => {
+        try {
+          await waitFor(() => hasReceipt(kind.deviceId, nonce) || partnerSaid(kind.deviceId, nonce) !== null, CHAT_EVENTS, 120_000, ctx.signal, 'das Haus kam bei kind nicht an');
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          throw new Error('das Haus kam bei kind nicht an oder es steht dort nicht in der Mitgliederliste (120 s gewartet)');
+        }
+        const said = partnerSaid(kind.deviceId, nonce);
+        if (!hasReceipt(kind.deviceId, nonce)) throw new Error(`kind: ${said}`);
+      });
+      const questions: { view: CallQuestionsView } = { view: EMPTY_CALL_QUESTIONS };
+      const errors: string[] = [];
+      mgr = new SpaceCallManager({
+        onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+        onError: (e) => { errors.push(e.code); },
+        onModeratorsChange: () => {},
+        onQuestionsChange: (v) => { questions.view = v; },
+        onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+      });
+      const m = mgr;
+      await ctx.step('call', async () => {
+        const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+        while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+          if (Date.now() >= giveUp || ctx.signal.aborted) {
+            throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+          }
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        setOwnCall('calling', null);
+        const since = Date.now();
+        void m.join(founded.id, identity.deviceId, 'audio', houseCallE2EE(founded.id, identity.deviceId),
+          (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
+        const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0 || m.getState() === 'idle', 30_000, ctx.signal);
+        if (errors.length || !up || m.getState() !== 'active') {
+          const failed = errors.length ? `der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})` : `der Haus-Anruf kam nicht zustande (Zustand ${m.getState()}, 30 s gewartet)`;
+          throw new Error(`${failed} — ${trailTail(callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet', ERROR_MAX - failed.length - 3)}`);
+        }
+      });
+      await ctx.step('childCall', async () => {
+        const n = newNonce();
+        await sendText(kind.deviceId, testText('house.call-join', n));
+        try {
+          await waitFor(() => hasReceipt(kind.deviceId, n) || partnerSaid(kind.deviceId, n) !== null, CHAT_EVENTS, CHILD_CALL_WAIT_MS, ctx.signal, 'kind kam nicht in den Anruf');
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          throw new Error(`kind hat den Haus-Anruf nicht bestätigt (${Math.round(CHILD_CALL_WAIT_MS / 60_000)} min gewartet)`);
+        }
+        const said = partnerSaid(kind.deviceId, n);
+        if (said !== null) throw new Error(`kind: ${said}`);
+        const two = await pollFor(async () => (await houseCallInfo(founded.id)) === 2, 20_000, ctx.signal);
+        if (!two) throw new Error(`der Server zählt im Anruf ${await houseCallInfo(founded.id) ?? 'keine Angabe'} statt 2`);
+      });
+      await ctx.step('question', async () => {
+        const q = m.getQuestions();
+        if (!q) throw new Error('der Anruf hat keine Fragen');
+        if (!(await q.ask(CALL_QUESTION_TEXT, false))) throw new Error(`die Frage ging nicht hinaus (${questions.view.refused ?? 'kein Grund'})`);
+        const standing = await pollFor(async () => questions.view.questions.some((x) => x.mine && x.text === CALL_QUESTION_TEXT && x.status === 'open'), 20_000, ctx.signal);
+        if (!standing) throw new Error(`„${CALL_QUESTION_TEXT}" steht nicht lesbar und offen im Anruf (${questions.view.questions.length} Fragen da)`);
+      });
+      await ctx.step('held', async () => {
+        const until = Date.now() + HELD_MAX_MS;
+        while (Date.now() < until && !ctx.signal.aborted) {
+          if (m.getState() === 'idle') throw new Error(`der gehaltene Haus-Anruf brach ab${errors.length ? ` (${errors.join(', ')})` : ''}`);
+          if (startedOn && !orderStands(await fetchOrder(), startedOn)) return;
+          await new Promise((r) => setTimeout(r, ORDER_POLL_MS));
+        }
+      });
+      await ctx.step('leave', async () => {
+        const n = newNonce();
+        await sendText(kind.deviceId, testText('house.leave', n));
+        const gone = () => !loadSpaces().find((s) => s.id === founded.id)?.members.some((x) => x.deviceId === kind.deviceId);
+        try {
+          await waitFor(() => (hasReceipt(kind.deviceId, n) && gone()) || partnerSaid(kind.deviceId, n) !== null,
+            [...CHAT_EVENTS, SPACES_CHANGED_EVENT], 120_000, ctx.signal, 'kein Austritt');
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          throw new Error(hasReceipt(kind.deviceId, n)
+            ? 'kind hat das Haus verlassen, beim Gründer steht es noch in der Mitgliederliste (120 s gewartet)'
+            : 'kind hat das Verlassen nicht bestätigt (120 s gewartet)');
+        }
+        const said = partnerSaid(kind.deviceId, n);
+        if (said !== null) throw new Error(`kind: ${said}`);
+        childIn = null;
+        await m.leave();
+        if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
+      });
+      await ctx.step('close', async () => {
+        const r = await closeHouse(identity, founded);
+        if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
+        space = null;
+      });
+    } finally {
+      const stillIn = childIn as { deviceId: string } | null;
+      if (stillIn) void sendText(stillIn.deviceId, testText('house.leave', newNonce())).catch(() => {});
+      if (mgr && mgr.getState() !== 'idle') await mgr.leave().catch(() => {});
+      mgr?.destroy();
+      setOwnCall(null);
+      const open: Space | null = space;
+      if (open) await closeHouse(identity, open).catch(() => {});
+    }
+  },
+});
+
 const houseFamily = scenarioOf({
   id: 'house.family',
   timeoutMs: 600_000,
@@ -4104,6 +4298,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   founderDevices,
   houseFamily,
   houseCall,
+  houseCallQuestions,
   housePageText,
   houseMlsRemove,
   chatText,

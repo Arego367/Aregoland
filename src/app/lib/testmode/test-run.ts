@@ -23,8 +23,9 @@ import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partners } from '@/app/lib/testmode/peer';
 import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
-import { servingPartnerCall, setPausedByPerson } from '@/app/lib/testmode/partner-half';
-import { fetchVorrang } from '@/app/lib/testmode/roles-api';
+import { houseCallHeld, servingPartnerCall, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
+import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
+import { markOrderTaken, orderedScenario } from '@/app/lib/testmode/order';
 import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { getSessionToken } from '@/app/auth/session-token';
 
@@ -195,12 +196,16 @@ async function partnerCount(): Promise<number | null> {
 function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role: string): () => Promise<readonly Scenario[]> {
   let first = true;
   // 3522bs: a script role's page runs the contacts scenario only (script-roles.ts).
-  const catalog = isScriptRole(role) ? SCENARIO_CATALOG.filter((s) => SCRIPT_ROLE_SCENARIOS.includes(s.id)) : SCENARIO_CATALOG;
+  const all = isScriptRole(role) ? SCENARIO_CATALOG.filter((s) => SCRIPT_ROLE_SCENARIOS.includes(s.id)) : SCENARIO_CATALOG;
+  // 3964: a scenario on the tester's order is never in the round (order.ts).
+  const catalog = all.filter((s) => !s.onOrder);
   let measured = probed;
   return async () => {
     // 3483: dev has a newer build → load it before the next scenario, not after days.
     // 3489: not while a partner's call is due or runs here.
     if (await reloadForNewCode(servingPartnerCall)) return [];
+    // 3964: this device holds a partner's house call for the tester — nothing of its own runs.
+    if (houseCallHeld()) return [];
     // 3621: what the device left unanswered at the start is asked again here.
     if (unanswered.length) {
       const again = await probeDevice();
@@ -209,6 +214,14 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     }
     const caps = withPartner(measured, await partnerCount());
     set({ caps: [...caps] });
+    // 3964: the tester's order goes before everything else, once — also
+    // without a capability it needs: its red then names what is missing.
+    const order = await fetchOrder();
+    const ordered = orderedScenario(order, all, lastRunAt);
+    if (order && ordered) {
+      markOrderTaken(order);
+      return [ordered];
+    }
     const list = runnableScenarios(catalog, caps, {}, lastRunAt);
     if (first && startWith) {
       first = false;
@@ -226,6 +239,7 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
 
 function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | null): void {
   loop?.stop();
+  setRoundBusy(false);
   setPausedByPerson(false);
   set({ role, running: true, pausedAt: null, next: null });
   if (startStage !== 'started') {
@@ -236,9 +250,10 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
     role,
     pauseMs: PAUSE_MS,
     scenarios: round(caps, startWith, role),
-    onScenarioStart: (s) => set({ current: { scenario: s, step: null } }),
+    onScenarioStart: (s) => { setRoundBusy(true); set({ current: { scenario: s, step: null } }); },
     onStep: (s, step) => set({ current: { scenario: s, step } }),
     report: async (r) => {
+      setRoundBusy(false);
       // 3755: the build is gone from dev — the next round reloads and runs it there.
       if (await heldForNewCode(r)) {
         set({ current: null });
@@ -288,6 +303,7 @@ export function pauseTestRun(now = Date.now()): void {
   const next = state.current?.scenario ?? null;
   loop?.stop();
   loop = null;
+  setRoundBusy(false);
   setPausedByPerson(true);
   writeLocal(pausedKey, String(now));
   set({ running: false, pausedAt: now, current: null, next });
@@ -303,6 +319,7 @@ export function resumeTestRun(): void {
 export function stopTestRun(): void {
   loop?.stop();
   loop = null;
+  setRoundBusy(false);
   set({ running: false, current: null });
 }
 

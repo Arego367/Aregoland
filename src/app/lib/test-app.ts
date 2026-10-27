@@ -80,6 +80,28 @@ export function offeredTestBridge(): unknown {
 }
 
 /**
+ * 3964: the house screen's running call, as SpacesScreen reports it — the test
+ * mode holds it for P152 (testmode/house-partner.ts). Memory only.
+ */
+export interface TestHouseCallNow {
+  spaceId: string;
+  /** `SpaceCallState`: idle, joining, active, … */
+  state: string;
+  /** The error line the house screen shows under the call, or null. */
+  error: string | null;
+}
+
+let houseCallNow: (TestHouseCallNow & { leave(): void }) | null = null;
+
+export function offerTestHouseCall(call: (TestHouseCallNow & { leave(): void }) | null): void {
+  if (TEST_APP) houseCallNow = call;
+}
+
+export function offeredTestHouseCall(): (TestHouseCallNow & { leave(): void }) | null {
+  return houseCallNow;
+}
+
+/**
  * At start, before the first paint (main-app.tsx): the test mode reads its
  * world (the arrival mark, a test app shell's `get_world`) and gives its
  * answers. Nothing in the store bundle.

@@ -9398,6 +9398,21 @@
             "close": "Gründer schließt das Haus"
           }
         },
+        "call-questions": {
+          "title": "Haus-Anruf mit Frage halten",
+          "steps": {
+            "linked": "Kind ist verknüpft und unter 12",
+            "found": "Dieses Gerät gründet ein Haus",
+            "invite": "Kind klopft mit dem Code an, Gründer nimmt es auf",
+            "childIn": "Haus steht auf dem Kind-Gerät",
+            "call": "Dem Haus-Anruf beitreten",
+            "childCall": "Kind tritt dem Anruf auf dem Haus-Bildschirm bei",
+            "question": "Eine Frage steht im Anruf",
+            "held": "Anruf gehalten, bis der Tester ihn beendet",
+            "leave": "Kind verlässt das Haus, Auflegen",
+            "close": "Gründer schließt das Haus"
+          }
+        },
         "family": {
           "title": "Familie im Haus",
           "steps": {

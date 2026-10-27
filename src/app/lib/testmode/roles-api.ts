@@ -165,3 +165,26 @@ export async function deleteProfileOnServer(name: string): Promise<boolean> {
   const res = await roleFetch('/testgeraete/profil-loeschen', { method: 'POST', body: JSON.stringify({ name }) });
   return !!res?.ok;
 }
+
+/** 3964: the scenario the tester ordered for this role (`order.ts`). */
+export interface TestOrder {
+  scenario: string;
+  /** When the tester started it (server time, ms). */
+  at: number;
+  /** When the tester ended it; null while it stands. */
+  endedAt: number | null;
+}
+
+/** 3964: this role's order; null when it has none, undefined when the server did not say. */
+export async function fetchOrder(): Promise<TestOrder | null | undefined> {
+  const res = await roleFetch('/testgeraete/auftrag');
+  if (!res?.ok) return undefined;
+  try {
+    const o = ((await res.json()) as { auftrag?: unknown }).auftrag as Partial<TestOrder> | null | undefined;
+    if (!o) return null;
+    if (typeof o.scenario !== 'string' || typeof o.at !== 'number') return undefined;
+    return { scenario: o.scenario, at: o.at, endedAt: typeof o.endedAt === 'number' ? o.endedAt : null };
+  } catch {
+    return undefined;
+  }
+}

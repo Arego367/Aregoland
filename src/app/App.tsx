@@ -84,8 +84,8 @@ import { useVersionSync } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
-import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, offerTestBridge } from "@/app/lib/test-app";
-import type { TestCalls } from "@/app/lib/testmode/app-bridge";
+import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, offerTestBridge, offeredTestHouseCall } from "@/app/lib/test-app";
+import type { TestCalls, TestHouseCall } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -441,6 +441,8 @@ export default function App() {
     channelId?: string;
     focusMessageId?: string;
     wishId?: string;
+    /** 3964: join the house's call once it is open (the test mode's held call). */
+    joinCall?: CallMediaType;
   } | null>(null);
 
   // 328d: Haus-Einladung, die von außen reinkommt — per `?invite=`-Web-Link beim
@@ -813,7 +815,19 @@ export default function App() {
       leave: () => testCallsRef.current?.leave(),
       openChat: () => testCallsRef.current?.openChat() ?? null,
     };
-    offerTestBridge(identity ? { manager, identity, calls } : null);
+    // 3964: the house screen's call — opened there as a link does, joined as its button does.
+    const houseCall: TestHouseCall = {
+      open: (spaceId) => {
+        setSpaceDeepLink({ spaceId, tab: "overview", joinCall: "audio" });
+        setCurrentScreen("spaces");
+      },
+      now: () => {
+        const c = offeredTestHouseCall();
+        return c ? { spaceId: c.spaceId, state: c.state, error: c.error } : null;
+      },
+      leave: () => offeredTestHouseCall()?.leave(),
+    };
+    offerTestBridge(identity ? { manager, identity, calls, houseCall } : null);
   }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,

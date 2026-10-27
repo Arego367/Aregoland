@@ -7,7 +7,7 @@
 
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import type { UserIdentity } from '@/app/auth/identity';
-import { offerTestBridge, offeredTestBridge } from '@/app/lib/test-app';
+import { offerTestBridge, offeredTestBridge, type TestHouseCallNow } from '@/app/lib/test-app';
 
 export interface TestCalls {
   /** Opens the chat with a contact and calls it. False when it is no contact. */
@@ -30,11 +30,23 @@ export interface TestCalls {
   openChat(): string | null;
 }
 
+/** 3964: the house call of the house screen (SpacesScreen) — the one a person sees and works. */
+export interface TestHouseCall {
+  /** Opens the house on the house screen and joins its call (audio), as the call button does. */
+  open(spaceId: string): void;
+  /** The house screen's call: its house, state and error line; null when none is there. */
+  now(): TestHouseCallNow | null;
+  /** Hangs the house screen's call up. */
+  leave(): void;
+}
+
 export interface TestBridge {
   manager: P2PManager;
   identity: UserIdentity;
   /** 3461bn: the call paths of App.tsx / ChatScreen. */
   calls: TestCalls;
+  /** 3964: the house screen's call (house-partner.ts holds it for P152). */
+  houseCall?: TestHouseCall;
 }
 
 export { TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from '@/app/lib/test-app';

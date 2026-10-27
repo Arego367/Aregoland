@@ -26290,6 +26290,14 @@
             "st": "nicht"
           },
           {
+            "id": "house.call-questions",
+            "needs": [
+              "calls",
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.text",
             "needs": [
               "partner"
@@ -26661,6 +26669,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.call-questions",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.text",
             "needs": [
               "partner"
@@ -27043,6 +27058,13 @@
           },
           {
             "id": "house.call",
+            "needs": [
+              "calls"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "house.call-questions",
             "needs": [
               "calls"
             ],
@@ -27386,6 +27408,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.call-questions",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27752,6 +27778,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.call-questions",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -28055,6 +28085,7 @@
           "calendar.series",
           "house.family",
           "house.call",
+          "house.call-questions",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -28142,6 +28173,7 @@
           "calendar.series",
           "house.family",
           "house.call",
+          "house.call-questions",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -30378,6 +30410,30 @@
         "free",
         "join",
         "seated",
+        "leave",
+        "close"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.call-questions",
+      "needs": [
+        "calls",
+        "partner"
+      ],
+      "sections": [
+        "2.5",
+        "6.25"
+      ],
+      "steps": [
+        "linked",
+        "found",
+        "invite",
+        "childIn",
+        "call",
+        "childCall",
+        "question",
+        "held",
         "leave",
         "close"
       ]

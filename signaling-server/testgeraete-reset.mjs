@@ -12,12 +12,16 @@
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs freigeben <rolle>
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs ergebnisse <nach-id>
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs vorrang <ms> <abschnitt>…
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs auftrag <rolle> <szenario> [ende]
  *
  * `sweep` prints one line: `swept<TAB>accounts<TAB>houses<TAB>kept devices<TAB>roles`
  * and exits 0; anything else exits non-zero (nothing else is deleted then).
  * `ergebnisse` prints the server's JSON answer as one line (3461f, for CC).
  * `vorrang` (3550): a change touching these card sections reached dev at <ms>
  * — the devices run their scenarios first; prints `vorrang<TAB><count>`.
+ * `auftrag` (3964): the tester starts a scenario that runs only on order on
+ * the role's device, or ends it (`ende`); prints `auftrag<TAB>gestartet` or
+ * `auftrag<TAB>beendet|war nicht offen`.
  */
 
 const PORT = process.env.PORT || 3001;
@@ -50,11 +54,15 @@ try {
   } else if (cmd === 'vorrang' && /^\d+$/.test(arg ?? '') && rest.length) {
     await ruf('/admin/testgeraete/vorrang', { method: 'POST', body: JSON.stringify({ at: Number(arg), sections: rest }) });
     console.log(`vorrang\t${rest.length}`);
+  } else if (cmd === 'auftrag' && arg && rest[0] && (rest.length === 1 || (rest.length === 2 && rest[1] === 'ende'))) {
+    const action = rest[1] === 'ende' ? 'ende' : 'start';
+    const r = await ruf('/admin/testgeraete/auftrag', { method: 'POST', body: JSON.stringify({ role: arg, scenario: rest[0], action }) });
+    console.log(`auftrag\t${action === 'start' ? 'gestartet' : r.ended ? 'beendet' : 'war nicht offen'}`);
   } else if (cmd === 'freigeben' && arg) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id> | vorrang <ms> <abschnitt>…');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende]');
     process.exit(2);
   }
 } catch (e) {

@@ -19,7 +19,7 @@ function ok(cond, msg) {
 const app = readFileSync('src/app/App.tsx', 'utf8');
 ok(!/import\(\s*["']@\/app\/lib\/testmode\/app-bridge["']\s*\)/.test(app),
   'App.tsx loads no app-bridge piece to hand the bridge over [core]');
-ok(/offerTestBridge\(identity \? \{ manager, identity, calls \} : null\)/.test(app),
+ok(/offerTestBridge\(identity \? \{ manager, identity, calls, houseCall \} : null\)/.test(app),
   'App.tsx sets the bridge straight from its effect [core]');
 
 const gate = readFileSync('src/app/lib/test-app.ts', 'utf8');

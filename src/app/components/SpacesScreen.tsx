@@ -41,6 +41,7 @@ import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
 import { areChildRoomLikesBlocked, areChildCallVotesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel, childMaxCallParticipants } from "@/app/lib/child-lock";
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from "@/app/lib/call-questions";
+import { TEST_APP, offerTestHouseCall } from "@/app/lib/test-app";
 // 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
 // (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
 import {
@@ -472,6 +473,8 @@ interface SpacesScreenProps {
     focusMessageId?: string;
     /** 2702: open this wish in the Wünsche tab. */
     wishId?: string;
+    /** 3964: join the house's call once it is open (the test mode's held call, testmode/house-partner.ts). */
+    joinCall?: CallMediaType;
   } | null;
   onDeepLinkConsumed?: () => void;
   /**
@@ -3271,6 +3274,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     spaceCallManagerRef.current?.leave();
   }, []);
 
+  // 3964: a deep link that asks to join the call does it once its house is
+  // open — the same join as the button. Only the test mode sends one.
+  const pendingCallJoinRef = useRef<{ spaceId: string; mediaType: CallMediaType } | null>(null);
+  useEffect(() => {
+    const want = pendingCallJoinRef.current;
+    if (!want || selectedSpace?.id !== want.spaceId) return;
+    pendingCallJoinRef.current = null;
+    void handleJoinSpaceCall(want.mediaType);
+  }, [selectedSpace, handleJoinSpaceCall]);
+
+  // 3964: the test app reads this screen's call (P152's held call, testmode/house-partner.ts).
+  useEffect(() => {
+    if (!TEST_APP) return;
+    // A join refused before it stood has no call house any more — its error names the open house.
+    const spaceId = spaceCallSpaceIdRef.current ?? (spaceCallError ? selectedSpace?.id : null);
+    offerTestHouseCall(spaceId ? { spaceId, state: spaceCallState, error: spaceCallError, leave: () => { void spaceCallManagerRef.current?.leave(); } } : null);
+  }, [spaceCallState, spaceCallError, selectedSpace?.id]);
+  useEffect(() => () => offerTestHouseCall(null), []);
+
   // 3278: Neu beitreten, wenn der Knoten weg ist und das Mesh nicht traegt —
   // derselbe Beitritt wie vom Knopf, mit dem Medien-Typ des laufenden Anrufs.
   const handleRejoinSpaceCall = useCallback(async () => {
@@ -3343,6 +3365,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setView("detail");
       setActiveTab((deepLink.tab ?? "overview") as typeof activeTab);
       if (deepLink.wishId) setPendingWishOpenId(deepLink.wishId);
+      if (deepLink.joinCall) pendingCallJoinRef.current = { spaceId: target.id, mediaType: deepLink.joinCall };
       // 1160b: Channel-Deep-Link aus dem Mini-Chat („Im Chat öffnen") oder
       // einer task_discussion_marker-Pille im Raum-Chat. chats-Tab aktivieren,
       // Channel-Open im Folge-Effekt anstoßen (wartet auf neuen Render mit

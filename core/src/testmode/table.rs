@@ -113,6 +113,9 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.founder-devices", "connection", &[], &["6.73"], &["own-houses", "other-houses"], None),
     row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
     row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "leave", "close"], Some(HOUR)),
+    // 3964: P152's held house call with a question standing — only on the
+    // tester's order (the web's body is `onOrder`), never in the round.
+    row("house.call-questions", "house", &["calls", "partner"], &["2.5", "6.25"], &["linked", "found", "invite", "childIn", "call", "childCall", "question", "held", "leave", "close"], None),
     row("house.page-text", "house", &[], &["0.1.102", "0.1.28", "0.1.25"], &["write", "page", "paste"], None),
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),

@@ -20,6 +20,8 @@
  *   POST /testgeraete/reihe           the device's queue from now, as it orders it (3815) — only the newest per role stays
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
+ *   GET  /testgeraete/auftrag         the caller's role's order: a scenario the tester started (3964)
+ *   POST /admin/testgeraete/auftrag   {role, scenario, action: start|ende} (dev admin token) starts or ends one
  *   GET  /testgeraete/profile          the test profiles the caller saved in its role (3461ck, 3497)
  *   GET  /testgeraete/profil?name=     one of them (its own-data copy)
  *   POST /testgeraete/profil           {name, copy} saves (a name that exists is replaced)
@@ -244,6 +246,51 @@ export function listVorrang(db) {
   const out = {};
   for (const [section, at] of rows(db, `SELECT section, touched_at FROM testgeraete_vorrang ORDER BY section`)) out[section] = Number(at);
   return out;
+}
+
+/**
+ * 3964 — a scenario on the tester's order (card 0.130): a few scenarios do not
+ * run in the round. They set up a state a person checks by hand (P152's house
+ * call with a question standing) and hold it until the tester ends it. The
+ * tester starts one for a role here (`testgeraete-reset.mjs auftrag`, through
+ * cc-action `dev-testauftrag`) and ends it the same way; the role's device
+ * reads its order before every scenario and while it holds
+ * (src/app/lib/testmode/order.ts). One order per role — a new one replaces it.
+ */
+const SCENARIO_ID_RE = /^[a-z]+\.[a-z0-9-]{1,60}$/;
+
+export function ensureTestgeraeteAuftragTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_auftrag (
+      role      TEXT PRIMARY KEY,
+      scenario  TEXT NOT NULL,
+      at        INTEGER NOT NULL,
+      ended_at  INTEGER
+    )
+  `);
+}
+
+/** `start` gives `role` a new order for `scenario`; `ende` ends its open order for it. */
+export function setAuftrag(db, { role, scenario, action, now }) {
+  if (!isKnownRole(role)) return { ok: false, error: 'unknown_role' };
+  if (typeof scenario !== 'string' || !SCENARIO_ID_RE.test(scenario)) return { ok: false, error: 'bad_scenario' };
+  if (action === 'start') {
+    db.run(`INSERT OR REPLACE INTO testgeraete_auftrag (role, scenario, at, ended_at) VALUES (?, ?, ?, NULL)`, [role, scenario, now]);
+    return { ok: true, at: now };
+  }
+  if (action === 'ende') {
+    const open = auftragOf(db, role);
+    if (!open || open.scenario !== scenario || open.endedAt !== null) return { ok: true, ended: false };
+    db.run(`UPDATE testgeraete_auftrag SET ended_at = ? WHERE role = ?`, [now, role]);
+    return { ok: true, ended: true };
+  }
+  return { ok: false, error: 'bad_action' };
+}
+
+/** The role's order, or null: `{ scenario, at, endedAt }` (`endedAt` null while open). */
+export function auftragOf(db, role) {
+  const [r] = rows(db, `SELECT scenario, at, ended_at FROM testgeraete_auftrag WHERE role = ?`, [role]);
+  return r ? { scenario: r[0], at: Number(r[1]), endedAt: r[2] === null ? null : Number(r[2]) } : null;
 }
 
 /**
@@ -583,6 +630,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
   const queuePerRole = new Map();
   ensureTestgeraeteVorrangTable(db);
   ensureTestgeraeteQueueTable(db);
+  ensureTestgeraeteAuftragTable(db);
   function reply(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -626,6 +674,14 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           return true;
         }
         reply(res, 200, { role: holder.role, partners: partnersOf(db, alId) });
+        return true;
+      }
+      if (path === '/testgeraete/auftrag' && req.method === 'GET') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const holder = roleOf(db, alIdOf(deviceId));
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        reply(res, 200, { auftrag: auftragOf(db, holder.role) });
         return true;
       }
       if (path === '/testgeraete/profile' || path === '/testgeraete/profil' || path === '/testgeraete/profil-loeschen') {
@@ -709,6 +765,13 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           const body = await readJson(req);
           const r = setVorrang(db, body?.sections, body?.at);
           reply(res, r.ok ? 200 : 400, r.ok ? { ok: true } : { error: r.error });
+          return true;
+        }
+        if (path === '/admin/testgeraete/auftrag') {
+          const body = await readJson(req);
+          const r = setAuftrag(db, { role: String(body?.role ?? ''), scenario: body?.scenario, action: body?.action, now: now() });
+          roleLog(`order ${String(body?.action ?? '').slice(0, 10)} ${String(body?.scenario ?? '').slice(0, 70)} for ${String(body?.role ?? '').slice(0, 30)}: ${r.ok ? 'ok' : r.error}`);
+          reply(res, r.ok ? 200 : 400, r.ok ? r : { error: r.error });
           return true;
         }
         if (path === '/admin/testgeraete/sweep') {
