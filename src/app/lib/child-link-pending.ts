@@ -52,6 +52,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { getVerwalter } from "@/app/auth/identity";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 const KEY = localKey("aregoland_child_link_pending", {
   stays: "transport",
@@ -129,7 +130,11 @@ export function childLinkSignedData(
   timestamp: string,
   ticket: string,
 ): string {
-  return childId + "child_link" + parentId + timestamp + "." + ticket;
+  // 3906b: built by the core's account card (part `childLink`, start module).
+  const text = (v: string) => JSON.stringify(v);
+  return JSON.parse(queryCard<string>(CoreCard.Account, {
+    childLink: { q: "signed", childId: text(childId), parentId: text(parentId), timestamp: text(timestamp), ticket: text(ticket) },
+  })) as string;
 }
 
 /**

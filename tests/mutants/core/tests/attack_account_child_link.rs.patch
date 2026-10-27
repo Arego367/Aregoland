@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_link.rs b/core/src/cards/account/child_link.rs
+--- a/core/src/cards/account/child_link.rs
++++ b/core/src/cards/account/child_link.rs
+@@ -119,7 +119,7 @@
+     let stamped: Vec<u16> = if starts_ascii_blind(s, STAMP) { [u16s(STAMP), s[5..].to_vec()].concat() } else { s.to_vec() };
+     // `parseAregoCode`: `AG1` + one type character + `:`; the type must be the child's.
+     let s = trim(&stamped);
+-    if s.len() < 5 || s[..5] != u16s(STAMP)[..] {
++    if s.len() < 5 || s[..3] != u16s("AG1")[..] || s[4] != b':' as u16 { // mutant 3906b: any code type reads as a child link
+         return None;
+     }
+     let body = trim(&s[5..]);

@@ -2,7 +2,6 @@ import {
   generateIdentityKeyPair,
   deriveDeviceId,
   deriveDeviceIdFromJwk,
-  isDeviceId,
   exportKeyPairAsJWK,
   isAndroidKeystoreAvailable,
   createAndroidKeystoreCredential,
@@ -11,7 +10,6 @@ import {
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { dropRefusedSessionToken, getSessionToken } from "./session-token";
-import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { setChildStatusUnsaved } from "@/app/lib/child-lock";
@@ -1141,72 +1139,26 @@ export function removeVerwalter(parentId: string): void {
   } catch {}
 }
 
-/**
- * Trennzeichen zwischen Verwalter-Kennung und Einmal-Teil im Kind-Code (1357).
- * Ein Punkt kommt in keiner der beiden Hälften vor (beide sind Hex bzw. das
- * Bestands-Format `AC-…`), der Code bleibt also eindeutig zerlegbar.
- */
-const CHILD_LINK_SEP = ".";
+// ── The child-link code (599i, 1357, 1357j) ─────────────────────────────────
+//
+// 3906b: the code a guardian shows under „Kind hinzufügen" and a child scans
+// or types — `AG1k:<guardian device id>.<one-time part>` —, its reader and the
+// one-time part's shape run in the core (`core/src/cards/account/child_link.rs`,
+// part `childLink`, start module: the scanner reads it synchronously). The
+// reasons live with the rules there: the id stays in the open (the guardian
+// anchor, 834, lives on the child taking it from the code), the one-time part
+// is what only whoever saw the code knows (S12), old codes without it die
+// (1357, S10), case does not matter anywhere (1357j, Support #84), only the
+// full 96-bit width is an id (2942d). The part is drawn and redeemed on the
+// guardian's device (`child-link-tickets.ts`). Texts cross as JSON text.
 
-/**
- * Form des Einmal-Teils: 12 Kleinbuchstaben-Hex = 48 Bit (1357).
- *
- * Dieselbe Zeichen-Familie wie die Geräte-Kennung davor, damit der Code
- * durchgehend abtippbar bleibt (Support #84, Kind ohne Kamera): keine
- * Groß-/Kleinschreibung zu treffen und keine neue Verwechslungs-Gefahr — Hex
- * kennt weder `l`/`1` noch `O`/`0`. Ausgestellt und eingelöst wird er auf dem
- * Verwalter-Gerät (`child-link-tickets.ts`), hier steht nur seine Gestalt.
- */
-export const CHILD_LINK_TICKET_RE = /^[0-9a-f]{12}$/;
+function askChildLink<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { childLink: question });
+}
 
-/** Hat dieser Wert die Form eines Einmal-Teils? */
+/** Hat dieser Wert die Form eines Einmal-Teils (12 Kleinbuchstaben-Hex, 48 Bit)? */
 export function isChildLinkTicket(value: unknown): value is string {
-  return typeof value === "string" && CHILD_LINK_TICKET_RE.test(value);
-}
-
-/**
- * 1357j — Einen abgetippten Kind-Code auf die Schreibweise bringen, in der die
- * Kennung wirklich entsteht.
- *
- * Warum das nötig ist: Beide Hälften sind Hex, und Hex kennt keine zwei
- * Schreibweisen desselben Werts — für einen Menschen ist `AB` dasselbe wie `ab`.
- * Für die App war es das nicht. `isDeviceId` **erkennt** beide Schreibweisen,
- * aber die Kennung wird danach unverändert weiterbenutzt: sie geht in den
- * unterschriebenen String, in den Verwalter-Anker (834) und vor allem in den
- * Raum, an den die Bitte geht (`inbox:<parentId>`). Eine groß getippte Kennung
- * landete damit in einem Raum, in dem niemand zuhört — angenommen, abgeschickt,
- * nie angekommen, und niemand erfuhr warum. Mit 1357 fiel dazu der letzte
- * schreibweise-tolerante Ausweg weg (die bar getippte Kennung), also trifft es
- * jeden mit Feststelltaste.
- *
- * **Zwei Formen, zwei Kanons** — darum nicht pauschal kleinschreiben:
- *  - Heutige Kennung: reines Hex ohne Präfix, KLEIN (`formatDeviceId`, `crypto.ts`).
- *  - Bestands-Kennung `AC-…`: GROSS, samt Präfix (der frühere `deriveAregoId`
- *    schrieb ausdrücklich `.toUpperCase()`, am ältesten Stand nachgesehen).
- *
- * Am Schutz ändert das nichts: Groß wie klein bezeichnen denselben Wert, der
- * Einmal-Teil behält seine 48 Bit.
- */
-function canonicalDeviceId(typed: string): string {
-  const v = typed.trim();
-  return /^ac-/i.test(v) ? v.toUpperCase() : v.toLowerCase();
-}
-
-/**
- * 1357j — Auch der Stempel wird abgetippt.
- *
- * `parseAregoCode` verlangt das Typ-Zeichen exakt klein (`AG1k:`). Wer den Code
- * mit Feststelltaste abtippt, schreibt aber `AG1K:` — und wer ganz klein tippt,
- * `ag1k:`. Beides ergäbe „kein Aregoland-Code", obwohl genau der richtige Code
- * dasteht. Die Kennung schreibweise-blind zu lesen nützt nichts, wenn der Code
- * schon fünf Zeichen davor abprallt.
- *
- * Umgeschrieben wird **nur der Kopf**, nie der Rumpf: Andere Code-Typen tragen
- * dort base64 (`AG1c`), und für base64 IST die Schreibweise bedeutungstragend.
- * Der Kopf ist genau fünf Zeichen lang und trägt nur Schema und Typ.
- */
-function withCanonicalStamp(typed: string): string {
-  return /^ag1k:/i.test(typed) ? "AG1k:" + typed.slice(5) : typed;
+  return askChildLink<boolean>({ q: "isTicket", value: typeof value === "string" ? value : null });
 }
 
 /** Was in einem Kind-Code steht: an wen er bindet, und der Einmal-Teil dazu. */
@@ -1219,53 +1171,18 @@ export interface ChildLinkCode {
 
 /**
  * Erstellt QR-Payload fuer Kind-Verknuepfung — `AG1k:<deviceId>.<einmal-teil>`,
- * getragen vom einheitlichen Typ-Kennzeichen (599i). So erkennt der eine
- * universelle Scanner den Code am Stempel.
- *
- * 1357: Der Rumpf ist nicht mehr die nackte Kennung. Sie bleibt drin — der
- * Verwalter-Anker (834) lebt davon, dass das Kind sie unmittelbar aus dem Code
- * bekommt und nie über den Server —, aber daneben steht jetzt ein Wert, den nur
- * kennt, wer den Code wirklich gesehen hat. Die Kennung allein öffnet nichts
- * mehr: sie ist kein Geheimnis (jeder Kontakt hat sie liegen), und ohne den
- * Einmal-Teil wirft das Empfangs-Gate des Verwalters die Bitte stumm weg
- * (**S12**). Den Teil stellt `issueChildLinkTicket()` aus.
+ * getragen vom einheitlichen Typ-Kennzeichen (599i). Den Teil stellt
+ * `issueChildLinkTicket()` aus.
  */
 export function createChildLinkPayload(parentIdentity: UserIdentity, ticket: string): string {
-  return stampAregoCode("child", parentIdentity.deviceId + CHILD_LINK_SEP + ticket);
+  return JSON.parse(askChildLink<string>({
+    q: "payload", deviceId: JSON.stringify(parentIdentity.deviceId), ticket: JSON.stringify(ticket),
+  })) as string;
 }
 
-/**
- * Dekodiert QR-Payload — gibt Verwalter-Kennung + Einmal-Teil zurück oder null.
- *
- * **Alte Codes sterben hier** (1357). Ein `AG1k:<kennung>` ohne Einmal-Teil und
- * eine bar getippte Geräte-Kennung ergeben `null`; beide wurden bis 1357 noch
- * angenommen. Kein Rückfall auf den alten Weg (**S10**) — sonst wäre der
- * Einmal-Teil eine Bitte statt einer Bedingung, und wer die öffentliche Kennung
- * kennt, käme weiter durch.
- *
- * **Die Schreibweise ist egal** (1357j) — am Stempel ({@link withCanonicalStamp})
- * wie an beiden Hälften ({@link canonicalDeviceId}, Einmal-Teil klein). Alles
- * davon ist Hex bzw. ein festes Kennzeichen, derselbe Wert in Groß wie in Klein.
- * Sonst kommt ein Kind mit Feststelltaste nicht durch, und das ist der Weg für
- * Kinder ohne Kamera (Support #84).
- */
+/** Dekodiert QR-Payload — gibt Verwalter-Kennung + Einmal-Teil zurück oder null. */
 export function decodeChildLinkPayload(scanned: string): ChildLinkCode | null {
-  // 599i: gestempelten Kind-Code (`AG1k:…`) abtragen. Ohne Stempel ist es kein
-  // Kind-Code mehr — die bare Kennung trägt seit 1357 keinen Einmal-Teil und
-  // kann darum keiner sein.
-  const stamped = parseAregoCode(withCanonicalStamp(scanned.trim()));
-  if (stamped?.type !== "child") return null;
-  const parts = stamped.body.trim().split(CHILD_LINK_SEP);
-  if (parts.length !== 2) return null;
-  const parentId = canonicalDeviceId(parts[0]);
-  const ticket = parts[1].trim().toLowerCase();
-  // Geräte-ID-Format: reines Hex oder Bestands-`AC-…` (`isDeviceId`, 376).
-  // 2942d: and only the full 96-bit width — the server certifies nothing
-  // shorter (374), so a 12-hex guardian ID was taken here and only failed at
-  // `/child-link`, after the child had sent its request.
-  if (!isDeviceId(parentId) || !isChildLinkTicket(ticket)) return null;
-  if (parentId.replace(/^AC-/i, "").replace(/-/g, "").length !== 24) return null;
-  return { parentId, ticket };
+  return askChildLink<ChildLinkCode | null>({ q: "read", scanned: JSON.stringify(scanned) });
 }
 
 // ── EUDI Hash ──────────────────────────────────────────────────────────────

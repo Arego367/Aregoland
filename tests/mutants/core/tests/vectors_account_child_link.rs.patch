@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_link.rs b/core/src/cards/account/child_link.rs
+--- a/core/src/cards/account/child_link.rs
++++ b/core/src/cards/account/child_link.rs
+@@ -131,7 +131,7 @@
+         return None;
+     }
+     let bare = if starts_ascii_blind(&parent, "AC-") { &parent[3..] } else { &parent[..] };
+-    if bare.iter().filter(|&&u| u != b'-' as u16).count() != 24 {
++    if bare.is_empty() { // mutant 3906b: a short id is taken (2942d)
+         return None;
+     }
+     Some((parent, ticket))

@@ -53,7 +53,7 @@ const KEY = localKey("aregoland_child_link_tickets", {
 
 /**
  * 6 Bytes = 48 Bit, geschrieben als 12 Kleinbuchstaben-Hex — genau die Form, die
- * `CHILD_LINK_TICKET_RE` (`identity.ts`, dort liegt das Wire-Format des Codes)
+ * `isChildLinkTicket` (`identity.ts`; die Regel steht im Core, `child_link.rs`)
  * verlangt. Über der Untergrenze von 40 Bit (1357f) und auf einer Byte-Grenze,
  * ohne den Code unnötig zu verlängern.
  *
@@ -92,7 +92,7 @@ export interface IssuedChildLinkTicket {
 }
 
 interface IssuedTicket {
-  /** Der ausgestellte Wert (Form: `CHILD_LINK_TICKET_RE`, 12 Hex-Zeichen). */
+  /** Der ausgestellte Wert (Form: `isChildLinkTicket`, 12 Hex-Zeichen). */
   ticket: string;
   /** Wann ausgestellt (Unix-ms) — gegen {@link CHILD_LINK_REQUEST_TTL_MS} gemessen. */
   issuedAt: number;
