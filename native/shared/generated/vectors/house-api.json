@@ -1,0 +1,1184 @@
+{
+  "about": "the house cloud's API rules (3835ct, card 10)",
+  "cases": [
+    {
+      "at": 0,
+      "call": {
+        "q": "fileView",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fi-v\",\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"folderId\":\"fo-a\",\"name\":\"Plan.pdf\",\"mimeType\":\"application/pdf\",\"sizeBytes\":12,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-v\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T08:00:00.000Z\",\"mlsEpoch\":null,\"folderKeyId\":\"g-1\",\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null,\"contentAt\":\"2026-10-21T09:00:00.000Z\",\"contentHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "tags": "[\"rot\",\"blau\"]"
+      },
+      "name": "file view: a full file",
+      "ret": "{\"id\":\"fi-v\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"Plan.pdf\",\"mime_type\":\"application/pdf\",\"size_bytes\":12,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-v\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T08:00:00.000Z\",\"content_at\":\"2026-10-21T09:00:00.000Z\",\"mls_epoch\":null,\"folder_key_id\":\"g-1\",\"content_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"deletable_after\":null,\"recipient_device_id\":null,\"recipient_user_file_id\":null,\"recipient_received_at\":null,\"deleted_at\":null,\"retention_mode\":null,\"retention_value\":null,\"tags\":[\"rot\",\"blau\"]}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileRecord",
+        "view": "{\"id\":\"fi-v\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"Plan.pdf\",\"mime_type\":\"application/pdf\",\"size_bytes\":12,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-v\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T08:00:00.000Z\",\"content_at\":\"2026-10-21T09:00:00.000Z\",\"mls_epoch\":null,\"folder_key_id\":\"g-1\",\"content_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"deletable_after\":null,\"recipient_device_id\":null,\"recipient_user_file_id\":null,\"recipient_received_at\":null,\"deleted_at\":null,\"retention_mode\":null,\"retention_value\":null,\"tags\":[]}"
+      },
+      "name": "file record: a full file",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fi-v\",\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"folderId\":\"fo-a\",\"name\":\"Plan.pdf\",\"mimeType\":\"application/pdf\",\"sizeBytes\":12,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-v\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T08:00:00.000Z\",\"mlsEpoch\":null,\"folderKeyId\":\"g-1\",\"contentHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileView",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fi-v\",\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"folderId\":\"fo-a\",\"name\":\"Plan.pdf\",\"mimeType\":\"application/pdf\",\"sizeBytes\":12,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-v\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T08:00:00.000Z\",\"mlsEpoch\":null,\"folderKeyId\":\"g-1\",\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null}",
+        "tags": "[\"rot\",\"blau\"]"
+      },
+      "name": "file view: a file without content time or hash",
+      "ret": "{\"id\":\"fi-v\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"Plan.pdf\",\"mime_type\":\"application/pdf\",\"size_bytes\":12,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-v\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T08:00:00.000Z\",\"content_at\":null,\"mls_epoch\":null,\"folder_key_id\":\"g-1\",\"content_hash\":null,\"deletable_after\":null,\"recipient_device_id\":null,\"recipient_user_file_id\":null,\"recipient_received_at\":null,\"deleted_at\":null,\"retention_mode\":null,\"retention_value\":null,\"tags\":[\"rot\",\"blau\"]}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileRecord",
+        "view": "{\"id\":\"fi-v\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"Plan.pdf\",\"mime_type\":\"application/pdf\",\"size_bytes\":12,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-v\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T08:00:00.000Z\",\"content_at\":null,\"mls_epoch\":null,\"folder_key_id\":\"g-1\",\"content_hash\":null,\"deletable_after\":null,\"recipient_device_id\":null,\"recipient_user_file_id\":null,\"recipient_received_at\":null,\"deleted_at\":null,\"retention_mode\":null,\"retention_value\":null,\"tags\":[]}"
+      },
+      "name": "file record: a file without content time or hash",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fi-v\",\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"folderId\":\"fo-a\",\"name\":\"Plan.pdf\",\"mimeType\":\"application/pdf\",\"sizeBytes\":12,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-v\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T08:00:00.000Z\",\"mlsEpoch\":null,\"folderKeyId\":\"g-1\",\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileView",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fi-old\",\"folderId\":\"fo-a\",\"name\":\"alt\",\"storageKey\":\"k\"}",
+        "tags": "[\"rot\",\"blau\"]"
+      },
+      "name": "file view: an older file without the later fields",
+      "ret": "{\"id\":\"fi-old\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"alt\",\"storage_key\":\"k\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"blau\"]}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileRecord",
+        "view": "{\"id\":\"fi-old\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"alt\",\"storage_key\":\"k\",\"content_at\":null,\"content_hash\":null,\"tags\":[]}"
+      },
+      "name": "file record: an older file without the later fields",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fi-old\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"folderId\":\"fo-a\",\"name\":\"alt\",\"storageKey\":\"k\",\"mlsEpoch\":null,\"folderKeyId\":null,\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileRecord",
+        "view": "{\"owner_space_id\":\"sp-haus-1\",\"id\":\"x\",\"folder_id\":\"f\",\"name\":\"n\",\"created_at\":\"\"}"
+      },
+      "name": "file record: no creation time",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"x\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"folderId\":\"f\",\"name\":\"n\",\"createdAt\":\"\",\"mlsEpoch\":null,\"folderKeyId\":null,\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileRecord",
+        "view": "{\"owner_space_id\":\"sp-haus-1\",\"id\":\"x\",\"created_at\":\"2026-10-21T11:00:00.000Z\",\"content_hash\":\"\"}"
+      },
+      "name": "file record: an empty hash",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"x\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"mlsEpoch\":null,\"folderKeyId\":null,\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":null,\"retentionMode\":null,\"retentionValue\":null}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "fileRecord",
+        "view": "{\"owner_space_id\":\"sp-haus-1\",\"id\":\"x\",\"created_at\":\"2026-10-21T11:00:00.000Z\",\"mls_epoch\":3,\"deleted_at\":\"2026-10-21T12:00:00.000Z\",\"retention_mode\":\"count\",\"retention_value\":2}"
+      },
+      "name": "file record: nulls kept",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"x\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-21T11:00:00.000Z\",\"mlsEpoch\":3,\"folderKeyId\":null,\"deletableAfter\":null,\"recipientDeviceId\":null,\"recipientUserFileId\":null,\"recipientReceivedAt\":null,\"deletedAt\":\"2026-10-21T12:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":2}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "folderView",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fo-v\",\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Oben\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"}"
+      },
+      "name": "folder view",
+      "ret": "{\"id\":\"fo-v\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"Oben\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T09:00:00.000Z\",\"updated_at\":\"2026-10-21T10:00:00.000Z\"}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "folderRecord",
+        "view": "{\"id\":\"fo-v\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"Oben\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T09:00:00.000Z\",\"updated_at\":\"2026-10-21T10:00:00.000Z\"}"
+      },
+      "name": "folder record: with both times",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fo-v\",\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Oben\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "folderRecord",
+        "view": "{\"id\":\"fo-v\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"Oben\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T09:00:00.000Z\",\"updated_at\":\"\"}"
+      },
+      "name": "folder record: no update time",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fo-v\",\"updatedAt\":\"2026-10-21T09:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Oben\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "folderRecord",
+        "view": "{\"owner_space_id\":\"sp-haus-1\",\"id\":\"fo-x\",\"parent_folder_id\":\"fo-v\",\"name\":\"x\",\"created_by_device_id\":\"dev-me\"}"
+      },
+      "name": "folder record: no time at all",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"fo-x\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"parentFolderId\":\"fo-v\",\"name\":\"x\",\"createdByDeviceId\":\"dev-me\"}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "q": "versionView",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"v-x\",\"fileId\":\"fi-v\",\"storageProvider\":\"webdav\",\"storageKey\":\"k/v\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"mlsEpoch\":2,\"folderKeyId\":null,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\",\"archivedAt\":\"2026-10-21T04:00:00.000Z\",\"updatedAt\":\"2026-10-21T04:00:00.000Z\"}"
+      },
+      "name": "version view",
+      "ret": "{\"id\":\"v-x\",\"file_id\":\"fi-v\",\"storage_provider\":\"webdav\",\"storage_key\":\"k/v\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"mls_epoch\":2,\"folder_key_id\":null,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T03:00:00.000Z\",\"archived_at\":\"2026-10-21T04:00:00.000Z\"}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "actor": "dev-me",
+        "id": "scfolder-1",
+        "name": "\"Neu\"",
+        "now": "2026-10-21T12:00:00.000Z",
+        "parent": "null",
+        "q": "newFolder",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "new folder: a top folder",
+      "ret": "{\"view\":{\"id\":\"scfolder-1\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"Neu\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"updated_at\":\"2026-10-21T12:00:00.000Z\"},\"record\":{\"spaceId\":\"sp-haus-1\",\"id\":\"scfolder-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"Neu\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "actor": "dev-me",
+        "id": "scfolder-1",
+        "name": "\"Unter\"",
+        "now": "2026-10-21T12:00:00.000Z",
+        "parent": "\"fo-a\"",
+        "q": "newFolder",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "new folder: a subfolder",
+      "ret": "{\"view\":{\"id\":\"scfolder-1\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":\"fo-a\",\"name\":\"Unter\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"updated_at\":\"2026-10-21T12:00:00.000Z\"},\"record\":{\"spaceId\":\"sp-haus-1\",\"id\":\"scfolder-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":\"fo-a\",\"name\":\"Unter\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "actor": "dev-me",
+        "id": "scfolder-1",
+        "name": "\"\"",
+        "now": "2026-10-21T12:00:00.000Z",
+        "parent": "null",
+        "q": "newFolder",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "new folder: an empty name",
+      "ret": "{\"view\":{\"id\":\"scfolder-1\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"updated_at\":\"2026-10-21T12:00:00.000Z\"},\"record\":{\"spaceId\":\"sp-haus-1\",\"id\":\"scfolder-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"parentFolderId\":null,\"name\":\"\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "actor": "dev-me",
+        "args": "{\"file_id\":\"scfile-1\",\"folder_id\":\"fo-a\",\"name\":\"Bild.jpg\",\"mime_type\":\"image/jpeg\",\"size_bytes\":99,\"storage_key\":\"space-cloud/sp-haus-1/scfile-1\",\"mls_epoch\":4,\"folder_key_id\":\"g-2\",\"content_hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"deletable_after\":\"2026-10-22T12:00:00.000Z\"}",
+        "now": "2026-10-21T12:00:00.000Z",
+        "provider": "webdav",
+        "q": "newFile",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "new file: every field",
+      "ret": "{\"id\":\"scfile-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"Bild.jpg\",\"mime_type\":\"image/jpeg\",\"size_bytes\":99,\"storage_provider\":\"webdav\",\"storage_key\":\"space-cloud/sp-haus-1/scfile-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"mls_epoch\":4,\"folder_key_id\":\"g-2\",\"content_hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"deletable_after\":\"2026-10-22T12:00:00.000Z\",\"recipient_device_id\":null,\"recipient_user_file_id\":null,\"recipient_received_at\":null,\"deleted_at\":null,\"retention_mode\":null,\"retention_value\":null,\"tags\":[]}"
+    },
+    {
+      "at": 0,
+      "call": {
+        "actor": "dev-me",
+        "args": "{\"file_id\":\"scfile-2\",\"folder_id\":\"fo-a\",\"name\":\"x\",\"mime_type\":\"text/plain\",\"size_bytes\":0,\"storage_key\":\"space-cloud/sp-haus-1/scfile-2\",\"content_hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}",
+        "now": "2026-10-21T12:00:00.000Z",
+        "provider": "webdav",
+        "q": "newFile",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "new file: the optional fields left out",
+      "ret": "{\"id\":\"scfile-2\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"x\",\"mime_type\":\"text/plain\",\"size_bytes\":0,\"storage_provider\":\"webdav\",\"storage_key\":\"space-cloud/sp-haus-1/scfile-2\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T12:00:00.000Z\",\"mls_epoch\":null,\"folder_key_id\":null,\"content_hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"deletable_after\":null,\"recipient_device_id\":null,\"recipient_user_file_id\":null,\"recipient_received_at\":null,\"deleted_at\":null,\"retention_mode\":null,\"retention_value\":null,\"tags\":[]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "null",
+        "q": "folders",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "folders: top level",
+      "ret": "[{\"id\":\"fo-a\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"A\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T03:00:00.000Z\",\"updated_at\":\"2026-10-21T07:00:00.000Z\"},{\"id\":\"fo-d\",\"owner_space_id\":\"sp-haus-1\",\"name\":\"D (no parent field)\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T03:00:00.000Z\",\"updated_at\":\"2026-10-21T07:00:00.000Z\"},{\"id\":\"d1\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":null,\"name\":\"d1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T03:00:00.000Z\",\"updated_at\":\"2026-10-21T07:00:00.000Z\"}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"fo-a\"",
+        "q": "folders",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "folders: under fo-a",
+      "ret": "[{\"id\":\"fo-b\",\"owner_space_id\":\"sp-haus-1\",\"parent_folder_id\":\"fo-a\",\"name\":\"B\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T03:00:00.000Z\",\"updated_at\":\"2026-10-21T07:00:00.000Z\"}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"fo-c\"",
+        "q": "folders",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "folders: under fo-c",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"fo-nix\"",
+        "q": "folders",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "folders: under nothing known",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": null
+      },
+      "name": "files: fo-a",
+      "ret": "[{\"id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-1\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"Blau\",\"ärger\",\"Zebra\"]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": "\"\""
+      },
+      "name": "files: fo-a, empty tag",
+      "ret": "[{\"id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-1\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"Blau\",\"ärger\",\"Zebra\"]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": "\"rot\""
+      },
+      "name": "files: fo-a, tag rot",
+      "ret": "[{\"id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-1\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"Blau\",\"ärger\",\"Zebra\"]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": "\" ROT \""
+      },
+      "name": "files: fo-a, tag „ ROT “",
+      "ret": "[{\"id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-1\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"Blau\",\"ärger\",\"Zebra\"]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": "\"grün\""
+      },
+      "name": "files: fo-a, tag grün",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-b\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": "\"rot\""
+      },
+      "name": "files: fo-b, tag rot",
+      "ret": "[{\"id\":\"fi-3\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-b\",\"name\":\"fi-3\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/shared\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"ROT\"]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-c\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": null
+      },
+      "name": "files: fo-c",
+      "ret": "[{\"id\":\"fi-4\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-c\",\"name\":\"fi-4\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/shared\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[]},{\"id\":\"fi-5\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-c\",\"name\":\"fi-5\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-5\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"retention_mode\":\"count\",\"retention_value\":3,\"tags\":[]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-x\"",
+        "q": "files",
+        "spaceId": "sp-haus-1",
+        "tag": null
+      },
+      "name": "files: the other house's folder",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "q": "trash",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "trash",
+      "ret": "[{\"id\":\"fi-2\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-2\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-2\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"deleted_at\":\"2026-10-21T11:00:00.000Z\",\"tags\":[]}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-1\"",
+        "q": "tags",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "tags of fi-1",
+      "ret": "[\"Blau\",\"Zebra\",\"rot\",\"ärger\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-3\"",
+        "q": "tags",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "tags of fi-3",
+      "ret": "[\"ROT\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-nix\"",
+        "q": "tags",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "tags of fi-nix",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "new": "[\"rot\",\"grün\"]",
+        "old": "[\"rot\",\"blau\"]",
+        "q": "tagDiff"
+      },
+      "name": "tag edit [\"rot\",\"blau\"] → [\"rot\",\"grün\"]",
+      "ret": "{\"remove\":[\"blau\"],\"add\":[\"grün\"]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "new": "[\" rot \"]",
+        "old": "[\"Rot\"]",
+        "q": "tagDiff"
+      },
+      "name": "tag edit [\"Rot\"] → [\" rot \"]",
+      "ret": "{\"remove\":[],\"add\":[]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "new": "[\"a\",\"A\",\" a\"]",
+        "old": "[]",
+        "q": "tagDiff"
+      },
+      "name": "tag edit [] → [\"a\",\"A\",\" a\"]",
+      "ret": "{\"remove\":[],\"add\":[\"a\"]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "new": "[]",
+        "old": "[\"x\",\"y\"]",
+        "q": "tagDiff"
+      },
+      "name": "tag edit [\"x\",\"y\"] → []",
+      "ret": "{\"remove\":[\"x\",\"y\"],\"add\":[]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "new": "[\"ärger\"]",
+        "old": "[\"ÄRGER\"]",
+        "q": "tagDiff"
+      },
+      "name": "tag edit [\"ÄRGER\"] → [\"ärger\"]",
+      "ret": "{\"remove\":[],\"add\":[]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "new": "[\" b　\"]",
+        "old": "[\" \"]",
+        "q": "tagDiff"
+      },
+      "name": "tag edit [\" \"] → [\" b　\"]",
+      "ret": "{\"remove\":[\"\"],\"add\":[\"b\"]}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "null",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create at the top",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"fo-c\"",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create under fo-c",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"d30\"",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create under level 30",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"d31\"",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create under level 31",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"d32\"",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create under level 32",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"ring-1\"",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create under a cycle",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "parent": "\"fo-nix\"",
+        "q": "createOk",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "create under an unknown folder",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-b\"",
+        "parent": "null",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move fo-b to the top",
+      "ret": "null"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "parent": "\"fo-a\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move fo-a into itself",
+      "ret": "\"folder_move_into_itself\""
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "parent": "\"fo-c\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move fo-a below itself",
+      "ret": "\"folder_move_into_itself\""
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-d\"",
+        "parent": "\"fo-c\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move fo-d under fo-c",
+      "ret": "null"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "parent": "\"d29\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move fo-a under level 29 (three deep)",
+      "ret": "null"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "parent": "\"d30\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move fo-a under level 30 (three deep)",
+      "ret": "\"max_depth_exceeded\""
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"d2\"",
+        "parent": "\"fo-c\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move d2 under fo-c",
+      "ret": "\"max_depth_exceeded\""
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-d\"",
+        "parent": "\"ring-2\"",
+        "q": "moveCheck",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "move into a cycle",
+      "ret": "\"max_depth_exceeded\""
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-a\"",
+        "q": "subtree",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "subtree of fo-a",
+      "ret": "[\"fo-a\",\"fo-b\",\"fo-c\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-c\"",
+        "q": "subtree",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "subtree of fo-c",
+      "ret": "[\"fo-c\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"ring-1\"",
+        "q": "subtree",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "subtree of ring-1",
+      "ret": "[\"ring-1\",\"ring-2\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "folderId": "\"fo-nix\"",
+        "q": "subtree",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "subtree of fo-nix",
+      "ret": "[\"fo-nix\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "q": "subtreeFiles",
+        "spaceId": "sp-haus-1",
+        "subtree": "[\"fo-a\",\"fo-b\",\"fo-c\"]"
+      },
+      "name": "files of fo-a's subtree",
+      "ret": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-2\",\"folderId\":\"fo-a\",\"name\":\"fi-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"deletedAt\":\"2026-10-21T11:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3\",\"folderId\":\"fo-b\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-4\",\"folderId\":\"fo-c\",\"name\":\"fi-4\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "from": "\"fo-c\"",
+        "keep": "[]",
+        "q": "keepUp",
+        "spaceId": "sp-haus-1",
+        "subtree": "[\"fo-a\",\"fo-b\",\"fo-c\"]"
+      },
+      "name": "keep: a file in fo-c stays",
+      "ret": "[\"fo-c\",\"fo-b\",\"fo-a\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "from": "\"fo-b\"",
+        "keep": "[\"fo-c\",\"fo-b\",\"fo-a\"]",
+        "q": "keepUp",
+        "spaceId": "sp-haus-1",
+        "subtree": "[\"fo-a\",\"fo-b\",\"fo-c\"]"
+      },
+      "name": "keep: then one in fo-b",
+      "ret": "[\"fo-c\",\"fo-b\",\"fo-a\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "from": "\"fo-b\"",
+        "keep": "[]",
+        "q": "keepUp",
+        "spaceId": "sp-haus-1",
+        "subtree": "[\"fo-a\",\"fo-b\",\"fo-c\"]"
+      },
+      "name": "keep: one in fo-b first",
+      "ret": "[\"fo-b\",\"fo-a\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "from": "\"fo-d\"",
+        "keep": "[]",
+        "q": "keepUp",
+        "spaceId": "sp-haus-1",
+        "subtree": "[\"fo-a\",\"fo-b\",\"fo-c\"]"
+      },
+      "name": "keep: outside the subtree",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "file": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "q": "purgeKeys",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "purge keys of fi-1",
+      "ret": "[\"space-cloud/sp-haus-1/fi-1\",\"space-cloud/sp-haus-1/fi-1/v-1\",\"space-cloud/sp-haus-1/fi-1/v-2\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "file": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3\",\"folderId\":\"fo-b\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "q": "purgeKeys",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "purge keys of fi-3",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "file": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}",
+        "q": "purgeKeys",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "purge keys of fi-5",
+      "ret": "[\"space-cloud/sp-haus-1/fi-5\"]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "file": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-6\",\"folderId\":\"fo-d\",\"name\":\"fi-6\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "q": "purgeKeys",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "purge keys of fi-6",
+      "ret": "[]"
+    },
+    {
+      "at": 1,
+      "call": {
+        "exceptFileId": "\"fi-3\"",
+        "exceptVersionId": null,
+        "q": "referenced",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/shared\""
+      },
+      "name": "referenced: a key two files use, except one",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "exceptFileId": null,
+        "exceptVersionId": "\"v-1\"",
+        "q": "referenced",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1/v-1\""
+      },
+      "name": "referenced: a version key, except its version",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "exceptFileId": null,
+        "exceptVersionId": null,
+        "q": "referenced",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/nix\""
+      },
+      "name": "referenced: an unknown key",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "exceptFileId": "\"fi-1\"",
+        "exceptVersionId": null,
+        "q": "referenced",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "referenced: the other house's copy does not count",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-5\"",
+        "q": "archived",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-5\""
+      },
+      "name": "archived fi-5 space-cloud/sp-haus-1/fi-5",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-1\"",
+        "q": "archived",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "archived fi-1 space-cloud/sp-haus-1/fi-1",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-1\"",
+        "q": "archived",
+        "spaceId": "sp-haus-1",
+        "storageKey": "\"space-cloud/sp-haus-1/shared\""
+      },
+      "name": "archived fi-1 space-cloud/sp-haus-1/shared",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-5\"",
+        "id": "cfilever-1",
+        "now": "2026-10-21T12:00:00.000Z",
+        "prev": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"contentAt\":\"2026-10-21T10:00:00.000Z\",\"createProof\":{\"sig\":\"p\"}}",
+        "q": "archiveRecord",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "archive copy: with content time, hash and proof",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"cfilever-1\",\"updatedAt\":\"\",\"fileId\":\"fi-5\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"createdByDeviceId\":\"dev-me\",\"createProof\":{\"sig\":\"p\"},\"createdAt\":\"2026-10-21T10:00:00.000Z\",\"archivedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "fileId": "\"fi-1\"",
+        "id": "cfilever-1",
+        "now": "2026-10-21T12:00:00.000Z",
+        "prev": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "q": "archiveRecord",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "archive copy: without them",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"cfilever-1\",\"updatedAt\":\"\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"archivedAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "contentHash": "\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+        "q": "contentHashOk",
+        "record": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "content hash: a first hash",
+      "ret": "true"
+    },
+    {
+      "at": 1,
+      "call": {
+        "contentHash": "\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+        "q": "contentHashOk",
+        "record": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-5\""
+      },
+      "name": "content hash: already has one",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "contentHash": "\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+        "q": "contentHashOk",
+        "record": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "storageKey": "\"space-cloud/sp-haus-1/other\""
+      },
+      "name": "content hash: another body",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "contentHash": "\"EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\"",
+        "q": "contentHashOk",
+        "record": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "content hash: upper case",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "contentHash": "\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"",
+        "q": "contentHashOk",
+        "record": "{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}",
+        "storageKey": "\"space-cloud/sp-haus-1/fi-1\""
+      },
+      "name": "content hash: too short",
+      "ret": "false"
+    },
+    {
+      "at": 1,
+      "call": {
+        "id": "req-1",
+        "now": "2026-10-21T12:00:00.000Z",
+        "q": "newDeleteRequest",
+        "reason": "\"Bitte löschen\"",
+        "requestedBy": "dev-me",
+        "spaceFileId": "\"fi-1\"",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "delete request: with a reason",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"spaceFileId\":\"fi-1\",\"requestedByDeviceId\":\"dev-me\",\"reason\":\"Bitte löschen\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "id": "req-1",
+        "now": "2026-10-21T12:00:00.000Z",
+        "q": "newDeleteRequest",
+        "reason": "\"\"",
+        "requestedBy": "dev-me",
+        "spaceFileId": "\"fi-1\"",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "delete request: no reason",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"spaceFileId\":\"fi-1\",\"requestedByDeviceId\":\"dev-me\",\"reason\":\"\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "id": "req-1",
+        "now": "2026-10-21T12:00:00.000Z",
+        "q": "newDeleteRequest",
+        "reason": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+        "requestedBy": "dev-me",
+        "spaceFileId": "\"fi-1\"",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "delete request: a reason of 600",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"spaceFileId\":\"fi-1\",\"requestedByDeviceId\":\"dev-me\",\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T12:00:00.000Z\"}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "accept": true,
+        "actor": "dev-me",
+        "now": "2026-10-21T12:00:00.000Z",
+        "q": "decided",
+        "reason": "\"ok\"",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"}"
+      },
+      "name": "decided: accepted",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"accepted\",\"decidedByDeviceId\":\"dev-me\",\"decidedAt\":\"2026-10-21T12:00:00.000Z\",\"decidedReason\":\"ok\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"}"
+    },
+    {
+      "at": 1,
+      "call": {
+        "accept": false,
+        "actor": "dev-me",
+        "now": "2026-10-21T12:00:00.000Z",
+        "q": "decided",
+        "reason": "\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"",
+        "record": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"}"
+      },
+      "name": "decided: rejected",
+      "ret": "{\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"rejected\",\"decidedByDeviceId\":\"dev-me\",\"decidedAt\":\"2026-10-21T12:00:00.000Z\",\"decidedReason\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"}"
+    },
+    {
+      "at": 2,
+      "call": {
+        "all": false,
+        "q": "deleteRequests",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "delete requests (open)",
+      "ret": "[{\"id\":\"req-2\",\"space_file_id\":\"fi-3\",\"owner_space_id\":\"sp-haus-1\",\"requested_by_device_id\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decided_by_device_id\":\"\",\"decided_at\":\"\",\"decided_reason\":\"\",\"created_at\":\"2026-10-21T10:00:00.000Z\"}]"
+    },
+    {
+      "at": 2,
+      "call": {
+        "all": true,
+        "q": "deleteRequests",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "delete requests (all)",
+      "ret": "[{\"id\":\"req-2\",\"space_file_id\":\"fi-3\",\"owner_space_id\":\"sp-haus-1\",\"requested_by_device_id\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decided_by_device_id\":\"\",\"decided_at\":\"\",\"decided_reason\":\"\",\"created_at\":\"2026-10-21T10:00:00.000Z\"},{\"id\":\"req-3\",\"space_file_id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"requested_by_device_id\":\"dev-member\",\"reason\":\"alt\",\"status\":\"rejected\",\"decided_by_device_id\":\"dev-me\",\"decided_at\":\"2026-10-21T10:00:00.000Z\",\"decided_reason\":\"nein\",\"created_at\":\"2026-10-21T09:00:00.000Z\"}]"
+    },
+    {
+      "at": 3,
+      "call": {
+        "desktopShell": false,
+        "folderId": "fo-a",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of fo-a",
+      "ret": "{\"folder_id\":\"fo-a\",\"space_id\":\"sp-haus-1\",\"providers\":[{\"position\":0,\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"}},{\"position\":1,\"provider\":\"webdav\",\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"}},{\"position\":2,\"provider\":\"aregoland-desktop\",\"config\":{\"deviceId\":\"pc-1\",\"path\":\"/haus\"}},{\"position\":3,\"provider\":\"aregoland-desktop\",\"config\":{\"path\":\"/ohne\"}}],\"accepted_providers\":[\"custom-s3\",\"webdav\"],\"known_providers\":[\"custom-s3\",\"webdav\"],\"default_provider\":\"\"}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "desktopShell": true,
+        "folderId": "fo-a",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of fo-a (desktop shell)",
+      "ret": "{\"folder_id\":\"fo-a\",\"space_id\":\"sp-haus-1\",\"providers\":[{\"position\":0,\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"}},{\"position\":1,\"provider\":\"webdav\",\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"}},{\"position\":2,\"provider\":\"aregoland-desktop\",\"config\":{\"deviceId\":\"pc-1\",\"path\":\"/haus\"}},{\"position\":3,\"provider\":\"aregoland-desktop\",\"config\":{\"path\":\"/ohne\"}}],\"accepted_providers\":[\"custom-s3\",\"webdav\",\"aregoland-desktop\"],\"known_providers\":[\"custom-s3\",\"webdav\",\"aregoland-desktop\"],\"default_provider\":\"\"}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "desktopShell": false,
+        "folderId": "fo-b",
+        "q": "chain",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain of a folder without one",
+      "ret": "{\"folder_id\":\"fo-b\",\"space_id\":\"sp-haus-1\",\"providers\":[],\"accepted_providers\":[\"custom-s3\",\"webdav\"],\"known_providers\":[\"custom-s3\",\"webdav\"],\"default_provider\":\"\"}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "bound": "[{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\",\"secretKey\":\"SK\"}},{\"provider\":\"webdav\",\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\",\"password\":\"PW\"}},{\"provider\":\"aregoland-desktop\",\"config\":{\"deviceId\":\"pc-1\"}},{\"provider\":\"custom-s3\"}]",
+        "desktopShell": false,
+        "folderId": "fo-a",
+        "q": "chainResult",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain set",
+      "ret": "{\"folder_id\":\"fo-a\",\"space_id\":\"sp-haus-1\",\"providers\":[{\"position\":0,\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"}},{\"position\":1,\"provider\":\"webdav\",\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"}},{\"position\":2,\"provider\":\"aregoland-desktop\",\"config\":{\"deviceId\":\"pc-1\"}},{\"position\":3,\"provider\":\"custom-s3\",\"config\":{}}],\"accepted_providers\":[\"custom-s3\",\"webdav\"],\"known_providers\":[\"custom-s3\",\"webdav\"],\"default_provider\":\"\"}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "bound": "[{\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\",\"secretKey\":\"SK\"}},{\"provider\":\"webdav\",\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\",\"password\":\"PW\"}},{\"provider\":\"aregoland-desktop\",\"config\":{\"deviceId\":\"pc-1\"}},{\"provider\":\"custom-s3\"}]",
+        "desktopShell": true,
+        "folderId": "fo-a",
+        "q": "chainResult",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "chain set (desktop shell)",
+      "ret": "{\"folder_id\":\"fo-a\",\"space_id\":\"sp-haus-1\",\"providers\":[{\"position\":0,\"provider\":\"custom-s3\",\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"}},{\"position\":1,\"provider\":\"webdav\",\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"}},{\"position\":2,\"provider\":\"aregoland-desktop\",\"config\":{\"deviceId\":\"pc-1\"}},{\"position\":3,\"provider\":\"custom-s3\",\"config\":{}}],\"accepted_providers\":[\"custom-s3\",\"webdav\",\"aregoland-desktop\"],\"known_providers\":[\"custom-s3\",\"webdav\",\"aregoland-desktop\"],\"default_provider\":\"\"}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "folderId": "fo-a",
+        "q": "desktopConfigs",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "„Eigener PC\" slots of fo-a",
+      "ret": "[{\"deviceId\":\"pc-1\",\"path\":\"/haus\"},{\"path\":\"/ohne\"}]"
+    },
+    {
+      "at": 3,
+      "call": {
+        "folderId": "fo-b",
+        "q": "desktopConfigs",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "„Eigener PC\" slots of fo-b",
+      "ret": "[]"
+    },
+    {
+      "at": 3,
+      "call": {
+        "q": "settings",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "settings: none set",
+      "ret": "{\"default_retention_mode\":\"all\",\"default_retention_value\":null}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "fileId": "\"fi-1\"",
+        "q": "versions",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "versions of fi-1 (house default)",
+      "ret": "{\"space_id\":\"sp-haus-1\",\"file_id\":\"fi-1\",\"current\":{\"id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-1\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"Blau\",\"ärger\",\"Zebra\"]},\"versions\":[{\"id\":\"v-3\",\"file_id\":\"fi-1\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/shared\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T06:00:00.000Z\"},{\"id\":\"v-2\",\"file_id\":\"fi-1\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1/v-2\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T06:00:00.000Z\"},{\"id\":\"v-1\",\"file_id\":\"fi-1\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1/v-1\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T05:00:00.000Z\"}],\"retention\":{\"mode\":\"all\",\"value\":null,\"source\":\"default\"}}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "fileId": "\"fi-5\"",
+        "q": "versions",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "versions of fi-5 (its own retention)",
+      "ret": "{\"space_id\":\"sp-haus-1\",\"file_id\":\"fi-5\",\"current\":{\"id\":\"fi-5\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-c\",\"name\":\"fi-5\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-5\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"retention_mode\":\"count\",\"retention_value\":3,\"tags\":[]},\"versions\":[{\"id\":\"v-4\",\"file_id\":\"fi-5\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-5\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T07:00:00.000Z\"}],\"retention\":{\"mode\":\"count\",\"value\":3,\"source\":\"file\"}}"
+    },
+    {
+      "at": 3,
+      "call": {
+        "fileId": "\"fi-nix\"",
+        "q": "versions",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "versions of an unknown file",
+      "ret": "null"
+    },
+    {
+      "at": 4,
+      "call": {
+        "q": "settings",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "settings: 30 days",
+      "ret": "{\"default_retention_mode\":\"days\",\"default_retention_value\":30}"
+    },
+    {
+      "at": 4,
+      "call": {
+        "fileId": "\"fi-1\"",
+        "q": "versions",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "versions of fi-1 (30 days)",
+      "ret": "{\"space_id\":\"sp-haus-1\",\"file_id\":\"fi-1\",\"current\":{\"id\":\"fi-1\",\"owner_space_id\":\"sp-haus-1\",\"folder_id\":\"fo-a\",\"name\":\"fi-1\",\"mime_type\":\"text/plain\",\"size_bytes\":3,\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1\",\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T04:00:00.000Z\",\"content_at\":null,\"content_hash\":null,\"tags\":[\"rot\",\"Blau\",\"ärger\",\"Zebra\"]},\"versions\":[{\"id\":\"v-3\",\"file_id\":\"fi-1\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/shared\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T06:00:00.000Z\"},{\"id\":\"v-2\",\"file_id\":\"fi-1\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1/v-2\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T06:00:00.000Z\"},{\"id\":\"v-1\",\"file_id\":\"fi-1\",\"storage_provider\":\"custom-s3\",\"storage_key\":\"space-cloud/sp-haus-1/fi-1/v-1\",\"mime_type\":\"text/plain\",\"size_bytes\":2,\"created_by_device_id\":\"dev-me\",\"created_at\":\"2026-10-21T02:00:00.000Z\",\"archived_at\":\"2026-10-21T05:00:00.000Z\"}],\"retention\":{\"mode\":\"days\",\"value\":30,\"source\":\"default\"}}"
+    },
+    {
+      "at": 4,
+      "call": {
+        "fileId": "scfile-1",
+        "q": "storageKey",
+        "spaceId": "sp-haus-1"
+      },
+      "name": "storage key of a file",
+      "ret": "\"space-cloud/sp-haus-1/scfile-1\""
+    },
+    {
+      "at": 4,
+      "call": {
+        "fileId": "scfile-1",
+        "q": "storageKey",
+        "spaceId": "sp-haus-1",
+        "versionId": "cfilever-1"
+      },
+      "name": "storage key of a version",
+      "ret": "\"space-cloud/sp-haus-1/scfile-1/v-cfilever-1\""
+    }
+  ],
+  "note": "Each case ran on the store texts of `snapshots[at]`. `ret` is JSON.stringify of the web's answer.",
+  "now": 1792584000000,
+  "snapshots": [
+    {
+      "aregoland_space_cloud_folder_secrets": null,
+      "aregoland_space_index_delete_requests": null,
+      "aregoland_space_index_files": null,
+      "aregoland_space_index_folders": null,
+      "aregoland_space_index_settings": null,
+      "aregoland_space_index_tags": null,
+      "aregoland_space_index_versions": null
+    },
+    {
+      "aregoland_space_cloud_folder_secrets": null,
+      "aregoland_space_index_delete_requests": null,
+      "aregoland_space_index_files": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-2\",\"folderId\":\"fo-a\",\"name\":\"fi-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"deletedAt\":\"2026-10-21T11:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3\",\"folderId\":\"fo-b\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-4\",\"folderId\":\"fo-c\",\"name\":\"fi-4\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-6\",\"folderId\":\"fo-d\",\"name\":\"fi-6\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fi-x\",\"folderId\":\"fo-x\",\"name\":\"x\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}]",
+      "aregoland_space_index_folders": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-a\",\"parentFolderId\":null,\"name\":\"A\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-b\",\"parentFolderId\":\"fo-a\",\"name\":\"B\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-c\",\"parentFolderId\":\"fo-b\",\"name\":\"C\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-d\",\"name\":\"D (no parent field)\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-1\",\"parentFolderId\":\"ring-2\",\"name\":\"R1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-2\",\"parentFolderId\":\"ring-1\",\"name\":\"R2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d1\",\"parentFolderId\":null,\"name\":\"d1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d2\",\"parentFolderId\":\"d1\",\"name\":\"d2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d3\",\"parentFolderId\":\"d2\",\"name\":\"d3\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d4\",\"parentFolderId\":\"d3\",\"name\":\"d4\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d5\",\"parentFolderId\":\"d4\",\"name\":\"d5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d6\",\"parentFolderId\":\"d5\",\"name\":\"d6\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d7\",\"parentFolderId\":\"d6\",\"name\":\"d7\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d8\",\"parentFolderId\":\"d7\",\"name\":\"d8\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d9\",\"parentFolderId\":\"d8\",\"name\":\"d9\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d10\",\"parentFolderId\":\"d9\",\"name\":\"d10\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d11\",\"parentFolderId\":\"d10\",\"name\":\"d11\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d12\",\"parentFolderId\":\"d11\",\"name\":\"d12\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d13\",\"parentFolderId\":\"d12\",\"name\":\"d13\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d14\",\"parentFolderId\":\"d13\",\"name\":\"d14\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d15\",\"parentFolderId\":\"d14\",\"name\":\"d15\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d16\",\"parentFolderId\":\"d15\",\"name\":\"d16\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d17\",\"parentFolderId\":\"d16\",\"name\":\"d17\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d18\",\"parentFolderId\":\"d17\",\"name\":\"d18\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d19\",\"parentFolderId\":\"d18\",\"name\":\"d19\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d20\",\"parentFolderId\":\"d19\",\"name\":\"d20\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d21\",\"parentFolderId\":\"d20\",\"name\":\"d21\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d22\",\"parentFolderId\":\"d21\",\"name\":\"d22\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d23\",\"parentFolderId\":\"d22\",\"name\":\"d23\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d24\",\"parentFolderId\":\"d23\",\"name\":\"d24\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d25\",\"parentFolderId\":\"d24\",\"name\":\"d25\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d26\",\"parentFolderId\":\"d25\",\"name\":\"d26\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d27\",\"parentFolderId\":\"d26\",\"name\":\"d27\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d28\",\"parentFolderId\":\"d27\",\"name\":\"d28\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d29\",\"parentFolderId\":\"d28\",\"name\":\"d29\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d30\",\"parentFolderId\":\"d29\",\"name\":\"d30\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d31\",\"parentFolderId\":\"d30\",\"name\":\"d31\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d32\",\"parentFolderId\":\"d31\",\"name\":\"d32\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fo-x\",\"parentFolderId\":null,\"name\":\"X\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"}]",
+      "aregoland_space_index_settings": null,
+      "aregoland_space_index_tags": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:rot\",\"fileId\":\"fi-1\",\"tag\":\"rot\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Blau\",\"fileId\":\"fi-1\",\"tag\":\"Blau\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3:ROT\",\"fileId\":\"fi-3\",\"tag\":\"ROT\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:ärger\",\"fileId\":\"fi-1\",\"tag\":\"ärger\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Zebra\",\"fileId\":\"fi-1\",\"tag\":\"Zebra\"}]",
+      "aregoland_space_index_versions": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-1\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T05:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-2\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-3\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-4\",\"fileId\":\"fi-5\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T07:00:00.000Z\"}]"
+    },
+    {
+      "aregoland_space_cloud_folder_secrets": null,
+      "aregoland_space_index_delete_requests": "[{\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T09:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"req-3\",\"spaceFileId\":\"fi-1\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"alt\",\"status\":\"rejected\",\"decidedByDeviceId\":\"dev-me\",\"decidedAt\":\"2026-10-21T10:00:00.000Z\",\"decidedReason\":\"nein\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"}]",
+      "aregoland_space_index_files": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-2\",\"folderId\":\"fo-a\",\"name\":\"fi-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"deletedAt\":\"2026-10-21T11:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3\",\"folderId\":\"fo-b\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-4\",\"folderId\":\"fo-c\",\"name\":\"fi-4\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-6\",\"folderId\":\"fo-d\",\"name\":\"fi-6\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fi-x\",\"folderId\":\"fo-x\",\"name\":\"x\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}]",
+      "aregoland_space_index_folders": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-a\",\"parentFolderId\":null,\"name\":\"A\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-b\",\"parentFolderId\":\"fo-a\",\"name\":\"B\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-c\",\"parentFolderId\":\"fo-b\",\"name\":\"C\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-d\",\"name\":\"D (no parent field)\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-1\",\"parentFolderId\":\"ring-2\",\"name\":\"R1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-2\",\"parentFolderId\":\"ring-1\",\"name\":\"R2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d1\",\"parentFolderId\":null,\"name\":\"d1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d2\",\"parentFolderId\":\"d1\",\"name\":\"d2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d3\",\"parentFolderId\":\"d2\",\"name\":\"d3\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d4\",\"parentFolderId\":\"d3\",\"name\":\"d4\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d5\",\"parentFolderId\":\"d4\",\"name\":\"d5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d6\",\"parentFolderId\":\"d5\",\"name\":\"d6\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d7\",\"parentFolderId\":\"d6\",\"name\":\"d7\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d8\",\"parentFolderId\":\"d7\",\"name\":\"d8\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d9\",\"parentFolderId\":\"d8\",\"name\":\"d9\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d10\",\"parentFolderId\":\"d9\",\"name\":\"d10\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d11\",\"parentFolderId\":\"d10\",\"name\":\"d11\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d12\",\"parentFolderId\":\"d11\",\"name\":\"d12\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d13\",\"parentFolderId\":\"d12\",\"name\":\"d13\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d14\",\"parentFolderId\":\"d13\",\"name\":\"d14\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d15\",\"parentFolderId\":\"d14\",\"name\":\"d15\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d16\",\"parentFolderId\":\"d15\",\"name\":\"d16\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d17\",\"parentFolderId\":\"d16\",\"name\":\"d17\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d18\",\"parentFolderId\":\"d17\",\"name\":\"d18\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d19\",\"parentFolderId\":\"d18\",\"name\":\"d19\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d20\",\"parentFolderId\":\"d19\",\"name\":\"d20\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d21\",\"parentFolderId\":\"d20\",\"name\":\"d21\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d22\",\"parentFolderId\":\"d21\",\"name\":\"d22\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d23\",\"parentFolderId\":\"d22\",\"name\":\"d23\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d24\",\"parentFolderId\":\"d23\",\"name\":\"d24\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d25\",\"parentFolderId\":\"d24\",\"name\":\"d25\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d26\",\"parentFolderId\":\"d25\",\"name\":\"d26\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d27\",\"parentFolderId\":\"d26\",\"name\":\"d27\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d28\",\"parentFolderId\":\"d27\",\"name\":\"d28\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d29\",\"parentFolderId\":\"d28\",\"name\":\"d29\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d30\",\"parentFolderId\":\"d29\",\"name\":\"d30\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d31\",\"parentFolderId\":\"d30\",\"name\":\"d31\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d32\",\"parentFolderId\":\"d31\",\"name\":\"d32\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fo-x\",\"parentFolderId\":null,\"name\":\"X\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"}]",
+      "aregoland_space_index_settings": null,
+      "aregoland_space_index_tags": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:rot\",\"fileId\":\"fi-1\",\"tag\":\"rot\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Blau\",\"fileId\":\"fi-1\",\"tag\":\"Blau\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3:ROT\",\"fileId\":\"fi-3\",\"tag\":\"ROT\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:ärger\",\"fileId\":\"fi-1\",\"tag\":\"ärger\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Zebra\",\"fileId\":\"fi-1\",\"tag\":\"Zebra\"}]",
+      "aregoland_space_index_versions": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-1\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T05:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-2\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-3\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-4\",\"fileId\":\"fi-5\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T07:00:00.000Z\"}]"
+    },
+    {
+      "aregoland_space_cloud_folder_secrets": "[{\"id\":\"sp-haus-1:fo-a:1\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":1,\"provider\":\"webdav\",\"secrets\":{\"password\":\"PW\"},\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":0,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a:2\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":2,\"provider\":\"aregoland-desktop\",\"secrets\":{},\"config\":{\"deviceId\":\"pc-1\",\"path\":\"/haus\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a-x:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a-x\",\"position\":0,\"provider\":\"aregoland-desktop\",\"secrets\":{},\"config\":{\"deviceId\":\"pc-9\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a:3\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":3,\"provider\":\"aregoland-desktop\",\"secrets\":{},\"config\":{\"path\":\"/ohne\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"sp-haus-2:fo-a:0\",\"spaceId\":\"sp-haus-2\",\"folderId\":\"fo-a\",\"position\":0,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+      "aregoland_space_index_delete_requests": "[{\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T09:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"req-3\",\"spaceFileId\":\"fi-1\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"alt\",\"status\":\"rejected\",\"decidedByDeviceId\":\"dev-me\",\"decidedAt\":\"2026-10-21T10:00:00.000Z\",\"decidedReason\":\"nein\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"}]",
+      "aregoland_space_index_files": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-2\",\"folderId\":\"fo-a\",\"name\":\"fi-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"deletedAt\":\"2026-10-21T11:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3\",\"folderId\":\"fo-b\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-4\",\"folderId\":\"fo-c\",\"name\":\"fi-4\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-6\",\"folderId\":\"fo-d\",\"name\":\"fi-6\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fi-x\",\"folderId\":\"fo-x\",\"name\":\"x\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}]",
+      "aregoland_space_index_folders": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-a\",\"parentFolderId\":null,\"name\":\"A\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-b\",\"parentFolderId\":\"fo-a\",\"name\":\"B\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-c\",\"parentFolderId\":\"fo-b\",\"name\":\"C\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-d\",\"name\":\"D (no parent field)\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-1\",\"parentFolderId\":\"ring-2\",\"name\":\"R1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-2\",\"parentFolderId\":\"ring-1\",\"name\":\"R2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d1\",\"parentFolderId\":null,\"name\":\"d1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d2\",\"parentFolderId\":\"d1\",\"name\":\"d2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d3\",\"parentFolderId\":\"d2\",\"name\":\"d3\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d4\",\"parentFolderId\":\"d3\",\"name\":\"d4\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d5\",\"parentFolderId\":\"d4\",\"name\":\"d5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d6\",\"parentFolderId\":\"d5\",\"name\":\"d6\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d7\",\"parentFolderId\":\"d6\",\"name\":\"d7\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d8\",\"parentFolderId\":\"d7\",\"name\":\"d8\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d9\",\"parentFolderId\":\"d8\",\"name\":\"d9\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d10\",\"parentFolderId\":\"d9\",\"name\":\"d10\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d11\",\"parentFolderId\":\"d10\",\"name\":\"d11\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d12\",\"parentFolderId\":\"d11\",\"name\":\"d12\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d13\",\"parentFolderId\":\"d12\",\"name\":\"d13\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d14\",\"parentFolderId\":\"d13\",\"name\":\"d14\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d15\",\"parentFolderId\":\"d14\",\"name\":\"d15\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d16\",\"parentFolderId\":\"d15\",\"name\":\"d16\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d17\",\"parentFolderId\":\"d16\",\"name\":\"d17\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d18\",\"parentFolderId\":\"d17\",\"name\":\"d18\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d19\",\"parentFolderId\":\"d18\",\"name\":\"d19\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d20\",\"parentFolderId\":\"d19\",\"name\":\"d20\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d21\",\"parentFolderId\":\"d20\",\"name\":\"d21\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d22\",\"parentFolderId\":\"d21\",\"name\":\"d22\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d23\",\"parentFolderId\":\"d22\",\"name\":\"d23\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d24\",\"parentFolderId\":\"d23\",\"name\":\"d24\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d25\",\"parentFolderId\":\"d24\",\"name\":\"d25\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d26\",\"parentFolderId\":\"d25\",\"name\":\"d26\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d27\",\"parentFolderId\":\"d26\",\"name\":\"d27\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d28\",\"parentFolderId\":\"d27\",\"name\":\"d28\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d29\",\"parentFolderId\":\"d28\",\"name\":\"d29\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d30\",\"parentFolderId\":\"d29\",\"name\":\"d30\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d31\",\"parentFolderId\":\"d30\",\"name\":\"d31\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d32\",\"parentFolderId\":\"d31\",\"name\":\"d32\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fo-x\",\"parentFolderId\":null,\"name\":\"X\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"}]",
+      "aregoland_space_index_settings": null,
+      "aregoland_space_index_tags": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:rot\",\"fileId\":\"fi-1\",\"tag\":\"rot\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Blau\",\"fileId\":\"fi-1\",\"tag\":\"Blau\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3:ROT\",\"fileId\":\"fi-3\",\"tag\":\"ROT\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:ärger\",\"fileId\":\"fi-1\",\"tag\":\"ärger\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Zebra\",\"fileId\":\"fi-1\",\"tag\":\"Zebra\"}]",
+      "aregoland_space_index_versions": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-1\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T05:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-2\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-3\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-4\",\"fileId\":\"fi-5\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T07:00:00.000Z\"}]"
+    },
+    {
+      "aregoland_space_cloud_folder_secrets": "[{\"id\":\"sp-haus-1:fo-a:1\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":1,\"provider\":\"webdav\",\"secrets\":{\"password\":\"PW\"},\"config\":{\"url\":\"https://dav.example\",\"username\":\"u\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":0,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a:2\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":2,\"provider\":\"aregoland-desktop\",\"secrets\":{},\"config\":{\"deviceId\":\"pc-1\",\"path\":\"/haus\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a-x:0\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a-x\",\"position\":0,\"provider\":\"aregoland-desktop\",\"secrets\":{},\"config\":{\"deviceId\":\"pc-9\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"sp-haus-1:fo-a:3\",\"spaceId\":\"sp-haus-1\",\"folderId\":\"fo-a\",\"position\":3,\"provider\":\"aregoland-desktop\",\"secrets\":{},\"config\":{\"path\":\"/ohne\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"sp-haus-2:fo-a:0\",\"spaceId\":\"sp-haus-2\",\"folderId\":\"fo-a\",\"position\":0,\"provider\":\"custom-s3\",\"secrets\":{\"secretKey\":\"SK\"},\"config\":{\"endpoint\":\"https://s3.example\",\"bucket\":\"b\",\"accessKey\":\"AK\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+      "aregoland_space_index_delete_requests": "[{\"updatedAt\":\"2026-10-21T10:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"req-2\",\"spaceFileId\":\"fi-3\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"DSGVO\",\"status\":\"pending\",\"decidedByDeviceId\":\"\",\"decidedAt\":\"\",\"decidedReason\":\"\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T09:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"req-3\",\"spaceFileId\":\"fi-1\",\"requestedByDeviceId\":\"dev-member\",\"reason\":\"alt\",\"status\":\"rejected\",\"decidedByDeviceId\":\"dev-me\",\"decidedAt\":\"2026-10-21T10:00:00.000Z\",\"decidedReason\":\"nein\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"}]",
+      "aregoland_space_index_files": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1\",\"folderId\":\"fo-a\",\"name\":\"fi-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-2\",\"folderId\":\"fo-a\",\"name\":\"fi-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"deletedAt\":\"2026-10-21T11:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3\",\"folderId\":\"fo-b\",\"name\":\"fi-3\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-4\",\"folderId\":\"fo-c\",\"name\":\"fi-4\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-5\",\"folderId\":\"fo-c\",\"name\":\"fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\",\"retentionMode\":\"count\",\"retentionValue\":3,\"contentHash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-6\",\"folderId\":\"fo-d\",\"name\":\"fi-6\",\"mimeType\":\"text/plain\",\"sizeBytes\":3,\"storageProvider\":\"custom-s3\",\"storageKey\":\"\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fi-x\",\"folderId\":\"fo-x\",\"name\":\"x\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T04:00:00.000Z\"}]",
+      "aregoland_space_index_folders": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-a\",\"parentFolderId\":null,\"name\":\"A\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-b\",\"parentFolderId\":\"fo-a\",\"name\":\"B\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-c\",\"parentFolderId\":\"fo-b\",\"name\":\"C\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fo-d\",\"name\":\"D (no parent field)\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-1\",\"parentFolderId\":\"ring-2\",\"name\":\"R1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"ring-2\",\"parentFolderId\":\"ring-1\",\"name\":\"R2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d1\",\"parentFolderId\":null,\"name\":\"d1\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d2\",\"parentFolderId\":\"d1\",\"name\":\"d2\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d3\",\"parentFolderId\":\"d2\",\"name\":\"d3\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d4\",\"parentFolderId\":\"d3\",\"name\":\"d4\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d5\",\"parentFolderId\":\"d4\",\"name\":\"d5\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d6\",\"parentFolderId\":\"d5\",\"name\":\"d6\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d7\",\"parentFolderId\":\"d6\",\"name\":\"d7\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d8\",\"parentFolderId\":\"d7\",\"name\":\"d8\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d9\",\"parentFolderId\":\"d8\",\"name\":\"d9\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d10\",\"parentFolderId\":\"d9\",\"name\":\"d10\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d11\",\"parentFolderId\":\"d10\",\"name\":\"d11\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d12\",\"parentFolderId\":\"d11\",\"name\":\"d12\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d13\",\"parentFolderId\":\"d12\",\"name\":\"d13\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d14\",\"parentFolderId\":\"d13\",\"name\":\"d14\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d15\",\"parentFolderId\":\"d14\",\"name\":\"d15\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d16\",\"parentFolderId\":\"d15\",\"name\":\"d16\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d17\",\"parentFolderId\":\"d16\",\"name\":\"d17\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d18\",\"parentFolderId\":\"d17\",\"name\":\"d18\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d19\",\"parentFolderId\":\"d18\",\"name\":\"d19\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d20\",\"parentFolderId\":\"d19\",\"name\":\"d20\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d21\",\"parentFolderId\":\"d20\",\"name\":\"d21\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d22\",\"parentFolderId\":\"d21\",\"name\":\"d22\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d23\",\"parentFolderId\":\"d22\",\"name\":\"d23\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d24\",\"parentFolderId\":\"d23\",\"name\":\"d24\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d25\",\"parentFolderId\":\"d24\",\"name\":\"d25\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d26\",\"parentFolderId\":\"d25\",\"name\":\"d26\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d27\",\"parentFolderId\":\"d26\",\"name\":\"d27\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d28\",\"parentFolderId\":\"d27\",\"name\":\"d28\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d29\",\"parentFolderId\":\"d28\",\"name\":\"d29\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d30\",\"parentFolderId\":\"d29\",\"name\":\"d30\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d31\",\"parentFolderId\":\"d30\",\"name\":\"d31\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"d32\",\"parentFolderId\":\"d31\",\"name\":\"d32\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-2\",\"id\":\"fo-x\",\"parentFolderId\":null,\"name\":\"X\",\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T03:00:00.000Z\"}]",
+      "aregoland_space_index_settings": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"sp-haus-1\",\"defaultRetentionMode\":\"days\",\"defaultRetentionValue\":30}]",
+      "aregoland_space_index_tags": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:rot\",\"fileId\":\"fi-1\",\"tag\":\"rot\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Blau\",\"fileId\":\"fi-1\",\"tag\":\"Blau\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-3:ROT\",\"fileId\":\"fi-3\",\"tag\":\"ROT\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:ärger\",\"fileId\":\"fi-1\",\"tag\":\"ärger\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"fi-1:Zebra\",\"fileId\":\"fi-1\",\"tag\":\"Zebra\"}]",
+      "aregoland_space_index_versions": "[{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-1\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-1\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T05:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-2\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-1/v-2\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-3\",\"fileId\":\"fi-1\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/shared\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T06:00:00.000Z\"},{\"updatedAt\":\"2026-10-21T07:00:00.000Z\",\"spaceId\":\"sp-haus-1\",\"id\":\"v-4\",\"fileId\":\"fi-5\",\"storageProvider\":\"custom-s3\",\"storageKey\":\"space-cloud/sp-haus-1/fi-5\",\"mimeType\":\"text/plain\",\"sizeBytes\":2,\"createdByDeviceId\":\"dev-me\",\"createdAt\":\"2026-10-21T02:00:00.000Z\",\"archivedAt\":\"2026-10-21T07:00:00.000Z\"}]"
+    }
+  ],
+  "sources": [
+    "src/app/lib/space-cloud-api.ts"
+  ],
+  "space": "sp-haus-1"
+}

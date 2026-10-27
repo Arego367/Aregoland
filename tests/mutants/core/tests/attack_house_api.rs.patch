@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_api.rs
++++ b/core/src/cards/cloud/house_api.rs
+@@ -553,7 +553,7 @@
+             let mut o = Jv::obj();
+             o.set("position", Jv::Num(i as f64));
+             o.set("provider", p.get("provider").cloned().unwrap_or(Jv::Null));
+-            o.set("config", non_secret(&provider, p.get("config")).unwrap_or(Jv::Obj(Jv::obj())));
++            o.set("config", p.get("config").cloned().unwrap_or(Jv::Obj(Jv::obj()))); // mutant 3835ct: the chain answer keeps the secrets; let _ = &provider;
+             Jv::Obj(o)
+         })
+         .collect();

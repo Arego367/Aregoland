@@ -27,7 +27,6 @@ import {
   distributeSpaceProviderChainSecrets,
   getSpaceFolderProviderFullConfig,
   readSpaceFolderProviderSecrets,
-  extractNonSecretConfig,
   isSpaceFounderDevice,
 } from '@/app/lib/space-cloud-folder-secret-sync';
 // 524bv: Direkt-Transfer der Haus-Wolke — Eigenbau-Adapter + resumabler Motor,
@@ -57,6 +56,7 @@ import {
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
+import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
 // 524a A5 — der Metadaten-Index der HAUS-Wolke lebt lokal (space-cloud-index-sync.ts)
 // und gleicht sich P2P über die Haus-Sync zwischen den Mitgliedern ab. Die
@@ -74,9 +74,21 @@ import {
   type SpaceIndexFileRecord,
   type SpaceIndexFileVersionRecord,
   type SpaceIndexFileTagRecord,
-  type SpaceIndexSettingsRecord,
   type SpaceIndexFileDeleteRequestRecord,
 } from '@/app/lib/space-cloud-index-sync';
+
+// 3835ct: the house cloud's API rules are the core's (`core/src/cards/cloud/house_api.rs`,
+// part `houseApi`, card 10 10.57): the views and records, the lists and the
+// tag filter, the folder tree, the purge keys, the archived copies, the delete
+// requests, the provider chain (the accepted providers: S3 style and WebDAV,
+// „Eigener PC" only in the desktop shell), settings, versions and key forms.
+// This device's slots and a full storage are part `houseRelay`'s.
+const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseApi: q });
+const askRelay = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseRelay: q });
+const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
+const J2 = <T>(text: string): T => JSON.parse(text) as T;
+/** Every way in waits for the cards module (its rules are read synchronously below). */
+const ready = async (): Promise<void> => { if (!cardsReady()) await whenCards(); };
 
 export interface SpaceCloudFolder {
   id: string;
@@ -198,114 +210,151 @@ function sortByName<T extends { name: string }>(items: T[]): T[] {
 // den Stand (Backfill in den Index). Schreibwege spiegeln in den Index + pushen.
 
 function indexToSpaceFolder(r: SpaceIndexFolderRecord): SpaceCloudFolder {
-  return {
-    id: r.id,
-    owner_space_id: r.spaceId,
-    parent_folder_id: r.parentFolderId,
-    name: r.name, // Klartext
-    created_by_device_id: r.createdByDeviceId,
-    created_at: r.createdAt,
-    updated_at: r.updatedAt,
-  };
+  return J2(ask<string>({ q: 'folderView', record: J(r) }));
 }
 
 function indexToSpaceFile(r: SpaceIndexFileRecord, tags: string[]): SpaceCloudFile {
-  return {
-    id: r.id,
-    owner_space_id: r.spaceId,
-    folder_id: r.folderId,
-    name: r.name, // Klartext
-    mime_type: r.mimeType,
-    size_bytes: r.sizeBytes,
-    storage_provider: r.storageProvider,
-    storage_key: r.storageKey,
-    created_by_device_id: r.createdByDeviceId,
-    created_at: r.createdAt,
-    content_at: r.contentAt ?? null,
-    mls_epoch: r.mlsEpoch,
-    folder_key_id: r.folderKeyId,
-    content_hash: r.contentHash ?? null,
-    deletable_after: r.deletableAfter,
-    recipient_device_id: r.recipientDeviceId,
-    recipient_user_file_id: r.recipientUserFileId,
-    recipient_received_at: r.recipientReceivedAt,
-    deleted_at: r.deletedAt,
-    retention_mode: r.retentionMode,
-    retention_value: r.retentionValue,
-    tags,
-  };
+  return J2(ask<string>({ q: 'fileView', record: J(r), tags: J(tags) }));
 }
 
 function indexToSpaceVersion(r: SpaceIndexFileVersionRecord): SpaceCloudFileVersion {
-  return {
-    id: r.id,
-    file_id: r.fileId,
-    storage_provider: r.storageProvider,
-    storage_key: r.storageKey,
-    mime_type: r.mimeType,
-    size_bytes: r.sizeBytes,
-    mls_epoch: r.mlsEpoch,
-    folder_key_id: r.folderKeyId,
-    created_by_device_id: r.createdByDeviceId,
-    created_at: r.createdAt,
-    archived_at: r.archivedAt,
-  };
+  return J2(ask<string>({ q: 'versionView', record: J(r) }));
 }
 
 /** Server-Ordner (Name BEREITS entschlüsselt) → Index-Record. */
 function spaceFolderToIndex(f: SpaceCloudFolder): SpaceIndexFolderRecord {
-  return {
-    spaceId: f.owner_space_id,
-    id: f.id,
-    updatedAt: f.updated_at || f.created_at || new Date(0).toISOString(),
-    parentFolderId: f.parent_folder_id,
-    name: f.name,
-    createdByDeviceId: f.created_by_device_id,
-    createdAt: f.created_at,
-  };
+  return J2(ask<string>({ q: 'folderRecord', view: J(f) }));
 }
 
 /** Server-Datei (Name BEREITS entschlüsselt) → Index-Record. */
 function spaceFileToIndex(f: SpaceCloudFile): SpaceIndexFileRecord {
-  return {
-    spaceId: f.owner_space_id,
-    id: f.id,
-    updatedAt: f.created_at || new Date(0).toISOString(),
-    folderId: f.folder_id,
-    name: f.name,
-    mimeType: f.mime_type,
-    sizeBytes: f.size_bytes,
-    storageProvider: f.storage_provider,
-    storageKey: f.storage_key,
-    createdByDeviceId: f.created_by_device_id,
-    createdAt: f.created_at,
-    mlsEpoch: f.mls_epoch ?? null,
-    folderKeyId: f.folder_key_id ?? null,
-    ...(f.content_hash ? { contentHash: f.content_hash } : {}),
-    deletableAfter: f.deletable_after ?? null,
-    recipientDeviceId: f.recipient_device_id ?? null,
-    recipientUserFileId: f.recipient_user_file_id ?? null,
-    recipientReceivedAt: f.recipient_received_at ?? null,
-    deletedAt: f.deleted_at ?? null,
-    retentionMode: f.retention_mode ?? null,
-    retentionValue: f.retention_value ?? null,
-  };
+  return J2(ask<string>({ q: 'fileRecord', view: J(f) }));
 }
 
-/** Schlagwörter je Datei eines Hauses aus dem lokalen Tag-Topf. */
-function spaceTagMap(spaceId: string): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  for (const t of readSpaceRecords<SpaceIndexFileTagRecord>('fileTag', spaceId)) {
-    const list = map.get(t.fileId);
-    if (list) list.push(t.tag);
-    else map.set(t.fileId, [t.tag]);
-  }
-  return map;
-}
 
 /** 524a A6a: aktuelle Tag-Liste einer Haus-Datei aus dem lokalen Index (sortiert). */
 function spaceTagsForFile(spaceId: string, fileId: string): string[] {
-  return [...(spaceTagMap(spaceId).get(fileId) ?? [])].sort();
+  return J2(ask<string>({ q: 'tags', spaceId, fileId: J(fileId) }));
+}
+
+// ── 3835ct: the house cloud's API rules, one by one ──────────────────────────
+
+/** The folders under `parent` (`null` = top level), as views — sorted by name by the caller. */
+function foldersUnder(spaceId: string, parent: string | null): SpaceCloudFolder[] {
+  return J2(ask<string>({ q: 'folders', spaceId, parent: J(parent) }));
+}
+
+/** A folder's files outside the trash; with a tag, only those carrying it (any case). */
+function filesIn(spaceId: string, folderId: string, tagFilter?: string): SpaceCloudFile[] {
+  return J2(ask<string>({ q: 'files', spaceId, folderId: J(folderId), tag: J(tagFilter) }));
+}
+
+/** The trashed files of a house. */
+function trashOf(spaceId: string): SpaceCloudFile[] {
+  return J2(ask<string>({ q: 'trash', spaceId }));
+}
+
+/** The tag edit: which tags go and which come, compared trimmed and in lower case. */
+function tagDiff(oldTags: ReadonlyArray<string>, newTags: ReadonlyArray<string>): { remove: string[]; add: string[] } {
+  return J2(ask<string>({ q: 'tagDiff', old: J(oldTags), new: J(newTags) }));
+}
+
+/** A new folder: the view the caller gets and the index record made from it. */
+function newFolder(spaceId: string, id: string, parent: string | null, name: string, actor: string, nowIso: string): { view: SpaceCloudFolder; record: SpaceIndexFolderRecord } {
+  return J2(ask<string>({ q: 'newFolder', spaceId, id, parent: J(parent), name: J(name), actor, now: nowIso }));
+}
+
+/** A committed file on a direct-capable provider: the view. */
+function newFile(
+  spaceId: string,
+  actor: string,
+  nowIso: string,
+  storageProvider: string,
+  args: { file_id: string; folder_id: string; name: string; mime_type: string; size_bytes: number; storage_key: string; mls_epoch?: number | null; folder_key_id?: string | null; content_hash: string; deletable_after?: string | null },
+): SpaceCloudFile {
+  return J2(ask<string>({ q: 'newFile', spaceId, actor, now: nowIso, provider: storageProvider, args: J(args) }));
+}
+
+/** One more level under `parent` must fit. */
+function createFolderOk(spaceId: string, parent: string | null): boolean {
+  return ask<boolean>({ q: 'createOk', spaceId, parent: J(parent) });
+}
+
+/** Not into itself or below itself, and the moved subtree still fits; the refusal or null. */
+function moveFolderCheck(spaceId: string, folderId: string, newParent: string | null): string | null {
+  return ask<string | null>({ q: 'moveCheck', spaceId, folderId: J(folderId), parent: J(newParent) });
+}
+
+/** A folder and every folder below it. */
+function folderSubtree(spaceId: string, folderId: string): string[] {
+  return J2(ask<string>({ q: 'subtree', spaceId, folderId: J(folderId) }));
+}
+
+/** The files (trashed ones too) lying in a subtree. */
+function subtreeFiles(spaceId: string, subtree: string[]): SpaceIndexFileRecord[] {
+  return J2(ask<string>({ q: 'subtreeFiles', spaceId, subtree: J(subtree) }));
+}
+
+/** A file stays: its folder and those above it inside the subtree stay with it. */
+function keepHolders(spaceId: string, from: string, subtree: string[], keep: string[]): string[] {
+  return J2(ask<string>({ q: 'keepUp', spaceId, from: J(from), subtree: J(subtree), keep: J(keep) }));
+}
+
+/** The keys a permanent delete removes: the content and every version, each once, none another record still uses. */
+function purgeKeys(spaceId: string, fileRec: SpaceIndexFileRecord): string[] {
+  return J2(ask<string>({ q: 'purgeKeys', spaceId, file: J(fileRec) }));
+}
+
+/** A first content hash binds only to a record without one that still points at the body read. */
+function contentHashOk(existing: SpaceIndexFileRecord, storageKey: string, contentHash: string): boolean {
+  return ask<boolean>({ q: 'contentHashOk', record: J(existing), storageKey: J(storageKey), contentHash: J(contentHash) });
+}
+
+/** The archived copy of a file's current state. */
+function archiveRecord(spaceId: string, versionId: string, fileId: string, prev: SpaceIndexFileRecord, nowIso: string): SpaceIndexFileVersionRecord {
+  return J2(ask<string>({ q: 'archiveRecord', spaceId, id: versionId, fileId: J(fileId), prev: J(prev), now: nowIso }));
+}
+
+/** A member's delete request. */
+function newDeleteRequest(spaceId: string, id: string, nowIso: string, spaceFileId: string, requestedByDeviceId: string, reason: string): SpaceIndexFileDeleteRequestRecord {
+  return J2(ask<string>({ q: 'newDeleteRequest', spaceId, id, now: nowIso, spaceFileId: J(spaceFileId), requestedBy: requestedByDeviceId, reason: J(reason) }));
+}
+
+/** The decision as a new stamp of the same request. */
+function decidedRequest(rec: SpaceIndexFileDeleteRequestRecord, accept: boolean, actor: string, nowIso: string, reason: string): SpaceIndexFileDeleteRequestRecord {
+  return J2(ask<string>({ q: 'decided', record: J(rec), accept, actor, now: nowIso, reason: J(reason) }));
+}
+
+/** A house's delete requests (only the open ones unless `all`). */
+function deleteRequestsOf(spaceId: string, all: boolean): SpaceCloudFileDeleteRequest[] {
+  return J2(queryCardOr<string, string>(CoreCard.Cloud, { houseApi: { q: 'deleteRequests', spaceId, all } }, '[]'));
+}
+
+
+/** The folder's chain on this device: its slots by position, without secrets. */
+function chainOf(spaceId: string, folderId: string, desktopShell: boolean): SpaceFolderProviderChainResponse {
+  return J2(ask<string>({ q: 'chain', spaceId, folderId, desktopShell }));
+}
+
+/** A chain just set: positions from the input order, the non-secret config. */
+function chainResult(spaceId: string, folderId: string, bound: Array<{ provider: string; config?: Record<string, unknown> }>, desktopShell: boolean): SpaceFolderProviderChainResponse {
+  return J2(ask<string>({ q: 'chainResult', spaceId, folderId, bound: J(bound), desktopShell }));
+}
+
+/** The configs of this folder's „Eigener PC" slots, in store order. */
+function desktopSlotConfigs(spaceId: string, folderId: string): Array<Record<string, unknown> | undefined> {
+  return J2(ask<string>({ q: 'desktopConfigs', spaceId, folderId }));
+}
+
+/** The house's default retention (all versions when none was set). */
+function settingsOf(spaceId: string): SpaceCloudSettings {
+  return J2(ask<string>({ q: 'settings', spaceId }));
+}
+
+/** A file's current state, its versions newest first and the retention it follows; null when unknown. */
+function fileVersionsOf(spaceId: string, fileId: string): SpaceFileVersionsResponse | null {
+  const out = ask<string | null>({ q: 'versions', spaceId, fileId: J(fileId) });
+  return out === null ? null : J2(out);
 }
 
 /** Frisch geschriebene Server-Datei in den Index spiegeln + an die Mitglieder pushen. */
@@ -329,19 +378,16 @@ function patchSpaceFileIndex(fileId: string, patch: Partial<SpaceIndexFileRecord
  */
 export function recordSpaceFileContentHash(fileId: string, storageKey: string, contentHash: string): boolean {
   const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
-  if (!existing || existing.contentHash || existing.storageKey !== storageKey) return false;
-  if (!/^[0-9a-f]{64}$/.test(contentHash)) return false;
+  if (!existing || !contentHashOk(existing, storageKey, contentHash)) return false;
   saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...existing, contentHash }));
   return true;
 }
 
 export async function listSpaceFolders(actor: string, spaceId: string, parentFolderId: string | null): Promise<SpaceCloudFolder[]> {
+  await ready();
   // 524a A6a: index-only — der Server hält die Haus-Ordner-Liste nicht mehr.
   // Der Index füllt sich über die Haus-Sync (A5), Namen liegen im Klartext.
-  const wantParent = parentFolderId ?? null;
-  const local = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)
-    .filter((r) => (r.parentFolderId ?? null) === wantParent);
-  return sortByName(local.map(indexToSpaceFolder));
+  return sortByName(foldersUnder(spaceId, parentFolderId ?? null));
 }
 
 export async function listSpaceFiles(
@@ -351,72 +397,22 @@ export async function listSpaceFiles(
   folderId: string,
   tagFilter?: string,
 ): Promise<SpaceCloudFile[]> {
+  await ready();
   // 524a A6a: index-only — der Server hält die Haus-Datei-Liste nicht mehr.
   // Papierkorb-Dateien (`deletedAt`) bleiben außen vor — die hat
   // `listSpaceTrashFiles`. Namen liegen im Klartext im Haus-Wolke-Index (A5).
-  const trimmedTag = (tagFilter ?? '').trim();
-  const tags = spaceTagMap(spaceId);
-  const localAll = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
-    .filter((r) => r.folderId === folderId && !r.deletedAt);
-  const filtered = trimmedTag
-    ? localAll.filter((r) => (tags.get(r.id) ?? []).some((t) => t.toLowerCase() === trimmedTag.toLowerCase()))
-    : localAll;
-  return filtered.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
+  return filesIn(spaceId, folderId, tagFilter);
 }
 
 /**
- * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Seit
- * die Ordner index-only sind (A6b) prüft das kein Server mehr — die Grenze
- * hält jetzt `createSpaceFolder`/`moveSpaceFolder` selbst (sonst war der
- * Fehler-Zweig der Oberfläche tot und ein Baum beliebig tief).
+ * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1), für
+ * die Meldung der Oberfläche. Die Grenze selbst hält der Kern (part `houseApi`,
+ * `createOk`/`moveCheck`, 3835ct) — beide Zahlen gleich halten.
  */
 export const MAX_SPACE_CLOUD_FOLDER_DEPTH = 32;
 
-/** Parent map of the house's folders from the local index. */
-function spaceFolderParents(spaceId: string): Map<string, string | null> {
-  const parents = new Map<string, string | null>();
-  for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parents.set(f.id, f.parentFolderId ?? null);
-  return parents;
-}
 
-/** Depth of a folder (top level = 1, root `null` = 0); a cycle counts as too deep. */
-function spaceFolderDepth(parents: Map<string, string | null>, folderId: string | null): number {
-  let depth = 0;
-  let cur = folderId;
-  const seen = new Set<string>();
-  while (cur) {
-    if (seen.has(cur)) return Number.POSITIVE_INFINITY;
-    seen.add(cur);
-    depth++;
-    cur = parents.get(cur) ?? null;
-  }
-  return depth;
-}
 
-/** Height of the subtree below (and including) a folder: a leaf = 1. */
-function spaceFolderHeight(parents: Map<string, string | null>, folderId: string): number {
-  const children = new Map<string, string[]>();
-  for (const [id, parent] of parents) {
-    if (!parent) continue;
-    const list = children.get(parent) ?? [];
-    list.push(id);
-    children.set(parent, list);
-  }
-  let height = 0;
-  let level = [folderId];
-  const seen = new Set<string>();
-  while (level.length > 0 && height <= MAX_SPACE_CLOUD_FOLDER_DEPTH) {
-    height++;
-    const next: string[] = [];
-    for (const id of level) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      next.push(...(children.get(id) ?? []));
-    }
-    level = next;
-  }
-  return height;
-}
 
 export async function createSpaceFolder(
   signingKey: SigningKey,
@@ -425,24 +421,14 @@ export async function createSpaceFolder(
   name: string,
   parentFolderId: string | null,
 ): Promise<SpaceCloudFolder> {
+  await ready();
   void signingKey;
   // A6b (524cs): Haus-Ordner sind reine Metadaten — index-only, id client-seitig
   // gemintet, Klartext-Name direkt in den Haus-Index (kein Server: POST
   // /space-cloud-folder ist gedroppt). Der Index gleicht über die Haus-Sync ab.
-  if (spaceFolderDepth(spaceFolderParents(spaceId), parentFolderId ?? null) + 1 > MAX_SPACE_CLOUD_FOLDER_DEPTH) {
-    throw new Error('max_depth_exceeded');
-  }
-  const nowIso = new Date().toISOString();
-  const folder: SpaceCloudFolder = {
-    id: `scfolder-${crypto.randomUUID()}`,
-    owner_space_id: spaceId,
-    parent_folder_id: parentFolderId ?? null,
-    name,
-    created_by_device_id: actor,
-    created_at: nowIso,
-    updated_at: nowIso,
-  };
-  saveAndBroadcastSpaceRecord('folder', stampSpaceIndex(spaceFolderToIndex(folder)), 'add');
+  if (!createFolderOk(spaceId, parentFolderId ?? null)) throw new Error('max_depth_exceeded');
+  const { view: folder, record } = newFolder(spaceId, `scfolder-${crypto.randomUUID()}`, parentFolderId ?? null, name, actor, new Date().toISOString());
+  saveAndBroadcastSpaceRecord('folder', stampSpaceIndex(record), 'add');
   return folder;
 }
 
@@ -453,6 +439,7 @@ export async function renameSpaceFolder(
   folderId: string,
   newName: string,
 ): Promise<SpaceCloudFolder> {
+  await ready();
   void signingKey;
   void actor;
   // A6b (524cs): index-only — Klartext-Name direkt patchen, kein Server (PATCH
@@ -471,21 +458,17 @@ export async function moveSpaceFolder(
   folderId: string,
   newParentFolderId: string | null,
 ): Promise<SpaceCloudFolder> {
+  await ready();
   void signingKey;
   void actor;
   // A6b (524cs): index-only — nur den Eltern-Ordner umhängen, kein Server (PATCH
   // /space-cloud-folder ist gedroppt).
   const existing = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
   if (!existing) throw new Error('folder_not_found');
-  const parents = spaceFolderParents(spaceId);
   // Not into itself or below itself (that would cut the subtree off the tree as
   // a cycle), and the moved subtree must still fit under the depth limit.
-  for (let cur = newParentFolderId ?? null, guard = 0; cur && guard <= parents.size; cur = parents.get(cur) ?? null, guard++) {
-    if (cur === folderId) throw new Error('folder_move_into_itself');
-  }
-  if (spaceFolderDepth(parents, newParentFolderId ?? null) + spaceFolderHeight(parents, folderId) > MAX_SPACE_CLOUD_FOLDER_DEPTH) {
-    throw new Error('max_depth_exceeded');
-  }
+  const refused = moveFolderCheck(spaceId, folderId, newParentFolderId ?? null);
+  if (refused) throw new Error(refused);
   const updated = stampSpaceIndex({ ...existing, parentFolderId: newParentFolderId ?? null });
   saveAndBroadcastSpaceRecord('folder', updated);
   return indexToSpaceFolder(updated);
@@ -498,6 +481,7 @@ export async function deleteSpaceFolder(
   folderId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  await ready();
   void signingKey;
   void actor;
   void delegation;
@@ -507,29 +491,20 @@ export async function deleteSpaceFolder(
   // then out of the index. Until 2912w only the records went, and the bytes lay
   // at the provider for good with nothing pointing at them. What could not be
   // deleted stays, with the folders holding it.
-  const parents = spaceFolderParents(spaceId);
-  const subtree = new Set<string>([folderId]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const [id, parent] of parents) {
-      if (parent && subtree.has(parent) && !subtree.has(id)) { subtree.add(id); grew = true; }
-    }
-  }
-  const keep = new Set<string>();
+  const subtree = folderSubtree(spaceId, folderId);
+  let keep: string[] = [];
   const reasons: string[] = [];
-  for (const file of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((f) => subtree.has(f.folderId))) {
+  for (const file of subtreeFiles(spaceId, subtree)) {
     try {
       await deleteSpaceFileBytes(spaceId, file);
       await removeSpaceFileFromIndex(spaceId, file.id);
     } catch (err) {
       reasons.push(err instanceof Error ? err.message : String(err));
-      for (let id: string | null = file.folderId, guard = 0; id && subtree.has(id) && !keep.has(id) && guard <= parents.size; id = parents.get(id) ?? null, guard++) {
-        keep.add(id);
-      }
+      keep = keepHolders(spaceId, file.folderId, subtree, keep);
     }
   }
   for (const id of subtree) {
-    if (!keep.has(id)) await removeAndBroadcastSpaceRecord('folder', spaceId, id);
+    if (!keep.includes(id)) await removeAndBroadcastSpaceRecord('folder', spaceId, id);
   }
   if (reasons.length) throw new SpaceFolderDeleteIncompleteError(reasons.length, reasons);
 }
@@ -564,17 +539,7 @@ async function deleteSpaceFileBytes(spaceId: string, fileRec: SpaceIndexFileReco
   }
   const adapter = buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider);
   if (!adapter) throw new Error('purge_secret_missing');
-  const ownVersions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-    .filter((v) => v.fileId === fileRec.id);
-  const ownVersionIds = new Set(ownVersions.map((v) => v.id));
-  // Each key once, and none that a record OUTSIDE this file still uses.
-  const keys = Array.from(new Set([fileRec.storageKey, ...ownVersions.map((v) => v.storageKey)]))
-    .filter((key) => !!key
-      && !readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
-        .some((f) => f.id !== fileRec.id && f.storageKey === key)
-      && !readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-        .some((v) => !ownVersionIds.has(v.id) && v.storageKey === key));
-  for (const key of keys) await adapter.delete(key);
+  for (const key of purgeKeys(spaceId, fileRec)) await adapter.delete(key);
 }
 
 /** Entfernt eine Datei samt Tags und Versionen aus dem lokalen Index (Broadcast). */
@@ -610,6 +575,7 @@ export async function getSpaceUploadUrl(
   spaceId: string,
   folderId: string,
 ): Promise<SpaceUploadUrlResponse> {
+  await ready();
   void signingKey;
   void actor;
   // Auf einer BRÜCKE den Upload client-seitig seeden (kein Server): file_id/
@@ -657,6 +623,7 @@ export async function commitSpaceFile(
     deletable_after?: string | null;
   },
 ): Promise<SpaceCloudFile> {
+  await ready();
   const storageProvider = args.storage_provider ?? '';
   // 524ck A6b-pre: direkt-fähiger Anbieter → der ganze Schreibweg ist client-
   // seitig (Bytes liefen direkt bzw. via Brücken-Relay), KEIN Server-Commit. Der
@@ -666,29 +633,7 @@ export async function commitSpaceFile(
   // nicht die Plattform-Frage: ein Mitglied hat seine Bytes über die Brücke
   // geschoben und schreibt die Datei-Zeile trotzdem selbst (kein Server-Commit).
   if (isClientSideProvider(storageProvider)) {
-    const file: SpaceCloudFile = {
-      id: args.file_id,
-      owner_space_id: spaceId,
-      folder_id: args.folder_id,
-      name: args.name, // Klartext; Bytes liegen verschlüsselt beim Anbieter
-      mime_type: args.mime_type,
-      size_bytes: args.size_bytes,
-      storage_provider: storageProvider,
-      storage_key: args.storage_key,
-      created_by_device_id: actor,
-      created_at: new Date().toISOString(),
-      mls_epoch: args.mls_epoch ?? null,
-      folder_key_id: args.folder_key_id ?? null,
-      content_hash: args.content_hash,
-      deletable_after: args.deletable_after ?? null,
-      recipient_device_id: null,
-      recipient_user_file_id: null,
-      recipient_received_at: null,
-      deleted_at: null,
-      retention_mode: null,
-      retention_value: null,
-      tags: [],
-    };
+    const file = newFile(spaceId, actor, new Date().toISOString(), storageProvider, args);
     mirrorSpaceFile(file);
     return file;
   }
@@ -707,6 +652,7 @@ export async function setSpaceFileDeletableAfter(
   deletableAfter: string | null,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
+  await ready();
   // 524ck A6b-pre: Lösch-Kennzeichen ist reine Metadaten — index-only.
   patchSpaceFileIndex(fileId, { deletableAfter: deletableAfter ?? null });
   const rec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
@@ -727,6 +673,7 @@ export async function addSpaceFileTag(
   tag: string,
   delegation?: DelegationGrant | null,
 ): Promise<string[]> {
+  await ready();
   const trimmed = tag.trim();
   if (!trimmed) throw new Error('addSpaceFileTag: empty tag');
   // 524a A6a: kein Server-POST mehr — Tag-Record nur lokal in den Haus-Wolke-
@@ -745,6 +692,7 @@ export async function removeSpaceFileTag(
   tag: string,
   delegation?: DelegationGrant | null,
 ): Promise<string[]> {
+  await ready();
   const trimmed = tag.trim();
   if (!trimmed) throw new Error('removeSpaceFileTag: empty tag');
   // 524a A6a: kein Server-DELETE mehr — Tag-Record nur lokal entfernen + Lösch-
@@ -764,20 +712,8 @@ export async function setSpaceFileTags(
   newTags: ReadonlyArray<string>,
   delegation?: DelegationGrant | null,
 ): Promise<string[]> {
-  const norm = (s: string) => s.trim().toLowerCase();
-  const oldLower = new Map<string, string>();
-  for (const t of oldTags) oldLower.set(norm(t), t.trim());
-  const newLower = new Map<string, string>();
-  for (const t of newTags) newLower.set(norm(t), t.trim());
-
-  const toRemove: string[] = [];
-  for (const [key, original] of oldLower) {
-    if (!newLower.has(key)) toRemove.push(original);
-  }
-  const toAdd: string[] = [];
-  for (const [key, original] of newLower) {
-    if (!oldLower.has(key)) toAdd.push(original);
-  }
+  await ready();
+  const { remove: toRemove, add: toAdd } = tagDiff(oldTags, newTags);
 
   let latest: string[] = [...oldTags];
   for (const tag of toRemove) {
@@ -841,20 +777,7 @@ export function createSpaceCloudFileDeleteRequest(
   reason: string,
 ): { request_id: string } {
   const requestId = crypto.randomUUID();
-  const now = new Date().toISOString();
-  saveAndBroadcastSpaceRecord('fileDeleteRequest', {
-    spaceId,
-    id: requestId,
-    updatedAt: now,
-    spaceFileId,
-    requestedByDeviceId,
-    reason: (reason || '').slice(0, 500),
-    status: 'pending',
-    decidedByDeviceId: '',
-    decidedAt: '',
-    decidedReason: '',
-    createdAt: now,
-  }, 'add');
+  saveAndBroadcastSpaceRecord('fileDeleteRequest', newDeleteRequest(spaceId, requestId, new Date().toISOString(), spaceFileId, requestedByDeviceId, reason), 'add');
   return { request_id: requestId };
 }
 
@@ -863,9 +786,7 @@ export function listSpaceCloudFileDeleteRequests(
   spaceId: string,
   status: 'pending' | 'all' = 'pending',
 ): SpaceCloudFileDeleteRequest[] {
-  return readSpaceRecords<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', spaceId)
-    .filter((r) => status === 'all' || r.status === 'pending')
-    .map(deleteRequestIndexToApi);
+  return deleteRequestsOf(spaceId, status === 'all');
 }
 
 /**
@@ -880,6 +801,7 @@ export async function decideSpaceCloudFileDeleteRequest(
   decision: 'accept' | 'reject',
   reason: string,
 ): Promise<{ decision: string; status: string }> {
+  await ready();
   const rec = readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', requestId);
   if (!rec || rec.spaceId !== spaceId) {
     throw new Error('decideSpaceCloudFileDeleteRequest: request_not_found');
@@ -891,13 +813,7 @@ export async function decideSpaceCloudFileDeleteRequest(
   // over bytes that still lie at the provider.
   const fileRec = decision === 'accept' ? readSpaceRecord<SpaceIndexFileRecord>('file', rec.spaceFileId) : null;
   if (fileRec) await deleteSpaceFileBytes(spaceId, fileRec);
-  saveAndBroadcastSpaceRecord('fileDeleteRequest', stampSpaceIndex({
-    ...rec,
-    status,
-    decidedByDeviceId: actor,
-    decidedAt: new Date().toISOString(),
-    decidedReason: (reason || '').slice(0, 500),
-  }));
+  saveAndBroadcastSpaceRecord('fileDeleteRequest', stampSpaceIndex(decidedRequest(rec, decision === 'accept', actor, new Date().toISOString(), reason)));
   if (decision === 'accept') {
     await removeSpaceFileFromIndex(spaceId, rec.spaceFileId);
   }
@@ -921,20 +837,7 @@ export interface SpaceFolderProviderChainResponse {
   default_provider: string;
 }
 
-// A6b (524cs): direkt-fähige Haus-Anbieter (S3-Stil / WebDAV). sftp ist raus
-// (524bz); google-drive/onedrive sind im Haus-Editor nicht vorgesehen.
-const SPACE_ACCEPTED_PROVIDERS = ['custom-s3', 'webdav'];
 
-/**
- * Zur Auswahl gestellte Haus-Anbieter. „Eigener PC" (`aregoland-desktop`) kommt
- * NUR in der Desktop-Hülle dazu: ein Haus-Ordner kann auf dem PC eines
- * Verwalters liegen, und einrichten lässt er sich nur dort (der Wolke-Ordner
- * liegt auf dessen Platte). Der Ketten-Eintrag reist danach an die übrigen
- * Brücken — sie sehen, welcher PC den Speicher hält, ohne selbst zu schreiben.
- */
-function spaceAcceptedProviders(): string[] {
-  return isDesktopShell() ? [...SPACE_ACCEPTED_PROVIDERS, 'aregoland-desktop'] : [...SPACE_ACCEPTED_PROVIDERS];
-}
 
 /**
  * Bindet einen „eigener PC"-Ketten-Eintrag an genau den PC, auf dem er
@@ -950,11 +853,9 @@ function withSpaceDesktopSlotBinding(
   folderId: string,
 ): Record<string, unknown> | undefined {
   if (provider !== 'aregoland-desktop') return config;
-  const prefix = `${spaceId}:${folderId}:`;
   let existing: string | null = null;
-  for (const r of readSpaceFolderProviderSecrets()) {
-    if (!r.id.startsWith(prefix) || r.provider !== 'aregoland-desktop') continue;
-    existing = desktopSlotDeviceId(r.config);
+  for (const c of desktopSlotConfigs(spaceId, folderId)) {
+    existing = desktopSlotDeviceId(c);
     if (existing) break;
   }
   const bound = resolveDesktopSlotBinding({
@@ -971,22 +872,12 @@ export async function getSpaceFolderProviderChain(
   spaceId: string,
   folderId: string,
 ): Promise<SpaceFolderProviderChainResponse> {
+  await ready();
   void actor;
   // A6b: Die Haus-Provider-Kette lebt client-seitig im Brücken-Geheimnis-Store
   // (space-cloud-folder-secret-sync) — non-secret Config + Secrets liegen lokal,
   // P2P an die Brücken verteilt. Der frühere Server-Endpoint ist gedroppt.
-  const providers = readSpaceFolderProviderSecrets()
-    .filter((r) => r.spaceId === spaceId && r.folderId === folderId)
-    .map((r) => ({ position: r.position, provider: r.provider, config: { ...(r.config || {}) } }))
-    .sort((a, b) => a.position - b.position);
-  return {
-    folder_id: folderId,
-    space_id: spaceId,
-    providers,
-    accepted_providers: spaceAcceptedProviders(),
-    known_providers: spaceAcceptedProviders(),
-    default_provider: '',
-  };
+  return chainOf(spaceId, folderId, isDesktopShell());
 }
 
 export async function setSpaceFolderProviderChain(
@@ -997,6 +888,7 @@ export async function setSpaceFolderProviderChain(
   providers: Array<{ provider: string; config?: Record<string, unknown> }>,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceFolderProviderChainResponse> {
+  await ready();
   void signingKey;
   // 2949r: only a bridge sets the chain — the founder (any of his devices) or a
   // holder of a manage grant. Receivers refuse anyone else's secrets anyway.
@@ -1009,18 +901,7 @@ export async function setSpaceFolderProviderChain(
     provider: p.provider,
     config: withSpaceDesktopSlotBinding(p.provider, p.config, spaceId, folderId),
   }));
-  const result: SpaceFolderProviderChainResponse = {
-    folder_id: folderId,
-    space_id: spaceId,
-    providers: bound.map((p, i) => ({
-      position: i,
-      provider: p.provider,
-      config: extractNonSecretConfig(p.provider, p.config) ?? {},
-    })),
-    accepted_providers: spaceAcceptedProviders(),
-    known_providers: spaceAcceptedProviders(),
-    default_provider: '',
-  };
+  const result = chainResult(spaceId, folderId, bound, isDesktopShell());
   // Die Anbieter-Geheimnisse client-seitig auf den Brücken-Geräten halten.
   // (1) SYNCHRON lokal ablegen + weggefallene Slots prunen (Store geschrieben,
   //     bevor wir zurückkehren — das Wiring liest kein stale Geheimnis).
@@ -1054,7 +935,7 @@ export class SpaceProviderSecretStoreError extends Error {
 // ── 1224b: Upload mit Chain-Fallback (Haus-Wolke) ──────────────────────────
 
 function isProviderFullStatusSpace(status: number): boolean {
-  return status === 507 || status === 413;
+  return askRelay<boolean>({ q: 'full', status });
 }
 
 // ── 524bv: Direkt-Transfer-Adapter der HAUS-Wolke aus dem CLIENT-State ──────
@@ -1109,9 +990,9 @@ export function buildSpaceDirectAdapterByProvider(
 ): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
   folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
-  const prefix = `${spaceId}:${folderId}:`;
-  for (const r of readSpaceFolderProviderSecrets()) {
-    if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
+  // This device's slots of the chain with this provider, in store order (part `houseRelay`).
+  const slots = JSON.parse(askRelay<string>({ q: 'slots', spaceId, folderId, provider: J(provider), anyProvider: false, sorted: false })) as Array<{ position: number }>;
+  for (const r of slots) {
     const adapter = buildSpaceDirectAdapter(spaceId, folderId, r.position, provider);
     if (adapter) return adapter;
   }
@@ -1131,10 +1012,10 @@ export function buildSpaceDirectAdapterByProvider(
 function mintLocalSpaceFileId(): string { return `scfile-${crypto.randomUUID()}`; }
 function mintLocalSpaceVersionId(): string { return `cfilever-${crypto.randomUUID()}`; }
 function spaceCloudStorageKey(spaceId: string, fileId: string): string {
-  return `space-cloud/${spaceId}/${fileId}`;
+  return ask<string>({ q: 'storageKey', spaceId, fileId });
 }
 function spaceCloudVersionStorageKey(spaceId: string, fileId: string, versionId: string): string {
-  return `space-cloud/${spaceId}/${fileId}/v-${versionId}`;
+  return ask<string>({ q: 'storageKey', spaceId, fileId, versionId });
 }
 
 /**
@@ -1147,13 +1028,10 @@ function spaceCloudVersionStorageKey(spaceId: string, fileId: string, versionId:
  */
 function seedSpaceFolderUploadLocally(spaceId: string, folderId: string): SpaceUploadUrlResponse | null {
   folderId = spaceChainFolderId(spaceId, folderId); // 3764j: the top folder's chain
-  const prefix = `${spaceId}:${folderId}:`;
-  const usable = readSpaceFolderProviderSecrets()
-    .filter((r) => r.id.startsWith(prefix))
-    .map((r) => ({ position: r.position, provider: r.provider }))
+  // This device's slots of the chain by position (part `houseRelay`), the usable ones.
+  const usable = (JSON.parse(askRelay<string>({ q: 'slots', spaceId, folderId, anyProvider: true, sorted: true })) as Array<{ position: number; provider: string }>)
     .filter((r) => isDirectTransferSupported(r.provider)
-      && buildSpaceDirectAdapter(spaceId, folderId, r.position, r.provider) != null)
-    .sort((a, b) => a.position - b.position);
+      && buildSpaceDirectAdapter(spaceId, folderId, r.position, r.provider) != null);
   if (!usable.length) return null;
   const fileId = mintLocalSpaceFileId();
   const storageKey = spaceCloudStorageKey(spaceId, fileId);
@@ -1195,6 +1073,7 @@ export async function uploadBlobToSpaceChain(
   // Brücke (self). Vor dem Direkt-Upload prüft die Brücke die Raum-Rechte.
   directCtx?: { spaceId: string; folderId: string; requesterDeviceId?: string },
 ): Promise<{ provider: string; storage_key: string }> {
+  await ready();
   if (!candidates.length) throw new Error('space upload chain leer');
   // 524ca/856: Mitglied-Pfad. Ist dieses Gerät KEINE Brücke (kein Geheimnis für
   // irgendeinen Kandidaten), aber ein Haus-Ordner-Kontext liegt vor, dann die Bytes
@@ -1310,6 +1189,7 @@ export async function fetchSpaceCloudBlobDirect(
   // Relay 524ca gesetzt). Fehlt es → eigene Operation der Brücke (self).
   opts?: { size?: number; signal?: AbortSignal; requesterDeviceId?: string },
 ): Promise<Blob | null> {
+  await ready();
   // 524bx: Brücken-Durchsetzung — Raum-Recht „sehen" des Anfragenden prüfen, BEVOR
   // gelesen wird. Bei Verweigerung hart werfen (kein null-Rückfall auf den
   // Server-Weg, der das Gate umginge). self/Brücke/raumlos = erlaubt.
@@ -1345,6 +1225,7 @@ export async function deleteSpaceFile(
   fileId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  await ready();
   // 524ck A6b-pre: Soft-Delete (Papierkorb) ist reine Metadaten — index-only,
   // kein Server (A6a-Muster). Die Bytes bleiben beim Anbieter, bis purgeSpaceFile
   // sie entfernt. Rechte-Durchsetzung für Mitglieder sitzt an der Brücke (524bx);
@@ -1355,11 +1236,9 @@ export async function deleteSpaceFile(
 // ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
 
 export async function listSpaceTrashFiles(signingKey: SigningKey, actor: string, spaceId: string): Promise<SpaceCloudFile[]> {
+  await ready();
   // 524a A5: index-first — Papierkorb = Dateien mit gesetztem `deletedAt`.
-  const tags = spaceTagMap(spaceId);
-  return readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
-    .filter((r) => r.deletedAt)
-    .map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
+  return trashOf(spaceId);
 }
 
 export async function restoreSpaceFile(
@@ -1369,6 +1248,7 @@ export async function restoreSpaceFile(
   fileId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  await ready();
   // 524ck A6b-pre: aus dem Papierkorb zurück = reine Metadaten — index-only.
   patchSpaceFileIndex(fileId, { deletedAt: null });
 }
@@ -1380,6 +1260,7 @@ export async function purgeSpaceFile(
   fileId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  await ready();
   const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!fileRec) throw new Error('file_not_found');
   // 524ck A6b-pre / 2912w: the bytes (current content + every archived version)
@@ -1395,6 +1276,7 @@ export async function emptySpaceTrash(
   spaceId: string,
   delegation?: DelegationGrant | null,
 ): Promise<{ purged: number }> {
+  await ready();
   // 524ck A6b-pre: jede Papierkorb-Datei einzeln endgültig löschen — purgeSpaceFile
   // entscheidet je Anbieter direkt (Bytes selbst löschen, nur Brücke) vs. Server
   // (onedrive). Auf einem Mitglied ohne Geheimnis wirft purge → die Datei bleibt
@@ -1414,13 +1296,10 @@ export async function getSpaceCloudSettings(
   actor: string,
   spaceId: string,
 ): Promise<SpaceCloudSettings> {
+  await ready();
   // 524a A6a: index-only (Singleton-Record id = spaceId). Ohne lokalen Record
   // gilt der Default „alles behalten"; der Record entsteht beim ersten Setzen.
-  const local = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
-  if (local) {
-    return { default_retention_mode: local.defaultRetentionMode, default_retention_value: local.defaultRetentionValue };
-  }
-  return { default_retention_mode: 'all', default_retention_value: null };
+  return settingsOf(spaceId);
 }
 
 export async function setSpaceCloudSettings(
@@ -1430,6 +1309,7 @@ export async function setSpaceCloudSettings(
   mode: SpaceRetentionMode,
   value: number | null,
 ): Promise<SpaceCloudSettings> {
+  await ready();
   // 524a A6a: kein Server-PUT mehr — Einstellungen nur lokal in den Haus-Wolke-
   // Index spiegeln + an die Mitglieder pushen (Haus-Sync, A5).
   const settings = {
@@ -1450,34 +1330,14 @@ export async function getSpaceFileVersions(
   spaceId: string,
   fileId: string,
 ): Promise<SpaceFileVersionsResponse> {
+  await ready();
   // 524a A5: index-first, sofern die Datei im Index liegt. Die Aufbewahrungs-
   // Auflösung (Datei-Override sonst Haus-Default) rechnet der Client lokal.
-  const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   // The server list this fell back to is gone (2961e) — a file the index does
   // not know has no versions anywhere.
-  if (!fileRec) throw new Error('file_not_found');
-  const tags = spaceTagMap(spaceId).get(fileId) ?? [];
-  const versions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-    .filter((v) => v.fileId === fileId)
-    .sort((a, b) => (b.archivedAt > a.archivedAt ? 1 : -1));
-  let retention: SpaceFileVersionsResponse['retention'];
-  if (fileRec.retentionMode) {
-    retention = { mode: fileRec.retentionMode, value: fileRec.retentionValue, source: 'file' };
-  } else {
-    const settings = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
-    retention = {
-      mode: settings?.defaultRetentionMode ?? 'all',
-      value: settings?.defaultRetentionValue ?? null,
-      source: 'default',
-    };
-  }
-  return {
-    space_id: spaceId,
-    file_id: fileId,
-    current: indexToSpaceFile(fileRec, tags),
-    versions: versions.map(indexToSpaceVersion),
-    retention,
-  };
+  const out = fileVersionsOf(spaceId, fileId);
+  if (!out) throw new Error('file_not_found');
+  return out;
 }
 
 export async function getSpaceFileVersionUploadUrl(
@@ -1487,6 +1347,7 @@ export async function getSpaceFileVersionUploadUrl(
   fileId: string,
   mimeType: string,
 ): Promise<SpaceVersionUploadUrlResponse> {
+  await ready();
   void signingKey;
   void actor;
   void mimeType;
@@ -1522,19 +1383,12 @@ function isSpaceStorageKeyReferenced(
   storageKey: string,
   except: { fileId?: string; versionId?: string },
 ): boolean {
-  for (const f of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)) {
-    if (f.id !== except.fileId && f.storageKey === storageKey) return true;
-  }
-  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)) {
-    if (v.id !== except.versionId && v.storageKey === storageKey) return true;
-  }
-  return false;
+  return ask<boolean>({ q: 'referenced', spaceId, storageKey: J(storageKey), exceptFileId: J(except.fileId), exceptVersionId: J(except.versionId) });
 }
 
 /** Is this file's current state already archived as one of its versions? */
 function isArchivedAlready(spaceId: string, fileId: string, storageKey: string): boolean {
-  return readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-    .some((v) => v.fileId === fileId && v.storageKey === storageKey);
+  return ask<boolean>({ q: 'archived', spaceId, fileId: J(fileId), storageKey: J(storageKey) });
 }
 
 export async function commitSpaceFileVersion(
@@ -1555,6 +1409,7 @@ export async function commitSpaceFileVersion(
     content_hash: string;
   },
 ): Promise<SpaceCloudFile> {
+  await ready();
   const storageProvider = args.storage_provider ?? '';
   // 524ck A6b-pre: direkt-fähiger Anbieter → den bisherigen Aktuell-Stand lokal
   // als alte Version archivieren (Versions-ID lokal minten — der Server tat das
@@ -1562,25 +1417,7 @@ export async function commitSpaceFileVersion(
   if (isClientSideProvider(storageProvider)) {
     const prev = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
     if (prev && prev.storageKey !== args.storage_key && !isArchivedAlready(spaceId, args.file_id, prev.storageKey)) {
-      saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
-        spaceId,
-        id: mintLocalSpaceVersionId(),
-        updatedAt: '',
-        fileId: args.file_id,
-        storageProvider: prev.storageProvider,
-        storageKey: prev.storageKey,
-        mimeType: prev.mimeType,
-        sizeBytes: prev.sizeBytes,
-        mlsEpoch: prev.mlsEpoch,
-        folderKeyId: prev.folderKeyId,
-        ...(prev.contentHash ? { contentHash: prev.contentHash } : {}),
-        createdByDeviceId: prev.createdByDeviceId,
-        // 3005c: the file's creation proof backs the creator this version names.
-        ...(prev.createProof ? { createProof: prev.createProof } : {}),
-        // 2996p: when THIS content was uploaded, not when the file was first made.
-        createdAt: prev.contentAt || prev.createdAt,
-        archivedAt: new Date().toISOString(),
-      }), 'add');
+      saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex(archiveRecord(spaceId, mintLocalSpaceVersionId(), args.file_id, prev, new Date().toISOString())), 'add');
     }
     patchSpaceFileIndex(args.file_id, {
       storageKey: args.storage_key,
@@ -1610,6 +1447,7 @@ export async function restoreSpaceFileVersion(
   versionId: string,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
+  await ready();
   // 524ck A6b-pre: direkt-fähige Datei → lokal wiederherstellen. Der bisherige
   // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
   // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
@@ -1620,23 +1458,7 @@ export async function restoreSpaceFileVersion(
     if (versionRec) {
       const archive = fileRecDirect.storageKey !== versionRec.storageKey
         && !isArchivedAlready(spaceId, fileId, fileRecDirect.storageKey);
-      if (archive) saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
-        spaceId,
-        id: mintLocalSpaceVersionId(),
-        updatedAt: '',
-        fileId,
-        storageProvider: fileRecDirect.storageProvider,
-        storageKey: fileRecDirect.storageKey,
-        mimeType: fileRecDirect.mimeType,
-        sizeBytes: fileRecDirect.sizeBytes,
-        mlsEpoch: fileRecDirect.mlsEpoch,
-        folderKeyId: fileRecDirect.folderKeyId,
-        ...(fileRecDirect.contentHash ? { contentHash: fileRecDirect.contentHash } : {}),
-        createdByDeviceId: fileRecDirect.createdByDeviceId,
-        ...(fileRecDirect.createProof ? { createProof: fileRecDirect.createProof } : {}),
-        createdAt: fileRecDirect.contentAt || fileRecDirect.createdAt,
-        archivedAt: new Date().toISOString(),
-      }), 'add');
+      if (archive) saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex(archiveRecord(spaceId, mintLocalSpaceVersionId(), fileId, fileRecDirect, new Date().toISOString())), 'add');
       patchSpaceFileIndex(fileId, {
         storageKey: versionRec.storageKey,
         storageProvider: versionRec.storageProvider,
@@ -1670,6 +1492,7 @@ export async function deleteSpaceFileVersion(
   versionId: string,
   delegation?: DelegationGrant | null,
 ): Promise<void> {
+  await ready();
   // 524ck A6b-pre: direkt-fähige alte Version → die Bytes selbst beim Anbieter
   // löschen (nur Brücke) statt über den Server-Proxy, dann den Index-Record
   // entfernen. Ohne Geheimnis (Mitglied) NICHT entfernen — ehrlicher Fehler,
@@ -1706,6 +1529,7 @@ export async function setSpaceFileRetention(
   value: number | null,
   delegation?: DelegationGrant | null,
 ): Promise<SpaceCloudFile> {
+  await ready();
   // 524ck A6b-pre: Per-Datei-Retention ist reine Metadaten — index-only.
   patchSpaceFileIndex(fileId, { retentionMode: mode, retentionValue: value });
   const rec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
@@ -1722,3 +1546,39 @@ export async function setSpaceFileRetention(
 // nach Offline-Phase / Neuinstallation ist eine P2P-Anfrage an die Verteiler
 // (`requestSpaceCloudFolderKeys` / `requestSpaceCloudDelegation` in den
 // Sync-Modulen, Muster wie die Anbieter-Geheimnisse 524bw).
+
+/** 3835ct: the house cloud's API rules, one by one (the vectors `house-api.json` are written through these). */
+export const apiRules = {
+  folderView: indexToSpaceFolder,
+  fileView: indexToSpaceFile,
+  versionView: indexToSpaceVersion,
+  folderRecord: spaceFolderToIndex,
+  fileRecord: spaceFileToIndex,
+  newFolder,
+  newFile,
+  folders: foldersUnder,
+  files: filesIn,
+  trash: trashOf,
+  tags: spaceTagsForFile,
+  tagDiff,
+  createOk: createFolderOk,
+  moveCheck: moveFolderCheck,
+  subtree: folderSubtree,
+  subtreeFiles,
+  keepUp: keepHolders,
+  purgeKeys,
+  referenced: isSpaceStorageKeyReferenced,
+  archived: isArchivedAlready,
+  archiveRecord,
+  contentHashOk,
+  newDeleteRequest,
+  decided: decidedRequest,
+  deleteRequests: deleteRequestsOf,
+  chain: chainOf,
+  chainResult,
+  desktopConfigs: desktopSlotConfigs,
+  settings: settingsOf,
+  versions: fileVersionsOf,
+  storageKey: (spaceId: string, fileId: string, versionId?: string): string =>
+    (versionId === undefined ? spaceCloudStorageKey(spaceId, fileId) : spaceCloudVersionStorageKey(spaceId, fileId, versionId)),
+};

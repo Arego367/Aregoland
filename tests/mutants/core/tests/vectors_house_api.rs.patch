@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_api.rs
++++ b/core/src/cards/cloud/house_api.rs
+@@ -22,7 +22,7 @@
+ use crate::viewmodel::{Context, CoreError};
+ 
+ /// Top level = 1; a tree no deeper (`MAX_SPACE_CLOUD_FOLDER_DEPTH`).
+-pub const MAX_DEPTH: f64 = 32.0;
++pub const MAX_DEPTH: f64 = 33.0; // mutant 3835ct: one level more
+ /// Direct-capable house providers; „Eigener PC" only in the desktop shell.
+ const ACCEPTED: [&str; 2] = ["custom-s3", "webdav"];
+ const DESKTOP: &str = "aregoland-desktop";

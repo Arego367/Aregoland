@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-api.ts
++++ b/src/app/lib/space-cloud-api.ts
+@@ -384,7 +384,7 @@
+ }
+ 
+ export async function listSpaceFolders(actor: string, spaceId: string, parentFolderId: string | null): Promise<SpaceCloudFolder[]> {
+-  await ready();
++  // mutant 3835ct: the folder list asks the core without waiting for it
+   // 524a A6a: index-only — der Server hält die Haus-Ordner-Liste nicht mehr.
+   // Der Index füllt sich über die Haus-Sync (A5), Namen liegen im Klartext.
+   return sortByName(foldersUnder(spaceId, parentFolderId ?? null));
