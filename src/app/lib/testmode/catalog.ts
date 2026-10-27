@@ -3652,10 +3652,16 @@ const licencesList = scenarioOf({
  * hand nothing above the device's ceiling; a list of its own takes an item and
  * gives it back; an item is marked seen and unmarked. Everything it writes is
  * gone at the end — it is written on this device only and sent to no other.
+ *
+ * 3912: the feed's items are lazy chunks, the scenario's one fetch; on a
+ * device whose HTTP line stood still the ceiling step timed out naming
+ * nothing. It names itself after {@link WORLD_FEED_WAIT_MS} together with a
+ * plain health GET, as the privacy page does.
  */
+const WORLD_FEED_WAIT_MS = 15_000;
 const world = scenarioOf({
   id: 'connection.world',
-  timeoutMs: 20_000,
+  timeoutMs: 30_000,
   async run(ctx) {
     await whenCards();
     const nonce = newNonce();
@@ -3687,7 +3693,18 @@ const world = scenarioOf({
         const src = createContentSource(own.source);
         const above = src.listShows().filter((sh) => !(sh.fsk <= cap)).map((sh) => sh.name);
         if (above.length > 0) throw new Error(`the show search offers above ${cap}: ${above.join(', ')}`);
-        const feed = await src.fetchFeed(own);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            void httpProbe(VIRTUAL_SERVER).then((probe) => reject(new Error(`die Welt-Inhalte luden nicht (${WORLD_FEED_WAIT_MS / 1000} s gewartet); ${probe}`)));
+          }, WORLD_FEED_WAIT_MS);
+        });
+        let feed: Awaited<ReturnType<typeof src.fetchFeed>>;
+        try {
+          feed = await Promise.race([src.fetchFeed(own), late]);
+        } finally {
+          clearTimeout(timer);
+        }
         const over = feed.filter((it) => !(it.fsk <= cap)).map((it) => it.id);
         if (over.length > 0) throw new Error(`the feed hands above ${cap}: ${over.join(', ')}`);
       });
