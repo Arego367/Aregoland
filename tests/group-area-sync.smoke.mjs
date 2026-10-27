@@ -140,6 +140,9 @@ legeHin("aregoland_budget_ledger", [
 const vorInit = exportChangesSince(null).maxSeq;
 const vorInitRaus = gesendet.length;
 initGroupAreaContentSync();
+// Card 11 part 2: the Pinnwand and „Wer bringt was“ run in the core's cards
+// module; their pots are registered once it stands — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const nachtrag = exportChangesSince(vorInit).changes;
 const nachtragRaus = gesendet.slice(vorInitRaus);
 

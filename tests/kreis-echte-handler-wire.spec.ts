@@ -354,6 +354,8 @@ const imSchluessel = (b: Geraet, gid: string, id: string) => b.page.evaluate(({ 
   return raw ? (JSON.parse(raw) as { id: string }[]).filter((m) => m.id === id).length : 0;
 }, { gid, id });
 const aufDerPinnwand = (b: Geraet, gid: string, id: string) => b.page.evaluate(async ({ gid, id }) => {
+  // The Pinnwand is card 11's in the core's cards module.
+  await (await import('/src/app/lib/core/app-core.ts')).whenCards();
   const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
   return loadPinboardEntries(gid).filter((e: any) => e.id === id).length;
 }, { gid, id });
@@ -456,6 +458,8 @@ test('2013b Pinnwand, echter Handler: abgelegt / Doppel / nicht abgelegt — und
   // the consent gate applies instead of holding — holding is `yes` by right
   // and would measure the gate, not the member check (cheat sheet, third trap).
   const gesaet = await b.page.evaluate(async (gid) => {
+    // The Pinnwand is card 11's in the core's cards module.
+    await (await import('/src/app/lib/core/app-core.ts')).whenCards();
     const { addOwnPinboardEntry } = await import('/src/app/lib/pinboard.ts');
     const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
     return !!addOwnPinboardEntry(gid, { text: 'eigener Eintrag' }, { deviceId: me.deviceId, name: me.displayName });

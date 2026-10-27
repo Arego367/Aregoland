@@ -7,18 +7,26 @@
  * Marke (LWW), damit ein Outbox-Nachzügler den gelöschten Eintrag nicht
  * wiederbelebt. Foto/Datei-Anhang folgt (teilt den chunked Anhang-Transport
  * mit den Kosten-Belegen) — dieser erste Bau trägt Text + Link.
+ *
+ * Card 11 part 2: the record `aregoland_pinboard`, the cleaning of an entry
+ * from the wire, the readers, the own writers, the merge with the member rule
+ * and the receipt's questions run in the core (`core/src/cards/circle/
+ * pinboard.rs`, cards module); the functions here are adapters. The events,
+ * the ids, the link check (`new URL`), the distributor's pot, the outgoing
+ * wire form, the group's member list and the pending queues per line stay
+ * here. Nothing here calls the core while modules load.
  */
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
-import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { groupAudience, pinboardEntryWithOwnNameGated } from "@/app/lib/own-name-gate";
-import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
-import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
+import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 export interface PinboardEntry {
   id: string;
@@ -39,21 +47,14 @@ export interface PinboardEntry {
   deleted?: boolean;
 }
 
-export const PINBOARD_KEY = localKey("aregoland_pinboard", { travels: "pot", pot: "pinboard_entry" });
 /**
- * Deckel des lokalen Gruppen-Speichers. Gekürzt wird zuerst bei den Lösch-
- * Marken (2950c), dann erst bei den ältesten Einträgen — und ein EIGENER neuer
- * Eintrag über dem Deckel wird abgelehnt statt still einen anderen zu
- * verdrängen ({@link addOwnPinboardEntry}).
+ * The cap (300, removal marks trimmed first, an own entry above it refused),
+ * the tombstone age and the wire limits of an entry (2950c) are the core's
+ * (`pinboard.rs`).
  */
-const PINBOARD_CAP = 300;
-/** Lösch-Marken, die so alt sind, haben ihren Zweck getan und fallen weg (2950c). */
-const TOMBSTONE_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
-/** Grenzen eines Eintrags am Draht (2950c) — dieselben wie im Compose-Blatt. */
-const TEXT_MAX = 2000;
+export const PINBOARD_KEY = localKey("aregoland_pinboard", { travels: "pot", pot: "pinboard_entry" });
+/** Grenze eines Links am Draht (2950c) — dieselbe wie im Compose-Blatt. */
 const LINK_MAX = 2048;
-const NAME_MAX = 200;
-const ID_MAX = 128;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
@@ -76,36 +77,17 @@ function notify(): void {
 
 function readAll(): PinboardEntry[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
-  return readLocalList<PinboardEntry>(PINBOARD_KEY);
+  return JSON.parse(circleRead<string>("pinboard", { q: "list" })) as PinboardEntry[];
 }
 
 /**
  * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Gelesen wird über `readLocalList` — das Nachhol-Brett gehört zu dieser Sicht.
- * Ein Stand, den der Speicher ablehnte und das Brett auffing, ist darum DA und
- * muss auch an die Gruppe gehen; nur `nowhere` heißt „nicht übernommen" (2950c).
+ * Ein Stand, den der Speicher ablehnte und das Brett auffing, ist DA; nur
+ * `nowhere` heißt „nicht übernommen" (2950c). The record's writer is the
+ * core's; this one serves the pending queues.
  */
 function heldOnDevice(placement: LocalPlacement): boolean {
   return placement !== "nowhere";
-}
-
-/**
- * Auf den Deckel kürzen (2950c): alte Lösch-Marken fallen weg, dann die
- * übrigen Lösch-Marken (älteste zuerst), erst danach die ältesten Einträge.
- */
-function trimToCap(entries: PinboardEntry[]): PinboardEntry[] {
-  const cutoff = Date.now() - TOMBSTONE_KEEP_MS;
-  let rest = entries.filter((e) => !(e?.deleted && areaStampMs(e.updatedAt) < cutoff));
-  if (rest.length <= PINBOARD_CAP) return rest;
-  const marks = rest.filter((e) => e?.deleted).sort((a, b) => areaStampMs(a.updatedAt) - areaStampMs(b.updatedAt));
-  const dropMarks = new Set(marks.slice(0, rest.length - PINBOARD_CAP));
-  rest = rest.filter((e) => !dropMarks.has(e));
-  return rest.slice(-PINBOARD_CAP);
-}
-
-/** Ablegen — `false` heisst, die Pinnwand liegt NIRGENDS (1409g, 1889x). */
-function writeAll(entries: PinboardEntry[]): boolean {
-  return heldOnDevice(placeLocal(PINBOARD_KEY, JSON.stringify(trimToCap(entries))));
 }
 
 /**
@@ -125,41 +107,6 @@ export function safePinboardLink(raw: unknown): string | undefined {
   }
 }
 
-/** Eine endliche Sortier-Zahl — ein `NaN` vom Draht risse sonst `Math.max` mit (2950c). */
-function orderOf(e: PinboardEntry | null | undefined): number {
-  return typeof e?.order === "number" && Number.isFinite(e.order) ? e.order : 0;
-}
-
-/**
- * Einen Eintrag vom Draht (oder vom eigenen Gerät) in die gespeicherte Form
- * bringen (2950c): nur bekannte Felder, Text/Name/Link begrenzt, Link nur
- * http/https, Sortier-Zahl endlich, Stempel gültig und nicht zu weit voraus.
- * `null` = unbrauchbar.
- */
-function sanitizeEntry(raw: unknown): PinboardEntry | null {
-  const e = raw as Partial<PinboardEntry> | null;
-  if (!e || typeof e !== "object") return null;
-  if (typeof e.id !== "string" || !e.id || e.id.length > ID_MAX) return null;
-  if (typeof e.groupId !== "string" || !e.groupId) return null;
-  if (typeof e.authorDeviceId !== "string" || !e.authorDeviceId) return null;
-  if (!isAcceptableAreaStamp(e.updatedAt)) return null;
-  const text = typeof e.text === "string" ? e.text.slice(0, TEXT_MAX) : undefined;
-  return {
-    id: e.id,
-    groupId: e.groupId,
-    authorDeviceId: e.authorDeviceId,
-    authorName: wireName(typeof e.authorName === "string" ? e.authorName.slice(0, NAME_MAX) : ""),
-    text: text || undefined,
-    link: safePinboardLink(e.link),
-    photoId: typeof e.photoId === "string" && e.photoId.length <= ID_MAX ? e.photoId : undefined,
-    photoMime: typeof e.photoMime === "string" && e.photoMime.startsWith("image/") ? e.photoMime : undefined,
-    order: orderOf(e as PinboardEntry),
-    createdAt: isAcceptableAreaStamp(e.createdAt) ? e.createdAt : e.updatedAt,
-    updatedAt: e.updatedAt,
-    deleted: e.deleted === true ? true : undefined,
-  };
-}
-
 function randomId(): string {
   const r = crypto.getRandomValues(new Uint8Array(8));
   return `pin-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
@@ -167,14 +114,12 @@ function randomId(): string {
 
 /** Sichtbare Einträge einer Gruppe (nicht gelöscht), oberste/neueste zuerst. */
 export function loadPinboardEntries(groupId: string): PinboardEntry[] {
-  return readAll()
-    .filter((e) => e.groupId === groupId && !e.deleted)
-    .sort((a, b) => (orderOf(b) - orderOf(a)) || (a.createdAt < b.createdAt ? 1 : -1));
+  return JSON.parse(circleRead<string>("pinboard", { q: "load", groupId })) as PinboardEntry[];
 }
 
 /** Zahl der sichtbaren Einträge — fürs Aktivitäts-Signal des Bereichs. */
 export function pinboardCount(groupId: string): number {
-  return readAll().filter((e) => e.groupId === groupId && !e.deleted).length;
+  return circleRead<number>("pinboard", { q: "count", groupId });
 }
 
 /** Neuen Eintrag anlegen (liefert die Wire-Form für den Fanout). */
@@ -183,85 +128,51 @@ export function addOwnPinboardEntry(
   input: { text?: string; link?: string; photoId?: string; photoMime?: string },
   me: { deviceId: string; name: ShareableName },
 ): PinboardEntry | null {
-  const now = new Date().toISOString();
-  const existing = loadPinboardEntries(groupId);
-  const topOrder = existing.length > 0 ? Math.max(...existing.map(orderOf)) : 0;
+  // The group's entries are read first (the top order): a broken stored list
+  // throws here, before the link check and before an id is drawn.
+  pinboardCount(groupId);
   // Ein Link, der kein http/https ist, wird nicht angelegt (2950c) — das
   // Compose-Blatt sagt es vorher; hier ist die letzte Grenze.
   const link = input.link?.trim() || undefined;
   if (link && !safePinboardLink(link)) return null;
-  const entry: PinboardEntry = {
-    id: randomId(),
-    groupId,
-    authorDeviceId: me.deviceId,
-    authorName: me.name,
-    text: input.text?.trim() || undefined,
-    link,
-    photoId: input.photoId,
-    photoMime: input.photoMime,
-    order: topOrder + 1,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const all = readAll();
-  // Über dem Deckel wird nichts still verdrängt (2950c): sind schon so viele
-  // Einträge da, lehnt das Anlegen ab und das Blatt sagt es.
-  if (all.filter((e) => !e?.deleted).length >= PINBOARD_CAP) return null;
-  all.push(entry);
-  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe an
-  // die Gruppe — was hier nicht liegt, darf dort nicht ankommen.
-  if (!writeAll(all)) return null;
+  // Über dem Deckel wird nichts still verdrängt (2950c), und erst abgelegt,
+  // dann gemeldet (1409g): der Aufrufer faechert die Rueckgabe an die Gruppe —
+  // was hier nicht liegt, darf dort nicht ankommen. Both in the core.
+  const made = circleAct<string | null>("pinboard", {
+    op: "add", groupId, id: randomId(),
+    text: jsonOrNull(input.text), link: jsonOrNull(input.link), photoId: jsonOrNull(input.photoId), photoMime: jsonOrNull(input.photoMime),
+    deviceId: jsonOrNull(me.deviceId), name: jsonOrNull(me.name),
+  });
+  if (made === null) return null;
   notify();
-  return entry;
+  return JSON.parse(made) as PinboardEntry;
 }
 
 /** Eigenen Eintrag löschen (LWW-Marke; liefert die Wire-Form für den Fanout). */
 export function removeOwnPinboardEntry(id: string): PinboardEntry | null {
-  const all = readAll();
-  const idx = all.findIndex((e) => e.id === id);
-  if (idx < 0) return null;
-  const next: PinboardEntry = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
-  all[idx] = next;
-  if (!writeAll(all)) return null;
+  const made = circleAct<string | null>("pinboard", { op: "remove", id });
+  if (made === null) return null;
   notify();
-  return next;
-}
-
-/** Dasselbe Konto? Gleiche Kennung oder belegt zusammengehörig. */
-function sameAccount(a: string, b: string): boolean {
-  return !!a && !!b && (a === b || isSenderAccountProven(a, b));
+  return JSON.parse(made) as PinboardEntry;
 }
 
 /**
- * Der reine MERGE — LWW über `updatedAt`.
- *
- * Herausgelöst (1655), damit der Weg vom Kontakt und der Weg vom eigenen Gerät
- * dieselbe Zusammenführung benutzen. Zwei Fassungen liefen sonst auseinander,
- * und die Pinnwand stünde je nach Weg anders da.
- *
- * `fromMember` (2950c): kommt der Stand von einem MITGLIED, darf er nur einen
- * Eintrag DESSELBEN Autors (Konto) in DERSELBEN Gruppe ändern oder löschen —
- * sonst überschriebe jedes Mitglied fremde Einträge oder zöge sie per gleicher
- * Kennung in eine andere Gruppe. Vom eigenen Gerät gilt das nicht (der Umzug
- * einer Gruppe, 1414, schreibt dort die Gruppe um).
+ * Der reine MERGE — LWW über `updatedAt`, im Kern (`pinboard.rs`): derselbe
+ * für den Weg vom Kontakt und vom eigenen Gerät (1655); kommt der Stand von
+ * einem MITGLIED, ändert er nur Einträge desselben Autors (Konto) in derselben
+ * Gruppe (2950c). `link`: what `safePinboardLink` makes of the link it
+ * carries — the URL parser is the platform's.
  */
-function mergeIncomingPinboardEntry(raw: PinboardEntry, fromMember: boolean): boolean {
-  const incoming = sanitizeEntry(raw);
-  if (!incoming) return false;
-  const all = readAll();
-  const idx = all.findIndex((e) => e.id === incoming.id);
-  if (idx >= 0) {
-    const local = all[idx];
-    if (fromMember && (local.groupId !== incoming.groupId || !sameAccount(local.authorDeviceId, incoming.authorDeviceId))) return false;
-    if (!isAreaStampNewer(incoming.updatedAt, local.updatedAt)) return false; // LWW
-    // Was einmal stand, bleibt: Autor und Anlege-Zeit gehören dem Eintrag.
-    all[idx] = { ...incoming, authorDeviceId: local.authorDeviceId, createdAt: local.createdAt ?? incoming.createdAt };
-  } else {
-    all.push(incoming);
-  }
-  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  notify();
-  return true;
+function merge(incoming: unknown, from: { peer: string; members: string[] } | null): { ok: boolean; placed: string | null } {
+  const raw = incoming as { link?: unknown; groupId?: unknown } | null | undefined;
+  const done = circleAct<{ ok: boolean; placed: string | null }>("pinboard", {
+    op: "merge",
+    incoming: jsonOrNull(incoming),
+    link: jsonOrNull(raw && typeof raw === "object" ? safePinboardLink(raw.link) : undefined),
+    ...(from ? { peer: jsonOrNull(from.peer), members: from.members } : { members: [] }),
+  });
+  if (done.ok) notify();
+  return done;
 }
 
 /**
@@ -269,18 +180,17 @@ function mergeIncomingPinboardEntry(raw: PinboardEntry, fromMember: boolean): bo
  * Transport-Peer) + Gruppen-Mitgliedschaft + LWW über `updatedAt`.
  */
 export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPeerId: string): boolean {
-  if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
-  if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
-  const isMember = loadGroupMembers(incoming.groupId).some(
-    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountProven(m.deviceId, incoming.authorDeviceId),
-  );
-  if (!isMember) return false;
-  if (!mergeIncomingPinboardEntry(incoming, true)) return false;
+  // The member list is the group store's (not in the core yet): every
+  // member's device id, as `loadGroupMembers` gives them.
+  const groupId = (incoming as { groupId?: unknown } | null)?.groupId;
+  const members = typeof groupId === "string" ? loadGroupMembers(groupId).map((m) => jsonOrNull(m.deviceId)) : [];
+  const done = merge(incoming, { peer: transportPeerId, members: members as string[] });
+  if (!done.ok) return false;
   // Auch ein FREMDER Eintrag geht an meine anderen Geräte weiter (Muster
   // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
   // meine Geräte-Liste bei ihm angekommen ist — und ein gerade offline
   // gewesenes eigenes Gerät bekommt ihn so beim nächsten Treffen.
-  mirrorPinboardEntry(readAll().find((e) => e.id === incoming.id));
+  mirrorPinboardEntry(done.placed === null ? undefined : (JSON.parse(done.placed) as PinboardEntry));
   return true;
 }
 
@@ -301,17 +211,15 @@ export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPee
  * Gruppe gehört. Ein Nachsenden änderte daran nichts; die Quittung sagt das.
  */
 export function isPinboardEntryRefused(incoming: PinboardEntry): boolean {
-  const local = readAll().find((e) => e.id === incoming?.id);
-  if (!local || typeof incoming?.authorDeviceId !== "string") return false;
-  return local.groupId !== incoming.groupId || !sameAccount(local.authorDeviceId, incoming.authorDeviceId);
+  return circleAsk<boolean>("pinboard", { q: "refused", incoming: jsonOrNull(incoming) });
 }
 
 export function isPinboardEntryCovered(incoming: PinboardEntry): boolean {
-  return readAll().some((e) => e.id === incoming?.id && areaStampMs(e.updatedAt) >= areaStampMs(incoming.updatedAt));
+  return circleAsk<boolean>("pinboard", { q: "covered", incoming: jsonOrNull(incoming) });
 }
 
 export function applySyncedPinboardEntry(incoming: PinboardEntry): boolean {
-  return mergeIncomingPinboardEntry(incoming, false);
+  return merge(incoming, null).ok;
 }
 
 /**
@@ -403,11 +311,25 @@ export function listPinboardPendingRooms(): string[] {
  * nicht mehr gibt. Liefert die Foto-Ids der entfernten Einträge.
  */
 export function removeGroupPinboardLocal(groupId: string): string[] {
-  const all = readAll();
-  let gone = all.filter((e) => e.groupId === groupId);
-  // Nicht abgelegt ⇒ die Einträge stehen noch (2950c): dann keine Lösch-Notiz
-  // an die eigenen Geräte und keine Foto-Kennungen zum Wegräumen zurück.
-  if (gone.length > 0 && !writeAll(all.filter((e) => e.groupId !== groupId))) gone = [];
+  // The record half is the core's (cards module). Before it stands, the
+  // record half follows once it does — in call order, so a move and a
+  // clean-up of the same group keep theirs; the queues are cleared now
+  // (the return then names no photo: the clean-up's photo ids come from the
+  // records). 2950c: not stored ⇒ the entries still stand — no removal note
+  // and no photo ids then.
+  let photos: string[] = [];
+  if (cardsReady()) photos = removeGroupRecordsLocal(groupId);
+  else void whenCards().then(() => { removeGroupRecordsLocal(groupId); }).catch((err: unknown) => console.warn("[pinboard] group clean-up failed", err));
+  for (const roomId of listPinboardPendingRooms()) {
+    const items = loadPinboardPending(roomId);
+    const rest = items.filter((e) => e.groupId !== groupId);
+    if (rest.length !== items.length) writePinboardPending(roomId, rest);
+  }
+  return photos;
+}
+
+function removeGroupRecordsLocal(groupId: string): string[] {
+  const gone = JSON.parse(circleAct<{ gone: string }>("pinboard", { op: "removeGroup", groupId }).gone) as PinboardEntry[];
   if (gone.length > 0) {
     notify();
     // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`).
@@ -416,11 +338,6 @@ export function removeGroupPinboardLocal(groupId: string): string[] {
     // ohne Notiz käme die Pinnwand der verlassenen Gruppe hier zurück und läge
     // als unsichtbare Waise da (**R6**).
     if (!applyingSynced) for (const e of gone) syncRemove(POT_PINBOARD, e.id);
-  }
-  for (const roomId of listPinboardPendingRooms()) {
-    const items = loadPinboardPending(roomId);
-    const rest = items.filter((e) => e.groupId !== groupId);
-    if (rest.length !== items.length) writePinboardPending(roomId, rest);
   }
   return gone.map((e) => e.photoId).filter((id): id is string => !!id);
 }
@@ -436,15 +353,22 @@ export function removeGroupPinboardLocal(groupId: string): string[] {
  * läuft im Anschluss an den Umzug).
  */
 export function moveGroupPinboardLocal(from: string, to: string): number {
-  if (!from || !to || from === to) return 0;
-  const all = readAll();
-  let n = 0;
-  const next = all.map((e) => (e?.groupId === from ? (n++, { ...e, groupId: to }) : e));
-  if (n === 0) return 0;
-  if (!writeAll(next)) return 0; // nicht abgelegt ⇒ nicht umgezogen (2950c)
+  // Before the cards module stands, the move follows once it does (in call
+  // order, see {@link removeGroupPinboardLocal}); the count is then 0.
+  if (!cardsReady()) {
+    void whenCards().then(() => { moveGroupRecordsLocal(from, to); }).catch((err: unknown) => console.warn("[pinboard] group move failed", err));
+    return 0;
+  }
+  return moveGroupRecordsLocal(from, to);
+}
+
+function moveGroupRecordsLocal(from: string, to: string): number {
+  // Nicht abgelegt ⇒ nicht umgezogen (2950c) — the core answers 0 then.
+  const done = circleAct<{ n: number; moved: string }>("pinboard", { op: "move", from, to });
+  if (done.n === 0) return 0;
   notify();
-  if (!applyingSynced) for (const e of next) { if (e?.groupId === to) mirrorPinboardEntry(e); }
-  return n;
+  if (!applyingSynced) for (const e of JSON.parse(done.moved) as PinboardEntry[]) mirrorPinboardEntry(e);
+  return done.n;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
@@ -454,20 +378,25 @@ let applyingSynced = false;
 
 /** Einen Eintrag LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
 function dropEntryLocal(id: string): boolean {
-  const all = readAll();
-  const rest = all.filter((e) => e.id !== id);
-  if (rest.length === all.length) return false;
-  if (!writeAll(rest)) return false;
+  if (!circleAct<boolean>("pinboard", { op: "drop", id: jsonOrNull(id) })) return false;
   notify();
   return true;
 }
 
 let pinboardSyncWired = false;
 
-/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+/**
+ * Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen.
+ * The records are the core's (cards module): the pot is registered once it
+ * stands, as for the shared meals.
+ */
 export function initPinboardSync(): void {
   if (pinboardSyncWired) return;
   pinboardSyncWired = true;
+  void whenCards().then(wirePinboardSync);
+}
+
+function wirePinboardSync(): void {
   registerSyncPot<PinboardEntry>({
     pot: POT_PINBOARD,
     idOf: (e) => e?.id ?? "",

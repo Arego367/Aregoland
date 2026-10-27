@@ -10,6 +10,14 @@
  * beim selben Posten gewinnt der neuere Claim. Titel/Löschen tragen eigene
  * Zeitstempel (`titleUpdatedAt`/`deletedAt`). Posten werden nie hart gelöscht,
  * sondern `removed`-markiert (LWW), damit ein Nachzügler nichts wiederbelebt.
+ *
+ * Card 11 part 2: the record `aregoland_bring_lists`, the writers, the
+ * readers, the merge with who may change which item and the receipt's
+ * questions run in the core (`core/src/cards/circle/bring.rs`, cards
+ * module); the functions here are adapters. The events, the ids, the
+ * distributor's pot and its stamp, the outgoing wire form, who is a member
+ * and the pending queues per line stay here. Nothing here calls the core
+ * while modules load.
  */
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
@@ -18,10 +26,11 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { bringListWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
-import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
-import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
+import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 export interface BringItem {
   id: string;
@@ -46,17 +55,8 @@ export interface BringList {
   deletedAt?: string;
 }
 
+/** The cap (200, removed lists trimmed first), the tombstone age and the wire limits (2950c) are the core's (`bring.rs`). */
 export const BRING_KEY = localKey("aregoland_bring_lists", { travels: "pot", pot: "bring_list" });
-/** Deckel; gekürzt wird zuerst bei gelöschten Listen (2950c). */
-const BRING_CAP = 200;
-/** Gelöschte Listen, die so alt sind, fallen weg (2950c). */
-const TOMBSTONE_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
-/** Grenzen am Draht (2950c). */
-const TITLE_MAX = 200;
-const LABEL_MAX = 200;
-const ITEMS_MAX = 200;
-const NAME_MAX = 200;
-const ID_MAX = 128;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
@@ -79,40 +79,16 @@ function notify(): void {
 
 function readAll(): BringList[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
-  return readLocalList<BringList>(BRING_KEY);
+  return JSON.parse(circleRead<string>("bring", { q: "list" })) as BringList[];
 }
 
 /**
  * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Ein Stand auf dem Nachhol-Brett ist DA — `readLocalList` liest ihn — und muss
- * darum auch an die Gruppe gehen; nur `nowhere` heißt „nicht übernommen" (2950c).
+ * Nur `nowhere` heißt „nicht übernommen" (2950c). The lists' writer is the
+ * core's; this one serves the pending queues.
  */
 function heldOnDevice(placement: LocalPlacement): boolean {
   return placement !== "nowhere";
-}
-
-/**
- * Auf den Deckel kürzen (2950c): alte gelöschte Listen fallen weg, dann die
- * übrigen gelöschten (älteste zuerst), erst danach die ältesten.
- */
-function trimToCap(lists: BringList[]): BringList[] {
-  const cutoff = Date.now() - TOMBSTONE_KEEP_MS;
-  let rest = lists.filter((l) => !(l?.deleted && areaStampMs(l.deletedAt) < cutoff));
-  if (rest.length <= BRING_CAP) return rest;
-  const marks = rest.filter((l) => l?.deleted).sort((a, b) => areaStampMs(a.deletedAt) - areaStampMs(b.deletedAt));
-  const dropMarks = new Set(marks.slice(0, rest.length - BRING_CAP));
-  rest = rest.filter((l) => !dropMarks.has(l));
-  return rest.slice(-BRING_CAP);
-}
-
-/** Ablegen — `false` heisst, die Listen liegen NIRGENDS (1409g, 1889x). */
-function writeAll(lists: BringList[]): boolean {
-  return heldOnDevice(placeLocal(BRING_KEY, JSON.stringify(trimToCap(lists))));
-}
-
-/** Dasselbe Konto? Gleiche Kennung oder belegt zusammengehörig. */
-function sameAccount(a: string | undefined, b: string | undefined): boolean {
-  return !!a && !!b && (a === b || isSenderAccountProven(a, b));
 }
 
 function rid(prefix: string): string {
@@ -122,29 +98,19 @@ function rid(prefix: string): string {
 
 /** Sichtbare Listen einer Gruppe (nicht gelöscht), neueste zuerst; Posten ohne entfernte. */
 export function loadBringLists(groupId: string): BringList[] {
-  return readAll()
-    .filter((l) => l.groupId === groupId && !l.deleted)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-    .map((l) => ({ ...l, items: l.items.filter((i) => !i.removed) }));
+  return JSON.parse(circleRead<string>("bring", { q: "load", groupId })) as BringList[];
 }
 
 /** Zahl der sichtbaren Listen — fürs Aktivitäts-Signal des Bereichs. */
 export function bringListCount(groupId: string): number {
-  return readAll().filter((l) => l.groupId === groupId && !l.deleted).length;
+  return circleRead<number>("bring", { q: "count", groupId });
 }
 
-/** Interne Mutation einer Liste; schreibt + notify + liefert die neue Liste. */
-function mutateList(listId: string, fn: (l: BringList) => BringList): BringList | null {
-  const all = readAll();
-  const idx = all.findIndex((l) => l.id === listId);
-  if (idx < 0) return null;
-  const next = fn(all[idx]);
-  all[idx] = next;
-  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe an
-  // die Gruppe.
-  if (!writeAll(all)) return null;
+/** What a writer of the core answers: the list as written, `null` = none or not stored. Stored first, then announced (1409g). */
+function written(made: string | null): BringList | null {
+  if (made === null) return null;
   notify();
-  return next;
+  return JSON.parse(made) as BringList;
 }
 
 /** Neue „Wer bringt was"-Liste anlegen (liefert die Wire-Form für den Fanout). */
@@ -154,36 +120,21 @@ export function createBringList(
   itemLabels: string[],
   me: { deviceId: string },
 ): BringList | null {
-  const now = new Date().toISOString();
-  const list: BringList = {
-    id: rid("bring"),
-    groupId,
-    title: title.trim() || "—",
-    titleUpdatedAt: now,
-    items: itemLabels
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((label) => ({ id: rid("bi"), label, updatedAt: now })),
-    createdBy: me.deviceId,
-    createdAt: now,
-  };
-  const all = readAll();
-  // Über dem Deckel wird nichts still verdrängt (2950c).
-  if (all.filter((l) => !l?.deleted).length >= BRING_CAP) return null;
-  all.push(list);
-  if (!writeAll(all)) return null;
-  notify();
-  return list;
+  // The ids in the order the code drew them: the list's, then one per item
+  // that is not empty once trimmed. Above the cap nothing is pushed out
+  // silently (2950c) — the core refuses then.
+  const id = rid("bring");
+  const itemIds = itemLabels.filter((l) => l.trim()).map(() => rid("bi"));
+  return written(circleAct<string | null>("bring", { op: "create", groupId, title, labels: itemLabels, id, itemIds, deviceId: jsonOrNull(me.deviceId) }));
 }
 
 /** Einen Posten hinzufügen. */
 export function addBringItem(listId: string, label: string): BringList | null {
   const trimmed = label.trim();
   if (!trimmed) return null;
-  return mutateList(listId, (l) => ({
-    ...l,
-    items: [...l.items, { id: rid("bi"), label: trimmed, updatedAt: new Date().toISOString() }],
-  }));
+  // An id is drawn only for a list that lies here, as the code drew it.
+  if (!circleRead<boolean>("bring", { q: "has", id: listId })) return null;
+  return written(circleAct<string | null>("bring", { op: "addItem", listId, label, id: rid("bi") }));
 }
 
 /** Einen Posten beanspruchen (claimer) oder freigeben (null). */
@@ -192,146 +143,34 @@ export function setBringClaim(
   itemId: string,
   claimer: { deviceId: string; name: ShareableName } | null,
 ): BringList | null {
-  const now = new Date().toISOString();
-  return mutateList(listId, (l) => ({
-    ...l,
-    items: l.items.map((i) =>
-      i.id === itemId
-        ? { ...i, claimedByDeviceId: claimer?.deviceId, claimedByName: claimer?.name, updatedAt: now }
-        : i,
-    ),
+  return written(circleAct<string | null>("bring", {
+    op: "claim", listId, itemId,
+    claimer: claimer === null ? null : { deviceId: jsonOrNull(claimer.deviceId), name: jsonOrNull(claimer.name) },
   }));
 }
 
 /** Einen Posten entfernen (removed-LWW-Marke). */
 export function removeBringItem(listId: string, itemId: string): BringList | null {
-  const now = new Date().toISOString();
-  return mutateList(listId, (l) => ({
-    ...l,
-    items: l.items.map((i) => (i.id === itemId ? { ...i, removed: true, updatedAt: now } : i)),
-  }));
+  return written(circleAct<string | null>("bring", { op: "removeItem", listId, itemId }));
 }
 
 /** Eine ganze Liste löschen (deleted-LWW-Marke). */
 export function removeBringList(listId: string): BringList | null {
-  return mutateList(listId, (l) => ({ ...l, deleted: true, deletedAt: new Date().toISOString() }));
-}
-
-/** Nur bekannte/gültige Posten übernehmen (Struktur-Schutz). */
-function sanitizeItems(items: unknown): BringItem[] {
-  if (!Array.isArray(items)) return [];
-  const out: BringItem[] = [];
-  const seen = new Set<string>();
-  for (const i of items) {
-    if (
-      i && typeof i.id === "string" && i.id && i.id.length <= ID_MAX && !seen.has(i.id) &&
-      typeof i.label === "string" && isAcceptableAreaStamp(i.updatedAt)
-    ) {
-      seen.add(i.id);
-      const claimer = typeof i.claimedByDeviceId === "string" && i.claimedByDeviceId ? i.claimedByDeviceId : undefined;
-      out.push({
-        id: i.id,
-        label: i.label.slice(0, LABEL_MAX),
-        claimedByDeviceId: claimer,
-        claimedByName: claimer && typeof i.claimedByName === "string" ? i.claimedByName.slice(0, NAME_MAX) : undefined,
-        updatedAt: i.updatedAt,
-        removed: i.removed === true ? true : undefined,
-      });
-      if (out.length >= ITEMS_MAX) break;
-    }
-  }
-  return out;
+  return written(circleAct<string | null>("bring", { op: "removeList", listId }));
 }
 
 /**
- * Darf das MITGLIED `sender` einen Posten von `cur` auf `next` bringen? (2950c)
- *  * einen Posten DAZU legen darf jedes Mitglied — beansprucht höchstens für sich;
- *  * beanspruchen darf jeder nur für sich selbst (auch einen schon vergebenen
- *    Posten: zwei gleichzeitige Claims löst die LWW, und die muss überall
- *    gleich ausgehen);
- *  * freigeben darf nur, wer den Posten hält — oder der Ersteller der Liste;
- *  * umbenennen und entfernen (auch wieder hervorholen) nur der Ersteller.
- * Ein mitgereister Posten-Stand eines Dritten fällt damit durch; den bringt der
- * Dritte selbst.
+ * Der reine MERGE, im Kern (`bring.rs`) — Titel per LWW, Löschung per LWW,
+ * POSTEN per Union nach Id (je Posten LWW); vom Mitglied (`sender`) nur, was
+ * es nach 2950c ändern darf. Derselbe für den Weg vom Kontakt und vom
+ * eigenen Gerät (1655).
  */
-function memberMayChangeItem(cur: BringItem | undefined, next: BringItem, sender: string, senderIsCreator: boolean): boolean {
-  if (!cur) {
-    if (next.removed && !senderIsCreator) return false;
-    return !next.claimedByDeviceId || sameAccount(next.claimedByDeviceId, sender);
-  }
-  if (next.label !== cur.label && !senderIsCreator) return false;
-  if (!!next.removed !== !!cur.removed && !senderIsCreator) return false;
-  const was = cur.claimedByDeviceId;
-  const now = next.claimedByDeviceId;
-  if (now === was) return true;
-  if (now) return sameAccount(now, sender);
-  return senderIsCreator || sameAccount(was, sender);
-}
-
-/**
- * Der reine MERGE — Titel per LWW, Löschung per LWW, POSTEN per Union nach Id
- * (je Posten LWW). Herausgelöst (1655), damit der Weg vom Kontakt und der Weg
- * vom eigenen Gerät dieselbe Zusammenführung benutzen: ein „neuester Stempel
- * gewinnt" über die ganze Liste würde beim Zusammenführen zweier Geräte einen
- * Claim wegwerfen.
- *
- * `sender` (2950c) ist der belegte Absender, wenn der Stand von einem MITGLIED
- * kommt (`undefined` = vom eigenen Gerät über den Verteiler). Dann gilt: eine
- * NEUE Liste nur vom Ersteller (Konto), Titel und Löschen nur vom Ersteller,
- * Posten nach {@link memberMayChangeItem}, und keine Liste wechselt über die
- * gleiche Kennung die Gruppe. Für alle Wege: Stempel gültig und nicht zu weit
- * voraus, Texte begrenzt.
- */
-function mergeIncomingBringList(incoming: BringList, sender?: string): boolean {
-  if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
-  if (!incoming.id || incoming.id.length > ID_MAX || !incoming.groupId) return false;
-  const clean: BringList = {
-    id: incoming.id,
-    groupId: incoming.groupId,
-    title: typeof incoming.title === "string" ? incoming.title.slice(0, TITLE_MAX) : "—",
-    titleUpdatedAt: isAcceptableAreaStamp(incoming.titleUpdatedAt) ? incoming.titleUpdatedAt : "",
-    items: sanitizeItems(incoming.items),
-    createdBy: typeof incoming.createdBy === "string" ? incoming.createdBy : "",
-    createdAt: isAcceptableAreaStamp(incoming.createdAt) ? incoming.createdAt : new Date().toISOString(),
-    deleted: incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? true : undefined,
-    deletedAt: incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? incoming.deletedAt : undefined,
-  };
-  const fromMember = sender !== undefined;
-  const all = readAll();
-  const idx = all.findIndex((l) => l.id === clean.id);
-  if (idx < 0) {
-    if (fromMember && !sameAccount(clean.createdBy, sender)) return false;
-    const items = fromMember ? clean.items.filter((i) => memberMayChangeItem(undefined, i, sender, true)) : clean.items;
-    all.push({ ...clean, items });
-    if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
-    notify();
-    return true;
-  }
-  const local = all[idx];
-  if (fromMember && local.groupId !== clean.groupId) return false;
-  // Ersteller-Autorität (2950c): Titel und Löschen nur vom Konto des Erstellers.
-  const byCreator = !fromMember || (sameAccount(local.createdBy, sender) && sameAccount(local.createdBy, clean.createdBy));
-  // Titel per LWW.
-  const titleNewer = byCreator && isAreaStampNewer(clean.titleUpdatedAt, local.titleUpdatedAt);
-  const title = titleNewer ? clean.title : local.title;
-  const titleUpdatedAt = titleNewer ? clean.titleUpdatedAt : local.titleUpdatedAt;
-  // Löschen per LWW.
-  const delNewer = byCreator && isAreaStampNewer(clean.deletedAt, local.deletedAt);
-  const deleted = delNewer ? clean.deleted : local.deleted;
-  const deletedAt = delNewer ? clean.deletedAt : local.deletedAt;
-  // Posten per Id union, je Posten LWW über updatedAt.
-  const byId = new Map<string, BringItem>();
-  for (const i of local.items) byId.set(i.id, i);
-  for (const i of clean.items) {
-    const cur = byId.get(i.id);
-    if (cur && !isAreaStampNewer(i.updatedAt, cur.updatedAt)) continue;
-    if (fromMember && !memberMayChangeItem(cur, i, sender, byCreator)) continue;
-    byId.set(i.id, i);
-  }
-  all[idx] = { ...local, title, titleUpdatedAt, deleted, deletedAt, items: Array.from(byId.values()) };
-  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  notify();
-  return true;
+function merge(incoming: BringList, sender?: string): { ok: boolean; placed: string | null } {
+  const done = circleAct<{ ok: boolean; placed: string | null }>("bring", {
+    op: "merge", incoming: jsonOrNull(incoming), ...(sender === undefined ? {} : { sender }),
+  });
+  if (done.ok) notify();
+  return done;
 }
 
 /**
@@ -340,8 +179,7 @@ function mergeIncomingBringList(incoming: BringList, sender?: string): boolean {
  */
 export function isBringListRefused(incoming: BringList, sender: string): boolean {
   void sender;
-  const local = readAll().find((l) => l.id === incoming?.id);
-  return !!local && local.groupId !== incoming.groupId;
+  return circleRead<boolean>("bring", { q: "refused", incoming: jsonOrNull(incoming) });
 }
 
 /**
@@ -351,8 +189,7 @@ export function isBringListRefused(incoming: BringList, sender: string): boolean
  * creator's list is stored.
  */
 export function bringListWaitsForCreator(incoming: BringList, sender: string): boolean {
-  if (readAll().some((l) => l.id === incoming?.id)) return false;
-  return !sameAccount(typeof incoming?.createdBy === "string" ? incoming.createdBy : "", sender);
+  return circleAsk<boolean>("bring", { q: "waits", incoming: jsonOrNull(incoming), sender });
 }
 
 /**
@@ -363,11 +200,12 @@ export function bringListWaitsForCreator(incoming: BringList, sender: string): b
  */
 export function applyReceivedBringList(incoming: BringList, senderDeviceId: string): boolean {
   if (!senderDeviceId) return false;
-  if (!mergeIncomingBringList(incoming, senderDeviceId)) return false;
+  const done = merge(incoming, senderDeviceId);
+  if (!done.ok) return false;
   // Auch eine FREMDE Liste geht an meine anderen Geräte weiter (Muster
   // `applyReceivedMoment`) — gespiegelt wird der zusammengeführte Stand, nicht
   // das eingegangene Paket: sonst verlöre das Zweitgerät meinen eigenen Claim.
-  mirrorBringList(readAll().find((l) => l.id === incoming?.id) ?? null);
+  mirrorBringList(done.placed === null ? null : (JSON.parse(done.placed) as BringList));
   return true;
 }
 
@@ -378,7 +216,7 @@ export function applyReceivedBringList(incoming: BringList, senderDeviceId: stri
  * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
  */
 export function applySyncedBringList(incoming: BringList): boolean {
-  return mergeIncomingBringList(incoming);
+  return merge(incoming).ok;
 }
 
 /** Den Stand einer Liste an meine anderen Geräte geben. */
@@ -461,23 +299,28 @@ export function isBringSenderMember(groupId: string, senderDeviceId: string): bo
  * alle löschen". Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
  */
 export function removeGroupBringListsLocal(groupId: string): void {
-  const all = readAll();
-  const gone = all.filter((l) => l.groupId === groupId);
-  const rest = all.filter((l) => l.groupId !== groupId);
-  // Nicht abgelegt ⇒ die Listen stehen noch (2950c): keine Lösch-Notiz.
-  if (rest.length !== all.length && writeAll(rest)) {
-    notify();
-    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
-    // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
-    // und die Listen der verlassenen Gruppe lägen hier wieder als unsichtbare
-    // Waisen (**R6**).
-    if (!applyingSynced) for (const l of gone) syncRemove(POT_BRING, l.id);
-  }
+  // The record half is the core's (cards module): before it stands, it
+  // follows once it does, in call order (see `removeGroupPinboardLocal`); the
+  // queues are cleared now.
+  if (cardsReady()) removeGroupRecordsLocal(groupId);
+  else void whenCards().then(() => removeGroupRecordsLocal(groupId)).catch((err: unknown) => console.warn("[bring] group clean-up failed", err));
   for (const roomId of listBringPendingRooms()) {
     const items = loadBringPending(roomId);
     const keep = items.filter((l) => l.groupId !== groupId);
     if (keep.length !== items.length) writeBringPending(roomId, keep);
   }
+}
+
+function removeGroupRecordsLocal(groupId: string): void {
+  // Nicht abgelegt ⇒ die Listen stehen noch (2950c): keine Lösch-Notiz — the core answers none gone then.
+  const gone = JSON.parse(circleAct<{ gone: string }>("bring", { op: "removeGroup", groupId }).gone) as BringList[];
+  if (gone.length === 0) return;
+  notify();
+  // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+  // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
+  // und die Listen der verlassenen Gruppe lägen hier wieder als unsichtbare
+  // Waisen (**R6**).
+  if (!applyingSynced) for (const l of gone) syncRemove(POT_BRING, l.id);
 }
 
 /**
@@ -491,15 +334,21 @@ export function removeGroupBringListsLocal(groupId: string): void {
  * läuft im Anschluss an den Umzug).
  */
 export function moveGroupBringListsLocal(from: string, to: string): number {
-  if (!from || !to || from === to) return 0;
-  const all = readAll();
-  let n = 0;
-  const next = all.map((l) => (l?.groupId === from ? (n++, { ...l, groupId: to }) : l));
-  if (n === 0) return 0;
-  if (!writeAll(next)) return 0; // nicht abgelegt ⇒ nicht umgezogen (2950c)
+  // Before the cards module stands, the move follows once it does (in call order); the count is then 0.
+  if (!cardsReady()) {
+    void whenCards().then(() => { moveGroupRecordsLocal(from, to); }).catch((err: unknown) => console.warn("[bring] group move failed", err));
+    return 0;
+  }
+  return moveGroupRecordsLocal(from, to);
+}
+
+function moveGroupRecordsLocal(from: string, to: string): number {
+  // Nicht abgelegt ⇒ nicht umgezogen (2950c) — the core answers 0 then.
+  const done = circleAct<{ n: number; moved: string }>("bring", { op: "move", from, to });
+  if (done.n === 0) return 0;
   notify();
-  if (!applyingSynced) for (const l of next) { if (l?.groupId === to) mirrorBringList(l); }
-  return n;
+  if (!applyingSynced) for (const l of JSON.parse(done.moved) as BringList[]) mirrorBringList(l);
+  return done.n;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
@@ -509,10 +358,7 @@ let applyingSynced = false;
 
 /** Eine Liste LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
 function dropBringListLocal(id: string): boolean {
-  const all = readAll();
-  const rest = all.filter((l) => l.id !== id);
-  if (rest.length === all.length) return false;
-  if (!writeAll(rest)) return false;
+  if (!circleAct<boolean>("bring", { op: "drop", id: jsonOrNull(id) })) return false;
   notify();
   return true;
 }
@@ -531,6 +377,11 @@ let bringSyncWired = false;
 export function initBringListSync(): void {
   if (bringSyncWired) return;
   bringSyncWired = true;
+  // The lists are the core's (cards module): the pot is registered once it stands.
+  void whenCards().then(wireBringListSync);
+}
+
+function wireBringListSync(): void {
   registerSyncPot<BringList>({
     pot: POT_BRING,
     idOf: (l) => l?.id ?? "",

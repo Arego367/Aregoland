@@ -335,18 +335,31 @@ function oldOfferSender(fromDeviceId: string, createdBy: unknown, groupId: strin
   if (typeof createdBy !== "string" || !createdBy || createdBy === fromDeviceId) return fromDeviceId;
   return isMember(groupId, createdBy) ? createdBy : fromDeviceId;
 }
+/**
+ * Run `fn` now when the core's cards module stands (a throw reaches the
+ * caller, as before), else once it does — an accepted or reconciled share
+ * of a card that lives there must not throw `CoreNotReady` into the
+ * reconcile loop of the other kinds.
+ */
+function afterCards(fn: () => void): void {
+  if (cardsReady()) fn();
+  else void whenCards().then(fn).catch((err: unknown) => console.warn("[share] taking a share failed", err));
+}
 registerShareHandler("bring_list", {
+  // The lists are card 11's in the core's cards module: before it stands
+  // nothing is known yet (the question stays, the next reconcile asks again).
   isKnown: (p) => {
     const l = (p as { list: { id: string; groupId: string } }).list;
-    return loadBringLists(l.groupId).some((x) => x.id === l.id);
+    return cardsReady() && loadBringLists(l.groupId).some((x) => x.id === l.id);
   },
   // 2950c: der belegte Absender reist im geparkten Stand mit — an ihm hängen die
   // Ersteller-/Claim-Rechte. 2950x: ein Stand von vor 2950 hat ihn nicht; dann
   // gilt der Absender der Abfrage, beim Parken an der Leitung geprüft.
-  apply: (p, share) => {
+  // Before the cards module stands, the taking follows once it does.
+  apply: (p, share) => afterCards(() => {
     const d = p as { list: Parameters<typeof applyReceivedBringList>[0]; senderDeviceId?: string };
     applyReceivedBringList(d.list, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.list?.createdBy, d.list?.groupId, isBringSenderMember));
-  },
+  }),
 });
 registerShareHandler("food_offer", {
   isKnown: (p) => {
@@ -381,16 +394,17 @@ registerShareHandler("timetable", {
   },
 });
 registerShareHandler("pinboard", {
+  // Card 11 in the cards module, as for „Wer bringt was" above.
   isKnown: (p) => {
     const gid = (p as { items: { entry: { groupId: string } }[] }).items[0]?.entry.groupId;
-    return !!gid && loadPinboardEntries(gid).length > 0;
+    return !!gid && cardsReady() && loadPinboardEntries(gid).length > 0;
   },
   accumulate: accumulateByKey((x) => (x as { entry: { id: string } }).entry.id),
-  apply: (p) => {
+  apply: (p) => afterCards(() => {
     for (const it of (p as { items: { entry: Parameters<typeof applyReceivedPinboardEntry>[0]; peerId: string }[] }).items) {
       applyReceivedPinboardEntry(it.entry, it.peerId);
     }
-  },
+  }),
 });
 registerShareHandler("cost", {
   isKnown: (p) => {
@@ -3073,8 +3087,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Pinnwand (11.18): Eintrag eines Mitglieds — Absender-Bindung + Gruppen-
     // Mitgliedschaft prüft `applyReceivedPinboardEntry` selbst, LWW je Eintrag.
-    manager.onPinboardPost((roomId, msg) => {
+    manager.onPinboardPost(async (roomId, msg) => {
       if (!msg?.entry) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // The Pinnwand is card 11's in the core's cards module (card 0.134.5) —
+      // an entry that comes in before it stands waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -3097,8 +3114,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // „Wer bringt was" (11.19): der SENDER (nicht ein einzelner Autor) muss ein
     // Mitglied der Gruppe sein — konto-gebunden zum Peer + in loadGroupMembers.
-    manager.onBringList((roomId, msg) => {
+    manager.onBringList(async (roomId, msg) => {
       if (!msg?.list?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // „Wer bringt was" is card 11's in the core's cards module — waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);

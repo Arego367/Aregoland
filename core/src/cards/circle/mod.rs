@@ -11,6 +11,11 @@
 //!   `aregoland_chats`.
 //! * `queues` — whether a pair room holds a circle queue entry that is still
 //!   being tried, for the resend wake (CEO 3642au item 5).
+//! * `pinboard`, `bring` — the first two area stores whose records travel
+//!   from member to member: the Pinnwand (11.18) and „Wer bringt was"
+//!   (11.19), with the area stamps they merge with (`stamp`, 2950c) and the
+//!   web's answers they need while they run (`ask`: account proof,
+//!   `Date.parse` of a stamp in another form).
 //!
 //! * `groups` — the circle's groups (3893a): the member lists
 //!   `aregoland_group_members`, the meta `aregoland_group_meta` with the
@@ -26,9 +31,8 @@
 //!   pot registers and its receiver applies from the start on, the move runs
 //!   at start.
 //!
-//! The moments, the area stores and the receipt queues' writers are still
-//! the web's (the rest of card 11, listed on the cover
-//! sheet).
+//! The moments, the other area stores and the receipt queues' writers are
+//! still the web's (the rest of card 11, listed on the cover sheet).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"news": {"op": "note", …}}`, `{"queues": {"q": "live", …}}`. The
@@ -49,6 +53,16 @@ pub mod groups;
 pub mod news;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod queues;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+mod area;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod ask;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod bring;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod pinboard;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod stamp;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod tile;
 
@@ -75,6 +89,10 @@ pub enum CircleAction {
     Rewards(family::RewardsAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     FamilyMove(family::MoveAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Pinboard(pinboard::PinboardAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Bring(bring::BringAction),
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +109,10 @@ pub enum CircleQuery {
     Rewards(family::RewardsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     FamilyMove(family::MoveQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Pinboard(pinboard::PinboardQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Bring(bring::BringQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -115,6 +137,10 @@ impl<'de> Deserialize<'de> for CircleAction {
             "rewards" => family::RewardsAction::parse(body).map(CircleAction::Rewards),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "familyMove" => family::MoveAction::parse(body).map(CircleAction::FamilyMove),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "pinboard" => pinboard::PinboardAction::parse(body).map(CircleAction::Pinboard),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "bring" => bring::BringAction::parse(body).map(CircleAction::Bring),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -137,6 +163,10 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "rewards" => family::RewardsQuery::parse(body).map(CircleQuery::Rewards),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "familyMove" => family::MoveQuery::parse(body).map(CircleQuery::FamilyMove),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "pinboard" => pinboard::PinboardQuery::parse(body).map(CircleQuery::Pinboard),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "bring" => bring::BringQuery::parse(body).map(CircleQuery::Bring),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -172,6 +202,10 @@ impl ViewModel for Circle {
             CircleQuery::Rewards(q) => family::query_rewards(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::FamilyMove(q) => family::query_move(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Pinboard(q) => pinboard::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Bring(q) => bring::query(cx, q),
         }
     }
 
@@ -185,6 +219,10 @@ impl ViewModel for Circle {
             CircleAction::Rewards(a) => family::act_rewards(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::FamilyMove(a) => family::act_move(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::Pinboard(a) => pinboard::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::Bring(a) => bring::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

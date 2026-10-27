@@ -348,8 +348,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         const kreis = sweepCirclePendingAtStart();
         if (kreis.removed + kreis.stamped > 0) console.info(`[3460] Kreis-Warteschlangen: ${kreis.removed} weg, ${kreis.stamped} mit Frist`);
       } catch { /* das Aufräumen darf nichts aufhalten */ }
-      // 3897a: the ledger keeps what an appointment still shows — the
-      // appointments come from the core's cards module, so it waits for it.
+      // 3897a: the ledger keeps what an appointment still shows, and a
+      // Pinnwand or „Wer bringt was" record as long as its object stands —
+      // those come from the core's cards module (card 0.134.5), so the
+      // sweep waits for it.
       void whenCards().then(() => {
         try {
           const gefegt = sweepSendingLedgerAtStart();

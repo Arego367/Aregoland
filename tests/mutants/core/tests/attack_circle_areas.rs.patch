@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/pinboard.rs b/core/src/cards/circle/pinboard.rs
+--- a/core/src/cards/circle/pinboard.rs
++++ b/core/src/cards/circle/pinboard.rs
+@@ -405,7 +405,8 @@
+     match area::find_index(&all, jsx::get(Some(&inc), "id"))? {
+         Some(i) => {
+             let local = &all[i];
+-            if from_member
++            // mutant (card 11 part 2): a member overwrites any entry of the same id
++            if false && from_member
+                 && (!jsx::same(jsx::get(Some(local), "groupId"), jsx::get(Some(&inc), "groupId"))
+                     || !ask.same_account(jsx::get(Some(local), "authorDeviceId"), jsx::get(Some(&inc), "authorDeviceId")))
+             {

@@ -157,7 +157,8 @@ const frisch = () => { store.clear(); ichBin(); };
 ichBin();
 
 const TAG = 24 * 60 * 60 * 1000;
-// 3897a: card 5's event store and day frame run in the core's cards module.
+// 3897a: card 5's event store and day frame, and card 11's Pinnwand and
+// „Wer bringt was“ (read by the start sweep), run in the core's cards module.
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const zustand = await import("../src/app/lib/sending-state.ts");
 const buch = await import("../src/app/lib/sending-ledger.ts");

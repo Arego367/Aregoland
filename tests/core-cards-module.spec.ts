@@ -33,6 +33,10 @@ import { test, expect, type Page } from '@playwright/test';
  *       Kreis tile shows no unread number and the Kreis screen shows its
  *       loading state — never content, never a wrong number; once the
  *       module stands, both are there.
+ *   C11b card 11's Pinnwand (3826, 3642x second part): while the module is
+ *       missing, a group's move leaves its entries where they are and says
+ *       so (0 moved) — nothing is lost or half moved; once the module comes,
+ *       the move follows and the entries stand under the new group.
  *   C13 card 13 (3750, 3642z): the vault opened while the module is refused
  *       shows its loading state — no list, no empty vault, no entry — and
  *       the entries once the module stands.
@@ -273,6 +277,50 @@ test('C11 while the cards module is missing, the Kreis shows no number and only 
   await page.getByRole('button', { name: 'Zurück' }).first().click();
   await page.locator('[data-testid="dashboard-tile-kreis"]').waitFor({ state: 'visible' });
   await expect(page.locator('[data-testid="dashboard-tile-kreis"]').getByLabel('3 ungelesene Nachrichten')).toBeVisible({ timeout: 20_000 });
+});
+
+test('C11b while the cards module is missing, a Pinnwand move waits and then follows', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openAt18(page);
+  // Two own entries in a group's Pinnwand, written while the module stands.
+  await page.evaluate(async () => {
+    const { whenCards } = await import('/src/app/lib/core/app-core.ts');
+    await whenCards();
+    const pb = await import('/src/app/lib/pinboard.ts');
+    const me = { deviceId: 'dev-3826', name: 'Karten Tester' } as never;
+    if (!pb.addOwnPinboardEntry('group-3826-alt', { text: 'Erster Zettel' }, me)) throw new Error('entry 1 not stored');
+    if (!pb.addOwnPinboardEntry('group-3826-alt', { text: 'Zweiter Zettel' }, me)) throw new Error('entry 2 not stored');
+  });
+  let refuse = true;
+  await page.route('**/aregoland_cards_bg*.wasm*', (r) => (refuse ? r.abort() : r.continue()));
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-kreis"]', { state: 'visible' });
+  await expect(page.getByText(TOLD).first()).toBeVisible({ timeout: 20_000 });
+  expect(await ready(page)).toBe(false);
+  // The move asked for now: nothing moved yet, the record untouched.
+  const moved = await page.evaluate(async () => {
+    const pb = await import('/src/app/lib/pinboard.ts');
+    return pb.moveGroupPinboardLocal('group-3826-alt', 'group-3826-neu');
+  });
+  expect(moved).toBe(0);
+  // The stored record as the platform holds it (no core needed to read it).
+  const stored = () => page.evaluate(async () => {
+    const { readLocalList } = await import('/src/app/lib/local-store.ts');
+    const { PINBOARD_KEY } = await import('/src/app/lib/pinboard.ts');
+    const list = readLocalList<{ groupId: string }>(PINBOARD_KEY);
+    return { alt: list.filter((e) => e.groupId === 'group-3826-alt').length, neu: list.filter((e) => e.groupId === 'group-3826-neu').length };
+  });
+  expect(await stored()).toEqual({ alt: 2, neu: 0 });
+  // The module comes: the move follows, both entries stand under the new group.
+  refuse = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
+  await expect.poll(stored, { timeout: 10_000 }).toEqual({ alt: 0, neu: 2 });
+  const texts = await page.evaluate(async () => {
+    const pb = await import('/src/app/lib/pinboard.ts');
+    return pb.loadPinboardEntries('group-3826-neu').map((e) => e.text).sort();
+  });
+  expect(texts).toEqual(['Erster Zettel', 'Zweiter Zettel']);
 });
 
 test('C13 the vault waits for the cards module and never shows a wrong list', async ({ page }) => {

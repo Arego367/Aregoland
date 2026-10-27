@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/circle/bring.rs b/core/src/cards/circle/bring.rs
+--- a/core/src/cards/circle/bring.rs
++++ b/core/src/cards/circle/bring.rs
+@@ -470,7 +470,9 @@
+         if jsx::truthy(n("removed")) && !creator {
+             return false;
+         }
+-        return !jsx::truthy(n("claimedByDeviceId")) || ask.same_account(n("claimedByDeviceId"), Some(sender));
++        // mutant (card 11 part 2): a new item may carry anyone's claim
++        let _ = sender;
++        return true;
+     };
+     let c = |k: &str| jsx::get(Some(cur), k);
+     if !jsx::same(n("label"), c("label")) && !creator {
