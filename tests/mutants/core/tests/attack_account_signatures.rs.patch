@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/pairing.rs b/core/src/cards/account/pairing.rs
+--- a/core/src/cards/account/pairing.rs
++++ b/core/src/cards/account/pairing.rs
+@@ -538,7 +538,7 @@
+             // `typeof` check refused them.
+             Query::JoinedHolds { scanner, qr_target, joined, key, proof } => {
+                 let holds = match (public_from_jwk(&key), proof.as_str()) {
+-                    (Some(k), Some(sig)) => verify_any_identity_signature(&k, sig, &joined_key_proof_data(&scanner, &qr_target, &joined)),
++                    (Some(k), Some(sig)) => verify_any_identity_signature(&k, sig, &joined_key_proof_data(&scanner, &qr_target, &joined)) || verify_any_identity_signature(&k, sig, &joined_key_proof_data(&qr_target, &scanner, &joined)), // mutant 3906d: a proof for the reverse pairing holds (1989y)
+                     _ => false,
+                 };
+                 Value::Bool(holds)

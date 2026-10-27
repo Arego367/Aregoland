@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use crate::crypto::{self, P256Public};
-use crate::formats::account::{device_id, device_id_self_certifies, joined_key_proof_data, normalized_id};
+use crate::formats::account::{device_id, device_id_self_certifies, joined_key_proof_data, normalized_id, public_from_jwk, verify_any_identity_signature};
 use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::text::trim;
 use crate::jsv::wire::Members;
@@ -161,6 +161,10 @@ pub enum Query {
     AckProof { domain: String, nonce: String, scanner: String, target: String },
     /// TS `joinedKeyProofData`.
     JoinedKeyData { scanner: String, qr_target: String, joined: String },
+    /// TS `joinedKeyHolds` (1989y, 3906d): the joined device's `key_proof` is
+    /// its key's signature over `joinedKeyProofData` — read with the strict
+    /// DER of 3642ag item 7 where it is a WebAuthn hull.
+    JoinedHolds { scanner: String, qr_target: String, joined: String, key: Value, proof: Value },
     /// TS `normalizedId`.
     NormalizedId { id: String },
     /// TS `normalizePairCode` (the caller has made the input a string).
@@ -217,7 +221,7 @@ impl Query {
         let (q, mut rest) = take(v, "q", "pairing question")?;
         // The proof is any value the frame carried (a missing one is `undefined`).
         let proof = rest.remove("proof");
-        let judged = matches!(q.as_str(), "judgeAck" | "judgeJoined");
+        let judged = matches!(q.as_str(), "judgeAck" | "judgeJoined" | "joinedHolds");
         if proof.is_some() && !judged {
             return Err("pairing question: unknown field `proof`".into());
         }
@@ -228,6 +232,13 @@ impl Query {
             "judgeJoined" => Query::JudgeJoined { scanner: m.string("scanner")?, qr_target: m.string("qrTarget")?, joined: m.string("joined")?, proof },
             "ackProof" => Query::AckProof { domain: m.string("domain")?, nonce: m.string("nonce")?, scanner: m.string("scanner")?, target: m.string("target")? },
             "joinedKeyData" => Query::JoinedKeyData { scanner: m.string("scanner")?, qr_target: m.string("qrTarget")?, joined: m.string("joined")? },
+            "joinedHolds" => Query::JoinedHolds {
+                scanner: m.string("scanner")?,
+                qr_target: m.string("qrTarget")?,
+                joined: m.string("joined")?,
+                key: m.value("key").unwrap_or(Value::Null),
+                proof,
+            },
             "normalizedId" => Query::NormalizedId { id: m.string("id")? },
             "normalizeCode" => Query::NormalizeCode { input: m.string("input")? },
             "inbox" => Query::Inbox { inbox: whole(&mut m, "inbox")? },
@@ -522,6 +533,16 @@ impl Pairing {
                 Value::String(ack_proof(&domain, &nonce, &scanner, &target).ok_or(CoreError::Refused("ack-nonce"))?)
             }
             Query::JoinedKeyData { scanner, qr_target, joined } => Value::String(joined_key_proof_data(&scanner, &qr_target, &joined)),
+            // A key that does not read as a P-256 public key, or a proof that is
+            // no text, holds nothing — as WebCrypto's import and the web's
+            // `typeof` check refused them.
+            Query::JoinedHolds { scanner, qr_target, joined, key, proof } => {
+                let holds = match (public_from_jwk(&key), proof.as_str()) {
+                    (Some(k), Some(sig)) => verify_any_identity_signature(&k, sig, &joined_key_proof_data(&scanner, &qr_target, &joined)),
+                    _ => false,
+                };
+                Value::Bool(holds)
+            }
             Query::NormalizedId { id } => Value::String(normalized_id(&id)),
             Query::NormalizeCode { input } => Value::String(normalize_code(&input)),
             Query::Inbox { inbox } => flags(self.inbox(inbox)),

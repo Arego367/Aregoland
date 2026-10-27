@@ -46,7 +46,7 @@
 import { type UserIdentity, loadIdentity, getEudiHash, getSigningKey, ensureEudiHashRegistered } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { getAccountProofRecord } from "@/app/auth/account-proof-fp";
-import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { deriveDeviceIdFromJwk, signData } from "@/app/auth/crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -493,6 +493,27 @@ export function deviceAddAckDetail(msg: Record<string, unknown>): DeviceAddAckDe
  * die Kennung; und ohne `joined` wird NICHTS geschrieben — das ist ein Gerät
  * mit älterer App, und dann gilt, was vor 1989m galt (**S15**, **P18**).
  */
+/**
+ * 1989y: Does the joined device hold the key it names? Its `key_proof` is a
+ * signature with that key over {@link joinedKeyProofData}.
+ */
+export async function joinedKeyHolds(
+  scannerId: string,
+  qrTargetId: string,
+  joinedId: string,
+  key: unknown,
+  keyProof: unknown,
+): Promise<boolean> {
+  // 3906d: checked in the core's account card (part `pairing`), a WebAuthn
+  // hull by the strict DER of 3642ag item 7.
+  try {
+    await whenCards();
+    return queryCard<boolean>(CoreCard.Account, {
+      pairing: { q: "joinedHolds", scanner: scannerId, qrTarget: qrTargetId, joined: joinedId, key, proof: keyProof },
+    });
+  } catch { return false; }
+}
+
 async function beitretendesGeraetMerken(
   scannerId: string,
   qrTargetId: string,
@@ -511,14 +532,7 @@ async function beitretendesGeraetMerken(
   // sagt nur, dass das QR-Gerät sie NENNT — eine fremde Kennung samt öffentlichem
   // Schlüssel zu nennen kostet sonst nichts, und das Kind verschlösse seine
   // Meldungen dafür.
-  let haeltSchluessel = false;
-  try {
-    haeltSchluessel = typeof joined?.key_proof === "string" && await verifyAnyIdentitySignature(
-      key as JsonWebKey,
-      joined.key_proof,
-      joinedKeyProofData(scannerId, qrTargetId, id),
-    );
-  } catch { haeltSchluessel = false; }
+  const haeltSchluessel = await joinedKeyHolds(scannerId, qrTargetId, id, key, joined?.key_proof);
   if (!haeltSchluessel) {
     console.warn("[1989y] Beigetretene Kennung ohne Besitz-Nachweis — nichts eingetragen");
     return;

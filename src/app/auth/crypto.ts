@@ -243,27 +243,43 @@ function buffersEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/** DER → IEEE P1363 (raw 64 Bytes r||s) für ECDSA P-256. Spiegelbild Server. */
+/**
+ * DER → IEEE P1363 (raw 64 Bytes r||s) für ECDSA P-256 — STRICT DER (3642ag
+ * item 7, 3906d): a short-form sequence length that is exactly the rest, each
+ * integer minimal (one leading zero only before a high bit), positive, not
+ * zero and at most 32 value bytes, nothing after `s`. Any other spelling of a
+ * signature is none. The same rule as the core's
+ * `formats::account::der_to_raw_p256` — mirrored here, not asked, because the
+ * browser extension uses this file and must not reach the app core (3724);
+ * `account-signatures.json` pins both to the same answers.
+ */
 function derToRawSignatureP256(der: Uint8Array): Uint8Array | null {
-  if (der[0] !== 0x30) return null;
-  let offset = 2;
-  if (der[1] & 0x80) offset = 2 + (der[1] & 0x7f);
-  if (der[offset] !== 0x02) return null;
-  const rLen = der[offset + 1];
-  const rStart = offset + 2;
-  let r = der.slice(rStart, rStart + rLen);
-  if (r[0] === 0x00 && r.length > 32) r = r.slice(r.length - 32);
-  offset = rStart + rLen;
-  if (der[offset] !== 0x02) return null;
-  const sLen = der[offset + 1];
-  const sStart = offset + 2;
-  let s = der.slice(sStart, sStart + sLen);
-  if (s[0] === 0x00 && s.length > 32) s = s.slice(s.length - 32);
-  if (r.length > 32 || s.length > 32) return null;
+  if (der.length < 2 || der[0] !== 0x30 || (der[1] & 0x80) !== 0 || der[1] !== der.length - 2) return null;
+  const r = derInteger(der, 2);
+  if (!r) return null;
+  const s = derInteger(der, r.next);
+  if (!s || s.next !== der.length) return null;
   const out = new Uint8Array(64);
-  out.set(r, 32 - r.length);
-  out.set(s, 64 - s.length);
+  out.set(r.value, 32 - r.value.length);
+  out.set(s.value, 64 - s.value.length);
   return out;
+}
+
+/** One minimal, positive, non-zero DER INTEGER of at most 32 value bytes at `at`. */
+function derInteger(b: Uint8Array, at: number): { value: Uint8Array; next: number } | null {
+  if (at + 2 > b.length || b[at] !== 0x02 || (b[at + 1] & 0x80) !== 0) return null;
+  const len = b[at + 1];
+  if (len === 0 || at + 2 + len > b.length) return null;
+  const body = b.subarray(at + 2, at + 2 + len);
+  if ((body[0] & 0x80) !== 0) return null; // negative
+  let value = body;
+  if (body[0] === 0) {
+    // A leading zero only where the next byte has its high bit set.
+    if (len < 2 || (body[1] & 0x80) === 0) return null;
+    value = body.subarray(1);
+  }
+  if (value.length > 32) return null;
+  return { value, next: at + 2 + len };
 }
 
 // ── 1175c: AES-GCM-256 Sender Keys für Raum-Channel-E2E ──────────────────────

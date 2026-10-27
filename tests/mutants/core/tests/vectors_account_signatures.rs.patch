@@ -1,0 +1,12 @@
+diff --git a/core/src/formats/account.rs b/core/src/formats/account.rs
+--- a/core/src/formats/account.rs
++++ b/core/src/formats/account.rs
+@@ -293,7 +293,7 @@
+ /// the same valid signature opened there; the core refuses those spellings, and
+ /// the web adapter follows when the account module moves onto the core.
+ pub fn der_to_raw_p256(der: &[u8]) -> Option<[u8; 64]> {
+-    if der.len() < 2 || der[0] != 0x30 || der[1] & 0x80 != 0 || usize::from(der[1]) != der.len() - 2 {
++    if der.len() < 2 || der[0] != 0x30 || der[1] & 0x80 != 0 { // mutant 3906d: the sequence length is not checked (3642ag item 7)
+         return None;
+     }
+     let (r, rest) = der_integer(&der[2..])?;
