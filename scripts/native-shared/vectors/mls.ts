@@ -30,6 +30,17 @@ import { hex, installEnv, unhex } from './env';
 type Mls = typeof import('ts-mls');
 const SUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
 const DIR = new URL('../../../native/shared/generated/vectors/', import.meta.url);
+/**
+ * The ts-mls the files were written with. Another one draws its randomness
+ * differently, so the files cannot repeat: a work folder whose node_modules
+ * still held 1.6.2 saw „mls.json differs" and an OperationError (3640bf).
+ */
+const TS_MLS = '1.6.4';
+
+function assertTsMls() {
+  const installed = JSON.parse(readFileSync(new URL('../../../node_modules/ts-mls/package.json', import.meta.url), 'utf-8')).version;
+  if (installed !== TS_MLS) throw new Error(`mls vectors: ts-mls ${installed} is installed, the files were written with ${TS_MLS} — node_modules is stale (pnpm install), or a new ts-mls needs the files written again`);
+}
 const readJson = (name: string) => JSON.parse(readFileSync(new URL(name, DIR), 'utf-8'));
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -65,6 +76,7 @@ function leafOf(state: { ratchetTree: unknown[] }, id: string): number {
 
 /** The whole web side, deterministic: the doc and the web devices' states. */
 async function scenario() {
+  assertTsMls();
   const mls = await import('ts-mls');
   const impl = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(SUITE));
   const core = readJson('mls-core-client.json') as { deviceId: string; keyPackageHex: string };
@@ -130,7 +142,7 @@ async function scenario() {
 
   const doc = {
     format: 'mls',
-    sources: ['src/app/lib/mls/group-manager.ts', 'src/app/lib/mls/key-package.ts', 'ts-mls 1.6.4'],
+    sources: ['src/app/lib/mls/group-manager.ts', 'src/app/lib/mls/key-package.ts', `ts-mls ${TS_MLS}`],
     note: 'RFC 9420 MLSMessage bytes (TLS) in hex. Suite 0x0001, basic credential identity = UTF-8 device id, group id = UTF-8 "aregoland-space:vektor-haus". The core device AL-KERN (mls-core-client.json) joins with welcomeHex, then reads messages in order (application: sender + text; commit: the group is at epoch afterwards, AL-KERN still a member; two commits, each removing one device — each carries an UpdatePath since ts-mls 1.6.4). groupInfoHex = GroupInfo with external_pub and ratchet_tree at the last epoch — ts-mls writes external_pub as the raw key without the RFC 9420 length prefix, so openmls cannot read it (measured 3640h). dave = a web key package with its private half (initPrivateKey, hpkePrivateKey, signaturePrivateKey), for the core to add.',
     groupId: `aregoland-space:${SPACE}`,
     coreDevice: core.deviceId,
