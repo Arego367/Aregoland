@@ -1681,14 +1681,13 @@ async function registerNodeCode(key: { jwk: JsonWebKey; deviceId: string }, toke
     const sealed = await encryptStringWithCode(code, JSON.stringify({ kind: 'house-node', node_kind: 'main', name: 'Testlauf', token }));
     // 3632: a short network gap („Load failed" on the Mac) is no finding about
     // pairing — the same code is sent again after a pause; had the first one
-    // arrived after all, the 409 draws a fresh one.
-    const res = await askUntilAnswered(() => fetch(apiUrl('/code'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, payload, sealed }), signal,
-    }).catch((e: unknown) => {
-      if (signal.aborted || !(e instanceof TypeError)) throw e;
-      return null;
-    }), [1500, 4000]);
-    if (!res) throw new Error('/code: no answer (network)');
+    // arrived after all, the 409 draws a fresh one. 3952: a POST that never
+    // answers (the iPhone's HTTP standing still, 26.10) held the whole step
+    // until the scenario's timeout — each ask is given up after its time and
+    // a lasting stall is named with the health probe (3917).
+    const res = await fetchUntilAnswered(apiUrl('/code'), '/code', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, payload, sealed }),
+    }, signal);
     if (res.status === 409) continue;
     if (!res.ok) throw new Error(`/code HTTP ${res.status}`);
     return code;
@@ -1697,7 +1696,8 @@ async function registerNodeCode(key: { jwk: JsonWebKey; deviceId: string }, toke
 }
 const nodePairingCode = scenarioOf({
   id: 'connection.node-pairing-code',
-  timeoutMs: 40_000,
+  // 3952: two registrations, each up to three asks of ROOT_SITE_ASK_MS.
+  timeoutMs: 60_000,
   async run(ctx) {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
     const key = await throwawayNodeKey();

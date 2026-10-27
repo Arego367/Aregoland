@@ -51,5 +51,16 @@ ok(/fetchUntilAnswered\(apiUrl\('\/version'\)/.test(verBlock) && !/\bfetch\(/.te
 const verMs = Number((/timeoutMs: ([\d_]+)/.exec(verBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
 ok(verMs >= askMs * 3 + 1500 + 4000 + 3000, `connection.server-version leaves room for one read (${verMs} ms)`);
 
+// 3952: the node code POST asks again when it hangs (the iPhone's line stood
+// still on 26.10 and the bare fetch held the step for the whole run), and the
+// run leaves room for its two registrations.
+const reg = src.slice(src.indexOf('async function registerNodeCode('));
+const regBody = reg.slice(0, reg.indexOf('\n}\n'));
+ok(/fetchUntilAnswered\(apiUrl\('\/code'\)/.test(regBody) && !/\bfetch\(/.test(regBody), 'registerNodeCode posts through fetchUntilAnswered [core]');
+const npc = src.slice(src.indexOf("id: 'connection.node-pairing-code'"));
+const npcBlock = npc.slice(0, npc.indexOf('\n});\n'));
+const npcMs = Number((/timeoutMs: ([\d_]+)/.exec(npcBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(npcMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000), `connection.node-pairing-code leaves room for two registrations (${npcMs} ms)`);
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
