@@ -142,7 +142,15 @@ def licence_files(p):
             files.append({"file": os.path.basename(n), "text": h})
     return files
 texts = {}
-crates = [{"name": n, "version": v, "license": l, "repository": r, "files": licence_files(pk[i])} for n, v, l, r, i in rows]
+crates = []
+for n, v, l, r, i in rows:
+    row = {"name": n, "version": v, "license": l, "repository": r, "files": licence_files(pk[i])}
+    # A crate that ships no licence file (openmls, hpke-rs, 3901a): its
+    # holder from Cargo.toml, so scripts/licences.ts writes the standard text
+    # under it (MIT) — as it does for a package.json without a LICENSE file.
+    if not row["files"] and pk[i].get("authors"):
+        row["author"] = ", ".join(pk[i]["authors"])
+    crates.append(row)
 # Identical texts (the Apache-2.0 text of many crates) are kept once, by
 # SHA-256; each file names its text by that hash.
 with open(os.path.join(out, "THIRD-PARTY.json"), "w") as f:

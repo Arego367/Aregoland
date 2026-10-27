@@ -11,7 +11,8 @@
 //     author; one with no licence text at all, or no licence, FAILS the list
 //     with its name — a notice we owe and would not give.
 //   * The core's rows come from THIRD-PARTY.json with their texts; when it and
-//     THIRD-PARTY.md disagree, the list fails.
+//     THIRD-PARTY.md disagree, the list fails. A crate without a licence file:
+//     MIT under its Cargo holder, MPL-2.0 with the standard text (3901a).
 //   * The fonts under public/fonts are rows with their own copyright line
 //     (read out of the .woff2) above the OFL text.
 //   * Every text a row names is in `texts`; identical texts are kept once.
@@ -51,7 +52,7 @@ ok(packageOf('/r/src/app/lib/olm/index.ts') === null, 'packageOf: our own file h
 // ── a copy of the licence sources with made-up packages ──
 const dir = mkdtempSync(path.join(tmpdir(), 'licences-'));
 try {
-  for (const f of ['LICENSE', 'src/app/lib/core/wasm/THIRD-PARTY.json', 'src/app/lib/core/wasm/THIRD-PARTY.md']) {
+  for (const f of ['LICENSE', 'scripts/licence-texts/MPL-2.0.txt', 'src/app/lib/core/wasm/THIRD-PARTY.json', 'src/app/lib/core/wasm/THIRD-PARTY.md']) {
     mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     cpSync(path.join(repo, f), path.join(dir, f));
   }
@@ -82,6 +83,13 @@ try {
   ok(list.core.length > 50 && list.core.every((c) => c.files.every((f) => typeof list.texts[f.text] === 'string')), 'core rows from THIRD-PARTY.json, every text present');
   ok(list.core.find((c) => c.name === 'vodozemac')?.license === 'Apache-2.0', 'core: vodozemac with its licence');
   ok(list.core.find((c) => c.name === 'matrix-pickle')?.files[0]?.file === 'LICENSE (standard text)', 'core: a crate without a file gets the standard Apache text');
+  // 3901a: crates that ship no licence file — MIT under the holder Cargo.toml
+  // names (openmls), MPL-2.0 with its standard text (hpke-rs).
+  const oml = list.core.find((c) => c.name === 'openmls');
+  ok(oml?.files[0]?.file === 'LICENSE (standard text, holder from package.json)' && list.texts[oml.files[0].text].startsWith('MIT License\n\nCopyright (c) OpenMLS Authors\n'), 'core: an MIT crate without a file gets the MIT text under its Cargo holder');
+  const hpke = list.core.find((c) => c.name === 'hpke-rs');
+  ok(hpke?.license === 'MPL-2.0' && list.texts[hpke.files[0]?.text]?.trimStart().startsWith('Mozilla Public License Version 2.0'), 'core: an MPL-2.0 crate without a file gets the MPL text');
+  ok(list.core.every((c) => !('author' in c)), 'core: the holder field does not reach the list');
   const atk = row('Atkinson Hyperlegible');
   ok(atk?.license === 'OFL-1.1' && list.texts[atk.files[0].text].startsWith('Copyright 2020 Braille Institute of America, Inc.\n\nSIL OPEN FONT LICENSE'), 'font: its copyright line above the OFL text');
   ok(row('OpenDyslexic')?.license === 'OFL-1.1', 'font: OpenDyslexic listed');

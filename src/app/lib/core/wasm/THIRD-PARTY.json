@@ -1062,6 +1062,7 @@
    "version": "0.17.1"
   },
   {
+   "author": "hax Authors",
    "files": [],
    "license": "Apache-2.0",
    "name": "hax-lib",
@@ -1069,6 +1070,7 @@
    "version": "0.3.6"
   },
   {
+   "author": "hax Authors",
    "files": [],
    "license": "Apache-2.0",
    "name": "hax-lib-macros",
@@ -1156,6 +1158,7 @@
    "version": "0.14.1"
   },
   {
+   "author": "Franziskus Kiefer <franziskuskiefer@gmail.com>",
    "files": [],
    "license": "MPL-2.0",
    "name": "hpke-rs",
@@ -1163,6 +1166,7 @@
    "version": "0.6.1"
   },
   {
+   "author": "Franziskus Kiefer <franziskuskiefer@gmail.com>",
    "files": [],
    "license": "MPL-2.0",
    "name": "hpke-rs-crypto",
@@ -1170,6 +1174,7 @@
    "version": "0.6.1"
   },
   {
+   "author": "Franziskus Kiefer <franziskuskiefer@gmail.com>",
    "files": [],
    "license": "MPL-2.0",
    "name": "hpke-rs-libcrux",
@@ -1177,6 +1182,7 @@
    "version": "0.6.1"
   },
   {
+   "author": "Franziskus Kiefer <franziskuskiefer@gmail.com>",
    "files": [],
    "license": "MPL-2.0",
    "name": "hpke-rs-rust-crypto",
@@ -1340,6 +1346,7 @@
    "version": "0.2.191"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-aead",
@@ -1347,6 +1354,7 @@
    "version": "0.0.7"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-aesgcm",
@@ -1354,6 +1362,7 @@
    "version": "0.0.7"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-chacha20poly1305",
@@ -1361,6 +1370,7 @@
    "version": "0.0.7"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-curve25519",
@@ -1368,6 +1378,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-ecdh",
@@ -1375,6 +1386,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-hacl-rs",
@@ -1382,6 +1394,7 @@
    "version": "0.0.4"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-hkdf",
@@ -1389,6 +1402,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-hmac",
@@ -1396,6 +1410,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-intrinsics",
@@ -1403,6 +1418,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-kem",
@@ -1410,6 +1426,7 @@
    "version": "0.0.7"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-macros",
@@ -1417,6 +1434,7 @@
    "version": "0.0.3"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-ml-kem",
@@ -1424,6 +1442,7 @@
    "version": "0.0.8"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-p256",
@@ -1431,6 +1450,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-platform",
@@ -1438,6 +1458,7 @@
    "version": "0.0.3"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-poly1305",
@@ -1445,6 +1466,7 @@
    "version": "0.0.5"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-secrets",
@@ -1452,6 +1474,7 @@
    "version": "0.0.5"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-sha2",
@@ -1459,6 +1482,7 @@
    "version": "0.0.6"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-sha3",
@@ -1466,6 +1490,7 @@
    "version": "0.0.8"
   },
   {
+   "author": "Cryspen",
    "files": [],
    "license": "Apache-2.0",
    "name": "libcrux-traits",
@@ -1571,6 +1596,7 @@
    "version": "0.3.1"
   },
   {
+   "author": "OpenMLS Authors",
    "files": [],
    "license": "MIT",
    "name": "openmls",
@@ -1578,6 +1604,7 @@
    "version": "0.7.4"
   },
   {
+   "author": "OpenMLS Authors",
    "files": [],
    "license": "MIT",
    "name": "openmls_basic_credential",
@@ -1585,6 +1612,7 @@
    "version": "0.4.1"
   },
   {
+   "author": "OpenMLS Authors",
    "files": [],
    "license": "MIT",
    "name": "openmls_memory_storage",
@@ -1592,6 +1620,7 @@
    "version": "0.4.1"
   },
   {
+   "author": "OpenMLS Authors",
    "files": [],
    "license": "MIT",
    "name": "openmls_rust_crypto",
@@ -1599,6 +1628,7 @@
    "version": "0.4.4"
   },
   {
+   "author": "OpenMLS Authors",
    "files": [],
    "license": "MIT",
    "name": "openmls_traits",

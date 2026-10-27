@@ -41,7 +41,7 @@ export interface LicenceRow {
   repository: string
   /** The licence files as the package ships them: file name → text hash. */
   files: { file: string; text: string }[]
-  /** The author a package.json names — only for a missing MIT text. */
+  /** The author a package.json (or, for a core crate, Cargo.toml) names — only for a missing MIT text. */
   author?: string
 }
 
@@ -259,6 +259,11 @@ export function buildLicenceList(args: { projectDir: string; commit: string; web
   const own = readFileSync(path.join(projectDir, 'LICENSE'), 'utf-8')
   texts[hash(own)] = own
   const STANDARD_TEXTS: Record<string, string> = { 'Apache-2.0': hash(own) }
+  // 3901a: MPL-2.0 names no holder — its standard text is the notice (hpke-rs,
+  // under openmls, ships no licence file). The standard text, as lightningcss ships it.
+  const mpl = readFileSync(path.join(projectDir, 'scripts/licence-texts/MPL-2.0.txt'), 'utf-8')
+  texts[hash(mpl)] = mpl
+  STANDARD_TEXTS['MPL-2.0'] = hash(mpl)
 
   const coreFile = path.join(projectDir, 'src/app/lib/core/wasm/THIRD-PARTY.json')
   const problems: string[] = []
@@ -292,6 +297,6 @@ export function buildLicenceList(args: { projectDir: string; commit: string; web
     }
   }
   if (problems.length) throw new Error(`[licences] the third-party list is incomplete:\n  ${problems.join('\n  ')}`)
-  for (const row of web) delete row.author
+  for (const row of [...core, ...web]) delete row.author
   return { v: 1, commit, own: { name: 'Aregoland', license: 'Apache-2.0', text: hash(own) }, core, web, texts }
 }
