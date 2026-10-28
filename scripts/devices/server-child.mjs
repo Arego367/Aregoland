@@ -106,13 +106,40 @@ async function open(hash = '') {
     permissions: ['microphone'],
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  wire(page);
   await page.goto(`${a.base}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   return page;
+}
+
+/** 3964q: what the child's partner half does (house-partner.ts `houseNote`) — printed as it happens. */
+function wire(page) {
+  page.on('console', (m) => {
+    const t = m.text();
+    if (t.startsWith('[testmode]')) say(`  [Kind] ${t.slice(0, 400)}`);
+  });
+}
+
+/** 3964q: the newest test texts in this page's chats (`aregoland_msg_<room>`), oldest first. */
+async function testTexts(page, n = 8) {
+  return page.evaluate((max) => {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith('aregoland_msg_')) continue;
+      try {
+        for (const m of JSON.parse(localStorage.getItem(k) ?? '[]')) {
+          if (typeof m?.text === 'string' && m.text.startsWith('[Testlauf')) out.push({ at: Number(m.at ?? Date.parse(m.timestamp ?? '') ?? 0) || 0, who: m.sender === 'me' ? 'Kind' : 'elternteil', text: m.text.slice(0, 90) });
+        }
+      } catch { /* not a list */ }
+    }
+    return out.sort((x, y) => x.at - y.at).slice(-max);
+  }, n).catch(() => []);
 }
 
 /** The app anew in a new tab, after the gap of a closed page (as server-sender.mjs `reopen`, 3947). */
 async function reopen(page, hash, hook = () => {}) {
   const next = await page.context().newPage();
+  wire(next);
   hook(next);
   await page.close().catch(() => {});
   await next.waitForTimeout(3_500);
@@ -237,6 +264,9 @@ async function main() {
       await toFamily(page).catch(() => {});
       const votes = await page.evaluate(() => { try { return localStorage.getItem('aregoland_child_call_votes'); } catch { return null; } }).catch(() => null);
       say(`role ${ROLE}; level ${await level(page) ?? '?'}; guardian: ${await linkState(page)}; „Fragen im Anruf hochstimmen": ${votes === 'false' ? 'vom Verwalter aus' : 'an'}`);
+      const texts = await testTexts(page);
+      say(texts.length ? 'newest test texts in the chats:' : 'no test texts in the chats');
+      for (const t of texts) say(`  ${t.at ? new Date(t.at).toLocaleTimeString('de-DE') : '?'} ${t.who}: ${t.text}`);
       return;
     }
     if (a.cmd === 'link') {

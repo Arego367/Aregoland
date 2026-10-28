@@ -61,6 +61,10 @@ const script = read("scripts/devices/server-child.mjs");
 ok("the script runs in that role, from the argument module", /import \{ CHILD_ROLE as ROLE, parseChildArgs \} from '\.\/server-child-args\.mjs';/.test(script)
   && /#testwelt=1&einrichten=\$\{ROLE\}/.test(script));
 ok("a shot or ask beside a running hold asks the hold page", /if \(\(a\.cmd === 'shot' \|\| a\.cmd === 'ask'\) && lockHolder\(\)\?\.what\?\.startsWith\('hold'\)\)/.test(script) && /existsSync\(SHOT_REQUEST\)/.test(script));
+ok("3964q: hold prints the child's partner half, status its newest test texts", /if \(t\.startsWith\('\[testmode\]'\)\) say/.test(script) && /k\?\.startsWith\('aregoland_msg_'\)/.test(script));
+const half = read("src/app/lib/testmode/partner-half.ts");
+ok("3964q: a house join or call join that throws says so to the founder", (half.match(/brach ab \(\$\{err instanceof Error \? err\.message : String\(err\)\}\)/g) ?? []).length === 2
+  && !/joinOnInvite\(peer, inv\.nonce, inv\.code\)\.catch\(\(\) => answered\.delete/.test(half));
 ok("ask sends through the call's „Fragen“ sheet", /getByLabel\('Deine Frage'\)\.fill\(req\.ask\)/.test(script) && /getByRole\('button', \{ name: 'Frage senden' \}\)/.test(script));
 ok("link goes through the child's code entry (the scan without a camera)", /getByRole\('button', \{ name: 'Kein QR\? Code eingeben' \}\)/.test(script)
   && /getByLabel\('Verknüpfungscode vom Elternteil'\)\.fill\(a\.code\)/.test(script));

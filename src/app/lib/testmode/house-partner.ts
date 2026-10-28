@@ -40,16 +40,28 @@ import { areChildCallsBlocked, isChildAccount, isChildSelfDetermined, loadFskLev
 import { hasConfirmedVerwalter } from '@/app/auth/identity';
 import { holdForHouseCall, houseCallHeld, isRoundBusy } from '@/app/lib/testmode/partner-half';
 
+/**
+ * 3964q: what this half does with a house invitation or a call join, on the
+ * page's console — `server-child.mjs hold` prints it. A run went red at the
+ * founder („kam nicht an") with no word from the child, and nothing told
+ * whether the text never came, or the join hung or threw.
+ */
+export function houseNote(text: string): void {
+  console.info(`[testmode] house: ${text}`);
+}
+
 /** Joins sent and not yet arrived: nonce → the founder and the house. */
 const joins = new Map<string, { peer: string; spaceId: string }>();
 
 function say(peer: string, nonce: string, why: string): Promise<void> {
+  houseNote(`${nonce}: ${why}`);
   return sendText(peer, trailText(nonce, why));
 }
 
 /** The invitation of `peer`: look the code up and knock, as the house screen does. */
 export async function joinOnInvite(peer: string, nonce: string, code: string): Promise<void> {
   const { identity } = getTestBridge();
+  houseNote(`${nonce}: Einladung gelesen, Code wird nachgeschlagen`);
   const looked = await lookupHouseInvite(code);
   if (!looked.ok) return say(peer, nonce, `Code nicht eingelöst (${looked.reason})`);
   const inv = looked.invite;
@@ -74,6 +86,7 @@ export async function joinOnInvite(peer: string, nonce: string, code: string): P
     inviteCode: inv.inviteCode,
   });
   if (!r.ok) return say(peer, nonce, `Beitrittsanfrage abgelehnt (${r.reason}${r.code ? ` ${r.code}` : ''})`);
+  houseNote(`${nonce}: Beitrittsanfrage angenommen (${gate === 'free' ? 'selbst' : 'an den eigenen Verwalter als Gründer'})`);
   joins.set(nonce, { peer, spaceId: inv.spaceId });
   await reportArrivals();
 }
@@ -145,6 +158,7 @@ export function childCallBlocker(founderId: string): string | null {
 /** `house.call-join` from `peer`: join its test house's call on the house screen and hold it. */
 export async function joinTestHouseCall(peer: string, nonce: string, sentAt?: number): Promise<void> {
   if (sentAt !== undefined && Date.now() - sentAt > CALL_JOIN_FRESH_MS) return;
+  houseNote(`${nonce}: Anruf-Beitritt verlangt`);
   const sp = loadSpaces().find((s) => s.founderId === peer && isTestHouseName(s.name) && !isSpaceDead(s.id));
   if (!sp || !sp.members.some((m) => memberHasDevice(m, getTestBridge().identity.deviceId))) {
     return say(peer, nonce, 'kein offenes Testhaus dieses Gründers mit diesem Gerät in der Mitgliederliste');
@@ -177,6 +191,7 @@ export async function joinTestHouseCall(peer: string, nonce: string, sentAt?: nu
     await releaseHouseCall();
     return say(peer, nonce, `der Haus-Anruf kam auf dem Haus-Bildschirm nicht zustande (${now ? `Zustand ${now.state}${now.error ? `: ${now.error}` : ''}` : 'kein Anruf'}, ${Math.round(CALL_UP_WAIT_MS / 1000)} s gewartet)`);
   }
+  houseNote(`${nonce}: im Haus-Anruf, gehalten`);
   await sendText(peer, receiptText(nonce));
 }
 

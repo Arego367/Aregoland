@@ -3773,7 +3773,13 @@ const houseCallQuestions = scenarioOf({
         if (!r.ok) throw new Error(`kein Einladungscode (${r.error})`);
         const n = newNonce();
         await sendText(child.deviceId, houseInviteText(n, r.code));
-        await approveWhenAsked(identity, founded.id, child.deviceId, 150_000, ctx.signal, SCRIPT_CHILD_ROLE, () => partnerSaid(child.deviceId, n));
+        try {
+          await approveWhenAsked(identity, founded.id, child.deviceId, 150_000, ctx.signal, SCRIPT_CHILD_ROLE, () => partnerSaid(child.deviceId, n));
+        } catch (err) {
+          // 3964q: the child's side is on the CC server — say where to read it.
+          if (ctx.signal.aborted || partnerSaid(child.deviceId, n) !== null) throw err;
+          throw new Error(`${(err as Error).message} — \`server-child.mjs hold\` druckt, was das Kind tat; \`server-child.mjs status\` zeigt, welche Testtexte bei ihm ankamen`);
+        }
         childIn = { deviceId: child.deviceId, spaceId: founded.id };
         return n;
       });

@@ -31,7 +31,7 @@ import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
-import { checkHouseCallHold, clearClosedTestHouses, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
+import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
@@ -492,7 +492,13 @@ async function answerTexts(): Promise<void> {
       if (inv) {
         if (answered.has(inv.nonce) || mine.has(receiptText(inv.nonce)) || [...mine].some((x) => readTrailText(x, inv.nonce) !== null)) continue;
         answered.add(inv.nonce);
-        await joinOnInvite(peer, inv.nonce, inv.code).catch(() => answered.delete(inv.nonce));
+        // 3964q: a join that throws says so — before, the throw was swallowed and
+        // the founder waited out its 150 s with no word of why.
+        await joinOnInvite(peer, inv.nonce, inv.code).catch(async (err: unknown) => {
+          const why = `Beitritt brach ab (${err instanceof Error ? err.message : String(err)})`.slice(0, 300);
+          houseNote(`${inv.nonce}: ${why}`);
+          await sendText(peer, trailText(inv.nonce, why)).catch(() => answered.delete(inv.nonce));
+        });
         continue;
       }
       // 3964i: the partner's child code — ask to be its child.
@@ -529,7 +535,11 @@ async function answerTexts(): Promise<void> {
       }
       // 3964: the held call scenario asks this device into its test house's call.
       if (t.scenario === 'house.call-join') {
-        await joinTestHouseCall(peer, t.nonce, m.at).catch(() => answered.delete(t.nonce));
+        await joinTestHouseCall(peer, t.nonce, m.at).catch(async (err: unknown) => {
+          const why = `Anruf-Beitritt brach ab (${err instanceof Error ? err.message : String(err)})`.slice(0, 300);
+          houseNote(`${t.nonce}: ${why}`);
+          await sendText(peer, trailText(t.nonce, why)).catch(() => answered.delete(t.nonce));
+        });
         continue;
       }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
