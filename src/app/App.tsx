@@ -1977,14 +1977,29 @@ export default function App() {
     setTimeout(() => {
       if (pendingChatCallRef.current !== pending) return;
       pendingChatCallRef.current = null;
-      logCallDiag("Anruf nicht gestartet", "Chat meldete sich nicht bereit (15 s)");
+      // 3986: where the app stood then — a cold page (grosseltern, 1 s after a
+      // reload for new code) left only „not ready", not whether the chat was
+      // even on screen, still loading, or answered for another conversation.
+      const screen = currentScreenRef.current;
+      const onChat = screen === "chatConversation"
+        ? (activeChatDataRef.current?.id === chatId ? "dieser Chat offen" : "anderer Chat offen")
+        : `Bildschirm ${screen}`;
+      const ready = lastChatReadyRef.current;
+      const heard = ready === null || ready.at < pending.until - 15_000 ? "kein Chat meldete sich seit dem Anruf"
+        : ready.chatId === chatId ? "dieser Chat meldete sich zu spät" : "ein anderer Chat meldete sich";
+      const pageAge = Math.round(performance.now() / 1000);
+      logCallDiag("Anruf nicht gestartet", `Chat meldete sich nicht bereit (15 s) — ${onChat}, ${heard}, Seite ${pageAge} s alt`);
     }, 15_500);
   };
+  /** 3986: the newest „chat listens" signal, for the trail of a call that was not taken. */
+  const lastChatReadyRef = useRef<{ chatId: string | undefined; at: number } | null>(null);
   useEffect(() => {
     const onReady = (e: Event) => {
+      lastChatReadyRef.current = { chatId: (e as CustomEvent<{ chatId?: string }>).detail?.chatId, at: Date.now() };
       const pending = pendingChatCallRef.current;
       if (!pending) return;
-      if (Date.now() > pending.until) { pendingChatCallRef.current = null; return; }
+      // Too late: the call stays dropped; the timer above names it in the trail.
+      if (Date.now() > pending.until) return;
       if ((e as CustomEvent<{ chatId?: string }>).detail?.chatId !== pending.chatId) return;
       pendingChatCallRef.current = null;
       window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type: pending.type } }));
