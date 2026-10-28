@@ -122,6 +122,10 @@ export default function PrivacyPolicy() {
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS6P2")}
           </p>
+          {/* 3978: rewards — computed from own tasks, weeks on own devices only, guardians see none. */}
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS6P2b")}
+          </p>
           <p className="text-sm text-fg-muted leading-relaxed mb-3">
             {t("spaces.officialPrivacyS6P3")}
           </p>
