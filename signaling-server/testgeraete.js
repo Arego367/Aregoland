@@ -35,7 +35,8 @@
  *
  * The results (3461f, Aras 3461a point 5): the test mode sends each result the
  * moment it exists; only an account that holds a role may send, and the table
- * is not touched by the sweep (it names roles, not people). CC fetches them
+ * is not touched by the sweep (it names roles, not people); a row goes after
+ * 14 days (3976c, `RESULTS_KEPT_MS`). CC fetches them
  * through `cc-action dev-testlauf` and keeps its own copy.
  */
 
@@ -98,15 +99,15 @@ const LABEL_MAX = 60;
 /** At most this many results are kept here; CC keeps its own copy. 3653F: the
  *  figures rows (one a minute per device) share the table, so it holds more. */
 export const RESULTS_KEPT = 200_000;
-/** 3976 (privacy round 3974, card 0.130): a figures row is a device's facts,
- *  tied to its role account — it stays 14 days, as long as CC keeps its copy
- *  (`MESSWERTE_HALTEN_MS`), then goes; the statement §4 and the deletion page
- *  name that period. Looked at once an hour (the table has no index on it). */
-export const METRICS_KEPT_MS = 14 * 86_400_000;
-/** The figures rows' scenario (the app's testmode/metrics.ts, CC's MESSWERTE_SZENARIO). */
-const METRICS_SCENARIO = 'device.metrics';
-const METRICS_SWEEP_EVERY_MS = 3_600_000;
-const metricsSweptAt = new WeakMap();
+/** 3976 (privacy round 3974, card 0.130): a row — a scenario's result or a
+ *  figures row — is tied to a role account and a device; it stays 14 days by
+ *  its receipt time (3976c, CEO: results as the figures), as long as CC keeps
+ *  its copy (`ERGEBNISSE_HALTEN_MS`/`MESSWERTE_HALTEN_MS`), then goes; the
+ *  count cap above stays the second limit. Statement §4 and the deletion page
+ *  name the period. Looked at once an hour (the table has no index on it). */
+export const RESULTS_KEPT_MS = 14 * 86_400_000;
+const RESULTS_SWEEP_EVERY_MS = 3_600_000;
+const resultsSweptAt = new WeakMap();
 /** One role may send this many results an hour — a loop gone wild must not fill the table. */
 export const RESULTS_PER_HOUR = 600;
 const FETCH_MAX = 500;
@@ -487,15 +488,14 @@ export function storeResult(db, holder, v, receivedAt) {
     [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? []), v.metrics ? JSON.stringify(v.metrics) : null],
   );
   db.run(`DELETE FROM testgeraete_ergebnisse WHERE id <= (SELECT MAX(id) FROM testgeraete_ergebnisse) - ?`, [RESULTS_KEPT]);
-  dropOldMetrics(db, receivedAt);
+  dropOldResults(db, receivedAt);
 }
 
-/** The figures rows older than METRICS_KEPT_MS go (3976) — at most once an hour per database. */
-export function dropOldMetrics(db, at, force = false) {
-  const last = metricsSweptAt.get(db) ?? 0;
-  if (!force && at - last < METRICS_SWEEP_EVERY_MS) return;
-  metricsSweptAt.set(db, at);
-  db.run(`DELETE FROM testgeraete_ergebnisse WHERE scenario = ? AND received_at < ?`, [METRICS_SCENARIO, at - METRICS_KEPT_MS]);
+/** The rows older than RESULTS_KEPT_MS go (3976) — at most once an hour per database. */
+export function dropOldResults(db, at) {
+  if (at - (resultsSweptAt.get(db) ?? 0) < RESULTS_SWEEP_EVERY_MS) return;
+  resultsSweptAt.set(db, at);
+  db.run(`DELETE FROM testgeraete_ergebnisse WHERE received_at < ?`, [at - RESULTS_KEPT_MS]);
 }
 
 /** The results after `nach`, oldest first, at most FETCH_MAX. */

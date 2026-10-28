@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, METRICS_KEPT_MS } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -65,17 +65,17 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(setVorrang(db, ['6.91'], 1000 + VORRANG_KEPT_MS + 1).ok, true, 'a month later');
     eq(listVorrang(db), { '6.91': 1000 + VORRANG_KEPT_MS + 1 }, 'the old ones are gone');
   });
-  await check('3976: a figures row goes after 14 days; a scenario result stays', async () => {
+  await check('3976c: a result and a figures row go after 14 days, the younger stay', async () => {
     ensureTestgeraeteResultTable(db);
     const holder = { role: 'kind', device: 'Galaxy A17' };
     const row = (scenario, metrics) => ({ scenario, category: metrics ? 'metrics' : 'chat', ok: true, failedStep: null, error: null, durationMs: 0, at: 1, platform: 'android', version: '0.0.1', sections: [], metrics });
     storeResult(db, holder, row('device.metrics', { up: 1 }), 1000);
     storeResult(db, holder, row('chat.text', null), 1000);
     const kept = () => resultsAfter(db, 0).map((r) => r.scenario);
-    storeResult(db, holder, row('device.metrics', { up: 2 }), 1000 + METRICS_KEPT_MS);
-    eq(kept(), ['device.metrics', 'chat.text', 'device.metrics'], 'exactly 14 days: still there');
-    storeResult(db, holder, row('device.metrics', { up: 3 }), 1001 + METRICS_KEPT_MS + 3_600_000);
-    eq(kept(), ['chat.text', 'device.metrics', 'device.metrics'], 'older than 14 days: gone, the result stays');
+    storeResult(db, holder, row('call.ring', null), 1000 + RESULTS_KEPT_MS);
+    eq(kept(), ['device.metrics', 'chat.text', 'call.ring'], 'exactly 14 days: still there');
+    storeResult(db, holder, row('device.metrics', { up: 3 }), 1001 + RESULTS_KEPT_MS + 3_600_000);
+    eq(kept(), ['call.ring', 'device.metrics'], 'older than 14 days: gone, result and figures alike');
   });
   await check('3964: an order starts a scenario for a role, ends once, and a new one replaces it', async () => {
     ensureTestgeraeteAuftragTable(db);
