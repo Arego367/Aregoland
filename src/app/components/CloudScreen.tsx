@@ -1021,7 +1021,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setBusy('delete-request');
     setError(null);
     try {
-      createSpaceCloudFileDeleteRequest(owner, spaceId, spaceFileId, deleteRequestReason.trim());
+      createSpaceCloudFileDeleteRequest(spaceId, spaceFileId, deleteRequestReason.trim());
       setDeleteRequestTarget(null);
       setDeleteRequestReason('');
     } catch (err) {

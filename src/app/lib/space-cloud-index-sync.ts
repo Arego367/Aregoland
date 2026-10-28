@@ -734,8 +734,24 @@ function backfillTodo(kind: SpaceIndexKind, spaceId: string, me: string): SpaceI
   return JSON.parse(ask<string>({ q: 'backfillTodo', kind, spaceId, me }));
 }
 
+/**
+ * 3835ed: own open delete requests made before the fix name the PAGE's id
+ * while the house knows this device under its own profile — every member
+ * dropped them. Sent again under the house id (a new stamp, so it wins over
+ * the stuck copy); a request already decided is left as it is.
+ */
+function healOwnDeleteRequests(spaceId: string, me: string): void {
+  const page = hausIdentity(null)?.deviceId ?? '';
+  if (!page || page === me) return;
+  for (const req of readSpaceRecords<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', spaceId)) {
+    if (req.requestedByDeviceId !== page || req.status !== 'pending') continue;
+    saveAndBroadcastSpaceRecord('fileDeleteRequest', stampUpdatedAt({ ...req, requestedByDeviceId: me }), 'update');
+  }
+}
+
 async function runBackfill(spaceId: string, me: string): Promise<number> {
   if (!cardsReady()) await whenCards();
+  healOwnDeleteRequests(spaceId, me);
   let done = 0;
   for (const kind of AUTHORED_KINDS) {
     for (const rec of backfillTodo(kind, spaceId, me)) {

@@ -771,11 +771,16 @@ function deleteRequestIndexToApi(r: SpaceIndexFileDeleteRequestRecord): SpaceClo
  * Broadcast ins Leere (kein Server-Puffer — eiserne Regel).
  */
 export function createSpaceCloudFileDeleteRequest(
-  requestedByDeviceId: string,
   spaceId: string,
   spaceFileId: string,
   reason: string,
 ): { request_id: string } {
+  // 3835ed: the requester is this device AS IT IS IN THAT HOUSE — the id the
+  // write proof is signed with. A house joined with its own profile has
+  // another id than the page; with the page's id every member's gate saw a
+  // request of someone else and dropped it (it lay on the asking device only).
+  const requestedByDeviceId = hausDeviceId(spaceId);
+  if (!requestedByDeviceId) throw new Error('delete_request_no_identity');
   const requestId = crypto.randomUUID();
   saveAndBroadcastSpaceRecord('fileDeleteRequest', newDeleteRequest(spaceId, requestId, new Date().toISOString(), spaceFileId, requestedByDeviceId, reason), 'add');
   return { request_id: requestId };

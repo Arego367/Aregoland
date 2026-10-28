@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-api.ts
++++ b/src/app/lib/space-cloud-api.ts
+@@ -779,7 +779,7 @@
+   // write proof is signed with. A house joined with its own profile has
+   // another id than the page; with the page's id every member's gate saw a
+   // request of someone else and dropped it (it lay on the asking device only).
+-  const requestedByDeviceId = hausDeviceId(spaceId);
++  const requestedByDeviceId = hausDeviceId(null);
+   if (!requestedByDeviceId) throw new Error('delete_request_no_identity');
+   const requestId = crypto.randomUUID();
+   saveAndBroadcastSpaceRecord('fileDeleteRequest', newDeleteRequest(spaceId, requestId, new Date().toISOString(), spaceFileId, requestedByDeviceId, reason), 'add');
