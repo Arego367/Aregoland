@@ -66,6 +66,7 @@ async function sendUnparked(peerAcknowledges, msgId) {
   const manager = {
     ensureFreshConnection: () => {},
     peerSupportsDelivery: () => peerAcknowledges,
+    peerMayAcknowledgeFile: () => peerAcknowledges,
     sendFile: async (_room, _data, name) => { sent.push(name); return true; },
   };
   // A Blob and no mediaId: the media store refused it, nothing can be parked.

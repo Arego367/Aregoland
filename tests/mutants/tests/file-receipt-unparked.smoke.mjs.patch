@@ -1,11 +1,11 @@
 --- a/src/app/lib/message-fanout.ts
 +++ b/src/app/lib/message-fanout.ts
-@@ -227,7 +227,7 @@
-   // probe blamed an older peer, no receipt was awaited, and the sent file
-   // never turned „zugestellt" although the peer acknowledged it (Mac → iPhone,
+@@ -230,7 +230,7 @@
    // 0 of 2). Whether anything is parked is `park`'s answer, not this one.
--  const acknowledges = (t: DeliveryTarget) => manager.peerSupportsDelivery(t.roomId);
-+  const acknowledges = (t: DeliveryTarget) => !!queued && manager.peerSupportsDelivery(t.roomId); // mutant 3435l: an unparked file counts as „peer does not acknowledge"
+   // 3993: a peer not introduced yet on this line counts as acknowledging — its
+   // entry waits for the receipt; the resend decides again on the live line.
+-  const acknowledges = (t: DeliveryTarget) => manager.peerMayAcknowledgeFile(t.roomId);
++  const acknowledges = (t: DeliveryTarget) => !!queued && manager.peerMayAcknowledgeFile(t.roomId); // mutant 3435l: an unparked file counts as „peer does not acknowledge"
  
    const wire: DeliveryWire = {
      // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.

@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -2573,7 +2573,7 @@
+    * there counted as „old client", was cleared once the channel took it, and
+    * if it never arrived nothing sent it again (freund → grosseltern, 1 of 3).
+    */
+-  peerMayAcknowledgeFile(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable !== false; }
++  peerMayAcknowledgeFile(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable === true; } // mutant 3993: a peer not introduced yet counts as an old client
+   /** 1758: Quittiert diese Gegenseite Kreis-Inhalte? Entscheidet, ob ein
+    *  Kreis-Foto vorab vorgemerkt wird und ob die Quittung den Eintrag räumt. */
+   peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }

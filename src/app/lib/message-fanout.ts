@@ -228,7 +228,9 @@ export async function fanOutFile(
   // probe blamed an older peer, no receipt was awaited, and the sent file
   // never turned „zugestellt" although the peer acknowledged it (Mac → iPhone,
   // 0 of 2). Whether anything is parked is `park`'s answer, not this one.
-  const acknowledges = (t: DeliveryTarget) => manager.peerSupportsDelivery(t.roomId);
+  // 3993: a peer not introduced yet on this line counts as acknowledging — its
+  // entry waits for the receipt; the resend decides again on the live line.
+  const acknowledges = (t: DeliveryTarget) => manager.peerMayAcknowledgeFile(t.roomId);
 
   const wire: DeliveryWire = {
     // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.

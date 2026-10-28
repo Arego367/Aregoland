@@ -68,6 +68,7 @@ const tries = [];
 const manager = {
   ensureFreshConnection: () => {},
   peerSupportsDelivery: () => true,
+  peerMayAcknowledgeFile: () => true,
   // The page has just started: the pair room does not stand yet.
   sendFile: async (_room, data, name) => { tries.push({ data, name }); return false; },
 };

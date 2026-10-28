@@ -2565,6 +2565,15 @@ export class P2PManager {
   onDeliveryState(cb: (roomId: string, maxSeq: number) => void) { this.deliveryStateCb = cb; }
   /** 802 (4.77): Versteht die Gegenseite die Empfangs-Bestätigungs-Steuerpakete? */
   peerSupportsDelivery(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable === true; }
+  /**
+   * 3993: may this peer acknowledge a 1:1 file? Yes when it said so — and also
+   * while its introduction has not come in on this line yet. Only a peer that
+   * introduced itself without the capability is an old client. A fresh line is
+   * open (and encrypted) a moment before the introduction is read; a file sent
+   * there counted as „old client", was cleared once the channel took it, and
+   * if it never arrived nothing sent it again (freund → grosseltern, 1 of 3).
+   */
+  peerMayAcknowledgeFile(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable !== false; }
   /** 1758: Quittiert diese Gegenseite Kreis-Inhalte? Entscheidet, ob ein
    *  Kreis-Foto vorab vorgemerkt wird und ob die Quittung den Eintrag räumt. */
   peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }

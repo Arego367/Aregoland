@@ -1916,7 +1916,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             }
             // Quittiert die Gegenseite Dateien nicht (Alt-Client), trägt dieses
             // Nachsenden keine Quittungs-Kennung — dann steht auch keine Zeit da.
-            const fileClearedBy = clearedByFor('file', manager.peerSupportsDelivery(roomId));
+            // 3993: a peer not introduced yet counts as acknowledging — the entry stays until its receipt.
+            const fileClearedBy = clearedByFor('file', manager.peerMayAcknowledgeFile(roomId));
             const ok = await resendFromQueue(
               { kind: 'file', roomId, receipt: fileClearedBy === 'ack' ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
               (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId, f.sentAt),
