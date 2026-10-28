@@ -60,18 +60,16 @@ fn the_catalogue_holds_together() {
             if matches!(sig.canon, Canon::PushV2(..)) {
                 assert_eq!(sig.stamp, api::Stamp::Iso, "{}", r.name);
             }
-            if matches!(sig.carrier, Carrier::Headers | Carrier::Query { .. } | Carrier::HeadersLegacyQuery { .. }) {
+            if matches!(sig.carrier, Carrier::Headers | Carrier::Query { .. }) {
                 assert_eq!(r.method, Method::Get, "{}: proof outside the body on a non-GET", r.name);
             }
         }
     }
     eprintln!("signer id not in the signed string: {unnamed:?}");
-    // The 2955br rule: no route writes its proof into the query (3642at moved
-    // the last one, /fsk/status, which still READS the old form as legacy).
+    // The 2955br rule: no route takes its proof from the query (3642at moved
+    // the last one, /fsk/status; 3999a dropped its old query form).
     let q: Vec<_> = ROUTES.iter().filter(|r| matches!(r.auth.sig().map(|s| s.carrier), Some(Carrier::Query { .. }))).map(|r| r.name).collect();
-    assert!(q.is_empty(), "query proofs written: {q:?}");
-    let legacy: Vec<_> = ROUTES.iter().filter(|r| matches!(r.auth.sig().map(|s| s.carrier), Some(Carrier::HeadersLegacyQuery { .. }))).map(|r| r.name).collect();
-    assert_eq!(legacy, ["fsk-status"]);
+    assert!(q.is_empty(), "query proofs: {q:?}");
 }
 
 #[test]

@@ -332,6 +332,7 @@ export const EXPORT_TABELLEN = {
   support_outside_inbox: { nicht_im_export: 'Versiegelte Nachrichten von Menschen ohne Konto an unseren Support (aregoland.eu/support), bis unser Support sie abholt — wir können sie hier nicht lesen, und sie hängen an keinem Konto (3480).' },
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
   // 3461d/f: the test devices' roles and their scenario results — dev only.
+  testgeraete_auftrag: { nicht_im_export: 'Nur auf dev (Testumgebung): welches Szenario eine Testrolle gerade auf Auftrag des Testers fährt, und seit wann; ohne jede Kennung eines Menschen, auf live bleibt die Tabelle leer (3964).' },
   testgeraete_rollen: { nicht_im_export: 'Nur auf dev (Testumgebung): welche Testrolle welches Testkonto hält, mit dem Gerätenamen. Auf live bleibt die Tabelle leer, ihre Wege antworten dort 404 (3461d).' },
   testgeraete_profile: { nicht_im_export: 'Nur auf dev (Testumgebung): gespeicherte Testprofile je Testrolle (eine Kopie der eigenen Daten eines Testkontos). Auf live bleibt die Tabelle leer; nur das Konto, das sie gespeichert hat, sieht sie, und mit diesem Konto oder der Freigabe seiner Rolle gehen sie (3461ck, 3497).' },
   testgeraete_reihen: { nicht_im_export: 'Nur auf dev (Testumgebung): je Testrolle die Reihenfolge, in der ihr Testgerät seine Szenarien als Nächstes läuft (Szenario-Namen, Zeiten, Karten-Abschnitte), ohne Konto-Kennung. Auf live bleibt die Tabelle leer (3815).' },

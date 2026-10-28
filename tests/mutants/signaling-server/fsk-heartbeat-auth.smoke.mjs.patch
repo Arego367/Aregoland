@@ -1,11 +1,23 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -34080,7 +34080,7 @@
-       if (v && name === 'sig') noteLegacyForm('query-proof /fsk', 'accepted');
-       return v;
-     };
--    const fskStatusSig = proofField(req, 'signature') ?? fskStatusLegacy('sig');
-+    const fskStatusSig = fskStatusLegacy('sig'); // mutant 3642at: the header proof is not read
-     const fskStatusTs = proofField(req, 'timestamp') ?? fskStatusLegacy('ts');
+@@ -29730,9 +29730,9 @@
+     // access log. The old query form (?sig&ts&pubkey) is refused since 3999a
+     // (zero `query-proof /fsk accepted` in the production log, live bundle
+     // with headers since 25.10); a request still carrying it is counted.
+-    const fskStatusSig = proofField(req, 'signature');
++    const fskStatusSig = proofField(req, 'signature') ?? fskStatusQs.get('sig'); // mutant 3999a: the old query proof is read again
+     if (!fskStatusSig && fskStatusQs.get('sig')) noteLegacyForm('query-proof /fsk', 'refused');
+-    const fskStatusTs = proofField(req, 'timestamp');
++    const fskStatusTs = proofField(req, 'timestamp') ?? fskStatusQs.get('ts');
      const fskStatusTsNum = fskStatusTs != null ? Number(fskStatusTs) : NaN;
      // Eine fehlende Kennung ist derselbe Fall wie eine fehlende Unterschrift:
+     // ohne beides gibt es nichts zu prüfen. Ein eigener Code dafür wäre die
+@@ -29748,7 +29748,7 @@
+       return;
+     }
+     let fskStatusJwk = null;
+-    const fskStatusPubkeyRaw = proofField(req, 'pubkey');
++    const fskStatusPubkeyRaw = proofField(req, 'pubkey') ?? fskStatusQs.get('pubkey');
+     if (fskStatusPubkeyRaw) { try { fskStatusJwk = JSON.parse(fskStatusPubkeyRaw); } catch { fskStatusJwk = null; } }
+     const fskStatusCanonical = `fsk-status|${spaceId}|${fskStatusGruenderId}|${fskStatusTs}`;
+     if (!(await verifyIdentityOwnership(fskStatusGruenderId, fskStatusSig, fskStatusCanonical, fskStatusJwk))) {

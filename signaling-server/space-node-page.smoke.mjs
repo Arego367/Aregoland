@@ -214,8 +214,9 @@ async function liste(spaceId) {
 async function fskStatus() {
   const ts = Date.now();
   const sig = await sign(gruender.priv, `fsk-status|${HAUS}|${gruender.id}|${ts}`);
-  const q = new URLSearchParams({ gruender_id: gruender.id, sig, ts: String(ts), pubkey: JSON.stringify(gruender.jwk) });
-  const r = await fetch(`${BASE}/fsk/status/${encodeURIComponent(HAUS)}?${q}`);
+  const r = await fetch(`${BASE}/fsk/status/${encodeURIComponent(HAUS)}?gruender_id=${encodeURIComponent(gruender.id)}`, {
+    headers: { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(gruender.jwk) },
+  });
   return { status: r.status, json: r.ok ? await r.json() : null };
 }
 async function fskSet(levels) {

@@ -231,23 +231,22 @@ fn forged_signatures_are_refused_on_every_route() {
     }
 }
 
-/// 3642at: /fsk/status writes its proof in headers; the legacy query form is
-/// still read while live bundles from before send it, header first — a wrong
-/// header is not rescued by a right query, and a proof split across both is
-/// read as the header part plus the query part only where the header is absent.
+/// 3642at: /fsk/status writes its proof in headers; the old query form
+/// (?sig&ts&pubkey) is refused since 3999a — a correct proof moved into the
+/// address does not verify, and a wrong header is not rescued by a right query.
 #[test]
-fn fsk_status_headers_and_the_legacy_query() {
+fn fsk_status_headers_only_the_query_proof_is_refused() {
     let r = ROUTES.iter().find(|r| r.name == "fsk-status").unwrap();
     let w = who(1);
     let (_call, req, server) = good(r, &w);
     assert!(req.headers.iter().any(|(n, _)| n == "x-aregoland-signature"), "the core writes headers");
     assert!(!req.path.contains("sig="), "no proof in the address");
-    // The same proof moved into the query (an old bundle) still verifies.
+    // The same proof moved into the query (an old bundle) is refused.
     let h = |n: &str| req.headers.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone()).unwrap();
     let enc = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
     let legacy_path = format!("{}&sig={}&ts={}&pubkey={}", req.path, enc(&h("x-aregoland-signature")), enc(&h("x-aregoland-timestamp")), enc(&h("x-aregoland-pubkey")));
     let legacy = HttpRequest { path: legacy_path.clone(), headers: vec![], ..req.clone() };
-    assert!(verify::verify(r, &legacy, &server).is_ok(), "the legacy query form is still read");
+    assert_eq!(verify::verify(r, &legacy, &server), Err(verify::SIGNATURE_REQUIRED), "the legacy query form is read");
     // A wrong header with the right proof in the query: the header counts.
     let mut wrong = HttpRequest { path: legacy_path, ..req.clone() };
     for (n, v) in wrong.headers.iter_mut() {

@@ -167,11 +167,10 @@ async function run() {
     };
 
     /**
-     * 1266: `GET /fsk/status/:id` gründer-signiert. Ein GET trägt keinen Body —
-     * die vier Teile reisen als Query-Parameter, unterschrieben wird
-     * `fsk-status|<space_id>|<gruender_id>|<ts>`.
+     * 3999a: the old query form of the proof (`?sig&ts&pubkey`, before 3642at) —
+     * a correct proof in the address, refused since the legacy drop.
      */
-    const fskStatus = async (spaceId) => {
+    const fskStatusQuery = async (spaceId) => {
       const ts = Date.now();
       const sig = await signCanonical(
         founder.privateKey, `fsk-status|${spaceId}|${founder.deviceId}|${ts}`,
@@ -318,16 +317,16 @@ async function run() {
     });
 
     await check('status: freigegebenes Haus mit Lebenszeichen → approved, FSK 12', async () => {
-      const { status, json } = await fskStatus(SPACE_ID);
+      const { status, json } = await fskStatusHeaders(SPACE_ID);
       assertEq(status, 200, 'status');
       assertEq(json.approved, true, 'approved');
       assertEq(json.fsk_stufe, 12, 'fsk_stufe');
     });
 
-    await check('3642at: der Nachweis in Headern gilt (die App sendet ihn so)', async () => {
-      const { status, json } = await fskStatusHeaders(SPACE_ID);
-      assertEq(status, 200, 'status');
-      assertEq(json.approved, true, 'approved');
+    await check('3999a: der alte Nachweis in der Adresse (sig/ts/pubkey) → 401', async () => {
+      const { status, json } = await fskStatusQuery(SPACE_ID);
+      assertEq(status, 401, 'status');
+      assertEq(json.error, 'signature_required', 'error');
     });
 
     await check('3642at: eine falsche Unterschrift im Header → 401', async () => {
@@ -338,7 +337,7 @@ async function run() {
     });
 
     await check('status: nicht freigegebenes Haus → not approved, FSK 18', async () => {
-      const { status, json } = await fskStatus(NOT_APPROVED_ID);
+      const { status, json } = await fskStatusHeaders(NOT_APPROVED_ID);
       assertEq(status, 200, 'status');
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');

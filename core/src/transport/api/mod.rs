@@ -245,10 +245,6 @@ pub enum Carrier {
     Body { sig: &'static str, ts: &'static str, key: Option<&'static str> },
     Headers,
     Query { sig: &'static str, ts: &'static str, key: Option<&'static str> },
-    /// Written in headers; the server still READS the old query form of these
-    /// names while live bundles from before send it (3642at, /fsk/status). The
-    /// core builds headers only; `verify` takes both, header first.
-    HeadersLegacyQuery { sig: &'static str, ts: &'static str, key: Option<&'static str> },
 }
 
 /// The body form the ~60 routes share.
@@ -712,7 +708,7 @@ impl Prepared {
                         body.insert(at, (k.into(), j.clone()));
                     }
                 }
-                Carrier::Headers | Carrier::HeadersLegacyQuery { .. } => {
+                Carrier::Headers => {
                     headers.push(("x-aregoland-signature".into(), signature.into()));
                     headers.push(("x-aregoland-timestamp".into(), stamp.clone()));
                     if let Some(j) = public_jwk.as_ref() {

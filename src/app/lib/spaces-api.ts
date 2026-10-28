@@ -2403,8 +2403,9 @@ export interface FskApprovalStatus {
  * er herausgab, war eine Alters-Auskunft über einen Dritten: eine Gründungs-Stufe
  * entsteht nur für Minderjährige, und `approved` sagt daneben, ob die Menge aus
  * einer Hand-Freigabe kommt oder eben von dort (**R4**). Da ein GET keinen Body
- * trägt, reisen `gruender_id`, `sig`, `ts` und der Public-Key als
- * Query-Parameter — dieselbe Bauart wie einst `oldCalendarFeedWasOn` (bis 3791q). Unterschrieben wird
+ * trägt, reist `gruender_id` in der Query, Unterschrift, Zeitstempel und
+ * Public-Key in den Headern (3642at; die Query-Form lehnt der Server seit
+ * 3999a ab). Unterschrieben wird
  * `fsk-status|<space_id>|<gruender_id>|<ts>`; der Server prüft
  * Schlüsselbesitz **und** dass diese Kennung dieses Haus gegründet hat.
  *

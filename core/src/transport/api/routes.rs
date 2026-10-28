@@ -282,8 +282,8 @@ pub static ROUTES: &[Route] = &[
         signer: Signer::Query("gruender_id"),
         stamp: Stamp::Ms,
         window_ms: WINDOW_5M,
-        // 3642at: headers; the query form is read until the live bundle sends headers.
-        carrier: Carrier::HeadersLegacyQuery { sig: "sig", ts: "ts", key: Some("pubkey") },
+        // 3642at: headers; the old query form is refused since 3999a.
+        carrier: Carrier::Headers,
         key: KeySource::LiveOrSupplied,
         echo: None,
     })),

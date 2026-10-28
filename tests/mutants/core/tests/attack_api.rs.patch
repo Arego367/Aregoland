@@ -1,0 +1,13 @@
+--- a/core/src/transport/api/verify.rs
++++ b/core/src/transport/api/verify.rs
+@@ -162,8 +162,8 @@
+             },
+         ),
+         Carrier::Headers => (
+-            p.header("x-aregoland-signature").filter(|s| !s.is_empty() && s.len() <= 4096).map(String::from),
+-            p.header("x-aregoland-timestamp").map(String::from),
++            p.header("x-aregoland-signature").filter(|s| !s.is_empty() && s.len() <= 4096).map(String::from).or_else(|| p.query.iter().find(|(n, _)| n == "sig").map(|(_, v)| v.clone())), // mutant 3999a: the old query proof is read again
++            p.header("x-aregoland-timestamp").map(String::from).or_else(|| p.query.iter().find(|(n, _)| n == "ts").map(|(_, v)| v.clone())),
+             jwk_of(p.header("x-aregoland-pubkey").map(|s| Value::String(s.into())).as_ref()),
+         ),
+         Carrier::Query { sig: sf, ts, key } => {

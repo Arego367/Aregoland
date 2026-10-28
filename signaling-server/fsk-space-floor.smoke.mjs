@@ -203,9 +203,9 @@ async function anchor(founder, spaceId) {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-// 1266: `GET /fsk/status/:id` ist gründer-signiert. Ein GET trägt keinen Body,
-// darum reisen Kennung, Unterschrift, Zeitstempel und Public-Key als
-// Query-Parameter — dieselbe Bauart wie `/spaces/:id/caldav-token`.
+// 1266: `GET /fsk/status/:id` ist gründer-signiert. Ein GET trägt keinen Body:
+// die Kennung reist als Query-Parameter, Unterschrift, Zeitstempel und
+// Public-Key in den Headern (3642at; die Query-Form ist seit 3999a abgelehnt).
 // `wer === null` heißt „ohne jeden Nachweis anklopfen" (der Zustand vor 1266).
 // `ueberschreiben` erlaubt die Gegenproben: eine Unterschrift über einem anderen
 // String, ein alter Zeitstempel, eine fremde Kennung.
@@ -215,15 +215,16 @@ async function fskStatus(spaceId, wer, ueberschreiben = {}) {
   const id = gruenderId ?? wer?.deviceId ?? '';
   const params = new URLSearchParams();
   if (wer || id) params.set('gruender_id', id);
+  const headers = {};
   if (wer) {
-    params.set('sig', sig ?? await signCanonical(
+    headers['x-aregoland-signature'] = sig ?? await signCanonical(
       wer.privateKey, canonical ?? `fsk-status|${spaceId}|${id}|${stamp}`,
-    ));
-    params.set('ts', String(stamp));
-    params.set('pubkey', JSON.stringify(wer.publicKeyJwk));
+    );
+    headers['x-aregoland-timestamp'] = String(stamp);
+    headers['x-aregoland-pubkey'] = JSON.stringify(wer.publicKeyJwk);
   }
   const qs = params.toString();
-  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}${qs ? `?${qs}` : ''}`);
+  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}${qs ? `?${qs}` : ''}`, { headers });
   const body = await res.text();
   let json = null;
   try { json = JSON.parse(body); } catch { /* kein JSON → bleibt null */ }

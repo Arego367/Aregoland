@@ -219,18 +219,21 @@ async function anchorSpace(who, spaceId) {
 /**
  * 1266: `GET /fsk/status/:id` ist gründer-signiert — er antwortete bis dahin
  * jedem, und eine Gründungs-Stufe entsteht nur für Minderjährige (**R4**). Ein
- * GET trägt keinen Body, die vier Teile reisen darum als Query-Parameter.
+ * GET trägt keinen Body: die Kennung reist in der Query, der Nachweis in den
+ * Headern (3642at; die Query-Form ist seit 3999a abgelehnt).
  * `wer` ist der jeweils AKTUELLE Gründer: nach dem Anker-Schwenk ist das der
  * Erbe, nicht mehr der ursprüngliche Gründer.
  */
 async function fskStatus(spaceId = SPACE_ID, wer = founder) {
   const ts = Date.now();
   const sig = await signCanonical(wer.privateKey, `fsk-status|${spaceId}|${wer.deviceId}|${ts}`);
-  const params = new URLSearchParams({
-    gruender_id: wer.deviceId, sig, ts: String(ts),
-    pubkey: JSON.stringify(wer.publicKeyJwk),
+  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?gruender_id=${encodeURIComponent(wer.deviceId)}`, {
+    headers: {
+      'x-aregoland-signature': sig,
+      'x-aregoland-timestamp': String(ts),
+      'x-aregoland-pubkey': JSON.stringify(wer.publicKeyJwk),
+    },
   });
-  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`);
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
