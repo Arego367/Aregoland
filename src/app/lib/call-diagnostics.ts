@@ -356,12 +356,15 @@ export function callKeyLinesSince(since: number): string | null {
   return [...seen.values()].map((v) => (v.n > 1 ? `${v.text} ×${v.n}` : v.text)).join(" › ");
 }
 
-/** The newest ICE tally logged at or after `since`, or null. */
-export function iceTallySince(since: number): string | null {
+/**
+ * The newest ICE tally logged at or after `since`, or null. 3985: `until`
+ * bounds it to one call — a callee's next caller's tally is not this one's.
+ */
+export function iceTallySince(since: number, until = Infinity): string | null {
   for (let i = buffer.length - 1; i >= 0; i--) {
     const e = buffer[i];
     if (e.t < since) break;
-    if (e.ev === ICE_TALLY_EVENT) return e.d ?? null;
+    if (e.t <= until && e.ev === ICE_TALLY_EVENT) return e.d ?? null;
   }
   return null;
 }

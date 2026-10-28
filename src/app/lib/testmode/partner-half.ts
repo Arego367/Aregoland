@@ -81,7 +81,7 @@ const callNotes: { t: number; text: string; peer?: string }[] = [];
 const NOTES_MAX = 200;
 /** How much of its own call steps the callee's side carries — its notes come first. */
 const CALLEE_STEPS_MAX = 120;
-/** How many of its newest notes the callee's side carries. */
+/** How many notes the callee's side carries — of the asking caller's call its first, else the newest. */
 const CALLEE_NOTES_SHOWN = 5;
 
 export function noteCall(text: string, now = Date.now(), peer?: string): void {
@@ -92,9 +92,10 @@ export function noteCall(text: string, now = Date.now(), peer?: string): void {
 const short = (id: string) => id.slice(0, 6);
 
 /**
- * The callee's side since `since`: its notes about `peer` (the caller asking;
- * other partners' only counted — a busy answer to each of them filled the
- * room before), its state, then its own call steps.
+ * The callee's side since `since`: its ICE tally of the asking caller's call,
+ * its notes about `peer` (the caller asking; other partners' only counted — a
+ * busy answer to each of them filled the room before), its state, then its own
+ * call steps.
  */
 export function calleeReport(since: number, now = Date.now(), peer?: string): string {
   const recent = callNotes.filter((n) => n.t >= since);
@@ -102,10 +103,33 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   // id is neither the caller nor its line's device is still the one that matters.
   const mine = peer ? recent.filter((n) => n.peer === peer || n.text.startsWith('Anruf von')) : recent;
   const others = recent.length - mine.length;
-  // The newest few: the error keeps the report's start, and older calls of other
-  // partners in front of them cut this caller's own call off (3489dl).
-  const all = collapseNotes(mine, now);
-  const notes = all.length > CALLEE_NOTES_SHOWN ? [`… ${all.length - CALLEE_NOTES_SHOWN} ältere`, ...all.slice(-CALLEE_NOTES_SHOWN)] : all;
+  // 3985: the asking caller's call starts at its last announcement here. Its
+  // previous scenario before it and the next caller's call after it crowded
+  // this call — and the ICE tally behind it — out of the 500-character error.
+  let callAt = -1;
+  if (peer) for (let i = mine.length - 1; i >= 0 && callAt < 0; i--) {
+    if (mine[i].peer === peer && mine[i].text.startsWith('Ankündigung von')) callAt = i;
+  }
+  let notes: string[];
+  let callEnd = Infinity;
+  if (callAt >= 0) {
+    const ofCall = mine.slice(callAt);
+    const older = collapseNotes(mine.slice(0, callAt), now).length;
+    const all = collapseNotes(ofCall, now);
+    notes = [
+      ...(older ? [`… ${older} ältere`] : []),
+      ...all.slice(0, CALLEE_NOTES_SHOWN),
+      ...(all.length > CALLEE_NOTES_SHOWN ? [`… ${all.length - CALLEE_NOTES_SHOWN} neuere`] : []),
+    ];
+    // The next incoming call of another caller ends this one's part.
+    const next = ofCall.find((n) => n.text.startsWith('Anruf von') && !n.text.includes(short(peer!)));
+    if (next) callEnd = next.t;
+  } else {
+    // The newest few: the error keeps the report's start, and older calls of other
+    // partners in front of them cut this caller's own call off (3489dl).
+    const all = collapseNotes(mine, now);
+    notes = all.length > CALLEE_NOTES_SHOWN ? [`… ${all.length - CALLEE_NOTES_SHOWN} ältere`, ...all.slice(-CALLEE_NOTES_SHOWN)] : all;
+  }
   if (!notes.length) notes.push(peer ? `nichts von ${short(peer)} gesehen` : 'keine Notizen');
   if (others) notes.push(`${others} Notizen zu anderen`);
   let open = '?';
@@ -118,15 +142,16 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}, Chat offen=${open}, Leitung=${line}`;
   // Only this caller's call: the steps since its first note here, and their end —
   // a call before it (another partner's) crowded the notes out of the error.
-  const stepsSince = mine.length ? mine[0].t - 1_000 : since;
+  const stepsSince = callAt >= 0 ? mine[callAt].t - 1_000 : mine.length ? mine[0].t - 1_000 : since;
   const raw = callDiagnosticsTrail(stepsSince);
   const steps = raw
     ? (raw.length > CALLEE_STEPS_MAX ? `…${raw.slice(raw.length - CALLEE_STEPS_MAX + 1)}` : raw)
     : (isCallDiagnosticsEnabled() ? 'keine Anruf-Schritte' : 'Anruf-Diagnose aus');
-  // 3766: the call's ICE tally beside the state — the error keeps the report's
-  // start, so it stays readable where the steps' end is cut off.
-  const ice = iceTallySince(stepsSince), key = callKeyLinesSince(stepsSince);
-  return [...notes, state, ...(key ? [`Kern: ${key}`] : []), ...(ice ? [`ICE: ${ice}`] : []), steps].join(' › ');
+  // 3766/3985: the call's ICE tally first — the error keeps the report's start,
+  // and behind five notes it was cut off (the Mac line, 3985: whether the Mac
+  // had TURN and the caller's candidates was the half missing).
+  const ice = iceTallySince(stepsSince, callEnd), key = callKeyLinesSince(stepsSince);
+  return [...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
 }
 
 /** Notes in order, a run of the same text as one: „text ×3 (vor 90 s)" (newest age). */

@@ -172,7 +172,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(r2.includes('Anruf von other9: nicht angekündigt (vor 3 s)'), 'an incoming call under another id is listed for any asking caller [core]');
   for (let i = 0; i < 8; i++) noteCall(`Anruf von x${i}: angenommen`, t0 - 2_000 + i, `x${i}`);
   const r3 = calleeReport(t0 - 180_000, t0, 'freund1');
-  ok(r3.includes('ältere › ') && r3.includes('Anruf von x7: angenommen') && !r3.includes('Anruf von x0:'), 'only the newest notes go along, the older ones counted [core]');
+  // 3985: with the asking caller's announcement here, its call's notes go first and the later ones are counted.
+  ok(r3.startsWith('Ankündigung von freund: bereit (vor 90 s) › ') && r3.includes('… 6 neuere') && !r3.includes('Anruf von x7:'), `the asking caller's call from its announcement, later calls counted [core] (${r3.slice(0, 160)})`);
+  const r4 = calleeReport(t0 - 180_000, t0, 'kind01');
+  ok(r4.includes('ältere › ') && r4.includes('Anruf von x7: angenommen') && !r4.includes('Anruf von x0:'), 'no announcement of the asker → only the newest notes go along, the older ones counted [core]');
+  noteCall('Ankündigung von freund: bereit', t0 - 1_000, 'freund1');
+  ok(/^… \d+ ältere › Ankündigung von freund: bereit \(vor 1 s\)/.test(calleeReport(t0 - 180_000, t0, 'freund1')), 'its previous call before the last announcement is counted, not listed');
+  // 3985: the ICE tally of the asker's call leads, and the next caller's tally is not taken for it.
+  const D = await import('../src/app/lib/call-diagnostics.ts');
+  D.setCallDiagnosticsEnabled(true);
+  const tn = Date.now();
+  noteCall('Ankündigung von mac: bereit', tn - 2, 'mac001');
+  noteCall('Anruf von mac001: angenommen', tn - 1, 'mac001');
+  D.logCallDiag(D.ICE_TALLY_EVENT, 'TURN ja, lokal host 2 srflx 1, fern host 4, Netzpfad failed');
+  const rIce = calleeReport(tn - 180_000, Date.now(), 'mac001');
+  ok(/^ICE: TURN ja, lokal host 2 srflx 1, fern host 4, Netzpfad failed › … \d+ ältere › Ankündigung von mac: bereit/.test(rIce), `the callee's ICE tally comes first [core] (${rIce.slice(0, 120)})`);
+  await new Promise((r) => setTimeout(r, 5));
+  noteCall('Anruf von zzz999: angenommen', Date.now(), 'zzz999');
+  await new Promise((r) => setTimeout(r, 5));
+  D.logCallDiag(D.ICE_TALLY_EVENT, 'TURN ja, lokal keine, fern keine, Netzpfad new');
+  const rNext = calleeReport(tn - 180_000, Date.now(), 'mac001');
+  ok(rNext.startsWith('ICE: TURN ja, lokal host 2 srflx 1') && !rNext.includes('lokal keine'), 'the next caller\'s tally is not this call\'s');
   const { collapseNotes } = await import('../src/app/lib/testmode/partner-half.ts');
   const c = collapseNotes([{ t: t0 - 9_000, text: 'a' }, { t: t0 - 8_000, text: 'a' }, { t: t0 - 7_000, text: 'a' }, { t: t0 - 1_000, text: 'b' }], t0);
   ok(c.join(' › ') === 'a ×3 (vor 7 s) › b (vor 1 s)', `a run of the same note is one with its count (${c.join(' › ')})`);
