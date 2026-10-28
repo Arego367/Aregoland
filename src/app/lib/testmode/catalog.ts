@@ -3728,6 +3728,31 @@ const ORDER_POLL_MS = 15_000;
 const CHILD_CALL_WAIT_MS = 12 * 60_000;
 const CALL_QUESTION_TEXT = 'Prüf-Frage 1';
 
+/**
+ * 3964t: the child's request into its own guardian's house. Since 3329az the
+ * founder's app takes such a request in by itself the moment it arrives
+ * (`approveOwnChildrenJoinRequests`) — the scenario met no pending request
+ * any more, waited out its 150 s and went red while the child already stood in
+ * the house (its receipt came within a second, twice). So: done when the child
+ * stands in this founder's member list — taken in by the app or by this step,
+ * which approves a request still pending, as the founder's tap would.
+ */
+async function admitOwnChild(identity: UserIdentity, spaceId: string, childId: string, waitMs: number, signal: AbortSignal, why: () => string | null): Promise<void> {
+  const inRoster = () => !!loadSpaces().find((s) => s.id === spaceId)?.members.some((m) => m.deviceId === childId);
+  const done = await pollFor(async () => {
+    if (inRoster() || why()) return true;
+    const rows = await fetchJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, getOpeningKey(identity) ?? undefined);
+    const row = rows?.find((r) => r.user_id === childId && r.space_id === spaceId && r.status === 'pending');
+    if (row) await approveJoinRequestFromStore(identity, row);
+    return inRoster();
+  }, waitMs, signal);
+  const said = why();
+  if (said !== null && !inRoster()) throw new Error(`${SCRIPT_CHILD_ROLE}: ${said}`);
+  if (!done || !inRoster()) {
+    throw new Error(`${SCRIPT_CHILD_ROLE} steht nach ${Math.round(waitMs / 1000)} s nicht in der Mitgliederliste des Gründers — weder selbst aufgenommen noch als offene Anfrage da (\`server-child.mjs hold\` zeigt die Schritte des Kindes)`);
+  }
+}
+
 const houseCallQuestions = scenarioOf({
   id: 'house.call-questions',
   onOrder: true,
@@ -3773,13 +3798,7 @@ const houseCallQuestions = scenarioOf({
         if (!r.ok) throw new Error(`kein Einladungscode (${r.error})`);
         const n = newNonce();
         await sendText(child.deviceId, houseInviteText(n, r.code));
-        try {
-          await approveWhenAsked(identity, founded.id, child.deviceId, 150_000, ctx.signal, SCRIPT_CHILD_ROLE, () => partnerSaid(child.deviceId, n));
-        } catch (err) {
-          // 3964q: the child's side is on the CC server — say where to read it.
-          if (ctx.signal.aborted || partnerSaid(child.deviceId, n) !== null) throw err;
-          throw new Error(`${(err as Error).message} — \`server-child.mjs hold\` druckt, was das Kind tat; \`server-child.mjs status\` zeigt, welche Testtexte bei ihm ankamen`);
-        }
+        await admitOwnChild(identity, founded.id, child.deviceId, 150_000, ctx.signal, () => partnerSaid(child.deviceId, n));
         childIn = { deviceId: child.deviceId, spaceId: founded.id };
         return n;
       });

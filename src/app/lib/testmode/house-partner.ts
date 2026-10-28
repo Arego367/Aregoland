@@ -41,13 +41,20 @@ import { hasConfirmedVerwalter } from '@/app/auth/identity';
 import { holdForHouseCall, houseCallHeld, isRoundBusy } from '@/app/lib/testmode/partner-half';
 
 /**
- * 3964q: what this half does with a house invitation or a call join, on the
- * page's console — `server-child.mjs hold` prints it. A run went red at the
- * founder („kam nicht an") with no word from the child, and nothing told
- * whether the text never came, or the join hung or threw.
+ * 3964q: what this half does with a house invitation or a call join — a run
+ * went red at the founder („kam nicht an") with no word from the child, and
+ * nothing told whether the text never came, or the join hung or threw.
+ * 3964t: in a list on the page (`__aregolandHouseNotes`, memory only, the
+ * newest 50), not on the console — the production build drops every console
+ * call (vite.config.ts `drop`), so the first try printed nothing at all.
+ * `server-child.mjs hold` reads the list and prints each new line.
  */
+const notes = { count: 0, lines: [] as string[] };
 export function houseNote(text: string): void {
-  console.info(`[testmode] house: ${text}`);
+  notes.count++;
+  notes.lines.push(`${new Date().toISOString().slice(11, 19)} ${text}`);
+  if (notes.lines.length > 50) notes.lines.shift();
+  (globalThis as { __aregolandHouseNotes?: typeof notes }).__aregolandHouseNotes = notes;
 }
 
 /** Joins sent and not yet arrived: nonce → the founder and the house. */
