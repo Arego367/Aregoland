@@ -158,9 +158,18 @@ async function reopen(page, hash, hook = () => {}) {
 async function leaveTestlauf(page) {
   for (let i = 0; i < 3; i++) {
     if (!(await page.getByRole('heading', { name: 'Testlauf', exact: true }).isVisible().catch(() => false))) return;
-    await page.getByRole('button', { name: /^Zurück$/ }).first().click().catch(() => {});
+    // 3747v: the Testlauf screen stands over another screen with a „Zurück“ of its own on the
+    // same spot — the first one is covered, and its click waited out 30 s and failed, each time.
+    await page.getByRole('button', { name: /^Zurück$/ }).last().click({ timeout: 5_000 }).catch(() => {});
     await page.waitForTimeout(1500);
   }
+}
+
+/** Whether this account holds a mutual contact (`aregoland_contact_status`) — for skript-kind, elternteil. */
+async function mutualContact(page) {
+  return page.evaluate(() => {
+    try { return Object.values(JSON.parse(localStorage.getItem('aregoland_contact_status') ?? '{}')).includes('mutual'); } catch { return false; }
+  }).catch(() => false);
 }
 
 async function heldRole(page, waitMs = 30_000) {
@@ -283,6 +292,11 @@ async function main() {
       }
       say(`role ${ROLE} held, level ${await level(page) ?? '?'}; waiting for elternteil as contact`);
       while (Date.now() < end) {
+        // 3747v: the stored pair answers first — a script role's only partner is elternteil.
+        if (await mutualContact(page)) {
+          say('contact: elternteil — next: `hold`, and family.child-setup on elternteil');
+          return;
+        }
         await leaveTestlauf(page);
         const tile = page.getByText('Menschen', { exact: true }).first();
         if (await tile.isVisible().catch(() => false)) await tile.click().catch(() => {});

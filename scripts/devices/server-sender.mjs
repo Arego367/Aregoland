@@ -163,7 +163,9 @@ async function leaveTestlauf(page) {
   for (let i = 0; i < 3; i++) {
     const title = page.getByRole('heading', { name: 'Testlauf', exact: true });
     if (!(await title.isVisible().catch(() => false))) return;
-    await page.getByRole('button', { name: /^Zurück$/ }).first().click().catch(() => {});
+    // 3747v: the Testlauf screen stands over another screen with a „Zurück“ of its own on the
+    // same spot — the first one is covered, and its click waited out 30 s and failed, each time.
+    await page.getByRole('button', { name: /^Zurück$/ }).last().click({ timeout: 5_000 }).catch(() => {});
     await page.waitForTimeout(1500);
   }
 }
