@@ -161,7 +161,7 @@ test.describe('Kochen', () => {
     await h.getByRole('button', { name: 'Frühstück: Müsli' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Aus dem Plan nehmen' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Aus dem Plan nehmen' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: /^Ja, / }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, aus dem Plan nehmen', exact: true }).click();
     await expect(h.getByRole('button', { name: 'Frühstück: Müsli' })).toHaveCount(0);
     await expect(h.getByRole('button', { name: 'Zutaten der Woche einkaufen' })).toBeVisible();
   });

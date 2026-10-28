@@ -103,6 +103,7 @@ export default function TestProfilesPage({ role, onBack, menu }: { role: string;
         cancelLabel={t("testmode.profile.cancel")}
         confirmLabel={t("testmode.profile.loadConfirm")}
         finalDescription={t("testmode.profile.loadSure")}
+        finalLabel={t("testmode.profile.loadYes")}
         onConfirm={() => {
           const n = loading;
           setLoading(null);

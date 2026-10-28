@@ -287,6 +287,7 @@ function EntrySheet({ entry, title, meal, recipe, onOpenRecipe, onClose }: {
         confirmLabel={t("cooking.week.remove")}
         variant="delete"
         finalDescription={t("cooking.week.removeFinal")}
+        finalLabel={t("cooking.week.removeYes")}
         onConfirm={() => {
           if (!removeMeal(entry.id)) showAppToast({ type: "danger", text: t("cooking.notSaved") });
           onClose();
