@@ -1,0 +1,12 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -32327,8 +32327,7 @@
+           // A list the founder never published but an approval laid
+           // (`zusageInListeEintragen`: only the newcomer) locked the founder out
+           // of the call of his own house, silently.
+-          if (!isCallGuest && !callJoinerIsMember(callReaders, session.device_id)
+-            && !idIsSpaceFounderAccount(session.device_id, spaceId)) return;
++          if (!isCallGuest && !callJoinerIsMember(callReaders, session.device_id)) return;
+         }
+         if (isCallGuest && !session.auth_owner) {
+           ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));

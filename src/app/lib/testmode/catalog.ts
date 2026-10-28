@@ -44,6 +44,7 @@ import { confirmChildLinkRequest, loadIncomingChildLinkRequests } from '@/app/li
 import { sendGuardianSettingToChildDevices } from '@/app/lib/guardian-settings-send';
 import { writeGuardianSettingsMirror } from '@/app/lib/guardian-mirror';
 import { childLinkText } from '@/app/lib/testmode/child-link-partner';
+import { publishFounderAcls } from '@/app/lib/space-acl';
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
@@ -3799,6 +3800,11 @@ const houseCallQuestions = scenarioOf({
         const n = newNonce();
         await sendText(child.deviceId, houseInviteText(n, r.code));
         await admitOwnChild(identity, founded.id, child.deviceId, 150_000, ctx.signal, () => partnerSaid(child.deviceId, n));
+        // 3964w: the house lists as the house screen publishes them on every
+        // roster change (space-acl.ts) — without the screen the server held only
+        // the list the approval laid, naming the child alone.
+        const withChild = loadSpaces().find((s) => s.id === founded.id);
+        if (!withChild || !(await publishFounderAcls(withChild, identity))) throw new Error('die Mitglieder-Liste des Hauses ließ sich nicht veröffentlichen');
         childIn = { deviceId: child.deviceId, spaceId: founded.id };
         return n;
       });

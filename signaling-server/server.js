@@ -32322,7 +32322,13 @@ wss.on('connection', (ws, req) => {
           // Anruf beitreten" verriet einem still Rausgeworfenen genau seinen
           // Zustand. Wer draußen ist, sieht das Haus ohnehin nicht mehr — der
           // Knopf, den dieser Satz erklärte, existiert bei ihm nicht.
-          if (!isCallGuest && !callJoinerIsMember(callReaders, session.device_id)) return;
+          // 3964w: the founder's own account is a member of its house whatever
+          // the list says — as at every other door (`hausZugehoerigkeitsPruefer`).
+          // A list the founder never published but an approval laid
+          // (`zusageInListeEintragen`: only the newcomer) locked the founder out
+          // of the call of his own house, silently.
+          if (!isCallGuest && !callJoinerIsMember(callReaders, session.device_id)
+            && !idIsSpaceFounderAccount(session.device_id, spaceId)) return;
         }
         if (isCallGuest && !session.auth_owner) {
           ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));

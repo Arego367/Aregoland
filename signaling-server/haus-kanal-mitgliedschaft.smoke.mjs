@@ -33,7 +33,8 @@
 //   K7  Die nächste Publikation des Gründers ist wieder allein die Wahrheit:
 //       wen sie nicht nennt, der ist draußen — auch nach einer Zusage.
 //   K8  Ein Haus, dessen Gründer noch nie publiziert hat: die Zusage legt die
-//       Zeile an, der Aufgenommene kommt hinein.
+//       Zeile an, der Aufgenommene kommt hinein — und der Gründer bleibt im
+//       Haus-Anruf, obwohl die Zeile nur den Neuen nennt (3964w).
 //   K9  Der Schlüssel-Weg über HTTP (`/space-sender-key-share`) antwortet einem
 //       Fremden für echtes Haus, Phantom, Mitglied und Nicht-Mitglied gleich.
 //
@@ -193,6 +194,17 @@ async function tritt(l, roomId) {
     closeCode: l.closeCode,
     bild: `${neu.map((m) => m.type).join(',')}|close=${l.closeCode}`,
   };
+}
+
+/** 3964w: dem Haus-Anruf beitreten, wie die App es tut — `space_call_joined`, ein Fehler oder Schweigen. */
+async function anruf(wer, spaceId) {
+  const l = await leitung(wer);
+  const vorher = l.eingang.length;
+  l.ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+  await bis(() => l.closeCode !== null || l.eingang.slice(vorher).some((m) => m.type === 'space_call_joined' || m.type === 'space_call_error'), 'Anruf-Antwort', 3000);
+  const neu = l.eingang.slice(vorher);
+  try { l.ws.close(); } catch {}
+  return { joined: neu.some((m) => m.type === 'space_call_joined'), bild: `${neu.map((m) => m.type).join(',')}|close=${l.closeCode}` };
 }
 
 /** Ein Beitritt auf frischer Leitung — für die Abweisungen, die die Leitung schließen. */
@@ -475,6 +487,12 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
   aufbau(await zusage(gruender, neuMitglied, NEU) === 200, 'K8: der Gründer sagt zu');
   const nachher = await versuch(neuMitglied, NEU_GLOBAL);
   expect(nachher.joined, 'K8 mit der Zusage kommt er hinein — die Zeile ist angelegt');
+  // 3964w: die angelegte Zeile nennt nur den Neuen — der Gründer bleibt trotzdem
+  // im Anruf seines Hauses (vorher still abgewiesen: kein `space_call_joined`).
+  const grAnruf = await anruf(gruender, NEU);
+  expect(grAnruf.joined, `K8 der Gründer tritt dem Anruf seines Hauses bei, auch wenn nur die Zusage die Liste anlegte (${grAnruf.bild})`);
+  const frAnruf = await anruf(fremd, NEU);
+  expect(!frAnruf.joined, `K8 der Fremde bleibt aus dem Anruf draußen (${frAnruf.bild})`);
   const fr = await versuch(fremd, NEU_GLOBAL);
   expect(!fr.joined, 'K8 der Fremde bleibt draußen');
   // Die nächste echte Publikation wird angenommen — die angelegte Zeile trägt
