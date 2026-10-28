@@ -43,7 +43,7 @@
 // the account's keys live there — keep it), --base <url> (default dev),
 // --shots <dir> (default ./server-child-shots). Dev only.
 
-/* global localStorage, window -- read inside page.evaluate, in the browser */
+/* global document, localStorage, window -- read inside page.evaluate, in the browser */
 import { chromium } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -171,6 +171,12 @@ async function heldRole(page, waitMs = 30_000) {
   return role;
 }
 
+/** The page's first visible words, one line (the setup's trail). */
+async function screenLine(page) {
+  const text = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+  return text.replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
 async function level(page) {
   return page.evaluate(() => {
     try { const f = JSON.parse(localStorage.getItem('aregoland_fsk') ?? 'null'); return typeof f?.level === 'number' ? f.level : null; } catch { return null; }
@@ -260,7 +266,15 @@ async function main() {
             say(`  the server on taking ${ROLE}: ${roleAnswer}`);
           }
         }));
-        while (Date.now() < end && (await heldRole(page, 5_000)) !== ROLE) await page.waitForTimeout(3000);
+        // 3747r: where the first start stands, each time it changes — a setup
+        // that never reaches the role pick names the screen it stopped on.
+        let shown = '';
+        while (Date.now() < end && (await heldRole(page, 5_000)) !== ROLE) {
+          const now = await screenLine(page);
+          if (now !== shown) say(`  page: ${now || '(empty)'}`);
+          shown = now;
+          await page.waitForTimeout(3000);
+        }
         if ((await heldRole(page, 5_000)) !== ROLE) {
           return fail(page, roleAnswer?.includes('role_taken')
             ? `the role ${ROLE} is held by another account (an older setup) — free it with \`kz-host action app dev-testrolle freigeben ${ROLE}\`, then setup again`
