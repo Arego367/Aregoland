@@ -18,6 +18,8 @@
 //   node scripts/devices/server-child.mjs status
 //       role, level, the guardian link as the Familie screen shows it, and
 //       whether its guardian blocked „Fragen im Anruf hochstimmen" (P152).
+//       Beside a running `hold` the hold page answers it (3964aa) — without
+//       leaving the call, so without the Familie screen's link line.
 //   node scripts/devices/server-child.mjs link <AG1k:…>
 //       elternteil's stamped child code into the child's „Kein QR? Code
 //       eingeben" (the scan without a camera) and „Verknüpfen" — the signed
@@ -201,8 +203,19 @@ async function openQuestions(page) {
   return sheet.isVisible().catch(() => false);
 }
 
-/** What the hold page does for a request: `{ file, fragen, ask }`. Answers a line for the asking command. */
+/** The status lines that need no screen (3964aa: the hold page answers them from the call). */
+async function statusLines(page) {
+  const votes = await page.evaluate(() => { try { return localStorage.getItem('aregoland_child_call_votes'); } catch { return null; } }).catch(() => null);
+  const lines = [`role ${ROLE}; level ${await level(page) ?? '?'}; „Fragen im Anruf hochstimmen": ${votes === 'false' ? 'vom Verwalter aus' : 'an'}`];
+  const texts = await testTexts(page);
+  lines.push(texts.length ? 'newest test texts in the chats:' : 'no test texts in the chats');
+  for (const t of texts) lines.push(`  ${t.at ? new Date(t.at).toLocaleTimeString('de-DE') : '?'} ${t.who}: ${t.text}`);
+  return lines;
+}
+
+/** What the hold page does for a request: `{ file, fragen, ask, status }`. Answers a line for the asking command. */
 async function serve(page, req) {
+  if (req.status) return `ok\n${(await statusLines(page)).join('\n')}`;
   if (req.ask || req.fragen) {
     if (!(await openQuestions(page))) return 'no house call with „Fragen" on the page';
   }
@@ -217,17 +230,19 @@ async function serve(page, req) {
 
 async function main() {
   // `shot`/`ask` beside a running hold: the hold page does it.
-  if ((a.cmd === 'shot' || a.cmd === 'ask') && lockHolder()?.what?.startsWith('hold')) {
-    const file = join(SHOTS, a.cmd === 'shot' ? `${a.name}.png` : `ask-${Date.now()}.png`);
+  if ((a.cmd === 'shot' || a.cmd === 'ask' || a.cmd === 'status') && lockHolder()?.what?.startsWith('hold')) {
+    const status = a.cmd === 'status';
+    const file = join(SHOTS, a.cmd === 'shot' ? `${a.name}.png` : `${a.cmd}-${Date.now()}.png`);
     const answer = `${file}.antwort`;
     mkdirSync(SHOTS, { recursive: true });
     for (const f of [file, answer]) { try { unlinkSync(f); } catch { /* none yet */ } }
-    writeFileSync(SHOT_REQUEST, JSON.stringify({ file, answer, fragen: !!a.fragen, ask: a.text ?? null }));
+    writeFileSync(SHOT_REQUEST, JSON.stringify({ file: status ? null : file, answer, fragen: !!a.fragen, ask: a.text ?? null, status }));
     const end = Date.now() + 30_000;
     while (Date.now() < end && !existsSync(answer)) await new Promise((r) => setTimeout(r, 500));
     const said = existsSync(answer) ? readFileSync(answer, 'utf8') : null;
     try { unlinkSync(answer); } catch { /* none */ }
-    if (said !== 'ok') { say(`FAILED: ${said ?? 'the hold page did not answer in 30 s'}`); process.exit(1); }
+    if (said === null || !said.startsWith('ok')) { say(`FAILED: ${said ?? 'the hold page did not answer in 30 s'}`); process.exit(1); }
+    if (status) { for (const line of said.split('\n').slice(1)) say(line); say('(from the hold page — the guardian link line needs `status` without a running hold)'); return; }
     say(a.cmd === 'shot' ? `screenshot ${file} (of the hold page)` : `asked „${a.text}" — screenshot ${file}`);
     return;
   }
@@ -268,11 +283,8 @@ async function main() {
     if ((await heldRole(page)) !== ROLE) return fail(page, `this profile holds no ${ROLE} role — run "setup" first`, 2);
     if (a.cmd === 'status') {
       await toFamily(page).catch(() => {});
-      const votes = await page.evaluate(() => { try { return localStorage.getItem('aregoland_child_call_votes'); } catch { return null; } }).catch(() => null);
-      say(`role ${ROLE}; level ${await level(page) ?? '?'}; guardian: ${await linkState(page)}; „Fragen im Anruf hochstimmen": ${votes === 'false' ? 'vom Verwalter aus' : 'an'}`);
-      const texts = await testTexts(page);
-      say(texts.length ? 'newest test texts in the chats:' : 'no test texts in the chats');
-      for (const t of texts) say(`  ${t.at ? new Date(t.at).toLocaleTimeString('de-DE') : '?'} ${t.who}: ${t.text}`);
+      say(`guardian: ${await linkState(page)}`);
+      for (const line of await statusLines(page)) say(line);
       return;
     }
     if (a.cmd === 'link') {
@@ -309,7 +321,7 @@ async function main() {
           if (req) {
             try { unlinkSync(SHOT_REQUEST); } catch { /* taken */ }
             const said = await serve(page, req).catch((e) => `failed: ${e?.message ?? e}`);
-            say(`  ${req.ask ? `asked „${req.ask}"` : 'screenshot'} → ${said}${req.file ? ` (${req.file})` : ''}`);
+            say(`  ${req.status ? 'status' : req.ask ? `asked „${req.ask}"` : 'screenshot'} → ${said.split('\n')[0]}${req.file ? ` (${req.file})` : ''}`);
             if (req.answer) writeFileSync(req.answer, said);
           }
         }

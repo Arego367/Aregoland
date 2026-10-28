@@ -3871,6 +3871,12 @@ const houseCallQuestions = scenarioOf({
         const until = Date.now() + HELD_MAX_MS;
         while (Date.now() < until && !ctx.signal.aborted) {
           if (m.getState() === 'idle') throw new Error(`der gehaltene Haus-Anruf brach ab${errors.length ? ` (${errors.join(', ')})` : ''}`);
+          // 3964aa (P152): a question of someone else that arrived here gets this
+          // device's vote — the child's „Prüf-Frage K" then carries 1, which is
+          // both the number P152 looks at and the proof it reached elternteil.
+          for (const q of questions.view.questions) {
+            if (!q.mine && q.text !== null && q.status === 'open' && !q.voted) m.getQuestions()?.vote(q.id, true);
+          }
           if (startedOn && !orderStands(await fetchOrder(), startedOn)) return;
           await new Promise((r) => setTimeout(r, ORDER_POLL_MS));
         }

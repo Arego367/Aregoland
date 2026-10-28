@@ -60,7 +60,8 @@ ok("--profile, --base and --shots are taken", (() => {
 const script = read("scripts/devices/server-child.mjs");
 ok("the script runs in that role, from the argument module", /import \{ CHILD_ROLE as ROLE, parseChildArgs \} from '\.\/server-child-args\.mjs';/.test(script)
   && /#testwelt=1&einrichten=\$\{ROLE\}/.test(script));
-ok("a shot or ask beside a running hold asks the hold page", /if \(\(a\.cmd === 'shot' \|\| a\.cmd === 'ask'\) && lockHolder\(\)\?\.what\?\.startsWith\('hold'\)\)/.test(script) && /existsSync\(SHOT_REQUEST\)/.test(script));
+ok("a shot or ask beside a running hold asks the hold page", /if \(\(a\.cmd === 'shot' \|\| a\.cmd === 'ask' \|\| a\.cmd === 'status'\) && lockHolder\(\)\?\.what\?\.startsWith\('hold'\)\)/.test(script) && /existsSync\(SHOT_REQUEST\)/.test(script));
+ok("3964aa: status beside a running hold asks the hold page, which answers it from the call", /a\.cmd === 'shot' \|\| a\.cmd === 'ask' \|\| a\.cmd === 'status'\) && lockHolder\(\)/.test(script) && /if \(req\.status\) return `ok/.test(script));
 ok("3964t: hold prints the child's partner half from the page's list (no console — the build drops it), status its newest test texts",
   /seen = await printNotes\(page, seen\);/.test(script) && /window\.__aregolandHouseNotes/.test(script) && !/page\.on\('console'/.test(script)
   && /k\?\.startsWith\('aregoland_msg_'\)/.test(script));

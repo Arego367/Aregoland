@@ -83,6 +83,8 @@ ok("it ends on the tester's word", /if \(startedOn && !orderStands\(await fetchO
 ok("3964t: the child counts as in when the founder's app took it in by itself (3329az) — not only via a pending request",
   /await admitOwnChild\(identity, founded\.id, child\.deviceId, 150_000, ctx\.signal,/.test(cat) && /if \(inRoster\(\) \|\| why\(\)\) return true;/.test(cat));
 ok("3964w: after taking the child in, the founder publishes the house lists as the house screen does", /publishFounderAcls\(withChild, identity\)/.test(cat));
+ok("3964aa: while it holds, the founder votes for every question of someone else that arrived (P152's number and its arrival)",
+  /if \(!q\.mine && q\.text !== null && q\.status === 'open' && !q\.voted\) m\.getQuestions\(\)\?\.vote\(q\.id, true\);/.test(cat));
 ok("its child is the server child skript-kind, never a shared role (3964j)",
   /\(await partners\(\)\)\.find\(\(x\) => x\.role === SCRIPT_CHILD_ROLE\)/.test(cat.slice(cat.indexOf("const houseCallQuestions"), cat.indexOf("const familyChildSetup")))
   && !/x\.role === 'kind'/.test(cat.slice(cat.indexOf("const houseCallQuestions"), cat.indexOf("const familyChildSetup"))));
