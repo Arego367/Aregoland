@@ -62,6 +62,21 @@ const shut = async (page) => {
   await page.close().catch(() => {});
   await page.context().close().catch(() => {});
 };
+/**
+ * 3982: a run ended by a signal (a seat's timeout, Ctrl-C, a kill) shuts the
+ * same way — Playwright's own handler would close the browser with no
+ * visibilitychange, and the next run's start counted as a restart (card 0.130).
+ */
+const shutOnSignal = (ctx) => {
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.once(sig, async () => {
+      say(`stopped by ${sig} — closing the page first`);
+      for (const p of ctx.pages()) await p.close().catch(() => {});
+      await ctx.close().catch(() => {});
+      process.exit(sig === 'SIGINT' ? 130 : 143);
+    });
+  }
+};
 const fail = async (page, why, code = 1) => {
   say(`FAILED: ${why}`);
   if (page) {
@@ -101,12 +116,16 @@ async function open(hash = '') {
   takeProfileLock();
   const ctx = await chromium.launchPersistentContext(a.profile, {
     headless: true,
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
     viewport: { width: 430, height: 900 },
     locale: 'de-DE',
     // The house call asks for the microphone: a fake one, granted.
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
     permissions: ['microphone'],
   });
+  shutOnSignal(ctx);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   await page.goto(`${a.base}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   return page;
