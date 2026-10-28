@@ -178,3 +178,27 @@ fn extra_members_are_refused() {
     assert!(r.ask(json!({ "q": "devices", "contact": C, "all": true })).is_err());
     assert!(r.ask(json!({ "q": "gate", "contact": C, "msg": { "devices": [] } })).is_err(), "a raw object where JSON text belongs");
 }
+
+#[test]
+fn dropped_profiles_leave_keys_and_other_contacts() {
+    // 3977: a contact outside the family keeps no names of my devices.
+    let mut r = rig();
+    let named = format!(r#"{{"deviceId":"{D1}","publicKeyJwk":{{"kty":"EC","x":"X"}},"isMain":true,"updatedAt":"{t}","accountKeyCert":"cert","name":"Annas Handy","kind":"android","shell":"app","appVersion":"0.0.70","profileAt":"{t}"}}"#, t = iso(T0));
+    let other = "0123456789abcdef01234567";
+    r.store.put(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS, format!(r#"{{"{C}":{{"devices":[{named}],"updatedAt":"{t}","attestation":{{"sig":"s"}}}},"{other}":{{"devices":[{named}],"updatedAt":"{t}"}}}}"#, t = iso(T0)).as_bytes()).unwrap();
+    assert_eq!(r.act(json!({ "op": "dropProfiles", "contacts": [C, "unknown"] })).unwrap(), json!(true));
+    let stored: Value = serde_json::from_str(&r.stored().unwrap()).unwrap();
+    let d = &stored[C]["devices"][0];
+    for k in ["name", "kind", "shell", "appVersion", "profileAt"] {
+        assert!(d.get(k).is_none(), "{k} is gone");
+    }
+    assert_eq!(d["deviceId"], json!(D1));
+    assert_eq!(d["isMain"], json!(true));
+    assert_eq!(d["accountKeyCert"], json!("cert"));
+    assert_eq!(stored[C]["attestation"]["sig"], json!("s"), "the attestation stays");
+    assert_eq!(stored[other]["devices"][0]["name"], json!("Annas Handy"), "a contact not named keeps its list");
+    // Nothing left to drop: no write.
+    let before = r.stored();
+    assert_eq!(r.act(json!({ "op": "dropProfiles", "contacts": [C] })).unwrap(), json!(false));
+    assert_eq!(r.stored(), before);
+}

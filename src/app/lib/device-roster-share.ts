@@ -42,7 +42,7 @@
 import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster, getShareUpdatedAt, applyPeerDeviceName, type AccountDevice } from "@/app/lib/account-devices";
-import { saveContactRoster, getAttestedContactDevices, type ContactDevicesProvenDetail } from "@/app/lib/contact-device-rosters";
+import { saveContactRoster, getAttestedContactDevices, getAllContactRosters, dropContactProfiles, type ContactDevicesProvenDetail } from "@/app/lib/contact-device-rosters";
 import { attestableDevices, canonicalRosterAttestation } from "@/app/lib/roster-attestation";
 import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer-device-names";
 import { loadContacts, bindContactAccountKey, isBlocked } from "@/app/auth/contacts";
@@ -78,6 +78,40 @@ export function isRosterPeer(peerId: string): boolean {
   if (isMyChild(peerId)) return true;               // Verwalter → Kind
   if (getVerwalter().includes(peerId)) return true; // Kind → Verwalter
   return false;
+}
+
+/**
+ * 3977: Wer die STECKBRIEFE meiner Geräte bekommt (Name, Art, Hülle,
+ * App-Version) — nur die Familien-Linie: ein Verwalter zeigt die Geräte seines
+ * Kindes mit Namen (Einstellungen → Familie) und benennt sie um, ein Kind
+ * bekommt diese Namen zurück. Ein gewöhnlicher Kontakt zeigt die Geräte eines
+ * anderen nirgends an; er braucht für Anruf und Chat nur Kennung, Schlüssel und
+ * Hauptgerät-Marke, und mehr geht an ihn nicht hinaus (DSGVO Art. 5 Abs. 1 lit. c).
+ */
+export function isFamilyRosterPeer(peerId: string): boolean {
+  if (!peerId) return false;
+  return isMyChild(peerId) || getVerwalter().includes(peerId);
+}
+
+/** 3977: Ein Geräte-Eintrag ohne seinen Steckbrief. */
+function withoutProfile(device: AccountDevice): AccountDevice {
+  const { name: _name, kind: _kind, shell: _shell, appVersion: _appVersion, profileAt: _profileAt, ...rest } = device;
+  return rest;
+}
+
+/**
+ * 3977: Steckbriefe, die gewöhnliche Kontakte vor 3977 mitbekamen, beim Start
+ * aus deren gespeicherten Listen streichen. Nur Kontakte aus der Kontaktliste,
+ * die nicht zur Familie gehören — ein verknüpftes Kind steht dort nicht, und
+ * seine Namen gehen auch dann nicht verloren, wenn die Familien-Daten noch
+ * nicht gelesen wären.
+ */
+export function dropStrangerRosterProfiles(): boolean {
+  const contacts = new Set(loadContacts().map((c) => c.deviceId));
+  const strangers = getAllContactRosters()
+    .map((r) => r.knownDeviceId)
+    .filter((id) => contacts.has(id) && !isFamilyRosterPeer(id));
+  return dropContactProfiles(strangers);
 }
 
 /**
@@ -203,8 +237,11 @@ function peerProfilesFor(peerId: string): PeerProfileRow[] {
 export async function buildMyDeviceRosterMessage(peerId?: string): Promise<DeviceRosterMessage | null> {
   const identity = loadIdentity();
   if (!identity) return null;
-  const devices = getAccountRoster();
-  if (!devices.length) return null;
+  const roster = getAccountRoster();
+  if (!roster.length) return null;
+  // 3977: Steckbriefe nur an die Familien-Linie ({@link isFamilyRosterPeer}).
+  // Die signierten Formen (Liste, Beweis) decken sie nicht — beide bleiben gleich.
+  const devices = peerId && isFamilyRosterPeer(peerId) ? roster : roster.map(withoutProfile);
   const updatedAt = getShareUpdatedAt();
 
   const canonical = canonicalRoster(devices, updatedAt);
@@ -589,7 +626,9 @@ export async function handleIncomingDeviceRoster(
   // (oder dessen belegter Nachfolger); sonst bleibt der Geräte-Schlüssel.
   const keyTrusted = trust.accountKeyTrusted
     && await accountKeyPinnedFor(contactDeviceId, msg.accountKeyJwk, msg.accountKeyLineage);
-  const withProfiles = await verifyProfiles(msg, keyTrusted);
+  // 3977: Steckbriefe nimmt nur die Familien-Linie an; ein gewöhnlicher
+  // Kontakt mit älterem Stand schickt sie noch mit, sie werden nicht abgelegt.
+  const withProfiles = isFamilyRosterPeer(contactDeviceId) && await verifyProfiles(msg, keyTrusted);
   await applyIncomingPeerProfiles(contactDeviceId, msg, keyTrusted);
   // 1500: Die Liste wird angenommen wie bisher — ZUSÄTZLICH wird festgehalten,
   // welche Geräte sie BELEGT. Leer heißt „Behauptung": nichts fällt durch, es

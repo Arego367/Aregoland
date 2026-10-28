@@ -1365,6 +1365,9 @@ const INVENTAR = [
   // Die Schreib-Seite hielt ein eigener Smoke (im Schnitt 2870a69d geloescht).
   { name: "saveContactRoster", art: "schreibt" },
   { name: "removeContactRoster", art: "schreibt" },
+  // 3977: streicht nur Steckbriefe (Name, Art, Version) aus gespeicherten
+  // Listen; Kennungen, Schlüssel und Beleg bleiben, keine Kennung tritt heraus.
+  { name: "dropContactProfiles", art: "schreibt" },
   // 2952: nur der NAME eines Ereignisses. Was es meldet, kommt aus dem
   // Beweis-Topf (`noteProven`, nur belegte Kennungen), und sein Hoerer
   // (`pairRoomsForProvenDevices`) liest den Beleg vor dem Raum-Beitritt noch

@@ -106,6 +106,7 @@ import BootProblemScreen, { classifyIdentityCreateError, type BootProblem } from
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
+import { dropStrangerRosterProfiles } from "@/app/lib/device-roster-share";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount, deleteAccountOnServer, isAccountWipeInProgress, noteAccountDeletedPushDuringOwnWipe } from "@/app/auth/account-deletion";
@@ -4269,6 +4270,8 @@ export default function App() {
   // turns red if it shrinks. See card 4.107.
   useEffect(() => {
     if (!identity) return;
+    // 3977: Steckbriefe, die gewöhnliche Kontakte vorher mitbekamen, fallen weg.
+    try { dropStrangerRosterProfiles(); } catch { /* der nächste Start versucht es wieder */ }
     void verifyStoredAttestations()
       .then(({ belegt }) => {
         if (belegt > 0) window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));

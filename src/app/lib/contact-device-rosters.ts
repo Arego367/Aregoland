@@ -409,6 +409,18 @@ export function clearProvenAttestations(): void {
   provenAttested.clear();
 }
 
+/**
+ * 3977: Die Steckbriefe (Name, Art, Hülle, App-Version, ihr Stempel) aus den
+ * gespeicherten Listen DIESER Kontakte streichen. Schlüssel, Hauptgerät-Marke
+ * und Beleg bleiben — Anruf, Chat und Berechtigung hängen nur daran. `true`,
+ * wenn etwas wegfiel.
+ */
+export function dropContactProfiles(contactDeviceIds: string[]): boolean {
+  const contacts = contactDeviceIds.filter((id) => typeof id === "string" && id);
+  if (!contacts.length) return false;
+  return rostersAct<boolean>({ op: "dropProfiles", contacts });
+}
+
 export function removeContactRoster(contactDeviceId: string): void {
   if (!contactDeviceId) return;
   rosterRemovals.set(contactDeviceId, (rosterRemovals.get(contactDeviceId) ?? 0) + 1);

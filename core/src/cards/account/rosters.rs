@@ -108,6 +108,10 @@ pub enum Action {
     Save { contact: String, msg: Jv, kept: Vec<Jv>, attested: Vec<String> },
     /// TS `removeContactRoster`'s store half; `true` = it was there.
     Remove { contact: String },
+    /// TS `dropContactProfiles` (3977): the profile members (name, kind,
+    /// shell, app version, their stamp) leave the stored lists of these
+    /// contacts; keys, main marks and attestations stay. `true` = one went.
+    DropProfiles { contacts: Vec<String> },
 }
 
 impl Query {
@@ -153,6 +157,7 @@ impl Action {
                 Action::Save { contact: m.string("contact")?, msg: text(&mut m, "msg")?, kept, attested: m.strings("attested")? }
             }
             "remove" => Action::Remove { contact: m.string("contact")? },
+            "dropProfiles" => Action::DropProfiles { contacts: m.strings("contacts")? },
             other => return Err(format!("rosters action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -448,6 +453,9 @@ fn kept(device: &Jv, with_profiles: bool, now: i64) -> Option<Jv> {
     Some(Jv::Obj(o))
 }
 
+/// The profile members of a device entry (941) — what [`sanitize`] keeps.
+const PROFILE_MEMBERS: [&str; 5] = ["name", "kind", "shell", "appVersion", "profileAt"];
+
 /// TS `keepNewerProfiles` (941): a stored profile newer than the incoming one
 /// stays — the entry then is its core members and that profile.
 fn keep_newer_profiles(next: Vec<Jv>, previous: &Jv, now: i64) -> Result<Vec<Jv>, CoreError> {
@@ -703,6 +711,36 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             } else {
                 json!(false)
             }
+        }
+        Action::DropProfiles { contacts } => {
+            let mut store = rosters(&io);
+            let mut changed = false;
+            for contact in &contacts {
+                let Some(Jv::Obj(mut entry)) = store.get(contact).cloned() else { continue };
+                let Some(Jv::Arr(devices)) = entry.get("devices").cloned() else { continue };
+                let mut dropped = false;
+                let devices = devices
+                    .into_iter()
+                    .map(|d| match d {
+                        Jv::Obj(mut o) => {
+                            for k in PROFILE_MEMBERS {
+                                dropped |= o.remove(k).is_some();
+                            }
+                            Jv::Obj(o)
+                        }
+                        other => other,
+                    })
+                    .collect();
+                if dropped {
+                    entry.set("devices", Jv::Arr(devices));
+                    store.set(contact, Jv::Obj(entry));
+                    changed = true;
+                }
+            }
+            if changed {
+                io.put(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS, &store.text());
+            }
+            json!(changed)
         }
     };
     Ok((out, io.wrote))

@@ -259,8 +259,18 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
     { deviceId: senderId, displayName: "Emma", publicKeyJwk: aPub, accountKeyJwk: acctPub, accountKeyCert: senderCert, addedAt: "2026-01-01T00:00:00.000Z" },
   ]));
 
+  // 3977: ein gewöhnlicher Kontakt legt die Steckbriefe nicht ab — er zeigt
+  // die Geräte eines anderen nirgends an (DSGVO Art. 5 Abs. 1 lit. c).
   ok(await handleIncomingDeviceRoster(senderId, { ...base, profileSignature }), "gültige Liste → angenommen");
-  ok(getContactDevices(senderId)[0]?.name === "Emmas Handy", "gültige Steckbrief-Signatur → Name kommt an");
+  ok(getContactDevices(senderId)[0]?.name === undefined, "gewöhnlicher Kontakt: der Name wird nicht abgelegt (3977)");
+  ok(getContactDevices(senderId)[0]?.appVersion === undefined, "gewöhnlicher Kontakt: die App-Version auch nicht (3977)");
+  ok(getContactDevices(senderId)[0]?.deviceId === senderId, "gewöhnlicher Kontakt: das Gerät selbst steht in der Liste");
+
+  // Familien-Linie: der Absender ist mein verknüpftes Kind.
+  store.delete("aregoland_contact_device_rosters");
+  store.set("aregoland_linked_children", JSON.stringify([{ childId: senderId, displayName: "Emma" }]));
+  ok(await handleIncomingDeviceRoster(senderId, { ...base, profileSignature }), "Kind: gültige Liste → angenommen");
+  ok(getContactDevices(senderId)[0]?.name === "Emmas Handy", "gültige Steckbrief-Signatur → Name kommt an (Familien-Linie)");
   ok(getContactDevices(senderId)[0]?.appVersion === "0.9.1", "App-Version kommt mit");
 
   // Angreifer tauscht NUR den Namen aus (Signaturen der Liste bleiben gültig).
@@ -570,7 +580,7 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
     store.delete("aregoland_account_key_cert");
     kindCerts[d.deviceId] = await ensureAccountKeyCert({ allowTouch: false });
   }
-  alsKindGeraet(handy, { isMainDevice: true });
+  alsKindGeraet(handy, { isMainDevice: true, guardians: ["verwalter00000000000000"] });
   store.set("aregoland_account_devices", JSON.stringify({
     [handyId]: { deviceId: handyId, publicKeyJwk: handy.publicKeyJwk, isMain: true, updatedAt: "2026-05-01T00:00:00.000Z", accountKeyCert: kindCerts[handyId],
                  name: "Android-Handy", kind: "android", shell: "app", appVersion: "0.0.41 (73)", profileAt: "2026-05-01T00:00:00.000Z" },
@@ -581,12 +591,23 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
   store.set("aregoland_own_device_profile", JSON.stringify({ name: "Android-Handy", kind: "android", shell: "app", appVersion: "0.0.41 (73)", profileAt: "2026-05-01T00:00:00.000Z" }));
   store.set("aregoland_account_devices_share_at", "2026-05-01T00:00:00.000Z");
   store.delete("aregoland_account_devices_share_sig");
-  const kindListe = await buildMyDeviceRosterMessage();
+  const kindListe = await buildMyDeviceRosterMessage("verwalter00000000000000");
   ok(!!kindListe?.rosterAttestation, "Vorbedingung: die Liste des Kindes trägt ihren Geräte-Beweis");
+  // 3977: an einen gewöhnlichen Kontakt geht dieselbe Liste ohne Steckbriefe —
+  // Kennung, Schlüssel und Beweis bleiben, die Unterschriften decken sie nicht.
+  const anFremde = await buildMyDeviceRosterMessage("fremd0000000000000000000");
+  ok(anFremde.devices.length === 3 && anFremde.devices.every((d) => d.publicKeyJwk && d.deviceId), "an Fremde: alle Geräte mit Schlüssel");
+  ok(anFremde.devices.every((d) => !("name" in d) && !("kind" in d) && !("shell" in d) && !("appVersion" in d) && !("profileAt" in d)),
+     "an Fremde: kein Name, keine Art, keine App-Version (3977)");
+  ok(!anFremde.profileSignature, "an Fremde: keine Steckbrief-Unterschrift");
+  ok(!!anFremde.signature && anFremde.signature === kindListe.signature && !!anFremde.rosterAttestation,
+     "an Fremde: dieselbe Listen-Unterschrift, der Beweis geht mit");
+  ok(kindListe.devices.some((d) => d.name === "Windows-PC"), "an den Verwalter: die Steckbriefe gehen mit");
 
   // Verwalter-Seite: das Kind ist Kontakt mit gebundenem Konto-Schlüssel.
   store.clear();
   store.set("aregoland_identity", JSON.stringify({ deviceId: "verwalter00000000000000", keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_linked_children", JSON.stringify([{ childId: handyId, displayName: "Emma" }]));
   store.set("aregoland_contacts", JSON.stringify([
     { deviceId: handyId, displayName: "Emma", publicKeyJwk: handy.publicKeyJwk, accountKeyJwk: kindKonto.publicKeyJwk, accountKeyCert: kindCerts[handyId], addedAt: "2026-01-01T00:00:00.000Z" },
   ]));
@@ -631,6 +652,35 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
   ok(getDeviceProfile(pcId).kind === "windows", "Art bleibt die des Geräts — die kennt nur es selbst");
   ok(buildDeviceCards([handyId, pcId, nochNixId]).find((c) => c.deviceId === pcId).label === "Emmas Schul-PC",
      "die Liste zeigt den neuen Namen");
+}
+
+// ── 14. Start: alte Steckbriefe gewöhnlicher Kontakte fallen weg (3977) ──────
+{
+  const { dropStrangerRosterProfiles } = await import("../src/app/lib/device-roster-share.ts");
+  const eintrag = (id) => ({ deviceId: id, publicKeyJwk: { kty: "EC" }, isMain: true, updatedAt: "2026-05-01T00:00:00.000Z",
+    name: "Annas Handy", kind: "android", shell: "app", appVersion: "0.0.70", profileAt: "2026-05-01T00:00:00.000Z" });
+  const fremd = "fremd0000000000000000000";
+  const kind = "kind00000000000000000000";
+  const unbekannt = "unbekannt000000000000000";
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "verwalter00000000000000", keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_linked_children", JSON.stringify([{ childId: kind, displayName: "Emma" }]));
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: fremd, displayName: "Anna", addedAt: "2026-01-01T00:00:00.000Z" },
+    { deviceId: kind, displayName: "Emma", addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  store.set("aregoland_contact_device_rosters", JSON.stringify({
+    [fremd]: { devices: [eintrag(fremd)], updatedAt: "2026-05-01T00:00:00.000Z" },
+    [kind]: { devices: [eintrag(kind)], updatedAt: "2026-05-01T00:00:00.000Z" },
+    [unbekannt]: { devices: [eintrag(unbekannt)], updatedAt: "2026-05-01T00:00:00.000Z" },
+  }));
+  ok(dropStrangerRosterProfiles() === true, "Start: es fällt etwas weg");
+  ok(getContactDevices(fremd)[0]?.name === undefined && getContactDevices(fremd)[0]?.appVersion === undefined,
+     "gewöhnlicher Kontakt: Name und App-Version gelöscht");
+  ok(getContactDevices(fremd)[0]?.deviceId === fremd, "gewöhnlicher Kontakt: das Gerät bleibt");
+  ok(getContactDevices(kind)[0]?.name === "Annas Handy", "mein Kind: Steckbrief bleibt");
+  ok(getContactDevices(unbekannt)[0]?.name === "Annas Handy", "nicht in der Kontaktliste: nichts angefasst");
+  ok(dropStrangerRosterProfiles() === false, "zweiter Start: nichts mehr zu tun");
 }
 
 if (failed) { console.error(`\n${failed} FAIL`); process.exit(1); }
