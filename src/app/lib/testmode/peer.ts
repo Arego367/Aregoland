@@ -207,6 +207,20 @@ export function partnerReloadedDuringWait(before: string | null | undefined, aft
   return partnerOnOtherBuild(before, own) || partnerOnOtherBuild(after, own);
 }
 
+/** 4088: a page younger than this when its wait begins has only just built its lines. */
+export const YOUNG_PAGE_MS = 60_000;
+
+/**
+ * 4088: did this page start just now — `ageMs` since its load
+ * (`performance.now()`)? 29.10 freund's page started for ad7ac9117 at
+ * 19:01:44Z and sent its picture one second later; grosseltern had taken the
+ * same build at 19:01:30Z, so no build differed, and no receipt came within
+ * the 120 s. The next pictures, two minutes on, were answered.
+ */
+export function pageJustStarted(ageMs: number): boolean {
+  return Number.isFinite(ageMs) && ageMs >= 0 && ageMs < YOUNG_PAGE_MS;
+}
+
 /**
  * Waits for the partner's receipt of `nonce`. 4073: a code delivery reloads
  * every test device, each at its own round — 29.10 elternteil already ran
@@ -217,6 +231,8 @@ export function partnerReloadedDuringWait(before: string | null | undefined, aft
  * builds. A partner on this page's build gets no second wait.
  * 4080: several nonces (media.pictures) wait for all of them, the first wait
  * `firstMs` long — freund's three pictures went red the same way at 16:44Z.
+ * 4088: a wait begun by a page that only just started gets the second wait
+ * as well — after a code delivery both sides rebuild their line.
  */
 export async function waitForReceipt(
   p: Partner,
@@ -227,6 +243,7 @@ export async function waitForReceipt(
 ): Promise<void> {
   const all = typeof nonces === 'string' ? [nonces] : nonces;
   const test = () => all.every((n) => hasReceipt(p.deviceId, n));
+  const ageMs = typeof performance === 'undefined' ? Number.NaN : performance.now();
   const partnerBuild = async () => (await fetchRoles())?.find((r) => r.role === p.role)?.lastVersion ?? null;
   // 4083: the partner's build when the wait starts, read beside it — not in front of it.
   const before = partnerBuild().catch(() => null);
@@ -238,7 +255,12 @@ export async function waitForReceipt(
     const own = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
     const [was, theirs] = await Promise.all([before, partnerBuild().catch(() => null)]);
     if (test()) return;
-    if (!partnerReloadedDuringWait(was, theirs, own)) throw e;
+    if (!partnerReloadedDuringWait(was, theirs, own)) {
+      if (!pageJustStarted(ageMs)) throw e;
+      await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
+        `${what}, auch nicht nach dem Start dieser Seite (sie war beim Senden ${Math.round(ageMs / 1000)} s alt; erst ${Math.round(firstMs / 1000)} s, dann`);
+      return;
+    }
     const ran = partnerOnOtherBuild(theirs, own) ? theirs : was;
     await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
       `${what}, auch nicht nach dem Neuladen dort (es lief ${ran === theirs ? 'zuletzt' : 'beim Senden'} auf ${ran}, dieses Gerät auf ${own}; erst ${Math.round(firstMs / 1000)} s, dann`);

@@ -25,7 +25,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { partnerOnOtherBuild, partnerReloadedDuringWait, RECEIPT_WAIT_MS, RECEIPT_RELOAD_WAIT_MS, waitForReceipt } = await import('../src/app/lib/testmode/peer.ts');
+const { pageJustStarted, partnerOnOtherBuild, partnerReloadedDuringWait, YOUNG_PAGE_MS, RECEIPT_WAIT_MS, RECEIPT_RELOAD_WAIT_MS, waitForReceipt } = await import('../src/app/lib/testmode/peer.ts');
 
 assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', '5059ca3d4'), true, 'desktop shell on an older build: reloading');
 assert.equal(partnerOnOtherBuild('21e04a61a', '34ac227be'), true, 'web page on an older build');
@@ -41,6 +41,14 @@ assert.equal(partnerReloadedDuringWait('0.0.47+34ac227be', '0.0.47+425bd60a9', '
 assert.equal(partnerReloadedDuringWait('0.0.47+425bd60a9', '0.0.47+34ac227be', '425bd60a9'), true, 'still on another build at the end');
 assert.equal(partnerReloadedDuringWait('0.0.47+425bd60a9', '0.0.47+425bd60a9', '425bd60a9'), false, 'the same build throughout: no second wait');
 assert.equal(partnerReloadedDuringWait(null, null, '425bd60a9'), false, 'no result either time');
+// 4088: freund sent its picture one second after its own page start, both on
+// the same build — a page that only just started gets the second wait too.
+assert.equal(pageJustStarted(1_000), true, 'sent a second after the page start');
+assert.equal(pageJustStarted(YOUNG_PAGE_MS - 1), true, 'just inside the young time');
+assert.equal(pageJustStarted(YOUNG_PAGE_MS), false, 'a page that has run a minute: no second wait for that');
+assert.equal(pageJustStarted(30 * 60_000), false, 'a long-running page');
+assert.equal(pageJustStarted(Number.NaN), false, 'no clock: unknown, no second wait');
+assert.equal(pageJustStarted(-5), false, 'a clock that runs backwards');
 assert.equal(RECEIPT_WAIT_MS, 120_000, 'the first wait stays 120 s');
 assert.ok(RECEIPT_RELOAD_WAIT_MS >= 120_000, 'a reload (a desktop shell swaps its update) gets at least as long again');
 
