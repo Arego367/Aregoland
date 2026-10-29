@@ -38,7 +38,7 @@ fn range_error() -> CoreError {
 }
 
 /// `String.prototype.trim` of a value that must be a string.
-fn trim_of(v: Option<&Jv>) -> R<U16> {
+pub(crate) fn trim_of(v: Option<&Jv>) -> R<U16> {
     match def(v) {
         Some(Jv::Str(s)) => Ok(crate::cards::diary::entries::js_trim(s).to_vec()),
         None => Err(type_error("Cannot read properties of undefined (reading 'trim')")),
@@ -63,16 +63,16 @@ pub fn normalize(name: Option<&Jv>) -> R<U16> {
     Ok(crate::cards::passwords::passkeys::to_lower(&trim_of(name)?))
 }
 
-fn items_key(scope: Option<&Jv>) -> LocalKey {
+pub(crate) fn items_key(scope: Option<&Jv>) -> LocalKey {
     if truthy(scope) { families::AREGOLAND_SHOPPING_ITEMS_ID_.key(&String::from_utf16_lossy(&to_str(scope))) } else { keys::AREGOLAND_SHOPPING_ITEMS.clone() }
 }
 
-fn pantry_key(scope: Option<&Jv>) -> LocalKey {
+pub(crate) fn pantry_key(scope: Option<&Jv>) -> LocalKey {
     if truthy(scope) { families::AREGOLAND_SHOPPING_PANTRY_ID_.key(&String::from_utf16_lossy(&to_str(scope))) } else { keys::AREGOLAND_SHOPPING_PANTRY.clone() }
 }
 
 /// `(xs ?? []).find(x => x.k === v)` / `findIndex`.
-fn find_by(list: &[Jv], k: &str, v: Option<&Jv>) -> R<Option<usize>> {
+pub(crate) fn find_by(list: &[Jv], k: &str, v: Option<&Jv>) -> R<Option<usize>> {
     for (i, x) in list.iter().enumerate() {
         if same(get(Some(x), k)?, v) {
             return Ok(Some(i));
@@ -82,7 +82,7 @@ fn find_by(list: &[Jv], k: &str, v: Option<&Jv>) -> R<Option<usize>> {
 }
 
 /// `(a ?? "") > (b ?? "")`.
-fn newer(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+pub(crate) fn newer(a: Option<&Jv>, b: Option<&Jv>) -> bool {
     let d = |v: Option<&Jv>| match def(v) {
         None | Some(Jv::Null) => Jv::s(""),
         Some(x) => x.clone(),
@@ -125,7 +125,7 @@ pub fn merge_bought(a: Option<&Jv>, b: Option<&Jv>) -> R<Jv> {
 }
 
 /// `x ?? []`.
-fn or_empty(v: Option<&Jv>) -> Jv {
+pub(crate) fn or_empty(v: Option<&Jv>) -> Jv {
     match def(v) {
         None | Some(Jv::Null) => Jv::Arr(Vec::new()),
         Some(x) => x.clone(),
@@ -319,7 +319,7 @@ pub struct Written {
 }
 
 impl<'a> Session<'a> {
-    fn read_list(&self, key: &LocalKey) -> Vec<Jv> {
+    pub(crate) fn read_list(&self, key: &LocalKey) -> Vec<Jv> {
         match self.read(key) {
             Some(t) if !t.is_empty() => match Jv::parse(&t) {
                 Some(Jv::Arr(a)) => a,
@@ -356,7 +356,7 @@ impl<'a> Session<'a> {
     }
 
     /// `saveShoppingItems(items, scope)`: the tombstones capped, the change event.
-    fn save_items(&mut self, items: &[Jv], scope: Option<&Jv>) -> R<()> {
+    pub(crate) fn save_items(&mut self, items: &[Jv], scope: Option<&Jv>) -> R<()> {
         let mut removed: Vec<(usize, Jv)> = Vec::new();
         for (i, it) in items.iter().enumerate() {
             if truthy(get(Some(it), "removed")?) {
@@ -390,13 +390,13 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    fn save_pantry(&mut self, entries: &[Jv], scope: Option<&Jv>) {
+    pub(crate) fn save_pantry(&mut self, entries: &[Jv], scope: Option<&Jv>) {
         self.write(&pantry_key(scope), super::store::stringify(&Jv::Arr(entries.to_vec())).unwrap_or_default());
         self.effect("shopChanged", vec![]);
     }
 
     /// `syncItem(item, scope)`.
-    fn sync_item(&mut self, item: &Jv, scope: Option<&Jv>) -> R<()> {
+    pub(crate) fn sync_item(&mut self, item: &Jv, scope: Option<&Jv>) -> R<()> {
         if truthy(scope) {
             let id = get(Some(item), "id")?.cloned();
             let at = changed_at(Some(item))?;
@@ -423,7 +423,7 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    fn announce(&mut self, scope: Option<&Jv>, silent: bool) {
+    pub(crate) fn announce(&mut self, scope: Option<&Jv>, silent: bool) {
         let mut m = vec![("scope", or_undef(scope.cloned()))];
         if silent {
             m.push(("silent", Jv::Bool(true)));
@@ -431,12 +431,12 @@ impl<'a> Session<'a> {
         self.effect("shopAnnounce", m);
     }
 
-    fn now_jv(&self) -> Jv {
+    pub(crate) fn now_jv(&self) -> Jv {
         self.now_iso()
     }
 
     /// `new Date(Date.parse(at) + 1).toISOString()`.
-    fn one_after(&mut self, at: Option<&Jv>) -> R<Jv> {
+    pub(crate) fn one_after(&mut self, at: Option<&Jv>) -> R<Jv> {
         let ms = self.clock.parse(&to_str(at));
         if !self.clock.need.is_empty() {
             // Asked: this pass is thrown away once the answer is there.
@@ -811,7 +811,7 @@ impl<'a> Session<'a> {
 }
 
 /// `wrap(scope, id, entry, updatedAt)`: an entry of a profile's list on the way.
-fn wrap(scope: Option<&Jv>, id: Option<&Jv>, entry: &Jv, at: Jv) -> Jv {
+pub(crate) fn wrap(scope: Option<&Jv>, id: Option<&Jv>, entry: &Jv, at: Jv) -> Jv {
     let mut key = to_str(scope);
     key.push(b'|' as u16);
     key.extend(to_str(id));
@@ -838,7 +838,7 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
             let pantry = super::js::iterate_or_empty(g("pantry").as_ref())?;
             list(needed(g("meals").as_ref(), g("recipes").as_ref(), &pantry, g("today").as_ref())?)
         }
-        _ => return Ok(None),
+        _ => return super::household::query(s, q, g),
     }))
 }
 
@@ -876,6 +876,6 @@ pub fn act(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Option
             s.shop_reconcile(g("meals").as_ref(), g("recipes").as_ref(), g("shops").as_ref(), g("today").as_ref(), g("me").as_ref())?;
             none()
         }
-        _ => return Ok(None),
+        _ => return super::household::act(s, q, g),
     }))
 }

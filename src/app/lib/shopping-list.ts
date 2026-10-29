@@ -54,16 +54,19 @@
  * part are adapters, replaying in order what happens around the store (change
  * event, hand-overs to the own devices, the household announcement). My device
  * id in a list, a new id, the meal plan, the recipes and today come in. The
- * household side (roster, packet, pending outbox, the device-sync pots' apply)
- * still runs here and writes through `saveShoppingItems`/`savePantry` until it
- * moves too (3897an). `groupByStore` stays here: it sorts with the platform's
- * collation (`localeCompare`).
+ * household side — the roster, whether a sender belongs, the received packet,
+ * the pending outbox and the device-sync pots' apply — runs there too since
+ * 3897an (`household.rs`); my name in a list and the name a contact is added
+ * under come in, whether a device is the sender's person is asked. What stays
+ * here: `groupByStore` (it sorts with the platform's collation, `localeCompare`)
+ * and the announcement itself (`announceShoppingListTo`: the own-name gate is
+ * card 4's, the event the transport's) — the core says whom, the payload is its
+ * `buildShoppingPayload`.
  */
 
-import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type {
   ShoppingItem,
-  ShoppingItemOrigin,
   ShoppingBought,
   ShoppingMember,
   ShoppingListPayload,
@@ -86,7 +89,7 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { dropLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
 
 export const SHOPPING_ITEMS_KEY = localKey("aregoland_shopping_items", { travels: "pot", pot: "shopping_item" });
 export const SHOPPING_PANTRY_KEY = localKey("aregoland_shopping_pantry", { travels: "pot", pot: "shopping_pantry" });
@@ -112,9 +115,9 @@ export const POT_SHOPPING_MEMBER = definePot<ShoppingMember>("shopping_member");
 const SHOPPING_ITEMS_ID_PREFIX = "aregoland_shopping_items_id_";
 const SHOPPING_PANTRY_ID_PREFIX = "aregoland_shopping_pantry_id_";
 const SHOPPING_MEMBERS_ID_PREFIX = "aregoland_shopping_members_id_";
-const itemsIdKey = localKeyFamily(SHOPPING_ITEMS_ID_PREFIX, { travels: "pot", pot: "shopping_item_identity" });
-const pantryIdKey = localKeyFamily(SHOPPING_PANTRY_ID_PREFIX, { travels: "pot", pot: "shopping_pantry_identity" });
-const membersIdKey = localKeyFamily(SHOPPING_MEMBERS_ID_PREFIX, { travels: "pot", pot: "shopping_member_identity" });
+export const SHOPPING_ITEMS_ID_KEY = localKeyFamily(SHOPPING_ITEMS_ID_PREFIX, { travels: "pot", pot: "shopping_item_identity" });
+export const SHOPPING_PANTRY_ID_KEY = localKeyFamily(SHOPPING_PANTRY_ID_PREFIX, { travels: "pot", pot: "shopping_pantry_identity" });
+export const SHOPPING_MEMBERS_ID_KEY = localKeyFamily(SHOPPING_MEMBERS_ID_PREFIX, { travels: "pot", pot: "shopping_member_identity" });
 
 /** An entry of a profile's list on the way to the person's other devices. */
 interface IdentityShoppingEntry<T> {
@@ -131,21 +134,8 @@ const POT_SHOPPING_MEMBER_ID = definePot<IdentityShoppingEntry<ShoppingMember>>(
 /** A list's scope: `null` = the page's list, else a further identity's id. */
 export type ShoppingScope = string | null | undefined;
 
-function itemsKeyOf(scope: ShoppingScope) { return scope ? itemsIdKey(scope) : SHOPPING_ITEMS_KEY; }
-function pantryKeyOf(scope: ShoppingScope) { return scope ? pantryIdKey(scope) : SHOPPING_PANTRY_KEY; }
-function membersKeyOf(scope: ShoppingScope) { return scope ? membersIdKey(scope) : SHOPPING_MEMBERS_KEY; }
-
 function wrap<T>(scope: string, id: string, entry: T, updatedAt: string): IdentityShoppingEntry<T> {
   return { key: `${scope}|${id}`, identityId: scope, entry, updatedAt };
-}
-/** Mirror a stored item to the person's other devices (its own pot per scope). */
-function syncItem(item: ShoppingItem, scope: ShoppingScope): void {
-  if (scope) syncUpsert(POT_SHOPPING_ITEM_ID, wrap(scope, item.id, item, shoppingItemChangedAt(item)));
-  else syncUpsert(POT_SHOPPING_ITEM, item);
-}
-function syncMember(m: ShoppingMember, scope: ShoppingScope): void {
-  if (scope) syncUpsert(POT_SHOPPING_MEMBER_ID, wrap(scope, m.deviceId, m, m.updatedAt ?? ""));
-  else syncUpsert(POT_SHOPPING_MEMBER, m);
 }
 
 /** The further identities that have a list on this device (their ids). */
@@ -158,9 +148,6 @@ export const SHOPPING_CHANGED_EVENT = "aregoland-shopping-changed";
 
 /** Fanout-Event: eine lokale Änderung an die Haushalts-Mitglieder-Geräte fächern. */
 export const SHOPPING_SEND_EVENT = "aregoland-send-shopping-list";
-
-/** Deckel für aufbewahrte Grabsteine (`removed`), damit die Liste nicht unbegrenzt wächst. */
-const REMOVED_CAP = 300;
 
 /** Ein Vorrats-Eintrag („hab ich immer da"): `id` = normalisierter Name (Dedupe-Schlüssel). */
 export interface PantryEntry {
@@ -181,10 +168,6 @@ export type PantryState = "full" | "low" | "empty";
 
 export function pantryStateOf(entry: PantryEntry): PantryState {
   return shopAsk<PantryState>("shopPantryStateOf", { entry });
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
 }
 
 /** Eigene Geräte-ID (leer, solange keine Identität geladen ist) — in einer Profil-Liste die des Profils (3301). */
@@ -225,20 +208,26 @@ type ShopEffect =
   | { e: "shopChanged" }
   | { e: "shopSync"; pot: string; entry: unknown }
   | { e: "shopSyncRemove"; pot: string; id: string }
-  | { e: "shopAnnounce"; scope?: ShoppingScope; silent?: boolean };
+  | { e: "shopAnnounce"; scope?: ShoppingScope; silent?: boolean }
+  | { e: "shopAnnounceTo"; scope?: ShoppingScope; recipients: string[] };
 type ShopAnswer<T> = { need: Array<{ k: string; t: string }> } | { ret?: T; error?: string; fx?: ShopEffect[] };
 const SHOP_POTS: Record<string, unknown> = {
   shopping_item: POT_SHOPPING_ITEM, shopping_item_identity: POT_SHOPPING_ITEM_ID,
   shopping_pantry: POT_SHOPPING_PANTRY, shopping_pantry_identity: POT_SHOPPING_PANTRY_ID,
+  shopping_member: POT_SHOPPING_MEMBER, shopping_member_identity: POT_SHOPPING_MEMBER_ID,
 };
 
 /** One call of the core's shopping piece (part `tasks`), `Date.parse` answered until it stops asking. */
-function shopCall<T>(act: boolean, q: string, args: Record<string, unknown>): T {
-  const clock = { walls: {}, days: {}, parses: {} as Record<string, number | null>, provens: {} };
+function shopCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string) => boolean): T {
+  const clock = { walls: {}, days: {}, parses: {} as Record<string, number | null>, provens: {} as Record<string, boolean> };
   for (;;) {
     const done = (act ? actDay : askDay)<ShopAnswer<T>>("tasks", q, { ...args, clock });
     if ("need" in done) {
       for (const n of done.need) {
+        if (n.k === "proven") {
+          clock.provens[n.t] = prove ? prove(n.t) : false;
+          continue;
+        }
         const ms = Date.parse(n.t);
         clock.parses[n.t] = Number.isNaN(ms) ? null : ms;
       }
@@ -249,6 +238,7 @@ function shopCall<T>(act: boolean, q: string, args: Record<string, unknown>): T 
       else if (e.e === "shopSync") syncUpsert(SHOP_POTS[e.pot] as never, e.entry as never);
       else if (e.e === "shopSyncRemove") syncRemove(SHOP_POTS[e.pot] as never, e.id);
       else if (e.e === "shopAnnounce") announceShoppingList({ scope: e.scope, ...(e.silent ? { silent: true } : {}) });
+      else if (e.e === "shopAnnounceTo") announceShoppingListTo(e.recipients, false, e.scope);
     }
     if (done.error !== undefined) throw new Error(done.error);
     return done.ret as T;
@@ -263,51 +253,10 @@ export function loadShoppingItems(scope?: ShoppingScope): ShoppingItem[] {
   return shopAsk<ShoppingItem[]>("shopItems", { scope: scope ?? null });
 }
 
-/**
- * Grabsteine (`removed`) deckeln: die neuesten `REMOVED_CAP` bleiben (Schutz gegen
- * Wiederbeleben durch einen Nachzügler), ältere fliegen raus, damit die Liste nicht
- * unbegrenzt wächst. Lebende Einträge bleiben immer.
- */
-function pruneRemoved(items: ShoppingItem[]): ShoppingItem[] {
-  const removed = items.filter((i) => i.removed);
-  if (removed.length <= REMOVED_CAP) return items;
-  const drop = new Set(
-    removed
-      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
-      .slice(REMOVED_CAP)
-      .map((i) => i.id),
-  );
-  return items.filter((i) => !drop.has(i.id));
-}
-
-/**
- * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409e).
- *
- * Jeder Aufrufer liest das Ergebnis, BEVOR er spiegelt oder ankuendigt: nach dem
- * geschluckten Schreibvorgang ging `announceShoppingList()` P2P an die anderen
- * Menschen, und der Eintrag stand bei allen ausser bei mir.
- *
- * `notify()` feuert trotzdem: seine Hoerer lesen mit `loadShoppingItems()` nach
- * und sehen damit den wahren Bestand — genau das Richtige, wenn nichts abgelegt
- * wurde.
- */
-function saveShoppingItems(items: ShoppingItem[], scope?: ShoppingScope): boolean {
-  const written = writeLocal(itemsKeyOf(scope), JSON.stringify(pruneRemoved(items)));
-  notify();
-  return written;
-}
-
 // ── Speicher (Vorrat) ─────────────────────────────────────────────────────────
 
 export function loadPantry(scope?: ShoppingScope): PantryEntry[] {
   return shopAsk<PantryEntry[]>("shopPantry", { scope: scope ?? null });
-}
-
-/** Ablegen — `false` heisst, der Vorrat liegt NICHT so da (1409e). */
-function savePantry(entries: PantryEntry[], scope?: ShoppingScope): boolean {
-  const written = writeLocal(pantryKeyOf(scope), JSON.stringify(entries));
-  notify();
-  return written;
 }
 
 // ── Merge (geteilt von Verteiler-Empfang UND späterem Haushalts-Teilen) ───────
@@ -546,33 +495,22 @@ function ownName(scope?: ShoppingScope): ShareableName {
 }
 
 export function loadShoppingMembers(scope?: ShoppingScope): ShoppingMember[] {
-  return readLocalList<ShoppingMember>(membersKeyOf(scope));
-}
-
-/** Ablegen — `false` heisst, der Roster liegt NICHT so da (1409e). */
-function saveShoppingMembers(members: ShoppingMember[], scope?: ShoppingScope): boolean {
-  const written = writeLocal(membersKeyOf(scope), JSON.stringify(members));
-  notify();
-  return written;
+  return shopAsk<ShoppingMember[]>("shopMembers", { scope: scope ?? null });
 }
 
 /** Aktive (nicht ausgetretene) Haushalts-Mitglieder. */
 export function activeMembers(scope?: ShoppingScope): ShoppingMember[] {
-  return loadShoppingMembers(scope).filter((m) => !m.removed);
+  return shopAsk<ShoppingMember[]>("shopActive", { scope: scope ?? null });
 }
 
 /** Ist der Haushalt geteilt (mindestens ein anderes aktives Mitglied)? */
 export function isHouseholdShared(scope?: ShoppingScope): boolean {
-  const me = myDeviceId(scope);
-  return activeMembers(scope).some((m) => m.deviceId && m.deviceId !== me);
+  return shopAsk<boolean>("shopShared", { scope: scope ?? null, me: myDeviceId(scope) });
 }
 
 /** Empfänger-Geräte fürs Fächern: aktive Mitglieder ohne mich. */
 export function shoppingRecipientDevices(scope?: ShoppingScope): string[] {
-  const me = myDeviceId(scope);
-  return activeMembers(scope)
-    .map((m) => m.deviceId)
-    .filter((id) => id && id !== me);
+  return shopAsk<string[]>("shopRecipients", { scope: scope ?? null, me: myDeviceId(scope) });
 }
 
 /**
@@ -581,44 +519,12 @@ export function shoppingRecipientDevices(scope?: ShoppingScope): string[] {
  * wieder). Basis der Roster-Selbst-Verbreitung.
  */
 export function mergeShoppingMembers(a: ShoppingMember[], b: ShoppingMember[]): ShoppingMember[] {
-  const byId = new Map<string, ShoppingMember>();
-  for (const m of a ?? []) if (m && m.deviceId) byId.set(m.deviceId, m);
-  for (const m of b ?? []) {
-    if (!m || !m.deviceId) continue;
-    const cur = byId.get(m.deviceId);
-    if (!cur || (m.updatedAt ?? "") > (cur.updatedAt ?? "")) byId.set(m.deviceId, m);
-  }
-  return Array.from(byId.values());
-}
-
-/**
- * Mich selbst als aktives Mitglied sicherstellen — der Roster trägt auch mich,
- * damit die anderen wissen, dass ich dazugehöre, und der „ich bin im eingehenden
- * Roster"-Bootstrap ({@link isShoppingSenderMember}) greift.
- */
-function ensureSelfMember(members: ShoppingMember[], scope?: ShoppingScope): ShoppingMember[] {
-  const me = myDeviceId(scope);
-  if (!me) return members;
-  const mine = members.find((m) => m.deviceId === me);
-  if (mine && !mine.removed) return members;
-  return mergeShoppingMembers(members, [{ deviceId: me, name: ownName(scope), updatedAt: nowIso() }]);
+  return shopAsk<ShoppingMember[]>("shopMergeMembers", { a, b });
 }
 
 /** Einen Kontakt in den Haushalt aufnehmen (und mich selbst sicherstellen). */
 export function addShoppingMember(deviceId: string, name: ShareableName, scope?: ShoppingScope): void {
-  const id = deviceId.trim();
-  if (!id || id === myDeviceId(scope)) return;
-  const cur = loadShoppingMembers(scope).find((m) => m.deviceId === id);
-  // `updatedAt` STRIKT über den bisherigen Eintrag heben — so schlägt ein erneutes
-  // Aufnehmen einen (evtl. gleich-millisekunden-alten) Austritt-Grabstein sicher per
-  // LWW, statt an einem `>`-Gleichstand hängenzubleiben.
-  let at = nowIso();
-  if (cur?.updatedAt && cur.updatedAt >= at) at = new Date(Date.parse(cur.updatedAt) + 1).toISOString();
-  const entry: ShoppingMember = { deviceId: id, name: wireName(name.trim()) || cur?.name || NO_NAME, updatedAt: at };
-  const members = ensureSelfMember(mergeShoppingMembers(loadShoppingMembers(scope), [entry]), scope);
-  if (!saveShoppingMembers(members, scope)) return; // nichts abgelegt ⇒ nichts angekuendigt
-  for (const m of members) syncMember(m, scope);
-  announceShoppingList({ scope });
+  shopAct("shopAddMember", { deviceId, wired: wireName(name.trim()), scope: scope ?? null, me: myDeviceId(scope), myName: ownName(scope) });
 }
 
 /**
@@ -627,21 +533,12 @@ export function addShoppingMember(deviceId: string, name: ShareableName, scope?:
  * auch das gerade entfernte Mitglied noch, dass es raus ist.
  */
 export function removeShoppingMember(deviceId: string, scope?: ShoppingScope): void {
-  const id = deviceId.trim();
-  if (!id) return;
-  const members = loadShoppingMembers(scope);
-  const idx = members.findIndex((m) => m.deviceId === id);
-  if (idx < 0 || members[idx].removed) return;
-  const recipientsBefore = shoppingRecipientDevices(scope);
-  members[idx] = { ...members[idx], removed: true, updatedAt: nowIso() };
-  if (!saveShoppingMembers(members, scope)) return;
-  syncMember(members[idx], scope);
-  announceShoppingListTo(recipientsBefore, false, scope);
+  shopAct("shopRemoveMember", { deviceId, scope: scope ?? null, me: myDeviceId(scope) });
 }
 
 /** Ganze Nutzlast fürs Paket: alle Einträge (inkl. Grabsteine) + der ganze Roster. */
 export function buildShoppingPayload(scope?: ShoppingScope): ShoppingListPayload {
-  return { items: loadShoppingItems(scope), members: loadShoppingMembers(scope) };
+  return shopAsk<ShoppingListPayload>("shopPayload", { scope: scope ?? null });
 }
 
 /** Fächert die aktuelle Liste an die aktiven Haushalts-Mitglieder-Geräte. */
@@ -673,62 +570,6 @@ function announceShoppingListTo(recipientDeviceIds: string[], silent = false, sc
   }
 }
 
-function sanitizeBought(raw: unknown): ShoppingBought[] {
-  if (!Array.isArray(raw)) return [];
-  const out: ShoppingBought[] = [];
-  for (const b of raw) {
-    if (b && typeof b.deviceId === "string" && b.deviceId && typeof b.at === "string") {
-      out.push({
-        deviceId: b.deviceId,
-        name: typeof b.name === "string" ? b.name : "",
-        at: b.at,
-        bought: b.bought === true,
-      });
-    }
-  }
-  return out;
-}
-
-/** Nur strukturell gültige Einträge übernehmen (Fremd-Paket-Schutz). */
-function sanitizeItem(raw: any): ShoppingItem | null {
-  if (!raw || typeof raw.id !== "string" || !raw.id || typeof raw.name !== "string") return null;
-  const origin: ShoppingItemOrigin = raw.origin === "recipe" ? "recipe" : "manual";
-  return {
-    id: raw.id,
-    key: typeof raw.key === "string" && raw.key ? raw.key : normalizeName(raw.name),
-    name: raw.name,
-    store: typeof raw.store === "string" && raw.store ? raw.store : undefined,
-    amount: typeof raw.amount === "string" && raw.amount ? raw.amount : undefined,
-    origin,
-    projectedBy: typeof raw.projectedBy === "string" && raw.projectedBy ? raw.projectedBy : undefined,
-    recipeRefs: Array.isArray(raw.recipeRefs)
-      ? raw.recipeRefs
-          .filter((r: any) => r && typeof r.recipeName === "string" && typeof r.count === "number")
-          .map((r: any) => ({ recipeName: r.recipeName, count: r.count }))
-      : undefined,
-    boughtBy: sanitizeBought(raw.boughtBy),
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : nowIso(),
-    removed: raw.removed === true ? true : undefined,
-    clearedAt: typeof raw.clearedAt === "string" && raw.clearedAt ? raw.clearedAt : undefined,
-  };
-}
-
-function sanitizeMembers(raw: unknown): ShoppingMember[] {
-  if (!Array.isArray(raw)) return [];
-  const out: ShoppingMember[] = [];
-  for (const m of raw) {
-    if (m && typeof m.deviceId === "string" && m.deviceId && typeof m.updatedAt === "string") {
-      out.push({
-        deviceId: m.deviceId,
-        name: typeof m.name === "string" ? m.name : "",
-        updatedAt: m.updatedAt,
-        removed: m.removed === true ? true : undefined,
-      });
-    }
-  }
-  return out;
-}
-
 /**
  * Absender-Mitglieds-Bindung fürs Empfangen: der Sender gehört entweder zum
  * KONTO eines Mitglieds in MEINEM Roster ODER (Bootstrap beim Dazukommen) der
@@ -751,14 +592,8 @@ function sanitizeMembers(raw: unknown): ShoppingMember[] {
  * Dass nur Kontakte in den Roster kommen, sortiert der Empfangs-Zweig vorher.
  */
 export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: ShoppingMember[], scope?: ShoppingScope): boolean {
-  if (!senderDeviceId) return false;
-  const sameAccount = (m: ShoppingMember) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId);
-  if (activeMembers(scope).some(sameAccount)) return true;
-  if (loadShoppingMembers(scope).some((m) => m.removed && sameAccount(m))) return false;
-  if (isHouseholdShared(scope)) return false;
-  const me = myDeviceId(scope);
-  const active = (incomingMembers ?? []).filter((m) => !m.removed).map((m) => m.deviceId);
-  return !!me && active.includes(senderDeviceId) && active.includes(me);
+  return shopCall<boolean>(false, "shopSenderMember", { sender: senderDeviceId, members: incomingMembers, scope: scope ?? null, me: myDeviceId(scope) },
+    (id) => isSenderAccountProven(id, senderDeviceId));
 }
 
 /**
@@ -771,78 +606,7 @@ export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: 
  * nur bei LOKALEN Mutationen — sonst Endlos-Schleife). Liefert true bei Änderung.
  */
 export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: string, scope?: ShoppingScope): boolean {
-  const p = payload as Partial<ShoppingListPayload> | null;
-  if (!p || typeof p !== "object") return false;
-  let changed = false;
-
-  if (Array.isArray(p.members)) {
-    const local = loadShoppingMembers(scope);
-    const localById = new Map(local.map((m) => [m.deviceId, m] as const));
-    // Dauerhaftes Entfernen: ein LOKAL entferntes Mitglied wird durch ein eingehendes
-    // Paket NICHT wiederbelebt — nur ein lokales erneutes Aufnehmen (`addShoppingMember`)
-    // reaktiviert es. Sonst könnte sich ein aktiver Peer nach dem Entfernen einfach
-    // zurück-announcen und bliebe unentfernbar.
-    const merged = mergeShoppingMembers(local, sanitizeMembers(p.members)).map((m) => {
-      const prev = localById.get(m.deviceId);
-      return prev?.removed && !m.removed ? prev : m;
-    });
-    // Erst ablegen, dann auf die eigenen Zweitgeraete spiegeln (1409e).
-    const membersToSync: ShoppingMember[] = [];
-    for (const m of merged) {
-      const prev = localById.get(m.deviceId);
-      if (!prev || JSON.stringify(prev) !== JSON.stringify(m)) membersToSync.push(m);
-    }
-    if (membersToSync.length && saveShoppingMembers(merged, scope)) {
-      for (const m of membersToSync) syncMember(m, scope);
-      changed = true;
-    }
-  }
-
-  if (Array.isArray(p.items)) {
-    const items = loadShoppingItems(scope);
-    const itemsToSync: ShoppingItem[] = [];
-    for (const raw of p.items) {
-      const incoming = sanitizeItem(raw);
-      if (!incoming) continue;
-      const idx = items.findIndex((x) => x.id === incoming.id);
-      if (incoming.origin === "recipe") {
-        if (idx < 0) {
-          if (incoming.removed) continue; // Grabstein ohne lokale Zeile → nichts zu tun
-          items.push(incoming);
-          itemsToSync.push(incoming);
-        } else {
-          // Feld-Merge wie beim manuellen Eintrag: die skalaren Felder (Name/Laden/
-          // Menge/recipeRefs/removed) folgen dem neueren `updatedAt`, `boughtBy` wird
-          // immer vereinigt. So übernimmt der Empfänger eine Änderung des Eigentümers
-          // (anderer Laden/Menge, neuer „für Nx"-Zähler, Wieder-Aufnahme einer gelöschten
-          // Zutat) statt dauerhaft den alten Stand zu zeigen; sein eigener Kauf-Haken
-          // (neuerer `updatedAt`) bleibt maßgeblich, wo er neuer ist.
-          const merged = mergeShoppingItem(items[idx], incoming);
-          if (JSON.stringify(merged) !== JSON.stringify(items[idx])) {
-            items[idx] = merged;
-            itemsToSync.push(merged);
-          }
-        }
-      } else {
-        if (idx < 0) {
-          items.push(incoming);
-          itemsToSync.push(incoming);
-        } else {
-          const merged = mergeShoppingItem(items[idx], incoming);
-          if (JSON.stringify(merged) !== JSON.stringify(items[idx])) {
-            items[idx] = merged;
-            itemsToSync.push(merged);
-          }
-        }
-      }
-    }
-    if (itemsToSync.length && saveShoppingItems(items, scope)) {
-      for (const it of itemsToSync) syncItem(it, scope);
-      changed = true;
-    }
-  }
-
-  return changed;
+  return shopAct<boolean>("shopReceived", { payload, scope: scope ?? null });
 }
 
 // ── Pending-Outbox (Mitglied offline) ─────────────────────────────────────────
@@ -852,13 +616,13 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
-const shoppingPendingKey = localKeyFamily(SHOPPING_PENDING_PREFIX, {
+export const SHOPPING_PENDING_KEY = localKeyFamily(SHOPPING_PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung mit der neuesten Fassung der Einkaufsliste.",
 });
 
 export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
-  return readLocalList<ShoppingListPayload>(SHOPPING_PENDING_PREFIX + roomId);
+  return shopAsk<ShoppingListPayload[]>("shopPending", { roomId });
 }
 
 /**
@@ -872,7 +636,7 @@ export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
  * abgeschickt und wird weiter versucht (**P16**).
  */
 export function addShoppingPending(roomId: string, payload: ShoppingListPayload): boolean {
-  return writeLocalList(shoppingPendingKey(roomId), [payload]);
+  return shopAct<boolean>("shopPendingAdd", { roomId, payload });
 }
 
 /**
@@ -882,11 +646,44 @@ export function addShoppingPending(roomId: string, payload: ShoppingListPayload)
  * beim nächsten Anstoß (2945 step-i). Ohne `sent`: bedingungslos.
  */
 export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload[]): void {
-  if (sent && JSON.stringify(loadShoppingPending(roomId)) !== JSON.stringify(sent)) return;
-  dropLocal(SHOPPING_PENDING_PREFIX + roomId);
+  shopAct("shopPendingRemove", { roomId, ...(sent ? { sent } : {}) });
 }
 
 // ── Registrierung am Verteiler ───────────────────────────────────────────────
+
+/** The page's item pot, an own device's item arriving: merged per field. */
+export function applyShoppingItemUpsert(incoming: ShoppingItem): boolean {
+  return shopAct<boolean>("shopPotUpsert", { pot: "shopping_item", entry: incoming });
+}
+
+/** The page's item pot, an own device's removal. */
+export function applyShoppingItemRemove(id: string): boolean {
+  return shopAct<boolean>("shopPotRemove", { pot: "shopping_item", id });
+}
+
+/** The kinds of a profile's list that travel in their own tagged pot (3301 H5c). */
+export type IdentityShoppingKind = "item" | "pantry" | "member";
+
+type IdentityKindOps = {
+  load: (scope: string) => any[];
+  idOf: (entry: any) => string;
+  stampOf: (entry: any) => string;
+};
+const IDENTITY_KINDS: Record<IdentityShoppingKind, IdentityKindOps> = {
+  item: { load: (sc) => loadShoppingItems(sc), idOf: (i: ShoppingItem) => i.id, stampOf: shoppingItemChangedAt },
+  pantry: { load: (sc) => loadPantry(sc), idOf: (e: PantryEntry) => e.id, stampOf: (e) => e.updatedAt ?? "" },
+  member: { load: (sc) => loadShoppingMembers(sc), idOf: (m: ShoppingMember) => m.deviceId, stampOf: (m) => m.updatedAt ?? "" },
+};
+
+/** A profile's entry arriving from an own device, written into that identity's list. */
+export function applyIdentityShoppingUpsert(kind: IdentityShoppingKind, w: IdentityShoppingEntry<any>): boolean {
+  return shopAct<boolean>("shopIdPotUpsert", { kind, entry: w });
+}
+
+/** A profile's entry removed on an own device (`<identity>|<id>`). */
+export function applyIdentityShoppingRemove(kind: IdentityShoppingKind, key: string): boolean {
+  return shopAct<boolean>("shopIdPotRemove", { kind, key });
+}
 
 let shoppingSyncWired = false;
 
@@ -901,29 +698,8 @@ export function initShoppingListSync(): void {
     // Haken heben `updatedAt` nicht mehr (step-f #4) — für Historie/Nest zählt
     // trotzdem jede Änderung, darum der jüngste aller Anker.
     updatedAtOf: (i) => shoppingItemChangedAt(i),
-    applyUpsert(incoming) {
-      const id = String(incoming.id ?? "");
-      if (!id) return false;
-      const all = loadShoppingItems();
-      const idx = all.findIndex((x) => x.id === id);
-      if (idx < 0) {
-        all.push(incoming);
-        saveShoppingItems(all);
-        return true;
-      }
-      const merged = mergeShoppingItem(all[idx], incoming);
-      if (JSON.stringify(merged) === JSON.stringify(all[idx])) return false;
-      all[idx] = merged;
-      saveShoppingItems(all);
-      return true;
-    },
-    applyRemove(id) {
-      const all = loadShoppingItems();
-      const next = all.filter((x) => x.id !== id);
-      if (next.length === all.length) return false;
-      saveShoppingItems(next);
-      return true;
-    },
+    applyUpsert: (incoming) => applyShoppingItemUpsert(incoming),
+    applyRemove: (id) => applyShoppingItemRemove(id),
     readState: loadShoppingItems,
   });
 
@@ -948,50 +724,19 @@ export function initShoppingListSync(): void {
 
   // 3301 (H5c): the profiles' lists — one pot per kind for all of them, each
   // entry tagged with its identity and written into that identity's list.
-  registerIdentityShoppingPot(POT_SHOPPING_ITEM_ID, (sc) => loadShoppingItems(sc), (list, sc) => saveShoppingItems(list, sc),
-    (i) => i.id, (cur, inc) => mergeShoppingItem(cur, inc), shoppingItemChangedAt);
-  registerIdentityShoppingPot(POT_SHOPPING_PANTRY_ID, (sc) => loadPantry(sc), (list, sc) => savePantry(list, sc),
-    (e) => e.id, (cur, inc) => ((inc.updatedAt ?? "") > (cur.updatedAt ?? "") ? inc : cur), (e) => e.updatedAt ?? "");
-  registerIdentityShoppingPot(POT_SHOPPING_MEMBER_ID, (sc) => loadShoppingMembers(sc), (list, sc) => saveShoppingMembers(list, sc),
-    (m) => m.deviceId, (cur, inc) => ((inc.updatedAt ?? "") > (cur.updatedAt ?? "") ? inc : cur), (m) => m.updatedAt ?? "");
+  registerIdentityShoppingPot(POT_SHOPPING_ITEM_ID, "item");
+  registerIdentityShoppingPot(POT_SHOPPING_PANTRY_ID, "pantry");
+  registerIdentityShoppingPot(POT_SHOPPING_MEMBER_ID, "member");
 }
 
-function registerIdentityShoppingPot<T>(
-  pot: ReturnType<typeof definePot<IdentityShoppingEntry<T>>>,
-  load: (scope: string) => T[],
-  save: (list: T[], scope: string) => boolean,
-  idOf: (entry: T) => string,
-  merge: (cur: T, incoming: T) => T,
-  stampOf: (entry: T) => string,
-): void {
+function registerIdentityShoppingPot<T>(pot: ReturnType<typeof definePot<IdentityShoppingEntry<T>>>, kind: IdentityShoppingKind): void {
+  const { load, idOf, stampOf } = IDENTITY_KINDS[kind];
   registerSyncPot<IdentityShoppingEntry<T>>({
     pot,
     idOf: (w) => String(w.key ?? ""),
     updatedAtOf: (w) => String(w.updatedAt ?? ""),
-    applyUpsert(w) {
-      if (!w || typeof w.identityId !== "string" || !w.identityId || !w.entry) return false;
-      const id = idOf(w.entry);
-      if (!id || w.key !== `${w.identityId}|${id}`) return false;
-      const all = load(w.identityId);
-      const idx = all.findIndex((x) => idOf(x) === id);
-      if (idx < 0) all.push(w.entry);
-      else {
-        const merged = merge(all[idx], w.entry);
-        if (JSON.stringify(merged) === JSON.stringify(all[idx])) return false;
-        all[idx] = merged;
-      }
-      return save(all, w.identityId);
-    },
-    applyRemove(key) {
-      const sep = key.indexOf("|");
-      if (sep <= 0) return false;
-      const scope = key.slice(0, sep);
-      const id = key.slice(sep + 1);
-      const all = load(scope);
-      const next = all.filter((x) => idOf(x) !== id);
-      if (next.length === all.length) return false;
-      return save(next, scope);
-    },
+    applyUpsert: (w) => applyIdentityShoppingUpsert(kind, w),
+    applyRemove: (key) => applyIdentityShoppingRemove(kind, key),
     readState: () => listShoppingScopes().flatMap((sc) => load(sc).map((e) => wrap(sc, idOf(e), e, stampOf(e)))),
   });
 }

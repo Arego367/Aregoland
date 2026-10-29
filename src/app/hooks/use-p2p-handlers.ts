@@ -314,7 +314,9 @@ registerShareHandler("shopping_list", {
   isKnown: (p) => {
     const sender = (p as { senderDeviceId: string }).senderDeviceId;
     const scope = (p as { scope?: string | null }).scope ?? null; // 3301 (H5c)
-    return !!sender && activeShoppingMembers(scope).some(
+    // 3897an: the roster is card 5's, in the core's cards module — before it
+    // stands nothing is known yet (the question stays, the next reconcile asks).
+    return !!sender && cardsReady() && activeShoppingMembers(scope).some(
       (m) => m.deviceId === sender || isSenderAccountProven(m.deviceId, sender),
     );
   },
@@ -1358,7 +1360,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
-    async function flushPendingShoppingList(roomId: string) {
+    async function flushPendingShoppingList(roomId: string): Promise<void> {
+      // 3897an: the outbox is card 5's, in the core's cards module — the other
+      // kinds of the chain do not wait for it.
+      if (!cardsReady()) {
+        void whenCards().then(() => flushPendingShoppingList(roomId)).catch((err: unknown) => console.warn('[p2p] shopping flush failed', err));
+        return;
+      }
       const items = loadShoppingPending(roomId);
       if (items.length === 0) return;
       const me = ownIdentityForRoom(roomId);

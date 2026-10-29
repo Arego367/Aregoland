@@ -51,6 +51,7 @@ pub mod members;
 pub mod received;
 pub mod rewards;
 pub mod shopping;
+pub mod household;
 pub mod store;
 pub mod tasks;
 

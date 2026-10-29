@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/day/household.rs b/core/src/cards/day/household.rs
+--- a/core/src/cards/day/household.rs
++++ b/core/src/cards/day/household.rs
+@@ -373,7 +373,9 @@
+             for m in merge_members(Some(&Jv::Arr(local.clone())), Some(&incoming))? {
+                 let prev = prev_of(get(Some(&m), "deviceId")?)?;
+                 let revived = prev.as_ref().is_some_and(|p| truthy(get(Some(p), "removed").ok().flatten())) && !truthy(get(Some(&m), "removed")?);
+-                merged.push(if revived { prev.unwrap() } else { m });
++                // mutant 3897an: a packet revives a member I removed
++                let _ = revived;
++                merged.push(m);
+             }
+             let mut to_sync = Vec::new();
+             for m in &merged {

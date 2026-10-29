@@ -114,6 +114,7 @@ import { addBringPending, removeBringPending, type BringList } from "@/app/lib/b
 import { addFoodPending, removeFoodPending, FOOD_SEND_EVENT, type FoodOffer } from "@/app/lib/food-offers";
 import { addMealSuggestionPending, removeMealSuggestionPending, MEAL_SUGGESTION_SEND_EVENT, type MealSuggestion } from "@/app/lib/meal-suggestions";
 import { addShoppingPending, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
@@ -1352,6 +1353,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendShoppingList = async (e: Event) => {
       const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[]; silent?: boolean; fromDeviceId?: string }>).detail;
       if (!detail?.payload || !Array.isArray(detail.recipientDeviceIds)) return;
+      // 3897an: the outbox is card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       // 3301 (H5c): a profile's household list goes as the profile.
       const side = selfSide(detail.fromDeviceId);
       if (!side) return;
