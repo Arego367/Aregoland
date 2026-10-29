@@ -7,7 +7,7 @@
  */
 
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
-import { fetchPartners, type Partner } from '@/app/lib/testmode/roles-api';
+import { fetchPartners, fetchRoles, type Partner } from '@/app/lib/testmode/roles-api';
 import { heldRole } from '@/app/lib/testmode/test-mode-state';
 import { isScriptRole } from '@/app/lib/testmode/script-roles';
 import { loadContacts } from '@/app/auth/contacts';
@@ -179,3 +179,45 @@ export function hasReceipt(peerId: string, nonce: string): boolean {
 }
 
 export const CHAT_EVENTS = [CHATS_CHANGED_EVENT];
+
+declare const __BUILD_COMMIT__: string;
+
+/** How long a partner's receipt is waited for — and once more while the partner reloads for new code (4073). */
+export const RECEIPT_WAIT_MS = 120_000;
+export const RECEIPT_RELOAD_WAIT_MS = 180_000;
+
+/**
+ * 4073: does the partner run another build than this page? `version` is the
+ * build its last result named (`0.0.47+34ac227be`, web `34ac227be`), `own` this
+ * page's commit. Unknown on either side = no.
+ */
+export function partnerOnOtherBuild(version: string | null | undefined, own: string): boolean {
+  const theirs = (version ?? '').split('+').pop()!.trim();
+  if (!theirs || !own || own === 'unknown') return false;
+  return !(theirs.startsWith(own) || own.startsWith(theirs));
+}
+
+/**
+ * Waits for the partner's receipt of `nonce`. 4073: a code delivery reloads
+ * every test device, each at its own round — 29.10 elternteil already ran
+ * 5059ca3d4 and sent its picture at 15:12Z, freund took the same build only at
+ * 15:16Z, and no receipt came within the 120 s. When the wait ends
+ * without it and the partner's last result still names another build, the
+ * partner is reloading right then: the wait goes on once, the red names both
+ * builds. A partner on this page's build gets no second wait.
+ */
+export async function waitForReceipt(p: Partner, nonce: string, signal: AbortSignal, what: string): Promise<void> {
+  const test = () => hasReceipt(p.deviceId, nonce);
+  try {
+    await waitFor(test, CHAT_EVENTS, RECEIPT_WAIT_MS, signal, what);
+    return;
+  } catch (e) {
+    if (signal.aborted) throw e;
+    const own = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
+    const theirs = (await fetchRoles())?.find((r) => r.role === p.role)?.lastVersion ?? null;
+    if (test()) return;
+    if (!partnerOnOtherBuild(theirs, own)) throw e;
+    await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
+      `${what}, auch nicht nach dem Neuladen dort (es lief zuletzt auf ${theirs}, dieses Gerät auf ${own}; erst 120 s, dann`);
+  }
+}

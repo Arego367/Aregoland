@@ -131,7 +131,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
-import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
 import { createElement, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -370,16 +370,19 @@ const founderDevices = scenarioOf({
   },
 });
 
-/** 3461bl: a picture to a partner device, which answers it — sent, carried, arrived. */
+/**
+ * 3461bl: a picture to a partner device, which answers it — sent, carried,
+ * arrived. 4073: a partner still on another build gets a second wait (it is
+ * reloading for the new code), so the run may last up to 5 minutes.
+ */
 const picture = scenarioOf({
   id: 'media.picture',
-  timeoutMs: 150_000,
+  timeoutMs: 30_000 + RECEIPT_WAIT_MS + RECEIPT_RELOAD_WAIT_MS,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
     const nonce = newNonce();
     await ctx.step('send', () => sendTestPicture(p.deviceId, testFileName('media.picture', nonce)));
-    await ctx.step('receipt', () =>
-      waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 120_000, ctx.signal, `${p.role} hat das Bild nicht bestätigt`));
+    await ctx.step('receipt', () => waitForReceipt(p, nonce, ctx.signal, `${p.role} hat das Bild nicht bestätigt`));
   },
 });
 

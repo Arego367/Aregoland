@@ -15,6 +15,8 @@ export interface TestRole {
   taken: boolean;
   /** The device that holds it, when taken. */
   device: string | null;
+  /** 4073: the build its last result ran on (`0.0.47+34ac227be`, web: `34ac227be`); null before its first. */
+  lastVersion?: string | null;
 }
 
 export async function fetchRoles(): Promise<TestRole[] | null> {

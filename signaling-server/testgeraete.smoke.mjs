@@ -336,7 +336,9 @@ try {
     const l = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
     const kind = l.roles.find((x) => x.role === 'kind');
     truthy(typeof kind.lastAt === 'number' && Date.now() - kind.lastAt < 60_000, JSON.stringify(kind));
+    eq(kind.lastVersion, RESULT.version, '4073: the build of the last result');
     eq(l.roles.find((x) => x.role === 'freund').lastAt, null, 'a role that never sent');
+    eq(l.roles.find((x) => x.role === 'freund').lastVersion, null, 'no build without a result');
   });
   await check('an account without a role sends none (403), a bad body is refused (400)', async () => {
     eq((await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[other.id] })).status, 403, 'no role');

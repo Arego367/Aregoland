@@ -12,7 +12,7 @@
  * gone. What the role accounts have stays, including their houses and the
  * links between them. The role table itself is never swept.
  *
- *   GET  /testgeraete/rollen          the roles: free, or taken with the device's label; each one's last result (`lastAt`, 4069)
+ *   GET  /testgeraete/rollen          the roles: free, or taken with the device's label; each one's last result (`lastAt`, 4069) and its build (`lastVersion`, 4073)
  *   POST /testgeraete/rolle           {role, deviceLabel} — the caller's proven account takes it
  *   POST /admin/testgeraete/freigeben {role}   (dev admin token) frees a role, its account then sweeps
  *   POST /admin/testgeraete/sweep     (dev admin token) the nightly sweep; answers the counts
@@ -383,7 +383,8 @@ export function listRoles(db) {
     label,
     taken: taken.has(role),
     device: taken.get(role) ?? null,
-    lastAt: last.get(role) ?? null,
+    lastAt: last.get(role)?.at ?? null,
+    lastVersion: last.get(role)?.version ?? null,
   }));
 }
 
@@ -393,10 +394,16 @@ export function listRoles(db) {
  * been silent too long: 29.10 grosseltern's start hung at 15:13Z after a code
  * reload, a reload did not cure it, and nobody tapped for 40 minutes while
  * every partner scenario of two roles went red. Names roles, never a person.
+ * 4073: with the build that result ran on (`version`) — a scenario waiting for
+ * a partner's receipt waits longer while the partner still runs another build
+ * than its own: the partner reloads for the new code right then (29.10 freund
+ * at 15:16Z, elternteil's picture waited 15:12–15:14Z and went red).
  */
 function lastResultAt(db) {
   try {
-    return new Map(rows(db, `SELECT role, MAX(received_at) FROM testgeraete_ergebnisse GROUP BY role`));
+    // SQLite: the bare `version` comes from the row that holds the MAX
+    return new Map(rows(db, `SELECT role, MAX(received_at), version FROM testgeraete_ergebnisse GROUP BY role`)
+      .map(([role, at, version]) => [role, { at, version }]));
   } catch {
     return new Map(); // a database without the results table yet
   }
