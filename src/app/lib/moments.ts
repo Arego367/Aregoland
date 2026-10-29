@@ -9,24 +9,22 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
-import { loadTakeTags } from "@/app/lib/moment-media-receive";
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { isDeviceId } from "@/app/auth/crypto";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { listIdentities } from "@/app/lib/identities/registry";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadGroupMembers, isVouchedGroupCoMember } from "@/app/lib/menschen-group-members";
+import { isVouchedGroupCoMember } from "@/app/lib/menschen-group-members";
 import { isUnknownSender } from "@/app/lib/menschen-unknown";
 import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
-import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull, registerCircleRule } from "@/app/lib/core/circle-core";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { readStorage, type StorageRead } from "@/app/lib/storage-read";
 import {
@@ -340,6 +338,36 @@ function feedRead<T>(question: Record<string, unknown>): T {
 }
 
 function feedAct<T>(action: Record<string, unknown>): T {
+  return circleAct<T>("momentFeed", action);
+}
+
+let rulesRegistered = false;
+/**
+ * 4000c: the two answers whose rules live here — whether a device is one of my
+ * own account's, and whether a sender is known (a contact, or vouched for by a
+ * group owner I know, 2950e). Registered on first use (see `registerCircleRule`).
+ */
+function receiptRules(): void {
+  if (rulesRegistered) return;
+  rulesRegistered = true;
+  registerCircleRule("ownDevice", (id) => isOwnAccountDevice(id as string));
+  registerCircleRule("knownSender", (id) => {
+    const author = id as string;
+    if (!isUnknownSender(author)) return true;
+    const myId = loadIdentity()?.deviceId ?? "";
+    return isVouchedGroupCoMember(author, { isMine: (d) => d === myId || !!ownIdentityForDevice(d), isKnown: (d) => !isUnknownSender(d) });
+  });
+}
+
+/** A receipt question (`circleAsk`, with the receipt's rules). */
+function receiptAsk<T>(question: Record<string, unknown>): T {
+  receiptRules();
+  return circleAsk<T>("momentFeed", question);
+}
+
+/** A receipt action (`circleAct`, with the receipt's rules). */
+function receiptAct<T>(action: Record<string, unknown>): T {
+  receiptRules();
   return circleAct<T>("momentFeed", action);
 }
 
@@ -923,19 +951,6 @@ export function momentsStorageFailure(): LocalWriteFailure | null {
   return localWriteFailure(MOMENTS_KEY, PENDING_PREFIX);
 }
 
-/**
- * Ein Stempel, der GARANTIERT neuer ist als `previous`. Die Entfernungs-Zeile
- * gewinnt ihren LWW nur über den Stempel: nimmt sie den mitgereisten `deletedAt`
- * (eine Absender-Behauptung) oder eine nachgehende lokale Uhr, könnte ein
- * Schwestergerät sie mit seinem alten Voll-Stand wieder überschreiben und die
- * Markierung wäre beim Verfasser weg.
- */
-function stampAfter(previous: string | undefined): string {
-  const now = new Date().toISOString();
-  if (!previous || now > previous) return now;
-  const ms = Date.parse(previous);
-  return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : now;
-}
 
 /**
  * Eine Entfernungs-Markierung trägt nie wieder Inhalt. Wird auf JEDES
@@ -1076,268 +1091,37 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
   return u === null ? undefined : (JSON.parse(u) as MomentComment[]);
 }
 
-// 2912w: limits for what a remote circle member can place in one moment. The
-// own input caps comments far lower; these only stop a single packet from
-// filling the key store or breaking every later merge.
-const MAX_REMOTE_COMMENT_CHARS = 4000;
-const MAX_REMOTE_NAME_CHARS = 200;
-const MAX_COMMENTS_PER_MOMENT = 500;
-const MAX_HEARTS_PER_MOMENT = 1000;
-const MAX_REMOTE_MOMENT_CHARS = 20000;
-const MAX_REMOTE_RECIPIENTS = 2000;
-
-function isWireIso(v: unknown): v is string {
-  return typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));
-}
-
-function isWireName(v: unknown): boolean {
-  return typeof v === "string" && v.length <= MAX_REMOTE_NAME_CHARS;
-}
-
-// ── Form-Schranke für alles, was von außen kommt (2950d) ─────────────────────
+// ── Was andere Mitglieder schicken (4000c) ───────────────────────────────────
 //
-// Die Wire-Typen filtern zur Laufzeit nichts: `p2p-manager` reicht das geparste
-// Objekt roh durch. Ein Herz ohne Stempel, ein Kommentar mit einer Zahl als
-// Text oder ein Moment mit 50 MB „Text" lag bis dahin genau so im Feed — und
-// der erste `localeCompare` auf einem fehlenden `createdAt` warf beim Sortieren.
+// Die Tür eines empfangenen Moments (Form und Deckel, 2912w/2950d; Absender-
+// Bindung; an mich gerichtet; Lösch-Spur; die Positiv-Liste `momentFromWire`;
+// die behauptete Gruppe beglaubigt oder als Anspruch aufgehoben, 11.27; nur
+// bekannte Absender; die Moderations-Liste des Autors; nur die eigenen Herzen
+// und Kommentare des Absenders, 1382; ein zurückgehaltenes Medium und die
+// kleine Fassung, 1490af/be), das Einfügen in den Feed (LWW, Vereinigung,
+// Gruppe, Entfernungs-Zeile), Herzen, Kommentare und Rückzüge von Mitgliedern
+// (warm und kalt) und die Fragen „liegt schon da" / „gefragt" stehen im Kern
+// (`core/src/cards/circle/moment_receipt.rs`). Hier bleibt: die Bytes und der
+// kalte Bestand in der IndexedDB samt ihrer Reihe (der Kern sagt, was hinein
+// gehört), die frische Medien-Kennung, der Geräte-Spiegel, die Ereignisse.
 
-/** Text eines Moments — das Eingabefeld deckelt bei 1 000, hier mit Luft. */
-const MOMENT_TEXT_MAX = 5_000;
-/** Text eines Kommentars — das Eingabefeld deckelt bei 500. */
-const MOMENT_COMMENT_MAX = 2_000;
-/** Empfänger eines Moments — eine Gruppe, nie ein Verteiler. */
-const MOMENT_RECIPIENTS_MAX = 500;
-/** Herzen/Kommentare, die EIN Paket mitbringen darf. */
-const MOMENT_REACTIONS_MAX = 1_000;
-/** Kennungen und Namen auf dem Draht. */
-const MOMENT_WIRE_ID_MAX = 200;
-
-function isWireStamp(v: unknown): v is string {
-  return typeof v === "string" && v.length <= 40 && Number.isFinite(Date.parse(v));
-}
-
-function isWireId(v: unknown): v is string {
-  return typeof v === "string" && v.length > 0 && v.length <= MOMENT_WIRE_ID_MAX;
-}
-
-function isWireMedia(v: unknown, kind: "image" | "video"): boolean {
-  // No size limit on a moment's medium (1490l) — only its form is checked.
-  return typeof v === "string" && v.startsWith(`data:${kind}/`);
-}
-
-/** Ein Herz in Form — oder `null`. */
-function cleanHeart(raw: unknown): MomentHeart | null {
-  const h = raw as Partial<MomentHeart> | null;
-  if (!h || typeof h !== "object" || !isWireId(h.deviceId) || !isWireStamp(h.at)) return null;
-  if (h.on !== undefined && typeof h.on !== "boolean") return null;
-  return { deviceId: h.deviceId, name: wireName(h.name), at: h.at, ...(h.on === false ? { on: false } : {}) };
-}
-
-/** Ein Kommentar in Form — oder `null`. */
-function cleanComment(raw: unknown): MomentComment | null {
-  const c = raw as Partial<MomentComment> | null;
-  if (!c || typeof c !== "object" || !isWireId(c.id) || !isWireId(c.authorDeviceId)) return null;
-  if (typeof c.text !== "string" || !c.text.trim() || c.text.length > MOMENT_COMMENT_MAX) return null;
-  if (!isWireStamp(c.createdAt)) return null;
-  return { id: c.id, authorDeviceId: c.authorDeviceId, authorName: wireName(c.authorName), text: c.text, createdAt: c.createdAt };
-}
-
-/** Eine mitgereiste Liste säubern: Unförmiges fällt, der Rest bleibt. */
-function cleanList<T>(raw: unknown, clean: (x: unknown) => T | null): T[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const out: T[] = [];
-  for (const x of raw.slice(0, MOMENT_REACTIONS_MAX)) {
-    const c = clean(x);
-    if (c) out.push(c);
-  }
-  return out;
-}
-
-/**
- * Darf `deviceId` an diesem Moment reagieren oder kommentieren? Der Autor, ein
- * Empfänger — beides konto-gebunden — oder ein Mitglied der BEGLAUBIGTEN Gruppe
- * des Moments (2950d). Bis dahin nahm jeder bewiesene Absender ein Herz an
- * jedem Moment an, dessen Kennung er kannte; die Bindung galt nur „Herz gehört
- * dem Absender", nicht „Absender gehört zum Moment".
- */
-function mayReactOn(moment: Moment, deviceId: string): boolean {
-  const same = (id: unknown) => typeof id === "string" && (id === deviceId || isSenderAccountProven(id, deviceId));
-  if (same(moment.authorDeviceId)) return true;
-  if (isOwnAccountDevice(deviceId)) return true;
-  if ((moment.recipients ?? []).some((r) => same(r?.deviceId))) return true;
-  if (moment.groupId && moment.groupIdVetted) {
-    return loadGroupMembers(moment.groupId).some((m) => same(m.deviceId));
-  }
-  return false;
-}
-
-/**
- * Nur die Herzen und Kommentare, die dem Absender selbst gehören (1382) — mit
- * derselben Bindung wie `applyMomentReaction`/`applyMomentComment`. Nicht für
- * `applySyncedMoment`: dort spricht mein eigenes Gerät, der volle Stand gilt.
- */
-function keepSenderOwnReactions(m: Moment, transportPeerId: string | null | undefined): Moment {
-  const out: Moment = { ...m };
-  if (Array.isArray(m.hearts)) {
-    out.hearts = m.hearts
-      .filter((h) => typeof h?.deviceId === "string" && isWireName(h.name) && isWireIso(h.at) && isSenderAccountProven(h.deviceId, transportPeerId))
-      .slice(0, MAX_HEARTS_PER_MOMENT);
-  } else {
-    delete out.hearts;
-  }
-  if (Array.isArray(m.comments)) {
-    // 2912w: same shape gate as a single `moment_comment` packet.
-    out.comments = m.comments
-      .filter(
-        (c) => typeof c?.id === "string" && c.id.length <= 200
-          && typeof c.text === "string" && c.text.length <= MAX_REMOTE_COMMENT_CHARS
-          && isWireName(c.authorName) && isWireIso(c.createdAt)
-          && typeof c.authorDeviceId === "string" && isSenderAccountProven(c.authorDeviceId, transportPeerId),
-      )
-      .slice(0, MAX_COMMENTS_PER_MOMENT);
-  } else {
-    delete out.comments;
-  }
-  return out;
-}
-
-/**
- * Was ein Paket von außen überhaupt beitragen darf — eine POSITIV-Liste.
- *
- * Vorher wurden die Felder, die nur ICH setzen darf, einzeln weggeworfen. Das ist
- * dreimal schiefgegangen (1323u: `groupIdClaimed`; 1323w: `removedBy`), und zwar
- * jedes Mal gleich: ein Feld kam dazu, der Strip wurde vergessen, und weil die
- * Wire-Typen zur Laufzeit nichts filtern (`p2p-manager` reicht das geparste
- * Objekt roh durch), lag es im Speicher. Eine Streich-Liste muss man pflegen; wer
- * sie vergisst, bekommt ein Loch. Diese hier muss man auch pflegen — wer sie
- * vergisst, bekommt ein FEHLENDES FELD, und das fällt im Test auf statt im Angriff.
- *
- * NICHT dabei und darum nie aus einem Paket: `groupIdVetted` (meine Feststellung),
- * `groupIdClaimed` (mein aufgehobener Anspruch), `removedBy` (die Entfernungs-Zeile,
- * die ausschließlich `markMomentRemoved` setzt) — und `mediaId`/`mediaKind`, die
- * Verweise in MEINEN Medien-Speicher (1461). Eine fremde Medien-Kennung zeigt hier
- * bestenfalls ins Leere und schlimmstenfalls auf ein Medium, das jemand anders
- * gewählt hat; die Bytes reisen als `photo`/`video` und bekommen beim Ablegen eine
- * eigene, frische Kennung (`externalizeMomentMedia`).
- *
- * Der Geräte-Verteiler hat bewusst eine ANDERE Regel: von dort kommen nur meine
- * eigenen Geräte, und dorthin gehören diese drei Felder sehr wohl — die Zeile beim
- * Verfasser soll auf allen meinen Geräten stehen. Siehe `applySyncedMoment`.
- */
-/** 1490bu: a place in its one form — two finite degrees in range, rounded to 5 places — or null. */
-function wirePlace(p: unknown): { lat: number; lon: number } | null {
-  const v = p as { lat?: unknown; lon?: unknown } | null | undefined;
-  if (!v || typeof v.lat !== "number" || typeof v.lon !== "number") return null;
-  if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180) return null;
-  return { lat: Math.round(v.lat * 1e5) / 1e5, lon: Math.round(v.lon * 1e5) / 1e5 };
-}
-
-/** 1490bv: tags in their one form — up to 20 distinct non-empty words of up to 60 characters — or null. */
-function wireTags(t: unknown): string[] | null {
-  if (!Array.isArray(t)) return null;
-  const out: string[] = [];
-  for (const x of t) {
-    if (typeof x !== "string") continue;
-    const w = x.replace(/\s+/g, " ").trim().slice(0, 60);
-    if (w && !out.some((o) => o.toLocaleLowerCase() === w.toLocaleLowerCase())) out.push(w);
-    if (out.length >= 20) break;
-  }
-  return out.length ? out : null;
-}
-
-function momentFromWire(incoming: Moment): Moment {
-  const wire: Moment = {
-    id: incoming.id,
-    authorDeviceId: incoming.authorDeviceId,
-    authorName: incoming.authorName,
-    text: incoming.text,
-    createdAt: incoming.createdAt,
-    updatedAt: incoming.updatedAt,
-    recipients: incoming.recipients,
-  };
-  if (incoming.groupId !== undefined) wire.groupId = incoming.groupId;
-  if (incoming.moderators !== undefined) wire.moderators = incoming.moderators;
-  if (incoming.family !== undefined) wire.family = incoming.family;
-  // 1490be: the author's „Bleibt klein" — only the flag, in its one form.
-  if (incoming.keepsSmall === true) wire.keepsSmall = true;
-  // 1490bu: the place the author chose to send — only in its one form, two numbers in range.
-  const place = wirePlace(incoming.place);
-  if (place) wire.place = place;
-  // 1490bv: tags someone sent along — only with „Von anderen annehmen", and only in their one form.
-  const tags = loadTakeTags() ? wireTags(incoming.tags) : null;
-  if (tags) wire.tags = tags;
-  // Medien nur als DataURL der passenden Art (2950d; ohne Größengrenze, 1490l)
-  // — die Prüfung, ob das ganze Paket dann noch angenommen wird, steht in
-  // `applyReceivedMoment`.
-  if (incoming.photo !== undefined) wire.photo = incoming.photo;
-  if (incoming.video !== undefined) wire.video = incoming.video;
-  // Sammel-Felder: sie reisen mit einem Re-Fanout und werden unten VEREINIGT.
-  // Wer sie geschrieben hat, prüft diese Tür nicht — das ist eine eigene Frage
-  // und älter als 11.27 (eigenes Deckblatt). Ihre FORM schon (2950d): was nicht
-  // die Gestalt eines Herzens/Kommentars hat, fällt hier heraus.
-  const hearts = cleanList(incoming.hearts, cleanHeart);
-  if (hearts) wire.hearts = hearts;
-  const comments = cleanList(incoming.comments, cleanComment);
-  if (comments) wire.comments = comments;
-  return wire;
-}
-
-/**
- * Die mitgereiste Gruppen-Kennung prüfen. Sie ist eine BEHAUPTUNG des Absenders
- * und entscheidet nur, WO der Moment angezeigt wird — sie zählt darum nur, wenn
- * der Autor in MEINER Sicht auch Mitglied dieser Gruppe ist (dieselbe Tür wie
- * Pinnwand 11.18 und Abstimmung 11.21). Sonst könnte ein Kontakt seinen Moment
- * in die Karte einer Gruppe legen, in der er gar nicht ist.
- *
- * Anders als dort wird der Moment nicht ABGEWIESEN, sondern nur die Kennung
- * abgenommen: er ist an mich adressiert (die Empfänger-Menge entscheidet das,
- * nicht die Gruppe), und ein Moment, der VOR der Bekanntmachung seiner Gruppe
- * eintrifft, ginge sonst für immer verloren. Ohne Kennung greift die
- * Alt-Ableitung über die Empfänger-Menge — die den Autor ohnehin in der
- * Mitglieder-Runde verlangt —, und der Nachzug (`assignMissingMomentGroupIds`)
- * trägt die Kennung nach, sobald die Gruppe da ist.
- */
-function vetClaimedGroupId(incoming: Moment): Moment {
-  // Dass hier weder eine mitgereiste Beglaubigung noch ein mitgereister Anspruch
-  // ankommen kann, garantiert `momentFromWire` — EINE Tür, ein Eigentümer. Früher
-  // stand der Strip hier, und genau daran ist es zweimal gescheitert: er lag im
-  // späten Zweig, und ein Paket ohne `groupId` kehrte vorher um (1323u).
-  const bare = incoming;
-  const claimed = typeof bare.groupId === "string" ? bare.groupId : "";
-  if (!claimed) return bare as Moment;
-  const authorIsMember = loadGroupMembers(claimed).some(
-    (m) => m.deviceId === bare.authorDeviceId || isSenderAccountProven(m.deviceId, bare.authorDeviceId),
-  );
-  // Genau diese Prüfung ist die Beglaubigung: sie hält den Zeitpunkt fest, zu dem
-  // ich nachgesehen habe, dass der Autor in DIESER Gruppe steht.
-  if (authorIsMember) return { ...bare, groupIdVetted: true } as Moment;
-  // Nicht beglaubigt — die Kennung kommt aus dem Anzeige-Feld heraus. Sie wird
-  // aber AUFGEHOBEN (11.27, Renn-Fall): kannte ich die Gruppe des Autors beim
-  // Empfang noch nicht, holt `revetClaimedMomentGroups` genau diese Prüfung
-  // später nach, sobald sie da ist. Ohne das bliebe ein einwandfreier Moment für
-  // immer unmoderierbar, nur weil ein Paket schneller war als die Ankündigung.
-  // Gedeckelt auf die Form einer Gruppen-Kennung: hier landet sonst beliebiger
-  // Absender-Text im Speicher, denn anders als die beglaubigte Kennung ist diese
-  // an nichts Vorhandenes gebunden.
-  const { groupId: _drop, ...rest } = bare;
-  const keep = sanitizeClaimedGroupId(claimed);
-  return (keep ? { ...rest, groupIdClaimed: keep } : rest) as Moment;
-}
-
-/**
- * Empfangenen Moment übernehmen. Absender-Bindung: die behauptete
- * `authorDeviceId` muss konto-gebunden zum Transport-Peer gehören (gleiche
- * Prüfung wie geteilte Aufgaben) — niemand postet im Namen eines anderen.
- * Dedupe/LWW über `id`/`updatedAt`. True = übernommen.
- */
 /**
  * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
  * one? The receipt question for a packet `apply…` did not change: a duplicate or
  * an older state is filed (the id lies here), a rejected one is not.
  */
 export function isMomentCovered(incoming: { id?: unknown; updatedAt?: unknown }): boolean {
-  const at = typeof incoming?.updatedAt === "string" ? incoming.updatedAt : "";
-  return loadMoments().some((m) => m.id === incoming?.id && (m.updatedAt ?? "") >= at);
+  return feedRead<boolean>({ q: "covered", incoming: jsonOrNull(incoming) });
+}
+
+/** `askMomentMedia` / `autoAskMomentMedia`: the mark, and whether it lies. */
+function markMediaAsked(momentId: string, auto: boolean): boolean {
+  const d = feedAct<{ ok: boolean; told?: boolean; drain?: boolean }>({ op: "ask", id: jsonOrNull(momentId), auto });
+  if (d.told) {
+    written({ ok: true, drain: d.drain });
+    notify();
+  }
+  return d.ok;
 }
 
 /**
@@ -1347,15 +1131,7 @@ export function isMomentCovered(incoming: { id?: unknown; updatedAt?: unknown })
  * own device would fetch the same bytes.
  */
 export function askMomentMedia(momentId: string): boolean {
-  const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === momentId);
-  const waiting = idx >= 0 ? all[idx].mediaWaiting : undefined;
-  if (!waiting) return false;
-  if (waiting.asked) return true;
-  all[idx] = { ...all[idx], mediaWaiting: { ...waiting, asked: true } };
-  if (!writeMoments(all)) return false;
-  notify();
-  return true;
+  return markMediaAsked(momentId, false);
 }
 
 /**
@@ -1363,27 +1139,25 @@ export function askMomentMedia(momentId: string): boolean {
  * the original then still passes this device's value and the mobile-data rule.
  */
 export function autoAskMomentMedia(momentId: string): boolean {
-  const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === momentId);
-  const waiting = idx >= 0 ? all[idx].mediaWaiting : undefined;
-  if (!waiting || waiting.cause !== "small") return false;
-  if (waiting.asked || waiting.autoAsk) return true;
-  all[idx] = { ...all[idx], mediaWaiting: { ...waiting, autoAsk: true } };
-  if (!writeMoments(all)) return false;
-  notify();
-  return true;
+  return markMediaAsked(momentId, true);
 }
 
 /** 1490af: was this moment's medium asked for on this device? (the receive bound reads it) */
 export function isMomentMediaAsked(momentId: string): boolean {
-  return !!loadMoments().find((m) => m.id === momentId)?.mediaWaiting?.asked;
+  return feedRead<boolean>({ q: "asked", id: jsonOrNull(momentId) });
 }
 
 /** 1490af: the moments whose medium waits on this peer device. */
 export function momentsWaitingOn(peerDeviceId: string): Moment[] {
-  return loadMoments().filter((m) => m.mediaWaiting?.peer === peerDeviceId && (!momentHasMedia(m) || !!m.mediaSmall));
+  return JSON.parse(feedRead<string>({ q: "waiting", peer: jsonOrNull(peerDeviceId) })) as Moment[];
 }
 
+/**
+ * Empfangenen Moment übernehmen. Absender-Bindung: die behauptete
+ * `authorDeviceId` muss konto-gebunden zum Transport-Peer gehören (gleiche
+ * Prüfung wie geteilte Aufgaben) — niemand postet im Namen eines anderen.
+ * Dedupe/LWW über `id`/`updatedAt`. True = übernommen.
+ */
 export async function applyReceivedMoment(
   incoming: Moment,
   transportPeerId: string | null | undefined,
@@ -1396,209 +1170,54 @@ export async function applyReceivedMoment(
    */
   small?: { kind: MomentMediaKind; originalBytes: number },
 ): Promise<boolean> {
-  if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
-  if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
-  if (!Array.isArray(incoming.recipients)) return false;
-  // 2912w: size caps at the door — one packet must not fill the key store.
-  if (incoming.text.length > MAX_REMOTE_MOMENT_CHARS || incoming.recipients.length > MAX_REMOTE_RECIPIENTS) return false;
-  if (incoming.authorName !== undefined && !isWireName(incoming.authorName)) return false;
-  if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
-  // 2950d: Form und Deckel, bevor irgendetwas abgelegt wird — Text, Stempel,
-  // Empfänger-Liste und Medium. Was darüber liegt, kommt aus keiner App.
-  if (!isWireId(incoming.id) || !isWireId(incoming.authorDeviceId)) return false;
-  if (incoming.text.length > MOMENT_TEXT_MAX) return false;
-  if (!isWireStamp(incoming.createdAt) || !isWireStamp(incoming.updatedAt)) return false;
-  if (incoming.recipients.length > MOMENT_RECIPIENTS_MAX) return false;
-  if (!incoming.recipients.every((r) => r && typeof r === "object" && isWireId(r.deviceId))) return false;
-  if (incoming.photo !== undefined && !isWireMedia(incoming.photo, "image")) return false;
-  if (incoming.video !== undefined && !isWireMedia(incoming.video, "video")) return false;
-  // 2950d: nur, was an MICH gerichtet ist. Ein Moment, in dessen Empfänger-Liste
-  // ich nicht stehe, wurde in keiner Gruppe je angezeigt — er lag nur, für immer,
-  // und löste dabei jedes Mal „Neuer Moment" aus.
-  if (!incoming.recipients.some((r) => isOwnAccountDevice(r.deviceId))) return false;
-  // 2950d: ein von der Moderation entfernter Moment kommt nicht zurück — auch
-  // nicht über einen späten Post aus der Outbox des Autors.
-  if (isMomentTombstoned(incoming.id, incoming.authorDeviceId)) return false;
-  // ERST durch die Positiv-Liste, dann alles Weitere: alles, was nur ich setzen
-  // darf, ist ab hier garantiert nicht mehr am Objekt.
-  let vetted = vetClaimedGroupId(momentFromWire(incoming));
-  // 2950d: und nur von jemandem, den ich kenne — einem Kontakt (oder einem Gerät
-  // von ihm) oder einem Mitglied einer meiner Gruppen. Sonst stünde der Moment
-  // eines Fremden im Speicher, den keine Gruppe je zeigt.
-  // Group word only from a roster an owner I know vouches for (2950e), as at the wall.
-  const myId = loadIdentity()?.deviceId ?? "";
-  if (!vetted.groupIdVetted && isUnknownSender(vetted.authorDeviceId)
-    && !isVouchedGroupCoMember(vetted.authorDeviceId, { isMine: (id) => id === myId || !!ownIdentityForDevice(id), isKnown: (id) => !isUnknownSender(id) })) {
-    return false;
+  // The door (the core): the packet's form, its sender, what it may carry, and
+  // whether it is new at all — BEFORE the bytes go into the media store (1461),
+  // or every double delivery would leave a medium no moment points at.
+  const d = receiptAct<{ vetted?: string; brings?: boolean; keptSmallFrom?: string | null; mirror?: { moment: string; drain: boolean } | null }>({
+    op: "door", incoming: jsonOrNull(incoming), peer: jsonOrNull(transportPeerId), held: jsonOrNull(held), small: jsonOrNull(small),
+  });
+  // 1490be: the original „Original immer holen" asked for was held after all —
+  // the ask fell back to the person; that change lies (`mutateMoment`).
+  if (d.mirror) {
+    written({ ok: true, drain: d.mirror.drain });
+    notify();
+    mirrorMoment(JSON.parse(d.mirror.moment) as Moment, false);
   }
-  // Die Moderations-Liste ist die Aussage des AUTORS über seinen eigenen Beitrag
-  // (11.27) — sie wird nicht umgeschrieben, nur auf Form und Deckel gebracht. Sie
-  // gilt, weil das Paket oben an den Autor gebunden wurde; ein Dritter kann keinen
-  // Moment in seinem Namen zustellen.
-  const sanitizedModerators = sanitizeModerators(vetted.moderators);
-  if (sanitizedModerators) vetted.moderators = sanitizedModerators;
-  else delete vetted.moderators;
-  // Herzen und Kommentare im Paket: nur die des Absenders selbst (1382). Das
-  // Paket ist seine Aussage über SICH — über einen Dritten sagt es nichts. Ohne
-  // das stand unter Carlas Namen ein Kommentar, den Bob geschrieben hatte.
-  // Carlas echtes Herz kommt auf eigenem, gebundenem Weg (`moment_react` an
-  // Autor UND Empfänger, `applyMomentReaction`); die Kopie hier wäre eine
-  // zweite, unbeweisbare Ausfertigung davon. Gebunden wird über das KONTO wie
-  // beim einzelnen Paket — das Herz vom Zweitgerät des Autors bleibt. Gefiltert
-  // wird nur, was NEU kommt: was hier schon liegt, bleibt unten in der Union.
-  vetted = keepSenderOwnReactions(vetted, transportPeerId);
-  // 1490af: a held medium is announced at the moment — with the device to ask.
-  if (held && !vetted.photo && !vetted.video && transportPeerId) {
-    vetted.mediaWaiting = { kind: held.kind, bytes: held.bytes, cause: held.cause, peer: transportPeerId };
-  }
-  // 1490af: the bytes a person asked for come with the SAME stamp as the moment
-  // that waits for them — the stamp check below would turn them away.
-  // Read before the bytes move to the media store (below): after that the
-  // packet carries a `mediaId` instead.
-  const bringsMedia = !!(vetted.photo || vetted.video);
-  // 1490be: the small version came — the original waits at the sender, unless there is none.
-  if (small && bringsMedia) {
-    vetted.mediaSmall = true;
-    if (!vetted.keepsSmall && transportPeerId) {
-      vetted.mediaWaiting = { kind: small.kind, bytes: small.originalBytes, cause: "small", peer: transportPeerId };
-    }
-  }
-  // A waiting medium is filled by bytes with the same stamp: the asked ones
-  // (1490af), and the original after the small version (1490be). Never by
-  // another small version — that is a duplicate.
-  const fills = (stored: Moment | undefined) =>
-    bringsMedia && !small && !!stored?.mediaWaiting && (!momentHasMedia(stored) || !!stored.mediaSmall)
-    && (stored.updatedAt ?? "") === (vetted.updatedAt ?? "");
-  // ERST prüfen, ob das Paket überhaupt neu ist, DANN die Bytes ablegen (1461).
-  // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Moment: ein Post
-  // erreicht mich über den Fan-out des Autors und noch einmal aus seiner Outbox,
-  // beide mit derselben Id. Der Nachzügler fiele hier aus der Entdopplung, hätte
-  // seine Bytes aber schon abgelegt — und auf die zeigte dann nie ein Moment.
-  // Gleiche Reihenfolge wie im Chat-Spiegel.
-  const seen = loadMoments().find((m) => m.id === vetted.id);
-  // 1490be: the original „Original immer holen" asked for was held after all (value,
-  // mobile data) — the ask falls back to the person, so „Original nachfragen" stands again.
-  if (held && seen?.mediaSmall && seen.mediaWaiting?.autoAsk) {
-    const { autoAsk: _auto, ...rest } = seen.mediaWaiting;
-    void _auto;
-    mutateMoment(seen.id, (m) => ({ ...m, mediaWaiting: rest }));
-  }
-  if (seen && (seen.updatedAt ?? "") >= (vetted.updatedAt ?? "") && !fills(seen)) return false;
+  if (!d.vetted) return false;
+  let vetted = JSON.parse(d.vetted) as Moment;
   // 1490be: the original replaces the small version — which stays on as its preview.
-  const keptSmall = seen && fills(seen) && seen.mediaSmall && seen.mediaId
-    ? await getMomentMedia(seen.mediaId).then((m) => m?.dataUrl || undefined, () => undefined)
+  const keptSmall = d.keptSmallFrom
+    ? await getMomentMedia(JSON.parse(d.keptSmallFrom) as string).then((m) => m?.dataUrl || undefined, () => undefined)
     : undefined;
   // Frische Kennung: die des Absenders gilt bei IHM, nicht hier.
   vetted = await externalizeMomentMedia(vetted, keptSmall);
   // 1490be: a small version is an image; the moment keeps the kind it really is.
   if (small && vetted.mediaId) vetted.mediaKind = small.kind;
-  // Der Bestand wird NACH dem `await` gelesen: dazwischen kann ein anderes Paket
-  // eingetroffen sein, und ein Stand von vorher schriebe dessen Eintrag wieder
-  // weg. Die LWW-Prüfung von oben läuft darum hier noch einmal — jetzt gegen den
-  // Stand, in den wirklich geschrieben wird.
-  const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === vetted.id);
-  let stored: Moment;
-  // Das Medium des bisherigen Stands — es fällt erst, wenn der neue WIRKLICH
-  // liegt (2950d). Vorher fiel es hier, vor dem Schreiben: scheiterte das, stand
-  // der alte Moment unverändert da und zeigte auf ein Bild, das es nicht mehr gab.
-  let replacedMedia: string | undefined;
-  if (idx >= 0) {
-    if ((all[idx].updatedAt ?? "") >= (vetted.updatedAt ?? "") && !fills(all[idx])) {
-      dropMomentMedia([vetted.mediaId]);
-      return false;
-    }
-    // Das ersetzte Medium fällt: der neue Stand trägt seine eigene Kennung, auf
-    // die alte zeigt gleich nichts mehr.
-    replacedMedia = all[idx].mediaId;
-    // Inhalts-Felder ersetzt der frischere Stand; die Sammel-Felder werden
-    // VEREINIGT (wie SpacePosts) — ein Re-Fanout des Autors überschreibt keine
-    // Reaktionen anderer.
-    stored = {
-      ...vetted,
-      hearts: unionHearts(all[idx].hearts, vetted.hearts),
-      comments: unionComments(all[idx].comments, vetted.comments),
-      // Eine schon vergebene Gruppen-Kennung überlebt: ein Absender mit älterem
-      // App-Stand (oder ein Paket, dem sie oben abgenommen wurde) darf den
-      // Moment nicht wieder aus seiner Gruppe werfen. Kennung, Beglaubigung und
-      // offene Behauptung werden dabei zusammen geführt, nie einzeln (11.27).
-      ...groupOfMerge(vetted, all[idx], all[idx]),
-      // Dasselbe für die Entfernungs-Markierung: sie überlebt jeden Nachzügler,
-      // egal wie frisch sein Stempel ist — ein entfernter Moment darf nicht über
-      // ein spätes Paket wieder auferstehen.
-      ...(all[idx].removedBy ? { removedBy: all[idx].removedBy } : {}),
-    };
-    // 1490af: a newer stand whose medium was held does not take away the
-    // medium that already lies here — it keeps pointing at it.
-    if (stored.mediaWaiting && !stored.mediaId && all[idx].mediaId) {
-      stored = { ...stored, mediaId: all[idx].mediaId, ...(all[idx].mediaKind ? { mediaKind: all[idx].mediaKind } : {}) };
-      replacedMedia = undefined;
-    }
-    stored = settleMediaWaiting(keepRemovedEmpty(stored));
-    all[idx] = stored;
-  } else {
-    // Auch beim FRISCHEN Einbau (Befund 1323w): eine Marke kann hier seit der
-    // Positiv-Liste nicht mehr ankommen — aber „kann hier nicht auftreten" ist die
-    // Sorte Annahme, die beim nächsten Umbau von allein falsch wird. Der Griff
-    // kostet nichts und hält den Zustand „Marke UND voller Inhalt" unmöglich.
-    stored = keepRemovedEmpty(vetted);
-    all.unshift(stored);
-  }
-  // Liegt er nicht, ist er nicht angekommen — und dann wird auch nichts
-  // gemeldet und nichts weitergereicht (1381). Der Aufrufer hängt die Meldung
-  // „Neuer Moment" an genau dieses `true` (`use-p2p-handlers.ts`); und ein
-  // Weiterreichen hier hieße, dem Schwestergerät den Moment beim nächsten
-  // Delta wieder wegzunehmen. Der Absender erfährt davon nichts (**P9**) —
-  // eine Rückmeldung „bei ihm hat es nicht gepasst" gäbe ihm etwas über das
-  // Gerät eines anderen Menschen.
-  if (!writeMoments(all)) {
-    // Nichts liegt — also darf auch das eben abgelegte Medium nicht liegen
-    // bleiben. Ohne das füllte jedes abgewiesene Paket den Medien-Speicher.
-    dropMomentMedia([vetted.mediaId]);
+  // Der Bestand wird NACH dem `await` gelesen (im Kern): dazwischen kann ein
+  // anderes Paket eingetroffen sein, die LWW-Prüfung läuft dort noch einmal.
+  const m = feedAct<{ taken: boolean; drop?: string | null; stored?: string; dropMine?: string | null; dropOld?: string | null; drain?: boolean }>({
+    op: "merge", vetted: jsonOrNull(vetted), brings: !!d.brings, small: !!small,
+  });
+  const id = (t: string | null | undefined) => (t ? (JSON.parse(t) as string) : undefined);
+  if (!m.taken) {
+    // Nichts liegt — also darf auch das eben abgelegte Medium nicht liegen bleiben.
+    dropMomentMedia([id(m.drop)]);
     return false;
   }
-  // Der Moment liegt — aber vielleicht ohne sein Medium: trägt er die
-  // Entfernungs-Zeile, hat `keepRemovedEmpty` den Verweis herausgenommen. Dann
-  // zeigt auf die eben abgelegten Bytes nichts mehr.
-  if (vetted.mediaId && stored.mediaId !== vetted.mediaId) dropMomentMedia([vetted.mediaId]);
-  if (replacedMedia && replacedMedia !== stored.mediaId) dropMomentMedia([replacedMedia]);
+  written({ ok: true, drain: m.drain });
+  // Ein Moment mit Entfernungs-Zeile zeigt auf kein Medium mehr; das ersetzte
+  // fällt erst, wenn der neue Stand WIRKLICH liegt (2950d).
+  dropMomentMedia([id(m.dropMine)]);
+  dropMomentMedia([id(m.dropOld)]);
   notify();
-  // Auch ein FREMDER Moment wird an meine anderen Geräte weitergereicht: der
-  // Absender kennt meine Zweitgeräte nur, soweit meine Geräte-Liste bei ihm
-  // angekommen ist — und ein gerade offline gewesenes eigenes Gerät bekommt ihn
-  // so beim nächsten Treffen (LWW, doppelte Zustellung ist ein No-Op).
-  // Die Bytes stecken noch im Paket — kein Rückweg über den Medien-Speicher nötig.
-  mirrorMoment(stored, true, incoming);
+  // Auch ein FREMDER Moment wird an meine anderen Geräte weitergereicht — die
+  // Bytes stecken noch im Paket.
+  mirrorMoment(JSON.parse(m.stored as string) as Moment, true, incoming);
   return true;
 }
 
 // ── Herzen + Kommentare ───────────────────────────────────────────────────────
 
-/**
- * Einen liegenden Moment ändern. Liefert den Grund mit, wenn nichts passiert ist
- * — „ging nicht" allein reicht der Absage nicht (**P14**).
- */
-function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): MomentBlocked | null {
-  const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === momentId);
-  if (idx < 0) return "gone";
-  // Eine Entfernungs-Markierung nimmt nichts mehr an — weder ein Herz noch einen
-  // Kommentar. Sonst füllte ein Nachzügler aus der Outbox die leere Stelle beim
-  // Verfasser wieder mit Zählern auf.
-  if (all[idx].removedBy) return "gone";
-  all[idx] = mutate(all[idx]);
-  // Auch hier gilt: nichts geschrieben, nichts gemeldet, nichts hinausgeschickt.
-  // Ein Herz, das nur bei den anderen ankommt, steht bei mir beim nächsten Blick
-  // nicht da — und über den Verteiler würde es dem Schwestergerät wieder genommen.
-  if (!writeMoments(all)) return "storage";
-  notify();
-  // Herz/Kommentar an die eigenen Geräte — OHNE Medien-Bytes: für eine Reaktion
-  // das ganze Foto noch einmal über die Leitung zu schicken wäre reine
-  // Verschwendung. Fehlt der Moment drüben, entsteht daraus ein Eintrag ohne
-  // Bild; er heilt, sobald der volle Stand nachkommt (siehe `applySyncedMoment`).
-  mirrorMoment(all[idx], false);
-  return null;
-}
 
 /** Eigenes Herz setzen/zurücknehmen — liefert die Wire-Reaktion für den Fanout. */
 export function setOwnMomentHeart(
@@ -1621,56 +1240,51 @@ function ownMutation<T>(d: { blocked: MomentBlocked } | { done: string; moment: 
   return { done: JSON.parse(d.done) as T };
 }
 
-/** Fern-Reaktion übernehmen (Bindung: reagierendes Gerät ↔ Transport-Peer). */
+/**
+ * A heart or comment of a peer the core placed on a warm moment: the event,
+ * and the entry to my own devices without media bytes (as {@link mutateMoment}).
+ */
+function peerReaction(d: { taken: boolean; moment?: string; drain?: boolean }): boolean {
+  if (!d.taken) return false;
+  written({ ok: true, drain: d.drain });
+  notify();
+  mirrorMoment(JSON.parse(d.moment as string) as Moment, false);
+  return true;
+}
+
+/**
+ * Fern-Reaktion übernehmen (Bindung: reagierendes Gerät ↔ Transport-Peer; nur
+ * wer zu DIESEM Moment gehört, 2950d; Union-LWW pro Person — the core's rule).
+ */
 export function applyMomentReaction(msg: MomentReactMessage, transportPeerId: string | null | undefined): boolean {
-  if (!msg || typeof msg.momentId !== "string" || typeof msg.deviceId !== "string") return false;
-  // 2950d: Form — ein Herz ohne gültigen Stempel oder ohne An/Aus ist keins.
-  const heart = cleanHeart({ deviceId: msg.deviceId, name: msg.name, at: msg.at, on: msg.on });
-  if (!heart || typeof msg.on !== "boolean") return false;
-  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
-  // 2950d: und nur von jemandem, der zu DIESEM Moment gehört.
-  const stored = loadMoments().find((m) => m.id === msg.momentId);
-  if (stored && !mayReactOn(stored, msg.deviceId)) return false;
-  return mutateMoment(msg.momentId, (m) => ({
-    ...m,
-    // Union-LWW pro Person — ein stale Paket (älterer Stempel) verliert.
-    hearts: unionHearts(m.hearts, [{ ...heart, on: msg.on }]),
-  })) === null;
+  return peerReaction(receiptAct({ op: "react", msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId), comment: false }));
+}
+
+/**
+ * A change on a copy in the cold archive — in the archive's queue, so no move and
+ * no removal runs between. The core decides (`cold`, `coldOwn`) and answers the
+ * next copy, its stamp grown so the backup lays it down anew. `true` = the change
+ * lies (or was there already).
+ */
+function changeArchivedMoment(momentId: string, ask: (stored: Moment | null) => { taken: boolean; next?: string }): Promise<boolean> {
+  let done = false;
+  return queueArchiveWork(async () => {
+    const stored = await readArchivedMoment(momentId);
+    const d = ask(stored ?? null);
+    if (d.next) await archiveMoments([JSON.parse(d.next) as Moment]);
+    done = d.taken;
+  }).then(() => done, () => false);
 }
 
 /**
  * Ein Herz für einen Moment, der nur noch im KALTEN Bestand liegt (2950d).
  * `mutateMoment` kennt nur den warmen Feed — ein Herz an einem älteren Moment
  * lief dort auf „gone", ging zurück in die Outbox des Absenders und kam nie an.
- * Dieselben Schranken wie im warmen Feed; der Stempel wächst, damit die
- * Sicherung die geänderte Fassung neu ablegt.
+ * Dieselben Schranken wie im warmen Feed.
  */
 export function applyArchivedMomentReaction(msg: MomentReactMessage, transportPeerId: string | null | undefined): Promise<boolean> {
-  if (!msg || typeof msg.momentId !== "string" || typeof msg.deviceId !== "string" || typeof msg.on !== "boolean") return Promise.resolve(false);
-  const heart = cleanHeart({ deviceId: msg.deviceId, name: msg.name, at: msg.at, on: msg.on });
-  if (!heart || !isSenderAccountProven(msg.deviceId, transportPeerId)) return Promise.resolve(false);
-  return mutateArchivedMoment(msg.momentId, msg.deviceId, (m) => ({
-    ...m,
-    hearts: unionHearts(m.hearts, [{ ...heart, on: msg.on }]),
-  }));
-}
-
-/**
- * Einen Moment im kalten Bestand ändern — in der Reihe des Archivs, damit kein
- * Umzug und kein Rückzug dazwischenläuft. `true` = die Änderung liegt (oder war
- * schon da).
- */
-function mutateArchivedMoment(momentId: string, actor: string, mutate: (m: Moment) => Moment): Promise<boolean> {
-  let done = false;
-  return queueArchiveWork(async () => {
-    const stored = await readArchivedMoment(momentId);
-    if (!stored || stored.removedBy || !mayReactOn(stored, actor)) return;
-    const next = mutate(stored);
-    if (JSON.stringify(next.hearts) === JSON.stringify(stored.hearts)
-      && JSON.stringify(next.comments) === JSON.stringify(stored.comments)) { done = true; return; }
-    await archiveMoments([{ ...next, updatedAt: stampAfter(stored.updatedAt) }]);
-    done = true;
-  }).then(() => done, () => false);
+  return changeArchivedMoment(typeof msg?.momentId === "string" ? msg.momentId : "", (stored) =>
+    receiptAsk({ q: "cold", stored: jsonOrNull(stored), msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId), comment: false }));
 }
 
 /**
@@ -1686,10 +1300,9 @@ export async function setOwnArchivedMomentHeart(
   on: boolean,
 ): Promise<MomentAction<MomentReactMessage>> {
   const at = new Date().toISOString();
-  const ok = await mutateArchivedMoment(momentId, me.deviceId, (m) => ({
-    ...m,
-    hearts: unionHearts(m.hearts, [{ deviceId: me.deviceId, name: me.name, at, on }]),
-  }));
+  const heart = { deviceId: me.deviceId, name: me.name, at, on };
+  const ok = await changeArchivedMoment(momentId, (stored) =>
+    receiptAsk({ q: "coldOwn", stored: jsonOrNull(stored), actor: jsonOrNull(me.deviceId), change: jsonOrNull(heart), comment: false }));
   if (!ok) return { blocked: "gone" };
   return { done: { _t: "moment_react", momentId, deviceId: me.deviceId, name: me.name, on, at } };
 }
@@ -1709,7 +1322,8 @@ export async function addOwnArchivedMomentComment(
     text: trimmed,
     createdAt: new Date().toISOString(),
   };
-  const ok = await mutateArchivedMoment(momentId, me.deviceId, (m) => ({ ...m, comments: unionComments(m.comments, [comment]) }));
+  const ok = await changeArchivedMoment(momentId, (stored) =>
+    receiptAsk({ q: "coldOwn", stored: jsonOrNull(stored), actor: jsonOrNull(me.deviceId), change: jsonOrNull(comment), comment: true }));
   if (!ok) return { blocked: "gone" };
   return { done: { _t: "moment_comment", momentId, comment } };
 }
@@ -1747,30 +1361,15 @@ export function addOwnMomentComment(
   return ownMutation<MomentCommentMessage>(circleAct("momentFeed", { op: "comment", id: jsonOrNull(momentId), me: jsonOrNull(me), text: jsonOrNull(text) }));
 }
 
-/** Fern-Kommentar übernehmen (Bindung auf den Kommentar-Autor, Insert-only). */
+/** Fern-Kommentar übernehmen (Bindung auf den Kommentar-Autor, Insert-only; the core's rule). */
 export function applyMomentComment(msg: MomentCommentMessage, transportPeerId: string | null | undefined): boolean {
-  if (!msg?.comment || typeof msg.momentId !== "string") return false;
-  // 2950d: Form — Kennung, Autor, Text unter dem Deckel, gültiger Stempel.
-  const comment = cleanComment(msg.comment);
-  if (!comment) return false;
-  if (!isSenderAccountProven(comment.authorDeviceId, transportPeerId)) return false;
-  // 2950d: und nur von jemandem, der zu DIESEM Moment gehört.
-  const stored = loadMoments().find((m) => m.id === msg.momentId);
-  if (stored && !mayReactOn(stored, comment.authorDeviceId)) return false;
-  return mutateMoment(msg.momentId, (m) => {
-    if ((m.comments ?? []).some((c) => c.id === comment.id)) return m;
-    return { ...m, comments: unionComments(m.comments, [comment]) };
-  }) === null;
+  return peerReaction(receiptAct({ op: "react", msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId), comment: true }));
 }
 
 /** Der Kommentar zu einem Moment im KALTEN Bestand — siehe {@link applyArchivedMomentReaction}. */
 export function applyArchivedMomentComment(msg: MomentCommentMessage, transportPeerId: string | null | undefined): Promise<boolean> {
-  if (!msg?.comment || typeof msg.momentId !== "string") return Promise.resolve(false);
-  const comment = cleanComment(msg.comment);
-  if (!comment || !isSenderAccountProven(comment.authorDeviceId, transportPeerId)) return Promise.resolve(false);
-  return mutateArchivedMoment(msg.momentId, comment.authorDeviceId, (m) => (
-    (m.comments ?? []).some((c) => c.id === comment.id) ? m : { ...m, comments: unionComments(m.comments, [comment]) }
-  ));
+  return changeArchivedMoment(typeof msg?.momentId === "string" ? msg.momentId : "", (stored) =>
+    receiptAsk({ q: "cold", stored: jsonOrNull(stored), msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId), comment: true }));
 }
 
 /** Moment lokal entfernen (eigener Rückzug bzw. angenommener Fern-Rückzug). */
@@ -1779,7 +1378,11 @@ export function removeMomentLocal(momentId: string): boolean {
   // scheitert es trotzdem (gesperrter Seiten-Speicher), liegt der Moment hier
   // WEITER (`removed: false`). Dann darf auch keine Lösch-Notiz hinaus: sie nähme
   // ihn den anderen Geräten weg, während er hier steht (1381).
-  const d = feedAct<{ removed: boolean; media?: string | null; drain?: boolean }>({ op: "remove", id: jsonOrNull(momentId) });
+  return afterRemoved(momentId, feedAct<{ removed: boolean; media?: string | null; drain?: boolean }>({ op: "remove", id: jsonOrNull(momentId) }));
+}
+
+/** What follows a removal the core wrote: the bytes, the cold copy, the event, the delete note. */
+function afterRemoved(momentId: string, d: { removed: boolean; media?: string | null; drain?: boolean }): boolean {
   if (!d.removed) return false;
   written({ ok: true, drain: d.drain });
   // Erst NACH dem gelungenen Schreiben: sonst wäre das Bild weg und der Moment
@@ -1981,90 +1584,42 @@ export function mayModerateGroup(groupId: string | null | undefined, deviceId: s
 }
 
 /**
- * Den Moment beim VERFASSER auf die Entfernungs-Zeile setzen (statt ihn hart zu
- * löschen). Ohne sie verschwände sein Beitrag wortlos, er stellte ihn wieder ein
- * und erführe nie, warum.
- */
-function markMomentRemoved(momentId: string, byName: ShareableName): boolean {
-  const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === momentId);
-  if (idx < 0) return false;
-  const at = stampAfter(all[idx].updatedAt);
-  const goneMedia = all[idx].mediaId;
-  all[idx] = keepRemovedEmpty({ ...all[idx], updatedAt: at, removedBy: { name: byName, at } });
-  // Steht die Zeile hier nicht, darf sie auch nicht an die eigenen Geräte reisen
-  // — sonst trüge das Schwestergerät eine Markierung, die dieses Gerät nicht hat.
-  if (!writeMoments(all)) return false;
-  // Der Inhalt ist weg — das Bild auch. Erst nach dem gelungenen Schreiben:
-  // scheitert es, steht der Moment unverändert da und behält sein Bild.
-  dropMomentMedia([goneMedia]);
-  notify();
-  // Und dieselbe Zeile auf eine etwaige kalte Fassung (1493).
-  void markArchivedRemoved(momentId, byName);
-  // An meine anderen Geräte als INHALTS-Änderung, NICHT als Lösch-Notiz: eine
-  // Notiz nähme dem Verfasser die Zeile drüben doch wieder weg — und mit ihr die
-  // einzige Auskunft, die er über den entfernten Beitrag noch hat.
-  mirrorMoment(all[idx], true);
-  return true;
-}
-
-/**
- * Anzeige-Name des Entfernenden. Der Name im Paket ist eine Behauptung; maßgeblich
- * ist der eigene Spiegel. Ein leerer Name oder eine Geräte-Kennung als „Name"
- * (961) wird verworfen, sonst stünde beim Verfasser eine Kennung statt eines
- * Menschen.
- */
-function removerDisplayName(groupId: string, transportPeerId: string, claimed: string | undefined): ShareableName {
-  const mirrored = loadGroupMembers(groupId).find(
-    (m) => m.deviceId === transportPeerId || isSenderAccountProven(m.deviceId, transportPeerId),
-  )?.displayName;
-  const usable = (name: string | undefined): string => {
-    const trimmed = (name ?? "").trim();
-    return trimmed && !isDeviceId(trimmed) ? trimmed : "";
-  };
-  return wireName(usable(mirrored) || usable(claimed));
-}
-
-/**
- * Fern-Rückzug übernehmen. Zwei getrennte Wege:
+ * Fern-Rückzug übernehmen. Zwei getrennte Wege (the core's verdict,
+ * `moment_receipt.rs`):
  *
  * 1. **Autoren-Rückzug** (ohne `removedBy`): nur der GEBUNDENE Autor des lokal
- *    gespeicherten Moments darf zurückziehen.
- * 2. **Moderation** (mit `removedBy`): der Absender muss in MEINEM Spiegel
- *    Gründer/Admin genau der Gruppe sein, in der der gespeicherte Moment liegt.
+ *    gespeicherten Moments darf zurückziehen — hart weg, mit Lösch-Spur.
+ * 2. **Moderation** (mit `removedBy`): der Absender muss Moderation dieses Moments
+ *    sein (11.27, Liste des Autors UND mein Spiegel). Beim VERFASSER bleibt die
+ *    Stelle mit der Entfernungs-Zeile (Name aus meinem Spiegel, nie eine
+ *    Geräte-Kennung), sonst hart weg; wartende Pakete zum Moment fallen.
  *
- * True = angenommen (entfernt bzw. beim Verfasser markiert).
+ * True = angenommen. Nicht im warmen Feed: der Rückzug des Autors legt eine
+ * Lösch-Spur MIT Autor (er kann den Post überholen, 2950d), der kalte Bestand
+ * wird gefragt — asynchron, darum weiter `false` (**P16**).
  */
 export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerId: string | null | undefined): boolean {
-  if (!msg || typeof msg.momentId !== "string" || !msg.momentId) return false;
-  const stored = loadMoments().find((m) => m.id === msg.momentId);
-  // Nicht im warmen Feed — dann vielleicht im kalten Bestand (1493). Das lief
-  // bis dahin ins Leere, weil ein aus dem Deckel gefallener Moment schlicht
-  // gelöscht war; jetzt liegt er noch, und ein Rückzug muss ihn dort auch
-  // erreichen. Läuft asynchron nach (der kalte Bestand ist eine Datenbank) und
-  // meldet darum weiter `false`: JETZT ist nichts geschehen, und ein „ja", das
-  // erst später wahr wird, wäre kein ehrliches ja (**P16**).
-  if (!stored) {
-    // 2950d: der Rückzug des AUTORS kann den Post überholen (der Post geht live,
-    // der Rückzug aus der Outbox). Er wird hier als Lösch-Spur MIT Autor gemerkt
-    // — ein später Post desselben Autors wird abgewiesen. Nur der belegte Autor
-    // selbst legt so eine Spur; die Moderation braucht den gespeicherten Moment.
-    if (!msg.removedBy && typeof msg.authorDeviceId === "string" && isSenderAccountProven(msg.authorDeviceId, transportPeerId)) {
-      tombstoneMoment(msg.momentId, msg.authorDeviceId);
-    }
+  const d = receiptAct<{
+    taken: boolean; cold?: boolean; marked?: string; byName?: string; media?: string | null; drain?: boolean;
+    removed?: { removed: boolean; media?: string | null; drain?: boolean };
+  }>({ op: "revoke", msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId) });
+  if (d.cold) {
     void revokeArchivedMoment(msg, transportPeerId);
     return false;
   }
-  const verdict = revokeVerdict(stored, msg, transportPeerId);
-  if (verdict.kind === "no") return false;
-  // Wartende Pakete zu diesem Moment fallen weg — ein Herz aus der Outbox darf
-  // dem entfernten Beitrag nicht hinterherreisen. Nur auf dem Moderations-Weg:
-  // beim eigenen Rückzug räumt der Absender seine Outbox selbst.
-  if (msg.removedBy) dropMomentFromPending(stored.id);
-  if (verdict.kind === "mark") return markMomentRemoved(stored.id, verdict.byName);
-  const removed = removeMomentLocal(stored.id);
-  if (removed) tombstoneMoment(stored.id);
-  return removed;
+  if (!d.taken) return false;
+  if (d.removed) return afterRemoved(msg.momentId, d.removed);
+  // Die Entfernungs-Zeile beim Verfasser liegt (statt hart zu löschen).
+  written({ ok: true, drain: d.drain });
+  // Der Inhalt ist weg — das Bild auch. Erst nach dem gelungenen Schreiben.
+  dropMomentMedia([d.media ? (JSON.parse(d.media) as string) : undefined]);
+  notify();
+  // Und dieselbe Zeile auf eine etwaige kalte Fassung (1493).
+  void markArchivedRemoved(msg.momentId, wireName(JSON.parse(d.byName as string)));
+  // An meine anderen Geräte als INHALTS-Änderung, NICHT als Lösch-Notiz: eine
+  // Notiz nähme dem Verfasser die Zeile drüben doch wieder weg.
+  mirrorMoment(JSON.parse(d.marked as string) as Moment, true);
+  return true;
 }
 
 // ── Lösch-Spur gegen Nachzügler (2950d) ─────────────────────────────────────
@@ -2104,76 +1659,20 @@ function tombstoneMoment(momentId: string, author?: string): void {
 }
 
 /**
- * Was aus einem Rückzug für DIESEN gespeicherten Moment folgt — `no` (nichts),
- * `drop` (hart weg) oder `mark` (die Entfernungs-Zeile beim Verfasser).
- *
- * EINE Entscheidung für BEIDE Bestände: den warmen Feed und den kalten (1493).
- * Zwei Fassungen liefen auseinander, und die hier ist eine Rechte-Prüfung —
- * genau die Sorte, bei der das teuer wird.
- *
- * Autorität kommt ausschließlich aus `stored`, nie aus `msg` (**S17**): eine vom
- * Absender behauptete Gruppen-Kennung erteilt nichts. Und auch die ABGELEITETE
- * Kennung des Nachzugs (11.2) erteilt nichts. Das ist keine Feinheit, sondern der
- * Befund zu 1323: Mallory kündigt Alice eine eigene Gruppe an, bestimmt dabei
- * deren Mitglieder-Liste selbst (Bootstrap in `onGroupAnnounce` übernimmt sie
- * samt Rollen) und schreibt Bob hinein. Kommt Bobs Moment bei Alice an, BEVOR
- * sie Bobs echte Gruppe kennt, nimmt `vetClaimedGroupId` ihm die Kennung ab —
- * und der Nachzug ordnet ihn danach Mallorys Gruppe zu. Ohne diese Schranke wäre
- * Mallory ab da Gründerin „seiner" Gruppe und löschte Bobs Beitrag von Alices
- * Gerät, ohne je in seiner Gruppe gewesen zu sein.
+ * Ein Rückzug für einen Moment, der nur noch im KALTEN Bestand liegt — dieselbe
+ * Entscheidung wie im warmen Feed (**S17**): der kalte Bestand ist kein Ort mit
+ * schwächeren Regeln.
  */
-type RevokeVerdict =
-  | { kind: "no" }
-  | { kind: "drop" }
-  | { kind: "mark"; byName: ShareableName };
-
-function revokeVerdict(
-  stored: Moment,
-  msg: MomentRevokeMessage,
-  transportPeerId: string | null | undefined,
-): RevokeVerdict {
-  if (msg.removedBy) {
-    if (!transportPeerId) return { kind: "no" };
-    // Schon markiert: nichts zu tun (ein zweites Paket erneuert die Zeile nicht).
-    if (stored.removedBy) return { kind: "no" };
-    const groupId = moderationGroupIdOf(stored);
-    if (!mayModerateMoment(stored, transportPeerId)) return { kind: "no" };
-    // Der Verfasser (und seine Zweitgeräte) behält die Stelle; alle anderen
-    // löschen hart — eine sichtbare Lösch-Spur vor der Gruppe wäre die
-    // öffentliche Markierung eines Menschen.
-    if (isOwnAccountDevice(stored.authorDeviceId)) {
-      return { kind: "mark", byName: removerDisplayName(groupId, transportPeerId, msg.removedBy?.name) };
-    }
-    return { kind: "drop" };
-  }
-  if (stored.authorDeviceId !== msg.authorDeviceId) return { kind: "no" };
-  if (!isSenderAccountProven(msg.authorDeviceId, transportPeerId)) return { kind: "no" };
-  return { kind: "drop" };
-}
-
-/**
- * Ein Rückzug für einen Moment, der nur noch im KALTEN Bestand liegt.
- *
- * Dieselbe Entscheidung wie im warmen Feed ({@link revokeVerdict}) — der kalte
- * Bestand ist kein Ort mit schwächeren Regeln. Ohne die Prüfung könnte jeder
- * Absender mit einem `moment_revoke` fremde archivierte Momente von meinem Gerät
- * räumen (**S17**).
- */
-function revokeArchivedMoment(
-  msg: MomentRevokeMessage,
-  transportPeerId: string | null | undefined,
-): Promise<void> {
+function revokeArchivedMoment(msg: MomentRevokeMessage, transportPeerId: string | null | undefined): Promise<void> {
   return queueArchiveWork(async () => {
     const stored = await readArchivedMoment(msg.momentId);
     if (!stored) return;
-    const verdict = revokeVerdict(stored, msg, transportPeerId);
-    if (verdict.kind === "no") return;
-    if (msg.removedBy) dropMomentFromPending(stored.id);
-    // NICHT über {@link markArchivedRemoved} — wir stehen hier schon IN der
-    // Reihe, und eine Arbeit, die sich selbst hinten anstellt und dann auf sich
-    // wartet, kommt nie dran. Darum reiht die Reihe nur an EINER Stelle ein, und
-    // der Rumpf ist für sich aufrufbar.
-    if (verdict.kind === "mark") { await applyRemovalToArchived(stored, verdict.byName); return; }
+    const v = receiptAct<{ verdict: "no" | "mark" | "drop"; byName?: string }>({
+      op: "revokeCold", stored: jsonOrNull(stored), msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId),
+    });
+    // NICHT über {@link markArchivedRemoved} — wir stehen hier schon IN der Reihe.
+    if (v.verdict === "mark") { await applyRemovalToArchived(stored, wireName(JSON.parse(v.byName as string))); return; }
+    if (v.verdict !== "drop") return;
     await deleteArchivedMoments([stored.id]);
     dropMomentMedia([stored.mediaId]);
     tombstoneMoment(stored.id);
@@ -2182,27 +1681,21 @@ function revokeArchivedMoment(
 
 /**
  * Die Entfernungs-Zeile auf eine KALTE Fassung legen — der Verfasser behält die
- * Stelle, der Inhalt fällt weg (11.27). Rumpf ohne Reihe, siehe oben.
+ * Stelle, der Inhalt fällt weg (11.27). Rumpf ohne Reihe.
  */
 async function applyRemovalToArchived(stored: Moment, byName: ShareableName): Promise<void> {
-  if (stored.removedBy) return;
-  const at = stampAfter(stored.updatedAt);
-  await archiveMoments([keepRemovedEmpty({ ...stored, updatedAt: at, removedBy: { name: byName, at } })]);
-  // Der Inhalt ist weg — das Bild auch. Erst nach dem gelungenen Ablegen:
-  // scheitert es, steht der Moment unverändert da und behält sein Bild.
+  const next = receiptAsk<string | null>({ q: "removalCold", stored: jsonOrNull(stored), by: jsonOrNull(byName) });
+  if (next === null) return;
+  await archiveMoments([JSON.parse(next) as Moment]);
+  // Der Inhalt ist weg — das Bild auch. Erst nach dem gelungenen Ablegen.
   dropMomentMedia([stored.mediaId]);
 }
 
 /**
  * Dasselbe für den Fall, dass die Entfernung am WARMEN Moment greift und
- * daneben noch eine kalte Fassung liegt.
- *
- * Die gibt es normalerweise nicht — aber sie kann entstehen, wenn ein
- * Geschwistergerät einen längst archivierten Moment beim Voll-Abgleich wieder in
- * den warmen Feed reicht. Ohne diesen Griff bliebe der VOLLE Inhalt kalt liegen,
- * obwohl die Gründerin ihn entfernt hat, und ginge weiter in die eigene Wolke.
- * Derselbe Grund wie bei {@link removeMomentLocal} — eine Entfernung, die nur
- * einen der beiden Bestände trifft, ist keine.
+ * daneben noch eine kalte Fassung liegt (ein Geschwistergerät reichte sie per
+ * Voll-Abgleich wieder in den warmen Feed). Eine Entfernung, die nur einen der
+ * beiden Bestände trifft, ist keine.
  */
 function markArchivedRemoved(momentId: string, byName: ShareableName): Promise<void> {
   return queueArchiveWork(async () => {

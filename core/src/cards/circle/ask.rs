@@ -100,6 +100,18 @@ impl Ask {
         }
     }
 
+    /// `isOwnAccountDevice(id)`: this device, a further identity's, or proven
+    /// one account with this device (stand-in: `false`; 4000c).
+    pub fn own_device(&mut self, id: Option<&Jv>) -> bool {
+        matches!(self.get("ownDevice", vec![text(id)]), Some(Value::Bool(true)))
+    }
+
+    /// Is the sender known — not an unknown sender, or vouched for by a group
+    /// owner I know (2950e; stand-in: `false`; 4000c)?
+    pub fn known_sender(&mut self, id: Option<&Jv>) -> bool {
+        matches!(self.get("knownSender", vec![text(id)]), Some(Value::Bool(true)))
+    }
+
     /// `loadGroupMembers(id)` (stand-in: none).
     pub fn group_members(&mut self, id: Option<&Jv>) -> Run<Vec<Jv>> {
         match self.get("groupMembers", vec![text(id)]) {

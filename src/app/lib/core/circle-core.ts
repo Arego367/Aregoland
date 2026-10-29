@@ -49,6 +49,15 @@ function tried(fn: () => unknown): unknown {
   }
 }
 
+/**
+ * 4000c: an answer whose rule lives in a web file that imports this one
+ * (`moments.ts`: whether a device is mine, whether a sender is known) —
+ * registered there on first use, so neither file calls the other at load.
+ */
+export function registerCircleRule(name: string, rule: (...args: unknown[]) => unknown): void {
+  RULES[name] = rule;
+}
+
 /** The answers the web gives (see the head). */
 const RULES: Record<string, (...args: unknown[]) => unknown> = {
   accountProven: (a, b) => isSenderAccountProven(a as string, b as string),

@@ -63,8 +63,14 @@ const MODERATORS_CAP: usize = 32;
 /// What `String.prototype.at` / `Array.prototype.at` turn into for `<`.
 const AT_FN_TEXT: &str = "function at() { [native code] }";
 
+/// What other members send (4000c): a child of this part, on its feed.
+#[path = "moment_receipt.rs"]
+pub mod receipt;
+
 #[derive(Debug, Clone)]
 pub enum FeedQuery {
+    /// What other members send (4000c).
+    Receipt(receipt::ReceiptQuery),
     /// `loadMoments()` (JSON text).
     Load,
     /// `sendingGroupIdOfMoment(id)`.
@@ -101,6 +107,8 @@ pub enum FeedQuery {
 
 #[derive(Debug, Clone)]
 pub enum FeedAction {
+    /// What other members send (4000c).
+    Receipt(receipt::ReceiptAction),
     /// `writeMoments([moment, ...loadMoments()])`.
     Add { moment: Option<String> },
     /// `writeMoments(list)` — for the web's receipt and device sync paths (4000c/d).
@@ -168,7 +176,10 @@ impl FeedQuery {
             "pending" => FeedQuery::Pending { room: m.string("room")? },
             "pendingRooms" => FeedQuery::PendingRooms,
             "pendingWithout" => FeedQuery::PendingWithout { room: m.string("room")?, id: m.opt_string("id")? },
-            other => return Err(format!("moment feed question: unknown variant `{other}`")),
+            other => match receipt::ReceiptQuery::parse(other, &mut m)? {
+                Some(r) => FeedQuery::Receipt(r),
+                None => return Err(format!("moment feed question: unknown variant `{other}`")),
+            },
         };
         // The plain readers take no answers.
         let _ = m.value("answers");
@@ -200,7 +211,10 @@ impl FeedAction {
             "pendingEnd" => FeedAction::PendingEnd { room: m.string("room")?, item: m.opt_string("item")?, now: m.number("now")? },
             "pendingDrop" => FeedAction::PendingDrop { ids: m.opt_string("ids")? },
             "pendingDropOne" => FeedAction::PendingDropOne { id: m.opt_string("id")? },
-            other => return Err(format!("moment feed action: unknown variant `{other}`")),
+            other => match receipt::ReceiptAction::parse(other, &mut m)? {
+                Some(r) => FeedAction::Receipt(r),
+                None => return Err(format!("moment feed action: unknown variant `{other}`")),
+            },
         };
         let _ = m.value("answers");
         m.done()?;
@@ -1687,6 +1701,7 @@ fn pending_end(cx: &Context, room: &str, item: Option<Jv>, now: f64) -> Result<b
 
 pub fn query(cx: &Context, q: FeedQuery) -> Result<Value, CoreError> {
     Ok(match q {
+        FeedQuery::Receipt(q) => return receipt::query(cx, q),
         FeedQuery::Load => Value::String(Jv::Arr(load(cx)).text()),
         FeedQuery::SendingGroup { id } => send_group(cx, val(&id)?)?,
         FeedQuery::Fair { all, cap } => {
@@ -1753,6 +1768,7 @@ pub fn query(cx: &Context, q: FeedQuery) -> Result<Value, CoreError> {
 
 pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
     Ok(match a {
+        FeedAction::Receipt(a) => return receipt::act(cx, a),
         FeedAction::Add { moment } => add(cx, val(&moment)?)?,
         FeedAction::Write { list: l } => {
             let w = write_moments(cx, &list(val(&l)?)?)?;

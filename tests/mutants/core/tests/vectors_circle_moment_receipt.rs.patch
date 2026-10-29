@@ -1,0 +1,12 @@
+--- a/core/src/cards/circle/moment_receipt.rs
++++ b/core/src/cards/circle/moment_receipt.rs
+@@ -50,7 +50,8 @@
+ 
+ /// `isWireName(v)`.
+ fn is_wire_name(v: Option<&Jv>) -> bool {
+-    units(v).is_some_and(|n| n <= MAX_REMOTE_NAME_CHARS)
++    // mutant (4000c): a name of any length passes the door
++    units(v).is_some()
+ }
+ 
+ /// `isWireId(v)`.
