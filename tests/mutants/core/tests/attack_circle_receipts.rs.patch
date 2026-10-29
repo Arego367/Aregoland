@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/receipts.rs
++++ b/core/src/cards/circle/receipts.rs
+@@ -217,7 +217,7 @@
+ 
+ /// `new Set(ids).has(id)` for a stored id (SameValueZero; JSON has no NaN).
+ fn has(ids: &[Jv], id: &Jv) -> bool {
+-    ids.iter().any(|x| x.strict_eq(id))
++    ids.iter().any(|x| to_js_string(Some(x)) == to_js_string(Some(id))) // mutant (4001): a receipt id matches by its text form
+ }
+ 
+ fn listed(items: Vec<Jv>) -> Value {

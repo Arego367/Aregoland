@@ -173,6 +173,51 @@ impl Ask {
         }
     }
 
+    /// The `n`-th fresh receipt id of a run (`makeAckId()`, the web's clock
+    /// and randomness; 4001). `None` while the answer is missing — the run
+    /// goes on with a stand-in and [`Ask::check`] stops it before it answers.
+    pub fn ack_id(&mut self, n: usize) -> Option<Jv> {
+        match self.get("ackId", vec![Value::String(n.to_string())])? {
+            Value::String(s) => Some(Jv::s(&s)),
+            _ => None,
+        }
+    }
+
+    /// `buildDeliveryIndex().sameAccount(a, b)` — card 4's rule over the
+    /// contact book and the device lists (stand-in: `false`; 4001).
+    pub fn delivery_same_account(&mut self, a: Option<&Jv>, b: Option<&Jv>) -> bool {
+        matches!(self.get("deliverySameAccount", vec![text(a), text(b)]), Some(Value::Bool(true)))
+    }
+
+    /// The messages of a group's history as `{sender, senderDeviceId, at}`
+    /// (`loadHistory(id)`; a history that cannot be read is empty; stand-in:
+    /// none; 4001).
+    pub fn group_words(&mut self, id: Option<&Jv>) -> Vec<Jv> {
+        match self.get("groupWords", vec![text(id)]) {
+            Some(Value::Array(a)) => a.iter().map(Jv::from_value).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The group of a moment by its id, as the feed holds it (`null`: none
+    /// known; stand-in: `null`; 4001).
+    pub fn moment_group(&mut self, id: Option<&Jv>) -> Option<Jv> {
+        match self.get("momentGroup", vec![text(id)])? {
+            Value::Null => None,
+            v => Some(Jv::from_value(&v)),
+        }
+    }
+
+    /// The caller's `pick(item)` for the `i`-th entry of a list (4001; stand-in: `false`).
+    pub fn pick_item(&mut self, i: usize) -> bool {
+        matches!(self.get("pickItem", vec![Value::String(i.to_string())]), Some(Value::Bool(true)))
+    }
+
+    /// The caller's `pick(groupId, key)` (4001; stand-in: `false`).
+    pub fn pick(&mut self, group: Option<&Jv>, key: &Jv) -> bool {
+        matches!(self.get("pick", vec![Value::String(group.map_or("null".into(), Jv::text)), text(Some(key))]), Some(Value::Bool(true)))
+    }
+
     /// `Date.parse(s)` of a string: `None` is `NaN`.
     pub fn date_parse(&mut self, s: &[u16]) -> Option<f64> {
         if let Some(ms) = iso_ms(s) {

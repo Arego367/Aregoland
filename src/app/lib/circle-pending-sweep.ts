@@ -38,21 +38,22 @@
  * from the group's history ({@link sweepCirclePendingAtStart}) and the moment
  * such a message arrives ({@link settleGroupInviteHeardFrom}). Only the
  * invitation: what else waits for that member still waits.
+ *
+ * SINCE 4001 THE RULE IS CARD 11'S IN THE CORE (`core/src/cards/circle/receipts.rs`,
+ * `sweep`, `newest_stamp`, `drop_invites`): it reads the group records itself
+ * and asks here what is not its own — whether two devices are one account
+ * (card 4's delivery index) and a group's history (the chat store).
  */
 
-import { sweepCirclePending, type CircleSweepEntry } from "@/app/lib/circle-receipt-queues";
-import { loadGroupMembers, loadGroupMeta } from "@/app/lib/menschen-group-members";
+import { sweepCirclePending } from "@/app/lib/circle-receipt-queues";
+import { receiptsAsk, type ReceiptRules } from "@/app/lib/circle-receipts";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { targetDevice } from "@/app/lib/delivery-queue";
+import { targetDevice, targetOfRoom } from "@/app/lib/delivery-queue";
 import {
-  GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
+  GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending,
 } from "@/app/lib/group-event-pending";
-import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { loadHistory } from "@/app/lib/chats";
 import { listLocalKeys } from "@/app/lib/local-store";
-
-/** Timeline events that go to a device the member list does not name, on purpose. */
-const BEYOND_THE_LIST: ReadonlySet<string> = new Set(["member_removed", "left"]);
 
 /**
  * The newest time stamp an entry carries — on itself or one level down (the
@@ -60,47 +61,7 @@ const BEYOND_THE_LIST: ReadonlySet<string> = new Set(["member_removed", "left"])
  * and `ts`; `null` when it carries none.
  */
 export function newestStampOf(item: object): number | null {
-  let newest: number | null = null;
-  const look = (o: unknown, depth: number) => {
-    if (!o || typeof o !== "object" || Array.isArray(o)) return;
-    for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
-      if (k === "_receipt") continue;
-      if (typeof v === "string" && (k === "ts" || k.endsWith("At"))) {
-        const t = Date.parse(v);
-        if (Number.isFinite(t)) newest = newest === null ? t : Math.max(newest, t);
-      } else if (depth > 0 && v && typeof v === "object") {
-        look(v, depth - 1);
-      }
-    }
-  };
-  look(item, 1);
-  return newest;
-}
-
-/**
- * 3911: the newest moment a device of this person wrote into the group, as
- * this device's history of it holds it (`at`, ms) — `null` when it holds none.
- */
-function lastWordInGroup(
-  history: ReadonlyArray<{ sender?: string; senderDeviceId?: string; at?: number }>,
-  device: string,
-  samePerson: (a: string, b: string) => boolean,
-): number | null {
-  let newest: number | null = null;
-  for (const m of history) {
-    if (m.sender !== "them" || !m.senderDeviceId || typeof m.at !== "number") continue;
-    if (m.senderDeviceId !== device && !samePerson(m.senderDeviceId, device)) continue;
-    newest = newest === null ? m.at : Math.max(newest, m.at);
-  }
-  return newest;
-}
-
-/** 3911: is this entry my invitation into a group, and when was it built? */
-function invitationOf(item: object): { groupId: string; builtAt: number } | null {
-  const evt = (item as PendingGroupEvent).evt;
-  if (evt?.action !== "group_announce" || !evt.groupId) return null;
-  const builtAt = typeof evt.ts === "string" ? Date.parse(evt.ts) : NaN;
-  return { groupId: evt.groupId, builtAt: Number.isFinite(builtAt) ? builtAt : Number.POSITIVE_INFINITY };
+  return receiptsAsk<number | null>({ q: "newestStamp", item: JSON.stringify(item) });
 }
 
 /**
@@ -118,50 +79,34 @@ export function settleGroupInviteHeardFrom(groupId: string, senderDeviceId: stri
     if (!target) continue;
     const device = targetDevice(target);
     if (device !== senderDeviceId && !(index ??= buildDeliveryIndex()).sameAccount(device, senderDeviceId)) continue;
-    const items = loadGroupEventPending(roomId);
-    const keep = items.filter((q) => invitationOf(q)?.groupId !== groupId);
-    if (keep.length === items.length) continue;
-    if (writeGroupEventPending(roomId, keep)) removed += items.length - keep.length;
+    const d = receiptsAsk<{ items: string | null; n: number }>({
+      q: "dropInvites", items: JSON.stringify(loadGroupEventPending(roomId)), groupId,
+    });
+    if (d.items === null) continue;
+    if (writeGroupEventPending(roomId, JSON.parse(d.items))) removed += d.n;
   }
   return removed;
 }
 
 export function sweepCirclePendingAtStart(now: number = Date.now()): { removed: number; stamped: number } {
-  const members = new Map<string, string[] | null>();
-  const membersOf = (groupId: string): string[] | null => {
-    if (!members.has(groupId)) {
-      const ids = loadGroupMeta(groupId)
-        ? loadGroupMembers(groupId).map((m) => m.deviceId).filter((d) => !!d)
-        : [];
-      // No group here, or no list: this device cannot say who is in it.
-      members.set(groupId, ids.length > 0 ? ids : null);
-    }
-    return members.get(groupId) ?? null;
-  };
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  const histories = new Map<string, ReturnType<typeof loadHistory>>();
-  const historyOf = (groupId: string) => {
-    let h = histories.get(groupId);
-    if (!h) {
-      // A history that cannot be read proves nothing — the invitation stays.
-      try { h = loadHistory(groupId); } catch { h = []; }
-      histories.set(groupId, h);
-    }
-    return h;
+  const histories = new Map<string, unknown[]>();
+  const rules: ReceiptRules = {
+    deliverySameAccount: (a, b) => (index ??= buildDeliveryIndex()).sameAccount(a as string, b as string),
+    // A history that cannot be read proves nothing — the invitation stays.
+    groupWords: (groupId) => {
+      const id = groupId as string;
+      let h = histories.get(id);
+      if (!h) {
+        try {
+          h = loadHistory(id).map((m) => (m === null || typeof m !== "object" ? m : { sender: m.sender, senderDeviceId: m.senderDeviceId, at: (m as { at?: unknown }).at }));
+        } catch {
+          h = [];
+        }
+        histories.set(id, h);
+      }
+      return h;
+    },
   };
-  const keep = (e: CircleSweepEntry): boolean => {
-    if (!e.groupId) return true;
-    if (e.kind === "group-timeline" && BEYOND_THE_LIST.has((e.item as PendingGroupEvent).evt?.action ?? "")) return true;
-    const list = membersOf(e.groupId);
-    if (!list) return true;
-    const device = targetDevice(e.target);
-    index ??= buildDeliveryIndex();
-    if (!list.includes(device) && !list.some((m) => index!.sameAccount(m, device))) return false;
-    // 3911: a member who wrote in the group after my invitation was built is in.
-    const invitation = e.kind === "group-timeline" ? invitationOf(e.item) : null;
-    if (!invitation) return true;
-    const spoke = lastWordInGroup(historyOf(invitation.groupId), device, (a, b) => index!.sameAccount(a, b));
-    return spoke === null || spoke < invitation.builtAt;
-  };
-  return sweepCirclePending({ keep, parkedAt: newestStampOf, now });
+  return sweepCirclePending({ rules, now });
 }

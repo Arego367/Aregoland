@@ -20,18 +20,25 @@
  * acknowledge (the door passed `null`), and an entry queued before 1758l. Both
  * are cleared when the line took the bytes — the second one also gets its
  * deadline on the first pass that sees it (**S15**).
+ *
+ * SINCE 4001 THE RULES ARE CARD 11'S IN THE CORE (`core/src/cards/circle/receipts.rs`,
+ * part `receipts`, START module). This file is their adapter: each store
+ * still loads and writes its own list; a question hands the core the list as
+ * its loader gave it and writes what the core answers changed — nothing when
+ * it answers `null`. What the core asks while it runs (a fresh receipt id, the
+ * caller's pick, …) is answered here ({@link receiptsAsk}).
  */
 import {
   clearedByFor,
   makeAckId,
   quietAfterFor,
-  triesUntilFor,
   tryingEnded,
   type AckId,
   type DeliveryKind,
 } from "@/app/lib/delivery-pipeline";
 import { noteSendingParked } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { CoreCard, CoreRefused, queryCard } from "@/app/lib/core/app-core";
 
 /** The rows whose queues carry these marks (1758l: areas and moments, 1758m: the timeline). */
 /** The rows these receipt queues serve — the circle's, and „Mahlzeiten teilen" (0.1.106), which travels the same way. */
@@ -61,12 +68,46 @@ export type WithReceipt<T> = T & { _receipt?: PendingReceipt };
  * `null` when the target does not acknowledge.
  */
 export function stampReceipt<T extends object>(item: T, kind: CircleReceiptKind, ack: AckId, sending?: string): WithReceipt<T> {
-  const receipt: PendingReceipt = {};
-  if (typeof ack === "string" && ack) receipt.ackId = ack;
-  if (sending) receipt.sending = sending;
-  const until = triesUntilFor(kind);
-  if (until !== null) receipt.triesUntil = until;
-  return { ...item, _receipt: receipt };
+  return JSON.parse(receiptsAsk<string>({
+    q: "stamp", item: JSON.stringify(item), kind, ack: JSON.stringify(ack) ?? null, sending: JSON.stringify(sending) ?? null, now: Date.now(),
+  })) as WithReceipt<T>;
+}
+
+/**
+ * The answers the core asks for while a question runs: `{need}` names them,
+ * they are given here and it is asked again. `rules` adds the caller's own
+ * (its pick, a history, …); `ackId` (a fresh receipt id) and `dateParse` are
+ * always there.
+ */
+export type ReceiptRules = Record<string, (...args: unknown[]) => unknown>;
+
+const BASE_RULES: ReceiptRules = {
+  ackId: () => makeAckId(),
+  // NaN does not cross as JSON: `null`.
+  dateParse: (s) => {
+    const ms = Date.parse(s as string);
+    return Number.isNaN(ms) ? null : ms;
+  },
+};
+
+/** A question of the core's part `receipts`, asked again until every answer is there. */
+export function receiptsAsk<T>(question: Record<string, unknown>, rules: ReceiptRules = {}): T {
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    let done: T | { need: Array<{ key: string; fn: string; args: (string | null)[] }> };
+    try {
+      done = queryCard(CoreCard.Circle, { receipts: { ...question, answers } });
+    } catch (err) {
+      // A member of `null` read where the web code threw.
+      if (err instanceof CoreRefused && err.rule === "cooking-type-error") throw new TypeError("Cannot read properties of null (a circle queue entry)");
+      throw err;
+    }
+    if (!done || typeof done !== "object" || !("need" in done)) return done as T;
+    for (const n of done.need) {
+      const rule = rules[n.fn] ?? BASE_RULES[n.fn];
+      answers[n.key] = rule(...n.args.map((a) => (a === null ? undefined : JSON.parse(a))));
+    }
+  }
 }
 
 /**
@@ -107,8 +148,7 @@ const NO_RECEIPT = "no-receipt";
 
 /** The marks of an entry — empty for an entry from before 1758l. */
 export function receiptOf(item: unknown): PendingReceipt {
-  const r = (item as { _receipt?: unknown } | null)?._receipt;
-  return r && typeof r === "object" ? (r as PendingReceipt) : {};
+  return JSON.parse(receiptsAsk<string>({ q: "marks", item: JSON.stringify(item) ?? null })) as PendingReceipt;
 }
 
 /**
@@ -116,9 +156,7 @@ export function receiptOf(item: unknown): PendingReceipt {
  * are this device's business, not the recipient's.
  */
 export function withoutReceipt<T extends object>(item: WithReceipt<T>): T {
-  const { _receipt: _drop, ...rest } = item as WithReceipt<T> & Record<string, unknown>;
-  void _drop;
-  return rest as unknown as T;
+  return JSON.parse(receiptsAsk<string>({ q: "wire", item: JSON.stringify(item) })) as T;
 }
 
 /** How one queue is read and written — each store keeps its own key and shape. */
@@ -158,18 +196,23 @@ export interface ReceiptQueueOps<T extends object> {
    */
   reopenEnded(roomId: string, pick: (item: WithReceipt<T>) => boolean, now?: number): number;
   /**
-   * 3460: the start sweep of one line — drop every entry `keep` refuses, and
-   * give an entry without a deadline its deadline counted from `parkedAt`
-   * (never later than `now`). The flush gives that deadline only to a line
-   * that comes up; a line that never comes up again kept its entry „in
-   * Zustellung" for good. Returns what changed.
+   * 3460/3911: the start sweep of one line towards `target` — the core's rule
+   * over the queue's scan: an entry towards a device that is no member any
+   * more goes, so does an invitation the member answered by writing in the
+   * group; an entry without a deadline gets its deadline counted from its
+   * newest stamp (never later than `now`). The flush gives that deadline only
+   * to a line that comes up; a line that never comes up again kept its entry
+   * „in Zustellung" for good. `rules` answer the members' accounts and the
+   * group's history (`circle-pending-sweep.ts`). Returns what changed.
    */
-  sweep(
-    roomId: string,
-    keep: (item: WithReceipt<T>) => boolean,
-    parkedAt: (item: WithReceipt<T>) => number | null,
-    now?: number,
-  ): { removed: number; stamped: number };
+  sweep(roomId: string, target: string, rules: ReceiptRules, now?: number): { removed: number; stamped: number };
+  /**
+   * 2754: „Erneut senden" over the scan — `pick` gets the group and the
+   * Sendung of every entry whose trying ENDED (see {@link reopenEnded}).
+   */
+  reopenPicked(roomId: string, pick: (groupId: string | null, key: string) => boolean, rules: ReceiptRules, now?: number): number;
+  /** The scan of a list of this queue: per entry its group (`null`: cannot tell), its Sendung, its deadline. */
+  scan(items: WithReceipt<T>[], rules: ReceiptRules): Array<{ groupId: string | null; key: string; triesUntil?: number }>;
   /**
    * 2754: the ledger records a receipt on this line answers — read BEFORE the
    * queue is cleared, so the receipt handler can note them reached. Only
@@ -178,117 +221,91 @@ export interface ReceiptQueueOps<T extends object> {
   sendingsAnsweredBy(roomId: string, ackIds: readonly string[]): Array<{ sending: string; target: string; receipt: string }>;
 }
 
-export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
-  const map = (roomId: string, ackId: string, f: (r: PendingReceipt) => PendingReceipt): number | null => {
-    const items = store.load(roomId);
-    let hit: PendingReceipt | null = null;
-    const next = items.map((item) => {
-      const r = receiptOf(item);
-      if (r.ackId !== ackId) return item;
-      hit = f(r);
-      return { ...item, _receipt: hit };
-    });
-    if (!hit) return null;
-    store.write(roomId, next);
-    return (hit as PendingReceipt).attempts ?? 0;
+/** The circle queues by the core's names (its scan of each, `receipts.rs` `Queue`). */
+export type CircleQueueName =
+  "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "moment" | "attachment" | "timeline";
+
+/**
+ * The operations of one queue over its store. `queue` names its scan — needed
+ * by the scan, the sweep and the reopen by group (the queues of
+ * `circle-receipt-queues.ts` name it).
+ */
+export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>, queue?: CircleQueueName): ReceiptQueueOps<T> {
+  const list = (roomId: string): string => JSON.stringify(store.load(roomId));
+  const named = (): CircleQueueName => {
+    if (!queue) throw new Error(`receiptQueue(${kind}): no queue name for its scan`);
+    return queue;
   };
   return {
     kind,
     removeByAckIds(roomId, ackIds) {
       if (ackIds.length === 0) return 0;
-      const set = new Set(ackIds);
-      const items = store.load(roomId);
-      const keep = items.filter((item) => {
-        const id = receiptOf(item).ackId;
-        return !(id && set.has(id));
-      });
-      if (keep.length === items.length) return 0;
-      store.write(roomId, keep);
-      return items.length - keep.length;
+      const d = receiptsAsk<{ items: string | null; n: number }>({ q: "remove", items: list(roomId), ackIds: JSON.stringify(ackIds) });
+      if (d.items === null) return 0;
+      store.write(roomId, JSON.parse(d.items) as WithReceipt<T>[]);
+      return d.n;
     },
     bumpAttempts(roomId, ackId) {
-      return map(roomId, ackId, (r) => ({ ...r, attempts: (r.attempts ?? 0) + 1 })) ?? 0;
+      const d = receiptsAsk<{ items: string | null; attempts: number }>({ q: "bump", items: list(roomId), ackId, kind });
+      if (d.items !== null) store.write(roomId, JSON.parse(d.items) as WithReceipt<T>[]);
+      return d.attempts;
     },
     endTrying(roomId, ackId, until = Date.now()) {
-      map(roomId, ackId, (r) => ({ ...r, triesUntil: until }));
+      const d = receiptsAsk<{ items: string | null }>({ q: "end", items: list(roomId), ackId, until });
+      if (d.items !== null) store.write(roomId, JSON.parse(d.items) as WithReceipt<T>[]);
     },
     ensureDeadlines(roomId, now = Date.now()) {
-      const items = store.load(roomId);
-      const until = triesUntilFor(kind, now);
-      if (until === null) return;
-      let changed = false;
-      const next = items.map((item) => {
-        const r = receiptOf(item);
-        if (typeof r.triesUntil === "number" && Number.isFinite(r.triesUntil)) return item;
-        changed = true;
-        return { ...item, _receipt: { ...r, triesUntil: until } };
-      });
-      if (changed) store.write(roomId, next);
+      const d = receiptsAsk<{ items: string | null }>({ q: "deadlines", items: list(roomId), kind, now });
+      if (d.items !== null) store.write(roomId, JSON.parse(d.items) as WithReceipt<T>[]);
     },
     ensureReceiptIds(roomId) {
-      const items = store.load(roomId);
-      const minted: WithReceipt<T>[] = [];
-      const next = items.map((item) => {
-        const r = receiptOf(item);
-        if (r.ackId) return item;
-        const stamped = { ...item, _receipt: { ...r, ackId: makeAckId() } };
-        minted.push(stamped);
-        return stamped;
-      });
-      if (minted.length === 0 || !store.write(roomId, next)) return false;
-      for (const item of minted) noteCircleParked(roomId, item);
+      const d = receiptsAsk<{ items: string | null; minted: number[] }>({ q: "mint", items: list(roomId) });
+      if (d.items === null) return false;
+      const next = JSON.parse(d.items) as WithReceipt<T>[];
+      if (!store.write(roomId, next)) return false;
+      for (const i of d.minted) noteCircleParked(roomId, next[i]);
       return true;
     },
     load(roomId) {
       return store.load(roomId);
     },
     askIds(roomId) {
-      return store.load(roomId).map((item) => receiptOf(item).ackId).filter((id): id is string => !!id);
+      return receiptsAsk<string[]>({ q: "askIds", items: list(roomId) });
     },
     reopenEnded(roomId, pick, now = Date.now()) {
       const items = store.load(roomId);
-      const until = triesUntilFor(kind, now);
-      let n = 0;
-      const next = items.map((item) => {
-        const r = receiptOf(item);
-        if (!tryingEnded(r.triesUntil, now) || !pick(item)) return item;
-        n++;
-        const fresh: PendingReceipt = { ...r, attempts: 0 };
-        if (until !== null) fresh.triesUntil = until; else delete fresh.triesUntil;
-        return { ...item, _receipt: fresh };
-      });
-      if (n > 0 && !store.write(roomId, next)) return 0;
-      return n;
+      const d = receiptsAsk<{ items: string | null; n: number }>(
+        { q: "reopen", items: JSON.stringify(items), kind, now },
+        { pickItem: (i) => pick(items[i as number]) },
+      );
+      if (d.n > 0 && !store.write(roomId, JSON.parse(d.items!) as WithReceipt<T>[])) return 0;
+      return d.n;
     },
-    sweep(roomId, keep, parkedAt, now = Date.now()) {
-      const items = store.load(roomId);
-      let removed = 0;
-      let stamped = 0;
-      const next: WithReceipt<T>[] = [];
-      for (const item of items) {
-        if (!keep(item)) { removed++; continue; }
-        const r = receiptOf(item);
-        const until = typeof r.triesUntil === "number" && Number.isFinite(r.triesUntil)
-          ? null
-          : triesUntilFor(kind, Math.min(parkedAt(item) ?? now, now));
-        if (until === null) { next.push(item); continue; }
-        stamped++;
-        next.push({ ...item, _receipt: { ...r, triesUntil: until } });
-      }
-      if (removed + stamped === 0 || !store.write(roomId, next)) return { removed: 0, stamped: 0 };
-      return { removed, stamped };
+    reopenPicked(roomId, pick, rules, now = Date.now()) {
+      const d = receiptsAsk<{ items: string | null; n: number }>(
+        { q: "reopen", items: list(roomId), kind, by: named(), now },
+        { ...rules, pick: (groupId, key) => pick((groupId as string | null | undefined) ?? null, key as string) },
+      );
+      if (d.n > 0 && !store.write(roomId, JSON.parse(d.items!) as WithReceipt<T>[])) return 0;
+      return d.n;
+    },
+    scan(items, rules) {
+      return receiptsAsk({ q: "scan", queue: named(), items: JSON.stringify(items) }, rules);
+    },
+    sweep(roomId, target, rules, now = Date.now()) {
+      const d = receiptsAsk<{ items: string | null; removed: number; stamped: number }>(
+        { q: "sweep", queue: named(), items: list(roomId), target, now },
+        rules,
+      );
+      if (d.items === null || !store.write(roomId, JSON.parse(d.items) as WithReceipt<T>[])) return { removed: 0, stamped: 0 };
+      return { removed: d.removed, stamped: d.stamped };
     },
     sendingsAnsweredBy(roomId, ackIds) {
       if (ackIds.length === 0) return [];
       const target = targetOfRoom(roomId);
       if (!target) return [];
-      const set = new Set(ackIds);
-      const out: Array<{ sending: string; target: string; receipt: string }> = [];
-      for (const item of store.load(roomId)) {
-        const r = receiptOf(item);
-        if (r.sending && r.ackId && set.has(r.ackId)) out.push({ sending: r.sending, target, receipt: r.ackId });
-      }
-      return out;
+      return receiptsAsk<Array<{ sending: string; receipt: string }>>({ q: "answered", items: list(roomId), ackIds: JSON.stringify(ackIds) })
+        .map((a) => ({ sending: a.sending, target, receipt: a.receipt }));
     },
   };
 }

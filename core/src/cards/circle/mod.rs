@@ -67,9 +67,13 @@
 //!   feature check (`spaces-domain.ts`) read a house's lessons synchronously
 //!   from the start on.
 //!
-//! The moments' receipt and device sync (4000c–d), the other
-//! area stores and the receipt queues' writers are still the web's (the rest
-//! of card 11, listed on the cover sheets).
+//! * `receipts` — the receipt queues' rules (4001): the marks `_receipt`
+//!   of the eleven circle queues (stamp, the sent form), the receipt and the
+//!   resend loop's writes, the scan of the state row and the start sweep
+//!   (3460, 3911). In the START module beside the groups: the receipt
+//!   handler, the start sweep and every flush ask synchronously from the
+//!   start on. The lists stay with their stores; a question answers the
+//!   changed list and the adapter writes it.
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"news": {"op": "note", …}}`, `{"queues": {"q": "live", …}}`. The
@@ -86,6 +90,8 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod family;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod groups;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod receipts;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod timetable;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -190,6 +196,8 @@ pub enum CircleQuery {
     Timetable(timetable::TimetableQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AreaSwitches(switches::SwitchesQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Receipts(receipts::ReceiptsQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pinboard(pinboard::PinboardQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -284,6 +292,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "timetable" => timetable::TimetableQuery::parse(body).map(CircleQuery::Timetable),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "areaSwitches" => switches::SwitchesQuery::parse(body).map(CircleQuery::AreaSwitches),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "receipts" => receipts::ReceiptsQuery::parse(body).map(CircleQuery::Receipts),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pinboard" => pinboard::PinboardQuery::parse(body).map(CircleQuery::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -343,6 +353,8 @@ impl ViewModel for Circle {
             CircleQuery::Timetable(q) => timetable::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::AreaSwitches(q) => switches::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::Receipts(q) => receipts::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Pinboard(q) => pinboard::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

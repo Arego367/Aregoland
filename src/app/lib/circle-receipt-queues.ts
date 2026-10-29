@@ -19,10 +19,16 @@
  * body runs, and calling {@link receiptQueue} then dies the same way. Each queue
  * below is a {@link lazyQueue} — the real one is built on its first use, so any
  * load order works.
+ *
+ * SINCE 4001 THE RULES ARE CARD 11'S IN THE CORE (`core/src/cards/circle/receipts.rs`):
+ * which group and which Sendung an entry is (the scan), the start sweep, the
+ * reopen. This file names the queues, lists their lines and answers what the
+ * core asks for a heart's group (the moments' feed).
  */
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
-  announceCirclePending, receiptOf, receiptQueue, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type WithReceipt,
+  announceCirclePending, receiptQueue, type CircleQueueName, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type ReceiptRules,
+  type WithReceipt,
 } from "@/app/lib/circle-receipts";
 import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { listFoodPendingRooms, loadFoodPending, writeFoodPending, type FoodOffer } from "@/app/lib/food-offers";
@@ -31,21 +37,20 @@ import { listBringPendingRooms, loadBringPending, writeBringPending, type BringL
 import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
 import { listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
-import { budgetSendingKey, listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
+import { listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
 import { listAttachmentPendingRooms, loadAttachmentPending, writeAttachmentPending, type PendingAttachment } from "@/app/lib/group-attachments";
 import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
 import {
   GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
 } from "@/app/lib/group-event-pending";
-import { circleSending } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { listLocalKeys } from "@/app/lib/local-store";
 import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
 
 /** A queue whose operations are built on first use — never at load (see the head). */
-function lazyQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
+function lazyQueue<T extends object>(name: CircleQueueName, kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
   let ops: ReceiptQueueOps<T> | null = null;
-  const real = (): ReceiptQueueOps<T> => (ops ??= receiptQueue(kind, store));
+  const real = (): ReceiptQueueOps<T> => (ops ??= receiptQueue(kind, store, name));
   return {
     kind,
     removeByAckIds: (roomId, ackIds) => real().removeByAckIds(roomId, ackIds),
@@ -56,41 +61,43 @@ function lazyQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueu
     load: (roomId) => real().load(roomId),
     askIds: (roomId) => real().askIds(roomId),
     reopenEnded: (roomId, pick, now) => real().reopenEnded(roomId, pick, now),
-    sweep: (roomId, keep, parkedAt, now) => real().sweep(roomId, keep, parkedAt, now),
+    reopenPicked: (roomId, pick, rules, now) => real().reopenPicked(roomId, pick, rules, now),
+    scan: (items, rules) => real().scan(items, rules),
+    sweep: (roomId, target, rules, now) => real().sweep(roomId, target, rules, now),
     sendingsAnsweredBy: (roomId, ackIds) => real().sendingsAnsweredBy(roomId, ackIds),
   };
 }
 
-export const pinboardReceipts = lazyQueue<PinboardEntry>("group-area", {
+export const pinboardReceipts = lazyQueue<PinboardEntry>("pinboard", "group-area", {
   load: (roomId) => loadPinboardPending(roomId) as WithReceipt<PinboardEntry>[],
   write: writePinboardPending,
 });
-export const bringReceipts = lazyQueue<BringList>("group-area", {
+export const bringReceipts = lazyQueue<BringList>("bring", "group-area", {
   load: (roomId) => loadBringPending(roomId) as WithReceipt<BringList>[],
   write: writeBringPending,
 });
-export const foodReceipts = lazyQueue<FoodOffer>("group-area", {
+export const foodReceipts = lazyQueue<FoodOffer>("food", "group-area", {
   load: (roomId) => loadFoodPending(roomId) as WithReceipt<FoodOffer>[],
   write: writeFoodPending,
 });
 /** „Mahlzeiten teilen" (0.1.106) — no circle object, but the same receipt run. */
-export const mealSuggestionReceipts = lazyQueue<MealSuggestion>("meal-suggestion", {
+export const mealSuggestionReceipts = lazyQueue<MealSuggestion>("meal", "meal-suggestion", {
   load: (roomId) => loadMealSuggestionPending(roomId) as WithReceipt<MealSuggestion>[],
   write: writeMealSuggestionPending,
 });
-export const pollReceipts = lazyQueue<Poll>("group-area", {
+export const pollReceipts = lazyQueue<Poll>("poll", "group-area", {
   load: (roomId) => loadPollPending(roomId) as WithReceipt<Poll>[],
   write: writePollPending,
 });
-export const timetableReceipts = lazyQueue<TimetablePlan>("group-area", {
+export const timetableReceipts = lazyQueue<TimetablePlan>("timetable", "group-area", {
   load: (roomId) => loadTimetablePending(roomId) as WithReceipt<TimetablePlan>[],
   write: writeTimetablePending,
 });
-export const costReceipts = lazyQueue<PendingCostItem>("group-area", {
+export const costReceipts = lazyQueue<PendingCostItem>("cost", "group-area", {
   load: (roomId) => loadCostPending(roomId) as WithReceipt<PendingCostItem>[],
   write: writeCostPending,
 });
-export const budgetReceipts = lazyQueue<PendingBudgetItem>("group-area", {
+export const budgetReceipts = lazyQueue<PendingBudgetItem>("budget", "group-area", {
   load: (roomId) => loadBudgetPending(roomId) as WithReceipt<PendingBudgetItem>[],
   write: writeBudgetPending,
 });
@@ -99,7 +106,7 @@ export const budgetReceipts = lazyQueue<PendingBudgetItem>("group-area", {
  * they read as empty (nothing found, nothing written: every operation writes
  * only what it changed), the next run after it stands sees them.
  */
-export const momentReceipts = lazyQueue<PendingMomentItem>("group-moment", {
+export const momentReceipts = lazyQueue<PendingMomentItem>("moment", "group-moment", {
   load: (roomId) => (cardsReady() ? loadMomentPending(roomId) : []) as WithReceipt<PendingMomentItem>[],
   write: writeMomentPending,
 });
@@ -108,12 +115,12 @@ export const momentReceipts = lazyQueue<PendingMomentItem>("group-moment", {
  * Acknowledged only once they lie in the recipient's store — the entry that
  * points at them travels and is acknowledged on its own.
  */
-export const attachmentReceipts = lazyQueue<PendingAttachment>("group-area", {
+export const attachmentReceipts = lazyQueue<PendingAttachment>("attachment", "group-area", {
   load: loadAttachmentPending,
   write: writeAttachmentPending,
 });
 /** 1758m: the circle timeline (membership changes, meta, invitations). */
-export const groupEventReceipts = lazyQueue<PendingGroupEvent>("group-timeline", {
+export const groupEventReceipts = lazyQueue<PendingGroupEvent>("timeline", "group-timeline", {
   load: (roomId) => loadGroupEventPending(roomId) as WithReceipt<PendingGroupEvent>[],
   write: writeGroupEventPending,
 });
@@ -157,7 +164,7 @@ export interface CirclePendingEntry {
   groupId: string | null;
   /**
    * The Sendung across its targets. For an object with a place of its own it is
-   * its ledger record ({@link circleSending}); otherwise a key of the queue.
+   * its ledger record (`circleSending`); otherwise a key of the queue.
    */
   key: string;
   roomId: string;
@@ -165,64 +172,50 @@ export interface CirclePendingEntry {
   triesUntil?: number;
 }
 
-/** How each queue names a Sendung's group and key — the scan's half of the table above. */
+/** Where each queue's lines lie — the scan's half of the table above. */
 interface CircleScan<T extends object> {
   ops: ReceiptQueueOps<T>;
   rooms(): string[];
   load(roomId: string): WithReceipt<T>[];
-  groupOf(item: T, momentGroup: (momentId: string) => string | null): string | null;
-  keyOf(item: T): string;
 }
 
 function scan<T extends object>(s: CircleScan<T>): CircleScan<object> {
   return s as unknown as CircleScan<object>;
 }
 
-function momentKey(item: PendingMomentItem): string {
-  if (item.kind === "post") return circleSending("moment", item.momentId);
-  if (item.kind === "react") return `moment-react:${item.momentId}`;
-  if (item.kind === "comment") return `moment-comment:${item.msg.comment.id}`;
-  return `moment-revoke:${item.momentId}`;
-}
-
+// Which group and which Sendung an entry is, per queue, is the core's
+// (`receipts.rs` `group_of` / `key_of`): meals shared with people and a task
+// proof (`scope: 'task'`) belong to no circle and join no group row.
 const CIRCLE_SCANS: readonly CircleScan<object>[] = [
-  scan<PinboardEntry>({ ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending,
-    groupOf: (e) => e.groupId || null, keyOf: (e) => circleSending("pinboard", e.id) }),
-  scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending,
-    groupOf: (l) => l.groupId || null, keyOf: (l) => circleSending("bring", l.id) }),
-  scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending,
-    groupOf: (o) => o.groupId || null, keyOf: (o) => circleSending("food", o.id) }),
-  // Meals shared with people belong to no circle — they join no group row.
-  scan<MealSuggestion>({ ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending,
-    groupOf: () => null, keyOf: (m) => `meal-suggestion:${m.id}` }),
-  scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending,
-    groupOf: (p) => p.groupId || null, keyOf: (p) => circleSending("poll", p.id) }),
-  scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending,
-    groupOf: (p) => p.groupId || null, keyOf: (p) => circleSending("timetable", p.id) }),
-  scan<PendingCostItem>({ ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending,
-    groupOf: (p) => p.item?.groupId || null, keyOf: (p) => circleSending("cost", p.item?.id ?? "") }),
-  scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending,
-    groupOf: (p) => p.item?.groupId || null, keyOf: (p) => circleSending("budget", budgetSendingKey(p)) }),
-  scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending,
-    groupOf: (m, momentGroup) => (m.kind === "post" ? m.moment?.groupId : m.kind === "revoke" ? m.groupId : undefined) || momentGroup(m.momentId),
-    keyOf: momentKey }),
-  // A task proof (`scope: 'task'`) belongs to no circle — it joins no group row.
-  scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending,
-    groupOf: (a) => (a.scope === "task" ? null : a.groupId || null), keyOf: (a) => `attachment:${a.attachmentId}` }),
+  scan<PinboardEntry>({ ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending }),
+  scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending }),
+  scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending }),
+  scan<MealSuggestion>({ ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending }),
+  scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending }),
+  scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending }),
+  scan<PendingCostItem>({ ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending }),
+  scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending }),
+  scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending }),
+  scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending }),
   scan<PendingGroupEvent>({ ops: groupEventReceipts,
     rooms: () => listLocalKeys(GROUP_EVENT_PENDING_PREFIX).map((k) => k.slice(GROUP_EVENT_PENDING_PREFIX.length)),
-    load: loadGroupEventPending, groupOf: (q) => q.evt?.groupId || null, keyOf: (q) => `timeline:${q.key}` }),
+    load: loadGroupEventPending }),
 ];
 
-/** A heart or a comment names its moment, not its group — looked up once per scan. */
-function momentGroupLookup(): (momentId: string) => string | null {
+/**
+ * A heart or a comment names its moment, not its group — the core asks
+ * (`momentGroup`), the feed is read once per scan.
+ */
+function momentGroupLookup(): ReceiptRules {
   let moments: Map<string, string> | null = null;
-  return (momentId) => {
-    if (!moments) {
-      moments = new Map();
-      for (const m of loadMoments()) if (m.groupId) moments.set(m.id, m.groupId);
-    }
-    return moments.get(momentId) ?? null;
+  return {
+    momentGroup: (momentId) => {
+      if (!moments) {
+        moments = new Map();
+        for (const m of loadMoments()) if (m.groupId) moments.set(m.id, m.groupId);
+      }
+      return moments.get(momentId as string) ?? null;
+    },
   };
 }
 
@@ -233,59 +226,35 @@ function momentGroupLookup(): (momentId: string) => string | null {
  * that).
  */
 export function readCirclePending(): CirclePendingEntry[] {
-  const momentGroup = momentGroupLookup();
+  const rules = momentGroupLookup();
   const out: CirclePendingEntry[] = [];
   for (const s of CIRCLE_SCANS) {
     for (const roomId of s.rooms()) {
       const target = targetOfRoom(roomId);
       if (!target) continue;
-      for (const item of s.load(roomId)) {
-        out.push({
-          groupId: s.groupOf(item, momentGroup),
-          key: s.keyOf(item),
-          roomId,
-          target,
-          triesUntil: receiptOf(item).triesUntil,
-        });
+      for (const e of s.ops.scan(s.load(roomId), rules)) {
+        out.push({ groupId: e.groupId, key: e.key, roomId, target, triesUntil: e.triesUntil });
       }
     }
   }
   return out;
 }
 
-/** One entry as the start sweep weighs it (3460). */
-export interface CircleSweepEntry {
-  kind: CircleReceiptKind;
-  /** The group the entry went into; `null` when this device cannot tell. */
-  groupId: string | null;
-  /** The device the line leads to (`<peer>@<own id>` for a further own identity). */
-  target: string;
-  item: object;
-}
-
 /**
- * 3460: the start sweep over every circle queue — drop what `keep` refuses,
- * give what lies without a deadline its deadline (see `ReceiptQueueOps.sweep`).
- * A line whose target this device cannot name is left alone: nothing reads it.
+ * 3460/3911: the start sweep over every circle queue — the core's rule
+ * (`receipts.rs`, see `circle-pending-sweep.ts`); `rules` answer the
+ * members' accounts and the groups' histories. A line whose target this
+ * device cannot name is left alone: nothing reads it.
  */
-export function sweepCirclePending(args: {
-  keep(entry: CircleSweepEntry): boolean;
-  parkedAt(item: object): number | null;
-  now?: number;
-}): { removed: number; stamped: number } {
-  const momentGroup = momentGroupLookup();
+export function sweepCirclePending(args: { rules: ReceiptRules; now?: number }): { removed: number; stamped: number } {
+  const rules = { ...momentGroupLookup(), ...args.rules };
   let removed = 0;
   let stamped = 0;
   for (const s of CIRCLE_SCANS) {
     for (const roomId of s.rooms()) {
       const target = targetOfRoom(roomId);
       if (!target) continue;
-      const n = s.ops.sweep(
-        roomId,
-        (item) => args.keep({ kind: s.ops.kind, groupId: s.groupOf(item, momentGroup), target, item }),
-        args.parkedAt,
-        args.now,
-      );
+      const n = s.ops.sweep(roomId, target, rules, args.now);
       removed += n.removed;
       stamped += n.stamped;
     }
@@ -300,11 +269,11 @@ export function sweepCirclePending(args: {
  * rooms that got something; the caller asks for their flush.
  */
 export function reopenEndedCircleEntries(pick: (groupId: string | null, key: string) => boolean, now: number = Date.now()): string[] {
-  const momentGroup = momentGroupLookup();
+  const rules = momentGroupLookup();
   const rooms = new Set<string>();
   for (const s of CIRCLE_SCANS) {
     for (const roomId of s.rooms()) {
-      if (s.ops.reopenEnded(roomId, (item) => pick(s.groupOf(item, momentGroup), s.keyOf(item)), now) > 0) rooms.add(roomId);
+      if (s.ops.reopenPicked(roomId, pick, rules, now) > 0) rooms.add(roomId);
     }
   }
   return [...rooms];
