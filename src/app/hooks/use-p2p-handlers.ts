@@ -206,7 +206,7 @@ import { decideCalendarInviteGate } from "@/app/lib/calendar-invite-gate";
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
 import "@/app/lib/calendar-share";
-import { fileReceivedAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -3355,25 +3355,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const attachmentSenderAdmitted = (roomId: string, info: { senderDeviceId: string; groupId: string; scope?: 'group' | 'task' }): boolean => {
       const me = ownIdentityForRoom(roomId);
       if (!me) return false;
-      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(info.senderDeviceId, peerId)) return false;
-      let isMember = false;
-      if (info.scope === 'task') {
-        const task = loadTasks().find((t) => t.id === info.groupId);
-        if (!task) return false;
-        const allowedIds = [
-          ...(task.invitedMembers ?? []).map((m) => m.deviceId),
-          ...(task.invitedBy ? [task.invitedBy] : []),
-        ];
-        isMember = allowedIds.some(
-          (id) => id === info.senderDeviceId || isSenderAccountProven(id, info.senderDeviceId),
-        );
-      } else {
-        isMember = loadGroupMembers(info.groupId).some(
-          (m) => m.deviceId === info.senderDeviceId || isSenderAccountProven(m.deviceId, info.senderDeviceId),
-        );
-      }
-      return isMember;
+      return isAttachmentSenderAdmitted(info, getPeerIdFromRoomId(roomId, me.deviceId));
     };
     manager.onAttachmentAdmit((roomId, head) => attachmentSenderAdmitted(roomId, head));
     manager.onAttachment(async (roomId, info) => {

@@ -218,6 +218,17 @@ impl Ask {
         matches!(self.get("pick", vec![Value::String(group.map_or("null".into(), Jv::text)), text(Some(key))]), Some(Value::Bool(true)))
     }
 
+    /// The ids a shared task admits for its attachments (`taskAllowed`, 5.60:
+    /// its invited members and its author; `null` when the task is not here).
+    /// Stand-in: not here.
+    pub fn task_allowed(&mut self, id: Option<&Jv>) -> Run<Option<Vec<Jv>>> {
+        match self.get("taskAllowed", vec![text(id)]) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Array(a)) => Ok(Some(a.iter().map(Jv::from_value).collect())),
+            Some(_) => Err(Halt::Err(CoreError::Format("taskAllowed: no list".into()))),
+        }
+    }
+
     /// `Date.parse(s)` of a string: `None` is `NaN`.
     pub fn date_parse(&mut self, s: &[u16]) -> Option<f64> {
         if let Some(ms) = iso_ms(s) {

@@ -15,14 +15,28 @@
  * und `mreq` am Byte-Transport beantwortet seine Kennungen mit.
  */
 
-// Für den Waisen-Lauf (2950d, unten).
-import { localKey, readLocal, writeLocal, type LocalKey } from "@/app/lib/local-store";
-import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { ATTACHMENT_ID_RE } from "@/app/lib/day-wire-guard";
 import { announceCirclePending, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { ATTACHMENT_NOT_STORED_WHY, FILED, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
+
+/**
+ * Card 11 (4006): the records run in the core — the queue of every line and
+ * the orphan run's record (`core/src/cards/circle/attachments.rs`, cards
+ * module), the sender binding (`attachment_head.rs`, start module: the line
+ * asks it at every head). The functions below are adapters; the keys are
+ * declared here for the store door (card 0.78).
+ *
+ * The bytes stay here, in IndexedDB: the core has no door there (11.37). So do
+ * which container still lives (the group and task stores answer), the receipt
+ * marks of a queued entry (`circle-receipts.ts`), the events, a fresh id
+ * (randomness) and the holder notices. Before the cards module stands the
+ * queue reads empty — the flush and the state lines try again once it does.
+ */
 
 const DB_NAME = "aregoland-attachments";
 const STORE = "blobs";
@@ -32,18 +46,17 @@ const STORE = "blobs";
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const ATTACHMENT_PENDING_PREFIX = "aregoland_attachment_pending_";
 const PENDING_PREFIX = ATTACHMENT_PENDING_PREFIX;
-const pendingKey = localKeyFamily(PENDING_PREFIX, {
+localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung mit den Kennungen noch nicht zugestellter Anhänge.",
 });
-/**
- * Höchstzahl wartender Anhänge je Leitung. Ein Eintrag ist nur eine Kennung
- * (die Bytes liegen in IndexedDB). 2944e #19: bis dahin warf `slice(-20)` beim
- * 21. Anhang still den ÄLTESTEN aus der Warteschlange — er kam nie an, und
- * niemand erfuhr es. Jetzt bleibt alles Vorgemerkte liegen, und erst ein
- * Anhang über dem (großzügigen) Deckel wird abgewiesen — mit `false`.
+/*
+ * Waiting attachments per line: 200 at most (the core's
+ * `PENDING_CAP_PER_ROOM`); an entry is only an id, the bytes lie in IndexedDB.
+ * 2944e #19: until then `slice(-20)` silently threw the OLDEST out at the 21st
+ * — it never arrived, and nobody knew. Now everything queued stays, and only an
+ * attachment over the (generous) cap is refused — with `false`.
  */
-const PENDING_CAP_PER_ROOM = 200;
 
 export const ATTACHMENT_EVENT = "aregoland-attachment-changed";
 
@@ -263,19 +276,20 @@ export interface PendingAttachment {
   scope?: 'group' | 'task';
 }
 
+/** A writer's answer: `ok` as the web's returned, `told` = a write was tried (the state lines re-read). */
+function told(done: { ok: boolean; told: boolean }): boolean {
+  if (done.told) announceCirclePending();
+  return done.ok;
+}
+
+/** Before 2950q only the id lay there — without marks, its own send clears it. */
 export function loadAttachmentPending(roomId: string): WithReceipt<PendingAttachment>[] {
-  return readLocalList<unknown>(PENDING_PREFIX + roomId).flatMap((x): WithReceipt<PendingAttachment>[] => {
-    // Vor 2950q lag nur die Kennung da — ohne Marken räumt sie der eigene Sende-Erfolg.
-    if (typeof x === "string") return [{ attachmentId: x }];
-    if (x && typeof x === "object" && typeof (x as PendingAttachment).attachmentId === "string") return [x as WithReceipt<PendingAttachment>];
-    return [];
-  });
+  if (!cardsReady()) return [];
+  return JSON.parse(circleRead<string>("attachments", { q: "pending", room: roomId })) as WithReceipt<PendingAttachment>[];
 }
 
 export function writeAttachmentPending(roomId: string, items: WithReceipt<PendingAttachment>[]): boolean {
-  const ok = writeLocalList(pendingKey(roomId), items);
-  announceCirclePending();
-  return ok;
+  return told(circleAct("attachments", { op: "write", room: roomId, items: jsonOrNull(items) }));
 }
 
 /**
@@ -288,19 +302,38 @@ export function writeAttachmentPending(roomId: string, items: WithReceipt<Pendin
  * `local-store.ts`), und `listAttachmentPendingRooms()` sieht den Raum weiter.
  */
 export function addAttachmentPending(roomId: string, item: PendingAttachment, ack: AckId = null): boolean {
-  const all = loadAttachmentPending(roomId);
-  if (all.some((x) => x.attachmentId === item.attachmentId)) return true;
   // 2944e #19: voll heisst abweisen und es sagen — nicht still den ältesten opfern.
-  if (all.length >= PENDING_CAP_PER_ROOM) return false;
-  return writeAttachmentPending(roomId, [...all, stampReceipt(item, "group-area", ack)]);
+  return told(circleAct("attachments", {
+    op: "add", room: roomId, item: jsonOrNull(item), stamped: jsonOrNull(stampReceipt(item, "group-area", ack)),
+  }));
 }
 
 export function removeAttachmentPending(roomId: string, attachmentId: string): void {
-  writeAttachmentPending(roomId, loadAttachmentPending(roomId).filter((x) => x.attachmentId !== attachmentId));
+  told(circleAct("attachments", { op: "remove", room: roomId, id: jsonOrNull(attachmentId) }));
 }
 
 export function listAttachmentPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  if (!cardsReady()) return [];
+  return circleRead<string[]>("attachments", { q: "rooms" });
+}
+
+/** Take these attachments out of every line's queue (their bytes are gone). */
+export function dropAttachmentsFromPending(ids: string[]): void {
+  const { told: n } = circleAct<{ told: number }>("attachments", { op: "drop", ids: jsonOrNull(ids) });
+  for (let i = 0; i < n; i++) announceCirclePending();
+}
+
+/**
+ * The sender binding of an attachment (2944e #2, 5.60), at its head and again
+ * once it is whole: the claimed sender must be the line's peer by account,
+ * and a member of the container — the group's member list, or for
+ * `scope: 'task'` the shared task's invited members and its author.
+ */
+export function isAttachmentSenderAdmitted(
+  info: { senderDeviceId: string; groupId: string; scope?: 'group' | 'task' },
+  peerId: string | null,
+): boolean {
+  return circleAsk<boolean>("attachmentHead", { q: "admit", info: JSON.stringify(info), peer: peerId });
 }
 
 /**
@@ -313,6 +346,7 @@ export function listAttachmentPendingRooms(): string[] {
  */
 export async function deleteAttachmentsForGroup(groupId: string): Promise<string[]> {
   if (!groupId) return [];
+  await whenCards();
   const removed: string[] = [];
   try {
     const db = await openDb();
@@ -337,11 +371,7 @@ export async function deleteAttachmentsForGroup(groupId: string): Promise<string
   } catch { /* IDB nicht erreichbar — dann bleiben die Bytes liegen */ }
   for (const id of removed) notifyHolding(id, false);
   if (removed.length > 0) {
-    for (const roomId of listAttachmentPendingRooms()) {
-      const items = loadAttachmentPending(roomId);
-      const keep = items.filter((x) => !removed.includes(x.attachmentId));
-      if (keep.length !== items.length) writeAttachmentPending(roomId, keep);
-    }
+    dropAttachmentsFromPending(removed);
     notify();
   }
   return removed;
@@ -399,15 +429,15 @@ export async function moveAttachmentsForGroup(from: string, to: string): Promise
 // zeigt, weiß nur sein Modul (Pinnwand, Kosten, Stundenplan, Tag), und ein
 // geratenes „zeigt nichts mehr drauf" wäre ein verlorenes Foto.
 
-const ORPHANS_KEY = localKey("aregoland_attachment_orphans", {
+localKey("aregoland_attachment_orphans", {
   stays: "cache",
   why: "Wann der Waisen-Lauf einen Anhang ohne Container zuerst sah — er räumt erst nach einer Frist.",
 });
-/** So lange muss ein Blob verwaist sein, bevor er fällt — deckt einen Umzug oder Wieder-Beitritt. */
-const ORPHAN_GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+// A blob must be orphaned 14 days before it falls (the core's `ORPHAN_GRACE_MS`)
+// — that covers a move or a rejoin.
 
 /**
- * Blobs ohne lebenden Container löschen (nach {@link ORPHAN_GRACE_MS}).
+ * Blobs ohne lebenden Container löschen (nach der Frist von 14 Tagen, im Kern).
  * `isLiveContainer` sagt, ob es die Gruppe bzw. (bei `scope: 'task'`) die
  * Aufgabe hier noch gibt; wirft er, wird nichts geräumt. Liefert die Kennungen
  * der gelöschten Blobs.
@@ -416,10 +446,9 @@ export async function sweepOrphanedAttachments(
   isLiveContainer: (containerId: string, scope: 'group' | 'task') => boolean,
   now: number = Date.now(),
 ): Promise<string[]> {
-  const seenBefore = readLocalRecord(ORPHANS_KEY);
-  const seen: Record<string, number> = {};
-  const doomed: string[] = [];
+  let doomed: string[] = [];
   try {
+    await whenCards();
     const db = await openDb();
     // Erst lesen, dann entscheiden: der Rückruf läuft nicht in der Transaktion.
     // Ein Cursor, kein `getAll` — die DataURLs aller Anhänge auf einmal im
@@ -442,12 +471,7 @@ export async function sweepOrphanedAttachments(
       req.onerror = () => reject(req.error);
       tx.onabort = () => reject(tx.error ?? new Error("attachment listing aborted"));
     });
-    for (const { id, container, scope } of all) {
-      if (container && isLiveContainer(container, scope)) continue;
-      const first = typeof seenBefore[id] === "number" ? seenBefore[id] : now;
-      if (now - first >= ORPHAN_GRACE_MS) doomed.push(id);
-      else seen[id] = first;
-    }
+    doomed = noteOrphanedAttachments(all.map(({ id, container, scope }) => ({ id, live: !!container && isLiveContainer(container, scope) })), now);
     if (doomed.length > 0) {
       await new Promise<void>((resolve) => {
         const tx = db.transaction(STORE, "readwrite");
@@ -461,24 +485,20 @@ export async function sweepOrphanedAttachments(
   } catch {
     return []; // nicht aufräumen ist die sichere Seite
   }
-  writeLocal(ORPHANS_KEY, JSON.stringify(seen));
   for (const id of doomed) notifyHolding(id, false);
   if (doomed.length > 0) {
-    for (const roomId of listAttachmentPendingRooms()) {
-      const items = loadAttachmentPending(roomId);
-      const keep = items.filter((x) => !doomed.includes(x.attachmentId));
-      if (keep.length !== items.length) writeAttachmentPending(roomId, keep);
-    }
+    dropAttachmentsFromPending(doomed);
     notify();
   }
   return doomed;
 }
 
-function readLocalRecord(key: LocalKey): Record<string, number> {
-  try {
-    const raw = JSON.parse(readLocal(key) ?? "{}") as unknown;
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, number> : {};
-  } catch {
-    return {};
-  }
+/**
+ * The orphan run's record (2950d): which blobs stand without a living
+ * container now (`live: false`), when it first saw each, and which have been
+ * orphaned past the grace of 14 days — those it returns, for the caller to
+ * delete. The record keeps only the orphans still in their grace.
+ */
+export function noteOrphanedAttachments(listing: { id: string; live: boolean }[], now: number): string[] {
+  return JSON.parse(circleAct<string>("attachments", { op: "orphans", listing: jsonOrNull(listing), now })) as string[];
 }

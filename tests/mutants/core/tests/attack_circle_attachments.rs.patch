@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/attachment_head.rs b/core/src/cards/circle/attachment_head.rs
+--- a/core/src/cards/circle/attachment_head.rs
++++ b/core/src/cards/circle/attachment_head.rs
+@@ -137,7 +137,8 @@
+ /// `isAttachmentSenderAdmitted(info, peerId)`.
+ fn admit(cx: &Context, ask: &mut Ask, info: &Jv, peer: Option<&Jv>) -> Run<bool> {
+     let sender = info.prop("senderDeviceId").map_err(|_| jsx::type_err())?;
+-    if !peer.is_some_and(Jv::truthy) || !proven(ask, sender, peer) {
++    // mutant (4006): the sender need not be the line's peer
++    if !peer.is_some_and(Jv::truthy) {
+         return Ok(false);
+     }
+     let group = info.get("groupId");

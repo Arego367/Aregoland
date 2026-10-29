@@ -59,6 +59,11 @@
 //!   credits, the own writers, the owner and stored-row rules of a received
 //!   item, a group's clean-up and move — on the credit schedule (`credit`),
 //!   written so that pocket money can use it later.
+//! * `attachments` — the group attachments' records (4006): the queue of
+//!   every line and the orphan run's record; the bytes stay in IndexedDB on
+//!   the web. Their head on the line and its sender binding,
+//!   `attachmentHead`, live in the START module beside the groups: the line
+//!   reads every head before it lays a buffer, from the first connection on.
 //!
 //! * `timetable` — the house timetable (Spaces 6.40, 4003): the record
 //!   `aregoland_timetable_entries`, its writers, the house sync's full
@@ -86,6 +91,10 @@ use serde_json::Value;
 
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod attachment_head;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod attachments;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod family;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -176,6 +185,8 @@ pub enum CircleAction {
     CostSplit(cost_split::CostAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     GroupBudget(group_budget::BudgetAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Attachments(attachments::AttachmentsAction),
 }
 
 #[derive(Debug, Clone)]
@@ -218,6 +229,10 @@ pub enum CircleQuery {
     CostSplit(cost_split::CostQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     GroupBudget(group_budget::BudgetQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Attachments(attachments::AttachmentsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    AttachmentHead(attachment_head::HeadQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -266,6 +281,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             "costSplit" => cost_split::CostAction::parse(body).map(CircleAction::CostSplit),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "groupBudget" => group_budget::BudgetAction::parse(body).map(CircleAction::GroupBudget),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "attachments" => attachments::AttachmentsAction::parse(body).map(CircleAction::Attachments),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -314,6 +331,10 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "costSplit" => cost_split::CostQuery::parse(body).map(CircleQuery::CostSplit),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "groupBudget" => group_budget::BudgetQuery::parse(body).map(CircleQuery::GroupBudget),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "attachments" => attachments::AttachmentsQuery::parse(body).map(CircleQuery::Attachments),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "attachmentHead" => attachment_head::HeadQuery::parse(body).map(CircleQuery::AttachmentHead),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -375,6 +396,10 @@ impl ViewModel for Circle {
             CircleQuery::CostSplit(q) => cost_split::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::GroupBudget(q) => group_budget::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Attachments(q) => attachments::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::AttachmentHead(q) => attachment_head::query(cx, q),
         }
     }
 
@@ -412,6 +437,8 @@ impl ViewModel for Circle {
             CircleAction::CostSplit(a) => cost_split::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::GroupBudget(a) => group_budget::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::Attachments(a) => attachments::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

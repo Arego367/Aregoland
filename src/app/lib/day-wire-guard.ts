@@ -27,6 +27,7 @@
  */
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { MAX_SPAN_DAYS } from "@/app/lib/event-span";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import type {
   CalendarInviteMessage,
   CalendarProposalMessage,
@@ -324,40 +325,32 @@ export function parseResyncOwnEvent(raw: unknown): {
 /** Form einer Anhang-Kennung (`newAttachmentId`: „att-" + 20 Hex). */
 export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
 /**
- * Höchstzahl Stücke eines Anhangs. Ein Stück trägt 14 000 Zeichen DataURL; 600
- * sind gut 8 MB — weit über einem komprimierten Foto (`compressPhotoToDataUrl`),
- * und der Empfänger legt kein Feld mit vier Milliarden Plätzen mehr an.
+ * Pieces of one attachment at most (the core's `ATTACHMENT_MAX_CHUNKS`, which
+ * the head reader applies): a piece carries 14 000 characters of data URL, 600
+ * are some 8 MB — far above a compressed photo — and the receiver no longer
+ * lays an array of four billion places.
  */
 export const ATTACHMENT_MAX_CHUNKS = 600;
 /** Ein Stück ist höchstens 14 000 Zeichen lang (`sendAttachment`); etwas Luft. */
 export const ATTACHMENT_CHUNK_MAX_CHARS = 16_000;
-const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/i;
 
 export function isAttachmentId(v: unknown): v is string {
   return typeof v === "string" && ATTACHMENT_ID_RE.test(v);
 }
 
-/** Der Kopf eines Anhangs, bevor dafür auch nur ein Puffer angelegt wird. */
+/**
+ * The head of an attachment, before a single buffer is laid for it. Card 11
+ * (4006): the reader runs in the core's start module
+ * (`core/src/cards/circle/attachment_head.rs`) — the line asks it from the
+ * first connection on: the id in attachment form, sender and container as
+ * wire ids, the mime as a mime, the kind `group`/`task`, 1…600 pieces; a
+ * malformed receipt id (2950q) is dropped, not the attachment.
+ */
 export function parseAttachmentStart(raw: unknown): {
   senderDeviceId: string; attachmentId: string; mime: string; groupId: string;
   scope?: "group" | "task"; totalChunks: number; ob?: string;
 } | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isAttachmentId(o.attachmentId) || !isWireId(o.senderDeviceId) || !isWireId(o.groupId)) return null;
-  if (typeof o.mime !== "string" || !MIME_RE.test(o.mime)) return null;
-  if (o.scope !== undefined && o.scope !== "group" && o.scope !== "task") return null;
-  const n = o.totalChunks;
-  if (typeof n !== "number" || !Number.isInteger(n) || n <= 0 || n > ATTACHMENT_MAX_CHUNKS) return null;
-  return {
-    senderDeviceId: o.senderDeviceId,
-    attachmentId: o.attachmentId,
-    mime: o.mime,
-    groupId: o.groupId,
-    ...(o.scope ? { scope: o.scope as "group" | "task" } : {}),
-    totalChunks: n,
-    // 2950q: the receipt id travels with the head; a malformed one is dropped,
-    // not the attachment — it then goes unacknowledged, as before 2950q.
-    ...(isWireId(o._ob) ? { ob: o._ob } : {}),
-  };
+  const text = JSON.stringify(raw);
+  if (text === undefined) return null;
+  return JSON.parse(queryCard<string>(CoreCard.Circle, { attachmentHead: { q: "read", head: text } })) as ReturnType<typeof parseAttachmentStart>;
 }

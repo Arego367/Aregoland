@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/attachments.rs b/core/src/cards/circle/attachments.rs
+--- a/core/src/cards/circle/attachments.rs
++++ b/core/src/cards/circle/attachments.rs
+@@ -172,7 +172,8 @@
+             return Ok(done(true, false));
+         }
+     }
+-    if all.len() >= PENDING_CAP_PER_ROOM {
++    // mutant (4006): the cap lets one more in
++    if all.len() > PENDING_CAP_PER_ROOM {
+         return Ok(done(false, false));
+     }
+     let mut next = all;

@@ -2,7 +2,7 @@
  * The web side of card 11's area parts in the core (`core/src/cards/circle/`:
  * `pinboard`, `bring`, `poll`, `food`, the moments' parts): how the adapters
  * (`pinboard.ts`, `bring-list.ts`, `poll.ts`, `food-offers.ts`, `moment-*.ts`, `moments.ts`) ask
- * and act.
+ * and act — and the group attachments (`attachments`, `attachmentHead`, 4006).
  *
  * Records cross as JSON text — the stored records keep the member order and
  * the exact strings the members sent. While a part runs it may need answers
@@ -20,6 +20,7 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { handedOverOwnerIds, loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
+import { loadTasks } from "@/app/lib/tasks";
 
 /**
  * The area parts of card 11 in the core, the moments' records of this device
@@ -27,9 +28,11 @@ import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
  * budget (`groupBudget`, 4004a), the food offers (`food`, 4002a), the house
  * timetable (`timetable`, 4003, START module) and the area switches
  * (`areaSwitches`, 4005, START module beside the groups, asked synchronously
- * from the start on by `group-areas.ts` and `group-area-gate.ts`).
+ * from the start on by `group-areas.ts` and `group-area-gate.ts`), the group
+ * attachments' records (`attachments`, 4006) and their head and sender
+ * binding (`attachmentHead`, START module: the line reads every head).
  */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "timetable" | "areaSwitches";
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "timetable" | "areaSwitches" | "attachments" | "attachmentHead";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {
@@ -93,6 +96,12 @@ const RULES: Record<string, (...args: unknown[]) => unknown> = {
       prev = t;
     }
     return texts.map((t) => rank.get(t));
+  },
+  // A shared task's attachment senders (4006, 5.60): its invited members and
+  // its author; `null` when the task is not here. Throws as `loadTasks` does.
+  taskAllowed: (id) => {
+    const task = loadTasks().find((t) => t.id === id);
+    return task ? [...(task.invitedMembers ?? []).map((m) => m.deviceId), ...(task.invitedBy ? [task.invitedBy] : [])] : null;
   },
   // NaN does not cross as JSON: `null`.
   dateParse: (s) => {

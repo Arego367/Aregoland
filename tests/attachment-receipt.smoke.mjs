@@ -74,6 +74,8 @@ globalThis.indexedDB = {
   },
 };
 
+// 4006: the queue of every line lives in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { parseAttachmentStart } = await import("../src/app/lib/day-wire-guard.ts");
 const att = await import("../src/app/lib/group-attachments.ts");
 const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
