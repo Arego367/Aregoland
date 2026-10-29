@@ -50,6 +50,8 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
 globalThis.indexedDB = makeIndexedDB().indexedDB;
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const M = await import("../src/app/lib/moments.ts");
 
 let failed = 0;

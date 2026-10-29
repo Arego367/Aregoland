@@ -100,6 +100,8 @@ globalThis.window = {
 };
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { addOwnMoment, initMomentSync } = await import("../src/app/lib/moments.ts");
 const { getDeviceSync } = await import("../src/app/lib/device-sync.ts");
 

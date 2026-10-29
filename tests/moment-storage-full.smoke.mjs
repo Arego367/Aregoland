@@ -92,6 +92,8 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", display
 // 2950d: ein fremder Moment wird nur von jemandem angenommen, den ich kenne.
 store.set("aregoland_contacts", JSON.stringify([{ deviceId: "MIA", name: "Mia" }]));
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   addOwnMoment, addOwnMomentComment, addMomentPending, applyReceivedMoment,
   initMomentSync, loadMomentPending, loadMoments, momentsStorageFailure,

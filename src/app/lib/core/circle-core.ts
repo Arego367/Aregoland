@@ -1,22 +1,28 @@
 /**
  * The web side of card 11's area parts in the core (`core/src/cards/circle/`:
- * `pinboard`, `bring`, `poll`): how the area adapters (`pinboard.ts`,
- * `bring-list.ts`, `poll.ts`) ask and act.
+ * `pinboard`, `bring`, `poll`, the moments' parts): how the adapters
+ * (`pinboard.ts`, `bring-list.ts`, `poll.ts`, `moment-*.ts`, `moments.ts`) ask
+ * and act.
  *
  * Records cross as JSON text — the stored records keep the member order and
  * the exact strings the members sent. While a part runs it may need answers
  * that are not the core's own (`ask.rs`): whether two device ids are one
- * account (`isSenderAccountProven`, card 4) and what `Date.parse` makes of a
- * stamp that is not in the `toISOString` form. It then answers `{need}`; the
+ * account (`isSenderAccountProven`, card 4), what `Date.parse` makes of a
+ * stamp that is not in the `toISOString` form, and for the moments' feed
+ * (4000b) a group's members, its handed-over owners, its founder anchor and
+ * proof, and a fresh id. It then answers `{need}`; the
  * answers are given here and it is asked again. Where the web code threw a
  * `TypeError` (a `null` in a stored list), the core refuses and this file
  * throws the `TypeError`.
  */
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { handedOverOwnerIds, loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { founderAnchorOf } from "@/app/lib/group-founder-binding";
+import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
 
-/** The area parts of card 11 in the core, and the moments' records of this device (4000a). */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep";
+/** The area parts of card 11 in the core, the moments' records of this device (4000a) and their feed store (4000b). */
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {
@@ -25,9 +31,33 @@ interface CircleNeed {
   args: (string | null)[];
 }
 
+/**
+ * 4000b: a web function that may throw answers with its error's name; the
+ * core throws it where the code uses the answer — a batched run must not throw
+ * for a question the code never reaches.
+ */
+function tried(fn: () => unknown): unknown {
+  try {
+    return fn();
+  } catch (err) {
+    return { $throws: err instanceof Error ? err.name : "Error" };
+  }
+}
+
 /** The answers the web gives (see the head). */
 const RULES: Record<string, (...args: unknown[]) => unknown> = {
   accountProven: (a, b) => isSenderAccountProven(a as string, b as string),
+  // The moments' moderation rule (4000b): card 11's groups in the start module, card 4's proofs.
+  groupMembers: (id) => tried(() => loadGroupMembers(id as string)),
+  handedOver: (id) => tried(() => [...handedOverOwnerIds(id as string)]),
+  founderAnchor: (id) => tried(() => founderAnchorOf(id as string)),
+  founderActor: (g, d) => tried(() => isProvenFounderActor(g as string, d as string)),
+  // A new moment's or comment's id (`newMomentId` in `moments.ts`): 12 random bytes.
+  freshId: (prefix) => {
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    return `${prefix as string}${Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  },
   // NaN does not cross as JSON: `null`.
   dateParse: (s) => {
     const ms = Date.parse(s as string);

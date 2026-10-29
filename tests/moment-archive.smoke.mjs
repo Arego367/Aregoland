@@ -75,6 +75,8 @@ const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
 const idb = makeIndexedDB({ fail: () => idbTot });
 globalThis.indexedDB = idb.indexedDB;
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   addOwnMoment, loadMoments, drainMomentOverflow, removeMomentLocal,
   applyRemoteMomentRevoke, removeGroupMomentsLocal, moveGroupMomentsLocal,

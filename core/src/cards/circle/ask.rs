@@ -88,6 +88,77 @@ impl Ask {
         self.account_proven(a, b)
     }
 
+    /// An answer of a web function that may throw: `{"$throws": name}` is
+    /// thrown here, where the code uses it (4000b).
+    fn thrown(v: &Value) -> Result<(), CoreError> {
+        match v.get("$throws") {
+            Some(Value::String(n)) if n == "TypeError" => Err(crate::cards::cooking::jsx::type_err()),
+            Some(n) => Err(CoreError::Format(format!("the web threw {n}"))),
+            None => Ok(()),
+        }
+    }
+
+    /// `loadGroupMembers(id)` (stand-in: none).
+    pub fn group_members(&mut self, id: Option<&Jv>) -> Run<Vec<Jv>> {
+        match self.get("groupMembers", vec![text(id)]) {
+            None => Ok(Vec::new()),
+            Some(v) => {
+                Self::thrown(&v)?;
+                match v {
+                    Value::Array(a) => Ok(a.iter().map(Jv::from_value).collect()),
+                    _ => Err(Halt::Err(CoreError::Format("groupMembers: no list".into()))),
+                }
+            }
+        }
+    }
+
+    /// `[...handedOverOwnerIds(id)]` (stand-in: none).
+    pub fn handed_over(&mut self, id: &Jv) -> Run<Vec<Vec<u16>>> {
+        match self.get("handedOver", vec![text(Some(id))]) {
+            None => Ok(Vec::new()),
+            Some(v) => {
+                Self::thrown(&v)?;
+                match v {
+                    Value::Array(a) => Ok(a.iter().filter_map(|x| x.as_str().map(|s| s.encode_utf16().collect())).collect()),
+                    _ => Err(Halt::Err(CoreError::Format("handedOver: no list".into()))),
+                }
+            }
+        }
+    }
+
+    /// `founderAnchorOf(id)` (stand-in: `null`).
+    pub fn founder_anchor(&mut self, id: &Jv) -> Run<Option<String>> {
+        match self.get("founderAnchor", vec![text(Some(id))]) {
+            None => Ok(None),
+            Some(v) => {
+                Self::thrown(&v)?;
+                Ok(v.as_str().map(str::to_string))
+            }
+        }
+    }
+
+    /// `isProvenFounderActor(groupId, deviceId)` (stand-in: `false`).
+    pub fn founder_actor(&mut self, group: &Jv, device: Option<&Jv>) -> Run<bool> {
+        match self.get("founderActor", vec![text(Some(group)), text(device)]) {
+            None => Ok(false),
+            Some(v) => {
+                Self::thrown(&v)?;
+                Ok(v == Value::Bool(true))
+            }
+        }
+    }
+
+    /// A fresh id `<prefix><24 hex digits>` (the web's randomness). The run
+    /// stops at once while it is missing: nothing after it may run on a
+    /// stand-in.
+    pub fn fresh_id(&mut self, prefix: &str) -> Run<Jv> {
+        match self.get("freshId", vec![Value::String(Jv::s(prefix).text())]) {
+            Some(Value::String(id)) => Ok(Jv::s(&id)),
+            Some(_) => Err(Halt::Err(CoreError::Format("freshId: no text".into()))),
+            None => Err(Halt::Need),
+        }
+    }
+
     /// `Date.parse(s)` of a string: `None` is `NaN`.
     pub fn date_parse(&mut self, s: &[u16]) -> Option<f64> {
         if let Some(ms) = iso_ms(s) {

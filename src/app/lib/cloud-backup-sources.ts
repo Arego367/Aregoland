@@ -20,6 +20,7 @@ import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 import { kreisBinarySource } from '@/app/lib/moment-archive';
 import { migrateInlineMomentMedia, sweepOrphanedMomentMedia, drainMomentOverflow } from '@/app/lib/moments';
+import { whenCards } from '@/app/lib/core/app-core';
 import { sweepOrphanedAttachments } from '@/app/lib/group-attachments';
 import { loadGroupMembers, loadGroupMeta } from '@/app/lib/menschen-group-members';
 import { loadTasks } from '@/app/lib/tasks';
@@ -80,7 +81,9 @@ export function initCloudBackupSources(): void {
   // zuerst, bliebe der Alt-Bestand für immer über dem Deckel warm liegen. Der
   // Aufräum-Lauf kommt zuletzt, weil er den kalten Bestand mitlesen muss, um ihm
   // seine Bilder nicht wegzunehmen.
-  void migrateInlineMomentMedia()
+  // 4000b: the feed is card 11's in the core's cards module — the run waits for it.
+  void whenCards()
+    .then(() => migrateInlineMomentMedia())
     .then(() => drainMomentOverflow())
     .then(() => sweepOrphanedMomentMedia())
     .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });

@@ -60,6 +60,8 @@ if (typeof globalThis.CustomEvent !== "function") globalThis.CustomEvent = class
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, signData } = await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const groups = await import("../src/app/lib/menschen-group-members.ts");

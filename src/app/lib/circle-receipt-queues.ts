@@ -40,7 +40,7 @@ import {
 import { circleSending } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { listLocalKeys } from "@/app/lib/local-store";
-import { CoreCard, queryCardOr } from "@/app/lib/core/app-core";
+import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
 
 /** A queue whose operations are built on first use — never at load (see the head). */
 function lazyQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
@@ -94,8 +94,13 @@ export const budgetReceipts = lazyQueue<PendingBudgetItem>("group-area", {
   load: (roomId) => loadBudgetPending(roomId) as WithReceipt<PendingBudgetItem>[],
   write: writeBudgetPending,
 });
+/**
+ * 4000b: the moments' queues live in the core's cards module — while it loads
+ * they read as empty (nothing found, nothing written: every operation writes
+ * only what it changed), the next run after it stands sees them.
+ */
 export const momentReceipts = lazyQueue<PendingMomentItem>("group-moment", {
-  load: (roomId) => loadMomentPending(roomId) as WithReceipt<PendingMomentItem>[],
+  load: (roomId) => (cardsReady() ? loadMomentPending(roomId) : []) as WithReceipt<PendingMomentItem>[],
   write: writeMomentPending,
 });
 /**
@@ -198,7 +203,7 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
     groupOf: (p) => p.item?.groupId || null, keyOf: (p) => circleSending("cost", p.item?.id ?? "") }),
   scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending,
     groupOf: (p) => p.item?.groupId || null, keyOf: (p) => circleSending("budget", budgetSendingKey(p)) }),
-  scan<PendingMomentItem>({ ops: momentReceipts, rooms: listMomentPendingRooms, load: loadMomentPending,
+  scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending,
     groupOf: (m, momentGroup) => (m.kind === "post" ? m.moment?.groupId : m.kind === "revoke" ? m.groupId : undefined) || momentGroup(m.momentId),
     keyOf: momentKey }),
   // A task proof (`scope: 'task'`) belongs to no circle — it joins no group row.

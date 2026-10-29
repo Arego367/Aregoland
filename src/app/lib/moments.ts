@@ -10,25 +10,24 @@
  */
 
 import { loadTakeTags } from "@/app/lib/moment-media-receive";
-import { announceCirclePending, noteCircleParked, receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { isChildAccount } from "@/app/lib/child-lock";
-import { sendablePlace } from "@/app/lib/photo-capture-info";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { listIdentities } from "@/app/lib/identities/registry";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadGroupMembers, isVouchedGroupCoMember, handedOverOwnerIds } from "@/app/lib/menschen-group-members";
+import { loadGroupMembers, isVouchedGroupCoMember } from "@/app/lib/menschen-group-members";
 import { isUnknownSender } from "@/app/lib/menschen-unknown";
 import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
-import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { writeLocal, readLocal, dropLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { readStorage, type StorageRead } from "@/app/lib/storage-read";
 import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
@@ -54,7 +53,10 @@ export interface MomentHeart {
 
 /** Aktive Herzen (Rücknahme-Notizen ausgefiltert) — für Zähler und Anzeige. */
 export function activeHearts(moment: Moment): MomentHeart[] {
-  return (moment.hearts ?? []).filter((h) => h.on !== false);
+  const active = readersOf(moment).active;
+  // `moment.hearts` of `null`/`undefined` threw.
+  if (active === null) throw new TypeError("Cannot read properties of a nullish moment (reading 'hearts')");
+  return JSON.parse(active) as MomentHeart[];
 }
 
 /** Kommentar (Insert-only, Union per `id`). */
@@ -185,10 +187,9 @@ export interface Moment extends MomentWire {
  * die sie gebaut ist — darum gibt es keinen Griff, der nur eine von beiden setzt.
  */
 function groupOf(source: Moment): { groupId?: string; groupIdVetted?: true } {
-  if (!source.groupId) return {};
-  return source.groupIdVetted
-    ? { groupId: source.groupId, groupIdVetted: true }
-    : { groupId: source.groupId };
+  // 4000b: the rule is the core's (`moment_feed.rs`); it reads only these two.
+  const pair = source === null || source === undefined ? source : { groupId: source.groupId, groupIdVetted: source.groupIdVetted };
+  return JSON.parse(feedRead<string>({ q: "groupOf", moment: jsonOrNull(pair) })) as { groupId?: string; groupIdVetted?: true };
 }
 
 /**
@@ -238,8 +239,7 @@ function groupOfMerge(primary: Moment, other: Moment, stored?: Moment): {
  * des Pakets. Zwei Fassungen liefen auseinander.
  */
 export function moderationGroupIdOf(moment: Moment | null | undefined): string {
-  if (!moment?.groupIdVetted) return "";
-  return typeof moment.groupId === "string" ? moment.groupId : "";
+  return readersOf(moment).modGroup;
 }
 
 /**
@@ -253,9 +253,7 @@ export function moderationGroupIdOf(moment: Moment | null | undefined): string {
  * Empfänger prüft ihn gegen seinen eigenen Spiegel und verwirft ihn dann.
  */
 export function sendingGroupIdOfMoment(momentId: string): string | undefined {
-  if (!momentId) return undefined;
-  const m = loadMoments().find((x) => x.id === momentId);
-  return typeof m?.groupId === "string" && m.groupId ? m.groupId : undefined;
+  return feedRead<string | null>({ q: "sendingGroup", id: jsonOrNull(momentId) }) ?? undefined;
 }
 
 /**
@@ -281,58 +279,10 @@ function sanitizeModerators(list: unknown): string[] | undefined {
   return clean.length ? clean : undefined;
 }
 
-/**
- * Erkennt der AUTOR dieses Geräts Moderation an diesem Moment an? Gelesen wird
- * `moment.moderators` — die Liste, die der Autor beim Posten aus SEINEM Spiegel
- * mitgegeben hat (11.27).
- *
- * Konto-gebunden verglichen: der Eintrag trägt die Kennung eines Geräts, gehandelt
- * wird von irgendeinem Gerät derselben Person — sonst verlöre eine Gründerin ihr
- * Recht, sobald sie am Zweitgerät sitzt.
- *
- * Fail-closed: keine Liste = niemand. Das trifft den Bestand von vor dieser
- * Änderung und Momente aus einer älteren App-Fassung.
- */
-function isDesignatedModerator(moment: Moment, deviceId: string): boolean {
-  const list = sanitizeModerators(moment.moderators);
-  if (!list) return false;
-  if (list.some((id) => id === deviceId || isSenderAccountProven(id, deviceId))) return true;
-  // 2950n: the author named an owner who has since handed the group over
-  // (checked chain, card 11.41). The right goes with the group: whoever is
-  // `owner` in MY mirror now may moderate what the author entrusted to a
-  // former owner — otherwise every moment from before the handover would be
-  // beyond moderation for good.
-  const handedGroupId = moderationGroupIdOf(moment);
-  const formerOwners = handedOverOwnerIds(handedGroupId);
-  if (formerOwners.size > 0 && list.some((id) => formerOwners.has(id))
-    && loadGroupMembers(handedGroupId).some((m) => m.role === "owner"
-      && (m.deviceId === deviceId || isSenderAccountProven(m.deviceId, deviceId)))) return true;
-  // 1673: Die Gründerin am Ersatzgerät. Die Liste des Autors benennt ihren
-  // Mitglieds-Eintrag — ein Gerät, das inzwischen abgemeldet sein kann, und
-  // dann verbindet nichts mehr das handelnde Gerät mit dieser Kennung. Bei einer
-  // GEBUNDENEN Gruppe muss es das auch nicht: der Autor hat die Gründerin
-  // benannt, wenn seine Liste den Eintrag trägt, der in MEINEM Spiegel `owner`
-  // ist — und der entsteht dort ausschließlich aus dem Gründer-Nachweis gegen
-  // den Anker (11.35). Dass das handelnde Gerät für diesen Anker steht, sagt
-  // der geprüfte Gründer-Beleg. Beide Quellen bleiben also nötig.
-  const groupId = moderationGroupIdOf(moment);
-  if (!isProvenBoundFounder(groupId, deviceId)) return false;
-  const owners = new Set(loadGroupMembers(groupId).filter((m) => m.role === "owner").map((m) => m.deviceId));
-  return list.some((id) => owners.has(id));
-}
-
-/**
- * Steht `deviceId` nachweislich für den Anker der GEBUNDENEN Gruppe (1673)?
- * Bei einer Kennung der alten Sorte immer nein — sie hat keinen Anker, den ein
- * Beleg treffen könnte. Und nur für eine Gruppe, die ich kenne.
- */
-function isProvenBoundFounder(groupId: string, deviceId: string): boolean {
-  if (!groupId || !deviceId || founderAnchorOf(groupId) === null) return false;
-  if (loadGroupMembers(groupId).length === 0) return false;
-  // 2950n: handed over — the anchor speaks for the founder, and she left.
-  if (handedOverOwnerIds(groupId).size > 0) return false;
-  return isProvenFounderActor(groupId, deviceId);
-}
+// Wer als Moderation anerkannt ist (die Liste des AUTORS, konto-gebunden, mit
+// der Übergabe-Kette 2950n und der Gründerin am Ersatzgerät 1673) und was den
+// gebundenen Gründer ausweist, steht seit 4000b im Kern
+// (`core/src/cards/circle/moment_feed.rs`, `designated`/`bound_founder`).
 
 /**
  * Darf `deviceId` DIESEN Moment entfernen? Die eine Regel für Anzeige UND Annahme.
@@ -362,16 +312,57 @@ function isProvenBoundFounder(groupId: string, deviceId: string): boolean {
  * ihre Gründerin (Deckblatt 1380), und diese Regel hier ersetzt sie nicht.
  */
 export function mayModerateMoment(moment: Moment | null | undefined, deviceId: string | null | undefined): boolean {
-  if (!moment || !deviceId) return false;
-  const groupId = moderationGroupIdOf(moment);
-  if (!groupId) return false;
-  if (!isDesignatedModerator(moment, deviceId)) return false;
-  return mayModerateGroup(groupId, deviceId);
+  // 4000b: the core reads only these three of the moment.
+  const m = !moment ? moment : { groupId: moment.groupId, groupIdVetted: moment.groupIdVetted, moderators: moment.moderators };
+  return circleAsk<boolean>("momentFeed", { q: "mayModerate", moment: jsonOrNull(m), deviceId: jsonOrNull(deviceId) });
 }
 
 /** Ist der Moment eine Entfernungs-Markierung (Inhalt weg, Zeile bleibt)? */
 export function isMomentRemoved(moment: Moment | null | undefined): boolean {
-  return !!moment?.removedBy;
+  return readersOf(moment).removed;
+}
+
+// ── Der Kern (4000b) ────────────────────────────────────────────────────────
+//
+// Der Feed `aregoland_moments` mit seiner Empfänger-Tabelle, Deckel und faire
+// Auswahl für den kalten Bestand, die Lösch-Spur, die Warteschlange je
+// Leitung, die Leser, die Moderations-Regel und die eigenen Schreiber laufen im
+// Kern (`core/src/cards/circle/moment_feed.rs`, Karten-Modul, card 0.134.5).
+// Hier bleibt, was nicht des Kerns ist: der kalte Bestand und die Bytes
+// (IndexedDB, 11.37 — der Kern hat dort keine Tür) samt ihrer Reihe, die kleine
+// Fassung eines Mediums, der Geräte-Spiegel, die Ereignisse, die Quittungs-
+// Marken eines wartenden Pakets und das Sende-Buch. Wer hier liest, wartet auf
+// das Karten-Modul (`whenCards()`): die Empfänger, die Nachreiche-Läufe, der
+// Topf; die Kreis-Warteschlangen lesen es als leer, solange es lädt.
+
+function feedRead<T>(question: Record<string, unknown>): T {
+  return circleRead<T>("momentFeed", question);
+}
+
+function feedAct<T>(action: Record<string, unknown>): T {
+  return circleAct<T>("momentFeed", action);
+}
+
+interface FeedReaders {
+  removed: boolean;
+  hasMedia: boolean;
+  kind: MomentMediaKind | null;
+  modGroup: string;
+  /** JSON text of the active hearts; `null` for a nullish moment. */
+  active: string | null;
+}
+
+/**
+ * The readers over one moment — the core reads only these members; of the
+ * bytes only whether they are there (a data URL is never sent across).
+ */
+function readersOf(moment: Moment | null | undefined): FeedReaders {
+  const m = !moment || typeof moment !== "object" ? moment : {
+    removedBy: moment.removedBy, mediaId: moment.mediaId, mediaKind: moment.mediaKind,
+    photo: !!moment.photo, video: !!moment.video,
+    groupId: moment.groupId, groupIdVetted: moment.groupIdVetted, hearts: moment.hearts,
+  };
+  return feedRead<FeedReaders>({ q: "readers", moment: jsonOrNull(m) });
 }
 
 // ── Die Medien-Grenze (1461) ─────────────────────────────────────────────────
@@ -390,15 +381,12 @@ export function isMomentRemoved(moment: Moment | null | undefined): boolean {
 
 /** Trägt der Moment ein Medium — egal ob als Verweis oder (noch) als Bytes? */
 export function momentHasMedia(moment: Moment | null | undefined): boolean {
-  return !!(moment?.mediaId || moment?.photo || moment?.video);
+  return readersOf(moment).hasMedia;
 }
 
 /** Foto oder Video, OHNE die Bytes anzufassen (`null` = kein Medium). */
 export function momentMediaKind(moment: Moment | null | undefined): MomentMediaKind | null {
-  if (moment?.mediaKind) return moment.mediaKind;
-  if (moment?.video) return "video";
-  if (moment?.photo) return "photo";
-  return null;
+  return readersOf(moment).kind;
 }
 
 /**
@@ -668,22 +656,11 @@ export const MOMENT_RECIPIENT_LISTS_KEY = localKey("aregoland_moments_recipients
 type RecipientList = Moment["recipients"];
 type RecipientTable = Record<string, RecipientList>;
 
-/** A list shorter than this stays in its entry — the pointer would cost about as much. */
-const RECIPIENT_LIST_MIN = 3;
-
-/** cyrb53: a 53-bit string hash — the key of a list (collisions are checked anyway). */
-function hash53(str: string): string {
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-
+/**
+ * The stored lists, read as the store's own form (`moment_feed.rs` writes
+ * them) — only for the daily sweep below, which goes with the media sweep's
+ * reference sets into the core with 4000d.
+ */
 function readRecipientTable(): RecipientTable {
   try {
     const raw = JSON.parse(localStorage.getItem(MOMENT_RECIPIENT_LISTS_KEY) ?? "{}");
@@ -694,57 +671,6 @@ function readRecipientTable(): RecipientTable {
   } catch {
     return {};
   }
-}
-
-/** The key of this list in the table — added if new. `changed` tells the caller to write the table. */
-function recipientRef(list: RecipientList, table: RecipientTable, changed: { v: boolean }): string {
-  const json = JSON.stringify(list);
-  const base = `rl-${hash53(json)}`;
-  for (let n = 0; ; n++) {
-    const key = n === 0 ? base : `${base}-${n}`;
-    const have = table[key];
-    if (have === undefined) { table[key] = list; changed.v = true; return key; }
-    if (JSON.stringify(have) === json) return key;
-  }
-}
-
-/** Stored form: the list goes into the table, the entry keeps its key. */
-function compactMoment(m: Moment, table: RecipientTable, changed: { v: boolean }): Moment {
-  if (!m || !Array.isArray(m.recipients) || m.recipients.length < RECIPIENT_LIST_MIN) return m;
-  const { recipients, ...rest } = m;
-  return { ...rest, recipientsRef: recipientRef(recipients, table, changed) } as Moment;
-}
-
-/**
- * Handed-out form: the list filled in. An entry whose list is missing from the
- * table (a damaged or half-restored store) keeps an empty list — it is shown in
- * no group and sent to nobody, never to someone it was not meant for.
- */
-function expandMoment(m: Moment, table: RecipientTable): Moment {
-  if (!m || typeof m !== "object" || typeof m.recipientsRef !== "string") return m;
-  const { recipientsRef, ...rest } = m;
-  return { ...rest, recipients: table[recipientsRef] ?? [] } as Moment;
-}
-
-/** Write the table first, then the entries: an entry never points at a list that is not stored. */
-function storeCompact(key: LocalKey, entries: unknown[], table: RecipientTable, changed: { v: boolean }): boolean {
-  if (changed.v && !writeLocal(MOMENT_RECIPIENT_LISTS_KEY, JSON.stringify(table))) return false;
-  return writeLocal(key, JSON.stringify(entries));
-}
-
-/** The feed in its stored form (1490bi) — every writer of the feed goes through here. */
-function storeFeed(list: Moment[]): boolean {
-  const table = readRecipientTable();
-  const changed = { v: false };
-  return storeCompact(MOMENTS_KEY, list.map((m) => compactMoment(m, table, changed)), table, changed);
-}
-
-/** One line's outbox in its stored form — a waiting post points at its list like a feed entry. */
-function storePending(roomId: string, items: PendingMomentItem[]): boolean {
-  const table = readRecipientTable();
-  const changed = { v: false };
-  const out = items.map((x) => (x?.kind === "post" && x.moment ? { ...x, moment: compactMoment(x.moment, table, changed) } : x));
-  return storeCompact(pendingKey(roomId), out, table, changed);
 }
 
 /**
@@ -789,26 +715,14 @@ function sweepRecipientLists(): void {
  * Handy liegt 3–6× darüber (**P10**). Wie viele Momente ein Mensch am Ende
  * SIEHT, ist eine andere Frage und gehört zu Idee 1490.
  */
-const MOMENTS_CAP = 200;
-/**
- * Wie viele Momente EIN Durchgang des Umzugs mitnimmt. Der Umzug läuft in
- * Schleife weiter, solange noch etwas über dem Deckel liegt — die Stückelung
- * hält nur die einzelne Datenbank-Transaktion klein.
- */
-const MOMENTS_ARCHIVE_BATCH = 200;
+// 4000b: `MOMENTS_CAP` (200) and the batch of one pass (200) are the core's.
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const MOMENTS_PENDING_PREFIX = "aregoland_moments_pending_";
 const PENDING_PREFIX = MOMENTS_PENDING_PREFIX;
-/**
- * Deckel je Leitung, damit die Outbox nicht wuchert. Seit 1461 trägt ein
- * wartender Post nur die Speicher-Form (ohne Bytes), ein Eintrag ist klein —
- * darum großzügig (2950d: vorher 20, und der 21. verdrängte still den ältesten).
- * Ist er erreicht, weist `addMomentPending` das NEUE Paket ab.
- */
-const PENDING_CAP_PER_ROOM = 200;
+// 4000b: the cap per line (200, 2950d: the NEW entry is refused) is the core's.
 
 export const MOMENTS_EVENT = "aregoland-moments-changed";
 
@@ -819,63 +733,28 @@ function notify(): void {
 
 export function loadMoments(): Moment[] {
   // **Bewusst OHNE Nachhol-Brett** — eine der benannten Ausnahmen von der
-  // Lese-Regel aus `0 App Module.md` 0.48 (1409n).
-  //
-  // Die Momente sind der eine Topf, fuer den das Brett ausdruecklich NICHT
-  // gedacht ist: ein Moment mit Video passt gar nicht darauf, und grosse
-  // Inhalte kuerzen stattdessen ihren eigenen Bestand und sagen es. Und 1381 hat
-  // hier den umgekehrten Vertrag festgelegt: was nicht abgelegt wurde, wird
-  // NICHT gezeigt und nicht behauptet — der Mensch sieht die Absage
-  // (`momentsStorageFailure`), nicht einen Moment, den es nirgends gibt.
+  // Lese-Regel aus `0 App Module.md` 0.48 (1409n): was nicht abgelegt wurde,
+  // wird NICHT gezeigt und nicht behauptet (1381). Der Kern liest den Speicher
+  // selbst (`committed`) und füllt die Empfänger-Listen ein (1490bi).
   // Festgenagelt in `tests/moment-storage-full.smoke.mjs` (im Gate).
-  try {
-    const raw = JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    // 1490bi: the lists are read only when an entry points at one.
-    if (!raw.some((m) => typeof m?.recipientsRef === "string")) return raw;
-    const table = readRecipientTable();
-    return raw.map((m: Moment) => expandMoment(m, table));
-  } catch {
-    return [];
-  }
+  return JSON.parse(feedRead<string>({ q: "load" })) as Moment[];
 }
 
 /**
- * Den Momente-Topf schreiben. **`false` heißt: es liegt nichts** — der Aufrufer
- * darf ab da nichts behaupten, was er nicht getan hat (1381).
- *
- * Vorher schluckte diese Stelle einen vollen Speicher stillschweigend, und jeder
- * Aufrufer lief weiter, als wäre geschrieben worden: die Meldung „Neuer Moment"
- * ging raus, der Moment reiste an die eigenen Geräte — und der Verteiler nahm ihn
- * dem Schwestergerät beim nächsten Delta wieder weg, weil er einen Eintrag, den er
- * hier nicht wiederfindet, als GELÖSCHT las. Aus dem stillen `catch` wurde damit
- * eine Löschung auf allen Geräten.
- *
- * DIE ZWEITE HÄLFTE DAVON IST SEIT 1445 ZU: ein fehlender Eintrag ist ohne Beleg
- * keine Löschung mehr ({@link momentSyncState}). Die erste steht unverändert —
- * was nicht liegt, wird nicht gemeldet und nicht weitergereicht.
- *
- * Gemessen (1381a): der Fall ist nicht theoretisch. Der Deckel liegt bei ~5 MiB
- * für die ganze App; ein Moment mit einem normalen Foto kostete damals ~155 KB,
- * ein Kurzvideo an der 3-MB-Grenze allein ~4,2 MB — Schluss war bei rund 23–33
- * Momenten mit Foto bzw. beim ersten Video, und der 200er-Deckel unten wurde nie
- * erreicht. SEIT 1461 LIEGEN DIE BYTES NICHT MEHR HIER (`moment-media.ts`), der
- * Eintrag ist klein und der Deckel ist erreichbar geworden. Was an ihm hängt,
- * steht bei {@link MOMENTS_CAP}.
+ * Den Momente-Topf schreiben — neueste zuerst, in der Speicher-Form (1490bi).
+ * **`false` heißt: es liegt nichts** — der Aufrufer darf ab da nichts
+ * behaupten, was er nicht getan hat (1381; seit 1445 ist ein fehlender Eintrag
+ * ohne Beleg auch keine Löschung mehr, {@link momentSyncState}). Über dem
+ * Deckel wird NICHTS abgeschnitten (1493): der Umzug holt es ab.
  */
 function writeMoments(moments: Moment[]): boolean {
-  // Neueste zuerst halten. Der Stempel wird defensiv gelesen: ein Eintrag ohne
-  // `createdAt` (Alt-Bestand, fremder App-Stand) darf die Sortierung nicht
-  // werfen — sonst bliebe der ganze Schreibvorgang liegen.
-  const sorted = [...moments].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? ""));
-  // HIER WIRD NICHTS MEHR ABGESCHNITTEN (1493). Was über dem Deckel liegt, holt
-  // der Umzug gleich ab und legt es in den kalten Bestand; erst DANACH fällt es
-  // aus dem warmen Teil. Diese Reihenfolge ist die ganze Reparatur — ein Schnitt
-  // an dieser Stelle wäre wieder eine Löschung, und zwar eine, die niemand
-  // erfährt.
-  const ok = storeFeed(sorted);
-  if (ok && sorted.length > MOMENTS_CAP) scheduleMomentDrain();
-  return ok;
+  return written(feedAct<{ ok: boolean; drain: boolean }>({ op: "write", list: jsonOrNull(moments) }));
+}
+
+/** A writer's answer: stored — and over the cap the move into the archive is due. */
+function written(done: { ok: boolean; drain?: boolean }): boolean {
+  if (done.ok && done.drain) scheduleMomentDrain();
+  return done.ok;
 }
 
 // ── Umzug in den kalten Bestand ──────────────────────────────────────────────
@@ -940,16 +819,10 @@ function scheduleMomentDrain(): void {
 export function drainMomentOverflow(): Promise<void> {
   return queueArchiveWork(async () => {
     for (;;) {
-      const all = loadMoments();
-      if (all.length <= MOMENTS_CAP) return;
-      const keep = fairWarmMomentIds(all, MOMENTS_CAP);
-      const sorted = [...all].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? ""));
-      const leaving = sorted.filter((m) => m?.id && !keep.has(m.id))
-        .filter((m) => !m.photo && !m.video)
-        .slice(0, MOMENTS_ARCHIVE_BATCH);
+      // The core picks: over the cap, fair by group, without inline bytes.
+      const leaving = JSON.parse(feedRead<string>({ q: "drainPick" })) as Moment[];
       if (leaving.length === 0) return;
       if (!(await moveToArchive(leaving))) return;
-      if (loadMoments().length <= MOMENTS_CAP) return;
     }
   });
 }
@@ -957,40 +830,10 @@ export function drainMomentOverflow(): Promise<void> {
 /**
  * 1490bq: which moments stay WARM under the cap — fair across groups, so one
  * loud group does not push a quiet one out (card 0.1.105, „Jede Gruppe zählt
- * für sich"). Max-min shares: the smallest groups keep all they have, the rest
- * of the cap is split evenly among the larger ones, each keeping its NEWEST.
- * What the even split leaves over (rounding) goes to the newest moments not yet
- * kept. Moments without a group (family moments, old ones) count as one group.
- * Nothing leaves the device: the overflow moves to the cold archive, and „Alle
- * Momente" reads both.
+ * für sich"). The rule is the core's (`moment_feed.rs`, `fair_warm`).
  */
 export function fairWarmMomentIds(all: readonly Moment[], cap: number): Set<string> {
-  const byGroup = new Map<string, Moment[]>();
-  for (const m of all) {
-    if (!m?.id) continue;
-    const key = m.groupId ?? "";
-    const list = byGroup.get(key);
-    if (list) list.push(m); else byGroup.set(key, [m]);
-  }
-  const newestFirst = (a: Moment, b: Moment) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? "");
-  const groups = [...byGroup.values()].sort((a, b) => a.length - b.length);
-  const keep = new Set<string>();
-  let room = cap;
-  groups.forEach((list, i) => {
-    const share = Math.floor(room / (groups.length - i));
-    const take = Math.min(list.length, share);
-    for (const m of [...list].sort(newestFirst).slice(0, take)) keep.add(m.id);
-    room -= take;
-  });
-  if (room > 0) {
-    for (const m of [...all].sort(newestFirst)) {
-      if (room <= 0) break;
-      if (!m?.id || keep.has(m.id)) continue;
-      keep.add(m.id);
-      room--;
-    }
-  }
-  return keep;
+  return new Set(JSON.parse(feedRead<string>({ q: "fair", all: jsonOrNull(all), cap })) as string[]);
 }
 
 /**
@@ -1001,15 +844,12 @@ export function fairWarmMomentIds(all: readonly Moment[], cap: number): Set<stri
  */
 async function moveToArchive(leaving: readonly Moment[]): Promise<boolean> {
   await archiveMoments(leaving);
-  // Frisch lesen: zwischen Ablegen und Wegnehmen liegt ein `await`, und in
-  // dieser Zeit kann jeder Weg in den Feed geschrieben haben.
-  const before = loadMoments();
-  const moved = new Map(leaving.map((m) => [m.id, m.updatedAt ?? ""]));
-  const next = before.filter((m) => !(moved.has(m?.id) && moved.get(m.id) === (m.updatedAt ?? "")));
-  if (next.length === before.length) return false;
-  if (!storeFeed(next)) return false;
+  // Fresh in the core: between laying down and taking out lies an `await`.
+  // `over`: still over the cap afterwards — the next pass goes on.
+  const done = feedAct<{ moved: boolean; over?: boolean }>({ op: "takeArchived", leaving: jsonOrNull(leaving) });
+  if (!done.moved) return false;
   notify();
-  return true;
+  return !!done.over;
 }
 
 /**
@@ -1017,10 +857,9 @@ async function moveToArchive(leaving: readonly Moment[]): Promise<boolean> {
  * into the cold archive (card 11.8). Same queue and same order as the drain.
  */
 export function archiveWarmMoments(ids: readonly string[]): Promise<void> {
-  const wanted = new Set(ids.filter(Boolean));
-  if (!wanted.size) return Promise.resolve();
+  if (!ids.some(Boolean)) return Promise.resolve();
   return queueArchiveWork(async () => {
-    const leaving = loadMoments().filter((m) => wanted.has(m?.id) && !m.photo && !m.video);
+    const leaving = JSON.parse(feedRead<string>({ q: "warmPick", ids: jsonOrNull(ids) })) as Moment[];
     if (leaving.length) await moveToArchive(leaving);
   });
 }
@@ -1186,37 +1025,14 @@ export async function addOwnMoment(input: {
   const mediaUrl = input.photo ?? input.video;
   const mediaKind: MomentMediaKind | null = input.video ? "video" : input.photo ? "photo" : null;
   const small = mediaUrl && mediaKind ? await makeMomentSmall(mediaUrl, mediaKind) : null;
-  // Without a small version there is nothing to keep small — the original stays, and the sheet says so.
-  if (input.keepSmall && mediaUrl && !small) return { blocked: "nosmall" };
-  const draft: Moment = {
-    id: newMomentId(),
-    authorDeviceId: input.authorDeviceId,
-    authorName: input.authorName,
-    text: input.text,
-    ...(input.photo ? { photo: input.photo } : {}),
-    ...(input.video ? { video: input.video } : {}),
-    // Beglaubigt: ich stelle den Moment SELBST in diese Gruppe, die Kennung ist
-    // keine Vermutung und keine fremde Behauptung (11.27).
-    ...(input.groupId ? { groupId: input.groupId, groupIdVetted: true as const } : {}),
-    // Nur zusammen mit einer Gruppe sinnvoll — ohne sie gibt es keine Moderation.
-    ...(input.groupId && sanitizeModerators(input.moderators)
-      ? { moderators: sanitizeModerators(input.moderators) }
-      : {}),
-    ...(input.family ? { family: true } : {}),
-    ...(outgoingPlace(input.place) ? { place: outgoingPlace(input.place)! } : {}),
-    ...(wireTags(input.tags) ? { tags: wireTags(input.tags)! } : {}),
-    createdAt: now,
-    updatedAt: now,
-    recipients: input.recipients,
-  };
-  // 1490be: „Bleibt klein": what is stored and sent is the small version — the original goes nowhere.
-  if (input.keepSmall && small && mediaKind) {
-    delete draft.photo;
-    delete draft.video;
-    // An image either way — for a video its still frame; the entry keeps the chosen kind below.
-    draft.photo = small;
-    draft.keepsSmall = true;
-  }
+  // The record is the core's (`moment_feed.rs`, `draft`): „Bleibt klein" without a
+  // small version answers `nosmall`; the group vetted, the moderators clean, the
+  // place for a child account never and else with 3 places (3444), the tags clean.
+  const d = circleAsk<{ blocked: MomentBlocked } | { draft: string }>("momentFeed", {
+    q: "draft", input: jsonOrNull(input), small: jsonOrNull(small), now, child: isChildAccount(),
+  });
+  if ("blocked" in d) return { blocked: d.blocked };
+  const draft = JSON.parse(d.draft) as Moment;
   // ERST die Bytes in den Medien-Speicher, dann der kleine Eintrag (1461). Diese
   // Reihenfolge ist der ganze Gewinn: was hier in den `localStorage` geht, ist
   // ein paar hundert Zeichen groß statt einer Viertelmillion. Klappt das Ablegen
@@ -1232,7 +1048,7 @@ export async function addOwnMoment(input: {
   // dürfen von einem Moment ausgehen, den es hier nicht gibt: `mirrorMoment` legt
   // einen Historien-Eintrag an, und der wird beim nächsten Delta zur LÖSCH-
   // Anweisung, wenn der Eintrag hier fehlt (1381, nachgestellt).
-  if (!writeMoments([moment, ...loadMoments()])) {
+  if (!written(feedAct<{ ok: boolean; drain: boolean }>({ op: "add", moment: jsonOrNull(moment) }))) {
     // Der Eintrag liegt nicht — also darf auch sein Medium nicht liegenbleiben.
     // Sonst wüchse bei jedem gescheiterten Versuch der Medien-Speicher, ohne dass
     // je ein Moment darauf zeigt.
@@ -1248,24 +1064,16 @@ export async function addOwnMoment(input: {
   return { done: moment };
 }
 
-/** Union der Herzen (pro Person, LWW über `at`) — für den Voll-Stand-Merge. */
+/** Union der Herzen (pro Person, LWW über `at`) — für den Voll-Stand-Merge (the core's rule). */
 function unionHearts(a: MomentHeart[] | undefined, b: MomentHeart[] | undefined): MomentHeart[] | undefined {
-  if (!a?.length && !b?.length) return a ?? b;
-  const map = new Map<string, MomentHeart>();
-  for (const h of [...(a ?? []), ...(b ?? [])]) {
-    const prev = map.get(h.deviceId);
-    if (!prev || (prev.at ?? "") < (h.at ?? "")) map.set(h.deviceId, h);
-  }
-  return Array.from(map.values());
+  const u = feedRead<string | null>({ q: "union", comments: false, a: jsonOrNull(a), b: jsonOrNull(b) });
+  return u === null ? undefined : (JSON.parse(u) as MomentHeart[]);
 }
 
-/** Union der Kommentare (Insert-only per `id`, chronologisch). */
+/** Union der Kommentare (Insert-only per `id`, chronologisch; the core's rule). */
 function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | undefined): MomentComment[] | undefined {
-  if (!a?.length && !b?.length) return a ?? b;
-  const map = new Map<string, MomentComment>();
-  for (const c of [...(a ?? []), ...(b ?? [])]) if (!map.has(c.id)) map.set(c.id, c);
-  // 2912w: tolerant of a stored comment without `createdAt` (older poisoned data).
-  return Array.from(map.values()).sort((x, y) => String(x.createdAt ?? "").localeCompare(String(y.createdAt ?? "")));
+  const u = feedRead<string | null>({ q: "union", comments: true, a: jsonOrNull(a), b: jsonOrNull(b) });
+  return u === null ? undefined : (JSON.parse(u) as MomentComment[]);
 }
 
 // 2912w: limits for what a remote circle member can place in one moment. The
@@ -1422,17 +1230,6 @@ function wirePlace(p: unknown): { lat: number; lon: number } | null {
   if (!v || typeof v.lat !== "number" || typeof v.lon !== "number") return null;
   if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180) return null;
   return { lat: Math.round(v.lat * 1e5) / 1e5, lon: Math.round(v.lon * 1e5) / 1e5 };
-}
-
-/**
- * 3444: the place my own moment carries — none for a child account (DSA Art. 28(1),
- * GDPR Art. 25(2): a child's photo place is often home or school), whatever the sheet
- * or a stored default says; for everyone else rounded to 3 places (≈ 100 m).
- */
-function outgoingPlace(p: unknown): { lat: number; lon: number } | null {
-  if (isChildAccount()) return null;
-  const v = wirePlace(p);
-  return v ? sendablePlace(v) : null;
 }
 
 /** 1490bv: tags in their one form — up to 20 distinct non-empty words of up to 60 characters — or null. */
@@ -1809,13 +1606,19 @@ export function setOwnMomentHeart(
   me: { deviceId: string; name: ShareableName },
   on: boolean,
 ): MomentAction<MomentReactMessage> {
-  const at = new Date().toISOString();
-  const blocked = mutateMoment(momentId, (m) => ({
-    ...m,
-    hearts: unionHearts(m.hearts, [{ deviceId: me.deviceId, name: me.name, at, on }]),
-  }));
-  if (blocked) return { blocked };
-  return { done: { _t: "moment_react", momentId, deviceId: me.deviceId, name: me.name, on, at } };
+  return ownMutation<MomentReactMessage>(feedAct({ op: "heart", id: jsonOrNull(momentId), me: jsonOrNull(me), on: jsonOrNull(on) }));
+}
+
+/**
+ * An own heart or comment the core placed (`mutateMoment` there): the event,
+ * and the entry to my own devices WITHOUT media bytes — see {@link mutateMoment}.
+ */
+function ownMutation<T>(d: { blocked: MomentBlocked } | { done: string; moment: string; drain: boolean }): MomentAction<T> {
+  if ("blocked" in d) return { blocked: d.blocked };
+  written({ ok: true, drain: d.drain });
+  notify();
+  mirrorMoment(JSON.parse(d.moment) as Moment, false);
+  return { done: JSON.parse(d.done) as T };
 }
 
 /** Fern-Reaktion übernehmen (Bindung: reagierendes Gerät ↔ Transport-Peer). */
@@ -1940,19 +1743,8 @@ export function addOwnMomentComment(
   me: { deviceId: string; name: ShareableName },
   text: string,
 ): MomentAction<MomentCommentMessage> {
-  const trimmed = text.trim();
-  // Ein leeres Feld ist keine Absage-Lage: der Knopf ist dann ohnehin aus.
-  if (!trimmed) return { blocked: "empty" };
-  const comment: MomentComment = {
-    id: newMomentId().replace("moment-", "comment-"),
-    authorDeviceId: me.deviceId,
-    authorName: me.name,
-    text: trimmed,
-    createdAt: new Date().toISOString(),
-  };
-  const blocked = mutateMoment(momentId, (m) => ({ ...m, comments: unionComments(m.comments, [comment]) }));
-  if (blocked) return { blocked };
-  return { done: { _t: "moment_comment", momentId, comment } };
+  // Ein leeres Feld ist keine Absage-Lage (`empty`): der Knopf ist dann ohnehin aus.
+  return ownMutation<MomentCommentMessage>(circleAct("momentFeed", { op: "comment", id: jsonOrNull(momentId), me: jsonOrNull(me), text: jsonOrNull(text) }));
 }
 
 /** Fern-Kommentar übernehmen (Bindung auf den Kommentar-Autor, Insert-only). */
@@ -1983,18 +1775,16 @@ export function applyArchivedMomentComment(msg: MomentCommentMessage, transportP
 
 /** Moment lokal entfernen (eigener Rückzug bzw. angenommener Fern-Rückzug). */
 export function removeMomentLocal(momentId: string): boolean {
-  const all = loadMoments();
-  const next = all.filter((m) => m.id !== momentId);
-  if (next.length === all.length) return false;
-  const goneMedia = all.find((m) => m.id === momentId)?.mediaId;
   // Wegnehmen macht den Topf kleiner und geht darum auch bei vollem Speicher —
   // scheitert es trotzdem (gesperrter Seiten-Speicher), liegt der Moment hier
-  // WEITER. Dann darf auch keine Lösch-Notiz hinaus: sie nähme ihn den anderen
-  // Geräten weg, während er hier steht (1381).
-  if (!writeMoments(next)) return false;
+  // WEITER (`removed: false`). Dann darf auch keine Lösch-Notiz hinaus: sie nähme
+  // ihn den anderen Geräten weg, während er hier steht (1381).
+  const d = feedAct<{ removed: boolean; media?: string | null; drain?: boolean }>({ op: "remove", id: jsonOrNull(momentId) });
+  if (!d.removed) return false;
+  written({ ok: true, drain: d.drain });
   // Erst NACH dem gelungenen Schreiben: sonst wäre das Bild weg und der Moment
   // stünde noch da (**R6** verlangt Wegräumen, nicht Ausräumen).
-  dropMomentMedia([goneMedia]);
+  dropMomentMedia([d.media ? (JSON.parse(d.media) as string) : undefined]);
   // Und derselbe Moment im kalten Bestand (1493). Er liegt dort normalerweise
   // NICHT — aber er kann: ein Geschwistergerät reicht einen längst archivierten
   // Moment beim Voll-Abgleich wieder in den warmen Feed, und dann steht er
@@ -2023,6 +1813,13 @@ export function removeMomentLocal(momentId: string): boolean {
  */
 export function removeGroupMomentsLocal(groupId: string): number {
   if (!groupId) return 0;
+  // Before the cards module stands, the clearing follows once it does — in call
+  // order with a move before it (`purgeGroupContentLocal` after the move); the
+  // count is then 0, as for the Pinnwand.
+  if (!cardsReady()) {
+    void whenCards().then(() => { removeGroupMomentsLocal(groupId); }).catch((err: unknown) => console.warn("[moments] group clearing failed", err));
+    return 0;
+  }
   // ZUERST der kalte Bestand, und ausdrücklich VOR jedem `return 0` unten: ein
   // Austritt, der nur den warmen Feed räumt, ließe die alten Momente der Gruppe
   // im Archiv liegen — und von dort gingen sie weiter in die eigene Wolke. Läuft
@@ -2043,26 +1840,20 @@ export function removeGroupMomentsLocal(groupId: string): number {
     await deleteArchivedMoments(gone.map((m) => m.id));
     dropMomentMedia(gone.map((m) => m.mediaId));
   });
-  const all = loadMoments();
-  const goneIds = all.filter(ofGroup).map((m) => m.id);
-  if (goneIds.length === 0) return 0;
-  const gone = new Set(goneIds);
-  const goneMedia = all.filter((m) => gone.has(m.id)).map((m) => m.mediaId);
-  // Gleiche Regel wie beim einzelnen Rückzug: keine Lösch-Notizen für Momente,
-  // die hier noch liegen.
-  if (!writeMoments(all.filter((m) => !gone.has(m.id)))) return 0;
+  // The warm feed in the core (`ids`: each `[id]`, `[]` for none). Gleiche
+  // Regel wie beim einzelnen Rückzug: keine Lösch-Notizen für Momente, die hier
+  // noch liegen — nicht geschrieben heißt 0.
+  const d = feedAct<{ count: number; ids?: string; media?: (string | null)[]; drain?: boolean }>({ op: "removeGroup", groupId: jsonOrNull(groupId) });
+  if (d.count === 0) return 0;
+  written({ ok: true, drain: d.drain });
   // Und dieselbe Reihenfolge: die Bytes fallen erst, wenn der Eintrag wirklich weg ist.
-  dropMomentMedia(goneMedia);
+  dropMomentMedia((d.media ?? []).map((x) => (x === null ? undefined : (JSON.parse(x) as string))));
   notify();
-  if (!applyingSynced) for (const id of goneIds) syncRemove(POT_MOMENT, id);
-  for (const roomId of listMomentPendingRooms()) {
-    const items = loadMomentPending(roomId);
-    const keep = items.filter((x) => !gone.has(x.momentId));
-    if (keep.length === items.length) continue;
-    if (keep.length === 0) dropLocal(pendingKey(roomId));
-    else storePending(roomId, keep);
-  }
-  return goneIds.length;
+  const ids = JSON.parse(d.ids ?? "[]") as unknown[][];
+  if (!applyingSynced) for (const id of ids) syncRemove(POT_MOMENT, id[0] as string);
+  // Räumt zusätzlich die wartenden Pakete dieser Momente aus allen Outboxen.
+  feedAct({ op: "pendingDrop", ids: d.ids ?? "[]" });
+  return d.count;
 }
 
 /**
@@ -2078,14 +1869,11 @@ export function removeGroupMomentsLocal(groupId: string): number {
  */
 export function removeGroupMomentPendingLocal(groupId: string): void {
   if (!groupId) return;
-  for (const roomId of listMomentPendingRooms()) {
-    const items = loadMomentPending(roomId);
-    const keep = items.filter((x) =>
-      !((x.kind === "revoke" && x.groupId === groupId) || (x.kind === "post" && x.moment?.groupId === groupId)));
-    if (keep.length === items.length) continue;
-    if (keep.length === 0) dropLocal(pendingKey(roomId));
-    else storePending(roomId, keep);
+  if (!cardsReady()) {
+    void whenCards().then(() => removeGroupMomentPendingLocal(groupId)).catch((err: unknown) => console.warn("[moments] group queue clearing failed", err));
+    return;
   }
+  feedAct({ op: "removeGroupPending", groupId: jsonOrNull(groupId) });
 }
 
 /**
@@ -2109,6 +1897,12 @@ export function removeGroupMomentPendingLocal(groupId: string): void {
  */
 export function moveGroupMomentsLocal(from: string, to: string): number {
   if (!from || !to || from === to) return 0;
+  // Before the cards module stands, the move follows once it does (in call
+  // order, see {@link removeGroupMomentsLocal}); the count is then 0.
+  if (!cardsReady()) {
+    void whenCards().then(() => { moveGroupMomentsLocal(from, to); }).catch((err: unknown) => console.warn("[moments] group move failed", err));
+    return 0;
+  }
   // Der kalte Bestand zieht MIT um (1493). Ohne das trügen die archivierten
   // Momente weiter die alte Kennung — und ein späterer Austritt aus der Gruppe
   // (`removeGroupMomentsLocal`, sucht nach der NEUEN) fände sie nicht mehr. Sie
@@ -2131,30 +1925,19 @@ export function moveGroupMomentsLocal(from: string, to: string): number {
       }));
     if (moved.length) await archiveMoments(moved);
   });
-  const all = loadMoments();
-  const moved: Moment[] = [];
-  const stamp = new Date().toISOString();
-  const next = all.map((m) => {
-    if (!m || (m.groupId !== from && m.groupIdClaimed !== from)) return m;
-    const m2: Moment = {
-      ...m,
-      ...(m.groupId === from ? { groupId: to } : {}),
-      ...(m.groupIdClaimed === from ? { groupIdClaimed: to } : {}),
-      updatedAt: stamp,
-    };
-    moved.push(m2);
-    return m2;
-  });
-  if (moved.length === 0) return 0;
-  if (!writeMoments(next)) return 0;
+  // The warm feed in the core: the claim moves along, the stamp grows, the
+  // vetting goes with it (the same group under a new id, an own local act).
+  const d = feedAct<{ count: number; moved?: string; drain?: boolean }>({ op: "move", from: jsonOrNull(from), to: jsonOrNull(to) });
+  if (d.count === 0) return 0;
+  written({ ok: true, drain: d.drain });
   notify();
-  if (!applyingSynced) for (const m of moved) syncUpsert(POT_MOMENT, m);
+  if (!applyingSynced) for (const m of JSON.parse(d.moved ?? "[]") as Moment[]) syncUpsert(POT_MOMENT, m);
   // Die Warteschlangen ziehen NICHT mit um: ein dort wartender Moment ginge an
   // eine Gruppe, die der Empfänger noch gar nicht hat (die Einladung zur neuen
   // Kennung läuft in einer eigenen Kette und kommt womöglich später an), und
   // fiele dort fail-closed durch. Sie werden mit der alten Kennung geräumt —
   // `purgeGroupContentLocal` erledigt das im Anschluss an den Umzug.
-  return moved.length;
+  return d.count;
 }
 
 // ── Moderation: der Gründer entfernt einen fremden Moment (11.8) ────────────
@@ -2192,14 +1975,9 @@ export function moveGroupMomentsLocal(from: string, to: string): number {
  * Liste, nichts, was sich ein fremdes Gerät hinschreiben kann (**S17**).
  */
 export function mayModerateGroup(groupId: string | null | undefined, deviceId: string | null | undefined): boolean {
-  if (!groupId || !deviceId) return false;
-  const role = loadGroupMembers(groupId).find(
-    (m) => m.deviceId === deviceId || isSenderAccountProven(m.deviceId, deviceId),
-  )?.role;
-  // 1380: nur noch die Gründerin. `admin` gab es im Kreis nie zu vergeben —
-  // die Rolle war allein über die Draht-Lücke im `member_added` erreichbar.
-  if (role === "owner") return true;
-  return isProvenBoundFounder(groupId, deviceId);
+  // 1380: nur noch die Gründerin — die Rolle im Spiegel, konto-gebunden, oder der
+  // Gründer-Beleg einer gebundenen Gruppe (1673). The core's rule (`moment_feed.rs`).
+  return circleAsk<boolean>("momentFeed", { q: "mayModerateGroup", groupId: jsonOrNull(groupId), deviceId: jsonOrNull(deviceId) });
 }
 
 /**
@@ -2298,61 +2076,31 @@ export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerI
 // übernommen. Die Spur hält die Kennung eine Weile fest, länger als jede
 // Outbox-Frist, und `applyReceivedMoment` weist einen Post mit ihr ab.
 
-const TOMBSTONES_KEY = localKey("aregoland_moments_removed", {
+localKey("aregoland_moments_removed", {
   stays: "transport",
   why: "Kennungen hart entfernter Momente, damit ein später Post aus einer Outbox sie nicht wieder einstellt.",
 });
-/** Wie lange die Spur hält — länger als die Frist der Momente-Outbox. */
-const TOMBSTONE_TTL_MS = 60 * 24 * 60 * 60 * 1000;
-/** Deckel der Spur — die ältesten fallen zuerst. */
-const TOMBSTONES_CAP = 500;
-
-/**
- * Eine Spur: `at` (Zeitpunkt) — und `author`, wenn sie von einem Rückzug stammt,
- * der VOR seinem Post ankam. Die gilt nur gegen einen Post DIESES Autors; sonst
- * könnte jeder mit einer erfundenen Kennung fremde Momente vorab sperren.
- */
-type Tombstone = { at: number; author?: string };
-
-function readTombstones(now = Date.now()): Record<string, Tombstone> {
-  try {
-    const raw = JSON.parse(readLocal(TOMBSTONES_KEY) ?? "{}") as unknown;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: Record<string, Tombstone> = {};
-    for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
-      const t = (typeof v === "number" ? { at: v } : v) as Partial<Tombstone> | null;
-      if (!t || typeof t.at !== "number" || now - t.at >= TOMBSTONE_TTL_MS) continue;
-      out[id] = typeof t.author === "string" ? { at: t.at, author: t.author } : { at: t.at };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
+// Wie lange die Spur hält (60 Tage — länger als die Frist der Momente-Outbox),
+// ihr Deckel (500, die ältesten fallen zuerst) und dass eine Autor-Spur — von
+// einem Rückzug, der VOR seinem Post ankam — nur gegen einen Post DIESES Autors
+// gilt (sonst könnte jeder mit einer erfundenen Kennung fremde Momente vorab
+// sperren), stehen seit 4000b im Kern (`moment_feed.rs`).
 
 /**
  * Steht dieser Moment auf der Lösch-Spur? Mit `authorDeviceId`: gilt eine
  * Autor-Spur auch für DIESEN Autor (dasselbe Konto)?
  */
 export function isMomentTombstoned(momentId: string, authorDeviceId?: string): boolean {
-  if (!momentId) return false;
-  const t = readTombstones()[momentId];
-  if (!t) return false;
-  if (!t.author) return true;
-  return typeof authorDeviceId === "string"
-    && (t.author === authorDeviceId || isSenderAccountProven(authorDeviceId, t.author));
+  return circleAsk<boolean>("momentFeed", { q: "tombstoned", id: jsonOrNull(momentId), author: jsonOrNull(authorDeviceId) });
 }
 
+/**
+ * Blind im Ergebnis: scheitert das Merken, ist die Folge der alte Zustand —
+ * ein Nachzügler könnte den Moment wieder einstellen. Kein Grund, den
+ * Rückzug selbst scheitern zu lassen.
+ */
 function tombstoneMoment(momentId: string, author?: string): void {
-  if (!momentId) return;
-  const now = Date.now();
-  const entries = Object.entries({ ...readTombstones(now), [momentId]: author ? { at: now, author } : { at: now } })
-    .sort((a, b) => a[1].at - b[1].at)
-    .slice(-TOMBSTONES_CAP);
-  // Blind im Ergebnis: scheitert das Merken, ist die Folge der alte Zustand —
-  // ein Nachzügler könnte den Moment wieder einstellen. Kein Grund, den
-  // Rückzug selbst scheitern zu lassen.
-  writeLocal(TOMBSTONES_KEY, JSON.stringify(Object.fromEntries(entries)));
+  feedAct({ op: "tombstone", id: jsonOrNull(momentId), author: jsonOrNull(author) });
 }
 
 /**
@@ -2505,14 +2253,7 @@ function isOwnAccountDevice(deviceId: string | null | undefined): boolean {
  * einen einzelnen Moment.
  */
 export function dropMomentFromPending(momentId: string): void {
-  if (!momentId) return;
-  for (const roomId of listMomentPendingRooms()) {
-    const items = loadMomentPending(roomId);
-    const keep = items.filter((x) => x.momentId !== momentId);
-    if (keep.length === items.length) continue;
-    if (keep.length === 0) dropLocal(pendingKey(roomId));
-    else storePending(roomId, keep);
-  }
+  feedAct({ op: "pendingDropOne", id: jsonOrNull(momentId) });
 }
 
 // ── Bestand: Gruppen-Kennung nachtragen ──────────────────────────────────────
@@ -2546,66 +2287,25 @@ export interface MomentGroupCandidate {
 }
 
 /**
- * Die Gruppe eines Moments ohne Kennung ableiten — `null`, wenn keine oder
- * mehrere passen. Rein rechnend (kein Speicher-Zugriff), damit sie prüfbar ist.
- */
-function matchMomentGroup(moment: Moment, candidates: MomentGroupCandidate[]): string | null {
-  const recipientIds = (moment?.recipients ?? []).map((r) => r?.deviceId).filter((id): id is string => !!id);
-  if (!recipientIds.length) return null;
-  const recipientSet = new Set(recipientIds);
-  const exact: string[] = [];
-  const shifted: string[] = [];
-  for (const candidate of candidates) {
-    if (!candidate?.groupId || !candidate.memberDeviceIds?.length) continue;
-    const round = new Set(candidate.roundDeviceIds ?? []);
-    if (!round.has(moment.authorDeviceId)) continue;
-    const nobodyJoined = recipientIds.every((id) => round.has(id));
-    const nobodyLeft = candidate.memberDeviceIds.every((devices) => devices.some((d) => recipientSet.has(d)));
-    if (nobodyJoined && nobodyLeft) exact.push(candidate.groupId);
-    else if (nobodyJoined || nobodyLeft) shifted.push(candidate.groupId);
-  }
-  // Der ungestörte Fall schlägt den verschobenen; innerhalb einer Stufe zählt nur
-  // ein einziger Treffer. Zwei gleich gute Gruppen sind nicht unterscheidbar.
-  if (exact.length) return exact.length === 1 ? exact[0] : null;
-  return shifted.length === 1 ? shifted[0] : null;
-}
-
-/**
  * Allen Momenten ohne Kennung ihre Gruppe nachtragen. Idempotent und beliebig oft
  * aufrufbar: ein Moment mit Kennung wird übersprungen, ein nicht zuordenbarer
  * bleibt liegen und wird beim nächsten Lauf erneut versucht — so bekommt auch ein
  * Moment seine Kennung, der VOR der Bekanntmachung seiner Gruppe eintraf.
  * Familien-Momente (11.15) bleiben außen vor, sie haben ihre eigene Regel.
  * Liefert die Zahl der neu zugeordneten Momente.
+ *
+ * Kein neuer `updatedAt` (eine lokale Einordnung, keine Änderung am Inhalt) und
+ * KEINE Beglaubigung (11.27): geraten ist nicht geprüft, die Marke wird
+ * ausdrücklich abgeräumt. Der ungestörte Fall schlägt den verschobenen, zwei
+ * gleich gute Gruppen sind nicht unterscheidbar — die Regel ist die des Kerns
+ * (`moment_feed.rs`, `match_group`). Nicht geschrieben heißt: nichts zugeordnet.
  */
 export function assignMissingMomentGroupIds(candidates: MomentGroupCandidate[]): number {
-  if (!candidates?.length) return 0;
-  const all = loadMoments();
-  let assigned = 0;
-  for (let i = 0; i < all.length; i++) {
-    const moment = all[i];
-    if (!moment || moment.groupId || moment.family) continue;
-    const groupId = matchMomentGroup(moment, candidates);
-    if (!groupId) continue;
-    // Kein neuer `updatedAt`: die Zuordnung ist eine lokale Einordnung, keine
-    // Änderung am Inhalt — ein Stempel-Sprung würde den LWW gegen den Autor
-    // verschieben.
-    //
-    // Und KEINE Beglaubigung (11.27): geraten ist nicht geprüft. Der Moment steht
-    // damit in seiner Gruppe und wird dort angezeigt — ein Lösch-Recht begründet
-    // die Kennung aber nicht. Die Marke wird ausdrücklich abgeräumt statt nur
-    // weggelassen: „hier kann keine liegen" ist die Sorte Annahme, die beim
-    // nächsten Umbau von allein falsch wird.
-    const { groupIdVetted: _ungeprueft, ...ohneMarke } = moment;
-    all[i] = { ...ohneMarke, groupId };
-    assigned += 1;
-  }
-  if (!assigned) return 0;
-  // Nicht geschrieben heißt: nichts zugeordnet. Der Lauf ist idempotent und
-  // versucht es beim nächsten Mal erneut.
-  if (!writeMoments(all)) return 0;
+  const d = feedAct<{ count: number; drain?: boolean }>({ op: "assign", candidates: jsonOrNull(candidates) });
+  if (d.count === 0) return 0;
+  written({ ok: true, drain: d.drain });
   notify();
-  return assigned;
+  return d.count;
 }
 
 /**
@@ -2631,24 +2331,11 @@ export function assignMissingMomentGroupIds(candidates: MomentGroupCandidate[]):
  * Inhalts-Wechsel. Idempotent; liefert die Anzahl der neu beglaubigten Momente.
  */
 export function revetClaimedMomentGroups(): number {
-  const all = loadMoments();
-  let vetted = 0;
-  for (let i = 0; i < all.length; i++) {
-    const moment = all[i];
-    const claimed = moment?.groupIdClaimed;
-    if (!moment || !claimed || moment.groupIdVetted) continue;
-    const authorIsMember = loadGroupMembers(claimed).some(
-      (m) => m.deviceId === moment.authorDeviceId || isSenderAccountProven(m.deviceId, moment.authorDeviceId),
-    );
-    if (!authorIsMember) continue;
-    const { groupIdClaimed: _done, ...rest } = moment;
-    all[i] = { ...rest, groupId: claimed, groupIdVetted: true };
-    vetted += 1;
-  }
-  if (!vetted) return 0;
-  if (!writeMoments(all)) return 0;
+  const d = circleAct<{ count: number; drain?: boolean }>("momentFeed", { op: "revet" });
+  if (d.count === 0) return 0;
+  written({ ok: true, drain: d.drain });
   notify();
-  return vetted;
+  return d.count;
 }
 
 // ── Geräte-Abgleich: ein Moment liegt auf ALLEN meinen Geräten ──────────────
@@ -3035,6 +2722,11 @@ let momentSyncWired = false;
 export function initMomentSync(): void {
   if (momentSyncWired) return;
   momentSyncWired = true;
+  // 4000b: the feed lives in the core's cards module — the pot registers once it stands.
+  void whenCards().then(wireMomentSync);
+}
+
+function wireMomentSync(): void {
   registerSyncPot<Moment>({
     pot: POT_MOMENT,
     idOf: (m) => m?.id ?? "",
@@ -3070,13 +2762,9 @@ export type PendingMomentItem =
   | { kind: "react"; momentId: string; msg: MomentReactMessage }
   | { kind: "comment"; momentId: string; msg: MomentCommentMessage };
 
-/** Dedupe-Slot: Post/Rückzug teilen einen Slot pro Moment; die EIGENE Reaktion
- *  hält nur den letzten Stand; Kommentare sind je Id eigenständig. */
-function pendingSlot(item: PendingMomentItem): string {
-  if (item.kind === "react") return `r:${item.momentId}`;
-  if (item.kind === "comment") return `c:${item.msg.comment.id}`;
-  return `p:${item.momentId}`;
-}
+// Dedupe-Slot (4000b, the core's `slot`): Post/Rückzug teilen einen Slot pro
+// Moment; die EIGENE Reaktion hält nur den letzten Stand; Kommentare sind je Id
+// eigenständig.
 
 const pendingKeyOf = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
@@ -3089,19 +2777,11 @@ function pendingKey(roomId: string): LocalKey {
 
 export function loadMomentPending(roomId: string): PendingMomentItem[] {
   // Ebenfalls ohne Brett, aus demselben Grund wie {@link loadMoments}: hier
-  // warten ganze Momente samt Bild-Daten, und `addMomentPending` meldet ehrlich
-  // `false`, wenn das Einreihen scheitert. Eine Warteschlange, die ein Paket
-  // fuehrt, das nirgends liegt, wuerde es beim Zustellen aus dem Nichts senden.
-  try {
-    const raw = JSON.parse(localStorage.getItem(pendingKey(roomId)) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    // 1490bi: a waiting post points at its recipient list like a feed entry.
-    if (!raw.some((x) => x?.kind === "post" && typeof x.moment?.recipientsRef === "string")) return raw;
-    const table = readRecipientTable();
-    return raw.map((x: PendingMomentItem) => (x?.kind === "post" && x.moment ? { ...x, moment: expandMoment(x.moment, table) } : x));
-  } catch {
-    return [];
-  }
+  // warten ganze Momente, und `addMomentPending` meldet ehrlich `false`, wenn
+  // das Einreihen scheitert. Eine Warteschlange, die ein Paket fuehrt, das
+  // nirgends liegt, wuerde es beim Zustellen aus dem Nichts senden. A waiting
+  // post points at its recipient list like a feed entry (1490bi).
+  return JSON.parse(feedRead<string>({ q: "pending", room: roomId })) as PendingMomentItem[];
 }
 
 /**
@@ -3113,14 +2793,8 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
  * `false` = das Paket wartet NICHT; der Empfänger bekommt es nie. Der Absender
  * erfährt daraus nur, dass sein eigener Speicher dicht ist ({@link
  * momentsStorageFailure}) — nie, wer es bekommen hat und wer nicht (**P9**).
- *
- * Gemessen (1381a): hier liegt der eigentliche Verbrauch. Ein Post reist mit
- * seinen Medien-Bytes in JEDE Leitung, deren Gegenstelle gerade offline ist —
- * bei sechs offline Empfängern füllen fünf Posts mit normalem Foto den gesamten
- * 5-MiB-Speicher der App, lange bevor der 20er-Deckel je Leitung greift.
  */
 export function addMomentPending(roomId: string, item: PendingMomentItem, ack: AckId = null): boolean {
-  const before = loadMomentPending(roomId);
   // 2754 (0.1.68): only the post has a place for its state (the full view);
   // a heart, a comment and a withdrawal fold into the row above the group list.
   const stamped = stampReceipt(item, "group-moment", ack, item.kind === "post" ? circleSending("moment", item.momentId) : undefined);
@@ -3132,21 +2806,16 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
     // arrived, and the moment stood over there for good. A revoke for a moment
     // the member never got costs one small packet; that member files it at once
     // (`use-p2p-handlers.ts`, the moment is not standing there).
-    const items: PendingMomentItem[] = before.filter((x) => x.momentId !== item.momentId);
     // Never refused for the cap: a revoke that does not wait is a moment that
     // stays standing over there.
+    const items = JSON.parse(feedRead<string>({ q: "pendingWithout", room: roomId, id: jsonOrNull(item.momentId) })) as PendingMomentItem[];
     items.push(stamped);
     announceCirclePending();
-    return storePending(roomId, items);
+    return feedAct<boolean>({ op: "pendingStore", room: roomId, items: jsonOrNull(items) });
   }
-  const slot = pendingSlot(item);
-  const rest = before.filter((x) => pendingSlot(x) !== slot);
   // 2950d: full means refusing the NEW entry and saying so (`false`) — never
-  // silently pushing out the oldest. `slice(-20)` took the oldest waiting
-  // entry with it, a post or a revoke too, and nobody learned of it.
-  if (rest.length >= PENDING_CAP_PER_ROOM) return false;
-  const items = [...rest, stamped];
-  const stored = storePending(roomId, items);
+  // silently pushing out the oldest.
+  const stored = feedAct<boolean>({ op: "pendingAdd", room: roomId, item: jsonOrNull(stamped) });
   if (stored) noteCircleParked(roomId, stamped);
   return stored;
 }
@@ -3154,31 +2823,18 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
 /** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
 export function writeMomentPending(roomId: string, items: PendingMomentItem[]): boolean {
   announceCirclePending();
-  if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
-  return storePending(roomId, items);
+  return feedAct<boolean>({ op: "pendingWrite", room: roomId, items: jsonOrNull(items) });
 }
 
 /**
- * Ist `x` GENAU dieser Eintrag — nicht nur einer im selben Slot (2950d)?
- *
- * Der Slot ist die Entdopplung beim Einreihen; zum Räumen nach einem
- * Sende-Erfolg ist er zu grob. Post und Rückzug teilen sich einen Slot, die
- * eigenen Herzen eines Moments auch: ging das Herz „an" gerade hinaus, während
- * der Mensch es schon wieder ausschaltete, räumte der Erfolg des „an" das
- * wartende „aus" mit weg — und der Rückzug eines gerade gesendeten Posts fiel
- * dem Erfolg dieses Posts zum Opfer. Beide kamen nie an.
+ * Clear GENAU diesen Eintrag — nicht nur einen im selben Slot (2950d, the
+ * core's `same_entry`): ging das Herz „an" gerade hinaus, während der Mensch es
+ * schon wieder ausschaltete, räumte der Erfolg des „an" sonst das wartende
+ * „aus" mit weg — und der Rückzug eines gerade gesendeten Posts fiel dem Erfolg
+ * dieses Posts zum Opfer.
  */
-function samePendingEntry(x: PendingMomentItem, item: PendingMomentItem): boolean {
-  if (pendingSlot(x) !== pendingSlot(item) || x.kind !== item.kind) return false;
-  if (x.kind === "react" && item.kind === "react") return x.msg?.at === item.msg?.at && x.msg?.on === item.msg?.on;
-  if (x.kind === "post" && item.kind === "post") return (x.moment?.updatedAt ?? "") === (item.moment?.updatedAt ?? "");
-  return true;
-}
-
 export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
-  const items = loadMomentPending(roomId).filter((x) => !samePendingEntry(x, item));
-  if (items.length === 0) dropLocal(pendingKey(roomId));
-  else storePending(roomId, items);
+  feedAct({ op: "pendingRemove", room: roomId, item: jsonOrNull(item) });
   announceCirclePending();
 }
 
@@ -3193,29 +2849,12 @@ export function removeMomentPending(roomId: string, item: PendingMomentItem): vo
  * „Erneut senden" versucht es wieder, sobald das Medium zurück ist.
  */
 export function endMomentPostTrying(roomId: string, item: PendingMomentItem, now: number = Date.now()): void {
-  const items = loadMomentPending(roomId);
-  let hit = false;
-  const next = items.map((x) => {
-    if (!samePendingEntry(x, item)) return x;
-    hit = true;
-    return { ...x, _receipt: { ...receiptOf(x), triesUntil: now } } as unknown as PendingMomentItem;
-  });
-  if (!hit) return;
-  storePending(roomId, next);
-  announceCirclePending();
+  if (feedAct<boolean>({ op: "pendingEnd", room: roomId, item: jsonOrNull(item), now })) announceCirclePending();
 }
 
+/** The rooms whose queue the store holds (not only the shelf) — in code-unit order. */
 export function listMomentPendingRooms(): string[] {
-  // Passend zu {@link loadMomentPending} nur der echte Speicher: ein Raum, der
-  // nur auf dem Brett stuende, haette hier ohnehin nichts zu senden.
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return feedRead<string[]>({ q: "pendingRooms" });
 }
 
 // ── Foto-Kompression (Standard-Web-APIs, kein Roh-Upload) ────────────────────
@@ -3397,7 +3036,7 @@ export async function migrateInlineMomentMedia(): Promise<void> {
       const freshMoments = fresh.map((x) => (x?.kind === "post" ? x.moment : null));
       const folded = fold(freshMoments.map((m) => m ?? ({} as Moment)), moved, stampOf);
       const rewritten = fresh.map((x, i) => (x?.kind === "post" && folded[i] !== x.moment ? { ...x, moment: folded[i] } : x));
-      if (!storePending(roomId, rewritten)) complete = false;
+      if (!feedAct<boolean>({ op: "pendingStore", room: roomId, items: jsonOrNull(rewritten) })) complete = false;
       else if (rewritten.some((x) => x?.kind === "post" && (x.moment?.photo || x.moment?.video))) complete = false;
     } catch {
       complete = false;

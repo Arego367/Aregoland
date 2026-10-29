@@ -47,6 +47,8 @@ globalThis.indexedDB = makeIndexedDB().indexedDB;
 store.set("aregoland_identity", JSON.stringify({ deviceId: "ICH", displayName: "Ich" }));
 store.set("aregoland_contacts", JSON.stringify([{ deviceId: "MIA", name: "Mia" }]));
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const R = await import("../src/app/lib/moment-media-receive.ts");
 const M = await import("../src/app/lib/moments.ts");
 const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");

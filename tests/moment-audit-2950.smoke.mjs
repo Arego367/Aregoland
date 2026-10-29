@@ -52,6 +52,8 @@ const setup = () => {
 };
 setup();
 
+// Card 11: the moments' feed store runs in the core's cards module (4000b).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const M = await import("../src/app/lib/moments.ts");
 const { readAllArchivedMoments, archiveMoments, readArchivedMoment } = await import("../src/app/lib/moment-archive.ts");
 const SC = await import("../src/app/lib/share-consent.ts");

@@ -41,7 +41,12 @@
 //!   announced round, and the record rules of the moments database (cold
 //!   archive stamp and restore, media kind and upload).
 //!
-//! The moments' feed store, its receipt and device sync (4000b–d), the other
+//! * `momentFeed` — the moments' feed store (4000b): the feed with its
+//!   recipient table, cap and fair warm choice for the cold archive, the
+//!   tombstones, the queue of every line, the readers, the moderation rules
+//!   and the own writers.
+//!
+//! The moments' receipt and device sync (4000c–d), the other
 //! area stores and the receipt queues' writers are still the web's (the rest
 //! of card 11, listed on the cover sheets).
 //!
@@ -60,6 +65,8 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod family;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod groups;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod moment_feed;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod moment_keep;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -120,6 +127,8 @@ pub enum CircleAction {
     MomentLabels(moment_labels::LabelsAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentKeep(moment_keep::KeepAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentFeed(moment_feed::FeedAction),
 }
 
 #[derive(Debug, Clone)]
@@ -148,6 +157,8 @@ pub enum CircleQuery {
     MomentLabels(moment_labels::LabelsQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentKeep(moment_keep::KeepQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentFeed(moment_feed::FeedQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -184,6 +195,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             "momentLabels" => moment_labels::LabelsAction::parse(body).map(CircleAction::MomentLabels),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentKeep" => moment_keep::KeepAction::parse(body).map(CircleAction::MomentKeep),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentFeed" => moment_feed::FeedAction::parse(body).map(CircleAction::MomentFeed),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -218,6 +231,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "momentLabels" => moment_labels::LabelsQuery::parse(body).map(CircleQuery::MomentLabels),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentKeep" => moment_keep::KeepQuery::parse(body).map(CircleQuery::MomentKeep),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentFeed" => moment_feed::FeedQuery::parse(body).map(CircleQuery::MomentFeed),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -265,6 +280,8 @@ impl ViewModel for Circle {
             CircleQuery::MomentLabels(q) => moment_labels::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::MomentKeep(q) => moment_keep::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::MomentFeed(q) => moment_feed::query(cx, q),
         }
     }
 
@@ -290,6 +307,8 @@ impl ViewModel for Circle {
             CircleAction::MomentLabels(a) => moment_labels::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::MomentKeep(a) => moment_keep::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::MomentFeed(a) => moment_feed::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

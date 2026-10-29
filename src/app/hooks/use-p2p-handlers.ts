@@ -1194,6 +1194,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const momentMediaStalled = (roomId: string, momentId: string, now = Date.now()) =>
       now - Math.max(momentMediaAskedAt.get(`${roomId}|${momentId}`) ?? 0, momentMediaProgressAt.get(momentId) ?? 0) >= MOMENT_MEDIA_STALL_MS;
     async function flushMomentMediaAsks(roomId: string) {
+      // 4000b: the moments' feed is card 11's in the core's cards module.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
       if (!peerId) return;
@@ -1210,6 +1212,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // quittiert, dessen Eintrag räumt die Quittung, sonst der Sende-Erfolg; Deckel
     // und Frist je Eintrag. Alle vier Momente-Wege gehören zur Zeile `group-moment`.
     async function flushPendingMoments(roomId: string) {
+      // 4000b: the moments' queues are card 11's in the core's cards module.
+      await whenCards();
       momentReceipts.ensureDeadlines(roomId);
       await flushReceiptQueue({
         roomId,
@@ -2746,6 +2750,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
     // konto-gebunden zum Transport-Peer gehören — Prüfung in moments.ts).
     manager.onMomentPost(async (roomId, moment, held, small) => {
+      // 4000b: the feed is card 11's in the core's cards module (card 0.134.5) —
+      // a moment that comes in before it stands waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -2774,8 +2781,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
     // 1490af: the receive bound — this device's own „Große Dateien laden"
     // value decides, before a single chunk is held; an asked medium is taken.
+    // 4000b: the head is weighed at once — before the cards module stands no ask
+    // of this run reads as one (the stall round asks again once it does).
     manager.onMomentMediaAdmit((_roomId, head) =>
-      decideMomentMediaReceive({ kind: head.kind, bytes: head.bytes, asked: isMomentMediaAsked(head.momentId) }));
+      decideMomentMediaReceive({ kind: head.kind, bytes: head.bytes, asked: cardsReady() && isMomentMediaAsked(head.momentId) }));
     // 1490af: someone the moment was addressed to asks for its medium. Sent once
     // more, with its bytes, through the resend door (answer to an ask, like
     // the delta). A medium that does not lie here is not answered — the ask
@@ -2793,6 +2802,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_PROGRESS_EVENT, { detail: { momentId, received, total } }));
     });
     const answerMomentMedia = async (roomId: string, momentId: string): Promise<void> => {
+      await whenCards(); // 4000b
       const me = ownIdentityForRoom(roomId);
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
       if (!peerId) return;
@@ -2821,7 +2831,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onMomentMediaRequest((roomId, msg) => {
       void answerMomentMedia(roomId, msg.momentId).catch((err) => console.warn('[p2p] moment media answer failed', err));
     });
-    manager.onMomentRevoke((roomId, msg) => {
+    manager.onMomentRevoke(async (roomId, msg) => {
+      await whenCards(); // 4000b: the feed and its tombstones are in the cards module.
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -2831,7 +2842,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // refused revoke leaves it standing: not filed, it may come again.
       return loadMoments().some((m) => m.id === msg.momentId) ? notYetFiled(CIRCLE_NOT_PLACED_WHY) : FILED;
     });
-    manager.onMomentReact((roomId, msg) => {
+    manager.onMomentReact(async (roomId, msg) => {
+      await whenCards(); // 4000b
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -2842,7 +2854,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (loadMoments().some((m) => m.id === msg.momentId)) return notYetFiled(CIRCLE_NOT_PLACED_WHY);
       return applyArchivedMomentReaction(msg, peerId).then((ok) => (ok ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY)));
     });
-    manager.onMomentComment((roomId, msg) => {
+    manager.onMomentComment(async (roomId, msg) => {
+      await whenCards(); // 4000b
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -5579,6 +5592,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       else manager.connect(roomId);
     };
     const onMomentMediaAsk = (e: Event) => {
+      // 4000b: the feed is in the cards module — an early ask is taken once it stands.
+      if (!cardsReady()) { void whenCards().then(() => onMomentMediaAsk(e)); return; }
       const momentId = (e as CustomEvent<{ momentId?: string }>).detail?.momentId;
       const moment = momentId ? loadMoments().find((m) => m.id === momentId) : undefined;
       const roomId = moment ? momentMediaRoom(moment) : null;
@@ -5594,6 +5609,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // opened and its 'connected' flush asks. Without it, a transfer that broke
     // off waited for a new line that may never come while the old one stands.
     const momentMediaStallRound = setInterval(() => {
+      if (!cardsReady()) return; // 4000b: the next round reads the feed.
       const now = Date.now();
       for (const m of loadMoments()) {
         const w = m.mediaWaiting;
@@ -5606,6 +5622,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // by itself once the device is off mobile data — that was the only reason.
     // 3613: the same once „Videos auch über mobile Daten laden" is switched on.
     const releaseCellularHolds = () => {
+      if (!cardsReady()) return; // 4000b: the call below runs once the cards module stands.
       for (const m of loadMoments()) {
         const w = m.mediaWaiting;
         if (!w || w.asked || w.cause !== 'cellular' || momentHasMedia(m)) continue;
@@ -5615,7 +5632,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     const offCellularRelease = subscribeNetworkType(releaseCellularHolds);
     window.addEventListener(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT, releaseCellularHolds);
-    releaseCellularHolds();
+    void whenCards().then(releaseCellularHolds);
 
     // 1834 (Card 0.89): „Erneut senden" hat die Aufträge einer Sendung wieder
     // geöffnet (neue Frist). Hinaus gehen sie über den gewöhnlichen Nachsende-
