@@ -135,6 +135,8 @@ pub const SCENARIOS: &[Row] = &[
     // „Diesen und alle zukünftigen" cut, day pieces and their cap; the whole
     // card (5.*) moved its first part with it.
     row("calendar.series", "calendar", &[], &["5", "5.*", "5.5", "5.5.1", "5.25", "5.26"], &["expand", "split", "span", "cap"], None),
+    // 4020: card 5's shopping household on the core (5.62, 5.75), local only.
+    row("calendar.shopping-household", "calendar", &[], &["5.62", "5.75"], &["roster", "ticks", "stranger", "refused"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the

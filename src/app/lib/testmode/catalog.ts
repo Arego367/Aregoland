@@ -156,7 +156,11 @@ import { addRecipe, findRecipeByName, loadRecipes, removeRecipe, updateRecipe } 
 import { addMeal, getMealsForDay, mealDisplayName, removeMeal } from '@/app/lib/meal-plan';
 import { loadCookingSettings, normalizeCookingSettings, updateCookingSettings } from '@/app/lib/cooking-settings';
 import { cleanMeals, suggestionBlocksPlan, type MealSuggestion } from '@/app/lib/meal-suggestions';
-import { todayIso } from '@/app/lib/shopping-list';
+import {
+  todayIso, mergeShoppingMembers, mergeBought, isShoppingSenderMember, applyReceivedShoppingList,
+  loadShoppingItems, loadShoppingMembers,
+} from '@/app/lib/shopping-list';
+import type { ShareableName } from '@/app/lib/shareable-name';
 import { addItemToList, buildExampleFilters, buildForLaterList, isSeen, listFilters, listLists, markSeen, removeFilter, removeItemFromList, removeList, saveFilter, saveList, unmarkSeen } from '@/app/lib/world-storage';
 import { accountWorldFskCap, createContentSource, effectiveFskCap } from '@/app/lib/world-content-source';
 import { createLinkListBuilder, getLinkSafetyStatus, hostOfUrl, indexHasHost, isLinkListed, linkSafetyAgeDays, normalizeHost, parseHostLine } from '@/app/lib/link-safety-lists';
@@ -910,6 +914,52 @@ const series = scenarioOf({
     await ctx.step('cap', async () => {
       const pieces = eventSegments({ date: '2026-11-02', startTime: '20:00', duration: 'custom', customDurationMinutes: Infinity });
       if (pieces.length !== MAX_SPAN_DAYS) throw new Error(`an endless duration gives ${pieces.length} pieces, not ${MAX_SPAN_DAYS}`);
+    });
+  },
+});
+
+/**
+ * 4020 (card 5 5.62, 5.75): the shopping list's household side runs in the
+ * core's cards module — two rosters merge per device (the newer entry wins, a
+ * leave stays a leave), two people's „gekauft" ticks both stay, a stranger's
+ * list is refused and a packet out of shape changes nothing. Example rosters
+ * only: nothing is saved, nothing leaves the device.
+ */
+const shoppingHousehold = scenarioOf({
+  id: 'calendar.shopping-household',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const name = (n: string) => n as ShareableName;
+    await ctx.step('roster', async () => {
+      const mine = [
+        { deviceId: 'testlauf-a', name: name('A'), updatedAt: '2026-11-02T10:00:00.000Z' },
+        { deviceId: 'testlauf-b', name: name('B'), updatedAt: '2026-11-02T10:00:00.000Z' },
+      ];
+      const theirs = [
+        { deviceId: 'testlauf-b', name: name('B'), updatedAt: '2026-11-02T11:00:00.000Z', removed: true },
+        { deviceId: 'testlauf-a', name: name('A'), updatedAt: '2026-11-02T09:00:00.000Z', removed: true },
+      ];
+      const got = mergeShoppingMembers(mine, theirs).map((m) => `${m.deviceId}:${m.removed ? 'left' : 'in'}`).join();
+      if (got !== 'testlauf-a:in,testlauf-b:left') throw new Error(`the merged roster is ${got}`);
+    });
+    await ctx.step('ticks', async () => {
+      const got = mergeBought(
+        [{ deviceId: 'testlauf-a', name: name('A'), at: '2026-11-02T10:00:00.000Z', bought: true }],
+        [{ deviceId: 'testlauf-b', name: name('B'), at: '2026-11-02T10:05:00.000Z', bought: true }],
+      ).filter((b) => b.bought).map((b) => b.deviceId).sort().join();
+      if (got !== 'testlauf-a,testlauf-b') throw new Error(`bought marks after the merge: ${got}`);
+    });
+    await ctx.step('stranger', async () => {
+      const roster = [{ deviceId: 'testlauf-fremd', name: name('F'), updatedAt: '2026-11-02T10:00:00.000Z' }];
+      if (isShoppingSenderMember('testlauf-fremd', roster)) throw new Error('a stranger counts as a household member');
+    });
+    await ctx.step('refused', async () => {
+      const before = JSON.stringify([loadShoppingItems(), loadShoppingMembers()]);
+      for (const packet of ['kein Paket', null, { items: 'x', members: 'y' }]) {
+        if (applyReceivedShoppingList(packet)) throw new Error(`a packet out of shape was taken: ${JSON.stringify(packet)}`);
+      }
+      if (JSON.stringify([loadShoppingItems(), loadShoppingMembers()]) !== before) throw new Error('a refused packet changed the list');
     });
   },
 });
@@ -4472,6 +4522,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskBehindCap,
   taskFormCards,
   series,
+  shoppingHousehold,
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),

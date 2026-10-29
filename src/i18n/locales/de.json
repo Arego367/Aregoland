@@ -9388,6 +9388,15 @@
             "span": "48 Stunden ab 20 Uhr liegen auf drei Tagen",
             "cap": "Endlose Dauer bleibt bei 3.660 Tagen stehen"
           }
+        },
+        "shopping-household": {
+          "title": "Einkaufsliste im Haushalt",
+          "steps": {
+            "roster": "Zwei Mitgliederlisten werden zusammengeführt, ein Austritt bleibt",
+            "ticks": "Zwei „Gekauft“-Haken bleiben beide stehen",
+            "stranger": "Eine Liste von Fremden wird abgelehnt",
+            "refused": "Ein kaputtes Paket ändert nichts"
+          }
         }
       },
       "house": {

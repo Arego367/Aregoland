@@ -1,0 +1,11 @@
+--- a/src/app/lib/shopping-list.ts
++++ b/src/app/lib/shopping-list.ts
+@@ -592,7 +592,7 @@
+  * Dass nur Kontakte in den Roster kommen, sortiert der Empfangs-Zweig vorher.
+  */
+ export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: ShoppingMember[], scope?: ShoppingScope): boolean {
+-  return shopCall<boolean>(false, "shopSenderMember", { sender: senderDeviceId, members: incomingMembers, scope: scope ?? null, me: myDeviceId(scope) },
++  return incomingMembers.some((m) => m.deviceId === senderDeviceId) || shopCall<boolean>(false, "shopSenderMember", { sender: senderDeviceId, members: incomingMembers, scope: scope ?? null, me: myDeviceId(scope) }, // mutant 4020c: a sender in its own roster counts as a member
+     (id) => isSenderAccountProven(id, senderDeviceId));
+ }
+ 
