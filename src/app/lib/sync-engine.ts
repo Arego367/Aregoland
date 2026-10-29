@@ -54,6 +54,7 @@ import {
 } from "@/app/lib/device-sync";
 import {
   markTombstone,
+  markTombstones,
   clearTombstone,
   isResurrection,
   exportTombstones,
@@ -825,6 +826,24 @@ export function syncRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: numbe
   if (!spec) return missingPot("syncRemove", pot);
   if (!id) return;
   markTombstone(pot, id, deletedAtMs);
+  announceRemove(pot, id, deletedAtMs);
+}
+
+/**
+ * 4030: {@link syncRemove} for many ids of one pot — the deletion notes go
+ * into the store in ONE write ({@link markTombstones}); history and sending
+ * are per id as before (the history is written later anyway, 3660).
+ */
+export function syncRemoveMany(pot: SyncPot<unknown>, ids: readonly string[], deletedAtMs: number = Date.now()): void {
+  const spec = pots.get(pot);
+  if (!spec) return missingPot("syncRemoveMany", pot);
+  const real = ids.filter((id) => !!id);
+  if (real.length === 0) return;
+  markTombstones(pot, real, deletedAtMs);
+  for (const id of real) announceRemove(pot, id, deletedAtMs);
+}
+
+function announceRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: number): void {
   recordHistory(pot, id, getOwnDeviceName(), deletedAtMs);
   if (homeMatcher()?.(pot, id)) return; // 3301 (H5b): even the id would tell
   getDeviceSync()

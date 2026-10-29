@@ -175,7 +175,10 @@ export function parseCaller(stack: string | undefined): string {
  * module is the file of the first frame after the wrapper (the door,
  * `writeLocal`); its frames are skipped (3796d: three frames from the wrapper
  * on named the door twice and the saver once, never the one calling it). A
- * stack wholly in one file (a single bundle, a test) names its first three.
+ * stack wholly in one file (a single bundle, a test) names its first five
+ * (4030: on the freund PC the door, the deletion notes and `syncRemove` all
+ * lie in one chunk, and three frames stopped right before the one that
+ * removed a few hundred entries one by one).
  */
 export function writeCaller(stack: string | undefined): string {
   const frames = framesOf(stack).slice(1).filter((f): f is { file: string; text: string } => f !== null);
@@ -183,7 +186,7 @@ export function writeCaller(stack: string | undefined): string {
   const store = frames[0].file;
   let i = 0;
   while (i < frames.length && frames[i].file === store) i++;
-  const chain = (i < frames.length ? frames.slice(i) : frames).slice(0, 3);
+  const chain = i < frames.length ? frames.slice(i, i + 3) : frames.slice(0, 5);
   return chain.map((f) => f.text).join(' ← ');
 }
 

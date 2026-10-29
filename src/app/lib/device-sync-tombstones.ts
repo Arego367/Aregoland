@@ -173,6 +173,24 @@ export function markTombstone(pot: string, id: string, deletedAtMs: number = Dat
   if (gc(bundle, Date.now()) || changed) writeAll(bundle);
 }
 
+/**
+ * 4030: {@link markTombstone} for many ids of one pot at once — one write of
+ * the store for all of them. Every note rewrote the whole store (~190 k
+ * characters on the freund PC), and a burst of receipts that cleared a few
+ * hundred delivery orders wrote it 368 times in one minute (69.5 M).
+ */
+export function markTombstones(pot: string, ids: readonly string[], deletedAtMs: number = Date.now()): void {
+  if (!Number.isFinite(deletedAtMs)) return;
+  const bundle = readAll();
+  let changed = false;
+  for (const id of ids) {
+    if (!id || bundle[pot]?.[id] >= deletedAtMs) continue;
+    (bundle[pot] ??= {})[id] = deletedAtMs;
+    changed = true;
+  }
+  if (gc(bundle, Date.now()) || changed) writeAll(bundle);
+}
+
 /** Lösch-Zeitpunkt für `pot`/`id` (Epoch ms), oder 0 wenn keine Notiz vorliegt. */
 export function tombstonedAt(pot: string, id: string): number {
   const set = readView()[pot];

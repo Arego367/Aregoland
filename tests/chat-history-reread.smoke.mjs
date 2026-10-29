@@ -6,6 +6,8 @@
 // the same text again. Now an unchanged text is parsed once, a write that
 // changes nothing does not happen, and a receipt for a message already
 // „delivered" writes nothing — while a write by any other hand is still seen.
+// 4030: a status change does not load and parse the history again after its
+// write (freund: 941 parses of ~104k in a minute of receipts).
 //
 // Run:  npx tsx tests/chat-history-reread.smoke.mjs
 
@@ -83,7 +85,11 @@ sets = 0;
 updateMessagesStatus(ROOM, ["m1"], "delivered");
 ok("a receipt for a message already delivered writes nothing", sets === 0);
 updateMessagesStatus(ROOM, ["m2"], "delivered");
-ok("a receipt that changes a status writes it", sets === 1 && loadHistory(ROOM)[1].status === "delivered");
+// 4030
+parses = 0;
+updateMessagesStatus(ROOM, ["m1", "m2"], "read");
+ok("a status change does not parse the history again", parses === 0);
+ok("a receipt that changes a status writes it", sets === 2 && loadHistory(ROOM)[1].status === "read");
 
 // ── a real change is written ──
 sets = 0;

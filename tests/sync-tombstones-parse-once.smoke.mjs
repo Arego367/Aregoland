@@ -15,6 +15,8 @@
 //   5. (3796f) a thousand new notes parse the store once — the writer changes
 //      the view, not a parsed copy (kind/grosseltern: 1240–1340 parses of
 //      ~113k in a start minute, one per removed delivery order) [core]
+//   6. (4030) many notes of one removal go into the store in ONE write
+//      (freund: 368 writes of ~190k in a minute of receipts) [core]
 //
 // Run: npx tsx tests/sync-tombstones-parse-once.smoke.mjs
 
@@ -37,7 +39,7 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { pass++; console.log(`✓ ${msg}`); } else { fail++; console.error(`✗ ${msg}`); } };
 
-const { markTombstone, tombstonedAt, isResurrection, mergeTombstones } = await import("../src/app/lib/device-sync-tombstones.ts");
+const { markTombstone, markTombstones, tombstonedAt, isResurrection, mergeTombstones } = await import("../src/app/lib/device-sync-tombstones.ts");
 const KEY = "aregoland_sync_tombstones";
 const now = Date.now();
 
@@ -87,6 +89,19 @@ store.set(KEY, JSON.stringify({ cal_event: { "ev-other": now } }));
 markTombstone("cal_event", "ev-after", now);
 const after = realParse(store.get(KEY)).cal_event;
 ok(after["ev-other"] === now && after["ev-after"] === now && !after["ev-1"], "a store changed by another hand is written on, not the old view");
+
+// 6
+writes = 0;
+bigParses = 0;
+const many = Array.from({ length: 400 }, (_, i) => `batch-${i}`);
+markTombstones("delivery_order", many, now);
+ok(writes === 1 && bigParses === 0, `400 notes of one removal are one write (${writes}) [core]`);
+ok(many.every((id) => tombstonedAt("delivery_order", id) === now) && realParse(store.get(KEY)).delivery_order["batch-399"] === now
+  && realParse(store.get(KEY)).cal_event["ev-after"] === now, "they stand in the store beside the others");
+writes = 0;
+markTombstones("delivery_order", many, now - 1);
+markTombstones("delivery_order", [], now);
+ok(writes === 0, "notes that stand already, or none at all, write nothing");
 
 JSON.parse = realParse;
 console.log(`\n${pass} passed, ${fail} failed`);

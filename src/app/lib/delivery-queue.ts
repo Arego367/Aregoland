@@ -59,7 +59,7 @@
  * diagnostics card would restart at attempt 2 on every device and lie.
  */
 
-import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { definePot, registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
@@ -721,7 +721,8 @@ export function removeOrders(target: string, receipts: string[]): DeliveryOrder[
   const removed = all.filter((o) => ids.has(o.id));
   if (removed.length === 0) return [];
   if (!writeOrders(all.filter((o) => !ids.has(o.id)))) return [];
-  for (const o of removed) if (orderTravels(o)) syncRemove(POT_DELIVERY_ORDER, o.id);
+  // 4030: all notes of this removal in one write of the deletion-note store.
+  syncRemoveMany(POT_DELIVERY_ORDER, removed.filter(orderTravels).map((o) => o.id));
   return removed;
 }
 
@@ -1012,7 +1013,7 @@ export function pruneIntros(stillConnected: (target: string) => boolean): number
   if (bleibt.length === all.length) return 0;
   const weg = all.filter((i) => !stillConnected(i.id));
   if (!writeLocal(INTRO_KEY, JSON.stringify(bleibt))) return 0;
-  for (const i of weg) syncRemove(POT_DELIVERY_INTRO, i.id);
+  syncRemoveMany(POT_DELIVERY_INTRO, weg.map((i) => i.id));
   return weg.length;
 }
 

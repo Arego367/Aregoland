@@ -768,7 +768,10 @@ export function updateMessagesStatus(
   // 3796: only a status that really changes — a receipt for a message
   // already „delivered" writes nothing (the core's rule).
   const r = peopleAct<{ saved: SavedHistory | null }>("history", { op: "status", room: roomId, ids: JSON.stringify(msgIds), status: newStatus });
-  if (r.saved) afterSave(roomId, r.saved, loadHistory(roomId), historyMirror);
+  // 4030: the messages are only read for what goes to the mirror — a status
+  // change brings nothing new, so the history is not loaded and parsed again
+  // (the freund PC did that 941 times in a minute of receipts, 98 M characters).
+  if (r.saved) afterSave(roomId, r.saved, r.saved.mirror.length > 0 ? loadHistory(roomId) : [], historyMirror);
 }
 
 // ── Pending-Queue (Sender-seitige Offline-Warteschlange) ─────────────────────

@@ -196,7 +196,7 @@ tickUntilReport(() => 200);
   n = 0;
   tickUntilReport(() => { n++; applyMirrored(n); localStorage.setItem('aregoland_small', 'tiny'); return 1_200; });
   const err = sent[sent.length - 1]?.error ?? '';
-  ok(/große Schreiber: doorWrite testmode-page-load\.smoke\.mjs:\d+:\d+ ← saveConversation testmode-page-load\.smoke\.mjs:\d+:\d+ ← applyMirrored testmode-page-load\.smoke\.mjs:\d+:\d+×\d+\//.test(err),
+  ok(/große Schreiber: doorWrite testmode-page-load\.smoke\.mjs:\d+:\d+ ← saveConversation testmode-page-load\.smoke\.mjs:\d+:\d+ ← applyMirrored testmode-page-load\.smoke\.mjs:\d+:\d+(?: ← [^×;]+)?×\d+\//.test(err),
     `a large write names the code that wrote it, past door and saver [core] (${/große Schreiber: [^;]*/.exec(err)?.[0]?.slice(0, 160)})`);
   ok(!/Schreiber:[^;]*small/.test(err) && !err.includes('mmm'), 'a small write is not named, and never a value');
   ok(err.length <= 500, `the text still fits the server (${err.length})`);
@@ -207,6 +207,9 @@ ok(writeCaller('setItem@http://x/assets/p.js:1:2\nbe@http://x/assets/vorstart-A.
   === 'z0 unterbau-B.js:1449:23952 ← merge unterbau-B.js:3:30 ← apply m-C.js:4:40', 'WebKit stack: three frames above the store\'s own module, nearest first [core]');
 ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at Ze (http://h/assets/i-Q.js:1:5)') === 'Ze i-Q.js:1:5' && writeCaller(undefined) === '?',
   'only the store\'s frames: those there are; none → ?');
+// 4030: a stack wholly in one chunk names five frames, so the caller of the saver shows.
+ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at hj (http://h/assets/u-Q.js:43:1)\n    at La (http://h/assets/u-Q.js:43:2)\n    at ot (http://h/assets/u-Q.js:1449:3)\n    at rm (http://h/assets/u-Q.js:1449:4)\n    at pump (http://h/assets/u-Q.js:1449:5)\n    at deep (http://h/assets/u-Q.js:1449:6)')
+  === 'hj u-Q.js:43:1 ← La u-Q.js:43:2 ← ot u-Q.js:1449:3 ← rm u-Q.js:1449:4 ← pump u-Q.js:1449:5', 'a stack in one chunk: its first five frames');
 
 // The caller as each engine writes its stack.
 ok(parseCaller('Error\n    at JSON.parse (http://tauri.localhost/assets/page-load-AbC.js:1:200)\n    at Ge (http://tauri.localhost/assets/hintergrund-Xy_9.js?v=1:1:34567)')
