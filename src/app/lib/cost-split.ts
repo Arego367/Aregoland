@@ -27,7 +27,7 @@
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { costItemWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
@@ -179,7 +179,8 @@ export function loadSettlements(groupId: string): Settlement[] {
  */
 export function costStoredName(groupId: string, deviceId: string): ShareableName | null {
   const named = circleRead<string | null>("costSplit", { q: "name", groupId, deviceId });
-  return named === null ? null : (JSON.parse(named) as ShareableName);
+  // The core hands back a name a stored item carried (a non-empty text): read in through `wireName`.
+  return named === null ? null : wireName(JSON.parse(named));
 }
 
 /** Zahl der Ausgaben — fürs Aktivitäts-Signal des Bereichs. */
