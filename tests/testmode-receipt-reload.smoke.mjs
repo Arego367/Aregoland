@@ -25,7 +25,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { partnerOnOtherBuild, RECEIPT_WAIT_MS, RECEIPT_RELOAD_WAIT_MS } = await import('../src/app/lib/testmode/peer.ts');
+const { partnerOnOtherBuild, RECEIPT_WAIT_MS, RECEIPT_RELOAD_WAIT_MS, waitForReceipt } = await import('../src/app/lib/testmode/peer.ts');
 
 assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', '5059ca3d4'), true, 'desktop shell on an older build: reloading');
 assert.equal(partnerOnOtherBuild('21e04a61a', '34ac227be'), true, 'web page on an older build');
@@ -37,5 +37,17 @@ assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', 'unknown'), false, 'own bui
 assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', ''), false, 'own build empty');
 assert.equal(RECEIPT_WAIT_MS, 120_000, 'the first wait stays 120 s');
 assert.ok(RECEIPT_RELOAD_WAIT_MS >= 120_000, 'a reload (a desktop shell swaps its update) gets at least as long again');
+
+// 4080: media.pictures waits for all its nonces through the same door; a run
+// called off ends the wait at once, with no second wait and no roles fetched.
+{
+  const { setTestBridge } = await import('../src/app/lib/testmode/app-bridge.ts');
+  setTestBridge({ identity: { deviceId: 'me' } });
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 20);
+  await assert.rejects(waitForReceipt({ role: 'grosseltern', deviceId: 'peer' }, ['a', 'b', 'c'], ac.signal, 'nicht alle Bilder bestätigt', 180_000), /abgebrochen/);
+  setTestBridge(null);
+}
+assert.equal(waitForReceipt.length, 4, 'nonces, signal, what — and the first wait as an optional fifth');
 
 console.log('testmode-receipt-reload: ok');

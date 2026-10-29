@@ -413,13 +413,17 @@ const momentVideoCellular = scenarioOf({
   },
 });
 
+/** 4080: the first wait for all three receipts; a reloading partner gets RECEIPT_RELOAD_WAIT_MS more. */
+const PICTURES_WAIT_MS = 180_000;
+const PICTURES_WHAT = 'nicht alle Bilder bestätigt';
+
 /**
  * 3522: several pictures in one pick — each its own message, all started
  * together on the same line (as `handleFileSelect` does), each one arrived.
  */
 const pictures = scenarioOf({
   id: 'media.pictures',
-  timeoutMs: 210_000,
+  timeoutMs: 30_000 + PICTURES_WAIT_MS + RECEIPT_RELOAD_WAIT_MS,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
     const nonces = [newNonce(), newNonce(), newNonce()];
@@ -427,11 +431,13 @@ const pictures = scenarioOf({
       Promise.all(nonces.map((n) => sendTestPicture(p.deviceId, testFileName('media.pictures', n)))));
     await ctx.step('receipt', async () => {
       try {
-        await waitFor(() => nonces.every((n) => hasReceipt(p.deviceId, n)), CHAT_EVENTS, 180_000, ctx.signal, 'nicht alle Bilder bestätigt');
+        await waitForReceipt(p, nonces, ctx.signal, PICTURES_WHAT, PICTURES_WAIT_MS);
       } catch (err) {
         if (ctx.signal.aborted) throw err;
         const got = nonces.filter((n) => hasReceipt(p.deviceId, n)).length;
-        throw new Error(`${p.role} hat ${got} von ${nonces.length} Bildern bestätigt (180 s gewartet)`);
+        const text = err instanceof Error ? err.message : String(err);
+        const tail = text.startsWith(PICTURES_WHAT) ? text.slice(PICTURES_WHAT.length) : ` (${text})`;
+        throw new Error(`${p.role} hat ${got} von ${nonces.length} Bildern bestätigt${tail}`);
       }
     });
   },

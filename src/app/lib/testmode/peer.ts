@@ -205,11 +205,20 @@ export function partnerOnOtherBuild(version: string | null | undefined, own: str
  * without it and the partner's last result still names another build, the
  * partner is reloading right then: the wait goes on once, the red names both
  * builds. A partner on this page's build gets no second wait.
+ * 4080: several nonces (media.pictures) wait for all of them, the first wait
+ * `firstMs` long — freund's three pictures went red the same way at 16:44Z.
  */
-export async function waitForReceipt(p: Partner, nonce: string, signal: AbortSignal, what: string): Promise<void> {
-  const test = () => hasReceipt(p.deviceId, nonce);
+export async function waitForReceipt(
+  p: Partner,
+  nonces: string | readonly string[],
+  signal: AbortSignal,
+  what: string,
+  firstMs: number = RECEIPT_WAIT_MS,
+): Promise<void> {
+  const all = typeof nonces === 'string' ? [nonces] : nonces;
+  const test = () => all.every((n) => hasReceipt(p.deviceId, n));
   try {
-    await waitFor(test, CHAT_EVENTS, RECEIPT_WAIT_MS, signal, what);
+    await waitFor(test, CHAT_EVENTS, firstMs, signal, what);
     return;
   } catch (e) {
     if (signal.aborted) throw e;
@@ -218,6 +227,6 @@ export async function waitForReceipt(p: Partner, nonce: string, signal: AbortSig
     if (test()) return;
     if (!partnerOnOtherBuild(theirs, own)) throw e;
     await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
-      `${what}, auch nicht nach dem Neuladen dort (es lief zuletzt auf ${theirs}, dieses Gerät auf ${own}; erst 120 s, dann`);
+      `${what}, auch nicht nach dem Neuladen dort (es lief zuletzt auf ${theirs}, dieses Gerät auf ${own}; erst ${Math.round(firstMs / 1000)} s, dann`);
   }
 }
