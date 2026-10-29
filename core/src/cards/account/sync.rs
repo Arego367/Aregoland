@@ -11,6 +11,13 @@
 //!   delivery notes 14 days and 1,500) and the resurrection question every
 //!   received record asks — read through a parse cache keyed by the stored
 //!   text (3644);
+//! * the outbox `aregoland_device_sync_outbox` (3996d, over the engine's
+//!   `outbox.rs`): transient events, the dedupe key, the 200 cap, the parse
+//!   cache of 3660 and the write-behind of 3718 — the first change into an
+//!   empty outbox is written at once, later ones wait in memory until the
+//!   web's two-second timer or the page going away flushes them; every read
+//!   sees the waiting list; a store changed from outside while a write
+//!   waits wins (the answer says so, the web drops its timer);
 //! * the future clamp of a received event's `ts`/`updatedAt` (710e): the
 //!   paths to set, so the web changes its object in place as before;
 //! * the replay memory `aregoland_device_sync_seen` (2,000 rows, newest
@@ -42,6 +49,7 @@ use crate::jsv::jv::{lossy, num_value, Jv};
 use crate::jsv::wire::Members;
 use crate::transport::sync::clock::{clamp_future_ms, MAX_FUTURE_SKEW_MS};
 use crate::transport::sync::json::{iso, parse_iso};
+use crate::transport::sync::outbox::{is_transient, outbox_key, parse as parse_outbox, stored_text, OutboxItem, CAP as OUTBOX_CAP};
 use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
 use crate::viewmodel::{Context, CoreError};
@@ -61,6 +69,21 @@ pub struct Sync {
     sealed: RefCell<Option<SealedPeers>>,
     fail_counts: HashMap<String, u32>,
     touch_at: HashMap<String, i64>,
+    /// The outbox between two writes (module memory on the web: a new sync
+    /// manager does not reset it).
+    outbox: OutboxMem,
+}
+
+/// `parsed` (3660) and `waiting` (3718) of `device-sync-outbox.ts`.
+#[derive(Default)]
+struct OutboxMem {
+    parsed: Option<(String, Vec<OutboxItem>)>,
+    /// The stored text the waiting list was derived from, and the list.
+    waiting: Option<(String, Vec<OutboxItem>)>,
+    /// Counts every change of the list a read hands out, so the web keeps
+    /// its parsed copy while nothing changed (3660: a read crossing the
+    /// border as text would be a parse of the whole outbox again).
+    gen: u64,
 }
 
 impl std::fmt::Debug for Sync {
@@ -125,6 +148,16 @@ pub enum Action {
     ResetCounters,
     /// TS `clearSyncDecryptFailure`.
     ClearBroken,
+    /// TS `loadDeviceSyncOutbox`: `{items, gen, dropped}` — the list as JSON
+    /// text, or `{same: true}` instead of `items` while `have` is the
+    /// generation the web already holds.
+    OutboxLoad { have: Option<f64> },
+    /// TS `enqueueDeviceSyncOutbox(event, id, queuedAt)`: `{id, wait, dropped}`.
+    OutboxEnqueue { event: String, id: String, at: f64 },
+    /// TS `removeDeviceSyncOutbox(id)`: `{wait, dropped}`.
+    OutboxRemove { id: String },
+    /// TS `flushDeviceSyncOutbox`: the waiting list written now.
+    OutboxFlush,
 }
 
 impl Query {
@@ -172,6 +205,10 @@ impl Action {
             "heal" => Action::Heal { sender: m.string("sender")? },
             "resetCounters" => Action::ResetCounters,
             "clearBroken" => Action::ClearBroken,
+            "outboxLoad" => Action::OutboxLoad { have: m.opt_number("have")? },
+            "outboxEnqueue" => Action::OutboxEnqueue { event: m.string("event")?, id: m.string("id")?, at: m.number("at")? },
+            "outboxRemove" => Action::OutboxRemove { id: m.string("id")? },
+            "outboxFlush" => Action::OutboxFlush,
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -301,6 +338,75 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
     })
 }
 
+impl OutboxMem {
+    /// `readLocal(KEY)`: what the store holds, a refused write on the shelf counting.
+    fn stored(cx: &Context) -> Option<String> {
+        cx.store.get(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned())
+    }
+
+    /// `writeLocalList(KEY, items)`: an empty list takes the key away.
+    fn write(cx: &Context, items: &[OutboxItem]) {
+        let _ = if items.is_empty() {
+            cx.store.remove(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX)
+        } else {
+            cx.store.put(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX, stored_text(items).as_bytes())
+        };
+    }
+
+    /// `loadDeviceSyncOutbox`; the flag says whether a waiting list was dropped.
+    fn load(&mut self, cx: &Context) -> (Vec<OutboxItem>, bool) {
+        let raw = Self::stored(cx).unwrap_or_default();
+        let mut dropped = false;
+        // 3718: a store changed from outside while a write waits wins.
+        if self.waiting.as_ref().is_some_and(|(base, _)| *base != raw) {
+            self.waiting = None;
+            dropped = true;
+            self.gen += 1;
+        }
+        if let Some((_, items)) = &self.waiting {
+            return (items.clone(), dropped);
+        }
+        if let Some((text, items)) = &self.parsed {
+            if *text == raw {
+                return (items.clone(), dropped);
+            }
+        }
+        let items = if raw.is_empty() { Vec::new() } else { parse_outbox(&raw) };
+        self.parsed = Some((raw, items.clone()));
+        self.gen += 1;
+        (items, dropped)
+    }
+
+    /// `save(items)`: `true` when the list now waits for the timer.
+    fn save(&mut self, cx: &Context, items: Vec<OutboxItem>) -> bool {
+        self.gen += 1;
+        match &mut self.waiting {
+            Some((_, waiting)) => *waiting = items,
+            None => {
+                // An empty outbox takes its first change at once: a wait needs
+                // a stored stand to compare with.
+                let Some(base) = Self::stored(cx) else {
+                    Self::write(cx, &items);
+                    return false;
+                };
+                self.waiting = Some((base, items));
+            }
+        }
+        true
+    }
+
+    /// `flushDeviceSyncOutbox`.
+    fn flush(&mut self, cx: &Context) {
+        let Some((base, items)) = self.waiting.take() else { return };
+        // Changed from outside inside the wait: that wins.
+        if Self::stored(cx).as_deref() != Some(base.as_str()) {
+            return;
+        }
+        let from = items.len().saturating_sub(OUTBOX_CAP);
+        Self::write(cx, &items[from..]);
+    }
+}
+
 /// The answer and whether anything a screen shows changed.
 pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
     let now = cx.clock.now();
@@ -417,6 +523,39 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
         Action::ResetCounters => {
             sync.fail_counts.clear();
             sync.touch_at.clear();
+            (Value::Null, false)
+        }
+        Action::OutboxLoad { have } => {
+            let (items, dropped) = sync.outbox.load(cx);
+            let gen = sync.outbox.gen;
+            if have == Some(gen as f64) {
+                return Ok((json!({ "same": true, "gen": gen, "dropped": dropped }), false));
+            }
+            (json!({ "items": stored_text(&items), "gen": gen, "dropped": dropped }), false)
+        }
+        Action::OutboxEnqueue { event, id, at } => {
+            let parsed: Value = serde_json::from_str(&event).map_err(|_| CoreError::Format("sync: the outbox event is no JSON".into()))?;
+            if is_transient(&parsed) {
+                return Ok((json!({ "id": Value::Null, "wait": false, "dropped": false }), false));
+            }
+            let key = outbox_key(&parsed);
+            let (mut items, dropped) = sync.outbox.load(cx);
+            items.retain(|i| i.key != key);
+            items.push(OutboxItem::new(&id, key, &event, at));
+            let from = items.len().saturating_sub(OUTBOX_CAP);
+            let wait = sync.outbox.save(cx, items.split_off(from));
+            // 1445: the id comes back also when the store refused the list.
+            (json!({ "id": id, "wait": wait, "dropped": dropped }), false)
+        }
+        Action::OutboxRemove { id } => {
+            let (items, dropped) = sync.outbox.load(cx);
+            let before = items.len();
+            let next: Vec<OutboxItem> = items.into_iter().filter(|i| i.id != id).collect();
+            let wait = next.len() != before && sync.outbox.save(cx, next);
+            (json!({ "wait": wait, "dropped": dropped }), false)
+        }
+        Action::OutboxFlush => {
+            sync.outbox.flush(cx);
             (Value::Null, false)
         }
         Action::ClearBroken => {

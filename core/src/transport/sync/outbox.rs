@@ -35,7 +35,7 @@ pub struct OutboxItem {
 }
 
 impl OutboxItem {
-    fn new(id: &str, key: String, event: &str, queued_at: f64) -> OutboxItem {
+    pub fn new(id: &str, key: String, event: &str, queued_at: f64) -> OutboxItem {
         let raw = format!("{{\"id\":{},\"key\":{},\"event\":{},\"queuedAt\":{}}}", js_str(id), js_str(&key), event, js_num(queued_at));
         OutboxItem { id: id.to_string(), key, event: event.to_string(), queued_at, raw }
     }

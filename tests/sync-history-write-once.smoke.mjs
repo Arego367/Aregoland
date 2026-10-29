@@ -89,7 +89,10 @@ let seen = 0;
 for (let i = 0; i < 100; i++) seen += outbox.loadDeviceSyncOutbox().length;
 JSON.parse = realParse;
 ok(seen === 100 * 200, "every outbox read finds its entries");
-ok(bigParses === 1, `100 reads of an unchanged outbox parse it once (${bigParses})`);
+// 3996d: the outbox lives in the core; the first read crosses the border once
+// (the answer) and is read once (the list) — every further unchanged read
+// gets „same" and parses nothing (attack_account_outbox.rs holds that rule).
+ok(bigParses <= 2, `100 reads of an unchanged outbox parse it only on the first read (${bigParses})`);
 const a = outbox.loadDeviceSyncOutbox();
 a.push({ fake: true });
 ok(outbox.loadDeviceSyncOutbox().length === 200, "a caller changing its array does not change the next read");

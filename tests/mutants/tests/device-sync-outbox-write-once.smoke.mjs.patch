@@ -1,10 +1,10 @@
---- a/src/app/lib/device-sync-outbox.ts
-+++ b/src/app/lib/device-sync-outbox.ts
-@@ -142,6 +142,7 @@
-     if (base === null) { writeLocalList(KEY, items); return; }
-     waiting = { base, items };
-   } else waiting.items = items;
-+  if (waiting) { writeLocalList(KEY, items); waiting.base = readLocal(KEY) ?? ""; } // mutant 3718: every change writes the whole outbox
-   if (!saveTimer) {
-     saveTimer = setTimeout(flushDeviceSyncOutbox, OUTBOX_SAVE_DELAY_MS);
-     (saveTimer as { unref?: () => void }).unref?.();
+--- a/core/src/cards/account/sync.rs
++++ b/core/src/cards/account/sync.rs
+@@ -383,6 +383,7 @@
+                 self.waiting = Some((base, items));
+             }
+         }
++        if let Some((base, items)) = &mut self.waiting { Self::write(cx, items); *base = Self::stored(cx).unwrap_or_default(); } // mutant 3718 (on the core since 3996d): every change writes the whole outbox
+         true
+     }
+ 
