@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/food.rs b/core/src/cards/circle/food.rs
+--- a/core/src/cards/circle/food.rs
++++ b/core/src/cards/circle/food.rs
+@@ -171,7 +171,8 @@
+ /// `o.day ?? "9999"`.
+ fn day_key(o: &Jv) -> Jv {
+     match jsx::get(Some(o), "day") {
+-        None | Some(Jv::Null) => Jv::s("9999"),
++        // mutant (3956d): offers without a day come first
++        None | Some(Jv::Null) => Jv::s("0000"),
+         Some(d) => d.clone(),
+     }
+ }

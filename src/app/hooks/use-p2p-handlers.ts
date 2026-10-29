@@ -365,14 +365,15 @@ registerShareHandler("bring_list", {
   }),
 });
 registerShareHandler("food_offer", {
+  // Card 11 in the cards module, as for „Wer bringt was" above.
   isKnown: (p) => {
     const o = (p as { offer: { id: string; groupId: string } }).offer;
-    return loadFoodOffers(o.groupId).some((x) => x.id === o.id);
+    return cardsReady() && loadFoodOffers(o.groupId).some((x) => x.id === o.id);
   },
-  apply: (p, share) => {
+  apply: (p, share) => afterCards(() => {
     const d = p as { offer: Parameters<typeof applyReceivedFoodOffer>[0]; senderDeviceId?: string };
     applyReceivedFoodOffer(d.offer, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.offer?.createdBy, d.offer?.groupId, isFoodSenderMember));
-  },
+  }),
 });
 registerShareHandler("poll", {
   // Card 11 in the cards module, as for „Wer bringt was" above.
@@ -3165,8 +3166,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // „Essen" (0.1.107): the same bindings as „Wer bringt was" — sender proven to the peer
     // and a member of the group; author and cook rules are checked in the lib.
-    manager.onFoodOffer((roomId, msg) => {
+    manager.onFoodOffer(async (roomId, msg) => {
       if (!msg?.offer?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // The offers are card 11's in the core's cards module — waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);

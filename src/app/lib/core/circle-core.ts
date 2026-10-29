@@ -1,7 +1,7 @@
 /**
  * The web side of card 11's area parts in the core (`core/src/cards/circle/`:
- * `pinboard`, `bring`, `poll`, the moments' parts): how the adapters
- * (`pinboard.ts`, `bring-list.ts`, `poll.ts`, `moment-*.ts`, `moments.ts`) ask
+ * `pinboard`, `bring`, `poll`, `food`, the moments' parts): how the adapters
+ * (`pinboard.ts`, `bring-list.ts`, `poll.ts`, `food-offers.ts`, `moment-*.ts`, `moments.ts`) ask
  * and act.
  *
  * Records cross as JSON text — the stored records keep the member order and
@@ -22,7 +22,7 @@ import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
 
 /** The area parts of card 11 in the core, the moments' records of this device (4000a), their feed store (4000b), the cost split (`costSplit`) and the budget (`groupBudget`, 4004a). */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget";
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {

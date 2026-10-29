@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/circle/food.rs b/core/src/cards/circle/food.rs
+--- a/core/src/cards/circle/food.rs
++++ b/core/src/cards/circle/food.rs
+@@ -709,6 +709,8 @@
+         // Take it only for yourself; release only your own cooking — or as the author.
+         let allowed = match sender {
+             None => true,
++            // mutant (3956d): a member names anyone as the cook
++            Some(_) if true => true,
+             Some(sender) => {
+                 jsx::same(cook, was)
+                     || if jsx::truthy(cook) { ask.same_account(cook, Some(sender)) } else { by_author || ask.same_account(was, Some(sender)) }

@@ -35,6 +35,9 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 const fo = await import("../src/app/lib/food-offers.ts");
 const { initGroupAreaContentSync } = await import("../src/app/lib/group-area-sync.ts");
 initGroupAreaContentSync();
+// Card 11: the food offers run in the core's cards module (3956d); their pot
+// is registered once it stands — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };

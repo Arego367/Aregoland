@@ -20,6 +20,9 @@
 //!   own writers, whether a poll is closed, the per-voter merge with the
 //!   creator and voter rules of 2950c, on the same area store, stamps and
 //!   answers as the two before.
+//! * `food` — the group area „Essen" (0.1.107, 3956d): the record
+//!   `aregoland_food_offers`, the own writers, the per-field and per-eater
+//!   merge with the author rule, on the same area store.
 //!
 //! * `groups` — the circle's groups (3893a): the member lists
 //!   `aregoland_group_members`, the meta `aregoland_group_meta` with the
@@ -105,6 +108,8 @@ pub mod pinboard;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod poll;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod food;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod stamp;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod tile;
@@ -139,6 +144,8 @@ pub enum CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Poll(poll::PollAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Food(food::FoodAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentView(moment_view::ViewAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentLabels(moment_labels::LabelsAction),
@@ -172,6 +179,8 @@ pub enum CircleQuery {
     Bring(bring::BringQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Poll(poll::PollQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Food(food::FoodQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentView(moment_view::ViewQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -214,6 +223,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             "bring" => bring::BringAction::parse(body).map(CircleAction::Bring),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "poll" => poll::PollAction::parse(body).map(CircleAction::Poll),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "food" => food::FoodAction::parse(body).map(CircleAction::Food),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentView" => moment_view::ViewAction::parse(body).map(CircleAction::MomentView),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -254,6 +265,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "bring" => bring::BringQuery::parse(body).map(CircleQuery::Bring),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "poll" => poll::PollQuery::parse(body).map(CircleQuery::Poll),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "food" => food::FoodQuery::parse(body).map(CircleQuery::Food),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentView" => moment_view::ViewQuery::parse(body).map(CircleQuery::MomentView),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -307,6 +320,8 @@ impl ViewModel for Circle {
             CircleQuery::Bring(q) => bring::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Poll(q) => poll::query(cx, q),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Food(q) => food::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::MomentView(q) => moment_view::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -338,6 +353,8 @@ impl ViewModel for Circle {
             CircleAction::Bring(a) => bring::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Poll(a) => poll::act(cx, a)?,
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::Food(a) => food::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::MomentView(a) => moment_view::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
