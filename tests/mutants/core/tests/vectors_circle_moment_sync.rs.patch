@@ -1,0 +1,12 @@
+--- a/core/src/cards/circle/moment_sync.rs
++++ b/core/src/cards/circle/moment_sync.rs
+@@ -32,7 +32,8 @@
+ /// The first start after the sync came: this many moments, newest first.
+ const SYNC_BACKFILL_CAP: usize = 30;
+ /// How long a medium without a moment stays (30 days).
+-const MEDIA_ORPHAN_GRACE_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
++// mutant (4000d): an orphan stays 40 days
++const MEDIA_ORPHAN_GRACE_MS: f64 = 40.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+ 
+ /// `JSON.parse` that threw: the web rethrows it as a `SyntaxError`.
+ pub const SYNTAX_ERROR: &str = "moment-syntax-error";

@@ -67,10 +67,16 @@ const AT_FN_TEXT: &str = "function at() { [native code] }";
 #[path = "moment_receipt.rs"]
 pub mod receipt;
 
+/// The moments on my own devices (4000d): a child of this part, on its feed.
+#[path = "moment_sync.rs"]
+pub mod sync;
+
 #[derive(Debug, Clone)]
 pub enum FeedQuery {
     /// What other members send (4000c).
     Receipt(receipt::ReceiptQuery),
+    /// The moments on my own devices (4000d).
+    Sync(sync::SyncQuery),
     /// `loadMoments()` (JSON text).
     Load,
     /// `sendingGroupIdOfMoment(id)`.
@@ -109,10 +115,10 @@ pub enum FeedQuery {
 pub enum FeedAction {
     /// What other members send (4000c).
     Receipt(receipt::ReceiptAction),
+    /// The moments on my own devices (4000d).
+    Sync(sync::SyncAction),
     /// `writeMoments([moment, ...loadMoments()])`.
     Add { moment: Option<String> },
-    /// `writeMoments(list)` — for the web's receipt and device sync paths (4000c/d).
-    Write { list: Option<String> },
     /// `setOwnMomentHeart(id, me, on)`.
     Heart { id: Option<String>, me: Option<String>, on: Option<String> },
     /// `addOwnMomentComment(id, me, text)`.
@@ -178,7 +184,10 @@ impl FeedQuery {
             "pendingWithout" => FeedQuery::PendingWithout { room: m.string("room")?, id: m.opt_string("id")? },
             other => match receipt::ReceiptQuery::parse(other, &mut m)? {
                 Some(r) => FeedQuery::Receipt(r),
-                None => return Err(format!("moment feed question: unknown variant `{other}`")),
+                None => match sync::SyncQuery::parse(other, &mut m)? {
+                    Some(q) => FeedQuery::Sync(q),
+                    None => return Err(format!("moment feed question: unknown variant `{other}`")),
+                },
             },
         };
         // The plain readers take no answers.
@@ -193,7 +202,6 @@ impl FeedAction {
         let (op, mut m) = Members::tagged(v, "op", "moment feed action")?;
         let a = match op.as_str() {
             "add" => FeedAction::Add { moment: m.opt_string("moment")? },
-            "write" => FeedAction::Write { list: m.opt_string("list")? },
             "heart" => FeedAction::Heart { id: m.opt_string("id")?, me: m.opt_string("me")?, on: m.opt_string("on")? },
             "comment" => FeedAction::Comment { id: m.opt_string("id")?, me: m.opt_string("me")?, text: m.opt_string("text")?, answers: m.value("answers") },
             "remove" => FeedAction::Remove { id: m.opt_string("id")? },
@@ -213,7 +221,10 @@ impl FeedAction {
             "pendingDropOne" => FeedAction::PendingDropOne { id: m.opt_string("id")? },
             other => match receipt::ReceiptAction::parse(other, &mut m)? {
                 Some(r) => FeedAction::Receipt(r),
-                None => return Err(format!("moment feed action: unknown variant `{other}`")),
+                None => match sync::SyncAction::parse(other, &mut m)? {
+                    Some(a) => FeedAction::Sync(a),
+                    None => return Err(format!("moment feed action: unknown variant `{other}`")),
+                },
             },
         };
         let _ = m.value("answers");
@@ -1702,6 +1713,7 @@ fn pending_end(cx: &Context, room: &str, item: Option<Jv>, now: f64) -> Result<b
 pub fn query(cx: &Context, q: FeedQuery) -> Result<Value, CoreError> {
     Ok(match q {
         FeedQuery::Receipt(q) => return receipt::query(cx, q),
+        FeedQuery::Sync(q) => return sync::query(cx, q),
         FeedQuery::Load => Value::String(Jv::Arr(load(cx)).text()),
         FeedQuery::SendingGroup { id } => send_group(cx, val(&id)?)?,
         FeedQuery::Fair { all, cap } => {
@@ -1769,11 +1781,8 @@ pub fn query(cx: &Context, q: FeedQuery) -> Result<Value, CoreError> {
 pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
     Ok(match a {
         FeedAction::Receipt(a) => return receipt::act(cx, a),
+        FeedAction::Sync(a) => return sync::act(cx, a),
         FeedAction::Add { moment } => add(cx, val(&moment)?)?,
-        FeedAction::Write { list: l } => {
-            let w = write_moments(cx, &list(val(&l)?)?)?;
-            json!({ "ok": w.ok, "drain": w.drain })
-        }
         FeedAction::Heart { id, me, on } => heart(cx, val(&id)?, val(&me)?, val(&on)?)?,
         FeedAction::Comment { id, me, text, answers } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;

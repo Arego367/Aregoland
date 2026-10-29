@@ -110,6 +110,10 @@ function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "moment-range-error") {
     return new RangeError("Invalid time value");
   }
+  // `JSON.parse` of a stored moment text that does not read (4000d: the sweep reads strictly).
+  if (err instanceof CoreRefused && err.rule === "moment-syntax-error") {
+    return new SyntaxError("Unexpected token in a stored moment record");
+  }
   return err;
 }
 

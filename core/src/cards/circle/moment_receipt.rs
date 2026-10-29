@@ -80,7 +80,7 @@ fn wire_name(v: Option<&Jv>) -> Jv {
 }
 
 /// `isGroupRoomId(v)` of a text: `group-` (also the bound `group-g`), `fg-`, `gb-`.
-fn is_group_room_id(v: &[u16]) -> bool {
+pub(super) fn is_group_room_id(v: &[u16]) -> bool {
     ["group-", "fg-", "gb-"].iter().any(|p| v.starts_with(&u16s(p)))
 }
 
@@ -136,7 +136,7 @@ fn or_empty(v: Option<&Jv>) -> Jv {
 }
 
 /// `momentHasMedia(m)`.
-fn has_media(m: &Jv) -> bool {
+pub(super) fn has_media(m: &Jv) -> bool {
     jsx::truthy(m.get("mediaId")) || jsx::truthy(m.get("photo")) || jsx::truthy(m.get("video"))
 }
 
@@ -158,7 +158,7 @@ fn stamp_after(cx: &Context, ask: &mut Ask, previous: Option<&Jv>) -> Jv {
 }
 
 /// `keepRemovedEmpty(m)`: a removal line never carries content again.
-fn keep_removed_empty(m: Jv) -> Jv {
+pub(super) fn keep_removed_empty(m: Jv) -> Jv {
     if !jsx::truthy(m.get("removedBy")) {
         return m;
     }
@@ -172,7 +172,7 @@ fn keep_removed_empty(m: Jv) -> Jv {
 }
 
 /// `settleMediaWaiting(m)`: a medium that lies here waits for nothing any more.
-fn settle_media_waiting(m: Jv) -> Jv {
+pub(super) fn settle_media_waiting(m: Jv) -> Jv {
     if !jsx::truthy(m.get("mediaWaiting")) || !has_media(&m) || jsx::truthy(m.get("mediaSmall")) {
         return m;
     }
@@ -192,7 +192,7 @@ fn group_of(m: &Jv) -> JsObject<Jv> {
 }
 
 /// `groupOfMerge(primary, other, stored)`: id, vetting and an open claim, only together.
-fn group_of_merge(primary: &Jv, other: &Jv, stored: &Jv) -> JsObject<Jv> {
+pub(super) fn group_of_merge(primary: &Jv, other: &Jv, stored: &Jv) -> JsObject<Jv> {
     let base = if jsx::truthy(primary.get("groupId")) { group_of(primary) } else { group_of(other) };
     let id = base.get("groupId").cloned();
     let vetted = base.contains("groupIdVetted")

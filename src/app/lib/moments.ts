@@ -19,11 +19,10 @@ import { listIdentities } from "@/app/lib/identities/registry";
 import { loadIdentity } from "@/app/auth/identity";
 import { isVouchedGroupCoMember } from "@/app/lib/menschen-group-members";
 import { isUnknownSender } from "@/app/lib/menschen-unknown";
-import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { circleAct, circleAsk, circleRead, jsonOrNull, registerCircleRule } from "@/app/lib/core/circle-core";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { readStorage, type StorageRead } from "@/app/lib/storage-read";
@@ -105,7 +104,7 @@ export interface Moment extends MomentWire {
    * 1490af: the medium is announced but was not taken in (above this device's
    * „Große Dateien laden" value, or a video on mobile data). The moment stands;
    * the bytes wait for the person's „laden". Falls away the moment its medium
-   * lies here ({@link settleMediaWaiting}). Never on the wire to a contact
+   * lies here (the core's `settle_media_waiting`, `moment_receipt.rs`). Never on the wire to a contact
    * ({@link momentFromWire} does not know it).
    */
   mediaWaiting?: MomentMediaWaiting;
@@ -179,51 +178,10 @@ export interface Moment extends MomentWire {
   groupIdClaimed?: string;
 }
 
-/**
- * Kennung und Beglaubigung immer im DOPPEL übernehmen. Eine Marke, die an einer
- * ANDEREN Kennung hängen bliebe, wäre genau die erschlichene Beglaubigung, gegen
- * die sie gebaut ist — darum gibt es keinen Griff, der nur eine von beiden setzt.
- */
-function groupOf(source: Moment): { groupId?: string; groupIdVetted?: true } {
-  // 4000b: the rule is the core's (`moment_feed.rs`); it reads only these two.
-  const pair = source === null || source === undefined ? source : { groupId: source.groupId, groupIdVetted: source.groupIdVetted };
-  return JSON.parse(feedRead<string>({ q: "groupOf", moment: jsonOrNull(pair) })) as { groupId?: string; groupIdVetted?: true };
-}
 
-/**
- * Kennung, Beglaubigung und offene Behauptung aus ZWEI Ständen zusammenführen.
- * `primary` ist der maßgebliche Stand (LWW-Gewinner), `other` der andere.
- *
- * Warum nicht einfach der Gewinner-Stand: Die Beglaubigung ist eine Feststellung
- * über GENAU DIESE Kennung, und sie kann auf dem einen Gerät schon getroffen sein
- * und auf dem anderen noch nicht. Ein Schwestergerät, das die Gruppe noch nicht
- * kennt, schickt seinen Stand MIT Kennung, aber OHNE Marke — und nahm sie mir
- * damit weg, weil der rohe Gewinner-Stand gewann (Befund 1323r). Sie erteilt
- * dabei nichts Neues: die Marke wandert nur mit, wenn beide Seiten von DERSELBEN
- * Kennung reden.
- */
-function groupOfMerge(primary: Moment, other: Moment, stored?: Moment): {
-  groupId?: string; groupIdVetted?: true; groupIdClaimed?: string;
-} {
-  const base = primary.groupId ? groupOf(primary) : groupOf(other);
-  // Die Marke der Gegenseite zählt NUR für dieselbe Kennung — nie über eine
-  // fremde hinweg, sonst wäre sie die erschlichene Beglaubigung.
-  const vetted = base.groupIdVetted
-    || (!!base.groupId && other.groupId === base.groupId && !!other.groupIdVetted)
-    || (!!base.groupId && primary.groupId === base.groupId && !!primary.groupIdVetted);
-  const withMark = vetted && base.groupId
-    ? { groupId: base.groupId, groupIdVetted: true as const }
-    : base;
-  // Die offene Behauptung wird nur weitergetragen, solange nichts beglaubigt ist —
-  // und der HIER schon liegende Anspruch gewinnt (Befund 1323u). Er entscheidet,
-  // WELCHE Gruppe später beglaubigt wird; ein Stand von drüben darf ihn darum
-  // ebenso wenig ersetzen wie die Moderations-Liste. Heute erreicht diesen Weg nur
-  // ein eigenes Gerät — die Ungleichbehandlung wäre trotzdem genau die Sorte, die
-  // später zur Lücke wird.
-  if ("groupIdVetted" in withMark && withMark.groupIdVetted) return withMark;
-  const claimed = stored?.groupIdClaimed ?? primary.groupIdClaimed ?? other.groupIdClaimed;
-  return claimed ? { ...withMark, groupIdClaimed: claimed } : withMark;
-}
+// Kennung, Beglaubigung und offene Behauptung aus ZWEI Ständen (Befund 1323r/u)
+// führt seit 4000c/d der Kern zusammen (`moment_receipt.rs`, `group_of_merge`).
+
 
 /**
  * Die Gruppen-Kennung, die an diesem Moment ein Lösch-Recht begründen darf — oder
@@ -254,28 +212,7 @@ export function sendingGroupIdOfMoment(momentId: string): string | undefined {
   return feedRead<string | null>({ q: "sendingGroup", id: jsonOrNull(momentId) }) ?? undefined;
 }
 
-/**
- * Form-Schranke für den aufgehobenen Anspruch. Er ist reiner Absender-Text und —
- * anders als eine beglaubigte Kennung — an nichts Vorhandenes gebunden; ohne
- * Deckel schreibt ein einziges Paket beliebig viel in den Speicher (Befund 1323u).
- * EINE Stelle für alle Wege, damit nicht wieder ein Weg daran vorbeiführt.
- */
-function sanitizeClaimedGroupId(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 128) return undefined;
-  return isGroupRoomId(value) ? value : undefined;
-}
 
-/** Deckel für die Moderations-Liste — ein Paket von außen darf nicht wuchern. */
-const MODERATORS_CAP = 32;
-
-/** Nur Zeichenketten, entdoppelt, gedeckelt. */
-function sanitizeModerators(list: unknown): string[] | undefined {
-  if (!Array.isArray(list)) return undefined;
-  const clean = Array.from(new Set(
-    list.filter((x): x is string => typeof x === "string" && !!x.trim()),
-  )).slice(0, MODERATORS_CAP);
-  return clean.length ? clean : undefined;
-}
 
 // Wer als Moderation anerkannt ist (die Liste des AUTORS, konto-gebunden, mit
 // der Übergabe-Kette 2950n und der Gründerin am Ersatzgerät 1673) und was den
@@ -681,49 +618,13 @@ export const MOMENT_RECIPIENT_LISTS_KEY = localKey("aregoland_moments_recipients
   why: "Die Empfänger-Listen der gespeicherten Momente, je Liste einmal (1490bi) — eine Speicher-Form des Feeds und der wartenden Pakete. Zu den eigenen Geräten reisen die Momente ausgepackt (Topf moment); in die eigene Wolke geht der Schlüssel mit der Kategorie Kreis.",
 });
 
-type RecipientList = Moment["recipients"];
-type RecipientTable = Record<string, RecipientList>;
-
-/**
- * The stored lists, read as the store's own form (`moment_feed.rs` writes
- * them) — only for the daily sweep below, which goes with the media sweep's
- * reference sets into the core with 4000d.
- */
-function readRecipientTable(): RecipientTable {
-  try {
-    const raw = JSON.parse(localStorage.getItem(MOMENT_RECIPIENT_LISTS_KEY) ?? "{}");
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: RecipientTable = Object.create(null);
-    for (const [k, v] of Object.entries(raw)) if (Array.isArray(v)) out[k] = v as RecipientList;
-    return out;
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Drop the lists nothing points at any more (a group's membership changed, its
- * moments left). Run with the daily media sweep, which reads feed and outboxes
- * anyway; a list that is still pointed at is never touched.
+ * moments left). Run with the daily media sweep; a list that is still pointed
+ * at is never touched — the core's (4000d).
  */
 function sweepRecipientLists(): void {
-  const table = readRecipientTable();
-  const keys = Object.keys(table);
-  if (keys.length === 0) return;
-  const used = new Set<string>();
-  const take = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const m of list as Moment[]) if (typeof m?.recipientsRef === "string") used.add(m.recipientsRef);
-  };
-  take(JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? "[]"));
-  for (const roomId of listMomentPendingRooms()) {
-    const raw = JSON.parse(localStorage.getItem(pendingKey(roomId)) ?? "[]") as PendingMomentItem[];
-    if (Array.isArray(raw)) take(raw.filter((x) => x?.kind === "post").map((x) => (x as { moment: Moment }).moment));
-  }
-  const unused = keys.filter((k) => !used.has(k));
-  if (unused.length === 0) return;
-  for (const k of unused) delete table[k];
-  writeLocal(MOMENT_RECIPIENT_LISTS_KEY, JSON.stringify(table));
+  feedAct({ op: "sweepLists" });
 }
 /**
  * Deckel des WARMEN Feeds: die neuesten N Momente liegen im Schlüssel-Speicher.
@@ -768,16 +669,9 @@ export function loadMoments(): Moment[] {
   return JSON.parse(feedRead<string>({ q: "load" })) as Moment[];
 }
 
-/**
- * Den Momente-Topf schreiben — neueste zuerst, in der Speicher-Form (1490bi).
- * **`false` heißt: es liegt nichts** — der Aufrufer darf ab da nichts
- * behaupten, was er nicht getan hat (1381; seit 1445 ist ein fehlender Eintrag
- * ohne Beleg auch keine Löschung mehr, {@link momentSyncState}). Über dem
- * Deckel wird NICHTS abgeschnitten (1493): der Umzug holt es ab.
- */
-function writeMoments(moments: Moment[]): boolean {
-  return written(feedAct<{ ok: boolean; drain: boolean }>({ op: "write", list: jsonOrNull(moments) }));
-}
+// Den Momente-Topf schreiben (neueste zuerst, Speicher-Form 1490bi; `false`
+// heißt: es liegt nichts, 1381; über dem Deckel holt der Umzug es ab, 1493)
+// tun seit 4000d nur noch die Schreiber des Kerns.
 
 /** A writer's answer: stored — and over the cap the move into the archive is due. */
 function written(done: { ok: boolean; drain?: boolean }): boolean {
@@ -952,35 +846,7 @@ export function momentsStorageFailure(): LocalWriteFailure | null {
 }
 
 
-/**
- * Eine Entfernungs-Markierung trägt nie wieder Inhalt. Wird auf JEDES
- * Merge-Ergebnis angewandt: Union von Herzen/Kommentaren und die Nachnahme
- * fehlender Medien-Bytes (`applySyncedMoment`) füllten die leere Stelle sonst
- * aus einem Nachzügler wieder auf.
- */
-function keepRemovedEmpty(moment: Moment): Moment {
-  if (!moment.removedBy) return moment;
-  // `mediaId` fällt hier MIT heraus — sonst zeigte die leere Stelle weiter auf
-  // ein Foto und die Anzeige holte es brav aus dem Medien-Speicher. Die BYTES
-  // wegzuwerfen ist bewusst nicht Sache dieser Stelle: sie ist rein und läuft
-  // auch in Zweigen, deren Schreibvorgang danach noch scheitern kann — dann
-  // stünde der Moment unverändert da und sein Bild wäre trotzdem weg. Sie fallen
-  // dort, wo der neue Stand WIRKLICH liegt ({@link markMomentRemoved}), und was
-  // dabei durchrutscht, holt der Aufräum-Lauf.
-  const {
-    photo: _photo, video: _video, mediaId: _mediaId, mediaKind: _mediaKind, mediaWaiting: _waiting,
-    hearts: _hearts, comments: _comments, ...rest
-  } = moment;
-  return { ...rest, text: "" };
-}
 
-/** 1490af: a medium that lies here waits for nothing any more. */
-function settleMediaWaiting(moment: Moment): Moment {
-  // 1490be: the small version is not the medium the moment waits for.
-  if (!moment.mediaWaiting || !momentHasMedia(moment) || moment.mediaSmall) return moment;
-  const { mediaWaiting: _settled, ...rest } = moment;
-  return rest;
-}
 
 function newMomentId(): string {
   const bytes = new Uint8Array(12);
@@ -1079,17 +945,7 @@ export async function addOwnMoment(input: {
   return { done: moment };
 }
 
-/** Union der Herzen (pro Person, LWW über `at`) — für den Voll-Stand-Merge (the core's rule). */
-function unionHearts(a: MomentHeart[] | undefined, b: MomentHeart[] | undefined): MomentHeart[] | undefined {
-  const u = feedRead<string | null>({ q: "union", comments: false, a: jsonOrNull(a), b: jsonOrNull(b) });
-  return u === null ? undefined : (JSON.parse(u) as MomentHeart[]);
-}
 
-/** Union der Kommentare (Insert-only per `id`, chronologisch; the core's rule). */
-function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | undefined): MomentComment[] | undefined {
-  const u = feedRead<string | null>({ q: "union", comments: true, a: jsonOrNull(a), b: jsonOrNull(b) });
-  return u === null ? undefined : (JSON.parse(u) as MomentComment[]);
-}
 
 // ── Was andere Mitglieder schicken (4000c) ───────────────────────────────────
 //
@@ -1874,25 +1730,8 @@ export function revetClaimedMomentGroups(): number {
 
 const POT_MOMENT = definePot<Moment>("moment");
 
-/**
- * Medien-Budget eines Nachreiche-Laufs (Zeichen der Data-URLs, neueste zuerst).
- * Dieselbe Zahl, die vorher den Voll-Stand deckelte: mehr ging noch nie in einem
- * Zug an ein Geschwistergerät, und ein Lauf, der 200 Fotos auf einmal auf die
- * Leitung legt, blockiert sie für alles andere.
- */
-const SYNC_MEDIA_BUDGET = 6_000_000;
-
-/**
- * 3892v: about how many characters a stored medium takes as a data URL, from
- * the size on the entry (`mediaBytes`, base64 = 4/3) — without reading it. 0
- * where the entry names no size (an old entry): then it is read as before.
- */
-function momentMediaChars(moment: Moment): number {
-  return typeof moment.mediaBytes === "number" && moment.mediaBytes > 0 ? Math.ceil((moment.mediaBytes * 4) / 3) : 0;
-}
-
-/** Erster Start nach dem Einbau: so viele Momente (neueste zuerst) nachreichen. */
-const SYNC_BACKFILL_CAP = 30;
+// 4000d: the live budget of an own-device packet (3892v), the size read off
+// `mediaBytes` and the backfill's first 30 are the core's (`moment_sync.rs`).
 const SYNC_BACKFILL_KEY = localKey("aregoland_moments_sync_backfill", {
   stays: "marker",
   why: "Einmal-Merker: der alte Bestand an Momenten wurde schon an den Verteiler nachgereicht.",
@@ -1923,24 +1762,18 @@ function withoutMedia(moment: Moment): Moment {
  */
 function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): void {
   if (applyingSynced) return;
-  if (!withMedia) { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
   // Die Bytes liegen dem Aufrufer noch vor (gerade ausgewählt, gerade über die
   // Leitung gekommen) — dann geht der Spiegel SOFORT raus, ohne Umweg über den
-  // Medien-Speicher. Das spart bei einem 3-MB-Video nicht nur das Lesen, es
-  // hält den Spiegel auch im selben Zug wie das Ablegen: 1381 verlangt „erst
-  // schreiben, dann spiegeln", und je kürzer der Abstand, desto weniger kann
-  // dazwischenkommen.
+  // Medien-Speicher (1381: „erst schreiben, dann spiegeln", so kurz wie möglich).
   const bytes = bytesFrom?.photo ?? bytesFrom?.video ?? moment.photo ?? moment.video;
-  // 3892v: a medium above the catch-up's budget does not ride along live. A
-  // 54 MB video handed to the own-device sync was serialized and sealed in
-  // several 74-M-character copies at once, on top of the copies the receive
-  // had just made — the Galaxy's WebView died of a V8 OOM at that moment
-  // (heap at its limit, the original lost). The entry goes; the medium stays
-  // where it is, as the catch-up below would have left it too.
-  const tooBig = (bytes?.length ?? 0) > SYNC_MEDIA_BUDGET
-    || (!bytes && momentMediaChars(moment) > SYNC_MEDIA_BUDGET);
-  if (tooBig) { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
-  if (!moment.mediaId || bytes) {
+  // 3892v: a medium above the live budget does not ride along (a 54 MB video
+  // killed the Galaxy's WebView with a V8 OOM) — the core decides, by the
+  // bytes' length or the size on the entry; the entry goes, the medium stays.
+  const how = feedRead<"plain" | "bytes" | "inline">({
+    q: "mirror", moment: jsonOrNull(withoutMedia(moment)), withMedia, bytes: bytes?.length ?? 0,
+  });
+  if (how === "plain") { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
+  if (how === "bytes") {
     const kind = bytesFrom?.video ?? moment.video ? "video" : "photo";
     syncUpsert(POT_MOMENT, bytes ? { ...moment, [kind]: bytes } : moment);
     return;
@@ -1984,7 +1817,7 @@ function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): v
  * Momente dadurch nicht: der Nachreiche-Lauf nimmt sie ausdrücklich mit.
  */
 export function momentSyncState(): Moment[] {
-  return loadMoments().map(withoutMedia);
+  return JSON.parse(feedRead<string>({ q: "syncState" })) as Moment[];
 }
 
 /**
@@ -2023,19 +1856,13 @@ async function pushMomentMediaToOwnDevices(peerId = ""): Promise<void> {
   lastMediaCatchup.set(peerId, now);
   let pushed = mediaPushedTo.get(peerId);
   if (!pushed) { pushed = new Set(); mediaPushedTo.set(peerId, pushed); }
-  let budget = SYNC_MEDIA_BUDGET;
-  // Neueste zuerst — `loadMoments` liefert schon so sortiert.
-  for (const moment of loadMoments()) {
-    // AUCH die noch nicht umgezogenen (Bytes am Eintrag, keine Kennung): der
-    // Voll-Stand hat sie oben abgestreift, also sind sie sonst die einzigen, deren
-    // Bild gar nicht mehr hinüberkäme. `inlineMomentMedia` reicht sie unverändert
-    // durch, weil es ohne Kennung nichts nachzuladen gibt.
-    if (!momentHasMedia(moment)) continue;
-    const mark = `${moment.id}|${moment.mediaId ?? ""}`;
-    if (pushed.has(mark)) continue;
-    // 3892v: the size stands on the entry — a medium that cannot fit is not
-    // read at all (before, every round read each large video in full first).
-    if (momentMediaChars(moment) > budget) continue;
+  // 4000d: the core names the candidates, newest first — a medium, not yet
+  // pushed to this sibling, not above the budget by the size on the entry
+  // (3892v: such a medium is not read at all).
+  const { budget: total, list } = feedRead<{ budget: number; list: string }>({ q: "catchup", pushed: jsonOrNull([...pushed]) });
+  let budget = total;
+  for (const { moment, mark, chars } of JSON.parse(list) as { moment: Moment; mark: string; chars: number }[]) {
+    if (chars > budget) continue;
     const full = await inlineMomentMedia(moment, true).catch(() => null);
     const bytes = (full?.photo?.length ?? 0) + (full?.video?.length ?? 0);
     if (!full || !bytes) continue;
@@ -2057,132 +1884,28 @@ async function pushMomentMediaToOwnDevices(peerId = ""): Promise<void> {
  * vereinigt und fehlende Medien-Bytes angenommen.
  */
 async function applySyncedMoment(raw: Moment): Promise<boolean> {
-  // Was von einem eigenen Gerät hereinkommt, wird EINMAL auf Form gebracht, bevor
-  // irgendein Zweig es anfasst (Befund 1323u): der `newer`-Zweig nahm `...incoming`
-  // roh und legte dabei `["CARLA",{"boese":1},"CARLA","",123]` ab, während der
-  // andere Zweig säuberte. Kein Recht entstand daraus — beim Lesen wird ohnehin
-  // sanitisiert —, aber im Speicher lag je nach Weg etwas anderes, und zwei Zweige
-  // sagten Verschiedenes. Der Anspruch bekommt dieselbe Form-Schranke wie beim
-  // Empfang; er ist auch hier nichts, was ein anderer setzen dürfte.
-  const raw2: Moment = raw && typeof raw === "object"
-    ? { ...raw, moderators: sanitizeModerators(raw.moderators), groupIdClaimed: sanitizeClaimedGroupId(raw.groupIdClaimed) }
-    : raw;
-  if (!raw2 || typeof raw2.id !== "string" || !raw2.id) return false;
-  if (typeof raw2.authorDeviceId !== "string" || typeof raw2.text !== "string") return false;
-  if (typeof raw2.createdAt !== "string" || typeof raw2.updatedAt !== "string") return false;
-  if (!Array.isArray(raw2.recipients)) return false;
+  // 4000d: the shape (1323u: brought into form ONCE, before any branch — the
+  // claim and the moderators with the receipt's limits), LWW with the unions,
+  // the group with its vetting (1323r), the removal line and the author's
+  // moderators kept, a medium filling a moment that has none — in the core.
+  const shaped = feedRead<string | null>({ q: "syncShape", raw: jsonOrNull(raw) });
+  if (shaped === null) return false;
   // Die Bytes kommen unter der MITGEREISTEN Kennung in den Medien-Speicher
   // (1461) — beide meiner Geräte sollen auf dasselbe Medium zeigen. Das läuft
-  // VOR jedem Zweig, denn es geschieht auch, wenn der Eintrag selbst gar nicht
-  // mehr neu ist: genau so kommt ein Nachreiche-Lauf an, der nur die Bytes zu
-  // einem längst bekannten Moment bringt.
-  //
-  // Ein Paket OHNE Kennung und OHNE Bytes ist der Regelfall (Herz/Kommentar);
-  // eines mit Bytes, aber ohne Kennung, kann nur aus einem älteren App-Stand
-  // kommen — dann bekommt es hier eine frische.
-  const incoming: Moment = await internalizeMomentMedia(raw2);
-  const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === incoming.id);
-  if (idx < 0) {
-    // `false` heißt für den Verteiler: nicht übernommen — er merkt sich diesen
-    // Stand darum NICHT als gesehen (`applyIncomingUpsert` schreibt Historie und
-    // Lösch-Notiz nur bei `true`) und bietet ihn beim nächsten Zustands-Austausch
-    // erneut an. Genau die Wiederholung, die wir wollen: eine, die auf das
-    // nächste Treffen wartet, statt den vollen Speicher im Takt anzurennen.
-    const fresh = settleMediaWaiting(keepRemovedEmpty(incoming));
-    if (!writeMoments([fresh, ...all])) {
-      dropMomentMedia([incoming.mediaId]);
-      return false;
-    }
-    // Die Entfernungs-Zeile nimmt den Verweis heraus — dann zeigt auf die eben
-    // abgelegten Bytes nichts mehr.
-    if (incoming.mediaId && fresh.mediaId !== incoming.mediaId) dropMomentMedia([incoming.mediaId]);
-    notify();
-    return true;
-  }
-  const local = all[idx];
-  const newer = (local.updatedAt ?? "") < (incoming.updatedAt ?? "");
-  const hearts = unionHearts(local.hearts, incoming.hearts);
-  const comments = unionComments(local.comments, incoming.comments);
-  const merged: Moment = settleMediaWaiting(keepRemovedEmpty(newer
-    ? {
-        ...incoming,
-        hearts,
-        comments,
-        // Die Gruppen-Kennung geht nie verloren — und ihre Beglaubigung auch
-        // nicht: ein Schwestergerät, das die Gruppe noch nicht kennt, schickt
-        // seinen Stand MIT Kennung, aber OHNE Marke und nahm sie mir damit weg
-        // (Befund 1323r). `groupOfMerge` führt beide zusammen, nie einzeln.
-        ...groupOfMerge(incoming, local, local),
-        // Die Entfernungs-Markierung (11.8) genauso: hat dieses Gerät das
-        // Moderations-Paket schon bekommen und das Schwestergerät noch nicht,
-        // dürfte dessen frischerer Voll-Stand die Zeile nicht wieder überschreiben.
-        ...(local.removedBy ? { removedBy: local.removedBy } : {}),
-        // Die Moderations-Liste ist eine Aussage des AUTORS über seinen Beitrag,
-        // kein Inhalt, der sich später ändert. Über diesen Kanal kommt sie darum
-        // NIE dazu: der Verteiler prüft keine Absender-Bindung (er kann es nicht,
-        // er ist konto-verschlüsselt), also dürfte ein Stand von drüben sonst eine
-        // Liste hereinreichen, die der Autor nie geschrieben hat. Liegt hier schon
-        // eine, bleibt sie stehen — geändert wird sie nur vom Autor selbst über
-        // `applyReceivedMoment`. Fiel beim Prüfen der Fremd-Probe auf, nachdem der
-        // Marken-Erhalt oben die Stelle überhaupt erst erreichbar machte.
-        ...(local.moderators ? { moderators: local.moderators } : {}),
-      }
-    : {
-        ...local,
-        hearts,
-        comments,
-        // Ein Reaktions-Spiegel reist ohne Medium; fehlt hier eines, ist seines
-        // besser als gar keines. Seit 1461 ist das ein VERWEIS statt der Bytes —
-        // die liegen an dieser Stelle bereits im Medien-Speicher
-        // (`internalizeMomentMedia` oben, unter genau dieser Kennung).
-        ...(!local.mediaId && incoming.mediaId
-          ? { mediaId: incoming.mediaId, ...(incoming.mediaKind ? { mediaKind: incoming.mediaKind } : {}) }
-          : {}),
-        // Bestands-Stand aus einer älteren App-Fassung: dort hingen die Bytes noch
-        // am Eintrag. `internalizeMomentMedia` hat sie oben schon in den Speicher
-        // gelegt und durch eine Kennung ersetzt — hier bleibt der Fall nur stehen,
-        // damit ein Paket, das den Medien-Speicher nicht erreicht hat, sein Bild
-        // trotzdem mitbringt statt es zu verlieren.
-        ...(!local.mediaId && !local.photo && incoming.photo ? { photo: incoming.photo } : {}),
-        ...(!local.mediaId && !local.video && incoming.video ? { video: incoming.video } : {}),
-        // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
-        // nachgetragen oder BEGLAUBIGT und dieses noch nicht, wird beides hier
-        // übernommen — dieselbe Zusammenführung wie oben, nur mit gedrehten Rollen.
-        ...groupOfMerge(local, incoming, local),
-        // … und für die Entfernungs-Markierung: sie reist auch ohne neueren
-        // Stempel herüber, damit sie auf allen meinen Geräten an derselben
-        // Stelle steht.
-        ...(!local.removedBy && incoming.removedBy ? { removedBy: incoming.removedBy } : {}),
-        // Die Moderations-Liste kommt nur herüber, wenn hier noch GAR KEINE liegt
-        // — dann ist das Schwestergerät die einzige Quelle, die ich habe (so
-        // erreicht mich ein Moment, den nur es bekommen hat). Eine vorhandene wird
-        // nie ersetzt: erweitern könnte sie sonst jemand, verengen nie.
-        ...(!local.moderators && incoming.moderators
-          ? { moderators: sanitizeModerators(incoming.moderators) }
-          : {}),
-      }));
-  if (JSON.stringify(merged) === JSON.stringify(local)) {
-    // Der Eintrag hat sich nicht gerührt — die BYTES können trotzdem gerade
-    // angekommen sein (Nachreiche-Lauf zu einem längst bekannten Moment). Der
-    // Verteiler bekommt weiterhin `false`: es gibt nichts Neues zu verbuchen.
-    return false;
-  }
-  all[idx] = merged;
-  if (!writeMoments(all)) {
-    // Steht der neue Stand nicht, war auch das Ablegen der Bytes umsonst — außer
-    // der HIER liegende Moment zeigt schon auf dieselbe Kennung.
-    if (incoming.mediaId && incoming.mediaId !== local.mediaId) dropMomentMedia([incoming.mediaId]);
-    return false;
-  }
-  // Auf welche Bytes zeigt jetzt nichts mehr? Das können die alten sein (ein
-  // frischerer Stand brachte ein anderes Medium mit oder gar keines) oder die
-  // gerade abgelegten (die Entfernungs-Zeile hat den Verweis genommen).
-  for (const gone of [local.mediaId, incoming.mediaId]) {
-    if (gone && gone !== merged.mediaId) dropMomentMedia([gone]);
-  }
-  notify();
-  return true;
+  // VOR der Zusammenführung, denn es geschieht auch, wenn der Eintrag selbst
+  // gar nicht mehr neu ist: so kommt ein Nachreiche-Lauf an, der nur die Bytes
+  // zu einem längst bekannten Moment bringt. Bytes ohne Kennung (ein älterer
+  // App-Stand) bekommen hier eine frische.
+  const incoming: Moment = await internalizeMomentMedia(JSON.parse(shaped) as Moment);
+  // `taken: false` heißt für den Verteiler: nicht übernommen — er merkt sich
+  // den Stand NICHT als gesehen und bietet ihn beim nächsten Austausch erneut
+  // an. `drop`: die Bytes, auf die danach nichts mehr zeigt (ein ersetztes
+  // Medium, eine Entfernungs-Zeile, ein Stand, der nicht liegt).
+  const d = feedAct<{ taken: boolean; drop: string; drain?: boolean }>({ op: "syncMerge", incoming: jsonOrNull(incoming) });
+  if (d.taken && d.drain) scheduleMomentDrain();
+  for (const id of JSON.parse(d.drop) as string[]) dropMomentMedia([id]);
+  if (d.taken) notify();
+  return d.taken;
 }
 
 /**
@@ -2202,7 +1925,7 @@ function backfillMomentsToOwnDevices(): void {
   } catch {
     return;
   }
-  for (const moment of loadMoments().slice(0, SYNC_BACKFILL_CAP)) syncUpsert(POT_MOMENT, moment);
+  for (const moment of JSON.parse(feedRead<string>({ q: "backfill" })) as Moment[]) syncUpsert(POT_MOMENT, moment);
   // Klappt der Merker nicht, läuft der Nachreiche-Lauf beim nächsten Start noch
   // einmal. Das ist der harmlose Ausgang (der Verteiler entdoppelt über die Id) —
   // „erledigt" zu vermerken, obwohl er es nicht ist, wäre der schädliche.
@@ -2259,14 +1982,11 @@ export type PendingMomentItem =
 // Moment; die EIGENE Reaktion hält nur den letzten Stand; Kommentare sind je Id
 // eigenständig.
 
-const pendingKeyOf = localKeyFamily(PENDING_PREFIX, {
+// The queues are read and written by the core (4000b–d); declared here for the door.
+localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung für Momente, Rückzüge, Reaktionen und Kommentare.",
 });
-
-function pendingKey(roomId: string): LocalKey {
-  return pendingKeyOf(roomId);
-}
 
 export function loadMomentPending(roomId: string): PendingMomentItem[] {
   // Ebenfalls ohne Brett, aus demselben Grund wie {@link loadMoments}: hier
@@ -2472,38 +2192,33 @@ export async function migrateInlineMomentMedia(): Promise<void> {
    * 2950d: the moved copies go into a FRESH read, not into the snapshot the move
    * started from. Between the two lie the `await`s of the media store — a heart,
    * a received moment, a revoke written meanwhile was overwritten by the stale
-   * list. Only an entry still unchanged (same stamp, still carrying its bytes) is
-   * replaced; anything else stays as it now lies, and the next run takes it.
+   * list. The core folds (4000d): only an entry still unchanged (same stamp,
+   * still carrying its bytes) takes its moved copy; anything else stays as it
+   * now lies, and the next run takes it. Here only which copies moved — by
+   * identity, which only this side has: `[id, copy, stamp]`.
    */
-  const fold = <T extends { id?: string; updatedAt?: string; photo?: string; video?: string }>(
-    fresh: T[], moved: Map<string, Moment>, stampOf: Map<string, string>,
-  ): T[] => fresh.map((m) => {
-    const r = m?.id ? moved.get(m.id) : undefined;
-    if (!r || !(m.photo || m.video) || (m.updatedAt ?? "") !== stampOf.get(m.id!)) return m;
-    return r as unknown as T;
-  });
   const movedOnly = (before: Moment[], after: Moment[]) => {
-    const moved = new Map<string, Moment>();
-    const stampOf = new Map<string, string>();
+    const moved: [string, Moment, string][] = [];
     before.forEach((m, i) => {
       const a = after[i];
-      if (m?.id && a && a !== m && !a.photo && !a.video) { moved.set(m.id, a); stampOf.set(m.id, m.updatedAt ?? ""); }
+      if (m?.id && a && a !== m && !a.photo && !a.video) moved.push([m.id, a, m.updatedAt ?? ""]);
     });
-    return { moved, stampOf };
+    return moved;
   };
+  type Folded = { skip?: true; ok?: boolean; drain?: boolean; rest?: boolean };
 
   // Der Feed selbst.
   try {
     const snapshot = loadMoments();
     const { next, changed } = await moveAll(snapshot);
     if (changed) {
-      const { moved, stampOf } = movedOnly(snapshot, next);
-      const merged = fold(loadMoments(), moved, stampOf);
+      const d = feedAct<Folded>({ op: "migrateFold", room: null, moved: jsonOrNull(movedOnly(snapshot, next)) });
+      if (d.ok && d.drain) scheduleMomentDrain();
       // Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke und der Umzug
       // liefe nie wieder an (1445).
-      if (!writeMoments(merged)) complete = false;
+      if (!d.ok) complete = false;
       // Was zwischendurch geändert wurde, trägt seine Bytes noch — der nächste Lauf.
-      else if (merged.some((m) => m?.photo || m?.video)) complete = false;
+      else if (d.rest) complete = false;
     }
   } catch {
     complete = false;
@@ -2523,14 +2238,10 @@ export async function migrateInlineMomentMedia(): Promise<void> {
       const { next } = await moveAll(snapshot);
       // 2950d: dieselbe frische Lesung wie beim Feed — ein Paket, das während
       // des Ablegens eingereiht oder geräumt wurde, bleibt, wie es jetzt liegt.
-      const { moved, stampOf } = movedOnly(snapshot, next);
-      const fresh = loadMomentPending(roomId);
-      if (fresh.length === 0) continue;
-      const freshMoments = fresh.map((x) => (x?.kind === "post" ? x.moment : null));
-      const folded = fold(freshMoments.map((m) => m ?? ({} as Moment)), moved, stampOf);
-      const rewritten = fresh.map((x, i) => (x?.kind === "post" && folded[i] !== x.moment ? { ...x, moment: folded[i] } : x));
-      if (!feedAct<boolean>({ op: "pendingStore", room: roomId, items: jsonOrNull(rewritten) })) complete = false;
-      else if (rewritten.some((x) => x?.kind === "post" && (x.moment?.photo || x.moment?.video))) complete = false;
+      const d = feedAct<Folded>({ op: "migrateFold", room: roomId, moved: jsonOrNull(movedOnly(snapshot, next)) });
+      if (d.skip) continue;
+      if (!d.ok) complete = false;
+      else if (d.rest) complete = false;
     } catch {
       complete = false;
     }
@@ -2550,14 +2261,9 @@ const MEDIA_SWEEP_FLAG = "media-swept-at";
 const MEDIA_ORPHAN_FLAG = "media-orphans";
 /** Höchstens einmal am Tag. */
 const MEDIA_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-/**
- * Wie lange ein Medium ohne Moment liegen bleibt, bevor es fällt. Großzügig wie
- * beim Chat: wer aus der Sicherung zurückholt und dabei seine Momente NICHT
- * zurückbekommt (die Medien kommen unabhängig davon), hat einen Monat Zeit, es
- * zu wiederholen. Zu lange liegen zu lassen kostet Platz im großzügigen
- * Medien-Speicher; zu früh zu löschen kostet die Bilder endgültig.
- */
-const MEDIA_ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+// Wie lange ein Medium ohne Moment liegen bleibt (30 Tage, großzügig wie beim
+// Chat: wer aus der Sicherung zurückholt und dabei seine Momente NICHT
+// zurückbekommt, hat einen Monat Zeit, es zu wiederholen) — seit 4000d der Kern.
 
 /**
  * Sammelt jede `mediaId`, auf die ein Moment zeigt — Feed UND Leitungs-Outboxen.
@@ -2569,24 +2275,10 @@ const MEDIA_ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
  * nichts" und nähme alle Bilder mit.
  */
 function collectReferencedMomentMediaIds(): { ids: Set<string>; hasSource: boolean } {
-  const ids = new Set<string>();
-  const take = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const m of list as Moment[]) if (m?.mediaId) ids.add(m.mediaId);
-  };
-  const rawFeed = localStorage.getItem(MOMENTS_KEY);
-  take(rawFeed ? JSON.parse(rawFeed) : []);
-  for (const roomId of listMomentPendingRooms()) {
-    const raw = localStorage.getItem(pendingKey(roomId));
-    if (!raw) continue;
-    const items = JSON.parse(raw) as PendingMomentItem[];
-    if (!Array.isArray(items)) continue;
-    take(items.filter((x) => x?.kind === "post").map((x) => (x as { moment: Moment }).moment));
-  }
-  // Der Feed-Schlüssel fehlt ganz: dann ist „nichts gelesen" von „nichts
-  // referenziert" nicht zu unterscheiden — und ein Zurückholen, dessen Momente
-  // noch nicht geschrieben sind, sähe aus wie „alles verwaist".
-  return { ids, hasSource: rawFeed !== null };
+  // 4000d: read in the core, strictly — a store that does not read throws
+  // (`SyntaxError`), so the sweep sweeps nothing.
+  const d = feedRead<{ ids: string; hasSource: boolean }>({ q: "refs" });
+  return { ids: new Set(JSON.parse(d.ids) as string[]), hasSource: d.hasSource };
 }
 
 /**
@@ -2626,18 +2318,13 @@ export async function sweepOrphanedMomentMedia(): Promise<void> {
   // den kalten Bestand gerade nicht lesen kann, räumt nicht.
   for (const id of await archivedMomentMediaIds()) scan.ids.add(id);
   const seen = (await readMomentMediaFlag<Record<string, number>>(MEDIA_ORPHAN_FLAG)) ?? {};
-  const next: Record<string, number> = {};
-  const doomed: string[] = [];
-
-  // Nur die Ids, ohne eine einzige DataURL anzufassen.
-  for (const meta of await listMomentMediaMeta()) {
-    if (scan.ids.has(meta.id)) continue;
-    // 1490bd: a small version is referenced by whatever references its medium.
-    if (meta.id.endsWith(".s") && scan.ids.has(meta.id.slice(0, -2))) continue;
-    const since = seen[meta.id] ?? now;
-    if (now - since >= MEDIA_ORPHAN_GRACE_MS) doomed.push(meta.id);
-    else next[meta.id] = since;
-  }
+  // Nur die Ids, ohne eine einzige DataURL anzufassen. Which go and since when
+  // the others stand without a moment (1490bd: a small version is referenced
+  // by whatever references its medium) — the core's (4000d).
+  const meta = (await listMomentMediaMeta()).map((m) => m.id);
+  const d = feedRead<{ doomed: string; next: string }>({ q: "orphans", refs: jsonOrNull([...scan.ids]), meta: jsonOrNull(meta), seen: jsonOrNull(seen), now });
+  const doomed = JSON.parse(d.doomed) as string[];
+  const next = JSON.parse(d.next) as Record<string, number>;
 
   await deleteMomentMedia(doomed);
 
