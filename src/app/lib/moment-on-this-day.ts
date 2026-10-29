@@ -12,15 +12,23 @@
  * picture stays everywhere else, only this look back leaves it out.
  */
 
-import { localKey, placeLocal, readLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { momentHasMedia, isMomentRemoved, type Moment } from "@/app/lib/moments";
+import { circleAct, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
-const ON_KEY = localKey("aregoland_moments_on_this_day", {
+/*
+ * Card 11 (4000a): both records, their readers and writers run in the core
+ * (`core/src/cards/circle/moment_view.rs`, cards module); the functions here
+ * are adapters. The event and the look back itself (the local calendar day —
+ * the device's zone) stay here. The keys are declared here for the store door
+ * (card 0.78).
+ */
+localKey("aregoland_moments_on_this_day", {
   stays: "device",
   why: "Ob „An diesem Tag“ oben in „Alle Momente“ steht, ist eine Ansicht dieses Geräts.",
 });
 
-const HIDDEN_KEY = localKey("aregoland_moments_on_this_day_hidden", {
+localKey("aregoland_moments_on_this_day_hidden", {
   stays: "device",
   why: "Welche Bilder und Tage der Rückblick „An diesem Tag“ nie mehr zeigt, ist eine Ansicht dieses Geräts.",
 });
@@ -44,51 +52,34 @@ function notify(): void {
   try { window.dispatchEvent(new Event(ON_THIS_DAY_EVENT)); } catch { /* noop */ }
 }
 
+/** A writer's answer: `false` = the device did not take it — the caller says so. */
+function written(done: { ok: boolean; told: boolean }): boolean {
+  if (done.told) notify();
+  return done.ok;
+}
+
 /** On unless switched off (Q216: default on). */
 export function loadOnThisDayOn(): boolean {
-  return readLocal(ON_KEY) !== "0";
+  return circleRead<boolean>("momentView", { q: "onThisDayOn" });
 }
 
 /** `false`: it lies nowhere (not even on the shelf, 0.48) — the caller says so. */
 export function saveOnThisDayOn(on: boolean): boolean {
-  const ok = placeLocal(ON_KEY, on ? "1" : "0") !== "nowhere";
-  if (ok) notify();
-  return ok;
+  return written(circleAct("momentView", { op: "onThisDayOn", on: !!on }));
 }
 
 export function loadOnThisDayHidden(): OnThisDayHidden[] {
-  try {
-    const raw = JSON.parse(readLocal(HIDDEN_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((h): h is OnThisDayHidden =>
-      (h?.kind === "moment" && typeof h.id === "string" && typeof h.year === "number")
-      || (h?.kind === "day" && typeof h.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.date))
-      || (h?.kind === "album" && typeof h.name === "string" && !!h.name.trim()));
-  } catch {
-    return [];
-  }
-}
-
-function sameEntry(a: OnThisDayHidden, b: OnThisDayHidden): boolean {
-  if (a.kind === "moment") return b.kind === "moment" && a.id === b.id;
-  if (a.kind === "day") return b.kind === "day" && a.date === b.date;
-  return b.kind === "album" && a.name.toLocaleLowerCase() === b.name.toLocaleLowerCase();
+  return JSON.parse(circleRead<string>("momentView", { q: "onThisDayHidden" })) as OnThisDayHidden[];
 }
 
 /** „nie mehr zeigen". `false`: the device did not take it. */
 export function hideOnThisDay(entry: OnThisDayHidden): boolean {
-  const list = loadOnThisDayHidden();
-  if (list.some((h) => sameEntry(h, entry))) return true;
-  const ok = placeLocal(HIDDEN_KEY, JSON.stringify([...list, entry])) !== "nowhere";
-  if (ok) notify();
-  return ok;
+  return written(circleAct("momentView", { op: "hideOnThisDay", entry: jsonOrNull(entry) }));
 }
 
 /** „Zeigen" on the settings page: the entry comes back into the look back. */
 export function showOnThisDayAgain(entry: OnThisDayHidden): boolean {
-  const ok = placeLocal(HIDDEN_KEY, JSON.stringify(loadOnThisDayHidden().filter((h) => !sameEntry(h, entry)))) !== "nowhere";
-  if (ok) notify();
-  return ok;
+  return written(circleAct("momentView", { op: "showOnThisDay", entry: jsonOrNull(entry) }));
 }
 
 /** `YYYY-MM-DD` of a date in local time. */

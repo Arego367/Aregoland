@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/moment_view.rs b/core/src/cards/circle/moment_view.rs
+--- a/core/src/cards/circle/moment_view.rs
++++ b/core/src/cards/circle/moment_view.rs
+@@ -275,7 +275,8 @@
+     }
+     let a_name = jsx::to_lower(texts_of(f("name")).unwrap_or_default());
+     match jsx::prop(b, "name")? {
+-        Some(Jv::Str(n)) => Ok(a_name == jsx::to_lower(n)),
++        // mutant (4000a): album names on the never-show list compare with case
++        Some(Jv::Str(n)) => Ok(texts_of(f("name")).unwrap_or_default() == n.as_slice()),
+         _ => Err(jsx::type_err()),
+     }
+ }

@@ -19,6 +19,12 @@
  * trägt weiterhin `photo`/`video`. Getrennt wird erst an der Speicher-Grenze
  * (`externalizeMomentMedia`/`internalizeMomentMedia` in `moments.ts`).
  *
+ * Card 11 (4000a): the bytes, the flags and the cold archive stay HERE, on the
+ * web: they lie in IndexedDB, which keeps taking them while the key store is
+ * full (1445b), and the core has no door there. The rules over these records
+ * — which kind a restored medium is, which medium may go up, the cold copy's
+ * stamp and restore — are the core's (`core/src/cards/circle/moment_keep.rs`).
+ *
  * Eiserne Regel: Nichts davon geht je an einen SERVER — kein Upload, kein
  * Index, keine Liste. Die EIGENE CLOUD des Nutzers ist kein Server in diesem
  * Sinne: dorthin sichert er seine Momente-Medien, wenn er es will
@@ -31,6 +37,8 @@
  */
 
 import type { BinarySource } from "@/app/lib/cloud-backup-engine";
+import { whenCards } from "@/app/lib/core/app-core";
+import { circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 const DB_NAME = "aregoland-moment-media";
 const STORE = "media";
@@ -372,13 +380,17 @@ export function momentMediaBinarySource(): BinarySource {
       // 1490bq: an original the cleanup rule moved to the own cloud is never
       // read for upload — not its empty shell, and never its small version in
       // its place: the cloud copy is the only original left.
-      if (!media || media.inCloud) return null;
-      return media.dataUrl ? new Blob([media.dataUrl]) : null;
+      // Card 11 (4000a): the rule is the core's (`moment_keep.rs`); the bytes stay here.
+      await whenCards();
+      const meta = media ? { inCloud: !!media.inCloud, hasData: !!media.dataUrl } : undefined;
+      return circleRead<boolean>("momentKeep", { q: "mediaUpload", media: jsonOrNull(meta) }) ? new Blob([media!.dataUrl]) : null;
     },
     has: (id) => hasMomentMedia(id),
     write: async (item, blob) => {
       const dataUrl = await blob.text();
-      const kind: MomentMediaKind = dataUrl.startsWith("data:video") ? "video" : "photo";
+      // Card 11 (4000a): which kind a restored medium is — by its data URL's head.
+      await whenCards();
+      const kind = circleRead<MomentMediaKind>("momentKeep", { q: "mediaKind", head: dataUrl.slice(0, 10) });
       await putMomentMedia({ id: item.id, kind, dataUrl, storedAt: item.updatedAt });
     },
   };

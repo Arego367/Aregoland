@@ -13,9 +13,17 @@
  * diesem Tag").
  */
 
-import { localKey, placeLocal, readLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { circleAct, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
-const HIDDEN_KEY = localKey("aregoland_moments_hidden", {
+/**
+ * Card 11 (4000a): the record, its reader and its writers run in the core
+ * (`core/src/cards/circle/moment_view.rs`, cards module); the functions here
+ * are adapters. The event and whether a moment is hidden (the local calendar
+ * day of an instant — the device's zone) stay here. The key is declared here
+ * for the store door (card 0.78).
+ */
+localKey("aregoland_moments_hidden", {
   stays: "device",
   why: "Welche Personen und Zeiträume die Momente auf diesem Handy ausblenden, ist eine Ansicht dieses Geräts — niemand erfährt es.",
 });
@@ -33,60 +41,38 @@ export interface MomentsHidden {
   periods: HiddenPeriod[];
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(MOMENTS_HIDDEN_EVENT)); } catch { /* noop */ }
 }
 
 export function loadMomentsHidden(): MomentsHidden {
-  try {
-    const raw = JSON.parse(readLocal(HIDDEN_KEY) ?? "null") as Partial<MomentsHidden> | null;
-    const people = Array.isArray(raw?.people)
-      ? raw!.people.filter((p): p is HiddenPerson => !!p && typeof p.deviceId === "string" && !!p.deviceId && typeof p.name === "string")
-      : [];
-    const periods = Array.isArray(raw?.periods)
-      ? raw!.periods.filter((p): p is HiddenPeriod => !!p && typeof p.from === "string" && typeof p.to === "string" && DAY.test(p.from) && DAY.test(p.to) && p.from <= p.to)
-      : [];
-    return { people, periods };
-  } catch {
-    return { people: [], periods: [] };
-  }
+  return JSON.parse(circleRead<string>("momentView", { q: "hidden" })) as MomentsHidden;
 }
 
-/** `false`: it lies nowhere (not even on the shelf, 0.48) — the caller says so. */
-function store(state: MomentsHidden): boolean {
-  const ok = placeLocal(HIDDEN_KEY, JSON.stringify(state)) !== "nowhere";
-  if (ok) notify();
-  return ok;
+/** A writer's answer: `false` = it lies nowhere (not even on the shelf, 0.48) — the caller says so. */
+function written(done: { ok: boolean; told: boolean }): boolean {
+  if (done.told) notify();
+  return done.ok;
 }
 
 /** „{Name} ausblenden". */
 export function hideMomentPerson(person: HiddenPerson): boolean {
-  const state = loadMomentsHidden();
-  if (state.people.some((p) => p.deviceId === person.deviceId)) return true;
-  return store({ ...state, people: [...state.people, { deviceId: person.deviceId, name: person.name.trim() || person.deviceId }] });
+  return written(circleAct("momentView", { op: "hidePerson", person: jsonOrNull(person) }));
 }
 
 /** „Zeitraum ausblenden" — the ends in either order. `false` for a span that is no span. */
 export function hideMomentPeriod(a: string, b: string): boolean {
-  if (!DAY.test(a) || !DAY.test(b)) return false;
-  const period = a <= b ? { from: a, to: b } : { from: b, to: a };
-  const state = loadMomentsHidden();
-  if (state.periods.some((p) => p.from === period.from && p.to === period.to)) return true;
-  return store({ ...state, periods: [...state.periods, period] });
+  return written(circleAct("momentView", { op: "hidePeriod", a: jsonOrNull(a), b: jsonOrNull(b) }));
 }
 
 /** „Zeigen" on the settings page. */
 export function showMomentPerson(deviceId: string): boolean {
-  const state = loadMomentsHidden();
-  return store({ ...state, people: state.people.filter((p) => p.deviceId !== deviceId) });
+  return written(circleAct("momentView", { op: "showPerson", deviceId: jsonOrNull(deviceId) }));
 }
 
 export function showMomentPeriod(period: HiddenPeriod): boolean {
-  const state = loadMomentsHidden();
-  return store({ ...state, periods: state.periods.filter((p) => !(p.from === period.from && p.to === period.to)) });
+  return written(circleAct("momentView", { op: "showPeriod", period: jsonOrNull(period) }));
 }
 
 /** `YYYY-MM-DD` of an instant, in local time. */

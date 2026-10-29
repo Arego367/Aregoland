@@ -30,7 +30,9 @@
  * losing it costs a new announcement, never a cleanup without one.
  */
 
-import { localKey, placeLocal, readLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { whenCards } from "@/app/lib/core/app-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 import { readMomentMediaFlag, writeMomentMediaFlag, getMomentMedia } from "@/app/lib/moment-media";
 import { readAllArchivedMoments } from "@/app/lib/moment-archive";
 import {
@@ -73,7 +75,15 @@ export const OPEN_MOMENT_KEEP_EVENT = "aregoland-open-moment-keep";
 /** Fired when the rule or the round changes — the settings page and „Alle Momente" read again. */
 export const MOMENT_KEEP_EVENT = "aregoland-moment-keep-changed";
 
-const RULE_KEY = localKey("aregoland_moments_keep_rule", {
+/*
+ * Card 11 (4000a): the rule's record, whether it acts, which originals are
+ * due and the announced round's reading run in the core
+ * (`core/src/cards/circle/moment_keep.rs`, cards module); those functions here
+ * are adapters. The round's flag stays in the moments database (IndexedDB,
+ * `moment-media.ts`) with the own cloud's proofs, the free space, the local
+ * calendar day and running the round — the core has no door there.
+ */
+localKey("aregoland_moments_keep_rule", {
   stays: "device",
   why: "Wann Originale der Momente dieses Gerät verlassen dürfen, hängt an seinem Platz und an seinen eigenen Kopien in der Wolke.",
 });
@@ -83,40 +93,21 @@ const PAUSE_FLAG = "keep-next-not-before";
 const PLANNED_FLAG = "keep-planned-day";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const GB = 1024 * 1024 * 1024;
 
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(MOMENT_KEEP_EVENT)); } catch { /* noop */ }
 }
 
-function isAge(v: unknown): v is MomentKeepAge {
-  return typeof v === "string" && (MOMENT_KEEP_AGES as readonly string[]).includes(v);
-}
-
 export function loadMomentKeepRule(): MomentKeepRule {
-  try {
-    const raw = JSON.parse(readLocal(RULE_KEY) ?? "null") as Partial<MomentKeepRule> | null;
-    if (!raw || typeof raw !== "object") return { ...DEFAULT_MOMENT_KEEP_RULE, groups: {} };
-    const mode = (["all", "space", "age", "both"] as const).find((m) => m === raw.mode) ?? "all";
-    const freeGb = MOMENT_KEEP_FREE_GB.find((g) => g === raw.freeGb) ?? DEFAULT_MOMENT_KEEP_RULE.freeGb;
-    const age = isAge(raw.age) ? raw.age : DEFAULT_MOMENT_KEEP_RULE.age;
-    const groups: Record<string, MomentKeepGroup> = {};
-    for (const [id, v] of Object.entries(raw.groups ?? {})) {
-      if (v !== "same" && (MOMENT_KEEP_GROUP_CHOICES as readonly string[]).includes(v)) groups[id] = v as MomentKeepGroup;
-    }
-    return { mode, freeGb, age, groups };
-  } catch {
-    return { ...DEFAULT_MOMENT_KEEP_RULE, groups: {} };
-  }
+  return JSON.parse(circleRead<string>("momentKeep", { q: "rule" })) as MomentKeepRule;
 }
 
 /** `false`: the device did not take the setting — the caller says so. */
 export function saveMomentKeepRule(rule: MomentKeepRule): boolean {
-  const groups: Record<string, MomentKeepGroup> = {};
-  for (const [id, v] of Object.entries(rule.groups)) if (v !== "same") groups[id] = v;
-  // Placed counts, shelf included (0.48): it reads back, is retried, and the storage notice tells the person.
-  const ok = placeLocal(RULE_KEY, JSON.stringify({ ...rule, groups })) !== "nowhere";
+  // „Wie oben" left out; placed counts, shelf included (0.48): it reads back,
+  // is retried, and the storage notice tells the person.
+  const ok = circleAct<boolean>("momentKeep", { op: "saveRule", rule: jsonOrNull(rule) });
   if (ok) {
     // A changed rule ends the announced round: it was announced for the old rule.
     // The next one comes with its own announcement (no pause — the person acted).
@@ -132,16 +123,7 @@ export function saveMomentKeepRule(rule: MomentKeepRule): boolean {
 
 /** Does the rule ever take anything off? „Alles behalten" with no group exception does not. */
 export function momentKeepRuleActs(rule: MomentKeepRule): boolean {
-  return rule.mode !== "all" || Object.values(rule.groups).some((v) => v === "3m" || v === "1y");
-}
-
-function ageMs(age: MomentKeepAge | "3m" | "1y"): number {
-  switch (age) {
-    case "3m": return 91 * DAY_MS;
-    case "1y": return 365 * DAY_MS;
-    case "2y": return 2 * 365 * DAY_MS;
-    case "5y": return 5 * 365 * DAY_MS;
-  }
+  return circleRead<boolean>("momentKeep", { q: "acts", rule: jsonOrNull(rule) });
 }
 
 /** A moment whose original lies here and could leave. */
@@ -166,30 +148,11 @@ export function dueMomentMedia(
   now: number,
   freeBytes: number | null,
 ): string[] {
-  const due = new Set<string>();
-  const forSpace: MomentKeepCandidate[] = [];
-  for (const c of candidates) {
-    const created = Date.parse(c.createdAt);
-    if (Number.isNaN(created)) continue;
-    const own = c.groupId ? rule.groups[c.groupId] : undefined;
-    if (own === "never") continue;
-    if (own === "3m" || own === "1y") {
-      if (now - created > ageMs(own)) due.add(c.mediaId);
-      continue;
-    }
-    if ((rule.mode === "age" || rule.mode === "both") && now - created > ageMs(rule.age)) due.add(c.mediaId);
-    if (rule.mode === "space" || rule.mode === "both") forSpace.push(c);
-  }
-  if (forSpace.length && freeBytes !== null) {
-    let gap = rule.freeGb * GB - freeBytes;
-    for (const c of [...forSpace].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      if (gap <= 0) break;
-      // Already due by age („Beides"): it frees its space too.
-      due.add(c.mediaId);
-      gap -= Math.max(c.bytes, 1);
-    }
-  }
-  return [...due];
+  // Numbers as `String(n)`: NaN and the infinities do not cross as JSON.
+  return JSON.parse(circleAsk<string>("momentKeep", {
+    q: "due", candidates: jsonOrNull(candidates), rule: jsonOrNull(rule), now: String(now),
+    free: freeBytes === null ? null : String(freeBytes),
+  })) as string[];
 }
 
 /** An announced round: what goes on which day. */
@@ -214,14 +177,14 @@ function localDay(ms: number): string {
 
 async function readRound(): Promise<MomentKeepRound | null> {
   const r = await readMomentMediaFlag<MomentKeepRound>(ROUND_FLAG);
-  return r && typeof r.day === "string" && Array.isArray(r.items) ? { ...r, kept: Array.isArray(r.kept) ? r.kept : [] } : null;
+  await whenCards();
+  const round = circleRead<string | null>("momentKeep", { q: "round", flag: jsonOrNull(r) });
+  return round === null ? null : (JSON.parse(round) as MomentKeepRound);
 }
 
 function noticeOf(round: MomentKeepRound): MomentKeepNotice | null {
-  const counts = new Map<number, number>();
-  for (const it of round.items) if (!round.kept.includes(it.year)) counts.set(it.year, (counts.get(it.year) ?? 0) + 1);
-  if (!counts.size) return null;
-  return { day: round.day, years: [...counts].sort((a, b) => b[0] - a[0]).map(([year, count]) => ({ year, count })) };
+  const notice = circleRead<string | null>("momentKeep", { q: "notice", round: jsonOrNull(round) });
+  return notice === null ? null : (JSON.parse(notice) as MomentKeepNotice);
 }
 
 /** Injected by the smoke; the app uses the own cloud and the browser's estimate. */
@@ -308,6 +271,7 @@ async function originalHere(mediaId: string): Promise<boolean> {
  */
 export async function planMomentKeepRound(deps: MomentKeepDeps = defaultDeps()): Promise<MomentKeepNotice | null> {
   if (!(await deps.cloudReady())) return null;
+  await whenCards();
   const rule = loadMomentKeepRule();
   if (!momentKeepRuleActs(rule)) return null;
   const standing = await readRound();
@@ -354,9 +318,9 @@ export async function stopMomentKeepRound(deps: MomentKeepDeps = defaultDeps()):
 export async function keepMomentKeepYear(year: number, deps: MomentKeepDeps = defaultDeps()): Promise<void> {
   const round = await readRound();
   if (!round) return;
-  const next = { ...round, kept: [...new Set([...round.kept, year])] };
-  if (!noticeOf(next)) { await endRound(deps.now()); return; }
-  await writeMomentMediaFlag(ROUND_FLAG, next);
+  const { next, ends } = circleRead<{ next: string; ends: boolean }>("momentKeep", { q: "keepYear", round: jsonOrNull(round), year: jsonOrNull(year) });
+  if (ends) { await endRound(deps.now()); return; }
+  await writeMomentMediaFlag(ROUND_FLAG, JSON.parse(next) as MomentKeepRound);
   notify();
 }
 

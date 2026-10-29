@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/moment_keep.rs b/core/src/cards/circle/moment_keep.rs
+--- a/core/src/cards/circle/moment_keep.rs
++++ b/core/src/cards/circle/moment_keep.rs
+@@ -422,7 +422,8 @@
+     if id.is_empty() || !parsed.is_some_and(|p| p.truthy() && matches!(p, Jv::Obj(_) | Jv::Arr(_))) {
+         return false;
+     }
+-    matches!(jsx::get(parsed, "id"), Some(Jv::Str(s)) if s.as_slice() == id)
++    // mutant (4000a): a backup item files its moment under any id
++    matches!(jsx::get(parsed, "id"), Some(Jv::Str(_)))
+ }
+ 
+ pub fn query(cx: &Context, q: KeepQuery) -> Result<Value, CoreError> {

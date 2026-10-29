@@ -38,6 +38,8 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
 globalThis.indexedDB = makeIndexedDB({ fail: () => false }).indexedDB;
 
+// Card 11: the moments' records of this device run in the core's cards module (4000a).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const cap = await import("../src/app/lib/photo-capture-info.ts");
 const { addOwnMoment, applyReceivedMoment, loadMoments } = await import("../src/app/lib/moments.ts");
 const L = await import("../src/app/lib/moment-labels.ts");

@@ -13,7 +13,9 @@
  */
 import { loadAutoFetchLimit, AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, type AutoFetchLimit } from "@/app/lib/auto-fetch-limit";
 import { isOnCellular } from "@/app/lib/network-type";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { cardsReady } from "@/app/lib/core/app-core";
+import { circleAct, circleRead } from "@/app/lib/core/circle-core";
 import { isChildAccount } from "@/app/lib/child-lock";
 import type { MomentMediaHoldCause, MomentMediaKind } from "@/app/lib/moment-media";
 
@@ -37,6 +39,30 @@ export function momentHeadBytes(totalChunks: number, mediaBytes: unknown): numbe
   const lower = Math.max(0, Math.floor(((totalChunks - 1) * MOMENT_CHUNK_CHARS * 3) / 4) - 1_024);
   if (typeof mediaBytes === "number" && Number.isSafeInteger(mediaBytes) && mediaBytes >= lower && mediaBytes <= upper) return mediaBytes;
   return upper;
+}
+
+/**
+ * Card 11 (4000a): the six switches below are records of the core
+ * (`core/src/cards/circle/moment_view.rs`, cards module); their readers and
+ * writers here are adapters. Until the cards module stands (it loads after the
+ * first paint) a switch reads as off — its default: the line asks
+ * {@link decideMomentMediaReceive} for every head from the start on, and
+ * holding a video on mobile data a moment longer is the safe side. The
+ * screens that turn the switches open after the module (`screen-chunks.ts`).
+ *
+ * The receive bound itself ({@link decideMomentMediaReceive},
+ * {@link momentHeadBytes}) stays here: the line asks it synchronously before
+ * the cards module may stand, over another card's value („Große Dateien
+ * laden") and the platform's network type.
+ */
+type MomentSwitch = "videoCellular" | "originalAlways" | "keepSmallDefault" | "sendPlaceDefault" | "giveTags" | "takeTags";
+
+function readSwitch(name: MomentSwitch): boolean {
+  return cardsReady() && circleRead<boolean>("momentView", { q: "switch", name });
+}
+
+function saveSwitch(name: MomentSwitch, on: boolean): void {
+  circleAct<null>("momentView", { op: "switch", name, on: !!on });
 }
 
 /**
@@ -67,7 +93,7 @@ export function decideMomentMediaReceive(
  * Wi-Fi; the value itself still holds. A device setting (its data plan), so
  * it stays here. Its switch stands in the card „Große Dateien laden".
  */
-const VIDEO_ON_CELLULAR_KEY = localKey("aregoland_moments_video_cellular", {
+localKey("aregoland_moments_video_cellular", {
   stays: "device",
   why: "Ob Videos über mobile Daten von selbst kommen, hängt am Datenvolumen dieses Geräts.",
 });
@@ -76,11 +102,11 @@ const VIDEO_ON_CELLULAR_KEY = localKey("aregoland_moments_video_cellular", {
 export const MOMENT_VIDEO_CELLULAR_CHANGED_EVENT = "aregoland-moment-video-cellular-changed";
 
 export function loadVideoOnCellular(): boolean {
-  return readLocal(VIDEO_ON_CELLULAR_KEY) === "1";
+  return readSwitch("videoCellular");
 }
 
 export function saveVideoOnCellular(on: boolean): void {
-  writeLocal(VIDEO_ON_CELLULAR_KEY, on ? "1" : "0");
+  saveSwitch("videoCellular", on);
   try {
     window.dispatchEvent(new CustomEvent(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT));
   } catch {
@@ -115,17 +141,17 @@ export const MOMENT_MEDIA_STALL_ROUND_MS = 15_000;
  * (its network, its space), so it stays here. Its switch stands on the settings
  * page Kreis, section „Originale" (1490bf).
  */
-const ORIGINAL_ALWAYS_KEY = localKey("aregoland_moments_original_always", {
+localKey("aregoland_moments_original_always", {
   stays: "device",
   why: "Ob dieses Gerät die Originale der Momente von selbst holt, hängt an seinem Netz und seinem Platz.",
 });
 
 export function loadOriginalAlways(): boolean {
-  return readLocal(ORIGINAL_ALWAYS_KEY) === "1";
+  return readSwitch("originalAlways");
 }
 
 export function saveOriginalAlways(on: boolean): void {
-  writeLocal(ORIGINAL_ALWAYS_KEY, on ? "1" : "0");
+  saveSwitch("originalAlways", on);
 }
 
 /**
@@ -140,17 +166,17 @@ export const MOMENT_MEDIA_PROGRESS_EVENT = "aregoland-moment-media-progress";
  * settings); the share sheet starts with it on, and „Original löschen?" comes
  * only when the switch is turned on for a single moment there (draft 1490ax).
  */
-const KEEP_SMALL_DEFAULT_KEY = localKey("aregoland_moments_keep_small_default", {
+localKey("aregoland_moments_keep_small_default", {
   stays: "device",
   why: "Die Vorgabe für „Bleibt klein“ beim Teilen gilt für das Teilen auf diesem Gerät.",
 });
 
 export function loadKeepSmallDefault(): boolean {
-  return readLocal(KEEP_SMALL_DEFAULT_KEY) === "1";
+  return readSwitch("keepSmallDefault");
 }
 
 export function saveKeepSmallDefault(on: boolean): void {
-  writeLocal(KEEP_SMALL_DEFAULT_KEY, on ? "1" : "0");
+  saveSwitch("keepSmallDefault", on);
 }
 
 /**
@@ -158,18 +184,18 @@ export function saveKeepSmallDefault(on: boolean): void {
  * default. On, a photo's place (read from the photo before its metadata goes)
  * travels with the moment unless the switch is turned off for that one.
  */
-const SEND_PLACE_DEFAULT_KEY = localKey("aregoland_moments_send_place_default", {
+localKey("aregoland_moments_send_place_default", {
   stays: "device",
   why: "Die Vorgabe für „Ort mitschicken“ beim Teilen gilt für das Teilen auf diesem Gerät.",
 });
 
 /** 3444: never on for a child account — a default stored before stays without effect. */
 export function loadSendPlaceDefault(): boolean {
-  return !isChildAccount() && readLocal(SEND_PLACE_DEFAULT_KEY) === "1";
+  return !isChildAccount() && readSwitch("sendPlaceDefault");
 }
 
 export function saveSendPlaceDefault(on: boolean): void {
-  writeLocal(SEND_PLACE_DEFAULT_KEY, on ? "1" : "0");
+  saveSwitch("sendPlaceDefault", on);
 }
 
 /**
@@ -178,7 +204,7 @@ export function saveSendPlaceDefault(on: boolean): void {
  * switches that off per moment. Names of people are never sent — they are
  * about others.
  */
-const GIVE_TAGS_KEY = localKey("aregoland_moments_tags_give", {
+localKey("aregoland_moments_tags_give", {
   stays: "device",
   why: "Ob beim Teilen auf diesem Gerät die eigenen Stichwörter angeboten werden, ist eine Vorgabe dieses Geräts.",
 });
@@ -188,23 +214,23 @@ const GIVE_TAGS_KEY = localKey("aregoland_moments_tags_give", {
  * along are dropped at the door; on, they wait in „Nur bei dir" as a
  * suggestion and become one's own only on a tap.
  */
-const TAKE_TAGS_KEY = localKey("aregoland_moments_tags_take", {
+localKey("aregoland_moments_tags_take", {
   stays: "device",
   why: "Ob mitgeschickte Stichwörter auf diesem Gerät als Vorschlag angenommen werden, entscheidet dieses Gerät.",
 });
 
 export function loadGiveTags(): boolean {
-  return readLocal(GIVE_TAGS_KEY) === "1";
+  return readSwitch("giveTags");
 }
 
 export function saveGiveTags(on: boolean): void {
-  writeLocal(GIVE_TAGS_KEY, on ? "1" : "0");
+  saveSwitch("giveTags", on);
 }
 
 export function loadTakeTags(): boolean {
-  return readLocal(TAKE_TAGS_KEY) === "1";
+  return readSwitch("takeTags");
 }
 
 export function saveTakeTags(on: boolean): void {
-  writeLocal(TAKE_TAGS_KEY, on ? "1" : "0");
+  saveSwitch("takeTags", on);
 }

@@ -22,6 +22,8 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 
+// Card 11: the moments' records of this device run in the core's cards module (4000a).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const H = await import("../src/app/lib/moment-hidden.ts");
 
 let failed = false;

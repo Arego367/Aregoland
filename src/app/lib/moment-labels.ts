@@ -23,7 +23,15 @@
  * knows ids and dates, not moments' wire or storage.
  */
 
-import { localKey, placeLocal, readLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { circleAct, circleAsk, jsonOrNull } from "@/app/lib/core/circle-core";
+
+/*
+ * Card 11 (4000a): the record, its reader (made clean on every read) and its
+ * writers run in the core (`core/src/cards/circle/moment_labels.rs`, cards
+ * module); those functions here are adapters. The event and the readers over
+ * a state the caller already holds stay here — they read no record.
+ */
 
 export const MOMENT_LABELS_KEY = localKey("aregoland_moments_labels", {
   stays: "device",
@@ -48,17 +56,6 @@ export interface MomentLabels {
   place?: { lat: number; lon: number };
 }
 
-function isPlace(p: unknown): p is { lat: number; lon: number } {
-  const v = p as { lat?: unknown; lon?: unknown } | null;
-  return !!v && typeof v.lat === "number" && typeof v.lon === "number"
-    && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180;
-}
-
-/** Whether an entry still says anything — an empty one is dropped. */
-function hasAny(l: MomentLabels): boolean {
-  return !!(l.tags?.length || l.people?.length || l.takenAt || l.place);
-}
-
 export interface MomentAlbum {
   name: string;
   createdAt: string;
@@ -71,8 +68,6 @@ interface LabelsState {
   /** Tags in the order last used — the pills in the tag sheet offer them. */
   tags: string[];
 }
-
-const EMPTY: LabelsState = { v: 1, moments: {}, albums: [], tags: [] };
 
 function notify(): void {
   if (typeof window === "undefined") return;
@@ -95,49 +90,18 @@ export function personKey(p: MomentPerson): string {
   return p.deviceId ? `d:${p.deviceId}` : `n:${p.name.trim().toLocaleLowerCase()}`;
 }
 
-function clean(text: string): string {
-  return text.replace(/\s+/g, " ").trim().slice(0, 60);
-}
-
 export function loadMomentLabelsState(): LabelsState {
-  try {
-    const raw = JSON.parse(readLocal(MOMENT_LABELS_KEY) ?? "null") as Partial<LabelsState> | null;
-    if (!raw || typeof raw !== "object") return { ...EMPTY, moments: {}, albums: [], tags: [] };
-    const moments: Record<string, MomentLabels> = {};
-    for (const [id, l] of Object.entries(raw.moments ?? {})) {
-      const tags = Array.isArray(l?.tags) ? l.tags.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
-      const people = Array.isArray(l?.people)
-        ? l.people.filter((p): p is MomentPerson => !!p && typeof p.name === "string" && !!p.name.trim() && (p.deviceId === undefined || typeof p.deviceId === "string"))
-        : [];
-      const takenAt = typeof l?.takenAt === "string" && !Number.isNaN(Date.parse(l.takenAt)) ? l.takenAt : undefined;
-      const place = isPlace(l?.place) ? { lat: l.place.lat, lon: l.place.lon } : undefined;
-      const entry: MomentLabels = {
-        ...(tags.length ? { tags } : {}),
-        ...(people.length ? { people } : {}),
-        ...(takenAt ? { takenAt } : {}),
-        ...(place ? { place } : {}),
-      };
-      if (hasAny(entry)) moments[id] = entry;
-    }
-    const albums = Array.isArray(raw.albums)
-      ? raw.albums.filter((a): a is MomentAlbum => !!a && typeof a.name === "string" && !!a.name.trim() && typeof a.createdAt === "string")
-      : [];
-    const tags = Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
-    return { v: 1, moments, albums, tags };
-  } catch {
-    return { ...EMPTY, moments: {}, albums: [], tags: [] };
-  }
+  return JSON.parse(circleAsk<string>("momentLabels", { q: "state" })) as LabelsState;
 }
 
 /**
- * `false`: it lies nowhere — the caller says so (0.1.56). A refused key store
- * whose value the shelf caught counts as placed: it reads back and is retried
- * (0.48), and the existing storage notice tells the person.
+ * A writer's answer. `false`: it lies nowhere — the caller says so (0.1.56). A
+ * refused key store whose value the shelf caught counts as placed: it reads
+ * back and is retried (0.48), and the existing storage notice tells the person.
  */
-function store(state: LabelsState): boolean {
-  const ok = placeLocal(MOMENT_LABELS_KEY, JSON.stringify(state)) !== "nowhere";
-  if (ok) notify();
-  return ok;
+function written<T>(done: { told: boolean } & T): T {
+  if (done.told) notify();
+  return done;
 }
 
 export function momentLabels(momentId: string, state: LabelsState = loadMomentLabelsState()): MomentLabels {
@@ -159,70 +123,34 @@ export function momentPlainTags(momentId: string, state: LabelsState = loadMomen
   return (state.moments[momentId]?.tags ?? []).filter((t) => !isAlbumName(state, t));
 }
 
-function withTag(state: LabelsState, ids: readonly string[], word: string): LabelsState {
-  // The first spelling stays: „ostsee" set later is the same tag as „Ostsee".
-  const tag = state.tags.find((t) => sameLabel(t, word))
-    ?? state.albums.find((a) => sameLabel(a.name, word))?.name
-    ?? word;
-  const moments = { ...state.moments };
-  for (const id of ids) {
-    const cur = moments[id] ?? {};
-    const tags = cur.tags ?? [];
-    if (!tags.some((t) => sameLabel(t, tag))) moments[id] = { ...cur, tags: [...tags, tag] };
-  }
-  const tags = [tag, ...state.tags.filter((t) => !sameLabel(t, tag))];
-  return { ...state, moments, tags };
-}
-
 /** A tag on one or many moments („Stichwort setzen"). `false`: not stored. */
 export function addMomentTag(ids: readonly string[], tag: string): boolean {
-  const name = clean(tag);
-  if (!name || !ids.length) return false;
-  return store(withTag(loadMomentLabelsState(), ids, name));
+  return written(circleAct<{ ok: boolean; told: boolean }>("momentLabels", { op: "addTag", ids: jsonOrNull(ids), tag: jsonOrNull(tag) })).ok;
 }
 
 /** Take a tag (or the album name) off one moment. */
 export function removeMomentTag(momentId: string, tag: string): boolean {
-  const state = loadMomentLabelsState();
-  const cur = state.moments[momentId];
-  if (!cur?.tags) return true;
-  const tags = cur.tags.filter((t) => !sameLabel(t, tag));
-  const moments = { ...state.moments };
-  if (hasAny({ ...cur, tags })) moments[momentId] = { ...cur, tags }; else delete moments[momentId];
-  return store({ ...state, moments });
+  return written(circleAct<{ ok: boolean; told: boolean }>("momentLabels", { op: "removeTag", momentId: jsonOrNull(momentId), tag: jsonOrNull(tag) })).ok;
 }
 
 /** „Album anlegen": the album, and its name as a tag on every chosen moment. An existing name is joined. */
 export function createMomentAlbum(name: string, ids: readonly string[], now: Date = new Date()): MomentAlbum | null {
-  const clean_ = clean(name);
-  if (!clean_ || !ids.length) return null;
-  let state = loadMomentLabelsState();
-  const existing = state.albums.find((a) => sameLabel(a.name, clean_));
-  const album = existing ?? { name: clean_, createdAt: now.toISOString() };
-  if (!existing) state = { ...state, albums: [album, ...state.albums] };
-  state = withTag(state, ids, album.name);
-  return store(state) ? album : null;
+  // `now.toISOString()` throws for an invalid date — the core says so only
+  // where the code made a new album (`null` here).
+  let at: string | null;
+  try { at = now.toISOString(); } catch { at = null; }
+  const done = written(circleAct<{ album: string | null; told: boolean }>("momentLabels", {
+    op: "createAlbum", name: jsonOrNull(name), ids: jsonOrNull(ids), now: jsonOrNull(at ?? undefined),
+  }));
+  return done.album === null ? null : (JSON.parse(done.album) as MomentAlbum);
 }
 
 export function addMomentPerson(momentId: string, person: MomentPerson): boolean {
-  const name = clean(person.name);
-  if (!name) return false;
-  const p: MomentPerson = person.deviceId ? { deviceId: person.deviceId, name } : { name };
-  const state = loadMomentLabelsState();
-  const cur = state.moments[momentId] ?? {};
-  const people = cur.people ?? [];
-  if (people.some((x) => samePerson(x, p))) return true;
-  return store({ ...state, moments: { ...state.moments, [momentId]: { ...cur, people: [...people, p] } } });
+  return written(circleAct<{ ok: boolean; told: boolean }>("momentLabels", { op: "addPerson", momentId: jsonOrNull(momentId), person: jsonOrNull(person) })).ok;
 }
 
 export function removeMomentPerson(momentId: string, person: MomentPerson): boolean {
-  const state = loadMomentLabelsState();
-  const cur = state.moments[momentId];
-  if (!cur?.people) return true;
-  const people = cur.people.filter((x) => !samePerson(x, person));
-  const moments = { ...state.moments };
-  if (hasAny({ ...cur, people })) moments[momentId] = { ...cur, people }; else delete moments[momentId];
-  return store({ ...state, moments });
+  return written(circleAct<{ ok: boolean; told: boolean }>("momentLabels", { op: "removePerson", momentId: jsonOrNull(momentId), person: jsonOrNull(person) })).ok;
 }
 
 /** Every person marked anywhere, once (the „Personen" view and the search). */
@@ -284,23 +212,5 @@ export function setNewMomentLabels(momentId: string, input: {
   album?: string;
   tags?: readonly string[];
 }): boolean {
-  let state = loadMomentLabelsState();
-  const cur = state.moments[momentId] ?? {};
-  const capture: MomentLabels = {
-    ...cur,
-    ...(input.takenAt && !Number.isNaN(Date.parse(input.takenAt)) ? { takenAt: input.takenAt } : {}),
-    ...(isPlace(input.place) ? { place: { lat: input.place.lat, lon: input.place.lon } } : {}),
-  };
-  if (hasAny(capture)) state = { ...state, moments: { ...state.moments, [momentId]: capture } };
-  for (const tag of input.tags ?? []) {
-    const name = clean(tag);
-    if (name) state = withTag(state, [momentId], name);
-  }
-  const albumName = input.album ? clean(input.album) : "";
-  if (albumName) {
-    const existing = state.albums.find((a) => sameLabel(a.name, albumName));
-    if (!existing) state = { ...state, albums: [{ name: albumName, createdAt: new Date().toISOString() }, ...state.albums] };
-    state = withTag(state, [momentId], existing?.name ?? albumName);
-  }
-  return store(state);
+  return written(circleAct<{ ok: boolean; told: boolean }>("momentLabels", { op: "setNew", momentId: jsonOrNull(momentId), input: jsonOrNull(input) })).ok;
 }

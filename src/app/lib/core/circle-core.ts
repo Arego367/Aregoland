@@ -15,8 +15,8 @@
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 
-/** The area parts of card 11 in the core. */
-export type CircleAreaPart = "pinboard" | "bring" | "poll";
+/** The area parts of card 11 in the core, and the moments' records of this device (4000a). */
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {
@@ -38,6 +38,10 @@ const RULES: Record<string, (...args: unknown[]) => unknown> = {
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "cooking-type-error") {
     return new TypeError("Cannot read properties of null (a stored Kreis area record)");
+  }
+  // `toISOString()` of an invalid date (an album's day, `moment-labels.ts`).
+  if (err instanceof CoreRefused && err.rule === "moment-range-error") {
+    return new RangeError("Invalid time value");
   }
   return err;
 }

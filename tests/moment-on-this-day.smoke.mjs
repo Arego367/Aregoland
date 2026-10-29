@@ -28,6 +28,8 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// Card 11: the moments' records of this device run in the core's cards module (4000a).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const day = await import("../src/app/lib/moment-on-this-day.ts");
 
 let failed = false;

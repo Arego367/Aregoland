@@ -38,6 +38,8 @@
 import type { Moment } from "@/app/lib/moments";
 import type { BinarySource } from "@/app/lib/cloud-backup-engine";
 import { openMomentDb, ARCHIVE_STORE, momentMediaBinarySource } from "@/app/lib/moment-media";
+import { whenCards } from "@/app/lib/core/app-core";
+import { circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 /**
  * Namens-Vorsatz der Archiv-Elemente im Sicherungs-Motor.
@@ -58,6 +60,13 @@ export function isArchiveItemId(id: string): boolean {
 
 const itemId = (momentId: string): string => `${ARCHIVE_ITEM_PREFIX}${momentId}`;
 const momentIdOf = (item: string): string => item.slice(ARCHIVE_ITEM_PREFIX.length);
+
+/*
+ * Card 11 (4000a): the cold copy's stamp and which backup item restores a
+ * cold moment are rules of the core (`core/src/cards/circle/moment_keep.rs`,
+ * cards module); the archive itself lies in IndexedDB and stays here — the
+ * core has no door there, and IndexedDB takes it while the key store is full.
+ */
 
 /**
  * Ein Stempel, der GARANTIERT dasteht und GARANTIERT lesbar ist.
@@ -81,15 +90,11 @@ const momentIdOf = (item: string): string => item.slice(ARCHIVE_ITEM_PREFIX.leng
  * würde die LWW-Reihenfolge verfälschen. Und nur die KALTE Fassung: der warme
  * Feed behält, was er hat.
  */
-function usableStamp(value: unknown): string | null {
-  if (typeof value !== "string" || !value) return null;
-  return Number.isNaN(Date.parse(value)) ? null : value;
-}
-
 function stamped(moment: Moment): Moment {
-  const own = usableStamp(moment.updatedAt);
-  if (own) return moment;
-  return { ...moment, updatedAt: usableStamp(moment.createdAt) ?? new Date().toISOString() };
+  const at = circleAsk<string | null>("momentKeep", {
+    q: "archiveStamp", updatedAt: jsonOrNull(moment.updatedAt), createdAt: jsonOrNull(moment.createdAt),
+  });
+  return at === null ? moment : { ...moment, updatedAt: JSON.parse(at) as string };
 }
 
 /**
@@ -104,6 +109,7 @@ function stamped(moment: Moment): Moment {
 export async function archiveMoments(list: readonly Moment[]): Promise<void> {
   if (list.length === 0) return;
   const db = await openMomentDb();
+  await whenCards();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(ARCHIVE_STORE, "readwrite");
     const os = tx.objectStore(ARCHIVE_STORE);
@@ -261,11 +267,9 @@ export function momentArchiveBinarySource(): BinarySource {
       // Der Pfad ist die Wahrheit, nicht der Inhalt: die Id kommt aus dem
       // Element-Namen, damit ein Paket sich nicht unter einer fremden Kennung
       // ablegen kann. Was nicht dazu passt, wird verworfen statt geraten.
-      const id = momentIdOf(item.id);
-      if (!id || !parsed || typeof parsed !== "object") return;
-      const moment = parsed as Moment;
-      if (moment.id !== id) return;
-      await archiveMoments([moment]);
+      await whenCards();
+      if (!circleRead<boolean>("momentKeep", { q: "archiveRestore", itemId: item.id, parsed: jsonOrNull(parsed) })) return;
+      await archiveMoments([parsed as Moment]);
     },
   };
 }

@@ -45,6 +45,8 @@ const idb = makeIndexedDB({ fail: () => false });
 globalThis.indexedDB = idb.indexedDB;
 
 // Erst der Manager, dann die Momente (Lade-Reihenfolge des grossen Kreises).
+// Card 11: the moments' records of this device run in the core's cards module (4000a).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 await import("../src/app/lib/p2p-manager.ts");
 const {
   addOwnMoment, addMomentPending, loadMoments, drainMomentOverflow, fairWarmMomentIds,

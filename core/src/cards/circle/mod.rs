@@ -35,8 +35,15 @@
 //!   pot registers and its receiver applies from the start on, the move runs
 //!   at start.
 //!
-//! The moments, the other area stores and the receipt queues' writers are
-//! still the web's (the rest of card 11, listed on the cover sheet).
+//! * `momentView`, `momentLabels`, `momentKeep` — the moments' records of
+//!   this device (4000a): „Ausgeblendet", „An diesem Tag", the six switches,
+//!   „Nur bei dir" (people, tags, albums), „Momente aufbewahren" with its
+//!   announced round, and the record rules of the moments database (cold
+//!   archive stamp and restore, media kind and upload).
+//!
+//! The moments' feed store, its receipt and device sync (4000b–d), the other
+//! area stores and the receipt queues' writers are still the web's (the rest
+//! of card 11, listed on the cover sheets).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"news": {"op": "note", …}}`, `{"queues": {"q": "live", …}}`. The
@@ -53,6 +60,12 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod family;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod groups;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod moment_keep;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod moment_labels;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod moment_view;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod news;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -101,6 +114,12 @@ pub enum CircleAction {
     Bring(bring::BringAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Poll(poll::PollAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentView(moment_view::ViewAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentLabels(moment_labels::LabelsAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentKeep(moment_keep::KeepAction),
 }
 
 #[derive(Debug, Clone)]
@@ -123,6 +142,12 @@ pub enum CircleQuery {
     Bring(bring::BringQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Poll(poll::PollQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentView(moment_view::ViewQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentLabels(moment_labels::LabelsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    MomentKeep(moment_keep::KeepQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -153,6 +178,12 @@ impl<'de> Deserialize<'de> for CircleAction {
             "bring" => bring::BringAction::parse(body).map(CircleAction::Bring),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "poll" => poll::PollAction::parse(body).map(CircleAction::Poll),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentView" => moment_view::ViewAction::parse(body).map(CircleAction::MomentView),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentLabels" => moment_labels::LabelsAction::parse(body).map(CircleAction::MomentLabels),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentKeep" => moment_keep::KeepAction::parse(body).map(CircleAction::MomentKeep),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -181,6 +212,12 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "bring" => bring::BringQuery::parse(body).map(CircleQuery::Bring),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "poll" => poll::PollQuery::parse(body).map(CircleQuery::Poll),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentView" => moment_view::ViewQuery::parse(body).map(CircleQuery::MomentView),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentLabels" => moment_labels::LabelsQuery::parse(body).map(CircleQuery::MomentLabels),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "momentKeep" => moment_keep::KeepQuery::parse(body).map(CircleQuery::MomentKeep),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -222,6 +259,12 @@ impl ViewModel for Circle {
             CircleQuery::Bring(q) => bring::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Poll(q) => poll::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::MomentView(q) => moment_view::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::MomentLabels(q) => moment_labels::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::MomentKeep(q) => moment_keep::query(cx, q),
         }
     }
 
@@ -241,6 +284,12 @@ impl ViewModel for Circle {
             CircleAction::Bring(a) => bring::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Poll(a) => poll::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::MomentView(a) => moment_view::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::MomentLabels(a) => moment_labels::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::MomentKeep(a) => moment_keep::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)
