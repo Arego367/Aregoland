@@ -131,7 +131,7 @@ fn clear_prev(cx: &Context) {
 }
 
 /// TS `getPrevAccountSecret`: the grace, its stamp kept honest.
-fn prev(cx: &Context) -> Option<String> {
+pub(super) fn prev(cx: &Context) -> Option<String> {
     let v = stored_filled(cx, &keys::AREGOLAND_ACCOUNT_SECRET_PREV)?;
     // `Number(localStorage.getItem(..) ?? "")`: a missing stamp reads 0.
     let at_text = committed(cx, &keys::AREGOLAND_ACCOUNT_SECRET_PREV_AT).unwrap_or_default();

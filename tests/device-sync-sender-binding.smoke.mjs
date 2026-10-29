@@ -23,6 +23,7 @@
 // Läuft als:  npx tsx tests/device-sync-sender-binding.smoke.mjs
 
 import { cut, drive, parse, findAll, callsTo, ts } from './harness/source-reader.mjs';
+import { createCipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -37,21 +38,18 @@ ok(!!frame.node && !!open.node, 'handleIncomingFrame und openEnvelope stehen in 
 // 2943: P2P discovery from frames is gone — the Registry seed is the only source.
 ok(!cut(SYNC, 'rememberDevice').node, '2943: rememberDevice gibt es nicht mehr (Ziel-Liste nur aus der Registry)');
 
-const KEY = { key: 'K' };
 const writes = [];
 const outboxRemoved = [];
-// Stand-in cipher: `sealed:K` opens to a legacy event (no binding),
-// `bound:K:<id>:<sender>:<ob>` to an event bound to those clear fields.
-const decryptEvent = async (key, _iv, ciphertext) => {
-  if (ciphertext === `sealed:${key?.key}`) return { type: 'probe' };
-  const m = /^bound:([^:]*):([^:]*):([^:]*):(.*)$/.exec(ciphertext);
-  if (m && m[1] === key?.key) return { type: 'probe', _bind: { id: m[2], sender: m[3], ob: m[4] || null } };
-  return null;
-};
-// Stand-in sealed receipt: `ack:K:<ob>:<from>:<to>`.
-const openAck = async (key, _iv, ciphertext) => {
-  const m = /^ack:([^:]*):([^:]*):([^:]*):(.*)$/.exec(ciphertext);
-  return m && m[1] === key?.key ? { ob: m[2], from: m[3], to: m[4] } : null;
+// 3996e: the core opens envelopes and receipts with the sync key it derived
+// from the account secret (`keys`, as `startOnce` sets it). The frames here
+// are sealed the way any sender seals them: AES-256-GCM under
+// HKDF-SHA-256(secret, salt "aregoland-device-sync-key", info "v1").
+const syncKeyOf = (secret) => Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('aregoland-device-sync-key'), Buffer.from('v1'), 32));
+const seal = (plain, secret = 'K') => {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', syncKeyOf(secret), iv);
+  const ct = Buffer.concat([c.update(JSON.stringify(plain), 'utf8'), c.final(), c.getAuthTag()]);
+  return { iv: iv.toString('base64'), ciphertext: ct.toString('base64') };
 };
 // 2943: a small stand-in for the local store (replay memory, sealed peers).
 const store = new Map();
@@ -70,8 +68,6 @@ globalThis.localStorage = {
 globalThis.dispatchEvent ??= () => true;
 const { queryCard, actCard, CoreCard } = await import('../src/app/lib/core/app-core.ts');
 const scope = {
-  decryptEvent,
-  openAck,
   writeLocal: (k, v) => { writes.push([k, v]); store.set(k, v); return true; },
   readLocal: (k) => (store.has(k) ? store.get(k) : null),
   SEEN_KEY: 'seen', SEALED_PEERS_KEY: 'sealedPeers',
@@ -101,8 +97,9 @@ for (const m of ['seenOf', 'rememberSeen', 'flushSeen', 'isSealedPeer', 'noteSea
 function sync(known = ['AC-P'], clusterAllow = null) {
   // A new manager starts the core's run memory again from the store (its constructor).
   scope.syncAct({ op: 'forget' });
+  scope.syncAct({ op: 'keys', eudi: 'E', secret: 'K' });
   const self = {
-    key: KEY, prevKey: null, ownDeviceId: 'AC-EIGEN',
+    hasKey: true, ownDeviceId: 'AC-EIGEN',
     seenMemory: null, seenSaveTimer: null, sealedPeers: null, recentlySent: new Map(),
     inflight: new Set(), ...methods,
     knownDevices: new Set(known), clusterAllow,
@@ -119,14 +116,17 @@ function sync(known = ['AC-P'], clusterAllow = null) {
   return self;
 }
 let n = 0;
-const envelope = (sender, ciphertext = 'sealed:K') => JSON.stringify({ id: `e-${++n}`, iv: 'iv', ciphertext, sender, ob: `ob-${n}` });
-const ack = (sender, from = sender, to = 'AC-EIGEN') =>
-  JSON.stringify({ _dsack2: 1, sender, iv: 'iv', ciphertext: `ack:K:ob-ack-${++n}:${from}:${to}` });
+// An envelope of an old (pre-2943) sender: the bare event, no `_bind`;
+// `garbage` = a ciphertext no key opens.
+const envelope = (sender, ciphertext = 'sealed') =>
+  JSON.stringify({ id: `e-${++n}`, ...(ciphertext === 'garbage' ? { iv: 'aXY=', ciphertext } : seal({ type: 'probe' })), sender, ob: `ob-${n}` });
+const ack = (sender, from = sender, to = 'AC-EIGEN', secret = 'K') =>
+  JSON.stringify({ _dsack2: 1, sender, ...seal({ _ack: { ob: `ob-ack-${++n}`, from, to } }, secret) });
 const clearAck = (sender) => JSON.stringify({ _dsack: `ob-ack-${++n}`, sender });
 const boundEnvelope = (sender, bind = {}) => {
   const id = `e-${++n}`; const ob = `ob-${n}`;
   const b = { id, sender, ob, ...bind };
-  return JSON.stringify({ id, iv: 'iv', ciphertext: `bound:K:${b.id}:${b.sender}:${b.ob}`, sender, ob });
+  return JSON.stringify({ id, ...seal({ type: 'probe', _bind: { id: b.id, sender: b.sender, ob: b.ob || null } }), sender, ob });
 };
 const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw, fromPeer); } catch (err) { failed++; console.error(err); } };
 
@@ -200,7 +200,7 @@ const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw
   ok(outboxRemoved.length === 0, '2943: eine versiegelte Quittung an ein anderes Gerät zählt hier nicht');
   await run(s, ack('AC-P', 'AC-DRITT'), 'AC-P');
   ok(outboxRemoved.length === 0, '2943: eine versiegelte Quittung, deren Absender nicht die Leitung ist, zählt nicht');
-  await run(s, JSON.stringify({ _dsack2: 1, sender: 'AC-P', iv: 'iv', ciphertext: 'ack:FALSCH:ob-x:AC-P:AC-EIGEN' }), 'AC-P');
+  await run(s, ack('AC-P', 'AC-P', 'AC-EIGEN', 'FALSCH'), 'AC-P');
   ok(outboxRemoved.length === 0, '2943: eine Quittung ohne den Sync-Schlüssel zählt nicht');
 }
 

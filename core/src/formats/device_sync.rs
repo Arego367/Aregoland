@@ -254,6 +254,9 @@ pub struct Opened {
     /// It carried `_bind`: its sender reads the sealed receipt ([`seal_ack`]);
     /// an unbound (pre-2943) sender gets the clear one ([`clear_ack`]).
     pub bound: bool,
+    /// The opened plaintext as it was sealed, `_bind` still in it — the web
+    /// parses it itself, so the event keeps its members' order (3996e).
+    pub plain: String,
 }
 
 /// `handleIncomingFrame` → `openEnvelope` for an envelope that came on the
@@ -280,6 +283,7 @@ pub fn open_envelope(key: &SyncKey, prev: Option<&SyncKey>, own_device_id: &str,
     };
     let plain = open_with(key, prev, iv, ct)?;
     let mut event = parse_object(&plain).map_err(|_| SyncError::DoesNotOpen)?;
+    let plain_text = String::from_utf8_lossy(&plain).into_owned();
     // `const sealed = !!bind`: a missing or falsy `_bind` is an old sender's
     // envelope, and the web app hands it on as it came.
     let falsy = |v: &Value| matches!(v, Value::Null | Value::Bool(false)) || v.as_f64() == Some(0.0) || v.as_str() == Some("");
@@ -302,7 +306,7 @@ pub fn open_envelope(key: &SyncKey, prev: Option<&SyncKey>, own_device_id: &str,
         _ => return Err(SyncError::Binding),
         },
     };
-    Ok(Opened { id: id.to_string(), sender: sender.to_string(), ob: ob.map(str::to_string), event, bound })
+    Ok(Opened { id: id.to_string(), sender: sender.to_string(), ob: ob.map(str::to_string), event, bound, plain: plain_text })
 }
 
 // ── Receipts ────────────────────────────────────────────────────────────────

@@ -87,9 +87,11 @@ function mesh() {
   const send = drive(c.text, {
     logDiag: (area, what, detail) => lines.push([area, what, detail]),
     diagShortId: (s) => s,
-    sealAck: async () => ({ iv: "iv", ciphertext: "ct" }),
+    // 3996e: the core seals the receipt (part `sync`, query `ack`).
+    drawIv: () => "000102030405060708090a0b",
+    syncAsk: () => '{"_dsack2":1,"sender":"AC-ME","iv":"iv","ciphertext":"ct"}',
   }, { name: SYNC }).value;
-  const self = (lineUp) => ({ ownDeviceId: "AC-ME", key: {}, mesh: { sendTo: () => lineUp }, sendAck: send });
+  const self = (lineUp) => ({ ownDeviceId: "AC-ME", hasKey: true, mesh: { sendTo: () => lineUp }, sendAck: send });
   self(false).sendAck("ob-1", "AC-P", false);
   await self(false).sendAck("ob-2", "AC-P", true);
   await new Promise((r) => setTimeout(r, 0));
@@ -98,7 +100,7 @@ function mesh() {
   await self(true).sendAck("ob-3", "AC-P", true);
   await new Promise((r) => setTimeout(r, 0));
   ok(lines.length === 0, "3 a receipt that leaves writes nothing (counter-probe)");
-  const noKey = { ownDeviceId: "AC-ME", key: null, mesh: { sendTo: () => true }, sendAck: send };
+  const noKey = { ownDeviceId: "AC-ME", hasKey: false, mesh: { sendTo: () => true }, sendAck: send };
   noKey.sendAck("ob-4", "AC-P", true);
   ok(lines.some(([, w, d]) => w === "receipt not sent" && /no sync key/.test(d)), "3 a receipt without the sync key says so");
 }

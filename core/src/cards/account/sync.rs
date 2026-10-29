@@ -18,6 +18,13 @@
 //!   web's two-second timer or the page going away flushes them; every read
 //!   sees the waiting list; a store changed from outside while a write
 //!   waits wins (the answer says so, the web drops its timer);
+//! * the sync key and its sent forms (3996e, over `formats::device_sync`):
+//!   the key derived from the account secret (and the channel id from the
+//!   anchor) held here, the previous key read-only while the grace of part
+//!   `secret` stands and dropped when it ends; the envelope sealed with the
+//!   id and IV the web draws, opened with its binding checked (the plaintext
+//!   handed back as text, so the event keeps its order); the sealed receipt
+//!   built and opened for exactly this pair;
 //! * the future clamp of a received event's `ts`/`updatedAt` (710e): the
 //!   paths to set, so the web changes its object in place as before;
 //! * the replay memory `aregoland_device_sync_seen` (2,000 rows, newest
@@ -48,6 +55,8 @@ use crate::doors::keys;
 use crate::jsv::jv::{lossy, num_value, Jv};
 use crate::jsv::wire::Members;
 use crate::transport::sync::clock::{clamp_future_ms, MAX_FUTURE_SKEW_MS};
+use crate::crypto;
+use crate::formats::device_sync::{self as ds, SyncError, SyncKey};
 use crate::transport::sync::json::{iso, parse_iso};
 use crate::transport::sync::outbox::{is_transient, outbox_key, parse as parse_outbox, stored_text, OutboxItem, CAP as OUTBOX_CAP};
 use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
@@ -72,6 +81,9 @@ pub struct Sync {
     /// The outbox between two writes (module memory on the web: a new sync
     /// manager does not reset it).
     outbox: OutboxMem,
+    /// The sync key of this run and the previous one (read-only, the grace).
+    key: Option<SyncKey>,
+    prev_key: Option<SyncKey>,
 }
 
 /// `parsed` (3660) and `waiting` (3718) of `device-sync-outbox.ts`.
@@ -117,6 +129,11 @@ pub enum Query {
     /// How often the deletion notes were parsed in this run (3644; the
     /// smoke `sync-tombstones-parse-once` reads it).
     TombstoneParses,
+    /// `encodeEnvelope`: the wire text, sealed with the held key and the id
+    /// and IV (hex) the web drew; `null` without a key.
+    Envelope { sender: String, event: String, id: String, ob: Option<String>, iv: String },
+    /// `sendAck` (sealed): the receipt's wire text, `null` without a key.
+    Ack { own: String, to: String, ob: String, iv: String },
 }
 
 #[derive(Debug, Clone)]
@@ -158,6 +175,17 @@ pub enum Action {
     OutboxRemove { id: String },
     /// TS `flushDeviceSyncOutbox`: the waiting list written now.
     OutboxFlush,
+    /// `deriveSyncMaterial` at the start: the keys held here, `{channelId}`
+    /// back; `prev` only while it is another secret than `secret`.
+    Keys { eudi: String, secret: String, prev: Option<String> },
+    /// The previous key leaves the running sync (1531: the rotation ended).
+    DropPrev,
+    /// `openEnvelope`'s decrypt and binding: `{result, plain, bound, droppedPrev}`
+    /// with `result` `"noKey"`, `"failed"` (no key opens it), `"binding"`
+    /// (opened, its `_bind` names another frame) or `"ok"`.
+    Open { own: String, from: String, raw: String },
+    /// A sealed receipt: the outbox id it clears for this pair, or `null`.
+    OpenAck { own: String, from: String, raw: String },
 }
 
 impl Query {
@@ -174,6 +202,8 @@ impl Query {
             "sealedPeer" => Query::SealedPeer { id: m.string("id")? },
             "failure" => Query::Failure,
             "tombstoneParses" => Query::TombstoneParses,
+            "envelope" => Query::Envelope { sender: m.string("sender")?, event: m.string("event")?, id: m.string("id")?, ob: m.opt_string("ob")?, iv: m.string("iv")? },
+            "ack" => Query::Ack { own: m.string("own")?, to: m.string("to")?, ob: m.string("ob")?, iv: m.string("iv")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -209,6 +239,10 @@ impl Action {
             "outboxEnqueue" => Action::OutboxEnqueue { event: m.string("event")?, id: m.string("id")?, at: m.number("at")? },
             "outboxRemove" => Action::OutboxRemove { id: m.string("id")? },
             "outboxFlush" => Action::OutboxFlush,
+            "keys" => Action::Keys { eudi: m.string("eudi")?, secret: m.string("secret")?, prev: m.opt_string("prev")? },
+            "dropPrev" => Action::DropPrev,
+            "open" => Action::Open { own: m.string("own")?, from: m.string("from")?, raw: m.string("raw")? },
+            "openAck" => Action::OpenAck { own: m.string("own")?, from: m.string("from")?, raw: m.string("raw")? },
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -315,6 +349,16 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         }),
         Query::SealedPeer { id } => json!(sync.with_sealed(cx, |s| s.has(&id))),
         Query::TombstoneParses => json!(sync.with_tombstones(cx, |t| t.parses())),
+        Query::Envelope { sender, event, id, ob, iv } => {
+            let Some(key) = &sync.key else { return Ok(Value::Null) };
+            let iv = iv12(&iv)?;
+            json!(ds::seal_envelope_with(key, &sender, &event, &id, ob.as_deref(), &iv).map_err(|e| CoreError::Format(format!("sync envelope: {e}")))?)
+        }
+        Query::Ack { own, to, ob, iv } => {
+            let Some(key) = &sync.key else { return Ok(Value::Null) };
+            let iv = iv12(&iv)?;
+            json!(ds::seal_ack_with(key, &own, &to, &ob, &iv).map_err(|e| CoreError::Format(format!("sync receipt: {e}")))?)
+        }
         Query::Failure => {
             let map = load_broken(cx.store.as_ref());
             let mut it = map.iter().map(|(_, b)| b);
@@ -336,6 +380,28 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             }
         }
     })
+}
+
+/// A 12-byte IV the web drew, as hex.
+fn iv12(hex: &str) -> Result<[u8; 12], CoreError> {
+    let bytes = crypto::hex_decode(hex).map_err(|_| CoreError::Format("sync: the IV is no hex".into()))?;
+    bytes.try_into().map_err(|_| CoreError::Format("sync: the IV is not 12 bytes".into()))
+}
+
+impl Sync {
+    /// The previous key may read only while the grace of part `secret`
+    /// stands (`getPrevAccountSecret()`, which may end it); else it leaves.
+    fn prev_in_grace(&mut self, cx: &Context) -> (Option<&SyncKey>, bool) {
+        if self.prev_key.is_none() {
+            return (None, false);
+        }
+        if super::secret::prev(cx).is_some() {
+            (self.prev_key.as_ref(), false)
+        } else {
+            self.prev_key = None;
+            (None, true)
+        }
+    }
 }
 
 impl OutboxMem {
@@ -437,6 +503,9 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             *sync.sealed.borrow_mut() = None;
             sync.fail_counts.clear();
             sync.touch_at.clear();
+            // A new manager starts without a key (3996e), as the web's did.
+            sync.key = None;
+            sync.prev_key = None;
             (Value::Null, false)
         }
         Action::Remember { id, ob, sealed } => {
@@ -557,6 +626,52 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
         Action::OutboxFlush => {
             sync.outbox.flush(cx);
             (Value::Null, false)
+        }
+        Action::Keys { eudi, secret, prev } => {
+            let (channel, key) = ds::derive(&eudi, &secret).map_err(|e| CoreError::Format(format!("sync keys: {e}")))?;
+            sync.key = Some(key);
+            sync.prev_key = match prev.filter(|p| !p.is_empty() && *p != secret) {
+                Some(p) => SyncKey::derive(&p).ok(),
+                None => None,
+            };
+            (json!({ "channelId": channel }), false)
+        }
+        Action::DropPrev => {
+            sync.prev_key = None;
+            (Value::Null, false)
+        }
+        Action::Open { own, from, raw } => {
+            let Some(key) = sync.key.as_ref() else { return Ok((json!({ "result": "noKey" }), false)) };
+            let mut opened = ds::open_envelope(key, None, &own, &from, &raw);
+            let mut dropped = false;
+            if matches!(opened, Err(SyncError::DoesNotOpen)) {
+                // 685: the grace — the previous key reads, never seals; once
+                // the grace has ended it leaves the running sync (1531).
+                let (prev, d) = sync.prev_in_grace(cx);
+                dropped = d;
+                if let Some(prev) = prev {
+                    opened = ds::open_envelope(prev, None, &own, &from, &raw);
+                }
+            }
+            let out = match opened {
+                Ok(o) => json!({ "result": "ok", "plain": o.plain, "bound": o.bound, "droppedPrev": dropped }),
+                Err(SyncError::DoesNotOpen) => json!({ "result": "failed", "droppedPrev": dropped }),
+                Err(SyncError::Binding) => json!({ "result": "binding", "droppedPrev": dropped }),
+                // Another line's sender, an own echo, a clear field of the
+                // wrong type: refused before opening (the web checks the first
+                // two itself; an `ob` that is no string the web opened and then
+                // never matched).
+                Err(_) => json!({ "result": "refused", "droppedPrev": dropped }),
+            };
+            (out, false)
+        }
+        Action::OpenAck { own, from, raw } => {
+            let Some(key) = sync.key.as_ref() else { return Ok((Value::Null, false)) };
+            let mut ob = ds::open_ack(key, None, &own, &from, &raw);
+            if matches!(ob, Err(SyncError::DoesNotOpen)) && sync.prev_key.is_some() && super::secret::prev(cx).is_some() {
+                ob = ds::open_ack(sync.prev_key.as_ref().expect("checked"), None, &own, &from, &raw);
+            }
+            (ob.map(|o| json!(o)).unwrap_or(Value::Null), false)
         }
         Action::ClearBroken => {
             sync.fail_counts.clear();

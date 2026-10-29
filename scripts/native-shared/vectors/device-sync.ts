@@ -12,12 +12,21 @@
  * Nothing in `src/` is patched; a change of those functions changes the vectors.
  *
  * What is NOT run here: `startOnce` (it builds the WebRTC mesh, timers and
- * registry fetches) — the vectors call `deriveSyncMaterial` directly with the
- * eudi hash and account secret it would read.
+ * registry fetches) — the vectors set the keys directly from the eudi hash and
+ * account secret it would read.
+ *
+ * Since 3996e the key, the envelope, its binding and the sealed receipt are
+ * the core's (card 2, part `sync`): the manager's methods ask it, and each
+ * stand-in manager sets its keys there before it acts (the core holds one key
+ * pair, the web had one CryptoKey per manager). The randomness is still the
+ * web's (the wire id, then the IV), so the file did not change; its `sources`
+ * line names the functions as they stood when it was first written. The
+ * legacy envelope (no `_bind`, the old `encryptEvent`) is sealed here with
+ * node's WebCrypto from the same IV draw.
  */
 import { readFileSync } from 'node:fs';
 import { hkdfSync } from 'node:crypto';
-import { cut, drive, parse, findAll, ts } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../../../tests/harness/source-reader.mjs';
 import { hex, installEnv, pattern, sha256hex } from './env';
 import { actCard, queryCard, CoreCard } from '../../../src/app/lib/core/app-core';
 
@@ -46,16 +55,9 @@ const STATE_REQUEST = { type: 'sync_state_request', since: null, ts: '2026-10-21
 
 // ── The module's own code, cut out of the files ─────────────────────────────
 
-/** The literal a module-level `const` is set to (a `localKey("…", …)` gives its first argument). */
-function constOf(path: string, name: string): string | number {
-  const sf = parse(path);
-  const decl = findAll(sf, (n: ts.Node) => ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name)[0] as ts.VariableDeclaration | undefined;
-  let init = decl?.initializer;
-  if (init && ts.isCallExpression(init)) init = init.arguments[0];
-  if (init && ts.isStringLiteralLike(init)) return init.text;
-  if (init && ts.isNumericLiteral(init)) return Number(init.text.replace(/_/g, ''));
-  throw new Error(`device-sync vectors: no literal const ${name} in ${path}`);
-}
+/** The derivation's inputs (`formats::device_sync`, unchanged since 662). */
+const HKDF_INFO_VERSION = 'v1';
+const HKDF_SALT_KEY = 'aregoland-device-sync-key';
 
 type Fn = (...a: never[]) => unknown;
 
@@ -63,12 +65,6 @@ function load() {
   const store = new Map<string, string>();
   const outboxRemoved: string[] = [];
   const scope: Record<string, unknown> = {
-    HKDF_INFO_VERSION: constOf(SYNC, 'HKDF_INFO_VERSION'),
-    HKDF_SALT_CHANNEL: constOf(SYNC, 'HKDF_SALT_CHANNEL'),
-    HKDF_SALT_KEY: constOf(SYNC, 'HKDF_SALT_KEY'),
-    SEEN_KEY: constOf(SYNC, 'SEEN_KEY'),
-    SEEN_PERSIST_DELAY_MS: constOf(SYNC, 'SEEN_PERSIST_DELAY_MS'),
-    SEALED_PEERS_KEY: constOf(SYNC, 'SEALED_PEERS_KEY'),
     // Not crypto: the local store, the outbox, logging, the clock clamp.
     readLocal: (k: string) => (store.has(k) ? store.get(k)! : null),
     writeLocal: (k: string, v: string) => { store.set(k, v); return true; },
@@ -89,10 +85,10 @@ function load() {
     if (!c.node) throw new Error(`device-sync vectors: ${name} is gone from ${path}`);
     return drive(c.text, scope, { strict: true, name: path }).value as Fn;
   };
-  for (const name of ['base64UrlNoPad', 'bytesToBase64', 'base64ToBytes', 'encryptEvent', 'decryptEvent', 'sealAck', 'openAck']) {
-    scope[name] = fnOf(SYNC, name);
-  }
-  const deriveSyncMaterial = fnOf(SYNC, 'deriveSyncMaterial') as unknown as (e: string, s: string) => Promise<{ channelId: string; key: CryptoKey }>;
+  scope.drawIv = fnOf(SYNC, 'drawIv');
+  /** `startOnce`'s key step: the core derives and holds both; the channel id back. */
+  const setKeys = (eudi: string, secret: string) =>
+    (scope.syncAct as (a: object) => { channelId: string })({ op: 'keys', eudi, secret });
   const methods: Record<string, Fn> = {};
   for (const m of ['encodeEnvelope', 'sendAck', 'handleIncomingFrame', 'openEnvelope', 'seenOf', 'rememberSeen', 'isSealedPeer', 'noteSealedPeer']) {
     methods[m] = fnOf(SYNC, m);
@@ -103,30 +99,32 @@ function load() {
   const pairRoom = (channelId: string, own: string, peer: string, roomPrefix: string) =>
     (pairRoomFn as unknown as (this: object, p: string) => Promise<string>).call({ roomCache: new Map(), ownDeviceId: own, channelId, roomPrefix }, peer);
 
-  /** A stand-in manager: the real methods, the real key, a mesh that only records. */
-  const manager = (own: string, key: CryptoKey, channelId: string) => {
+  /** A stand-in manager: the real methods, its own keys in the core, a mesh that only records. */
+  const manager = (own: string, secret: string, eudi: string) => {
     const sent: Array<{ to: string; raw: string }> = [];
     const received: Array<{ event: unknown; from: string }> = [];
     const self: Record<string, unknown> = {
       ...methods,
-      key, prevKey: null, channelId, ownDeviceId: own,
+      hasKey: true, channelId: setKeys(eudi, secret).channelId, ownDeviceId: own,
       seenMemory: null, seenSaveTimer: 'held', sealedPeers: null, inflight: new Set(),
       mesh: { sendTo: (to: string, raw: string) => { sent.push({ to, raw }); return true; } },
       handlers: new Set([(event: unknown, from: string) => received.push({ event, from })]),
       noteDecryptFailure: () => undefined, noteDecryptSuccess: () => undefined,
       markInitialSnapshotReceived: () => undefined, dropPrevKey: () => undefined,
     };
-    const call = (m: string, ...args: unknown[]) => (methods[m] as unknown as (...a: unknown[]) => unknown).apply(self, args);
+    const call = (m: string, ...args: unknown[]) => {
+      setKeys(eudi, secret);
+      return (methods[m] as unknown as (...a: unknown[]) => unknown).apply(self, args);
+    };
     return { self, sent, received, call };
   };
-  return { scope, store, outboxRemoved, deriveSyncMaterial, pairRoom, manager };
+  return { scope, store, outboxRemoved, setKeys, pairRoom, manager };
 }
 
 /**
- * `sendAck` seals its receipt without awaiting it (`void sealAck(…).then(…)`), and
- * WebCrypto finishes on node's thread pool, not in a fixed number of ticks: wait
- * until `done` holds (at most two seconds) — or, without `done`, a quiet 50 ms in
- * which nothing more may arrive.
+ * Wait until `done` holds (at most two seconds) — or, without `done`, a quiet
+ * 50 ms in which nothing more may arrive. (Before 3996e `sendAck` sealed its
+ * receipt on WebCrypto without awaiting it; the core seals it at once.)
  */
 const settle = async (done?: () => boolean) => {
   for (let i = 0; i < 200 && !done?.(); i++) await new Promise((r) => setTimeout(r, 10));
@@ -142,20 +140,25 @@ async function decryptRaw(keyHex: string, ivB64: string, ctB64: string): Promise
   return new TextDecoder().decode(plain);
 }
 
+/** A pre-2943 envelope's sealing: a fresh 12-byte IV, AES-GCM over the bare event's JSON. */
+async function sealBare(keyHex: string, event: object): Promise<{ iv: string; ciphertext: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey('raw', Buffer.from(keyHex, 'hex'), 'AES-GCM', false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(event)));
+  return { iv: Buffer.from(iv).toString('base64'), ciphertext: Buffer.from(new Uint8Array(ct)).toString('base64') };
+}
+
 const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 
 export async function build() {
   const env = installEnv('device-sync');
   try {
     const m = load();
-    const material = await m.deriveSyncMaterial(EUDI_HASH, ACCOUNT_SECRET);
-    const prev = await m.deriveSyncMaterial(EUDI_HASH, PREV_ACCOUNT_SECRET);
-    const salt = String(m.scope.HKDF_SALT_KEY);
-    const info = String(m.scope.HKDF_INFO_VERSION);
-    const keyHex = syncKeyHex(ACCOUNT_SECRET, salt, info);
-    const prevKeyHex = syncKeyHex(PREV_ACCOUNT_SECRET, salt, info);
+    const material = m.setKeys(EUDI_HASH, ACCOUNT_SECRET);
+    const keyHex = syncKeyHex(ACCOUNT_SECRET, HKDF_SALT_KEY, HKDF_INFO_VERSION);
+    const prevKeyHex = syncKeyHex(PREV_ACCOUNT_SECRET, HKDF_SALT_KEY, HKDF_INFO_VERSION);
 
-    const phone = m.manager(PHONE, material.key, material.channelId);
+    const phone = m.manager(PHONE, ACCOUNT_SECRET, EUDI_HASH);
     const envelope = async (event: object, ob: string | null, note: string) => {
       const wire = await phone.call('encodeEnvelope', event, ob) as string;
       const w = JSON.parse(wire);
@@ -167,13 +170,14 @@ export async function build() {
     const remove = await envelope(REMOVE, crypto.randomUUID(), 'Outbox removal.');
     const request = await envelope(STATE_REQUEST, null, 'A snapshot request (sendEventTo path): no `ob`.');
 
-    // A sender from before 2943: no `_bind` inside (encryptEvent of the bare event).
-    const legacyCt = await (m.scope.encryptEvent as (k: CryptoKey, e: object) => Promise<{ iv: string; ciphertext: string }>)(material.key, REMOVE);
+    // A sender from before 2943: no `_bind` inside (the old `encryptEvent` of
+    // the bare event: a fresh IV, AES-GCM over its JSON text).
+    const legacyCt = await sealBare(keyHex, REMOVE);
     const legacyOb = crypto.randomUUID();
     const legacyWire = JSON.stringify({ id: legacyOb, sender: PHONE, iv: legacyCt.iv, ciphertext: legacyCt.ciphertext, ob: legacyOb });
 
     // The laptop opens the outbox envelope and answers with its sealed receipt.
-    const laptop = m.manager(LAPTOP, material.key, material.channelId);
+    const laptop = m.manager(LAPTOP, ACCOUNT_SECRET, EUDI_HASH);
     await laptop.call('handleIncomingFrame', outbox.wire, PHONE);
     await settle(() => laptop.sent.length > 0);
     if (laptop.received.length !== 1 || laptop.sent.length !== 1) throw new Error('device-sync vectors: the laptop did not open and ack the envelope');
@@ -182,7 +186,7 @@ export async function build() {
     const ackPlain = await decryptRaw(keyHex, ackParsed.iv, ackParsed.ciphertext);
 
     // An envelope sealed with the previous secret (the grace window after a rotation).
-    const old = m.manager(PHONE, prev.key, prev.channelId);
+    const old = m.manager(PHONE, PREV_ACCOUNT_SECRET, EUDI_HASH);
     const prevWire = await old.call('encodeEnvelope', REMOVE, null) as string;
 
     return {
@@ -227,25 +231,25 @@ async function openAll(doc: OpenDoc, label: string, seed: string): Promise<strin
   const env = installEnv(seed);
   try {
     const m = load();
-    const material = await m.deriveSyncMaterial(doc.material.eudiHash, doc.material.accountSecret);
+    const material = m.setKeys(doc.material.eudiHash, doc.material.accountSecret);
     if (material.channelId !== doc.material.channelId) bad.push(`${label}: the channel id differs from the app's`);
     if (doc.pairRoom) {
       const room = await m.pairRoom(material.channelId, doc.pairRoom.own, doc.pairRoom.peer, doc.pairRoom.prefix);
       if (room !== doc.pairRoom.room) bad.push(`${label}: the pair room differs from the app's`);
     }
     for (const [name, e] of Object.entries(doc.envelopes)) {
-      const r = m.manager(doc.receiver, material.key, material.channelId);
+      const r = m.manager(doc.receiver, doc.material.accountSecret, doc.material.eudiHash);
       await r.call('handleIncomingFrame', e.wire, doc.sender);
       await settle(e.ob ? () => r.sent.length > 0 : undefined);
       if (r.received.length !== 1 || stable(r.received[0].event) !== stable(e.event)) bad.push(`${label}: envelope ${name} does not open to its event`);
       const acks = r.sent.map((s) => JSON.parse(s.raw));
       if (e.ob ? !(acks.length === 1 && acks[0]._dsack2 === 1) : acks.length !== 0) bad.push(`${label}: envelope ${name} got the wrong receipt`);
       // Moved to another peer's line it must not open.
-      const other = m.manager(doc.receiver, material.key, material.channelId);
+      const other = m.manager(doc.receiver, doc.material.accountSecret, doc.material.eudiHash);
       await other.call('handleIncomingFrame', e.wire, 'AL-SOMEONE-ELSE');
       if (other.received.length) bad.push(`${label}: envelope ${name} opens on another peer's line`);
     }
-    const s = m.manager(doc.ack.to, material.key, material.channelId);
+    const s = m.manager(doc.ack.to, doc.material.accountSecret, doc.material.eudiHash);
     m.outboxRemoved.length = 0;
     await s.call('handleIncomingFrame', doc.ack.wire, doc.ack.from);
     if (m.outboxRemoved.length !== 1 || m.outboxRemoved[0] !== doc.ack.ob) bad.push(`${label}: the sealed receipt does not clear its outbox entry`);
@@ -260,13 +264,12 @@ export async function check(doc: Doc): Promise<string[]> {
   const env = installEnv('device-sync|check-legacy');
   try {
     const m = load();
-    const cur = await m.deriveSyncMaterial(doc.material.eudiHash, doc.material.accountSecret);
-    const r = m.manager(doc.receiver, cur.key, cur.channelId);
+    const r = m.manager(doc.receiver, doc.material.accountSecret, doc.material.eudiHash);
     await r.call('handleIncomingFrame', doc.legacy.wire, doc.sender);
     await settle(() => r.sent.length > 0);
     if (r.received.length !== 1 || stable(r.received[0].event) !== stable(doc.legacy.event)) bad.push('device-sync: the legacy envelope does not open');
     if (!(r.sent.length === 1 && JSON.parse(r.sent[0].raw)._dsack === doc.legacy.ob)) bad.push('device-sync: the legacy envelope does not get the clear receipt');
-    const p = m.manager(doc.receiver, cur.key, cur.channelId);
+    const p = m.manager(doc.receiver, doc.material.accountSecret, doc.material.eudiHash);
     await p.call('handleIncomingFrame', doc.prevKeyEnvelope.wire, doc.sender);
     if (p.received.length) bad.push('device-sync: the previous-key envelope opens with the current key');
   } finally {

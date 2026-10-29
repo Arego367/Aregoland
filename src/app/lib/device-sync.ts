@@ -56,10 +56,6 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
-const HKDF_INFO_VERSION = "v1";
-const HKDF_SALT_CHANNEL = "aregoland-device-sync-channel";
-const HKDF_SALT_KEY = "aregoland-device-sync-key";
-
 // 2943 (J LOW 4): an outbox entry sent to a peer this recently is not sent to
 // it again by the drain on a fresh meeting.
 const RECENT_SEND_WINDOW_MS = 5_000;
@@ -435,95 +431,34 @@ function maybeShowSyncBrokenToast(): void {
  * start. The account secret rotates on every device removal
  * (`account-secret-rotation.ts`, 685), and the rotation restarts device sync
  * (`restartDeviceSync` there), so the key follows the secret's version. The old
- * key stays readable only for the bounded grace period (`prevKey`,
+ * key stays readable only for the bounded grace period (the previous key,
  * `getPrevAccountSecret`), never for sending. What does NOT rotate is the
  * `channelId` (pair-room names) — a meeting point, not a secret (card 4.49).
+ *
+ * 3996e: the derivation (HKDF-SHA-256, salts `aregoland-device-sync-channel` /
+ * `-key`, info `v1`), the envelope, its binding and the sealed receipt are the
+ * core's (card 2, part `sync`, over `formats::device_sync`): the keys are
+ * derived and held there, never as a CryptoKey here. The web still draws the
+ * randomness (the wire id, then the IV) in the order it always did.
  */
-async function deriveSyncMaterial(eudiHash: string, accountSecret: string): Promise<{ channelId: string; key: CryptoKey }> {
-  const enc = new TextEncoder();
-  const channelBase = await crypto.subtle.importKey(
-    'raw', enc.encode(eudiHash), 'HKDF', false, ['deriveBits']
-  );
-  const channelBits = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_CHANNEL), info: enc.encode(HKDF_INFO_VERSION) },
-    channelBase, 256
-  );
-  const keyBase = await crypto.subtle.importKey(
-    'raw', enc.encode(accountSecret), 'HKDF', false, ['deriveBits']
-  );
-  const keyBits = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_KEY), info: enc.encode(HKDF_INFO_VERSION) },
-    keyBase, 256
-  );
-  const channelId = base64UrlNoPad(new Uint8Array(channelBits)).slice(0, 32);
-  const key = await crypto.subtle.importKey('raw', keyBits, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-  return { channelId, key };
-}
 
-function base64UrlNoPad(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin);
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-// ── Verschlüsselung pro Event ────────────────────────────────────────────────
-
-async function encryptEvent(key: CryptoKey, event: DeviceSyncEvent): Promise<{ iv: string; ciphertext: string }> {
+/** A fresh 12-byte AES-GCM IV, as hex for the core. */
+function drawIv(): string {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plaintext = new TextEncoder().encode(JSON.stringify(event));
-  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
-  return { iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(cipher)) };
-}
-
-async function decryptEvent(key: CryptoKey, ivB64: string, ctB64: string): Promise<DeviceSyncEvent | null> {
-  try {
-    const iv = base64ToBytes(ivB64);
-    const ct = base64ToBytes(ctB64);
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, ct as BufferSource);
-    return JSON.parse(new TextDecoder().decode(plain)) as DeviceSyncEvent;
-  } catch {
-    return null;
-  }
+  let out = '';
+  for (let i = 0; i < iv.length; i++) out += iv[i].toString(16).padStart(2, '0');
+  return out;
 }
 
 /**
- * 2943: Binding of the clear envelope fields into the ciphertext. Sent inside
- * the sealed event as `_bind`; the receiver checks it against the clear `id`,
- * `sender` and `ob` before it acks or hands the event on. Without it a relay
- * could move a valid ciphertext under another `ob` and so get a foreign outbox
- * entry acked. Envelopes of older senders carry no `_bind` and stay readable.
+ * 3996e: the core's answer to an envelope: `ok` with the plaintext as sealed
+ * (`bound` = it carried `_bind`, 2943, already checked against the clear
+ * `id`/`sender`/`ob`), `failed` (no key opens it), `binding` (it opened, but its
+ * `_bind` names another frame — a moved ciphertext), `refused` (a clear field
+ * of the wrong type, refused before opening), `noKey`. `droppedPrev`: the grace
+ * had ended, the previous key left the running sync.
  */
-interface EnvelopeBinding { id: string; sender: string; ob: string | null }
-
-/** 2943: content of a sealed receipt — which entry, from whom, to whom. */
-interface AckBody { ob: string; from: string; to: string }
-
-async function sealAck(key: CryptoKey, body: AckBody): Promise<{ iv: string; ciphertext: string }> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plaintext = new TextEncoder().encode(JSON.stringify({ _ack: body }));
-  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
-  return { iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(cipher)) };
-}
-
-async function openAck(key: CryptoKey, ivB64: string, ctB64: string): Promise<AckBody | null> {
-  const opened = (await decryptEvent(key, ivB64, ctB64)) as unknown as { _ack?: Partial<AckBody> } | null;
-  const b = opened?._ack;
-  if (!b || typeof b.ob !== 'string' || typeof b.from !== 'string' || typeof b.to !== 'string') return null;
-  return { ob: b.ob, from: b.from, to: b.to };
-}
+interface EnvelopeOpened { result: 'ok' | 'failed' | 'binding' | 'refused' | 'noKey'; plain?: string; bound?: boolean; droppedPrev?: boolean }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
 
@@ -567,11 +502,10 @@ class DeviceSyncManager {
    *  Server-WS-Relay als Standard-Pfad. */
   private mesh: DeviceSyncMesh | null = null;
   private channelId: string | null = null;
-  private key: CryptoKey | null = null;
-  /** 685: Lese-Gnadenfrist nach einer Konto-Geheimnis-Rotation — Umschläge von
-   *  Geschwistern, die noch mit dem Vorgänger-Geheimnis senden, bleiben lesbar.
-   *  Wird NIE zum Senden benutzt. */
-  private prevKey: CryptoKey | null = null;
+  /** 3996e: the sync key is held in the core (part `sync`); here only whether
+   *  this run set it. The previous key (685, the read-only grace after a
+   *  rotation) lives there too and is never used for sending. */
+  private hasKey = false;
   private eudiHash: string | null = null;
   private ownDeviceId: string | null = null;
   private handlers: Set<EventHandler> = new Set();
@@ -717,17 +651,13 @@ class DeviceSyncManager {
     // Bestandsgerät nach dem Update), wird es hier erzeugt; ein gekoppeltes Gerät
     // hat es vor dem Reload aus dem Kopplungs-Umschlag übernommen (device-pairing.ts).
     const secret = ensureAccountSecret();
-    const { channelId, key } = await deriveSyncMaterial(eudi, secret);
-    this.channelId = channelId;
-    this.key = key;
     // 685: Nach einer Rotation bleibt der Vorgänger-Schlüssel als reine
     // LESE-Gnadenfrist — noch nicht rotierte Geschwister senden übergangsweise
-    // weiter mit ihm.
-    this.prevKey = null;
+    // weiter mit ihm. 3996e: both keys are derived and held in the core.
     const prevSecret = getPrevAccountSecret();
-    if (prevSecret && prevSecret !== secret) {
-      try { this.prevKey = (await deriveSyncMaterial(eudi, prevSecret)).key; } catch { this.prevKey = null; }
-    }
+    const { channelId } = syncAct<{ channelId: string }>({ op: "keys", eudi, secret, prev: prevSecret ?? undefined });
+    this.channelId = channelId;
+    this.hasKey = true;
     // 2943: stop() came while the keys were derived — stay stopped.
     if (gen !== this.runGen) return;
     this.stopped = false;
@@ -1308,14 +1238,15 @@ class DeviceSyncManager {
    * dedupliziert werden; flüchtige Events bekommen eine frische Zufalls-ID.
    */
   private async encodeEnvelope(event: DeviceSyncEvent, ob: string | null): Promise<string | null> {
-    if (!this.key || !this.channelId || !this.ownDeviceId) return null;
+    if (!this.hasKey || !this.channelId || !this.ownDeviceId) return null;
     const id = ob ?? crypto.randomUUID();
-    // 2943: bind the clear fields into the ciphertext (see EnvelopeBinding).
-    const _bind: EnvelopeBinding = { id, sender: this.ownDeviceId, ob };
-    const { iv, ciphertext } = await encryptEvent(this.key, { ...event, _bind } as unknown as DeviceSyncEvent);
-    const envelope: WireEnvelope = { id, sender: this.ownDeviceId, iv, ciphertext };
-    if (ob) envelope.ob = ob;
-    return JSON.stringify(envelope);
+    // 2943: the clear fields are bound into the ciphertext as `_bind` (the
+    // core seals `{...event, _bind:{id, sender, ob}}` and builds the wire).
+    try {
+      return syncAsk<string | null>({ q: "envelope", sender: this.ownDeviceId, event: JSON.stringify(event), id, ob: ob ?? undefined, iv: drawIv() });
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -1338,13 +1269,13 @@ class DeviceSyncManager {
    * 1531: Den Vorgänger-Schlüssel aus dem LAUFENDEN Abgleich ziehen, sobald die
    * Rotation fertig ist (`account-secret-rotation.ts` → `finishRotation`).
    *
-   * `this.prevKey` wird beim Aufsetzen aus `getPrevAccountSecret()` abgeleitet und
-   * lebt danach im Arbeitsspeicher weiter. Nur den Speicher zu leeren, hieße den
+   * Der Vorgänger-Schlüssel wird beim Aufsetzen aus `getPrevAccountSecret()`
+   * abgeleitet und lebt danach im Kern (Teil `sync`) weiter. Nur den Speicher zu leeren, hieße den
    * Schlüssel bis zum nächsten App-Start scharf zu lassen — genau in dem Fenster,
    * das die Rotation gerade zumachen sollte.
    */
   dropPrevKey(): void {
-    this.prevKey = null;
+    syncAct({ op: "dropPrev" });
   }
 
   /** 662p: In-Memory-Fehl-Zähler verwerfen (siehe `clearSyncDecryptFailure`). */
@@ -1418,13 +1349,12 @@ class DeviceSyncManager {
       if (!this.mesh.sendTo(toPeer, JSON.stringify(ack))) unsent("no line");
       return;
     }
-    const key = this.key;
-    const own = this.ownDeviceId;
-    if (!key) { unsent("no sync key"); return; }
-    void sealAck(key, { ob, from: own, to: toPeer }).then(({ iv, ciphertext }) => {
-      const ack: WireAckSealed = { _dsack2: 1, sender: own, iv, ciphertext };
-      if (!this.mesh?.sendTo(toPeer, JSON.stringify(ack))) unsent("no line");
-    }).catch(() => unsent("seal failed"));
+    if (!this.hasKey) { unsent("no sync key"); return; }
+    // 3996e: the core seals `{_ack:{ob, from, to}}` and builds the wire.
+    let ack: string | null;
+    try { ack = syncAsk<string | null>({ q: "ack", own: this.ownDeviceId, to: toPeer, ob, iv: drawIv() }); } catch { ack = null; }
+    if (!ack) { unsent("seal failed"); return; }
+    if (!this.mesh.sendTo(toPeer, ack)) unsent("no line");
   }
 
   /**
@@ -1452,14 +1382,14 @@ class DeviceSyncManager {
       // 1530 (S17): Wer quittiert, steht auf der Leitung — nicht im Paket. Ein Ack,
       // dessen `sender` vom Paar-Raum-Peer abweicht, wird verworfen.
       if (ack.sender !== fromPeer) return;
-      if (typeof ack.iv !== 'string' || typeof ack.ciphertext !== 'string' || !this.key) return;
-      let body = await openAck(this.key, ack.iv, ack.ciphertext);
-      if (!body && this.prevKey && getPrevAccountSecret()) body = await openAck(this.prevKey, ack.iv, ack.ciphertext);
-      // Sealed by a key holder, and it names this pair: from the line's peer, to me.
-      if (!body || body.from !== fromPeer || body.to !== this.ownDeviceId) return;
+      if (typeof ack.iv !== 'string' || typeof ack.ciphertext !== 'string' || !this.hasKey || !this.ownDeviceId) return;
+      // 3996e: the core opens it (the previous key only in the grace) and
+      // gives its entry only when it names this pair: from the line's peer, to me.
+      const ob = syncAct<string | null>({ op: "openAck", own: this.ownDeviceId, from: fromPeer, raw });
+      if (ob === null) return;
       this.noteSealedPeer(fromPeer);
       logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
-      removeDeviceSyncOutbox(body.ob);
+      removeDeviceSyncOutbox(ob);
       return;
     }
     if (typeof parsed._dsack === 'string') {
@@ -1492,7 +1422,7 @@ class DeviceSyncManager {
       if (env.ob && first.ob === env.ob) this.sendAck(env.ob, fromPeer, first.sealed);
       return;
     }
-    if (!this.key) return;
+    if (!this.hasKey) return;
     // 2943: the same envelope (live broadcast + outbox drain) can arrive twice
     // while the first copy is still being decrypted — open it only once.
     if (this.inflight.has(env.id)) return;
@@ -1506,33 +1436,20 @@ class DeviceSyncManager {
 
   /** 2943: split from handleIncomingFrame — decrypt, check the binding, ack, hand on. */
   private async openEnvelope(env: WireEnvelope, fromPeer: string): Promise<void> {
-    if (!this.key) return;
-    let event = await decryptEvent(this.key, env.iv, env.ciphertext);
+    if (!this.hasKey || !this.ownDeviceId) return;
     // 685: Übergangsfenster nach einer Rotation — der Absender sendet evtl. noch
     // mit dem Vorgänger-Geheimnis. Lesen ja (Gnadenfrist), senden nie damit.
     //
-    // 1531 (Befund des Testers, 1531ae/1531z): Die Frist wird HIER entschieden, an
-    // der Stelle, an der der Schlüssel BENUTZT wird — nicht beim Aufsetzen. Sonst
-    // greift sie in einer laufenden Sitzung überhaupt nicht: `getPrevAccountSecret`
-    // hat im ganzen Baum nur diesen einen Weg, und stünde die Prüfung allein in
-    // `start()`, liefe ein offener Tab bis zum nächsten App-Start unverändert mit
-    // dem alten Schlüssel weiter. Das ist die Sorte Riegel, die im Prüflauf grün
-    // aussieht (wer mit Neustart misst, sieht ihn greifen) und im Betrieb nicht
-    // hält.
-    //
-    // `getPrevAccountSecret()` ist dabei die EINE Wahrheit: es prüft den Ablauf und
-    // räumt den Speicher im selben Zug ab. Ist die Frist vorbei, fällt zusätzlich
-    // das Feld — sonst wäre das Löschen im Speicher eine Buchhaltung ohne Wirkung.
-    // Der Speicher-Zugriff kostet nur bei einem FEHLGESCHLAGENEN Umschlag, also
-    // genau dann, wenn ohnehin ein Geschwister mit dem alten Geheimnis sendet.
-    if (!event && this.prevKey) {
-      if (getPrevAccountSecret()) {
-        event = await decryptEvent(this.prevKey, env.iv, env.ciphertext);
-      } else {
-        this.dropPrevKey();
-      }
-    }
-    if (!event) {
+    // 1531 (Befund des Testers, 1531ae/1531z): Die Frist wird an der Stelle
+    // entschieden, an der der Schlüssel BENUTZT wird — nicht beim Aufsetzen.
+    // Sonst griffe sie in einer laufenden Sitzung überhaupt nicht. 3996e: das
+    // tut jetzt der Kern (Teil `sync`): scheitert der aktuelle Schlüssel, fragt
+    // er die EINE Wahrheit `getPrevAccountSecret()` (Teil `secret`, die den
+    // Ablauf prüft und den Speicher im selben Zug abräumt) und lässt den
+    // Vorgänger-Schlüssel fallen, wenn die Frist vorbei ist.
+    const opened = syncAct<EnvelopeOpened>({ op: "open", own: this.ownDeviceId, from: fromPeer, raw: JSON.stringify(env) });
+    if (opened.result === 'noKey' || opened.result === 'refused') return;
+    if (opened.result === 'failed') {
       // Nicht entschlüsselbar → NICHT quittieren. 662p: mitzählen — wiederholte
       // Fehlschläge vom selben Geschwister-Gerät heißen „anderes Konto-Geheimnis",
       // der Ausfall wird sichtbar gemacht statt still verschluckt.
@@ -1542,13 +1459,13 @@ class DeviceSyncManager {
     this.noteDecryptSuccess(env.sender);
     // 2943: the clear fields must match what the sender sealed in. A mismatch is
     // a moved ciphertext (relay/MITM) — no handler, no receipt.
-    const bind = (event as { _bind?: Partial<EnvelopeBinding> })._bind;
-    const sealed = !!bind;
-    if (bind) {
-      if (bind.id !== env.id || bind.sender !== env.sender || (bind.ob ?? null) !== (env.ob ?? null)) {
-        logDiag('sync', 'envelope binding mismatch (dropped)', `from=${diagShortId(env.sender)}`);
-        return;
-      }
+    if (opened.result === 'binding') {
+      logDiag('sync', 'envelope binding mismatch (dropped)', `from=${diagShortId(env.sender)}`);
+      return;
+    }
+    const event = JSON.parse(opened.plain ?? 'null') as DeviceSyncEvent;
+    const sealed = !!opened.bound;
+    if (sealed) {
       delete (event as { _bind?: unknown })._bind;
       // A bound envelope comes from a 2943+ sender: it reads sealed receipts
       // and sends them — its clear receipts no longer count.
