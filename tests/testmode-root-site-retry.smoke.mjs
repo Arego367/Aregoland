@@ -77,5 +77,15 @@ ok(/fetchUntilAnswered\(apiUrl\(/.test(rncBlock) && !/\bfetch\(/.test(rncBlock),
 const rncMs = Number((/timeoutMs: ([\d_]+)/.exec(rncBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
 ok(rncMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000), `connection.root-node-calendar leaves room for two reads (${rncMs} ms)`);
 
+// 4060: the request switch's read and POST ask again when they hang (the
+// iPhone's read held the step for the whole run on 29.10), signed afresh per
+// ask, and the run leaves room for both and the whoami level read between.
+const rsw = src.slice(src.indexOf("id: 'connection.request-switch'"));
+const rswBlock = rsw.slice(0, rsw.indexOf('\n});\n'));
+ok((rswBlock.match(/fetchUntilAnswered\(apiUrl\(/g) ?? []).length === 2 && !/\bfetch\(/.test(rswBlock), 'connection.request-switch reads and posts through fetchUntilAnswered [core]');
+ok(/const made = typeof init === 'function' \? await init\(\) : init;/.test(body), 'fetchUntilAnswered builds a signed request afresh for every ask');
+const rswMs = Number((/timeoutMs: ([\d_]+)/.exec(rswBlock)?.[1] ?? 'NaN').replace(/_/g, ''));
+ok(rswMs >= 2 * (askMs * 3 + 1500 + 4000 + 3000) + 26_500, `connection.request-switch leaves room for two reads and the level (${rswMs} ms)`);
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

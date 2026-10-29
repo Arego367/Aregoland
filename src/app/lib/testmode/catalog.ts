@@ -1343,28 +1343,22 @@ const noDirectory = scenarioOf({
 const requestSwitch = scenarioOf({
   id: 'connection.request-switch',
   // 3942: the read asked up to three times, then the level (three whoami
-  // asks, up to 26.5 s, and the stall probe).
-  timeoutMs: 60_000,
+  // asks, up to 26.5 s, and the stall probe). 4060: the read and the switch
+  // POST each bounded to three asks of ROOT_SITE_ASK_MS and the probe.
+  timeoutMs: 90_000,
   async run(ctx) {
     const { identity } = getTestBridge();
     const accept = await ctx.step('read', async () => {
       // 3941: a short network gap (iOS „Load failed", the evening the iPhone's
       // whole HTTP line stood still) is no finding about the switch — the read
-      // is asked again after a pause, signed afresh (3632, 3873); a lasting gap
-      // names a plain health GET with it.
-      const res = await askUntilAnswered(async () => {
+      // is asked again after a pause, signed afresh (3632, 3873). 4060: a read
+      // that hung without an answer held the step for the whole run (iPhone,
+      // 29.10) — it is given up and asked again like the other reads.
+      const res = await fetchUntilAnswered(apiUrl(`/contact-request-policy/${encodeURIComponent(identity.deviceId)}`), '/contact-request-policy', async () => {
         const timestamp = Date.now();
         const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${timestamp}`);
-        return fetch(apiUrl(`/contact-request-policy/${encodeURIComponent(identity.deviceId)}`), {
-          headers: proofHeaders({ signature, timestamp, publicKeyJwk: identity.publicKeyJwk }),
-          cache: 'no-store',
-          signal: ctx.signal,
-        }).catch((e: unknown) => {
-          if (ctx.signal.aborted || !(e instanceof TypeError)) throw e;
-          return null;
-        });
-      }, [1500, 4000]);
-      if (!res) throw new Error(`/contact-request-policy: no answer (network); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+        return { headers: proofHeaders({ signature, timestamp, publicKeyJwk: identity.publicKeyJwk }), cache: 'no-store' };
+      }, ctx.signal);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { accept?: unknown };
       if (typeof data.accept !== 'boolean') throw new Error(`keine Schalterstellung in der Antwort (${JSON.stringify(data.accept ?? null)})`);
@@ -1374,14 +1368,16 @@ const requestSwitch = scenarioOf({
       const young = (await serverFsk(identity)) < SELF_DETERMINATION_FSK;
       // below 12 the switch is off, and „on" is what the server must refuse
       const send = young ? true : accept;
-      const timestamp = Date.now();
-      const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${send ? 1 : 0}|${timestamp}`);
-      const res = await fetch(apiUrl('/contact-request-policy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId: identity.deviceId, accept: send, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
-        signal: ctx.signal,
-      });
+      // 4060: the same position again changes nothing, so a hung POST is asked again, signed afresh
+      const res = await fetchUntilAnswered(apiUrl('/contact-request-policy'), 'POST /contact-request-policy', async () => {
+        const timestamp = Date.now();
+        const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${send ? 1 : 0}|${timestamp}`);
+        return {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: identity.deviceId, accept: send, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
+        };
+      }, ctx.signal);
       const error = ((await res.json().catch(() => ({}))) as { error?: unknown }).error;
       if (young) {
         if (res.ok) throw new Error('unter 12 nahm der Server „Anfragen erlauben: an" an');
@@ -1551,9 +1547,10 @@ function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Pr
 /**
  * 3917: the read of {@link fetchRootSite}, for any URL — a request without an
  * HTTP answer (a network error, or none in {@link ROOT_SITE_ASK_MS}) is asked
- * again; `label` names the read in the red.
+ * again; `label` names the read in the red. 4060: `init` may be built afresh
+ * for every ask — a signed request carries a new timestamp each time.
  */
-async function fetchUntilAnswered(url: string, label: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+async function fetchUntilAnswered(url: string, label: string, init: RequestInit | (() => Promise<RequestInit>), signal: AbortSignal): Promise<Response> {
   let hung = 0;
   const res = await askUntilAnswered(async () => {
     const one = new AbortController();
@@ -1561,7 +1558,8 @@ async function fetchUntilAnswered(url: string, label: string, init: RequestInit,
     signal.addEventListener('abort', stop, { once: true });
     const timer = setTimeout(() => { hung += 1; one.abort(); }, ROOT_SITE_ASK_MS);
     try {
-      return await fetch(url, { ...init, signal: one.signal });
+      const made = typeof init === 'function' ? await init() : init;
+      return await fetch(url, { ...made, signal: one.signal });
     } catch (e: unknown) {
       if (signal.aborted) throw e;
       if (one.signal.aborted || e instanceof TypeError) return null;
