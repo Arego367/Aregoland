@@ -25,8 +25,22 @@
  * refuses as before.
  */
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
-import { accountPublicKeyMatches, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { loadSpaces, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3995b: the proof's rule lives in the core's account card (part `founder`,
+// start module); here stay the house identity, the account key and the
+// house store it is read from.
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { founder: question });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
 
 /** What a sibling signs with in the founder device's name. */
 export interface FounderSiblingPersona {
@@ -50,10 +64,7 @@ export function founderSiblingPersona(
   if (!accountKeyJwk) return null;
   const proof = founderDevices
     ?? loadSpaces().find((s) => s.id === spaceId)?.members?.find((m) => m.deviceId === founderId)?.memberDevices;
-  if (!proof?.devices?.some((d) => d?.deviceId === identity.deviceId)) return null;
-  if (!accountPublicKeyMatches(proof.accountKeyJwk, accountKeyJwk)) return null;
-  if (!proof.identityPublicKeyJwk || !proof.accountKeyCert) return null;
-  return { identityPublicKeyJwk: proof.identityPublicKeyJwk, accountKeyCert: proof.accountKeyCert };
+  return JSON.parse(ask<string>({ q: "persona", me: wire(identity.deviceId), account: wire(accountKeyJwk), proof: wire(proof) })) as FounderSiblingPersona | null;
 }
 
 /** The founder this device knows for a house (its own store), or `''`. */

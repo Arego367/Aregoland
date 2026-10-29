@@ -29,18 +29,27 @@
  */
 import { loadIdentity, getOwnDeviceOrder, MAIN_DEVICE_CHANGED_EVENT, type UserIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds, getDeviceSync, OWN_DEVICES_PRESENT_EVENT } from "@/app/lib/device-sync";
-import { memberDeviceIds, memberHasDevice, type MemberDeviceRef } from "@/app/lib/spaces-domain";
+import { type MemberDeviceRef } from "@/app/lib/spaces-domain";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3995b: the rules live in the core's account card (part `founder`, start
+// module, `core/src/cards/account/founder.rs`); here stay where the inputs
+// come from — the identity, the own device order and presence — and the
+// event list.
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { founder: question });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
 
 /** The part of a house these questions read. */
 export interface FounderSpaceRef {
   founderId?: string | null;
   members?: readonly MemberDeviceRef[];
-}
-
-/** The founder's member entry — under the founder device's id. */
-function founderEntry(space: FounderSpaceRef | null | undefined): MemberDeviceRef | undefined {
-  const founderId = space?.founderId;
-  return founderId ? space?.members?.find((m) => m.deviceId === founderId) : undefined;
 }
 
 /**
@@ -51,10 +60,7 @@ function founderEntry(space: FounderSpaceRef | null | undefined): MemberDeviceRe
  * the one that is on gets it.
  */
 export function founderDeviceIds(space: FounderSpaceRef | null | undefined): string[] {
-  const founderId = space?.founderId;
-  if (!founderId) return [];
-  const entry = founderEntry(space);
-  return entry ? memberDeviceIds(entry) : [founderId];
+  return JSON.parse(ask<string>({ q: "deviceIds", space: wire(space) })) as string[];
 }
 
 /**
@@ -65,11 +71,7 @@ export function founderDeviceIds(space: FounderSpaceRef | null | undefined): str
  * founder duty done on the second device counts for the members.
  */
 export function isFounderSender(space: FounderSpaceRef | null | undefined, senderId: string | null | undefined): boolean {
-  const founderId = space?.founderId;
-  if (!founderId || !senderId) return false;
-  if (senderId === founderId) return true;
-  const entry = founderEntry(space);
-  return !!entry && memberHasDevice(entry, senderId);
+  return ask<boolean>({ q: "isSender", space: wire(space), sender: wire(senderId) });
 }
 
 /** Fires when the acting device may have changed (presence or election). */
@@ -81,9 +83,7 @@ export const FOUNDER_ACTING_EVENTS = [OWN_DEVICES_PRESENT_EVENT, MAIN_DEVICE_CHA
  * caller then falls back to the main-device flag.
  */
 export function actingDeviceOf(order: readonly string[], me: string, present: ReadonlySet<string>): string | null {
-  if (!order.includes(me)) return null;
-  for (const id of order) if (id === me || present.has(id)) return id;
-  return me;
+  return JSON.parse(ask<string>({ q: "acting", order: wire([...order]), me: wire(me), present: wire([...present]) })) as string | null;
 }
 
 /** Is this device one of the founder's (the founder device or an account sibling)? */
@@ -92,11 +92,9 @@ export function isFounderDevice(
   identity: Pick<UserIdentity, "deviceId"> | null = loadIdentity(),
   siblings: readonly string[] = loadOwnLinkedDeviceIds(),
 ): boolean {
-  const founderId = space?.founderId;
-  if (!founderId || !identity?.deviceId) return false;
   // 3510ab: or this device stands in the founder's member entry — the house's
   // own word, there before this device's registry list is fetched.
-  return founderId === identity.deviceId || siblings.includes(founderId) || isFounderSender(space, identity.deviceId);
+  return ask<boolean>({ q: "isDevice", space: wire(space), me: wire(identity?.deviceId), siblings: wire([...siblings]) });
 }
 
 /** Does this device do the founder's automatic duties for this house right now? */

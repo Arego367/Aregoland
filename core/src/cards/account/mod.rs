@@ -5,7 +5,8 @@
 //! the child-link code (`childLink`, 3906b), the own account's device roster
 //! (`roster`, 3906c), the roster shared with contacts (`rosters`, 3906p), the
 //! account key's record and rules (`accountKey`, 3906e), the account key's
-//! succession graph (`lineage`, 3906ae).
+//! succession graph (`lineage`, 3906ae), the account key's certificate and
+//! device binding (`cert`, 3995a), the founder key rules (`founder`, 3995b).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -13,7 +14,9 @@
 //! scanner reads it synchronously) and the device roster (every gate on an
 //! own device's frame asks it) and the account key (every pairing payload
 //! signs with it) and its succession graph (the person index and every
-//! received device list ask it) are in the start module beside the identity.
+//! received device list ask it) and its certificate (every received device
+//! list, house proof and group proof checks the chain) are in the start
+//! module beside the identity.
 //! Card 2 is registered in both WebAssembly builds, each with its own parts
 //! (as card 0); native builds carry one `Account` with all of them. The web
 //! routes a payload that names a start part to the start module (`app-core.ts`).
@@ -36,6 +39,10 @@ pub mod identity;
 pub mod account_key;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod lineage;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod cert;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod founder;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -72,6 +79,8 @@ pub enum AccountAction {
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Lineage(lineage::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Cert(cert::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Roster(roster::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Rosters(rosters::Action),
@@ -89,6 +98,10 @@ pub enum AccountQuery {
     AccountKey(account_key::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Lineage(lineage::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Cert(cert::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Founder(founder::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Roster(roster::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -120,6 +133,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "lineage" => lineage::Action::from_value(inner).map(AccountAction::Lineage),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "cert" => cert::Action::from_value(inner).map(AccountAction::Cert),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "roster" => roster::Action::from_value(inner).map(AccountAction::Roster),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "rosters" => rosters::Action::from_value(inner).map(AccountAction::Rosters),
@@ -143,6 +158,10 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "accountKey" => account_key::Query::from_value(inner).map(AccountQuery::AccountKey),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "lineage" => lineage::Query::from_value(inner).map(AccountQuery::Lineage),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "cert" => cert::Query::from_value(inner).map(AccountQuery::Cert),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "founder" => founder::Query::from_value(inner).map(AccountQuery::Founder),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "roster" => roster::Query::from_value(inner).map(AccountQuery::Roster),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -183,6 +202,10 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Lineage(q) => self.lineage.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::Cert(q) => cert::query(&self.lineage, cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::Founder(q) => founder::query(&self.lineage, cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Roster(q) => roster::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Rosters(q) => rosters::query(cx, q),
@@ -203,6 +226,8 @@ impl ViewModel for Account {
             AccountAction::AccountKey(a) => account_key::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::Lineage(a) => self.lineage.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::Cert(a) => cert::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::Roster(a) => roster::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

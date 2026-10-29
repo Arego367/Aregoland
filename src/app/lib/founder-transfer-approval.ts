@@ -38,6 +38,23 @@
  * sind der Nachweis. Einzeln ist keins von beiden einer.
  */
 
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3995b: the canonical form and the check live in the core's account card
+// (part `founder`, start module, `core/src/cards/account/founder.rs`). The
+// web hands its shipped list over; the core carries the same list for the
+// native apps (`FOUNDER_TRANSFER_APPROVAL_KEYS` there; the vectors hold both
+// lists equal).
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { founder: question });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
+
 /** Öffentlicher Teil des Server-Signier-Schlüssels. ECDSA P-256, wie überall. */
 export interface ApprovalPublicKey {
   kty: 'EC';
@@ -88,10 +105,7 @@ export function approvalCanonical(a: {
   new_founder_id: string;
   approved_at: string;
 }): string {
-  return [
-    'space-founder-transfer-approval',
-    a.request_id, a.space_id, a.old_founder_id, a.new_founder_id, a.approved_at,
-  ].join('|');
+  return ask<string>({ q: "canonical", a: wire(a) });
 }
 
 /**
@@ -112,33 +126,5 @@ export async function verifyFounderTransferApproval(
   keys: readonly ApprovalPublicKey[] = FOUNDER_TRANSFER_APPROVAL_KEYS,
 ): Promise<boolean> {
   if (!approval || typeof approval !== 'object') return false;
-  if (typeof approval.signature !== 'string' || !approval.signature) return false;
-  if (typeof approval.approved_at !== 'string' || !approval.approved_at) return false;
-  if (typeof approval.request_id !== 'number' && typeof approval.request_id !== 'string') return false;
-  // Die Freigabe muss von GENAU diesem Wechsel handeln.
-  if (approval.space_id !== urkunde.space_id) return false;
-  if (approval.old_founder_id !== urkunde.old_founder_id) return false;
-  if (approval.new_founder_id !== urkunde.new_founder_id) return false;
-
-  const daten = new TextEncoder().encode(approvalCanonical(approval));
-  // Dieselbe Form wie `verifyData` in `auth/crypto.ts` (**A13**) — und OHNE
-  // Typ-Annotation: `Uint8Array.from` liefert einen frischen `ArrayBuffer`, eine
-  // Annotation `: Uint8Array` verallgemeinerte ihn zu `ArrayBufferLike`, und
-  // WebCrypto nimmt den nicht.
-  const sig = (() => {
-    try { return Uint8Array.from(atob(approval.signature), (c) => c.charCodeAt(0)); }
-    catch { return null; }
-  })();
-  if (!sig) return false;
-
-  for (const jwk of keys) {
-    try {
-      const key = await crypto.subtle.importKey(
-        'jwk', { ...jwk, ext: true, key_ops: ['verify'] } as JsonWebKey,
-        { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'],
-      );
-      if (await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, daten)) return true;
-    } catch { /* nächster Schlüssel */ }
-  }
-  return false;
+  return ask<boolean>({ q: "approval", approval: wire(approval), urkunde: wire(urkunde), keys: wire(keys) });
 }

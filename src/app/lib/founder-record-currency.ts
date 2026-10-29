@@ -21,16 +21,26 @@
  * Historical records (a founder hand-over, a removal, the house's death) are
  * not re-signed: they were true when made and stay so.
  */
-import { isAccountKeyRetired } from "@/app/lib/account-key-lineage";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3995b: the filter lives in the core's account card (part `founder`, start
+// module), which asks the lineage part whether the key is retired.
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { founder: question });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
 
 /** Was this record signed with an account key that has a known successor? */
 export async function signedWithRetiredKey(
   record: { founder_account_key_jwk?: JsonWebKey | null } | null | undefined,
 ): Promise<boolean> {
-  const jwk = record?.founder_account_key_jwk;
-  if (!jwk) return false;
   try {
-    return await isAccountKeyRetired(jwk);
+    return ask<boolean>({ q: "retiredRecord", record: wire(record) });
   } catch {
     return false;
   }
@@ -40,7 +50,12 @@ export async function signedWithRetiredKey(
 export async function retiredKeyRecords<T extends { founder_account_key_jwk?: JsonWebKey | null }>(
   records: readonly T[] | null | undefined,
 ): Promise<T[]> {
-  const out: T[] = [];
-  for (const r of records ?? []) if (await signedWithRetiredKey(r)) out.push(r);
-  return out;
+  const list = [...(records ?? [])];
+  let at: number[];
+  try {
+    at = ask<number[]>({ q: "retiredRecords", records: wire(list) });
+  } catch {
+    return [];
+  }
+  return at.map((i) => list[i]);
 }

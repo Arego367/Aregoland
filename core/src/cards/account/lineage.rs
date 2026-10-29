@@ -173,7 +173,7 @@ fn point(jwk: &Jv) -> Option<P256Public> {
 /// `importKey("jwk", jwk, ECDSA P-256, false, ["verify"])`: refused for a
 /// private key (`d`), a `key_ops` that is no list, repeats a usage or lacks
 /// `verify`, a `use` other than `sig`, an `alg` other than `ES256`.
-fn verify_key(jwk: &Jv) -> Option<P256Public> {
+pub(super) fn verify_key(jwk: &Jv) -> Option<P256Public> {
     if !jwk.is_obj() || jwk.get("d").is_some() {
         return None;
     }
@@ -777,6 +777,35 @@ impl Lineage {
             Query::HeadCanonSync { jwk } => json!(st.head_canon_sync(jwk.as_ref())),
             Query::Carried { chain } => json!(Jv::Arr(crate::cards::account::account_key::carried(chain.as_ref())).text()),
         })
+    }
+}
+
+// ── for card 2's certificate part (3995a) ───────────────────────────────────
+
+impl Lineage {
+    /// TS `isAccountKeyRetired(jwk, extra)`.
+    pub(super) fn retired(&self, cx: &Context, jwk: Option<&Jv>, extra: Option<&Jv>) -> bool {
+        let io = Io::new(cx);
+        let mut st = self.state();
+        let fp = st.fingerprint(jwk);
+        if fp.is_empty() {
+            return false;
+        }
+        st.ensure_loaded(&io);
+        let ex = st.checked_edges(extra);
+        !st.nexts_of(&fp, &ex).is_empty()
+    }
+
+    /// TS `convergedPredecessors(current, carried)`.
+    pub(super) fn converged(&self, cx: &Context, current: Option<&Jv>, carried: Option<&Jv>) -> Vec<Jv> {
+        let io = Io::new(cx);
+        self.state().converged(&io, current, carried)
+    }
+
+    /// TS `isAccountKeyContested(jwk, extra)`.
+    pub(super) fn contested(&self, cx: &Context, jwk: Option<&Jv>, extra: Option<&Jv>) -> bool {
+        let io = Io::new(cx);
+        self.state().contested(&io, jwk, extra)
     }
 }
 

@@ -28,47 +28,44 @@
  */
 
 import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
-import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { signData } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { convergedPredecessors, isAccountKeyContested, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { ensureSealCert } from "@/app/lib/device-seal-key";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { ensureIdentityAccountKeyCert, identityAccountKeyCertSig, identityDeviceBindingSig } from "@/app/lib/identities/identity-account-key";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-/** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
-const STORAGE_KEY = localKey("aregoland_account_key_cert", {
+// 3995a: the stored records, the payloads, the chain checks and the anchor's
+// verdict live in the core's account card (part `cert`, start module,
+// `core/src/cards/account/cert.rs`); here stay making both signatures (the
+// device key may be WebAuthn or the key store), the further identities'
+// own certificates, the seal cert and the self entry after a new
+// certificate, and the two warnings a pairing logs.
+
+/** localStorage-Schlüssel des lokal gehaltenen Zertifikats `{pub, sig}`. */
+localKey("aregoland_account_key_cert", {
   stays: "device",
   why: "Beglaubigung des Konto-Schlüssels durch den Geräte-Schlüssel DIESES Geräts.",
 });
-/** Domänen-Trenner — die Zertifikats-Signatur darf mit keiner anderen Identitäts-
- *  Signatur verwechselbar sein (Cross-Protocol-Schutz). */
-const CERT_DOMAIN = "aregoland-account-key-cert:v1:";
 
-/** Lokal gehaltenes Zertifikat, gebunden an genau EINEN Konto-Schlüssel. */
-interface StoredCert {
-  /** Kanonischer öffentlicher Konto-Schlüssel, den dieses Zertifikat beglaubigt. */
-  pub: string;
-  /** Signatur des Geräte-Schlüssels über `CERT_DOMAIN + pub`. */
-  sig: string;
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { cert: question });
 }
 
-/**
- * Kanonische Serialisierung eines öffentlichen ECDSA-P-256-Schlüssels — nur die
- * fachlichen Kurven-Felder, feste Reihenfolge. Sender (Zertifikat bauen) und
- * Empfänger (Kette prüfen) müssen DENSELBEN String bilden. Spiegelt
- * `canonicalPublicJwk` aus {@link account-key}.
- */
-function canonicalAccountKeyPub(jwk: JsonWebKey | null | undefined): string {
-  if (!jwk) return "";
-  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+function act<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { cert: action });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
 }
 
 /** Die zu signierende/prüfende Zertifikats-Nutzlast für einen Konto-Schlüssel. */
 function certPayload(accountKeyJwk: JsonWebKey): string {
-  return CERT_DOMAIN + canonicalAccountKeyPub(accountKeyJwk);
+  return ask<string>({ q: "payload", jwk: wire(accountKeyJwk) });
 }
 
 /**
@@ -78,18 +75,6 @@ function certPayload(accountKeyJwk: JsonWebKey): string {
  */
 export function accountKeyCertPayload(accountKeyJwk: JsonWebKey): string {
   return certPayload(accountKeyJwk);
-}
-
-function loadStored(): StoredCert | null {
-  try {
-    const parsed = JSON.parse(readLocal(STORAGE_KEY) ?? "null");
-    if (parsed && typeof parsed.pub === "string" && typeof parsed.sig === "string") return parsed;
-  } catch { /* defekt → null */ }
-  return null;
-}
-
-function saveStored(cert: StoredCert): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(cert));
 }
 
 /**
@@ -103,11 +88,7 @@ export function getAccountKeyCertSig(as?: string | null): string | null {
   // 3301 (H2b): `as` a further identity — its own device key's cert of its own account key.
   const further = furtherIdentityOfDevice(as);
   if (further) return identityAccountKeyCertSig(further);
-  const stored = loadStored();
-  if (!stored) return null;
-  const current = getAccountPublicKeyJwk();
-  if (!current) return null;
-  return stored.pub === canonicalAccountKeyPub(current) ? stored.sig : null;
+  return ask<string | null>({ q: "sig" });
 }
 
 /**
@@ -136,7 +117,7 @@ export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }, as?:
   if (requiresTouchToSign(identity) && !opts?.allowTouch) return null;
   try {
     const sig = await signData(getSigningKey(identity), certPayload(accountKeyJwk));
-    saveStored({ pub: canonicalAccountKeyPub(accountKeyJwk), sig });
+    act({ op: "save", jwk: wire(accountKeyJwk), sig: wire(sig) });
     // Passkey: the seal cert is signed by the now certified account key — no
     // second prompt. Awaited BEFORE the self entry is rebuilt below, so the
     // announced entry already carries it.
@@ -207,8 +188,7 @@ export async function verifyAccountKeyChain(params: {
   payload: string;
   accountSignature: string | null | undefined;
 }): Promise<boolean> {
-  if (!params.accountKeyJwk || await isAccountKeyRetired(params.accountKeyJwk)) return false;
-  return verifyStoredAccountKeyChain(params);
+  return chainHolds(params, false);
 }
 
 /**
@@ -238,19 +218,38 @@ export async function verifyStoredAccountKeyChain(params: {
   payload: string;
   accountSignature: string | null | undefined;
 }): Promise<boolean> {
-  const { senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert, payload, accountSignature } = params;
-  if (!accountSignature || !accountKeyJwk) return false;
-  try {
-    // 1.+2. Geräte-ID → Geräte-Schlüssel → Konto-Schlüssel.
-    if (!(await certificateHolds({
-      deviceId: senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
-    }))) return false;
-    // 3. Der Konto-Schlüssel signiert die Nutzlast.
-    if (!(await verifyAnyIdentitySignature(accountKeyJwk, accountSignature, payload))) return false;
-    return true;
-  } catch {
-    return false;
-  }
+  return chainHolds(params, true);
+}
+
+/** Both chains in the core; `payload` crosses as the text the encoder reads. */
+function chainHolds(params: {
+  senderDeviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+  payload: string;
+  accountSignature: string | null | undefined;
+}, stored: boolean): boolean {
+  return ask<boolean>({
+    q: "chain", stored,
+    sender: wire(params.senderDeviceId), identity: wire(params.identityPublicKeyJwk), account: wire(params.accountKeyJwk),
+    cert: wire(params.accountKeyCert), payload: wire(params.payload === undefined ? "" : String(params.payload)), sig: wire(params.accountSignature),
+  });
+}
+
+/** The certificate alone (`actor: false`) or the acting device's (`actor: true`). */
+function certificateAsked(params: {
+  deviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+  lineage?: readonly unknown[] | null;
+}, actor: boolean): boolean {
+  return ask<boolean>({
+    q: "certificate", actor,
+    deviceId: wire(params.deviceId), identity: wire(params.identityPublicKeyJwk), account: wire(params.accountKeyJwk),
+    cert: wire(params.accountKeyCert), lineage: actor ? wire(params.lineage) : undefined,
+  });
 }
 
 /**
@@ -284,8 +283,7 @@ export async function verifyAccountKeyCertificate(params: {
   accountKeyJwk: JsonWebKey | null | undefined;
   accountKeyCert: string | null | undefined;
 }): Promise<boolean> {
-  if (!params.accountKeyJwk || await isAccountKeyRetired(params.accountKeyJwk)) return false;
-  return certificateHolds(params);
+  return certificateAsked(params, false);
 }
 
 /**
@@ -316,13 +314,7 @@ export async function verifyActorAccountKeyCertificate(params: {
   accountKeyCert: string | null | undefined;
   lineage?: readonly unknown[] | null;
 }): Promise<boolean> {
-  const { lineage, ...cert } = params;
-  if (await verifyAccountKeyCertificate(cert)) return true;
-  if (!cert.accountKeyJwk || await isAccountKeyRetired(cert.accountKeyJwk, lineage)) return false;
-  for (const prev of await convergedPredecessors(cert.accountKeyJwk, lineage)) {
-    if (await certificateHolds({ ...cert, accountKeyJwk: prev })) return true;
-  }
-  return false;
+  return certificateAsked(params, true);
 }
 
 /**
@@ -334,72 +326,27 @@ export async function verifyActorAccountKeyCertificate(params: {
  * der Beleg-Bau prüft sie damit gegen, bevor etwas hinausgeht.
  */
 export async function getActorAccountKeyCertSig(lineage: readonly unknown[]): Promise<string | null> {
-  const current = getAccountKeyCertSig();
-  if (current) return current;
-  const stored = loadStored();
-  const accountKeyJwk = getAccountPublicKeyJwk();
-  if (!stored || !accountKeyJwk) return null;
-  for (const prev of await convergedPredecessors(accountKeyJwk, lineage)) {
-    if (canonicalAccountKeyPub(prev) === stored.pub) return stored.sig;
-  }
-  return null;
-}
-
-/** Glied 1+2 ohne die Ablösungs-Frage — nur für {@link verifyStoredAccountKeyChain}. */
-async function certificateHolds(params: {
-  deviceId: string;
-  identityPublicKeyJwk: JsonWebKey | null | undefined;
-  accountKeyJwk: JsonWebKey | null | undefined;
-  accountKeyCert: string | null | undefined;
-}): Promise<boolean> {
-  const { deviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert } = params;
-  if (!deviceId || !identityPublicKeyJwk || !accountKeyJwk || !accountKeyCert) return false;
-  try {
-    if (!(await isKeySelfCertifying(deviceId, identityPublicKeyJwk))) return false;
-    return await verifyAnyIdentitySignature(identityPublicKeyJwk, accountKeyCert, certPayload(accountKeyJwk));
-  } catch {
-    return false;
-  }
+  return ask<string | null>({ q: "actorSig", lineage: wire(lineage) });
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
  * 1559 — Der Konto-Anker im Koppel-Payload
  * ────────────────────────────────────────────────────────────────────────── */
 
-/** localStorage-Schlüssel der Geräte-Bindung des eigenen Konto-Schlüssels. */
-const DEVICE_BINDING_KEY = localKey("aregoland_account_device_binding", {
+/** localStorage-Schlüssel der Geräte-Bindung des eigenen Konto-Schlüssels `{pub, deviceId, sig}`. */
+localKey("aregoland_account_device_binding", {
   stays: "device",
   why: "Konto-Schlüssel-Signatur über DIESE Geräte-Kennung; jedes Gerät erzeugt sie selbst.",
 });
-/** Eigener Domänen-Trenner — darf mit keiner anderen Signatur verwechselbar sein. */
-const DEVICE_BINDING_DOMAIN = "aregoland-account-device-binding:v1:";
 
 /** Die Aussage, die der KONTO-Schlüssel über ein Gerät unterschreibt. */
 function deviceBindingPayload(deviceId: string): string {
-  return DEVICE_BINDING_DOMAIN + deviceId;
+  return ask<string>({ q: "bindingPayload", deviceId: wire(String(deviceId)) });
 }
 
 /** 3301 (H4d): the same payload for a further identity's binding (`identity-account-key.ts`). */
 export function accountDeviceBindingPayload(deviceId: string): string {
   return deviceBindingPayload(deviceId);
-}
-
-interface StoredDeviceBinding {
-  /** Kanonischer öffentlicher Konto-Schlüssel, der unterschrieben hat. */
-  pub: string;
-  /** Die Geräte-Kennung, für die er einsteht. */
-  deviceId: string;
-  /** Signatur des Konto-Schlüssels über `DEVICE_BINDING_DOMAIN + deviceId`. */
-  sig: string;
-}
-
-function loadDeviceBinding(): StoredDeviceBinding | null {
-  try {
-    const parsed = JSON.parse(readLocal(DEVICE_BINDING_KEY) ?? "null");
-    if (parsed && typeof parsed.pub === "string" && typeof parsed.deviceId === "string"
-      && typeof parsed.sig === "string") return parsed;
-  } catch { /* defekt → null */ }
-  return null;
 }
 
 /**
@@ -440,14 +387,10 @@ export function getAccountDeviceBindingSig(as?: string | null): string | null {
   // 3301 (H2b/H4d): a further identity's own account key over its own device id.
   const further = furtherIdentityOfDevice(as);
   if (further) return identityDeviceBindingSig(further);
-  const stored = loadDeviceBinding();
-  if (!stored) return null;
-  const current = getAccountPublicKeyJwk();
+  if (!ask<boolean>({ q: "bindingHeld" })) return null;
   const identity = loadIdentity();
-  if (!current || !identity) return null;
-  return stored.pub === canonicalAccountKeyPub(current) && stored.deviceId === identity.deviceId
-    ? stored.sig
-    : null;
+  if (!identity) return null;
+  return ask<string | null>({ q: "bindingSig", deviceId: wire(identity.deviceId) });
 }
 
 /** Stellt die Geräte-Bindung des eigenen Konto-Schlüssels sicher (touch-frei). */
@@ -459,9 +402,7 @@ export async function ensureAccountDeviceBinding(): Promise<string | null> {
   if (!identity || !accountKeyJwk) return null;
   const sig = await signWithAccountKey(deviceBindingPayload(identity.deviceId));
   if (!sig) return null;
-  writeLocal(DEVICE_BINDING_KEY, JSON.stringify({
-    pub: canonicalAccountKeyPub(accountKeyJwk), deviceId: identity.deviceId, sig,
-  } satisfies StoredDeviceBinding));
+  act({ op: "saveBinding", jwk: wire(accountKeyJwk), deviceId: wire(identity.deviceId), sig: wire(sig) });
   return sig;
 }
 
@@ -536,12 +477,7 @@ export function carriedAccountAnchor(share: {
   accountKeyCert?: string;
   accountKeySignature?: string;
 }): { accountKeyJwk?: JsonWebKey; accountKeyCert?: string; accountKeySignature?: string } {
-  if (!share?.accountKeyJwk) return {};
-  return {
-    accountKeyJwk: share.accountKeyJwk,
-    ...(share.accountKeyCert ? { accountKeyCert: share.accountKeyCert } : {}),
-    ...(share.accountKeySignature ? { accountKeySignature: share.accountKeySignature } : {}),
-  };
+  return JSON.parse(ask<string>({ q: "carried", share: wire(share) }));
 }
 
 export async function provenAccountAnchor(share: {
@@ -551,32 +487,14 @@ export async function provenAccountAnchor(share: {
   accountKeyCert?: string;
   accountKeySignature?: string;
 }): Promise<ProvenAccountAnchor> {
-  if (!share?.accountKeyJwk) return {};
-  const cert = share.accountKeyCert;
-  if (!cert || !share.accountKeySignature) {
-    // Kein Angriff, sondern die benannte Restfläche — laut genug zum Nachsehen,
-    // leise genug, um kein „geht nicht" auf den Schirm zu bringen: es geht ja.
-    console.warn("[1559] Koppel-Payload ohne Konto-Nachweis — Anker nicht gebunden");
-    return {};
-  }
-  const proven = await verifyAccountKeyChain({
-    senderDeviceId: share.deviceId,
-    identityPublicKeyJwk: share.publicKeyJwk,
-    accountKeyJwk: share.accountKeyJwk,
-    accountKeyCert: cert,
-    payload: deviceBindingPayload(share.deviceId),
-    accountSignature: share.accountKeySignature,
-  });
-  if (!proven) {
-    console.warn("[1559] Konto-Schlüssel im Koppel-Payload nicht belegt — Anker verworfen");
-    return {};
-  }
-  // 1843: Abgelöste Schlüssel fallen schon in der Kette. Einer, um den
-  // gestritten wird (ein Vorgänger hat mehr als ein Ende), wird ebenfalls nicht
-  // gebunden — das Koppeln selbst gelingt weiter, nur ohne Anker.
-  if (await isAccountKeyContested(share.accountKeyJwk)) {
-    console.warn("[1843] Konto-Schlüssel im Koppel-Payload steht in einer mehrdeutigen Nachfolge — Anker nicht gebunden");
-    return {};
-  }
-  return { accountKeyJwk: share.accountKeyJwk, accountKeyCert: cert };
+  // The chain over `deviceBindingPayload(share.deviceId)`, then the contested
+  // question (1843: retired keys fail in the chain; one whose predecessor has
+  // more than one end is not bound either — the pairing itself goes on).
+  const { v, anchor } = JSON.parse(ask<string>({ q: "proven", share: wire(share) })) as { v: string; anchor: ProvenAccountAnchor };
+  // Kein Angriff, sondern die benannte Restfläche — laut genug zum Nachsehen,
+  // leise genug, um kein „geht nicht" auf den Schirm zu bringen: es geht ja.
+  if (v === "unproven") console.warn("[1559] Koppel-Payload ohne Konto-Nachweis — Anker nicht gebunden");
+  else if (v === "refused") console.warn("[1559] Konto-Schlüssel im Koppel-Payload nicht belegt — Anker verworfen");
+  else if (v === "contested") console.warn("[1843] Konto-Schlüssel im Koppel-Payload steht in einer mehrdeutigen Nachfolge — Anker nicht gebunden");
+  return anchor;
 }

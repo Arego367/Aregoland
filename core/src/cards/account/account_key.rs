@@ -430,6 +430,11 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     })
 }
 
+/// The stored record as `loadStored` reads it, for card 2's certificate part (3995a).
+pub(super) fn load_record(io: &Io) -> Option<Jv> {
+    load(io)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
