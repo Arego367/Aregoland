@@ -1966,7 +1966,11 @@ export default function App() {
   // the one asked for. Stale after 15 s (e.g. the entry led into a house).
   const pendingChatCallRef = useRef<{ chatId: string; type: "audio" | "video"; until: number } | null>(null);
   const requestChatCall = (chatId: string, type: "audio" | "video", alreadyOpen: boolean) => {
-    if (alreadyOpen) {
+    // 4082: the chat that listens right now decides, not the screen state this
+    // render saw — a chat that stays mounted (asked for while already on it,
+    // judged from a stale render) never says „ready" again, and the call died
+    // after 15 s with „dieser Chat offen, kein Chat meldete sich".
+    if (alreadyOpen || listeningChatRef.current === chatId) {
       pendingChatCallRef.current = null;
       window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type } }));
       return;
@@ -1984,18 +1988,26 @@ export default function App() {
       const onChat = screen === "chatConversation"
         ? (activeChatDataRef.current?.id === chatId ? "dieser Chat offen" : "anderer Chat offen")
         : `Bildschirm ${screen}`;
+      const listening = listeningChatRef.current;
+      const mounted = listening === null ? "kein Chat lauscht" : listening === chatId ? "dieser Chat lauscht" : "ein anderer Chat lauscht";
       const ready = lastChatReadyRef.current;
       const heard = ready === null || ready.at < pending.until - 15_000 ? "kein Chat meldete sich seit dem Anruf"
         : ready.chatId === chatId ? "dieser Chat meldete sich zu spät" : "ein anderer Chat meldete sich";
       const pageAge = Math.round(performance.now() / 1000);
-      logCallDiag("Anruf nicht gestartet", `Chat meldete sich nicht bereit (15 s) — ${onChat}, ${heard}, Seite ${pageAge} s alt`);
+      logCallDiag("Anruf nicht gestartet", `Chat meldete sich nicht bereit (15 s) — ${onChat}, ${mounted}, ${heard}, Seite ${pageAge} s alt`);
     }, 15_500);
   };
   /** 3986: the newest „chat listens" signal, for the trail of a call that was not taken. */
   const lastChatReadyRef = useRef<{ chatId: string | undefined; at: number } | null>(null);
+  /** 4082: the chat whose call listener stands right now (ready until gone). */
+  const listeningChatRef = useRef<string | null>(null);
   useEffect(() => {
+    const onGone = (e: Event) => {
+      if (listeningChatRef.current === (e as CustomEvent<{ chatId?: string }>).detail?.chatId) listeningChatRef.current = null;
+    };
     const onReady = (e: Event) => {
       lastChatReadyRef.current = { chatId: (e as CustomEvent<{ chatId?: string }>).detail?.chatId, at: Date.now() };
+      listeningChatRef.current = (e as CustomEvent<{ chatId?: string }>).detail?.chatId ?? null;
       const pending = pendingChatCallRef.current;
       if (!pending) return;
       // Too late: the call stays dropped; the timer above names it in the trail.
@@ -2005,7 +2017,11 @@ export default function App() {
       window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type: pending.type } }));
     };
     window.addEventListener("aregoland-chat-call-ready", onReady);
-    return () => window.removeEventListener("aregoland-chat-call-ready", onReady);
+    window.addEventListener("aregoland-chat-call-gone", onGone);
+    return () => {
+      window.removeEventListener("aregoland-chat-call-ready", onReady);
+      window.removeEventListener("aregoland-chat-call-gone", onGone);
+    };
   }, []);
 
   const handleMenschenStartCall = (entry: MenschenEntry, type: "audio" | "video") => {

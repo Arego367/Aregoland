@@ -1995,7 +1995,11 @@ export default function ChatScreen({
     // was asked for before this screen stood (Menschen, contact details) and
     // hands it over on this signal — instead of guessing 300 ms.
     window.dispatchEvent(new CustomEvent('aregoland-chat-call-ready', { detail: { chatId } }));
-    return () => window.removeEventListener('aregoland-start-call', handler);
+    return () => {
+      window.removeEventListener('aregoland-start-call', handler);
+      // 4082: App hands a call straight to the chat that still listens.
+      window.dispatchEvent(new CustomEvent('aregoland-chat-call-gone', { detail: { chatId } }));
+    };
   }, [initiateCall, chatId]);
 
   // 440an: Der Angerufene hat ABGELEHNT (Server-Relay, P2P-unabhängig zugestellt

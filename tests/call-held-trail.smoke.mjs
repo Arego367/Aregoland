@@ -49,10 +49,14 @@ const app = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8")
 const req = app.slice(app.indexOf("const requestChatCall = "), app.indexOf("useEffect(() => {", app.indexOf("const requestChatCall = ")));
 ok(/logCallDiag\("Anruf nicht gestartet", `Chat meldete sich nicht bereit/.test(req), "T3 a stale pending chat call is logged");
 // 3986: the line says where the app stood — screen, the chat's answer, the page's age.
-ok(/\$\{onChat\}, \$\{heard\}, Seite \$\{pageAge\} s alt/.test(req), "T3 the line names screen, chat answer and page age");
+ok(/\$\{onChat\}, \$\{mounted\}, \$\{heard\}, Seite \$\{pageAge\} s alt/.test(req), "T3 the line names screen, listening chat, chat answer and page age");
+// 4082: a chat that still listens gets the call at once — it never says „ready" again.
+ok(/if \(alreadyOpen \|\| listeningChatRef\.current === chatId\)/.test(req), "T3 a listening chat takes the call without a ready signal");
 const onReady = app.slice(app.indexOf("const onReady = (e: Event) =>"), app.indexOf('window.addEventListener("aregoland-chat-call-ready"'));
 ok(/lastChatReadyRef\.current = /.test(onReady), "T3 every chat signal is kept for the line");
 ok(/if \(Date\.now\(\) > pending\.until\) return;/.test(onReady), "T3 a late signal leaves the pending call to the timer's line");
+ok(/listeningChatRef\.current = /.test(onReady), "T3 the ready signal marks the listening chat");
+ok(/'aregoland-chat-call-gone'/.test(chat), "T3 the chat says when it stops listening");
 
 const cat = readFileSync(new URL("../src/app/lib/testmode/catalog.ts", import.meta.url), "utf8");
 const rung = cat.slice(cat.indexOf("await ctx.step('rung'"), cat.indexOf("CALL_PUSH_NO_ANSWER)", cat.indexOf("await ctx.step('rung'")));
