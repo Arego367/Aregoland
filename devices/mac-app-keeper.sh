@@ -10,6 +10,16 @@
 # chrome-laptop → grosseltern). Safari on the same Mac has none of it, and a
 # fresh start of the test app cures it.
 #
+# A start that never finishes is the second case (4069): on 29.10 at 15:13 UTC
+# grosseltern's page reloaded for new code and hung on „Der Start ist nicht
+# fertig geworden." — no refused flow anywhere in the Mac's log, a tap on
+# „Erneut versuchen" hung again, only a fresh start of the app cured it. Forty
+# minutes nobody tapped, and every scenario of freund and chrome-laptop that
+# needs grosseltern went red. So the keeper also asks the test server when the
+# app's role last sent a result (GET /testgeraete/rollen, `lastAt`): silent for
+# SILENT_MIN minutes while the app has run at least as long = renewed, under
+# the same once-an-hour bound.
+#
 # So the Mac watches: every five minutes it counts those lines of the test
 # app's own network process (the one whose open files lie in the app's
 # container) over the last ten minutes. At BOUND or more the app is ended and
@@ -37,6 +47,12 @@ BUNDLE=eu.aregoland.app.test
 # a sick one some 1,300.
 BOUND=50
 SPACING=3600
+# 4069: the role the test app holds, and how long it may stay silent — the
+# longest scenario waits about 6 minutes on its partner, a loop round is far
+# shorter than this.
+ROLE=grosseltern
+SILENT_MIN=20
+ROLES_URL=https://dev.aregoland.eu/testgeraete/rollen
 
 say() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG"
@@ -55,6 +71,29 @@ net_pid() {
 		# grep reads to the end: with -q lsof would die on a closed pipe, and pipefail fail the match
 		lsof -p "$p" 2>/dev/null | grep -F "/Library/Containers/$BUNDLE/" >/dev/null && { echo "$p"; return; }
 	done
+}
+
+# 4069: minutes since the role's last result on the test server; nothing when
+# the server does not answer or does not say (a server without `lastAt` yet).
+silent_minutes() {
+	local last
+	last=$(curl -s -m 15 "$ROLES_URL" 2>/dev/null | /usr/bin/python3 -I -c '
+import json, sys
+try:
+    r = [x for x in json.load(sys.stdin)["roles"] if x["role"] == sys.argv[1]]
+    print(int(r[0]["lastAt"]) if r and r[0].get("lastAt") else "")
+except Exception:
+    print("")' "$ROLE" 2>/dev/null)
+	[ -n "$last" ] || return
+	echo $((($(date +%s) - last / 1000) / 60))
+}
+
+# How long the app $1 has run, in minutes.
+app_minutes() {
+	local t
+	t=$(ps -o etime= -p "$1" | tr -d ' ')
+	# [[dd-]hh:]mm:ss
+	echo "$t" | awk -F'[-:]' '{ if (NF == 4) print $1*1440 + $2*60 + $3; else if (NF == 3) print $1*60 + $2; else print $1 }'
 }
 
 # Its refused flows over the last ten minutes.
@@ -128,6 +167,7 @@ EOF
 		exit 0
 		;;
 	count)
+		echo "$ROLE silent for $(silent_minutes) min (bound $SILENT_MIN)"
 		net=$(net_pid)
 		[ -n "$net" ] || { echo "no network process of the test app"; exit 0; }
 		echo "network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
@@ -139,15 +179,22 @@ esac
 [ -f "$BASE/runner.lock/current" ] && exit 0
 app=$(app_pid)
 [ -n "$app" ] || exit 0
-net=$(net_pid)
-[ -n "$net" ] || exit 0
-n=$(refusals "$net")
-[ "${n:-0}" -ge "$BOUND" ] || exit 0
+why=
+silent=$(silent_minutes)
+if [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] && [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then
+	why="$ROLE sent no result for $silent min"
+else
+	net=$(net_pid)
+	[ -n "$net" ] || exit 0
+	n=$(refusals "$net")
+	[ "${n:-0}" -ge "$BOUND" ] || exit 0
+	why="network process $net refused $n flows in 10 min"
+fi
 now=$(date +%s)
 last=$(cat "$STATE" 2>/dev/null || echo 0)
 if [ $((now - last)) -lt "$SPACING" ]; then
-	say "network process $net refused $n flows in 10 min — renewed $(((now - last) / 60)) min ago, waits"
+	say "$why — renewed $(((now - last) / 60)) min ago, waits"
 	exit 0
 fi
-renew "$app" "network process $net refused $n flows in 10 min"
+renew "$app" "$why"
 exit 0

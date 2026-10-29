@@ -332,6 +332,11 @@ try {
   await check('a role account sends a result; it is kept with its role and device', async () => {
     const r = await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[role.id] });
     eq(r.status, 200, `status ${await r.clone().text()}`);
+    // 4069: the roles list says when a role last sent — the Mac keeper's dead-man
+    const l = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
+    const kind = l.roles.find((x) => x.role === 'kind');
+    truthy(typeof kind.lastAt === 'number' && Date.now() - kind.lastAt < 60_000, JSON.stringify(kind));
+    eq(l.roles.find((x) => x.role === 'freund').lastAt, null, 'a role that never sent');
   });
   await check('an account without a role sends none (403), a bad body is refused (400)', async () => {
     eq((await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[other.id] })).status, 403, 'no role');

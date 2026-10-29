@@ -12,7 +12,7 @@
  * gone. What the role accounts have stays, including their houses and the
  * links between them. The role table itself is never swept.
  *
- *   GET  /testgeraete/rollen          the roles: free, or taken with the device's label
+ *   GET  /testgeraete/rollen          the roles: free, or taken with the device's label; each one's last result (`lastAt`, 4069)
  *   POST /testgeraete/rolle           {role, deviceLabel} — the caller's proven account takes it
  *   POST /admin/testgeraete/freigeben {role}   (dev admin token) frees a role, its account then sweeps
  *   POST /admin/testgeraete/sweep     (dev admin token) the nightly sweep; answers the counts
@@ -377,12 +377,29 @@ function rows(db, sql, params = []) {
 
 export function listRoles(db) {
   const taken = new Map(rows(db, `SELECT role, device_label FROM testgeraete_rollen`).map(([r, l]) => [r, l]));
+  const last = lastResultAt(db);
   return TEST_ROLES.map(({ role, label }) => ({
     role,
     label,
     taken: taken.has(role),
     device: taken.get(role) ?? null,
+    lastAt: last.get(role) ?? null,
   }));
+}
+
+/**
+ * 4069: when each role last sent a result (server clock, `received_at`) — the
+ * Mac keeper (devices/mac-app-keeper.sh) renews the test app when its role has
+ * been silent too long: 29.10 grosseltern's start hung at 15:13Z after a code
+ * reload, a reload did not cure it, and nobody tapped for 40 minutes while
+ * every partner scenario of two roles went red. Names roles, never a person.
+ */
+function lastResultAt(db) {
+  try {
+    return new Map(rows(db, `SELECT role, MAX(received_at) FROM testgeraete_ergebnisse GROUP BY role`));
+  } catch {
+    return new Map(); // a database without the results table yet
+  }
 }
 
 /** The caller (a proven account) takes a free role. One role per account. */
