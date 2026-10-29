@@ -60,6 +60,13 @@
 //!   item, a group's clean-up and move — on the credit schedule (`credit`),
 //!   written so that pocket money can use it later.
 //!
+//! * `timetable` — the house timetable (Spaces 6.40, 4003): the record
+//!   `aregoland_timetable_entries`, its writers, the house sync's full
+//!   replacement of one house's lessons with its bounds and the readers. In
+//!   the START module beside the groups: the house's full sync and its
+//!   feature check (`spaces-domain.ts`) read a house's lessons synchronously
+//!   from the start on.
+//!
 //! The moments' receipt and device sync (4000c–d), the other
 //! area stores and the receipt queues' writers are still the web's (the rest
 //! of card 11, listed on the cover sheets).
@@ -79,6 +86,8 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod family;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod groups;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod timetable;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod moment_feed;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -137,6 +146,8 @@ pub enum CircleAction {
     Rewards(family::RewardsAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     FamilyMove(family::MoveAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Timetable(timetable::TimetableAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pinboard(pinboard::PinboardAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -173,6 +184,8 @@ pub enum CircleQuery {
     Rewards(family::RewardsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     FamilyMove(family::MoveQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Timetable(timetable::TimetableQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pinboard(pinboard::PinboardQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -217,6 +230,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             "rewards" => family::RewardsAction::parse(body).map(CircleAction::Rewards),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "familyMove" => family::MoveAction::parse(body).map(CircleAction::FamilyMove),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "timetable" => timetable::TimetableAction::parse(body).map(CircleAction::Timetable),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pinboard" => pinboard::PinboardAction::parse(body).map(CircleAction::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -259,6 +274,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "rewards" => family::RewardsQuery::parse(body).map(CircleQuery::Rewards),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "familyMove" => family::MoveQuery::parse(body).map(CircleQuery::FamilyMove),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "timetable" => timetable::TimetableQuery::parse(body).map(CircleQuery::Timetable),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pinboard" => pinboard::PinboardQuery::parse(body).map(CircleQuery::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -314,6 +331,8 @@ impl ViewModel for Circle {
             CircleQuery::Rewards(q) => family::query_rewards(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::FamilyMove(q) => family::query_move(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::Timetable(q) => timetable::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Pinboard(q) => pinboard::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -347,6 +366,8 @@ impl ViewModel for Circle {
             CircleAction::Rewards(a) => family::act_rewards(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::FamilyMove(a) => family::act_move(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleAction::Timetable(a) => timetable::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Pinboard(a) => pinboard::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

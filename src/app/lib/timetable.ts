@@ -1,40 +1,76 @@
 /**
  * Timetable (Stundenplan) — localStorage-based storage for timetable entries.
  * CRUD operations, filtering by space/weekday, and day-specific queries.
+ *
+ * Since 4003 the record, its writers, the house sync's full replacement and
+ * the readers run in the core (`core/src/cards/circle/timetable.rs`, card 11
+ * part `timetable`, in the START module: `spaces-domain.ts` reads a house's
+ * lessons synchronously from the start on). This file is the adapter: it
+ * keeps the exported API, draws the ids (`crypto.randomUUID`), reads the
+ * weekday of a date on the device's calendar and hands back the incoming
+ * objects the core names as newly disrupted. Values JavaScript compared
+ * with `===` cross as JSON text; where the web code threw a `TypeError` (a
+ * stored text that is no list, a `null` lesson), the core refuses and this
+ * file throws the `TypeError`.
  */
 
 import type { TimetableEntry } from "@/app/types";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { CoreRefused } from "@/app/lib/core/app-core";
+import { circleAct, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
+/** The record the core reads and writes (declared here for the store's key list). */
 const STORAGE_KEY = localKey("aregoland_timetable_entries", {
   travels: "space",
   how: "Der Haus-Stundenplan reist im Haus-Abgleich (timetableEntries).",
 });
 
+// ── The core (card 11, `timetable`) ──
+
+/** The core's refusal where JavaScript threw a `TypeError`. */
+function typeErrorOf(err: unknown): unknown {
+  if (err instanceof CoreRefused && err.rule === "people-type-error") {
+    return new TypeError("The stored timetable has a shape the code cannot read");
+  }
+  return err;
+}
+
+function ask<T>(question: Record<string, unknown>): T {
+  try {
+    return circleRead<T>("timetable", question);
+  } catch (err) {
+    throw typeErrorOf(err);
+  }
+}
+
+function act<T>(action: Record<string, unknown>): T {
+  try {
+    return circleAct<T>("timetable", action);
+  } catch (err) {
+    throw typeErrorOf(err);
+  }
+}
+
+/** `Object.keys` of a caller's object (members set to `undefined` are only there). */
+function keysOf(v: unknown): string[] | null {
+  return v && typeof v === "object" ? Object.keys(v) : null;
+}
+
 // ── CRUD ──
 
 export function loadTimetableEntries(): TimetableEntry[] {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-  } catch { return []; }
+  return JSON.parse(ask<string>({ q: "load" }));
 }
 
 export function saveTimetableEntries(entries: TimetableEntry[]): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(entries));
+  act({ op: "save", text: JSON.stringify(entries) });
 }
 
 export function addTimetableEntry(
   entry: Omit<TimetableEntry, "id" | "updatedAt">,
 ): TimetableEntry {
-  const all = loadTimetableEntries();
-  const record: TimetableEntry = {
-    ...entry,
-    id: crypto.randomUUID(),
-    updatedAt: new Date().toISOString(),
-  };
-  all.push(record);
-  saveTimetableEntries(all);
-  return record;
+  const id = crypto.randomUUID();
+  return JSON.parse(act<string>({ op: "add", entry: JSON.stringify(entry), keys: keysOf(entry), id }));
 }
 
 export function updateTimetableEntry(
@@ -46,17 +82,11 @@ export function updateTimetableEntry(
     | "substituteRoom" | "statusNote"
   >>,
 ): void {
-  const all = loadTimetableEntries();
-  const idx = all.findIndex((e) => e.id === id);
-  if (idx >= 0) {
-    all[idx] = { ...all[idx], ...patch, updatedAt: new Date().toISOString() };
-    saveTimetableEntries(all);
-  }
+  act({ op: "update", id: jsonOrNull(id), patch: JSON.stringify(patch), keys: keysOf(patch) });
 }
 
 export function deleteTimetableEntry(id: string): void {
-  const all = loadTimetableEntries().filter((e) => e.id !== id);
-  saveTimetableEntries(all);
+  act({ op: "delete", id: jsonOrNull(id) });
 }
 
 /**
@@ -73,46 +103,29 @@ export function deleteTimetableEntry(id: string): void {
  * Empfänger gezielt eine Benachrichtigung feuern (Befund 3: vorher feuerte sie
  * nur auf dem Ersteller-Gerät). Nur bereits bekannte Einträge lösen aus —
  * frisch angekommene (z.B. beim Erst-Sync nach Beitritt) nicht, sonst Spam.
+ * The core names them by their place in `remote`; these are the caller's objects.
  */
 export function replaceTimetableForSpace(
   spaceId: string,
   remote: TimetableEntry[],
 ): TimetableEntry[] {
-  const all = loadTimetableEntries();
-  const prevById = new Map(
-    all.filter((e) => e.spaceId === spaceId).map((e) => [e.id, e]),
-  );
-  const others = all.filter((e) => e.spaceId !== spaceId);
-  const incoming = remote.filter((e) => e.spaceId === spaceId);
-  saveTimetableEntries([...others, ...incoming]);
-
-  const newlyDisrupted: TimetableEntry[] = [];
-  for (const r of incoming) {
-    const prev = prevById.get(r.id);
-    if (
-      prev &&
-      prev.status !== r.status &&
-      (r.status === "cancelled" || r.status === "substitution")
-    ) {
-      newlyDisrupted.push(r);
-    }
-  }
-  return newlyDisrupted;
+  const at = act<number[]>({ op: "replace", spaceId: jsonOrNull(spaceId), remote: jsonOrNull(remote) });
+  return at.map((i) => remote[i]);
 }
 
 // ── Queries ──
 
 export function getEntriesBySpace(spaceId: string): TimetableEntry[] {
-  return loadTimetableEntries().filter((e) => e.spaceId === spaceId);
+  return JSON.parse(ask<string>({ q: "bySpace", spaceId: jsonOrNull(spaceId) }));
 }
 
 export function getEntriesBySpaceAndWeekday(
   spaceId: string,
   weekday: number,
 ): TimetableEntry[] {
-  return loadTimetableEntries().filter(
-    (e) => e.spaceId === spaceId && e.weekday === weekday,
-  );
+  // NaN and ±Infinity do not cross as JSON — no stored lesson can match them.
+  const never = typeof weekday === "number" && !Number.isFinite(weekday);
+  return JSON.parse(ask<string>({ q: "byWeekday", spaceId: jsonOrNull(spaceId), ...(never ? { never } : { weekday: jsonOrNull(weekday) }) }));
 }
 
 /**

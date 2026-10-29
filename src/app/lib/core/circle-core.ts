@@ -21,8 +21,13 @@ import { handedOverOwnerIds, loadGroupMembers } from "@/app/lib/menschen-group-m
 import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
 
-/** The area parts of card 11 in the core, the moments' records of this device (4000a), their feed store (4000b), the cost split (`costSplit`) and the budget (`groupBudget`, 4004a). */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food";
+/**
+ * The area parts of card 11 in the core, the moments' records of this device
+ * (4000a), their feed store (4000b), the cost split (`costSplit`) and the
+ * budget (`groupBudget`, 4004a), the food offers (`food`, 4002a) and the house
+ * timetable (`timetable`, 4003, START module).
+ */
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "timetable";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {

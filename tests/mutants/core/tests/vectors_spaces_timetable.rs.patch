@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/circle/timetable.rs b/core/src/cards/circle/timetable.rs
+--- a/core/src/cards/circle/timetable.rs
++++ b/core/src/cards/circle/timetable.rs
+@@ -241,8 +241,9 @@
+     let mut patch = js::lit_of(patch, keys)?;
+     patch.remove("id");
+     patch.remove("spaceId");
+-    js::lit_spread(&mut next, &patch);
+     next.set("updatedAt", Some(Jv::s(&crate::js::iso(cx.clock.now()))));
++    // mutant (4003a): the patch's own updatedAt wins over the stamp
++    js::lit_spread(&mut next, &patch);
+     all[i] = js::lit_jv(&next);
+     save(cx, &all);
+     Ok(true)
