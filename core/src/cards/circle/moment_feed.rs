@@ -422,32 +422,42 @@ pub fn hash53(s: &[u16]) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// The lists one write has already placed, with their keys: a feed or a queue
+/// holds the same list on many entries, and its text and hash are made once.
+/// The key of a list never changes within one write (the table only grows),
+/// and two lists are equal as values exactly when their JSON texts are.
+type Placed = Vec<(Jv, String)>;
+
 /// `recipientRef(list, table, changed)`.
-fn recipient_ref(list: &Jv, table: &mut JsObject<Jv>, changed: &mut bool) -> String {
-    let json = list.text();
-    let base = format!("rl-{}", hash53(&u16s(&json)));
+fn recipient_ref(list: &Jv, table: &mut JsObject<Jv>, changed: &mut bool, placed: &mut Placed) -> String {
+    if let Some((_, key)) = placed.iter().find(|(l, _)| l == list) {
+        return key.clone();
+    }
+    let base = format!("rl-{}", hash53(&u16s(&list.text())));
     let mut n = 0usize;
-    loop {
+    let key = loop {
         let key = if n == 0 { base.clone() } else { format!("{base}-{n}") };
         match table.get(&key) {
             None => {
                 table.set(&key, list.clone());
                 *changed = true;
-                return key;
+                break key;
             }
-            Some(have) if have.text() == json => return key,
+            Some(have) if have == list => break key,
             Some(_) => n += 1,
         }
-    }
+    };
+    placed.push((list.clone(), key.clone()));
+    key
 }
 
 /// `compactMoment(m, table, changed)`: the stored form.
-fn compact(m: &Jv, table: &mut JsObject<Jv>, changed: &mut bool) -> Jv {
+fn compact(m: &Jv, table: &mut JsObject<Jv>, changed: &mut bool, placed: &mut Placed) -> Jv {
     let list = match m.get("recipients") {
-        Some(l @ Jv::Arr(a)) if m.truthy() && a.len() >= RECIPIENT_LIST_MIN => l.clone(),
+        Some(l @ Jv::Arr(a)) if m.truthy() && a.len() >= RECIPIENT_LIST_MIN => l,
         _ => return m.clone(),
     };
-    let key = recipient_ref(&list, table, changed);
+    let key = recipient_ref(list, table, changed, placed);
     with(&without(m, "recipients"), &[("recipientsRef", Some(s(&key)))])
 }
 
@@ -482,7 +492,8 @@ pub fn load(cx: &Context) -> Vec<Jv> {
 fn store_feed(cx: &Context, list: &[Jv]) -> bool {
     let mut table = read_table(cx);
     let mut changed = false;
-    let out: Vec<Jv> = list.iter().map(|m| compact(m, &mut table, &mut changed)).collect();
+    let mut placed = Placed::new();
+    let out: Vec<Jv> = list.iter().map(|m| compact(m, &mut table, &mut changed, &mut placed)).collect();
     store_compact(cx, &keys::AREGOLAND_MOMENTS, out, &table, changed)
 }
 
@@ -1453,15 +1464,76 @@ pub fn load_pending(cx: &Context, room: &str) -> Vec<Jv> {
         .collect()
 }
 
+/// A line's queue as stored, unexpanded: the writers below take it as it
+/// lies and fold each entry as `storePending(expanded)` would — without
+/// copying a list out of the table and back (a queue of 150 posts to a group
+/// of 100 held 150 copies of one list per write).
+fn load_pending_raw(cx: &Context, room: &str) -> Vec<Jv> {
+    match parse_or(committed(cx, &pending_key(room)), "[]") {
+        Some(Jv::Arr(raw)) => raw,
+        _ => Vec::new(),
+    }
+}
+
+/// `compactMoment(expandMoment(m))` of a stored moment, the same bytes.
+fn compact_stored(m: &Jv, table: &mut JsObject<Jv>, changed: &mut bool, placed: &mut Placed, keys: &mut Vec<(String, Option<String>)>) -> Jv {
+    let Some(Jv::Str(r)) = m.get("recipientsRef") else { return compact(m, table, changed, placed) };
+    let r = lossy(r);
+    let key = match keys.iter().find(|(k, _)| *k == r) {
+        Some((_, key)) => key.clone(),
+        None => {
+            let key = match table.get(&r) {
+                Some(l @ Jv::Arr(a)) if a.len() >= RECIPIENT_LIST_MIN => {
+                    let l = l.clone();
+                    Some(recipient_ref(&l, table, changed, placed))
+                }
+                _ => None,
+            };
+            keys.push((r.clone(), key.clone()));
+            key
+        }
+    };
+    match key {
+        // Expanded and folded again: the list out, the key at the end.
+        Some(key) => with(&without(&without(m, "recipientsRef"), "recipients"), &[("recipientsRef", Some(s(&key)))]),
+        // A missing or short list stays filled in, as it was handed out.
+        None => expand(m.clone(), table),
+    }
+}
+
+/// `storePending(room, items)` over entries as stored (`true`) or as handed in.
+fn store_pending_mixed(cx: &Context, room: &str, items: &[(Jv, bool)]) -> bool {
+    let mut table = read_table(cx);
+    let mut changed = false;
+    let mut placed = Placed::new();
+    let mut keys = Vec::new();
+    let out: Vec<Jv> = items
+        .iter()
+        .map(|(x, stored)| match x.get("moment") {
+            Some(m) if is_post(x) && m.truthy() => {
+                let m = if *stored { compact_stored(m, &mut table, &mut changed, &mut placed, &mut keys) } else { compact(m, &mut table, &mut changed, &mut placed) };
+                with(x, &[("moment", Some(m))])
+            }
+            _ => x.clone(),
+        })
+        .collect();
+    store_compact(cx, &pending_key(room), out, &table, changed)
+}
+
+fn stored(items: Vec<Jv>) -> Vec<(Jv, bool)> {
+    items.into_iter().map(|x| (x, true)).collect()
+}
+
 /// `storePending(room, items)`.
 fn store_pending(cx: &Context, room: &str, items: &[Jv]) -> bool {
     let mut table = read_table(cx);
     let mut changed = false;
+    let mut placed = Placed::new();
     let out: Vec<Jv> = items
         .iter()
         .map(|x| match x.get("moment") {
             Some(m) if is_post(x) && m.truthy() => {
-                let m = compact(m, &mut table, &mut changed);
+                let m = compact(m, &mut table, &mut changed, &mut placed);
                 with(x, &[("moment", Some(m))])
             }
             _ => x.clone(),
@@ -1528,7 +1600,7 @@ fn pending_rooms(cx: &Context) -> Vec<String> {
 /// Keep, in every queue, what `keep` keeps; an emptied queue goes away.
 fn filter_queues(cx: &Context, mut keep: impl FnMut(&Jv) -> Result<bool, CoreError>) -> Result<(), CoreError> {
     for room in pending_rooms(cx) {
-        let items = load_pending(cx, &room);
+        let items = load_pending_raw(cx, &room);
         let mut kept = Vec::new();
         for x in &items {
             if keep(x)? {
@@ -1541,27 +1613,27 @@ fn filter_queues(cx: &Context, mut keep: impl FnMut(&Jv) -> Result<bool, CoreErr
         if kept.is_empty() {
             drop_key(cx, &pending_key(&room));
         } else {
-            store_pending(cx, &room, &kept);
+            store_pending_mixed(cx, &room, &stored(kept));
         }
     }
     Ok(())
 }
 
 fn pending_add(cx: &Context, room: &str, item: Option<Jv>) -> Result<bool, CoreError> {
-    let before = load_pending(cx, room);
+    let before = load_pending_raw(cx, room);
     let item = item.unwrap_or(Jv::Null);
     let wanted = slot(&item)?;
     let mut rest = Vec::new();
-    for x in &before {
-        if slot(x)? != wanted {
-            rest.push(x.clone());
+    for x in before {
+        if slot(&x)? != wanted {
+            rest.push((x, true));
         }
     }
     if rest.len() >= PENDING_CAP {
         return Ok(false);
     }
-    rest.push(item);
-    Ok(store_pending(cx, room, &rest))
+    rest.push((item, false));
+    Ok(store_pending_mixed(cx, room, &rest))
 }
 
 fn list(v: Option<Jv>) -> Result<Vec<Jv>, CoreError> {
@@ -1574,7 +1646,7 @@ fn list(v: Option<Jv>) -> Result<Vec<Jv>, CoreError> {
 fn pending_remove(cx: &Context, room: &str, item: Option<Jv>) -> Result<(), CoreError> {
     let item = item.unwrap_or(Jv::Null);
     let mut kept = Vec::new();
-    for x in load_pending(cx, room) {
+    for x in load_pending_raw(cx, room) {
         if !same_entry(&x, &item)? {
             kept.push(x);
         }
@@ -1582,7 +1654,7 @@ fn pending_remove(cx: &Context, room: &str, item: Option<Jv>) -> Result<(), Core
     if kept.is_empty() {
         drop_key(cx, &pending_key(room));
     } else {
-        store_pending(cx, room, &kept);
+        store_pending_mixed(cx, room, &stored(kept));
     }
     Ok(())
 }
@@ -1591,7 +1663,7 @@ fn pending_end(cx: &Context, room: &str, item: Option<Jv>, now: f64) -> Result<b
     let item = item.unwrap_or(Jv::Null);
     let mut hit = false;
     let mut next = Vec::new();
-    for x in load_pending(cx, room) {
+    for x in load_pending_raw(cx, room) {
         if !same_entry(&x, &item)? {
             next.push(x);
             continue;
@@ -1606,7 +1678,7 @@ fn pending_end(cx: &Context, room: &str, item: Option<Jv>, now: f64) -> Result<b
         next.push(with(&x, &[("_receipt", Some(r.done()))]));
     }
     if hit {
-        store_pending(cx, room, &next);
+        store_pending_mixed(cx, room, &stored(next));
     }
     Ok(hit)
 }
@@ -1762,6 +1834,41 @@ pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folding_the_stored_form_is_expanding_and_folding() {
+        let list = r#"[{"deviceId":"a"},{"deviceId":"b"},{"deviceId":"c"}]"#;
+        let table_text = format!(r#"{{"rl-x":{list},"rl-short":[{{"deviceId":"a"}}],"rl-other":"no"}}"#);
+        for m in [
+            r#"{"id":"1","recipientsRef":"rl-x","text":"t"}"#.to_string(),
+            r#"{"recipientsRef":"rl-x","id":"2"}"#.to_string(),
+            format!(r#"{{"id":"3","recipients":[1],"recipientsRef":"rl-x","z":1}}"#),
+            r#"{"id":"4","recipientsRef":"rl-short"}"#.to_string(),
+            r#"{"id":"5","recipientsRef":"rl-missing"}"#.to_string(),
+            r#"{"id":"6","recipientsRef":"rl-other"}"#.to_string(),
+            format!(r#"{{"id":"7","recipients":{list}}}"#),
+            r#"{"id":"8","recipientsRef":5}"#.to_string(),
+        ] {
+            let m = Jv::parse(&m).unwrap();
+            let Some(Jv::Obj(base)) = Jv::parse(&table_text) else { panic!() };
+            let read = |o: &JsObject<Jv>| {
+                let mut t = JsObject::new();
+                for (k, v) in o.iter() {
+                    if matches!(v, Jv::Arr(_)) {
+                        t.set(k, v.clone());
+                    }
+                }
+                t
+            };
+            let (mut t1, mut t2) = (read(&base), read(&base));
+            let (mut c1, mut c2) = (false, false);
+            let a = compact(&expand(m.clone(), &t1), &mut t1, &mut c1, &mut Placed::new());
+            let b = compact_stored(&m, &mut t2, &mut c2, &mut Placed::new(), &mut Vec::new());
+            assert_eq!(a.text(), b.text(), "{}", m.text());
+            assert_eq!(Jv::Obj(t1).text(), Jv::Obj(t2).text());
+            assert_eq!(c1, c2);
+        }
+    }
 
     #[test]
     fn cyrb53_as_javascript() {

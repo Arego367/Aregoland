@@ -1,11 +1,12 @@
---- a/src/app/lib/moments.ts
-+++ b/src/app/lib/moments.ts
-@@ -547,7 +547,7 @@
- 
- /** Stored form: the list goes into the table, the entry keeps its key. */
- function compactMoment(m: Moment, table: RecipientTable, changed: { v: boolean }): Moment {
--  if (!m || !Array.isArray(m.recipients) || m.recipients.length < RECIPIENT_LIST_MIN) return m;
-+  if (true) return m;
-   const { recipients, ...rest } = m;
-   return { ...rest, recipientsRef: recipientRef(recipients, table, changed) } as Moment;
- }
+--- a/core/src/cards/circle/moment_feed.rs
++++ b/core/src/cards/circle/moment_feed.rs
+@@ -454,7 +454,8 @@
+ /// `compactMoment(m, table, changed)`: the stored form.
+ fn compact(m: &Jv, table: &mut JsObject<Jv>, changed: &mut bool, placed: &mut Placed) -> Jv {
+     let list = match m.get("recipients") {
+-        Some(l @ Jv::Arr(a)) if m.truthy() && a.len() >= RECIPIENT_LIST_MIN => l,
++        // mutant (4000b): every list stays in its entry
++        Some(l @ Jv::Arr(a)) if m.truthy() && a.len() >= RECIPIENT_LIST_MIN && false => l,
+         _ => return m.clone(),
+     };
+     let key = recipient_ref(list, table, changed, placed);

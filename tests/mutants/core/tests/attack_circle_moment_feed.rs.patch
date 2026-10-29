@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/moment_feed.rs b/core/src/cards/circle/moment_feed.rs
+--- a/core/src/cards/circle/moment_feed.rs
++++ b/core/src/cards/circle/moment_feed.rs
+@@ -1149,7 +1149,8 @@
+         return Ok(false);
+     }
+     let group = moderation_group(Some(m));
+-    if group.is_empty() || !designated(ask, m, device)? {
++    // mutant (4000b): my own mirror alone grants the removal right
++    if group.is_empty() {
+         return Ok(false);
+     }
+     may_moderate_group(ask, Some(&Jv::Str(group)), device)

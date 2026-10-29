@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/moment_feed.rs b/core/src/cards/circle/moment_feed.rs
+--- a/core/src/cards/circle/moment_feed.rs
++++ b/core/src/cards/circle/moment_feed.rs
+@@ -1347,7 +1347,8 @@
+             },
+             _ => continue,
+         };
+-        if now - at >= TOMBSTONE_TTL_MS {
++        // mutant (4000b): a tombstone never expires
++        if now - at >= TOMBSTONE_TTL_MS * 10.0 {
+             continue;
+         }
+         let mut e = JsObject::new();
