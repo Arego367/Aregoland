@@ -4038,7 +4038,8 @@ fi
   # Kern ist ein Waehler, den das Paket NICHT kennt.
   #   `poll.smoke.mjs` hat seit 1655n einen Halt derselben Sorte — der laeuft
   #   aber NICHT im Deploy-Gate (er steht nicht in dieser Liste, zusammen mit
-  #   bring-list, cost-split, group-budget und pinboard; eigenes Thema). Der Halt
+  #   bring-list, cost-split, group-budget und pinboard — die laufen seit 3826/4004a
+  #   auf dem Kern, core/src/cards/circle; eigenes Thema). Der Halt
   #   HIER ist der, der den Deploy anhaelt.
   #
   # Die harte Haelfte gegen den Rueckfall ist der UEBERSETZER, nicht dieser Lauf:

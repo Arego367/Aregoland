@@ -411,12 +411,13 @@ registerShareHandler("pinboard", {
   }),
 });
 registerShareHandler("cost", {
+  // Card 11 in the cards module, as for „Wer bringt was" above.
   isKnown: (p) => {
     const gid = (p as { items: { item: { groupId: string } }[] }).items[0]?.item.groupId;
-    return !!gid && (loadExpenses(gid).length > 0 || loadSettlements(gid).length > 0);
+    return !!gid && cardsReady() && (loadExpenses(gid).length > 0 || loadSettlements(gid).length > 0);
   },
   accumulate: accumulateByKey((x) => { const d = x as { kind: string; item: { id: string } }; return `${d.kind}:${d.item.id}`; }),
-  apply: (p, share) => {
+  apply: (p, share) => afterCards(() => {
     // 2950b: the sender rides along — the roles (creator, debtor, creditor) are checked against it.
     // 2950x: an item parked by an app before 2950 has none; then the share's
     // sender (line-checked when parked) stands in. On a board merged from
@@ -426,22 +427,23 @@ registerShareHandler("cost", {
       const sender = typeof it.senderDeviceId === "string" && it.senderDeviceId ? it.senderDeviceId : share.fromDeviceId;
       if (sender) applyReceivedCostItem(it.kind, it.item, sender);
     }
-  },
+  }),
 });
 registerShareHandler("budget", {
+  // Card 11 in the cards module, as for „Wer bringt was" above.
   isKnown: (p) => {
     const gid = (p as { items: { item: { groupId: string } }[] }).items[0]?.item.groupId;
-    return !!gid && (budgetCount(gid) > 0 || listBudgetConfigs(gid).length > 0);
+    return !!gid && cardsReady() && (budgetCount(gid) > 0 || listBudgetConfigs(gid).length > 0);
   },
   accumulate: accumulateByKey((x) => {
     const d = x as { kind: string; item: { id?: string; memberDeviceId?: string } };
     return d.kind === "config" ? `config:${d.item.memberDeviceId}` : `entry:${d.item.id}`;
   }),
-  apply: (p) => {
+  apply: (p) => afterCards(() => {
     for (const it of (p as { items: { kind: Parameters<typeof applyReceivedBudgetItem>[0]; item: unknown; senderDeviceId: string }[] }).items) {
       applyReceivedBudgetItem(it.kind, it.item, it.senderDeviceId);
     }
-  },
+  }),
 });
 registerShareHandler("task", {
   isKnown: (p) => {
@@ -3292,8 +3294,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Kosten-Item (11.22): der SENDER muss ein Mitglied der Gruppe sein —
     // konto-gebunden zum Peer + in loadGroupMembers. Merge union-nach-Id + LWW.
-    manager.onCostItem((roomId, msg) => {
+    manager.onCostItem(async (roomId, msg) => {
       if (!msg?.item?.groupId || (msg.kind !== 'expense' && msg.kind !== 'settlement')) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // The cost split is card 11's in the core's cards module — waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -3317,8 +3321,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Budget-Item (11.23): Einstellung/Ausgabe eines persönlichen Frei-Betrags.
     // Drei Schichten: Absender konto-gebunden zum Peer (kein Spoofing) + Mitglied
     // der Gruppe + Eigentümer-Regel (prüft die Lib: nur das eigene Budget).
-    manager.onBudgetItem((roomId, msg) => {
+    manager.onBudgetItem(async (roomId, msg) => {
       if (!msg?.item?.groupId || (msg.kind !== 'config' && msg.kind !== 'entry')) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // The budget is card 11's in the core's cards module — waits for it.
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);

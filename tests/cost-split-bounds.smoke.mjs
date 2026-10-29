@@ -46,6 +46,8 @@ const {
   computeDebts, createExpense, removeExpense, claimSettlement, confirmSettlement, removeSettlement,
   applyReceivedCostItem, costItemRefusal, loadExpenses, loadSettlements, MAX_COST_CENTS,
 } = await import("../src/app/lib/cost-split.ts");
+// Card 11: the cost split runs in the core's cards module (4004a) — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failures = 0;
 function check(name, cond) {
@@ -85,7 +87,8 @@ console.log("1) 1e999 friert nicht mehr ein");
   const text = JSON.stringify([ok, evil])
     .replace(`"id":"exp-evil","groupId":"${G}","note":"Pizza","amountCents":3000`, `"id":"exp-evil","groupId":"${G}","note":"Pizza","amountCents":1e999`);
   store.set(EXP_KEY, text);
-  check("Aufbau: der Altbestand trägt wirklich Infinity", loadExpenses(G).some((e) => e.amountCents === Infinity));
+  // 4004a: the core hands records over as JSON text — the setup reads the store itself.
+  check("Aufbau: der Altbestand trägt wirklich Infinity", JSON.parse(store.get(EXP_KEY)).some((e) => e.amountCents === Infinity));
   const { debts, ms } = timedDebts(G);
   check(`computeDebts endet (${ms.toFixed(1)} ms)`, ms < 1000);
   check("nur der gültige Posten zählt: Ben schuldet Anna 15,00 €",

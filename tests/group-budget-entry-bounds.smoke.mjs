@@ -39,6 +39,8 @@ globalThis.Event = class { constructor(type) { this.type = type; } };
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
 const budget = await import("../src/app/lib/group-budget.ts");
+// Card 11: the budget runs in the core's cards module (4004a) — load it once.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { isBudgetEntryMalformed, applyIncomingBudgetEntry, addBudgetExpense, addBudgetPending, loadBudgetPending, loadBudgetLedger } = budget;
 
 let passed = 0;

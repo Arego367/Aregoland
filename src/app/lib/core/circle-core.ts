@@ -21,8 +21,8 @@ import { handedOverOwnerIds, loadGroupMembers } from "@/app/lib/menschen-group-m
 import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
 
-/** The area parts of card 11 in the core, the moments' records of this device (4000a) and their feed store (4000b). */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed";
+/** The area parts of card 11 in the core, the moments' records of this device (4000a), their feed store (4000b), the cost split (`costSplit`) and the budget (`groupBudget`, 4004a). */
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {
@@ -57,6 +57,26 @@ const RULES: Record<string, (...args: unknown[]) => unknown> = {
     const bytes = new Uint8Array(12);
     crypto.getRandomValues(bytes);
     return `${prefix as string}${Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  },
+  // An id the web draws where its code drew one only in some branch (a new
+  // lesson of the group timetable, 4003a) — the same draw as `rid` there.
+  rid: (prefix) => {
+    const r = crypto.getRandomValues(new Uint8Array(8));
+    return `${prefix as string}-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  },
+  // `localeCompare` is the platform's (ICU, 4004a): the rank of each text in
+  // `[...texts].sort((a, b) => a.localeCompare(b))`, one rank for texts it calls equal.
+  collate: (list) => {
+    const texts = list as string[];
+    const rank = new Map<string, number>();
+    let r = -1;
+    let prev: string | undefined;
+    for (const t of [...texts].sort((a, b) => a.localeCompare(b))) {
+      if (prev === undefined || prev.localeCompare(t) !== 0) r++;
+      rank.set(t, r);
+      prev = t;
+    }
+    return texts.map((t) => rank.get(t));
   },
   // NaN does not cross as JSON: `null`.
   dateParse: (s) => {

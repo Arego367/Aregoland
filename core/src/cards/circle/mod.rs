@@ -46,6 +46,17 @@
 //!   tombstones, the queue of every line, the readers, the moderation rules
 //!   and the own writers.
 //!
+//! * `costSplit` — „Kosten teilen" (4004a): the expenses and settlements of
+//!   a group (`aregoland_cost_expenses`, `aregoland_cost_settlements`), the
+//!   readers, the own writers, the split and the debt overview, the receipt's
+//!   questions and the merge with the creator, debtor and creditor rules.
+//! * `groupBudget` — the budget mode (11.23, 4004a): the config map
+//!   `aregoland_budget_config` with each member's history and carried
+//!   credits, the ledger `aregoland_budget_ledger` with its computed
+//!   credits, the own writers, the owner and stored-row rules of a received
+//!   item, a group's clean-up and move — on the credit schedule (`credit`),
+//!   written so that pocket money can use it later.
+//!
 //! The moments' receipt and device sync (4000c–d), the other
 //! area stores and the receipt queues' writers are still the web's (the rest
 //! of card 11, listed on the cover sheets).
@@ -83,6 +94,12 @@ mod area;
 pub mod ask;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod bring;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod cost_split;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod credit;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod group_budget;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pinboard;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -129,6 +146,10 @@ pub enum CircleAction {
     MomentKeep(moment_keep::KeepAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentFeed(moment_feed::FeedAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    CostSplit(cost_split::CostAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    GroupBudget(group_budget::BudgetAction),
 }
 
 #[derive(Debug, Clone)]
@@ -159,6 +180,10 @@ pub enum CircleQuery {
     MomentKeep(moment_keep::KeepQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentFeed(moment_feed::FeedQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    CostSplit(cost_split::CostQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    GroupBudget(group_budget::BudgetQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -197,6 +222,10 @@ impl<'de> Deserialize<'de> for CircleAction {
             "momentKeep" => moment_keep::KeepAction::parse(body).map(CircleAction::MomentKeep),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentFeed" => moment_feed::FeedAction::parse(body).map(CircleAction::MomentFeed),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "costSplit" => cost_split::CostAction::parse(body).map(CircleAction::CostSplit),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "groupBudget" => group_budget::BudgetAction::parse(body).map(CircleAction::GroupBudget),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -233,6 +262,10 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "momentKeep" => moment_keep::KeepQuery::parse(body).map(CircleQuery::MomentKeep),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentFeed" => moment_feed::FeedQuery::parse(body).map(CircleQuery::MomentFeed),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "costSplit" => cost_split::CostQuery::parse(body).map(CircleQuery::CostSplit),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "groupBudget" => group_budget::BudgetQuery::parse(body).map(CircleQuery::GroupBudget),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -282,6 +315,10 @@ impl ViewModel for Circle {
             CircleQuery::MomentKeep(q) => moment_keep::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::MomentFeed(q) => moment_feed::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::CostSplit(q) => cost_split::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::GroupBudget(q) => group_budget::query(cx, q),
         }
     }
 
@@ -309,6 +346,10 @@ impl ViewModel for Circle {
             CircleAction::MomentKeep(a) => moment_keep::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::MomentFeed(a) => moment_feed::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::CostSplit(a) => cost_split::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::GroupBudget(a) => group_budget::act(cx, a)?,
         };
         cx.changes.changed(Card::Circle);
         Ok(done)

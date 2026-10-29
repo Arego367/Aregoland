@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/circle/cost_split.rs b/core/src/cards/circle/cost_split.rs
+--- a/core/src/cards/circle/cost_split.rs
++++ b/core/src/cards/circle/cost_split.rs
+@@ -809,9 +809,7 @@ fn sanitize_participants(p: Option<&Jv>) -> Option<Vec<Jv>> {
+     let mut seen: Vec<&[u16]> = Vec::new();
+     for x in p {
+         let Some(Jv::Str(d)) = jsx::get(Some(x), "deviceId") else { continue };
+-        if seen.contains(&d.as_slice()) {
+-            continue;
+-        }
++        // mutant (4004a): a repeated participant counts twice
+         let shares = jsx::get(Some(x), "shares");
+         if !is_cost_shares(shares) {
+             return None;

@@ -6,12 +6,14 @@
 //! in the form the app writes (`toISOString`). A stamp comes from other
 //! members' devices and may be any text; JavaScript's fallback parser
 //! accepts forms (`"Wed, 21 Oct 2026 11:30:00 GMT"`, `"2026-10-21"`, …) the
-//! core does not port — it asks.
+//! core does not port — it asks. A third is an id the web draws
+//! (`rid(prefix)`, `crypto.getRandomValues`) where the web code drew one
+//! only in some branch (a new lesson of the group timetable, 4003a).
 //!
 //! The run is batched: a missing answer is noted and a stand-in (`false`,
 //! `NaN`) used, the part goes on until it would write or answer, and then
 //! answers `{"need": [...]}` instead — each entry a `key`, the function `fn`
-//! (`accountProven`, `dateParse`) and its `args` as JSON text (`null` =
+//! (`accountProven`, `dateParse`, `rid`) and its `args` as JSON text (`null` =
 //! `undefined`). The adapter asks again with `answers: {key: value}`. Nothing
 //! is written while an answer is missing, so a run with stand-ins leaves no
 //! trace; the next run asks only what the code really evaluates.
@@ -166,6 +168,39 @@ impl Ask {
         }
         match self.get("dateParse", vec![Value::String(Jv::Str(s.to_vec()).text())])? {
             Value::Number(n) => n.as_f64(),
+            _ => None,
+        }
+    }
+
+    /// `rid(prefix)` of the web (`crypto.getRandomValues`): an id drawn only
+    /// in the branch where the web code drew one (4003a). `None` while the
+    /// answer is missing.
+    pub fn rid(&mut self, prefix: &str) -> Option<Vec<u16>> {
+        match self.get("rid", vec![Value::String(Jv::s(prefix).text())])? {
+            Value::String(s) => Some(crate::jsv::jv::u16s(&s)),
+            _ => None,
+        }
+    }
+
+    /// The order `a.localeCompare(b)` gives `texts` (4004a): the platform's
+    /// collation (ICU) is the web's. Printable ASCII the core orders itself
+    /// (`text::collate`); a text beyond it asks the web for the order of all
+    /// of them — a rank each, one rank for texts `localeCompare` calls equal.
+    /// `None` = order locally (all ASCII, or the answer is still missing).
+    pub fn collation(&mut self, texts: &[Vec<u16>]) -> Option<std::collections::HashMap<Vec<u16>, f64>> {
+        if texts.iter().all(|t| t.iter().all(|&u| u < 0x80)) {
+            return None;
+        }
+        let mut uniq: Vec<Vec<u16>> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for t in texts {
+            if seen.insert(t.clone()) {
+                uniq.push(t.clone());
+            }
+        }
+        let arg = Jv::Arr(uniq.iter().map(|t| Jv::Str(t.clone())).collect()).text();
+        match self.get("collate", vec![Value::String(arg)])? {
+            Value::Array(r) if r.len() == uniq.len() => Some(uniq.into_iter().zip(r.iter().map(|n| n.as_f64().unwrap_or(f64::NAN))).collect()),
             _ => None,
         }
     }
