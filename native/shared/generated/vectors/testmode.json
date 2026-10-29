@@ -26225,6 +26225,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.shopping-household",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26613,6 +26617,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.shopping-household",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27034,6 +27042,10 @@
           },
           {
             "id": "calendar.series",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.shopping-household",
             "st": "reihe"
           },
           {
@@ -27422,6 +27434,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.shopping-household",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27796,6 +27812,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.shopping-household",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27890,6 +27910,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.series",
+          "calendar.shopping-household",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -27957,6 +27978,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.series",
+          "calendar.shopping-household",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28032,6 +28054,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.series",
+          "calendar.shopping-household",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28110,6 +28133,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.series",
+          "calendar.shopping-household",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28199,6 +28223,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.series",
+          "calendar.shopping-household",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -30679,6 +30704,21 @@
         "split",
         "span",
         "cap"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.shopping-household",
+      "needs": [],
+      "sections": [
+        "5.62",
+        "5.75"
+      ],
+      "steps": [
+        "roster",
+        "ticks",
+        "stranger",
+        "refused"
       ]
     },
     {
