@@ -25,7 +25,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { partnerOnOtherBuild, RECEIPT_WAIT_MS, RECEIPT_RELOAD_WAIT_MS, waitForReceipt } = await import('../src/app/lib/testmode/peer.ts');
+const { partnerOnOtherBuild, partnerReloadedDuringWait, RECEIPT_WAIT_MS, RECEIPT_RELOAD_WAIT_MS, waitForReceipt } = await import('../src/app/lib/testmode/peer.ts');
 
 assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', '5059ca3d4'), true, 'desktop shell on an older build: reloading');
 assert.equal(partnerOnOtherBuild('21e04a61a', '34ac227be'), true, 'web page on an older build');
@@ -35,11 +35,17 @@ assert.equal(partnerOnOtherBuild(null, '34ac227be'), false, 'no result yet: unkn
 assert.equal(partnerOnOtherBuild('', '34ac227be'), false, 'empty version');
 assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', 'unknown'), false, 'own build unknown');
 assert.equal(partnerOnOtherBuild('0.0.47+34ac227be', ''), false, 'own build empty');
+// 4083: freund named the new build nine seconds before elternteil's wait ended —
+// the build it ran when the pictures went out still counts as a reload.
+assert.equal(partnerReloadedDuringWait('0.0.47+34ac227be', '0.0.47+425bd60a9', '425bd60a9'), true, 'reloaded onto this build during the wait');
+assert.equal(partnerReloadedDuringWait('0.0.47+425bd60a9', '0.0.47+34ac227be', '425bd60a9'), true, 'still on another build at the end');
+assert.equal(partnerReloadedDuringWait('0.0.47+425bd60a9', '0.0.47+425bd60a9', '425bd60a9'), false, 'the same build throughout: no second wait');
+assert.equal(partnerReloadedDuringWait(null, null, '425bd60a9'), false, 'no result either time');
 assert.equal(RECEIPT_WAIT_MS, 120_000, 'the first wait stays 120 s');
 assert.ok(RECEIPT_RELOAD_WAIT_MS >= 120_000, 'a reload (a desktop shell swaps its update) gets at least as long again');
 
 // 4080: media.pictures waits for all its nonces through the same door; a run
-// called off ends the wait at once, with no second wait and no roles fetched.
+// called off ends the wait at once, with no second wait.
 {
   const { setTestBridge } = await import('../src/app/lib/testmode/app-bridge.ts');
   setTestBridge({ identity: { deviceId: 'me' } });

@@ -198,6 +198,16 @@ export function partnerOnOtherBuild(version: string | null | undefined, own: str
 }
 
 /**
+ * 4083: the partner reloaded during the wait when its build differed from this
+ * page's at either end of it. 29.10 freund still ran 34ac227be when elternteil
+ * sent its pictures on 425bd60a9 at 17:23Z and named 425bd60a9 at 17:26:04Z —
+ * nine seconds before the wait ended, so the end alone saw no reload.
+ */
+export function partnerReloadedDuringWait(before: string | null | undefined, after: string | null | undefined, own: string): boolean {
+  return partnerOnOtherBuild(before, own) || partnerOnOtherBuild(after, own);
+}
+
+/**
  * Waits for the partner's receipt of `nonce`. 4073: a code delivery reloads
  * every test device, each at its own round — 29.10 elternteil already ran
  * 5059ca3d4 and sent its picture at 15:12Z, freund took the same build only at
@@ -217,16 +227,20 @@ export async function waitForReceipt(
 ): Promise<void> {
   const all = typeof nonces === 'string' ? [nonces] : nonces;
   const test = () => all.every((n) => hasReceipt(p.deviceId, n));
+  const partnerBuild = async () => (await fetchRoles())?.find((r) => r.role === p.role)?.lastVersion ?? null;
+  // 4083: the partner's build when the wait starts, read beside it — not in front of it.
+  const before = partnerBuild().catch(() => null);
   try {
     await waitFor(test, CHAT_EVENTS, firstMs, signal, what);
     return;
   } catch (e) {
     if (signal.aborted) throw e;
     const own = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
-    const theirs = (await fetchRoles())?.find((r) => r.role === p.role)?.lastVersion ?? null;
+    const [was, theirs] = await Promise.all([before, partnerBuild().catch(() => null)]);
     if (test()) return;
-    if (!partnerOnOtherBuild(theirs, own)) throw e;
+    if (!partnerReloadedDuringWait(was, theirs, own)) throw e;
+    const ran = partnerOnOtherBuild(theirs, own) ? theirs : was;
     await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
-      `${what}, auch nicht nach dem Neuladen dort (es lief zuletzt auf ${theirs}, dieses Gerät auf ${own}; erst ${Math.round(firstMs / 1000)} s, dann`);
+      `${what}, auch nicht nach dem Neuladen dort (es lief ${ran === theirs ? 'zuletzt' : 'beim Senden'} auf ${ran}, dieses Gerät auf ${own}; erst ${Math.round(firstMs / 1000)} s, dann`);
   }
 }
