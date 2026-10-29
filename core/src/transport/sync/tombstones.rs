@@ -8,7 +8,8 @@
 //! Notes expire after 180 days; the delivery pots (`delivery_order`,
 //! `delivery_intro`, 3606) after 14 days and beyond the newest 1500.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
@@ -104,22 +105,56 @@ fn js_number(v: &Value) -> f64 {
 /// The notes of this device.
 pub struct Tombstones {
     store: Arc<dyn Store>,
+    /// The notes as last parsed, with the stored text they came from (the
+    /// web's 3644 view): every incoming record asks `is_resurrection`, and a
+    /// parse of the whole store per record is what 3644 took away. A read
+    /// parses only when the stored text changed (a compare).
+    view: Mutex<Option<(Vec<u8>, TombstoneBundle)>>,
+    /// How often the stored text was parsed — what 3644 is about, so a smoke
+    /// can see it (the web counted its own `JSON.parse` calls before).
+    parses: AtomicU64,
 }
 
 impl Tombstones {
     pub fn new(store: Arc<dyn Store>) -> Tombstones {
-        Tombstones { store }
+        Tombstones { store, view: Mutex::new(None), parses: AtomicU64::new(0) }
     }
 
-    fn read(&self) -> TombstoneBundle {
-        match self.store.get(&keys::AREGOLAND_SYNC_TOMBSTONES) {
-            Ok(Some(b)) => parse_bundle(&String::from_utf8_lossy(&b)),
-            _ => TombstoneBundle::new(),
+    /// The notes as stored, lent to `f` without a copy.
+    fn with_view<R>(&self, f: impl FnOnce(&TombstoneBundle) -> R) -> R {
+        let raw = match self.store.get(&keys::AREGOLAND_SYNC_TOMBSTONES) {
+            Ok(Some(b)) => b,
+            _ => Vec::new(),
+        };
+        let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
+        if !view.as_ref().is_some_and(|(text, _)| *text == raw) {
+            let bundle = if raw.is_empty() {
+                TombstoneBundle::new()
+            } else {
+                self.parses.fetch_add(1, Ordering::Relaxed);
+                parse_bundle(&String::from_utf8_lossy(&raw))
+            };
+            *view = Some((raw, bundle));
         }
+        f(&view.as_ref().expect("set above").1)
+    }
+
+    /// How often the stored notes were parsed since this view was made.
+    pub fn parses(&self) -> u64 {
+        self.parses.load(Ordering::Relaxed)
+    }
+
+    /// The notes as stored, a copy to change.
+    fn read(&self) -> TombstoneBundle {
+        self.with_view(TombstoneBundle::clone)
     }
 
     fn write(&self, b: &TombstoneBundle) -> Result<(), StoreError> {
-        self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, bundle_json(b).as_bytes())
+        let text = bundle_json(b);
+        let done = self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, text.as_bytes());
+        // The written notes are the view from now on; the next read compares texts.
+        *self.view.lock().unwrap_or_else(|e| e.into_inner()) = Some((text.into_bytes(), b.clone()));
+        done
     }
 
     /// `markTombstone`: raise (never lower) the note; writes only when
@@ -142,8 +177,30 @@ impl Tombstones {
     }
 
     /// `tombstonedAt`: the deletion time, 0 without a note.
+    /// `markTombstones` (4030): many notes of one pot, one write for all of
+    /// them. An empty id or a note already as young is skipped; the pot is
+    /// made only for a note that is set.
+    pub fn mark_many(&self, pot: &str, ids: &[&str], deleted_at_ms: f64, now: i64) -> Result<(), StoreError> {
+        if !deleted_at_ms.is_finite() {
+            return Ok(());
+        }
+        let mut bundle = self.read();
+        let mut changed = false;
+        for id in ids {
+            if id.is_empty() || bundle.get(pot).and_then(|s| s.get(id)).is_some_and(|at| *at >= deleted_at_ms) {
+                continue;
+            }
+            bundle.entry(pot, TombstoneSet::new).set(id, deleted_at_ms);
+            changed = true;
+        }
+        if gc(&mut bundle, now) || changed {
+            self.write(&bundle)?;
+        }
+        Ok(())
+    }
+
     pub fn tombstoned_at(&self, pot: &str, id: &str) -> f64 {
-        self.read().get(pot).and_then(|s| s.get(id).copied()).unwrap_or(0.0)
+        self.with_view(|all| all.get(pot).and_then(|s| s.get(id).copied()).unwrap_or(0.0))
     }
 
     /// `isResurrection`: a note not older than the entry hides it (a tie
@@ -168,14 +225,15 @@ impl Tombstones {
 
     /// `exportTombstones`: the notes of the named pots, empty pots left out.
     pub fn export(&self, pots: &[&str]) -> TombstoneBundle {
-        let all = self.read();
-        let mut out = TombstoneBundle::new();
-        for pot in pots {
-            if let Some(set) = all.get(pot).filter(|s| !s.is_empty()) {
-                out.set(pot, set.clone());
+        self.with_view(|all| {
+            let mut out = TombstoneBundle::new();
+            for pot in pots {
+                if let Some(set) = all.get(pot).filter(|s| !s.is_empty()) {
+                    out.set(pot, set.clone());
+                }
             }
-        }
-        out
+            out
+        })
     }
 
     /// `mergeTombstones`: a sibling's notes (raised to the later time, a

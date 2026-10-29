@@ -55,6 +55,20 @@ const openAck = async (key, _iv, ciphertext) => {
 };
 // 2943: a small stand-in for the local store (replay memory, sealed peers).
 const store = new Map();
+// 3996b: the replay memory and the sealed peers live in the core's account
+// card (part `sync`); the core writes them through the store door, which
+// reads this same map.
+globalThis.window = globalThis;
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.dispatchEvent ??= () => true;
+const { queryCard, actCard, CoreCard } = await import('../src/app/lib/core/app-core.ts');
 const scope = {
   decryptEvent,
   openAck,
@@ -70,23 +84,23 @@ const scope = {
   clampFutureTimestamps() {}, isSnapshotEvent: () => false,
   getPrevAccountSecret: () => null,
   handleRotationFrame() {},
+  syncAsk: (q) => queryCard(CoreCard.Account, { sync: q }),
+  syncAct: (a) => actCard(CoreCard.Account, { sync: a }),
 };
 const handler = frame.node ? drive(frame.text, scope, { name: SYNC }).value : null;
 const openEnvelope = open.node ? drive(open.text, scope, { name: SYNC }).value : null;
-// 2943: the real helpers (module functions into the scope, methods onto `self`).
-for (const fn of ['loadSeenMemory', 'saveSeenMemory', 'loadSealedPeers']) {
-  const c = cut(SYNC, fn);
-  ok(!!c.node, `2943: ${fn} steht in device-sync.ts`);
-  if (c.node) scope[fn] = drive(c.text, scope, { name: SYNC }).value;
-}
+// 2943: the real methods onto `self` (3996b: the replay memory and the sealed
+// peers they ask are the core's, `seenOf` instead of `seenMap`).
 const methods = {};
-for (const m of ['seenMap', 'rememberSeen', 'flushSeen', 'isSealedPeer', 'noteSealedPeer', 'noteSentTo', 'sentRecently', 'drainOutboxTo']) {
+for (const m of ['seenOf', 'rememberSeen', 'flushSeen', 'isSealedPeer', 'noteSealedPeer', 'noteSentTo', 'sentRecently', 'drainOutboxTo']) {
   const c = cut(SYNC, m);
   ok(!!c.node, `2943: ${m} steht in device-sync.ts`);
   if (c.node) methods[m] = drive(c.text, scope, { name: SYNC }).value;
 }
 
 function sync(known = ['AC-P'], clusterAllow = null) {
+  // A new manager starts the core's run memory again from the store (its constructor).
+  scope.syncAct({ op: 'forget' });
   const self = {
     key: KEY, prevKey: null, ownDeviceId: 'AC-EIGEN',
     seenMemory: null, seenSaveTimer: null, sealedPeers: null, recentlySent: new Map(),
@@ -229,7 +243,7 @@ const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw
   await run(s, e, 'AC-P');
   ok(s.received.length === 1, '2943: Umschlag geöffnet');
   s.flushSeen();
-  ok(store.has('seen'), '… und die Id ist gespeichert');
+  ok(store.has('aregoland_device_sync_seen'), '… und die Id ist gespeichert');
   const after = sync(); // fresh manager = app restart
   await run(after, e, 'AC-P');
   ok(after.received.length === 0, '2943: dieselbe Id nach dem Neustart erreicht keinen Handler');
@@ -237,7 +251,7 @@ const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw
   const big = sync();
   for (let i = 0; i < 2100; i++) big.rememberSeen(`x-${i}`, null, true);
   big.flushSeen();
-  const rows = JSON.parse(store.get('seen'));
+  const rows = JSON.parse(store.get('aregoland_device_sync_seen'));
   ok(rows.length === 2000 && rows[0][0] === 'x-100', `2943: gespeichert werden nur die letzten 2000 (${rows.length})`);
   if (big.seenSaveTimer) clearTimeout(big.seenSaveTimer);
 }

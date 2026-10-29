@@ -106,15 +106,12 @@ const INITIAL_SNAPSHOT_MAX_ASKS = 40;
 // still. Ab dieser Zahl Fehlversuche in Folge (pro Absender, ohne einen einzigen
 // Erfolg dazwischen) gilt der Ausfall als erwiesen und wird persistiert. Mit dem
 // richtigen Schlüssel schlägt GCM praktisch nie fehl; die Schwelle fängt einzelne
-// kaputte Frames ab.
-const DECRYPT_FAIL_THRESHOLD = 3;
+// kaputte Frames ab. 3996b: the threshold (3) and the touch brake (60 s) are the
+// core's (`cards/account/sync.rs`).
 const SYNC_BROKEN_KEY = localKey("aregoland_device_sync_broken", {
   stays: "device",
   why: "Hält fest, dass DIESES Gerät die Umschläge eines Geschwister-Geräts wiederholt nicht öffnen kann.",
 });
-// Mindestabstand fürs Fortschreiben von `lastAt` eines schon persistierten
-// Ausfalls (jeder weitere unlesbare Frame wäre sonst ein Storage-Write).
-const SYNC_BROKEN_TOUCH_MS = 60_000;
 
 // 634a: Mindestabstand zwischen zwei Weckruf-Schüben an die eigenen Geräte.
 // `wakeOwnDevices` wird aus vielen Auslösern gerufen (App-Vordergrund/Fokus/Online/
@@ -151,6 +148,7 @@ import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
 import { beginRestoreChoice, isRestoreFetchPending, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /**
  * „Was kam seit X?"-Antwort der Sync-Engine (sync-engine.ts): Voll-Stand oder
@@ -301,6 +299,18 @@ interface WireAckSealed {
   ciphertext: string;
 }
 
+// 3996b: the sync's records beside the outbox — the known devices, the replay
+// memory, the sealed-receipt peers, the proven decrypt failures — and their
+// rules live in the core's account card (part `sync`, start module); the
+// manager keeps the mesh, the timers, the registry fetch and the events.
+function syncAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { sync: question });
+}
+
+function syncAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { sync: action });
+}
+
 export const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices", {
   stays: "cache",
   why: "Eigene Geräte aus der Konto-Registry; füllt sich beim nächsten Registry-Abgleich neu.",
@@ -317,12 +327,7 @@ export const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices",
 export const OWN_DEVICES_PRESENT_EVENT = "aregoland-own-devices-present";
 
 export function loadOwnLinkedDeviceIds(): string[] {
-  try {
-    const arr = JSON.parse(readLocal(KNOWN_DEVICES_KEY) ?? "[]");
-    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  return syncAsk<string[]>({ q: "known", dedupe: false });
 }
 
 // ── Replay memory (2943 J MED 3) ─────────────────────────────────────────────
@@ -337,69 +342,21 @@ export function loadOwnLinkedDeviceIds(): string[] {
 /** One opened envelope: the `ob` it was bound to, the receipt form, when. */
 interface SeenEntry { ob: string | null; sealed: boolean; at: number }
 
-const SEEN_PERSIST_LIMIT = 2000;
 const SEEN_PERSIST_DELAY_MS = 1_500;
 const SEEN_KEY = localKey("aregoland_device_sync_seen", {
   stays: "device",
   why: "Ids of sync envelopes this device already opened (replay guard); a sibling never needs them.",
 });
-
-/** Stored form: `[id, ob, sealed, at]`; `ob` "=" means "same as id", "" means none. */
-type SeenRow = [string, string, 0 | 1, number];
-
-function loadSeenMemory(): Map<string, SeenEntry> {
-  const out = new Map<string, SeenEntry>();
-  try {
-    const rows = JSON.parse(readLocal(SEEN_KEY) ?? "[]") as unknown;
-    if (!Array.isArray(rows)) return out;
-    for (const r of rows) {
-      if (!Array.isArray(r) || typeof r[0] !== "string" || typeof r[1] !== "string") continue;
-      const ob = r[1] === "=" ? r[0] : r[1] === "" ? null : r[1];
-      out.set(r[0], { ob, sealed: r[2] === 1, at: typeof r[3] === "number" ? r[3] : 0 });
-    }
-  } catch { /* unreadable → start empty (the old, memory-only behaviour) */ }
-  while (out.size > SEEN_PERSIST_LIMIT) {
-    const oldest = out.keys().next().value;
-    if (oldest === undefined) break;
-    out.delete(oldest);
-  }
-  return out;
-}
-
-function saveSeenMemory(seen: Map<string, SeenEntry>): void {
-  const rows: SeenRow[] = [];
-  for (const [id, e] of seen) {
-    rows.push([id, e.ob === null ? "" : e.ob === id ? "=" : e.ob, e.sealed ? 1 : 0, e.at]);
-  }
-  writeLocal(SEEN_KEY, JSON.stringify(rows));
-}
-
-// ── Peers that send sealed receipts (2943 J MED 3, mixed versions) ───────────
-//
-// A device from before 2943 answers with the clear `{ _dsack }` only. Ignoring
-// it outright left that device's receipts unanswered for good: the outbox never
-// emptied and resent everything at every meeting. So a clear receipt is still
-// honoured — but only from a peer that has NEVER shown it speaks the new form
-// (a sealed receipt or a bound envelope). Once it has, it is remembered here
-// for good, and from then on only a sealed receipt from it counts: a forged
-// clear receipt cannot downgrade an updated peer.
+// 3996b: read and written by the core (`transport/sync/memory.rs`: rows
+// `[id, ob, sealed, at]`, 2,000 at most); the door is answered here.
+void SEEN_KEY;
 
 const SEALED_PEERS_KEY = localKey("aregoland_device_sync_sealed_peers", {
   stays: "device",
   why: "Own sibling devices known to send sealed sync receipts (downgrade guard).",
 });
-const SEALED_PEERS_LIMIT = 64;
-
-function loadSealedPeers(): Set<string> {
-  try {
-    const arr = JSON.parse(readLocal(SEALED_PEERS_KEY) ?? "[]") as unknown;
-    return new Set(Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-// ── Abgleich-Ausfall (662p): Erkennung + persistenter Marker ─────────────────
+// 3996b: read and written by the core (64 at most); the door is answered here.
+void SEALED_PEERS_KEY;
 
 /** Ein erwiesener Abgleich-Ausfall zu einem Geschwister-Gerät. */
 export interface SyncDecryptFailure {
@@ -416,30 +373,11 @@ export interface SyncDecryptFailure {
  */
 export const DEVICE_SYNC_BROKEN_EVENT = "aregoland-device-sync-broken-changed";
 
-type SyncBrokenMap = Record<string, SyncDecryptFailure>;
+// 3996b: the map `aregoland_device_sync_broken` is read and written by the
+// core (threshold, touch brake, healing, pruning); the door is answered here.
+void SYNC_BROKEN_KEY;
 
-function loadSyncBrokenMap(): SyncBrokenMap {
-  try {
-    const parsed = JSON.parse(readLocal(SYNC_BROKEN_KEY) ?? "{}");
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: SyncBrokenMap = {};
-    for (const [id, v] of Object.entries(parsed as Record<string, unknown>)) {
-      const e = v as Partial<SyncDecryptFailure> | null;
-      if (e && typeof e.since === "string" && typeof e.lastAt === "string") {
-        out[id] = { since: e.since, lastAt: e.lastAt };
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function saveSyncBrokenMap(map: SyncBrokenMap): void {
-  try {
-    if (Object.keys(map).length === 0) dropLocal(SYNC_BROKEN_KEY);
-    else writeLocal(SYNC_BROKEN_KEY, JSON.stringify(map));
-  } catch { /* Quota — Erkennung läuft in der nächsten Sitzung erneut auf */ }
+function announceSyncBroken(): void {
   try { window.dispatchEvent(new CustomEvent(DEVICE_SYNC_BROKEN_EVENT)); } catch { /* SSR/Test */ }
 }
 
@@ -449,15 +387,7 @@ function saveSyncBrokenMap(map: SyncBrokenMap): void {
  * beobachteten Fehl-Umschlag über alle betroffenen Geschwister-Geräte.
  */
 export function loadSyncDecryptFailure(): SyncDecryptFailure | null {
-  const entries = Object.values(loadSyncBrokenMap());
-  if (!entries.length) return null;
-  let since = entries[0].since;
-  let lastAt = entries[0].lastAt;
-  for (const e of entries) {
-    if (e.since < since) since = e.since;
-    if (e.lastAt > lastAt) lastAt = e.lastAt;
-  }
-  return { since, lastAt };
+  return syncAsk<SyncDecryptFailure | null>({ q: "failure" });
 }
 
 /**
@@ -470,8 +400,8 @@ export function clearSyncDecryptFailure(): void {
   // Auch die In-Memory-Fehl-Zähler verwerfen — sonst würde im Alt-Key-Fenster
   // zwischen Geheimnis-Übernahme und Reload schon EIN weiterer unlesbarer Frame
   // den Marker sofort re-persistieren (Zähler stand ja bereits über der Schwelle).
-  singleton?.resetDecryptFailureCounters();
-  saveSyncBrokenMap({});
+  syncAct({ op: "clearBroken" });
+  announceSyncBroken();
 }
 
 /** Toast höchstens einmal pro Sitzung — die Dauer-Warnung trägt die Geräte-Seite. */
@@ -650,10 +580,8 @@ class DeviceSyncManager {
    * form. Persisted (bounded, {@link SEEN_KEY}), so a replay after a restart is
    * dropped too. Loaded on first use.
    */
-  private seenMemory: Map<string, SeenEntry> | null = null;
   private seenSaveTimer: ReturnType<typeof setTimeout> | null = null;
   /** 2943: peers known to send sealed receipts (persisted, {@link SEALED_PEERS_KEY}). */
-  private sealedPeers: Set<string> | null = null;
   /**
    * 2943 (J LOW 4): per peer, outbox ids sent to it just now (id → time). The
    * outbox drain on a fresh meeting skips them — the live broadcast a moment
@@ -695,10 +623,6 @@ class DeviceSyncManager {
   private inflight: Set<string> = new Set();
   /** 607g (Befund 2): drossel-freie Erst-Schnappschuss-Anfragen seit dem letzten frischen Treffen. */
   private initialSnapshotAsks = 0;
-  /** 662p: Entschlüssel-Fehlversuche in Folge pro Absender (Erfolg setzt zurück). */
-  private decryptFailCounts: Map<string, number> = new Map();
-  /** 662p: letztes `lastAt`-Fortschreiben pro schon persistiertem Ausfall (gedrosselt). */
-  private brokenTouchAt: Map<string, number> = new Map();
   /**
    * 486a: Beobachter, die bei JEDEM `broadcast()` synchron (vor dem ersten
    * await) benachrichtigt werden — ein „etwas hat sich geändert"-Signal für
@@ -714,6 +638,12 @@ class DeviceSyncManager {
    * Bekommt das GANZE Ereignis (entscheidet bei `sync_change` nach dem Topf).
    */
   private nestEmitGate: ((event: DeviceSyncEvent) => boolean) | null = null;
+
+  /** 3996b: a new manager starts the sync records' run memory again from the store. */
+  constructor() {
+    syncAct({ op: "forget" });
+  }
+
   private readonly onResume = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
     this.nudge();
@@ -1069,30 +999,14 @@ class DeviceSyncManager {
       // Geräten endete still. Hier wird nichts behauptet und nichts angezeigt (das ist
       // die Aufgabe des Hinweises), hier wird nur eine untaugliche Quelle nicht benutzt.
       if (ownEntry === "listed") {
-        const allowed = new Set(linked.map((d) => d.deviceId));
-        const self = this.ownDeviceId;
-        let changed = false;
-        for (const id of [...this.knownDevices]) {
-          if (id === self) continue;
-          if (!allowed.has(id)) { this.knownDevices.delete(id); changed = true; }
-        }
-        for (const id of allowed) {
-          if (id !== self && !this.knownDevices.has(id)) { this.knownDevices.add(id); changed = true; }
-        }
-        if (changed) {
-          try { writeLocal(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); }
-          catch { /* Quota */ }
-        }
-        // 662p: Auch die Abgleich-Ausfall-Marker gegen die Registry eindampfen.
-        // Ein ENTFERNTES Gerät sendet nie wieder einen Frame — `noteDecryptSuccess`
-        // könnte seinen Eintrag nie heilen, die Warnung klebte sonst für immer,
-        // obwohl der Nutzer den Ausfall per Geräte-Löschen behoben hat.
-        const broken = loadSyncBrokenMap();
-        let brokenChanged = false;
-        for (const id of Object.keys(broken)) {
-          if (!allowed.has(id)) { delete broken[id]; brokenChanged = true; }
-        }
-        if (brokenChanged) saveSyncBrokenMap(broken);
+        // The core: the known list brought to the answer (this device kept),
+        // and the failure marks pruned with it — a removed device never sends
+        // again, `noteDecryptSuccess` could never heal its entry (662p).
+        const done = syncAct<{ known: string[]; changed: boolean; brokenChanged: boolean }>({
+          op: "reconcile", me: this.ownDeviceId ?? undefined, known: [...this.knownDevices], allowed: linked.map((d) => d.deviceId),
+        });
+        this.knownDevices = new Set(done.known);
+        if (done.brokenChanged) announceSyncBroken();
       }
       this.syncMeshPeers();
     } catch { /* best-effort */ }
@@ -1207,10 +1121,9 @@ class DeviceSyncManager {
   // ── Bekannte eigene Geräte (für den Weckruf) ─────────────────────────────────
 
   private loadKnownDevices(): void {
-    try {
-      const arr = JSON.parse(readLocal(KNOWN_DEVICES_KEY) ?? "[]");
-      if (Array.isArray(arr)) this.knownDevices = new Set(arr.filter((x) => typeof x === "string"));
-    } catch { /* leer starten */ }
+    // `null`: the stored value is no list — the set stays as it is.
+    const ids = syncAsk<string[] | null>({ q: "known", dedupe: true });
+    if (ids) this.knownDevices = new Set(ids);
   }
 
   // 2943: `rememberDevice` (P2P discovery of siblings from incoming frames) was
@@ -1407,32 +1320,19 @@ class DeviceSyncManager {
 
   /**
    * 662p: Ein Umschlag eines Geschwister-Geräts war nicht entschlüsselbar.
-   * Ab {@link DECRYPT_FAIL_THRESHOLD} Fehlversuchen in Folge (kein Erfolg
+   * Ab drei Fehlversuchen in Folge (kein Erfolg
    * dazwischen) wird der Ausfall persistiert (überlebt den Reload), die UI
    * benachrichtigt und einmal pro Sitzung ein Toast gezeigt. Ein schon
    * persistierter Ausfall schreibt nur gedrosselt sein `lastAt` fort.
    */
   private noteDecryptFailure(sender: string): void {
-    const count = (this.decryptFailCounts.get(sender) ?? 0) + 1;
-    this.decryptFailCounts.set(sender, count);
+    const { count, stored } = syncAct<{ count: number; stored: "no" | "new" | "touched" }>({ op: "fail", sender });
     logDiag('sync', 'decrypt failed (Konto-Geheimnis passt nicht?)', `from=${diagShortId(sender)} #${count}`); // 564b
-    if (count < DECRYPT_FAIL_THRESHOLD) return;
-    const map = loadSyncBrokenMap();
-    const now = new Date().toISOString();
-    const existing = map[sender];
-    if (existing) {
-      const touched = this.brokenTouchAt.get(sender) ?? 0;
-      if (Date.now() - touched < SYNC_BROKEN_TOUCH_MS) return;
-      this.brokenTouchAt.set(sender, Date.now());
-      map[sender] = { since: existing.since, lastAt: now };
-      saveSyncBrokenMap(map);
-      return;
-    }
-    map[sender] = { since: now, lastAt: now };
-    this.brokenTouchAt.set(sender, Date.now());
-    saveSyncBrokenMap(map);
-    maybeShowSyncBrokenToast();
+    if (stored === "no") return;
+    announceSyncBroken();
+    if (stored === "new") maybeShowSyncBrokenToast();
   }
+
 
   /**
    * 1531: Den Vorgänger-Schlüssel aus dem LAUFENDEN Abgleich ziehen, sobald die
@@ -1449,8 +1349,7 @@ class DeviceSyncManager {
 
   /** 662p: In-Memory-Fehl-Zähler verwerfen (siehe `clearSyncDecryptFailure`). */
   resetDecryptFailureCounters(): void {
-    this.decryptFailCounts.clear();
-    this.brokenTouchAt.clear();
+    syncAct({ op: "resetCounters" });
   }
 
   /**
@@ -1459,54 +1358,37 @@ class DeviceSyncManager {
    * Neukopplung der Gegenseite).
    */
   private noteDecryptSuccess(sender: string): void {
-    this.decryptFailCounts.delete(sender);
-    const map = loadSyncBrokenMap();
-    if (!(sender in map)) return;
-    delete map[sender];
-    this.brokenTouchAt.delete(sender);
-    saveSyncBrokenMap(map);
+    if (!syncAct<boolean>({ op: "heal", sender })) return;
+    announceSyncBroken();
     logDiag('sync', 'decrypt healed (Abgleich-Ausfall vorbei)', `from=${diagShortId(sender)}`); // 564b
   }
 
+
   // ── 2943: replay memory, sealed-receipt peers, recent sends ──────────────
 
-  private seenMap(): Map<string, SeenEntry> {
-    return (this.seenMemory ??= loadSeenMemory());
+  private seenOf(id: string): SeenEntry | null {
+    return syncAsk<SeenEntry | null>({ q: "seen", id });
   }
 
   private rememberSeen(id: string, ob: string | null, sealed: boolean): void {
-    const m = this.seenMap();
-    m.delete(id); // re-insert = newest
-    m.set(id, { ob, sealed, at: Date.now() });
-    while (m.size > SEEN_PERSIST_LIMIT) {
-      const oldest = m.keys().next().value;
-      if (oldest === undefined) break;
-      m.delete(oldest);
-    }
+    // The core: re-insert = newest, 2,000 at most.
+    syncAct({ op: "remember", id, ob: ob ?? undefined, sealed });
     if (this.seenSaveTimer) return;
     this.seenSaveTimer = setTimeout(() => this.flushSeen(), SEEN_PERSIST_DELAY_MS);
   }
 
   private flushSeen(): void {
     if (this.seenSaveTimer) { clearTimeout(this.seenSaveTimer); this.seenSaveTimer = null; }
-    if (this.seenMemory) saveSeenMemory(this.seenMemory);
+    syncAct({ op: "flushSeen" });
   }
 
   private isSealedPeer(peerId: string): boolean {
-    return (this.sealedPeers ??= loadSealedPeers()).has(peerId);
+    return syncAsk<boolean>({ q: "sealedPeer", id: peerId });
   }
 
   private noteSealedPeer(peerId: string): void {
-    const set = (this.sealedPeers ??= loadSealedPeers());
-    if (set.has(peerId)) return;
-    set.add(peerId);
-    // Bounded: the oldest marks go first (a set keeps insertion order).
-    while (set.size > SEALED_PEERS_LIMIT) {
-      const oldest = set.values().next().value;
-      if (oldest === undefined) break;
-      set.delete(oldest);
-    }
-    writeLocal(SEALED_PEERS_KEY, JSON.stringify([...set]));
+    // Bounded in the core: the oldest marks go first.
+    syncAct({ op: "noteSealed", id: peerId });
   }
 
   private noteSentTo(peerId: string, ob: string): void {
@@ -1601,7 +1483,7 @@ class DeviceSyncManager {
     // Umschlag verworfen, bevor irgendetwas davon in die Registry oder an die
     // Handler geht.
     if (env.sender !== fromPeer) return;
-    const first = this.seenMap().get(env.id);
+    const first = this.seenOf(env.id);
     if (first) {
       // Schon verarbeitet — den Empfang trotzdem quittieren, damit Resends des
       // Senders aufhören (Resend trägt dieselbe stabile Ack-ID).

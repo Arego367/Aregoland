@@ -1,0 +1,429 @@
+//! The own-device sync's records beside its outbox (card 2 „Geräte", card
+//! 4.49; 2943, 662p, 483g/634a/1131a, 710e, 3644), moved into the core from
+//! `src/app/lib/device-sync.ts`, `device-sync-tombstones.ts` and
+//! `device-sync-clock.ts` (3642o, card 2 rest part 7, 3996b) — a face over
+//! the sync engine's own pieces (`transport::sync::{tombstones, clock,
+//! memory}`, 3642l), so the web and the native apps keep one set of rules:
+//!
+//! * the deletion notes `aregoland_sync_tombstones` (mark, mark many in one
+//!   write (4030), clear, export,
+//!   merge with the future clamp and the allowed pots, the sweep: 180 days,
+//!   delivery notes 14 days and 1,500) and the resurrection question every
+//!   received record asks — read through a parse cache keyed by the stored
+//!   text (3644);
+//! * the future clamp of a received event's `ts`/`updatedAt` (710e): the
+//!   paths to set, so the web changes its object in place as before;
+//! * the replay memory `aregoland_device_sync_seen` (2,000 rows, newest
+//!   last) and the sealed-receipt peers `aregoland_device_sync_sealed_peers`
+//!   (64), both this run's memory loaded once from the store;
+//! * the known own devices `aregoland_device_sync_known_devices` and their
+//!   reconcile with the registry's answer (only an answer listing this
+//!   device counts, 1131a — the caller hands in only such an answer);
+//! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
+//!   three in a row without a success, then the failure is stored; a stored
+//!   one only touches `lastAt` once a minute; a readable envelope heals it;
+//!   the registry prunes a removed device's entry; the summary.
+//!
+//! **Start module** (card 0.134.5): the device sync starts at boot, and
+//! nineteen modules ask the deletion notes synchronously from the first
+//! screen (contacts, calendar, tasks, world, houses).
+//!
+//! What stays on the web: the WebRTC mesh, the timers (the seen memory's
+//! 1.5-second write, the heal tick), the registry fetch, the diagnostics
+//! lines, the toast and the events.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use serde_json::{json, Value};
+
+use crate::doors::keys;
+use crate::jsv::jv::{lossy, num_value, Jv};
+use crate::jsv::wire::Members;
+use crate::transport::sync::clock::{clamp_future_ms, MAX_FUTURE_SKEW_MS};
+use crate::transport::sync::json::{iso, parse_iso};
+use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
+use crate::transport::sync::tombstones::{bundle_json, Tombstones};
+use crate::viewmodel::{Context, CoreError};
+
+/// Failures in a row (without one success) that prove a broken channel.
+pub const DECRYPT_FAIL_THRESHOLD: u32 = 3;
+/// A stored failure's `lastAt` is written at most this often.
+pub const SYNC_BROKEN_TOUCH_MS: i64 = 60_000;
+/// How deep the future clamp walks into an event.
+const CLAMP_DEPTH: usize = 6;
+
+/// This run's memory of the sync records (one manager per page).
+#[derive(Default)]
+pub struct Sync {
+    tombstones: RefCell<Option<Tombstones>>,
+    seen: RefCell<Option<SeenMemory>>,
+    sealed: RefCell<Option<SealedPeers>>,
+    fail_counts: HashMap<String, u32>,
+    touch_at: HashMap<String, i64>,
+}
+
+impl std::fmt::Debug for Sync {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sync").field("fail_counts", &self.fail_counts).finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Query {
+    /// TS `tombstonedAt(pot, id)`.
+    TombstonedAt { pot: String, id: String },
+    /// TS `isResurrection(pot, id, recordTsMs)`.
+    Resurrection { pot: String, id: String, ts: f64 },
+    /// TS `exportTombstones(pots)`: the bundle as JSON text.
+    Export { pots: Vec<String> },
+    /// TS `clampFutureMs(ms, now)`.
+    ClampMs { ms: f64, now: Option<f64> },
+    /// TS `clampFutureTimestamps(value)`: `{now, paths}` — every path whose
+    /// value becomes `now` (the ISO text of the core's clock).
+    ClampPaths { value: Jv },
+    /// TS `loadOwnLinkedDeviceIds` (`dedupe` false) or the manager's
+    /// `loadKnownDevices` (`dedupe` true, a `Set`).
+    Known { dedupe: bool },
+    /// The manager's `seenMap().get(id)`: `{ob, sealed, at}` or `null`.
+    Seen { id: String },
+    /// The manager's `isSealedPeer(id)`.
+    SealedPeer { id: String },
+    /// TS `loadSyncDecryptFailure`.
+    Failure,
+    /// How often the deletion notes were parsed in this run (3644; the
+    /// smoke `sync-tombstones-parse-once` reads it).
+    TombstoneParses,
+}
+
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// TS `markTombstone(pot, id, deletedAtMs)`; without `at` the core's clock.
+    Mark { pot: String, id: String, at: Option<f64> },
+    /// TS `markTombstones(pot, ids, deletedAtMs)` (4030): one write for all.
+    MarkMany { pot: String, ids: Vec<String>, at: Option<f64> },
+    /// TS `clearTombstone(pot, id)`.
+    Clear { pot: String, id: String },
+    /// TS `mergeTombstones(incoming, allowedPots)`: the effective notes as JSON text.
+    Merge { incoming: Option<String>, allowed: Option<Vec<String>> },
+    /// A new sync manager: this run's memory starts again from the store.
+    Forget,
+    /// The manager's `rememberSeen(id, ob, sealed)` (in memory; `flushSeen` writes).
+    Remember { id: String, ob: Option<String>, sealed: bool },
+    /// The manager's `flushSeen`.
+    FlushSeen,
+    /// The manager's `noteSealedPeer(id)`.
+    NoteSealed { id: String },
+    /// The registry part of `seedKnownDevices`: `{known, changed, brokenChanged}`.
+    Reconcile { me: Option<String>, known: Vec<String>, allowed: Vec<String> },
+    /// The manager's `noteDecryptFailure(sender)`: `{count, stored}` with
+    /// `stored` `"no"`, `"new"` or `"touched"`.
+    Fail { sender: String },
+    /// The manager's `noteDecryptSuccess(sender)`: whether a stored failure healed.
+    Heal { sender: String },
+    /// The manager's `resetDecryptFailureCounters`.
+    ResetCounters,
+    /// TS `clearSyncDecryptFailure`.
+    ClearBroken,
+}
+
+impl Query {
+    pub fn from_value(v: Value) -> Result<Query, String> {
+        let (q, mut m) = Members::tagged(v, "q", "sync question")?;
+        let out = match q.as_str() {
+            "tombstonedAt" => Query::TombstonedAt { pot: m.string("pot")?, id: m.string("id")? },
+            "resurrection" => Query::Resurrection { pot: m.string("pot")?, id: m.string("id")?, ts: m.number("ts")? },
+            "export" => Query::Export { pots: m.strings("pots")? },
+            "clampMs" => Query::ClampMs { ms: m.number("ms")?, now: m.opt_number("now")? },
+            "clampPaths" => Query::ClampPaths { value: Jv::parse(&m.string("value")?).ok_or("sync: `value` is no JSON text")? },
+            "known" => Query::Known { dedupe: m.bool("dedupe")? },
+            "seen" => Query::Seen { id: m.string("id")? },
+            "sealedPeer" => Query::SealedPeer { id: m.string("id")? },
+            "failure" => Query::Failure,
+            "tombstoneParses" => Query::TombstoneParses,
+            other => return Err(format!("sync question: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+impl Action {
+    pub fn from_value(v: Value) -> Result<Action, String> {
+        let (op, mut m) = Members::tagged(v, "op", "sync action")?;
+        let out = match op.as_str() {
+            "mark" => Action::Mark { pot: m.string("pot")?, id: m.string("id")?, at: m.opt_number("at")? },
+            "markMany" => Action::MarkMany { pot: m.string("pot")?, ids: m.strings("ids")?, at: m.opt_number("at")? },
+            "clear" => Action::Clear { pot: m.string("pot")?, id: m.string("id")? },
+            "merge" => Action::Merge {
+                incoming: m.opt_string("incoming")?,
+                allowed: match m.opt_value("allowed")? {
+                    Some(Value::Null) | None => None,
+                    Some(Value::Array(a)) => Some(a.into_iter().map(|v| v.as_str().map(str::to_string).ok_or("sync: an allowed pot is no text")).collect::<Result<_, _>>()?),
+                    Some(_) => return Err("sync: `allowed` is no list".into()),
+                },
+            },
+            "forget" => Action::Forget,
+            "remember" => Action::Remember { id: m.string("id")?, ob: m.opt_string("ob")?, sealed: m.bool("sealed")? },
+            "flushSeen" => Action::FlushSeen,
+            "noteSealed" => Action::NoteSealed { id: m.string("id")? },
+            "reconcile" => Action::Reconcile { me: m.opt_string("me")?, known: m.strings("known")?, allowed: m.strings("allowed")? },
+            "fail" => Action::Fail { sender: m.string("sender")? },
+            "heal" => Action::Heal { sender: m.string("sender")? },
+            "resetCounters" => Action::ResetCounters,
+            "clearBroken" => Action::ClearBroken,
+            other => return Err(format!("sync action: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+impl Sync {
+    fn with_tombstones<R>(&self, cx: &Context, f: impl FnOnce(&Tombstones) -> R) -> R {
+        let mut t = self.tombstones.borrow_mut();
+        f(t.get_or_insert_with(|| Tombstones::new(cx.store.clone())))
+    }
+
+    fn with_seen<R>(&self, cx: &Context, f: impl FnOnce(&mut SeenMemory) -> R) -> R {
+        let mut s = self.seen.borrow_mut();
+        f(s.get_or_insert_with(|| SeenMemory::load(cx.store.as_ref())))
+    }
+
+    fn with_sealed<R>(&self, cx: &Context, f: impl FnOnce(&mut SealedPeers) -> R) -> R {
+        let mut s = self.sealed.borrow_mut();
+        f(s.get_or_insert_with(|| SealedPeers::load(cx.store.as_ref())))
+    }
+}
+
+/// A path step of the future clamp: an array index or a member name.
+fn clamp_paths(v: &Jv, depth: usize, max: i64, path: &mut Vec<Value>, out: &mut Vec<Value>) {
+    if depth > CLAMP_DEPTH {
+        return;
+    }
+    match v {
+        Jv::Arr(items) => {
+            for (i, item) in items.iter().enumerate() {
+                path.push(json!(i));
+                clamp_paths(item, depth + 1, max, path, out);
+                path.pop();
+            }
+        }
+        Jv::Obj(o) => {
+            for (k, val) in o.iter() {
+                match val {
+                    Jv::Str(s) if k == "ts" || k == "updatedAt" => {
+                        // `Date.parse`: the ISO forms the devices write (other
+                        // forms count as unparsable, as everywhere in the core).
+                        if parse_iso(&lossy(s)).is_some_and(|t| t > max) {
+                            path.push(json!(k));
+                            out.push(Value::Array(path.clone()));
+                            path.pop();
+                        }
+                    }
+                    Jv::Obj(_) | Jv::Arr(_) => {
+                        path.push(json!(k));
+                        clamp_paths(val, depth + 1, max, path, out);
+                        path.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
+    Ok(match q {
+        Query::TombstonedAt { pot, id } => num_value(sync.with_tombstones(cx, |t| t.tombstoned_at(&pot, &id))),
+        Query::Resurrection { pot, id, ts } => json!(sync.with_tombstones(cx, |t| t.is_resurrection(&pot, &id, ts))),
+        Query::Export { pots } => {
+            let pots: Vec<&str> = pots.iter().map(String::as_str).collect();
+            json!(bundle_json(&sync.with_tombstones(cx, |t| t.export(&pots))))
+        }
+        Query::ClampMs { ms, now } => {
+            let now = now.map(|n| n as i64).unwrap_or_else(|| cx.clock.now());
+            num_value(clamp_future_ms(ms, now))
+        }
+        Query::ClampPaths { value } => {
+            let now = cx.clock.now();
+            let mut out = Vec::new();
+            clamp_paths(&value, 0, now + MAX_FUTURE_SKEW_MS, &mut Vec::new(), &mut out);
+            json!({ "now": iso(now), "paths": out })
+        }
+        Query::Known { dedupe } => {
+            if dedupe {
+                // The manager's load: a missing list is empty; one that is no
+                // list (or unreadable) leaves the manager's set as it was (`null`).
+                let raw = cx.store.get(&keys::AREGOLAND_DEVICE_SYNC_KNOWN_DEVICES).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned());
+                match raw.as_deref().map(serde_json::from_str::<Value>) {
+                    None => json!([]),
+                    Some(Ok(Value::Array(_))) => json!(load_known(&cx.store)),
+                    Some(_) => Value::Null,
+                }
+            } else {
+                // `loadOwnLinkedDeviceIds`: every string of the stored array, doubles kept.
+                let raw = cx.store.get(&keys::AREGOLAND_DEVICE_SYNC_KNOWN_DEVICES).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned());
+                let ids: Vec<String> = match raw.as_deref().map(serde_json::from_str::<Value>) {
+                    Some(Ok(Value::Array(a))) => a.into_iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+                    _ => Vec::new(),
+                };
+                json!(ids)
+            }
+        }
+        Query::Seen { id } => sync.with_seen(cx, |s| match s.get(&id) {
+            Some(e) => json!({ "ob": e.ob, "sealed": e.sealed, "at": num_value(e.at) }),
+            None => Value::Null,
+        }),
+        Query::SealedPeer { id } => json!(sync.with_sealed(cx, |s| s.has(&id))),
+        Query::TombstoneParses => json!(sync.with_tombstones(cx, |t| t.parses())),
+        Query::Failure => {
+            let map = load_broken(cx.store.as_ref());
+            let mut it = map.iter().map(|(_, b)| b);
+            match it.next() {
+                None => Value::Null,
+                Some(first) => {
+                    let (mut since, mut last) = (first.since.clone(), first.last_at.clone());
+                    for b in map.iter().map(|(_, b)| b) {
+                        // ISO texts, compared as JavaScript compares strings.
+                        if b.since.encode_utf16().lt(since.encode_utf16()) {
+                            since = b.since.clone();
+                        }
+                        if b.last_at.encode_utf16().gt(last.encode_utf16()) {
+                            last = b.last_at.clone();
+                        }
+                    }
+                    json!({ "since": since, "lastAt": last })
+                }
+            }
+        }
+    })
+}
+
+/// The answer and whether anything a screen shows changed.
+pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
+    let now = cx.clock.now();
+    Ok(match a {
+        Action::Mark { pot, id, at } => {
+            let at = at.unwrap_or(now as f64);
+            let _ = sync.with_tombstones(cx, |t| t.mark(&pot, &id, at, now));
+            (Value::Null, false)
+        }
+        Action::MarkMany { pot, ids, at } => {
+            let at = at.unwrap_or(now as f64);
+            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+            let _ = sync.with_tombstones(cx, |t| t.mark_many(&pot, &ids, at, now));
+            (Value::Null, false)
+        }
+        Action::Clear { pot, id } => {
+            let _ = sync.with_tombstones(cx, |t| t.clear(&pot, &id));
+            (Value::Null, false)
+        }
+        Action::Merge { incoming, allowed } => {
+            let Some(incoming) = incoming else { return Ok((json!("{}"), false)) };
+            let allowed: Option<Vec<&str>> = allowed.as_ref().map(|a| a.iter().map(String::as_str).collect());
+            let effective = sync.with_tombstones(cx, |t| t.merge(&incoming, allowed.as_deref(), now)).unwrap_or_default();
+            (json!(bundle_json(&effective)), false)
+        }
+        Action::Forget => {
+            *sync.seen.borrow_mut() = None;
+            *sync.sealed.borrow_mut() = None;
+            sync.fail_counts.clear();
+            sync.touch_at.clear();
+            (Value::Null, false)
+        }
+        Action::Remember { id, ob, sealed } => {
+            sync.with_seen(cx, |s| s.remember(&id, ob.as_deref(), sealed, now as f64));
+            (Value::Null, false)
+        }
+        Action::FlushSeen => {
+            if let Some(s) = sync.seen.borrow().as_ref() {
+                let _ = s.save(cx.store.as_ref());
+            }
+            (Value::Null, false)
+        }
+        Action::NoteSealed { id } => {
+            let _ = sync.with_sealed(cx, |s| s.note(&id, cx.store.as_ref()));
+            (Value::Null, false)
+        }
+        Action::Reconcile { me, known, allowed } => {
+            let mut set: Vec<String> = Vec::new();
+            for id in known {
+                if !set.contains(&id) {
+                    set.push(id);
+                }
+            }
+            let mut changed = false;
+            let before = set.len();
+            set.retain(|id| me.as_deref() == Some(id.as_str()) || allowed.contains(id));
+            changed |= set.len() != before;
+            for id in &allowed {
+                if me.as_deref() != Some(id.as_str()) && !set.contains(id) {
+                    set.push(id.clone());
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = cx.store.put(&keys::AREGOLAND_DEVICE_SYNC_KNOWN_DEVICES, string_array(&set).as_bytes());
+            }
+            // A removed device never sends again — its failure could never heal.
+            let mut broken = load_broken(cx.store.as_ref());
+            let before = broken.len();
+            broken.retain(|id, _| allowed.iter().any(|a| a == id));
+            let broken_changed = broken.len() != before;
+            if broken_changed {
+                let _ = save_broken(cx.store.as_ref(), &broken);
+            }
+            (json!({ "known": set, "changed": changed, "brokenChanged": broken_changed }), broken_changed)
+        }
+        Action::Fail { sender } => {
+            let count = sync.fail_counts.get(&sender).copied().unwrap_or(0) + 1;
+            sync.fail_counts.insert(sender.clone(), count);
+            if count < DECRYPT_FAIL_THRESHOLD {
+                return Ok((json!({ "count": count, "stored": "no" }), false));
+            }
+            let mut map = load_broken(cx.store.as_ref());
+            let at = iso(now);
+            let stored = match map.get(&sender).cloned() {
+                Some(existing) => {
+                    let touched = sync.touch_at.get(&sender).copied().unwrap_or(0);
+                    if now - touched < SYNC_BROKEN_TOUCH_MS {
+                        return Ok((json!({ "count": count, "stored": "no" }), false));
+                    }
+                    sync.touch_at.insert(sender.clone(), now);
+                    map.set(&sender, Broken { since: existing.since, last_at: at });
+                    "touched"
+                }
+                None => {
+                    map.set(&sender, Broken { since: at.clone(), last_at: at });
+                    sync.touch_at.insert(sender.clone(), now);
+                    "new"
+                }
+            };
+            let _ = save_broken(cx.store.as_ref(), &map);
+            (json!({ "count": count, "stored": stored }), true)
+        }
+        Action::Heal { sender } => {
+            sync.fail_counts.remove(&sender);
+            let mut map = load_broken(cx.store.as_ref());
+            if map.remove(&sender).is_none() {
+                return Ok((json!(false), false));
+            }
+            sync.touch_at.remove(&sender);
+            let _ = save_broken(cx.store.as_ref(), &map);
+            (json!(true), true)
+        }
+        Action::ResetCounters => {
+            sync.fail_counts.clear();
+            sync.touch_at.clear();
+            (Value::Null, false)
+        }
+        Action::ClearBroken => {
+            sync.fail_counts.clear();
+            sync.touch_at.clear();
+            let _ = save_broken(cx.store.as_ref(), &Default::default());
+            (Value::Null, true)
+        }
+    })
+}

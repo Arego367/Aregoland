@@ -9,7 +9,8 @@
 //! device binding (`cert`, 3995a), the founder key rules (`founder`, 3995b),
 //! the account secret with its read grace (`secret`), its rotation after a
 //! removal (`rotation`), the account's proof fingerprint (`proofFp`) and the
-//! readers of the server's own-account answer (`truth`, all four 3996a).
+//! readers of the server's own-account answer (`truth`, all four 3996a), the
+//! own-device sync's records beside its outbox (`sync`, 3996b).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -53,6 +54,8 @@ pub mod rotation;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod secret;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod sync;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod truth;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod roster;
@@ -73,6 +76,9 @@ pub struct Account {
     /// The rotation's offer brake (3996a): this run's memory.
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     pub rotation: rotation::Rotation,
+    /// The own-device sync's run memory (3996b).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    pub sync: sync::Sync,
 }
 
 /// The read model: the pairing screens' state. The identity has none — its
@@ -104,6 +110,8 @@ pub enum AccountAction {
     Rotation(rotation::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ProofFp(proof_fp::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Sync(sync::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -134,6 +142,8 @@ pub enum AccountQuery {
     ProofFp(proof_fp::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Truth(truth::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Sync(sync::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -172,6 +182,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "rotation" => rotation::Action::from_value(inner).map(AccountAction::Rotation),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "proofFp" => proof_fp::Action::from_value(inner).map(AccountAction::ProofFp),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "sync" => sync::Action::from_value(inner).map(AccountAction::Sync),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -208,6 +220,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "proofFp" => proof_fp::Query::from_value(inner).map(AccountQuery::ProofFp),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "truth" => truth::Query::from_value(inner).map(AccountQuery::Truth),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "sync" => sync::Query::from_value(inner).map(AccountQuery::Sync),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -259,6 +273,8 @@ impl ViewModel for Account {
             AccountQuery::ProofFp(q) => proof_fp::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Truth(q) => truth::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::Sync(q) => sync::query(&self.sync, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -288,6 +304,8 @@ impl ViewModel for Account {
             AccountAction::Rotation(a) => rotation::act(&mut self.rotation, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ProofFp(a) => proof_fp::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::Sync(a) => sync::act(&mut self.sync, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

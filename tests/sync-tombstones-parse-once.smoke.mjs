@@ -40,6 +40,10 @@ let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { pass++; console.log(`✓ ${msg}`); } else { fail++; console.error(`✗ ${msg}`); } };
 
 const { markTombstone, markTombstones, tombstonedAt, isResurrection, mergeTombstones } = await import("../src/app/lib/device-sync-tombstones.ts");
+// 3996b: the notes are parsed in the core's account card (part `sync`), which
+// counts its own parses; a check counts both, the web's and the core's.
+const { queryCard, CoreCard } = await import("../src/app/lib/core/app-core.ts");
+const coreParses = () => queryCard(CoreCard.Account, { sync: { q: "tombstoneParses" } });
 const KEY = "aregoland_sync_tombstones";
 const now = Date.now();
 
@@ -50,13 +54,16 @@ store.set(KEY, JSON.stringify(big));
 // Count parses of the big store text.
 const realParse = JSON.parse;
 let bigParses = 0;
+const coreBase = { at: coreParses() };
+const parses = () => bigParses + coreParses() - coreBase.at;
+const resetParses = () => { bigParses = 0; coreBase.at = coreParses(); };
 JSON.parse = function (text, ...rest) { if (typeof text === "string" && text.length > 50_000) bigParses++; return realParse.call(this, text, ...rest); };
 
 // 1
 let hits = 0;
 for (let i = 0; i < 1000; i++) if (isResurrection("cal_event", `ev-${i}`, now - 10_000)) hits++;
 ok(hits === 1000, "every note is found");
-ok(bigParses === 1, `a thousand checks parse the store once (${bigParses}) [core]`);
+ok(parses() === 1, `a thousand checks parse the store once (${parses()}) [core]`);
 
 // 2
 const changed = realParse(store.get(KEY));
@@ -79,10 +86,10 @@ ok(writes === 2 && eff.cal_event?.["ev-remote"] === now - 1 && tombstonedAt("cal
 ok(realParse(store.get(KEY)).cal_event["ev-remote"] === now - 1, "and it stands in the store");
 
 // 5
-bigParses = 0;
+resetParses();
 writes = 0;
 for (let i = 0; i < 1000; i++) markTombstone("delivery_order", `ord-${i}`, now);
-ok(writes === 1000 && bigParses === 0, `a thousand new notes write each and parse the store not once more (${bigParses}) [core]`);
+ok(writes === 1000 && parses() === 0, `a thousand new notes write each and parse the store not once more (${parses()}) [core]`);
 ok(tombstonedAt("delivery_order", "ord-999") === now && realParse(store.get(KEY)).delivery_order["ord-0"] === now
   && realParse(store.get(KEY)).cal_event["ev-remote"] === now - 1, "they stand in the store with the older notes");
 store.set(KEY, JSON.stringify({ cal_event: { "ev-other": now } }));
@@ -92,10 +99,10 @@ ok(after["ev-other"] === now && after["ev-after"] === now && !after["ev-1"], "a 
 
 // 6
 writes = 0;
-bigParses = 0;
+resetParses();
 const many = Array.from({ length: 400 }, (_, i) => `batch-${i}`);
 markTombstones("delivery_order", many, now);
-ok(writes === 1 && bigParses === 0, `400 notes of one removal are one write (${writes}) [core]`);
+ok(writes === 1 && parses() === 0, `400 notes of one removal are one write (${writes}) [core]`);
 ok(many.every((id) => tombstonedAt("delivery_order", id) === now) && realParse(store.get(KEY)).delivery_order["batch-399"] === now
   && realParse(store.get(KEY)).cal_event["ev-after"] === now, "they stand in the store beside the others");
 writes = 0;

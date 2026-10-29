@@ -1,11 +1,11 @@
---- a/src/app/lib/device-sync-tombstones.ts
-+++ b/src/app/lib/device-sync-tombstones.ts
-@@ -112,7 +112,7 @@
-  * order, while removing them on a burst of receipts.
-  */
- function readAll(): TombstoneBundle {
--  return readView() as TombstoneBundle;
-+  return parse(storedText()); // mutant 3796f: the writer parses its own copy
- }
- 
- /**
+--- a/core/src/transport/sync/tombstones.rs
++++ b/core/src/transport/sync/tombstones.rs
+@@ -127,7 +127,7 @@
+             _ => Vec::new(),
+         };
+         let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
+-        if !view.as_ref().is_some_and(|(text, _)| *text == raw) {
++        if true { // mutant 3996b (was 3644/3796f on the web): every read parses the whole store again
+             let bundle = if raw.is_empty() {
+                 TombstoneBundle::new()
+             } else {

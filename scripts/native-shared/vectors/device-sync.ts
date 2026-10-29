@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { hkdfSync } from 'node:crypto';
 import { cut, drive, parse, findAll, ts } from '../../../tests/harness/source-reader.mjs';
 import { hex, installEnv, pattern, sha256hex } from './env';
+import { actCard, queryCard, CoreCard } from '../../../src/app/lib/core/app-core';
 
 const SYNC = 'src/app/lib/device-sync.ts';
 const MESH = 'src/app/lib/device-sync-mesh.ts';
@@ -66,10 +67,8 @@ function load() {
     HKDF_SALT_CHANNEL: constOf(SYNC, 'HKDF_SALT_CHANNEL'),
     HKDF_SALT_KEY: constOf(SYNC, 'HKDF_SALT_KEY'),
     SEEN_KEY: constOf(SYNC, 'SEEN_KEY'),
-    SEEN_PERSIST_LIMIT: constOf(SYNC, 'SEEN_PERSIST_LIMIT'),
     SEEN_PERSIST_DELAY_MS: constOf(SYNC, 'SEEN_PERSIST_DELAY_MS'),
     SEALED_PEERS_KEY: constOf(SYNC, 'SEALED_PEERS_KEY'),
-    SEALED_PEERS_LIMIT: constOf(SYNC, 'SEALED_PEERS_LIMIT'),
     // Not crypto: the local store, the outbox, logging, the clock clamp.
     readLocal: (k: string) => (store.has(k) ? store.get(k)! : null),
     writeLocal: (k: string, v: string) => { store.set(k, v); return true; },
@@ -80,18 +79,22 @@ function load() {
     isSnapshotEvent: () => false,
     getPrevAccountSecret: () => null,
     handleRotationFrame: () => undefined,
+    // 3996b: the replay memory and the sealed-receipt peers live in the core's
+    // account card (part `sync`); the manager's methods ask it.
+    syncAsk: (q: Record<string, unknown>) => queryCard(CoreCard.Account, { sync: q }),
+    syncAct: (a: Record<string, unknown>) => actCard(CoreCard.Account, { sync: a }),
   };
   const fnOf = (path: string, name: string): Fn => {
     const c = cut(path, name);
     if (!c.node) throw new Error(`device-sync vectors: ${name} is gone from ${path}`);
     return drive(c.text, scope, { strict: true, name: path }).value as Fn;
   };
-  for (const name of ['base64UrlNoPad', 'bytesToBase64', 'base64ToBytes', 'encryptEvent', 'decryptEvent', 'sealAck', 'openAck', 'loadSeenMemory', 'saveSeenMemory', 'loadSealedPeers']) {
+  for (const name of ['base64UrlNoPad', 'bytesToBase64', 'base64ToBytes', 'encryptEvent', 'decryptEvent', 'sealAck', 'openAck']) {
     scope[name] = fnOf(SYNC, name);
   }
   const deriveSyncMaterial = fnOf(SYNC, 'deriveSyncMaterial') as unknown as (e: string, s: string) => Promise<{ channelId: string; key: CryptoKey }>;
   const methods: Record<string, Fn> = {};
-  for (const m of ['encodeEnvelope', 'sendAck', 'handleIncomingFrame', 'openEnvelope', 'seenMap', 'rememberSeen', 'isSealedPeer', 'noteSealedPeer']) {
+  for (const m of ['encodeEnvelope', 'sendAck', 'handleIncomingFrame', 'openEnvelope', 'seenOf', 'rememberSeen', 'isSealedPeer', 'noteSealedPeer']) {
     methods[m] = fnOf(SYNC, m);
   }
   // The mesh's pair room has its own `base64UrlNoPad` (same text, own module).

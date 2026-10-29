@@ -1,11 +1,11 @@
---- a/src/app/lib/device-sync-tombstones.ts
-+++ b/src/app/lib/device-sync-tombstones.ts
-@@ -94,7 +94,7 @@
-   let changed = false;
-   for (const pot of Object.keys(bundle)) {
-     const set = bundle[pot];
--    const policy = SHORT_LIVED_POTS[pot];
-+    const policy = undefined as DeliveryNotePolicy | undefined;
-     const cutoff = nowMs - (policy?.maxAgeMs ?? RETENTION_MS);
-     for (const id of Object.keys(set)) {
-       if (set[id] < cutoff) {
+--- a/core/src/transport/sync/tombstones.rs
++++ b/core/src/transport/sync/tombstones.rs
+@@ -60,7 +60,7 @@
+     let pots: Vec<String> = bundle.keys().map(str::to_string).collect();
+     for pot in pots {
+         let set = bundle.get_mut(&pot).expect("listed");
+-        let short = short_lived(&pot);
++        let short = false; // mutant 3996b (was the web 3606 mutant): delivery notes get no 14-day cap and no 1,500 count
+         let cutoff = (now - if short { SHORT_MAX_AGE_MS } else { RETENTION_MS }) as f64;
+         let before = set.len();
+         set.retain(|_, at| !(*at < cutoff));
