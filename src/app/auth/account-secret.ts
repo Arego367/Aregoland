@@ -65,6 +65,19 @@
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { repeatAfterActiveCloudRun } from "@/app/lib/cloud-backup-state";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3996a: the stored secret, its read grace and the rotation's guard live in
+// the core's account card (part `secret`, start module); here stay making a
+// fresh secret, the session's stand-in and what the cloud backup forgets.
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { secret: question });
+}
+
+function act<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { secret: action });
+}
 const ACCOUNT_SECRET_KEY = localKey("aregoland_account_secret", {
   stays: "secret",
   why: "Das Konto-Geheimnis kommt nur über die Geräte-Kopplung oder den Rotations-Handschlag aufs Gerät, nie über den Abgleich.",
@@ -112,7 +125,11 @@ const ACCOUNT_SECRET_PREV_AT_KEY = localKey("aregoland_account_secret_prev_at", 
  * zu schlucken, und es heilt in dem Moment, in dem dieses Geschwister den Entferner
  * trifft und den neuen Schlüssel übernimmt.
  */
-const PREV_GRACE_MS = 14 * 24 * 60 * 60_000;
+// 3996a: the core holds it (`secret.rs` `PREV_GRACE_MS`); the keys above
+// stay declared here, where their doors are answered, and the core writes them.
+void ACCOUNT_SECRET_KEY;
+void ACCOUNT_SECRET_PREV_KEY;
+void ACCOUNT_SECRET_PREV_AT_KEY;
 
 /**
  * 685: Zeitstempel (ISO) der zuletzt übernommenen Rotation — LWW-Wächter, damit
@@ -269,11 +286,7 @@ let memoryFallbackSecret: string | null = null;
 
 /** Das gespeicherte Konto-Geheimnis, oder null. */
 export function getAccountSecret(): string | null {
-  try {
-    const v = localStorage.getItem(ACCOUNT_SECRET_KEY);
-    if (v && v.trim()) return v;
-  } catch { /* Storage nicht lesbar → Sitzungs-Fallback */ }
-  return memoryFallbackSecret;
+  return ask<string | null>({ q: "current" }) ?? memoryFallbackSecret;
 }
 
 /**
@@ -288,7 +301,7 @@ export function setAccountSecret(secret: string): void {
   memoryFallbackSecret = normalized;
   // 1445: `writeLocal` wirft nicht mehr — scheitert es, trägt der Sitzungs-
   // Fallback oben, und der nächste Zugriff versucht es erneut.
-  writeLocal(ACCOUNT_SECRET_KEY, normalized);
+  act({ op: "put", secret: normalized });
   dropCloudBackupStateForNewSecret();
 }
 
@@ -309,32 +322,7 @@ export function setAccountSecret(secret: string): void {
  * Geschwister mitten im Übergang den Schlüssel unter den Füßen wegzuziehen.
  */
 export function getPrevAccountSecret(): string | null {
-  try {
-    const v = localStorage.getItem(ACCOUNT_SECRET_PREV_KEY);
-    if (!v || !v.trim()) return null;
-    const at = Number(localStorage.getItem(ACCOUNT_SECRET_PREV_AT_KEY) ?? "");
-    if (!Number.isFinite(at) || at <= 0) {
-      writeLocal(ACCOUNT_SECRET_PREV_AT_KEY, String(Date.now()));
-      return v;
-    }
-    // Eine Uhr, die zurückgestellt wurde, darf die Frist nicht verlängern.
-    // Liegt der Stempel in der Zukunft (Uhr sprang vor und wurde danach
-    // korrigiert), wird er auf JETZT zurückgeholt — sonst liefe die Frist nicht
-    // etwa ab jetzt, sondern erst, wenn die echte Zeit den Stempel eingeholt hat,
-    // also praktisch nie. Einmal 14 Tage zu viel ist der Preis; „nie" wäre der
-    // Zustand, den 1531 gerade abschafft.
-    const now = Date.now();
-    if (at > now) {
-      writeLocal(ACCOUNT_SECRET_PREV_AT_KEY, String(now));
-      return v;
-    }
-    if (now - at > PREV_GRACE_MS) {
-      clearPrevAccountSecret();
-      return null;
-    }
-    return v;
-  } catch { /* Storage nicht lesbar */ }
-  return null;
+  return act<string | null>({ op: "prev" });
 }
 
 /**
@@ -352,19 +340,12 @@ export function getPrevAccountSecret(): string | null {
  * `dropPrevKey()`, der Ablauf an der Benutzungs-Stelle selbst.
  */
 export function clearPrevAccountSecret(): void {
-  try {
-    localStorage.removeItem(ACCOUNT_SECRET_PREV_KEY);
-    localStorage.removeItem(ACCOUNT_SECRET_PREV_AT_KEY);
-  } catch { /* Speicher gesperrt — der nächste Anlauf räumt weg */ }
+  act({ op: "clearPrev" });
 }
 
 /** 685: ISO-Zeitstempel der zuletzt übernommenen Rotation, oder null. */
 export function getAccountSecretRotatedAt(): string | null {
-  try {
-    const v = localStorage.getItem(ACCOUNT_SECRET_ROTATED_AT_KEY);
-    if (v && v.trim()) return v;
-  } catch { /* Storage nicht lesbar */ }
-  return null;
+  return ask<string | null>({ q: "rotatedAt" });
 }
 
 /**
@@ -375,18 +356,11 @@ export function getAccountSecretRotatedAt(): string | null {
  * Cloud-Upload-Zustand, damit die Sicherung mit dem neuen Schlüssel neu hochlädt.
  */
 export function applyRotatedAccountSecret(newSecret: string, rotatedAt: string): void {
-  const normalized = newSecret.trim();
-  if (!normalized || !rotatedAt) return;
-  const current = getAccountSecret();
-  if (current && current !== normalized) {
-    writeLocal(ACCOUNT_SECRET_PREV_KEY, current);
-    // 1531: Die Frist zählt ab HIER, nach der lokalen Uhr — siehe
-    // ACCOUNT_SECRET_PREV_AT_KEY. `rotatedAt` taugt dafür nicht, der stammt vom
-    // Aussteller.
-    writeLocal(ACCOUNT_SECRET_PREV_AT_KEY, String(Date.now()));
-  }
+  // 1531: the grace counts from the core's clock, not from the issuer's `rotatedAt`.
+  const normalized = act<string | null>({ op: "rotate", secret: newSecret, rotatedAt, current: getAccountSecret() });
+  if (normalized === null) return;
   setAccountSecret(normalized);
-  writeLocal(ACCOUNT_SECRET_ROTATED_AT_KEY, rotatedAt);
+  act({ op: "guard", rotatedAt });
 }
 
 export function ensureAccountSecret(): string {
@@ -396,7 +370,7 @@ export function ensureAccountSecret(): string {
     // Sitzungs-Fallback nachpersistieren, falls der Storage inzwischen wieder
     // schreibbar ist (Quota-Erholung).
     if (memoryFallbackSecret === existing) {
-      writeLocal(ACCOUNT_SECRET_KEY, existing); // klappt es nicht, bleibt der Sitzungs-Fallback
+      act({ op: "put", secret: existing }); // klappt es nicht, bleibt der Sitzungs-Fallback
     }
     return existing;
   }
@@ -404,7 +378,7 @@ export function ensureAccountSecret(): string {
   memoryFallbackSecret = fresh;
   // 1445: wie oben — scheitert das Ablegen, hält der Sitzungs-Fallback den
   // Schlüssel pro Sitzung stabil.
-  writeLocal(ACCOUNT_SECRET_KEY, fresh);
+  act({ op: "put", secret: fresh });
   dropCloudBackupStateForNewSecret();
   return fresh;
 }

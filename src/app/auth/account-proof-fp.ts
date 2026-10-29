@@ -38,12 +38,37 @@
  *   (`ownProofMatchesAccount`).
  */
 
-import {
-  eudiProofFingerprint,
-  normalizeEudiProofValue,
-  type EudiProof,
-} from "@/app/auth/eudi-recovery";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { normalizeEudiProofValue, type EudiProof } from "@/app/auth/eudi-recovery";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3996a: the record, the replacement rule with its hashes, the own proof's
+// adoption and the verdicts live in the core's account card (part `proofFp`,
+// start module); here stay the proof's normalisation and the change event.
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { proofFp: question });
+}
+
+function act<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { proofFp: action });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
+
+/** The proof as the core hashes it: its source and its normalised value. */
+function normalized(proof: EudiProof): { source: string; value: string } {
+  return { source: proof.source, value: normalizeEudiProofValue(proof.value, proof.source) };
+}
+
+function announce(): void {
+  if (typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(ACCOUNT_PROOF_FP_EVENT)); } catch { /* noop */ }
+  }
+}
 
 /** The record. Travels in pot `account_proof_fp` (`account-proof-fp-sync.ts`). */
 export const ACCOUNT_PROOF_FP_KEY = localKey("aregoland_account_proof_fp", {
@@ -60,9 +85,6 @@ export const ACCOUNT_PROOF_FP_AT_KEY = localKey("aregoland_account_proof_fp_at",
 /** Local change of the record — the sync engine distributes on it. */
 export const ACCOUNT_PROOF_FP_EVENT = "aregoland-account-proof-fp-changed";
 
-/** How many predecessor reveals a record keeps. */
-const MAX_REVEALS = 8;
-
 export interface AccountProofRecord {
   v: 1;
   /** `eudiProofFingerprint` of the account's proof — what a suspension carries. */
@@ -73,52 +95,21 @@ export interface AccountProofRecord {
   reveals: string[];
 }
 
-const HEX64 = /^[0-9a-f]{64}$/;
-
 export function parseAccountProofRecord(raw: unknown): AccountProofRecord | null {
-  let obj: unknown = raw;
-  if (typeof raw === "string") {
-    try { obj = JSON.parse(raw); } catch { return null; }
-  }
-  if (!obj || typeof obj !== "object") return null;
-  const r = obj as Record<string, unknown>;
-  if (r.v !== 1) return null;
-  if (typeof r.fp !== "string" || !HEX64.test(r.fp)) return null;
-  if (typeof r.commit !== "string" || !HEX64.test(r.commit)) return null;
-  const reveals = Array.isArray(r.reveals)
-    ? r.reveals.filter((x): x is string => typeof x === "string" && HEX64.test(x)).slice(-MAX_REVEALS)
-    : [];
-  return { v: 1, fp: r.fp, commit: r.commit, reveals };
+  const text = ask<string | null>({ q: "parse", raw: wire(raw) });
+  return text === null ? null : JSON.parse(text) as AccountProofRecord;
 }
 
 export function getAccountProofRecord(): AccountProofRecord | null {
-  return parseAccountProofRecord(readLocal(ACCOUNT_PROOF_FP_KEY));
+  const text = ask<string | null>({ q: "get" });
+  return text === null ? null : JSON.parse(text) as AccountProofRecord;
 }
 
 /** Writes the record. Returns false when the store refused it. */
-export function storeAccountProofRecord(rec: AccountProofRecord, announce = true): boolean {
-  const stored = writeLocal(ACCOUNT_PROOF_FP_KEY, JSON.stringify(rec));
-  if (stored && announce && typeof window !== "undefined") {
-    try { window.dispatchEvent(new Event(ACCOUNT_PROOF_FP_EVENT)); } catch { /* noop */ }
-  }
+export function storeAccountProofRecord(rec: AccountProofRecord, announceIt = true): boolean {
+  const stored = act<boolean>({ op: "store", rec: wire(rec) });
+  if (stored && announceIt) announce();
   return stored;
-}
-
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text) as BufferSource);
-  const view = new Uint8Array(digest);
-  let hex = "";
-  for (let i = 0; i < view.length; i++) hex += view[i].toString(16).padStart(2, "0");
-  return hex;
-}
-
-/** The inner value a successor reveals. Own domain, never the fingerprint. */
-async function proofReveal(proof: EudiProof): Promise<string> {
-  return sha256Hex(`aregoland/proof-renew/v1|${proof.source}|${normalizeEudiProofValue(proof.value, proof.source)}`);
-}
-
-async function revealCommit(reveal: string): Promise<string> {
-  return sha256Hex(`aregoland/proof-commit/v1|${reveal}`);
 }
 
 /**
@@ -130,23 +121,14 @@ export async function mayReplaceAccountProof(
   stored: AccountProofRecord | null,
   incoming: AccountProofRecord | null,
 ): Promise<boolean> {
-  if (!incoming) return false;
-  if (!stored) return true;
-  if (incoming.fp === stored.fp) return incoming.commit === stored.commit;
-  for (const reveal of incoming.reveals) {
-    if (await revealCommit(reveal) === stored.commit) return true;
-  }
-  return false;
+  return ask<boolean>({ q: "may", stored: wire(stored ?? undefined), incoming: wire(incoming ?? undefined) });
 }
 
 /** A record from another device (pairing anchor). Stored only where it may stand. */
 export async function takeIncomingAccountProof(raw: unknown): Promise<boolean> {
-  const incoming = parseAccountProofRecord(raw);
-  if (!incoming) return false;
-  const stored = getAccountProofRecord();
-  if (stored && stored.fp === incoming.fp && stored.reveals.length >= incoming.reveals.length) return true;
-  if (!(await mayReplaceAccountProof(stored, incoming))) return false;
-  return storeAccountProofRecord(incoming);
+  const { ok, wrote } = act<{ ok: boolean; wrote: boolean }>({ op: "take", raw: wire(raw) });
+  if (wrote) announce();
+  return ok;
 }
 
 /**
@@ -159,19 +141,11 @@ export async function adoptOwnProof(
   proof: EudiProof,
   prevProof: EudiProof | null,
 ): Promise<"stored" | "same" | "kept"> {
-  if (!normalizeEudiProofValue(proof.value, proof.source)) return "kept";
-  const fp = await eudiProofFingerprint(proof);
-  const commit = await revealCommit(await proofReveal(proof));
-  const stored = getAccountProofRecord();
-  if (!stored) {
-    return storeAccountProofRecord({ v: 1, fp, commit, reveals: [] }) ? "stored" : "kept";
-  }
-  if (stored.fp === fp) return "same";
-  if (!prevProof) return "kept";
-  const prevReveal = await proofReveal(prevProof);
-  if (await revealCommit(prevReveal) !== stored.commit) return "kept";
-  const reveals = [...stored.reveals, prevReveal].slice(-MAX_REVEALS);
-  return storeAccountProofRecord({ v: 1, fp, commit, reveals }) ? "stored" : "kept";
+  const { ret, wrote } = act<{ ret: "stored" | "same" | "kept"; wrote: boolean }>({
+    op: "adopt", proof: wire(normalized(proof)), prev: wire(prevProof ? normalized(prevProof) : undefined),
+  });
+  if (wrote) announce();
+  return ret;
 }
 
 /**
@@ -179,9 +153,7 @@ export async function adoptOwnProof(
  * holds no fingerprint and accepts as before 2941cq.
  */
 export function suspensionFingerprintVerdict(fp: string): "match" | "differs" | "missing" {
-  const stored = getAccountProofRecord();
-  if (!stored) return "missing";
-  return stored.fp === fp ? "match" : "differs";
+  return ask<"match" | "differs" | "missing">({ q: "verdict", fp: wire(fp) });
 }
 
 /**
@@ -190,8 +162,5 @@ export function suspensionFingerprintVerdict(fp: string): "match" | "differs" | 
  * from). The issuing screen offers the suspension only then.
  */
 export async function ownProofMatchesAccount(proof: EudiProof | null): Promise<boolean> {
-  const stored = getAccountProofRecord();
-  if (!stored) return true;
-  if (!proof) return false;
-  return (await eudiProofFingerprint(proof)) === stored.fp;
+  return ask<boolean>({ q: "matches", proof: wire(proof ? normalized(proof) : undefined) });
 }

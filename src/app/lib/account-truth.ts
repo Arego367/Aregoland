@@ -49,6 +49,19 @@
 
 import { buildWhoamiUrl, type UserIdentity } from "@/app/auth/identity";
 import { isAccountDeletedAnswer } from "@/app/auth/account-ended";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3996a: what each question takes from the answer's body lives in the core's
+// account card (part `truth`, start module); here stay the signed address,
+// the fetch, the time limits and the HTTP statuses.
+
+/** The core's reading of `body` for one question; `null` = nothing reliable. */
+function read<T>(ask: string, body: unknown, id?: string): T | null {
+  const text = queryCard<string | null>(CoreCard.Account, {
+    truth: { ask, body: JSON.stringify(body ?? null), ...(id === undefined ? {} : { id: JSON.stringify(id) }) },
+  });
+  return text === null ? null : JSON.parse(text) as T;
+}
 
 export type AccountTruth =
   /** Der Server führt dieses Konto als gelöscht (410, Grabstein). */
@@ -99,18 +112,7 @@ export async function askAccountTruth(identity: UserIdentity, waitMs = ACCOUNT_T
     // 2941bj: a bare 410 (proxy, captive portal) is `unknown`, not `deleted`.
     if (await isAccountDeletedAnswer(r)) return { status: 'deleted' };
     if (!r.ok) return { status: 'unknown' };
-    const data = await r.json();
-    const fsk = (data as { fsk_stufe?: unknown })?.fsk_stufe;
-    if (typeof fsk !== 'number' || ![0, 6, 12, 16, 18].includes(fsk)) return { status: 'unknown' };
-    const alId = (data as { al_id?: unknown })?.al_id;
-    const alIdForced = (data as { al_id_forced?: unknown })?.al_id_forced;
-    const ageProven = (data as { age_proven?: unknown })?.age_proven;
-    return {
-      status: 'ok', fsk,
-      ...(typeof ageProven === 'number' ? { ageProven } : {}),
-      ...(typeof alId === 'string' && alId ? { alId } : {}),
-      ...(alIdForced && typeof alIdForced === 'object' ? { alIdForced } : {}),
-    };
+    return read<AccountTruth>('truth', await r.json()) ?? { status: 'unknown' };
   } catch {
     return { status: 'unknown' };
   } finally {
@@ -164,9 +166,7 @@ export async function askLinkedChildren(identity: UserIdentity): Promise<string[
   try {
     const r = await fetch(await buildWhoamiUrl(identity), { signal: AbortSignal.timeout(LINKED_CHILDREN_TIMEOUT_MS) });
     if (!r.ok) return null;
-    const list = ((await r.json()) as { linked_children?: unknown })?.linked_children;
-    if (!Array.isArray(list)) return null;
-    return list.map(c => (c as { child_id?: unknown })?.child_id).filter((id): id is string => typeof id === 'string');
+    return read<string[]>('children', await r.json());
   } catch {
     return null;
   }
@@ -205,11 +205,7 @@ export async function askGuardianStillLinked(identity: UserIdentity, guardianId:
     // folgt daraus nichts Unumkehrbares — nur die Rück-Sperre (Stufe 0).
     if (r.status === 404) return false;
     if (!r.ok) return null;
-    const data = (await r.json()) as { guardian_1?: unknown; guardian_2?: unknown } | null;
-    if (!data || typeof data !== 'object' || !('guardian_1' in data) || !('guardian_2' in data)) return null;
-    const slots = [data.guardian_1, data.guardian_2];
-    if (slots.some((g) => g !== null && typeof g !== 'string')) return null;
-    return slots.includes(guardianId);
+    return read<boolean>('guardianLinked', await r.json(), guardianId);
   } catch {
     return null;
   }
@@ -228,10 +224,7 @@ export async function askOwnGuardianSlots(identity: UserIdentity): Promise<{ gua
   try {
     const r = await fetch(await buildWhoamiUrl(identity));
     if (!r.ok) return null;
-    const data = (await r.json()) as { guardian_1?: unknown; guardian_2?: unknown; is_child?: unknown };
-    if (typeof data?.is_child !== 'boolean' || !('guardian_1' in data)) return null;
-    const guardians = [data.guardian_1, data.guardian_2].filter((g): g is string => typeof g === 'string' && g.length > 0);
-    return { guardians, isChild: data.is_child };
+    return read<{ guardians: string[]; isChild: boolean }>('slots', await r.json());
   } catch {
     return null;
   }
@@ -274,9 +267,7 @@ export async function askOwnGuardianConfirmed(identity: UserIdentity): Promise<b
   try {
     const r = await fetch(await buildWhoamiUrl(identity));
     if (!r.ok) return null;
-    const data = (await r.json()) as { guardian_confirmed?: unknown; is_child?: unknown } | null;
-    if (!data || typeof data.guardian_confirmed !== 'boolean' || typeof data.is_child !== 'boolean') return null;
-    return data.guardian_confirmed;
+    return read<boolean>('confirmed', await r.json());
   } catch {
     return null;
   }
@@ -294,11 +285,7 @@ export async function askChildNicknameSelfEdit(identity: UserIdentity, childId: 
     if (!childId) return null;
     const r = await fetch(await buildWhoamiUrl(identity));
     if (!r.ok) return null;
-    const list = ((await r.json()) as { linked_children?: unknown })?.linked_children;
-    if (!Array.isArray(list)) return null;
-    const row = list.find(c => (c as { child_id?: unknown })?.child_id === childId) as { nickname_self_edit?: unknown } | undefined;
-    if (!row || typeof row.nickname_self_edit !== 'boolean') return null;
-    return row.nickname_self_edit;
+    return read<boolean>('nickname', await r.json(), childId);
   } catch {
     return null;
   }
@@ -314,8 +301,7 @@ export async function askOwnAlId(identity: UserIdentity): Promise<string | null>
   try {
     const r = await fetch(await buildWhoamiUrl(identity));
     if (!r.ok) return null;
-    const alId = ((await r.json()) as { al_id?: unknown } | null)?.al_id;
-    return typeof alId === "string" && alId.trim() ? alId : null;
+    return read<string>('alId', await r.json());
   } catch {
     return null;
   }

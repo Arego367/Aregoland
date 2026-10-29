@@ -79,10 +79,14 @@ const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports'])
  * pairing payload and device list it signs (3906e), its succession graph by
  * the person index and every received device list (3906ae), its certificate by
  * every pairing payload and every received device list and house proof (3995a),
- * the founder rules by the receivers and the house screen (3995b).
+ * the founder rules by the receivers and the house screen (3995b), the
+ * account secret by the device sync and the cloud keys when they start, its
+ * rotation by the device list, the proof fingerprint by the pairing payload
+ * and the suspension check, the whoami readers by the inbox listener and the
+ * ended-account screen (all 3996a).
  * Card 2's other parts (and its read model) are in the cards module.
  */
-const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage', 'cert', 'founder']);
+const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage', 'cert', 'founder', 'secret', 'rotation', 'proofFp', 'truth']);
 
 /**
  * Card 11's parts that live in the START module (3893a): the groups, read by

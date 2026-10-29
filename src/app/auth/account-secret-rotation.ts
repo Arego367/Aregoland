@@ -62,17 +62,49 @@
  */
 
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
-import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { signData } from "@/app/auth/crypto";
 import {
   generateAccountSecret,
   getAccountSecret,
-  getAccountSecretRotatedAt,
   applyRotatedAccountSecret,
   clearPrevAccountSecret,
 } from "@/app/auth/account-secret";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { bytesToBase64Url, base64UrlToBytes, jwkFromRawPoint } from "@/app/lib/device-pairing";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3996a: the pending list, the frames, the signed strings, the inner record
+// and every check of a received frame live in the core's account card (part
+// `rotation`, start module); here stay signing, the one-time ECDH key, the
+// seal, the registry question, the account key's hand-over and the restart.
+
+function ask<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { rotation: question });
+}
+
+function act<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { rotation: action });
+}
+
+/** A value as JSON text across the border; `undefined` stays absent. */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
+
+/** A frame as it goes out (the core's member order). */
+function frameText(kind: "offer" | "request" | "deliver" | "ack", f: Record<string, unknown>): string {
+  return ask<string>({
+    q: "frame", kind,
+    from: wire(f.from), to: wire(f.to), rotatedAt: wire(f.rotatedAt),
+    sig: wire(f.sig), keyFp: wire(f.keyFp), eph: wire(f.eph), sealed: wire(f.sealed),
+  });
+}
+
+/** The string a side signs (`offer`, `request`, `secret`). */
+function signedData(form: "offer" | "request" | "secret", target: string, issuer: string, rotatedAt: string, extra?: string): string {
+  return JSON.parse(ask<string>({ q: "signed", form, target: wire(target), issuer: wire(issuer), rotatedAt: wire(rotatedAt), extra: wire(extra) })) as string;
+}
 
 /** Sende-Callback — device-sync reicht `mesh.sendTo` herein (kein Import-Zyklus). */
 export type RotationSend = (peerId: string, raw: string) => void;
@@ -82,6 +114,8 @@ const PENDING_KEY = localKey("aregoland_account_secret_rotation_pending", {
   stays: "transport",
   why: "Offene Zustell-Liste des Rotations-Handschlags, bis jedes Ziel-Gerät quittiert hat.",
 });
+// 3996a: read and written by the core (`rotation.rs`); the door is answered here.
+void PENDING_KEY;
 
 interface PendingRotation {
   rotatedAt: string;
@@ -89,23 +123,12 @@ interface PendingRotation {
 }
 
 function loadPending(): PendingRotation | null {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PendingRotation>;
-    if (typeof parsed?.rotatedAt !== "string" || !Array.isArray(parsed?.targets)) return null;
-    const targets = parsed.targets.filter((t): t is string => typeof t === "string" && !!t);
-    return targets.length ? { rotatedAt: parsed.rotatedAt, targets } : null;
-  } catch {
-    return null;
-  }
+  const text = ask<string | null>({ q: "pending" });
+  return text === null ? null : JSON.parse(text) as PendingRotation;
 }
 
 function savePending(p: PendingRotation | null): void {
-  try {
-    if (p) writeLocal(PENDING_KEY, JSON.stringify(p));
-    else localStorage.removeItem(PENDING_KEY);
-  } catch { /* Quota — nächster Versuch persistiert */ }
+  act({ op: "save", pending: p ? JSON.stringify(p) : undefined });
   emitRotationChanged();
 }
 
@@ -158,18 +181,6 @@ function finishRotation(): void {
       m.getDeviceSync().dropPrevKey();
     } catch { /* spätestens der nächste Start setzt ohne Vorgänger-Schlüssel auf */ }
   })();
-}
-
-// ── Kanonische Signatur-Zeichenketten (Sender und Empfänger bilden exakt dieselben) ──
-
-function offerData(targetId: string, issuerId: string, rotatedAt: string): string {
-  return `${targetId}secret-rotate-offer${issuerId}${rotatedAt}`;
-}
-function requestData(issuerId: string, targetId: string, rotatedAt: string, ephB64: string): string {
-  return `${issuerId}secret-rotate-request${targetId}${rotatedAt}${ephB64}`;
-}
-function secretData(targetId: string, issuerId: string, rotatedAt: string, secret: string): string {
-  return `${targetId}secret-rotate-secret${issuerId}${rotatedAt}${secret}`;
 }
 
 // ── Lazy-Zugriffe (device-sync/account-devices importieren dieses Modul — Zyklus vermeiden) ──
@@ -265,8 +276,7 @@ async function isStillLinked(deviceId: string): Promise<boolean> {
 export async function beginAccountSecretRotation(targetDeviceIds: string[]): Promise<{ keyRotated: boolean }> {
   const identity = loadIdentity();
   if (!identity) return { keyRotated: false };
-  const targets = Array.from(new Set(targetDeviceIds.filter((id) => id && id !== identity.deviceId)));
-  const rotatedAt = new Date().toISOString();
+  const { rotatedAt, targets } = JSON.parse(ask<string>({ q: "begin", me: wire(identity.deviceId), targets: wire(targetDeviceIds) })) as PendingRotation;
   applyRotatedAccountSecret(generateAccountSecret(), rotatedAt);
   // 1531: Ohne Ziele ist die Rotation im selben Atemzug fertig (Zwei-Geräte-Konto)
   // — dann braucht auch niemand die Lese-Gnadenfrist, und das entfernte Gerät ist
@@ -291,41 +301,30 @@ export async function beginAccountSecretRotation(targetDeviceIds: string[]): Pro
   return { keyRotated };
 }
 
-// Offer-Resends pro Ziel drosseln (onPeerReachable kann rasch mehrfach feuern).
-const offerSentAt = new Map<string, number>();
-const OFFER_THROTTLE_MS = 10_000;
-
 /**
  * ENTFERNER-Seite: ein eigenes Gerät ist frisch erreichbar — steht es noch auf
  * der Pendenz-Liste, den Handschlag (erneut) anbieten. Von device-sync.ts aus
  * `onPeerReachable` gerufen; No-op ohne offene Rotation.
  */
 export function nudgeRotationDelivery(peerId: string, send: RotationSend): void {
-  const pending = loadPending();
-  if (!pending || !pending.targets.includes(peerId)) return;
   const identity = loadIdentity();
   if (!identity) return;
-  const now = Date.now();
-  if (now - (offerSentAt.get(peerId) ?? 0) < OFFER_THROTTLE_MS) return;
-  offerSentAt.set(peerId, now);
+  // The core: still a target of the open rotation, and the brake (one offer
+  // per target in 10 s — `onPeerReachable` can fire in bursts).
+  const at = act<string | null>({ op: "nudge", peer: wire(peerId) });
+  if (at === null) return;
+  const rotatedAt = JSON.parse(at) as string;
   void (async () => {
     try {
       const sig = await signData(
         getSigningKey(identity),
-        offerData(peerId, identity.deviceId, pending.rotatedAt),
+        signedData("offer", peerId, identity.deviceId, rotatedAt),
       );
       // 1843: Welcher Konto-Schlüssel mitkommt. Nicht unterschrieben und nicht
       // nötig: er entscheidet nur, ob das Ziel noch einmal ANFRAGT — übernommen
       // wird ausschließlich, was im versiegelten `deliver` steckt.
       const keyFp = await currentAccountKeyFingerprint();
-      send(peerId, JSON.stringify({
-        _dsrot: "offer",
-        from: identity.deviceId,
-        to: peerId,
-        rotated_at: pending.rotatedAt,
-        sig,
-        ...(keyFp ? { key_fp: keyFp } : {}),
-      }));
+      send(peerId, frameText("offer", { from: identity.deviceId, to: peerId, rotatedAt, sig, keyFp }));
     } catch { /* nächstes Treffen versucht es erneut */ }
   })();
 }
@@ -346,30 +345,27 @@ export async function handleRotationFrame(
 ): Promise<void> {
   const identity = loadIdentity();
   if (!identity) return;
-  const kind = parsed._dsrot;
-  const from = typeof parsed.from === "string" ? parsed.from : null;
-  const to = typeof parsed.to === "string" ? parsed.to : null;
-  const rotatedAt = typeof parsed.rotated_at === "string" ? parsed.rotated_at : null;
-  if (!from || !to || !rotatedAt) return;
-  if (to !== identity.deviceId || from === identity.deviceId) return;
+  const me = wire(identity.deviceId);
+  const frame = wire(parsed);
+  // The core: addressed to this device, not from it, every member a text.
+  const head = ask<string | null>({ q: "head", frame, me });
+  if (head === null) return;
+  const { kind, from, rotatedAt } = JSON.parse(head) as { kind: string; from: string; rotatedAt: string };
+  const ack = () => frameText("ack", { from: identity.deviceId, to: from, rotatedAt });
 
   // ZIEL-Seite: Angebot — Aussteller verifizieren, Einmal-Schlüssel zurück.
   if (kind === "offer") {
-    const applied = getAccountSecretRotatedAt();
     const offeredKeyFp = typeof parsed.key_fp === "string" ? parsed.key_fp : "";
-    if (applied && applied >= rotatedAt && await holdsAccountKeyAtLeast(offeredKeyFp)) {
+    if (ask<boolean>({ q: "held", rotatedAt: wire(rotatedAt) }) && await holdsAccountKeyAtLeast(offeredKeyFp)) {
       // Diese (oder eine neuere) Rotation ist schon übernommen — nur quittieren,
       // damit der Entferner seine Pendenz schließt. 1843: aber nur, wenn auch der
       // Konto-Schlüssel schon da ist; sonst wird er unten neu angefragt.
-      send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
+      send(fromPeer, ack());
       return;
     }
     const issuerPub = await rosterPubkey(from);
     if (!issuerPub) return; // unbekannter Aussteller → keine Übernahme
-    const sigOk = await verifyAnyIdentitySignature(
-      issuerPub, String(parsed.sig ?? ""), offerData(identity.deviceId, from, rotatedAt),
-    ).catch(() => false);
-    if (!sigOk) return;
+    if (!ask<boolean>({ q: "offerSigned", frame, me, issuer: wire(issuerPub) })) return;
     // KERN gegen das entfernte Gerät als falschen Aussteller: es steht noch im
     // Roster, aber nicht mehr in der Registry — nur noch-verknüpfte dürfen rotieren.
     if (!(await isStillLinked(from))) return;
@@ -383,32 +379,21 @@ export async function handleRotationFrame(
       ephemeralKeys.set(`${from}:${rotatedAt}`, privJwk);
       const sig = await signData(
         getSigningKey(identity),
-        requestData(from, identity.deviceId, rotatedAt, ephB64),
+        signedData("request", identity.deviceId, from, rotatedAt, ephB64),
       );
-      send(fromPeer, JSON.stringify({
-        _dsrot: "request",
-        from: identity.deviceId,
-        to: from,
-        rotated_at: rotatedAt,
-        eph: ephB64,
-        sig,
-      }));
+      send(fromPeer, frameText("request", { from: identity.deviceId, to: from, rotatedAt, eph: ephB64, sig }));
     } catch { /* nächstes offer startet den Handschlag neu */ }
     return;
   }
 
   // ENTFERNER-Seite: signierte Anfrage eines Pendenz-Ziels — Geheimnis versiegeln.
   if (kind === "request") {
-    const pending = loadPending();
-    if (!pending || pending.rotatedAt !== rotatedAt || !pending.targets.includes(from)) return;
-    const ephB64 = typeof parsed.eph === "string" ? parsed.eph : null;
-    if (!ephB64) return;
+    // The core: a target of the open rotation, its one-time key, signed by it
+    // — nobody gets someone else's one-time key past this.
     const targetPub = await rosterPubkey(from);
-    if (!targetPub) return;
-    const sigOk = await verifyAnyIdentitySignature(
-      targetPub, String(parsed.sig ?? ""), requestData(identity.deviceId, from, rotatedAt, ephB64),
-    ).catch(() => false);
-    if (!sigOk) return; // niemand kann sich einen fremden Einmal-Schlüssel erschleichen
+    const eph = ask<string | null>({ q: "request", frame, me, target: wire(targetPub ?? undefined) });
+    if (eph === null) return;
+    const ephB64 = JSON.parse(eph) as string;
     const secret = getAccountSecret();
     if (!secret) return;
     try {
@@ -416,30 +401,21 @@ export async function handleRotationFrame(
       if (!ephJwk) return;
       const innerSig = await signData(
         getSigningKey(identity),
-        secretData(from, identity.deviceId, rotatedAt, secret),
+        signedData("secret", from, identity.deviceId, rotatedAt, secret),
       );
       // 1843: Der aktuelle Konto-Schlüssel samt Kette reist im selben Umschlag.
       let accountKey: unknown = null;
       try {
         const { getAccountKeyRecordForRotation } = await import("@/app/lib/account-key");
-        const rec = getAccountKeyRecordForRotation();
-        if (rec && (rec.lineage?.length ?? 0) > 0) accountKey = rec;
+        accountKey = getAccountKeyRecordForRotation();
       } catch { /* ohne Schlüssel — das Ziel fragt beim nächsten Angebot neu */ }
-      const sealed = await encryptStringForRecipient(from, ephJwk, JSON.stringify({
-        v: 1,
-        secret,
-        rotated_at: rotatedAt,
-        issuer: identity.deviceId,
-        sig: innerSig,
-        ...(accountKey ? { account_key: accountKey } : {}),
-      }));
-      send(fromPeer, JSON.stringify({
-        _dsrot: "deliver",
-        from: identity.deviceId,
-        to: from,
-        rotated_at: rotatedAt,
-        sealed,
-      }));
+      // The core takes the key only with a lineage (`rec.lineage.length > 0`).
+      const inner = ask<string>({
+        q: "inner", secret: wire(secret), rotatedAt: wire(rotatedAt), issuer: wire(identity.deviceId), sig: wire(innerSig),
+        accountKey: wire(accountKey ?? undefined),
+      });
+      const sealed = await encryptStringForRecipient(from, ephJwk, inner);
+      send(fromPeer, frameText("deliver", { from: identity.deviceId, to: from, rotatedAt, sealed }));
     } catch { /* nächster Anlauf über offer/request */ }
     return;
   }
@@ -449,28 +425,23 @@ export async function handleRotationFrame(
     const ephPriv = ephemeralKeys.get(`${from}:${rotatedAt}`);
     const sealed = typeof parsed.sealed === "string" ? parsed.sealed : null;
     if (!ephPriv || !sealed) return;
-    let inner: Record<string, unknown>;
+    let opened: string;
     try {
-      inner = JSON.parse(await decryptStringFromSender(ephPriv, identity.deviceId, sealed)) as Record<string, unknown>;
+      opened = await decryptStringFromSender(ephPriv, identity.deviceId, sealed);
     } catch {
       return;
     }
-    if (!inner || inner.v !== 1) return;
-    const secret = typeof inner.secret === "string" ? inner.secret : null;
-    if (!secret || inner.rotated_at !== rotatedAt || inner.issuer !== from) return;
+    // The core: the issuer's record for exactly this frame, signed by it.
     const issuerPub = await rosterPubkey(from);
-    if (!issuerPub) return;
-    const sigOk = await verifyAnyIdentitySignature(
-      issuerPub, String(inner.sig ?? ""), secretData(identity.deviceId, from, rotatedAt, secret),
-    ).catch(() => false);
-    if (!sigOk) return;
+    const taken = ask<string | null>({ q: "deliver", frame, me, inner: opened, issuer: wire(issuerPub ?? undefined) });
+    if (taken === null) return;
+    const { secret, accountKey } = JSON.parse(taken) as { secret: string; accountKey?: unknown };
     ephemeralKeys.delete(`${from}:${rotatedAt}`);
     // 1843: Aussteller und Geheimnis sind geprüft — jetzt, und nur jetzt, darf
     // der mitgeschickte Konto-Schlüssel herein. Vor dem Neustart des Abgleichs,
     // damit der neue Schlüssel schon gilt, wenn er wieder Listen verschickt.
-    await adoptDeliveredAccountKey(inner.account_key);
-    const applied = getAccountSecretRotatedAt();
-    if (!applied || applied < rotatedAt) {
+    await adoptDeliveredAccountKey(accountKey);
+    if (!ask<boolean>({ q: "held", rotatedAt: wire(rotatedAt) })) {
       applyRotatedAccountSecret(secret, rotatedAt);
       // Eine evtl. schon angelaufene „Abgleich gestört"-Beweislage stammt aus dem
       // Schlüssel-Übergang — mit dem frischen Geheimnis ist sie wertlos.
@@ -481,23 +452,21 @@ export async function handleRotationFrame(
       } catch { /* rein kosmetisch */ }
       // Ack raus, DANN neu aufsetzen — kleiner Versatz, damit der Frame die
       // Leitung noch verlässt, bevor der Mesh-Neuaufbau sie schließt.
-      send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
+      send(fromPeer, ack());
       setTimeout(() => { void restartDeviceSync(); }, 500);
       return;
     }
-    send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
+    send(fromPeer, ack());
     return;
   }
 
   // ENTFERNER-Seite: Quittung — Ziel aus der Pendenz streichen.
   if (kind === "ack") {
-    const pending = loadPending();
-    if (!pending || pending.rotatedAt !== rotatedAt) return;
-    const rest = pending.targets.filter((t) => t !== from);
+    const left = act<"none" | "rest" | "last">({ op: "ack", from: wire(from), rotatedAt: wire(rotatedAt) });
     // 1531: Das letzte Ziel hat quittiert → alle eigenen Geräte senden mit dem
     // neuen Geheimnis, die Lese-Gnadenfrist hat ihren Zweck erfüllt.
-    if (rest.length) savePending({ rotatedAt: pending.rotatedAt, targets: rest });
-    else finishRotation();
+    if (left === "rest") emitRotationChanged();
+    else if (left === "last") finishRotation();
     return;
   }
 }
