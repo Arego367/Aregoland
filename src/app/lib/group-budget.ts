@@ -238,8 +238,8 @@ export function loadBudgetLedger(groupId: string, memberDeviceId: string, at = t
 
 /** Noch frei = Gutschriften − Ausgaben (in Cent). */
 export function budgetBalanceCents(groupId: string, memberDeviceId: string, at = today()): number {
-  // As the web summed: a stored amount that is text turns the sum into a
-  // text; a non-finite sum crosses by its name.
+  // 4004d: a stored amount that is no number is skipped in the sum; a
+  // non-finite sum crosses by its name.
   const sum = circleAsk<number | string | { nonFinite: string }>("groupBudget", { q: "balance", groupId, memberDeviceId, at });
   return (typeof sum === "object" && sum !== null ? Number(sum.nonFinite) : sum) as number;
 }

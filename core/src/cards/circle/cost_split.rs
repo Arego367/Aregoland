@@ -47,6 +47,15 @@ use crate::viewmodel::{Context, CoreError};
 /// At most this many items of one group per list, live and removal marks
 /// (2950b): a NEW item beyond it is refused, nothing already here goes.
 const MAX_ITEMS_PER_GROUP: usize = 2000;
+/// 4004d: what a MEMBER may bring stops this many items below the cap, so a
+/// member who fills a group's list never blocks my own new items there.
+const MEMBER_RESERVE: usize = 100;
+/// 4004d: the lengths a received or own item may carry (UTF-16 units, as
+/// JavaScript counts) — the ids and names as the other circle parts
+/// (`area::ID_MAX`, `area::NAME_MAX`), the note as the Pinnwand's text.
+const NOTE_MAX: usize = 2000;
+const MIME_MAX: usize = 100;
+const STAMP_MAX: usize = 64;
 /// An amount in cents: at most ten million euros (2950b) — every sum the
 /// debt overview builds stays a safe integer.
 const MAX_COST_CENTS: f64 = 1_000_000_000.0;
@@ -277,9 +286,35 @@ fn write(cx: &Context, ask: &Ask, key: &LocalKey, items: Vec<Jv>) -> Run<bool> {
 }
 
 /// `groupHasRoom(all, groupId)`: fewer than 2000 items of the group
-/// (`x?.groupId === groupId`).
-fn group_has_room(all: &[Jv], group: Option<&Jv>) -> bool {
-    all.iter().filter(|x| jsx::same(jsx::get(Some(x), "groupId"), group)).count() < MAX_ITEMS_PER_GROUP
+/// (`x?.groupId === groupId`); from a member (4004d) fewer than 2000 minus
+/// the reserve.
+fn group_has_room(all: &[Jv], group: Option<&Jv>, from_member: bool) -> bool {
+    let cap = if from_member { MAX_ITEMS_PER_GROUP - MEMBER_RESERVE } else { MAX_ITEMS_PER_GROUP };
+    all.iter().filter(|x| jsx::same(jsx::get(Some(x), "groupId"), group)).count() < cap
+}
+
+/// 4004d: a text member longer than `max` (absent or not a text passes —
+/// the form rules decide those).
+fn too_long(v: Option<&Jv>, max: usize) -> bool {
+    matches!(v, Some(Jv::Str(s)) if s.len() > max)
+}
+
+/// 4004d: every text an item carries within its length — ids, names, note,
+/// receipt, stamps, and each participant's device id and name.
+fn within_lengths(item: &Jv) -> bool {
+    let f = |k: &str| jsx::get(Some(item), k);
+    let ids = ["id", "groupId", "createdBy", "payerDeviceId", "fromDeviceId", "toDeviceId", "receiptId"];
+    let names = ["payerName", "fromName", "toName"];
+    if ids.iter().any(|k| too_long(f(k), area::ID_MAX)) || names.iter().any(|k| too_long(f(k), area::NAME_MAX)) {
+        return false;
+    }
+    if too_long(f("note"), NOTE_MAX) || too_long(f("receiptMime"), MIME_MAX) || too_long(f("createdAt"), STAMP_MAX) || too_long(f("updatedAt"), STAMP_MAX) {
+        return false;
+    }
+    match f("participants") {
+        Some(Jv::Arr(ps)) => ps.iter().all(|p| !too_long(jsx::get(Some(p), "deviceId"), area::ID_MAX) && !too_long(jsx::get(Some(p), "name"), area::NAME_MAX)),
+        _ => true,
+    }
 }
 
 /// `list.filter((x) => x.groupId === groupId && !x.deleted)` (throws on `null`).
@@ -636,14 +671,16 @@ pub fn act(cx: &Context, a: CostAction) -> Result<Value, CoreError> {
     let r = (|| -> Run<Value> {
         match a {
             CostAction::Create { group_id, input, device_id, .. } => create(cx, ask, &group_id, area::value(input)?, area::value(device_id)?, now),
-            CostAction::Remove { id, .. } => mutate(cx, ask, &keys::AREGOLAND_COST_EXPENSES, &id, |_| true, |o| {
+            // 4004d: an expense already removed is not stamped again.
+            CostAction::Remove { id, .. } => mutate(cx, ask, &keys::AREGOLAND_COST_EXPENSES, &id, |e| !jsx::truthy(jsx::get(Some(e), "deleted")), |o| {
                 o.set("deleted", Some(Jv::Bool(true)));
                 o.set("updatedAt", Some(iso_now(now)));
             }),
             CostAction::Claim { group_id, from, to, amount, device_id, .. } => {
                 claim(cx, ask, &group_id, area::value(from)?, area::value(to)?, area::value(amount)?, area::value(device_id)?, now)
             }
-            CostAction::Confirm { id, .. } => mutate(cx, ask, &keys::AREGOLAND_COST_SETTLEMENTS, &id, |s| is_claimed(s), |o| {
+            // 4004d: a retracted settlement is not confirmed.
+            CostAction::Confirm { id, .. } => mutate(cx, ask, &keys::AREGOLAND_COST_SETTLEMENTS, &id, |s| is_claimed(s) && !jsx::truthy(jsx::get(Some(s), "deleted")), |o| {
                 o.set("status", Some(Jv::s("confirmed")));
                 o.set("updatedAt", Some(iso_now(now)));
             }),
@@ -661,7 +698,7 @@ pub fn act(cx: &Context, a: CostAction) -> Result<Value, CoreError> {
                     return no();
                 }
                 let Some(clean) = clean_item(&kind, item.as_ref(), now) else { return no() };
-                if !merge_by_id(cx, ask, &key_of(&kind), &clean, now)? {
+                if !merge_by_id(cx, ask, &key_of(&kind), &clean, sender.is_some(), now)? {
                     return no();
                 }
                 Ok(json!({ "ok": true, "clean": clean.text() }))
@@ -693,10 +730,15 @@ fn is_claimed(s: &Jv) -> bool {
     jsx::same(jsx::get(Some(s), "status"), Some(&Jv::s("claimed")))
 }
 
-/// The bounds `createExpense` and `claimSettlement` share: `Math.round(x)`,
-/// a safe integer of at least one cent and at most 1e9.
+/// The bounds `createExpense` and `claimSettlement` share: a real finite
+/// number (4004d: no text, no list — `Math.round` took `' 0x10 '` and `[7]`),
+/// `Math.round(x)`, a safe integer of at least one cent and at most 1e9.
 fn own_cents(v: Option<&Jv>) -> Option<f64> {
-    let n = js_round(to_number(v));
+    let Some(Jv::Num(x)) = v else { return None };
+    if !x.is_finite() {
+        return None;
+    }
+    let n = js_round(*x);
     (is_cost_cents(Some(&Jv::Num(n))) && n > 0.0).then_some(n)
 }
 
@@ -767,8 +809,12 @@ fn claim(cx: &Context, ask: &mut Ask, group_id: &str, from: Option<Jv>, to: Opti
 
 /// An own new item: room in its group, pushed, stored — else `null`.
 fn add_own(cx: &Context, ask: &mut Ask, key: &LocalKey, group_id: &str, item: Jv) -> Run<Value> {
+    // 4004d: what this device stores, every member takes — the same lengths.
+    if !within_lengths(&item) {
+        return Ok(Value::Null);
+    }
     let mut all = read(cx, key);
-    if !group_has_room(&all, Some(&Jv::s(group_id))) {
+    if !group_has_room(&all, Some(&Jv::s(group_id)), false) {
         return Ok(Value::Null);
     }
     all.push(item.clone());
@@ -866,7 +912,8 @@ fn clean_item(kind: &str, item: Option<&Jv>, now: f64) -> Option<Jv> {
         o.set("toName", Some(wire_name(f("toName"))));
         o.set("status", Some(Jv::s(if jsx::same(f("status"), Some(&Jv::s("confirmed"))) { "confirmed" } else { "claimed" })));
     }
-    Some(o.done())
+    // 4004d: an over-long text makes the whole item malformed.
+    Some(o.done()).filter(within_lengths)
 }
 
 /// `costItemRefusal(kind, item, senderDeviceId)` (2950b): why a received
@@ -895,7 +942,15 @@ fn refusal(cx: &Context, ask: &mut Ask, kind: &str, item: Option<&Jv>, sender: O
     if !stamp::acceptable(ask, c("updatedAt"), now) {
         return Ok(Some("future"));
     }
-    let Some(sender) = sender else { return Ok(None) };
+    let Some(sender) = sender else {
+        // 4004d: from my own device too, no item changes its group by its id.
+        let all = read(cx, &key_of(kind));
+        let stored = area::find_index(&all, c("id"))?.map(|i| &all[i]);
+        if stored.is_some_and(|st| !jsx::same(jsx::get(Some(st), "groupId"), c("groupId"))) {
+            return Ok(Some("unauthorized"));
+        }
+        return Ok(None);
+    };
     // `isSameActor(deviceId, sender)`: the device itself, or proven on its account.
     let is = |ask: &mut Ask, named: Option<&Jv>| jsx::truthy(named) && (jsx::same(named, Some(sender)) || ask.account_proven(named, Some(sender)));
     let all = read(cx, &key_of(kind));
@@ -937,12 +992,12 @@ fn refusal(cx: &Context, ask: &mut Ask, kind: &str, item: Option<&Jv>, sender: O
 /// `mergeById(key, clean)`: union by id + LWW over `updatedAt` read as a
 /// time (2950b/c); a NEW item needs room in its group; `false` also means
 /// „stored nowhere".
-fn merge_by_id(cx: &Context, ask: &mut Ask, key: &LocalKey, clean: &Jv, now: f64) -> Run<bool> {
+fn merge_by_id(cx: &Context, ask: &mut Ask, key: &LocalKey, clean: &Jv, from_member: bool, now: f64) -> Run<bool> {
     let c = |k: &str| jsx::get(Some(clean), k);
     let mut all = read(cx, key);
     match area::find_index(&all, c("id"))? {
         None => {
-            if !group_has_room(&all, c("groupId")) {
+            if !group_has_room(&all, c("groupId"), from_member) {
                 return Ok(false);
             }
             all.push(clean.clone());

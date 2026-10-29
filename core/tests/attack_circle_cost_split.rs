@@ -9,8 +9,9 @@
 //! The debt overview must finish and stay balanced on whatever lies in the
 //! store.
 //!
-//! Where today's web code has no limit (the length of ids, notes, names and
-//! receipt ids), the tests pin what happens — they do not invent one.
+//! The fixes the CEO decided after the port (4004d: lengths, a flood's
+//! reserve, a retracted settlement, a second removal, a move by an own
+//! device, own amounts) stand in `attack_circle_cost_split_fixes.rs`.
 //!
 //! The rig answers the core's questions strictly: two device ids are one
 //! account only when they are equal (no proof anywhere), `Date.parse` reads
@@ -235,7 +236,7 @@ fn stamps_ahead_and_replays_change_nothing() {
 }
 
 #[test]
-fn bounds_hold_and_unbounded_fields_are_pinned() {
+fn bounds_hold() {
     let mut r = rig();
     let e = |over: Value| {
         let mut x = expense("eb", "anna", NOW - MIN);
@@ -257,39 +258,10 @@ fn bounds_hold_and_unbounded_fields_are_pinned() {
         assert!(!r.received("expense", &e(bad), "anna"));
     }
     assert_eq!(r.stored(EXP), None);
-    // No limit in the web code: an id of 10 000 units, a note of 100 000, a
-    // name of 50 000 and a receipt id of 10 000 are kept as they came
-    // (finding for the CEO, not invented here).
-    let long = e(json!({
-        "id": "i".repeat(10_000), "note": "n".repeat(100_000), "payerName": "p".repeat(50_000), "receiptId": "r".repeat(10_000),
-        "participants": [{ "deviceId": "d".repeat(10_000), "name": "x".repeat(50_000) }],
-    }));
-    assert!(r.received("expense", &long, "anna"));
-    let kept = &r.list(EXP)[0];
-    assert_eq!(kept["id"].as_str().unwrap().len(), 10_000);
-    assert_eq!(kept["note"].as_str().unwrap().len(), 100_000);
-    assert_eq!(kept["participants"][0]["name"].as_str().unwrap().len(), 50_000);
+    // Over-long texts: `attack_circle_cost_split_fixes.rs` (4004d).
     // Duplicate participants: the first wins, so the split always adds up.
     assert!(r.received("expense", &e(json!({ "id": "dup", "participants": [{ "deviceId": "anna" }, { "deviceId": "anna", "shares": 5000 }, { "deviceId": "ben" }] })), "anna"));
     assert_eq!(r.item(EXP, "dup")["participants"], json!([{ "deviceId": "anna", "name": "" }, { "deviceId": "ben", "name": "" }]));
-}
-
-#[test]
-fn a_flood_stops_at_the_cap_and_only_in_its_group() {
-    let mut r = rig();
-    // 1999 lie in the store already; the 2000th still comes in, the next not.
-    let seeded: Vec<Value> = (0..1999).map(|i| expense(&format!("f{i}"), "ben", NOW - MIN)).collect();
-    r.put(EXP, &Value::Array(seeded).to_string());
-    assert!(r.received("expense", &expense("f1999", "ben", NOW - MIN), "ben"));
-    assert!(!r.received("expense", &expense("f2000", "ben", NOW - MIN), "ben"));
-    // My own new expense in that group is refused too (`null`) — the flood
-    // is the group's, nothing of mine is thrown away for it.
-    let mine = r.run(true, json!({ "op": "create", "groupId": "g1", "input": json!({ "note": "x", "amountCents": 5, "participants": [] }).to_string(), "deviceId": "\"me\"" })).unwrap();
-    assert_eq!(mine, Value::Null);
-    // Another group has room; an existing item still takes its newer state.
-    assert!(r.received("expense", &with(expense("o1", "anna", NOW - MIN), "groupId", json!("g2")), "anna"));
-    assert!(r.received("expense", &with(expense("f0", "ben", NOW), "note", json!("neu")), "ben"));
-    assert_eq!(r.list(EXP).len(), 2001);
 }
 
 #[test]

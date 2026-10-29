@@ -62,6 +62,26 @@ const CREDIT_ID_PREFIX: &str = "gb-";
 /// 2950b: live rows ONE member may hold in ONE group (received; the own
 /// entry checks the same bound). My own devices are exempt.
 const MAX_INCOMING_ENTRIES_PER_MEMBER: usize = 3000;
+/// 4004d: the lengths a config or an expense may carry (UTF-16 units) — ids
+/// as the other circle parts (`area::ID_MAX`), the note as the Pinnwand's
+/// text, a stamp as long as any date text needs.
+const NOTE_MAX: usize = 2000;
+const STAMP_MAX: usize = 64;
+
+/// 4004d: a text member longer than `max` (absent or not a text passes —
+/// the form rules decide those).
+fn too_long(v: Option<&Jv>, max: usize) -> bool {
+    matches!(v, Some(Jv::Str(s)) if s.len() > max)
+}
+
+/// 4004d: the texts of a config or an expense within their lengths.
+fn within_lengths(v: &Jv) -> bool {
+    let f = |k: &str| jsx::get(Some(v), k);
+    !["id", "groupId", "memberDeviceId"].iter().any(|k| too_long(f(k), area::ID_MAX))
+        && !too_long(f("note"), NOTE_MAX)
+        && !["createdAt", "updatedAt", "startDate"].iter().any(|k| too_long(f(k), STAMP_MAX))
+}
+
 /// What `toISOString` gives for 0 (`isBudgetItemMalformed`).
 const EPOCH_ISO: &str = "1970-01-01T00:00:00.000Z";
 
@@ -270,7 +290,7 @@ fn non_empty_str(v: Option<&Jv>) -> bool {
 fn valid_config_shape(ask: &mut Ask, c: Option<&Jv>, now: f64) -> bool {
     let Some(c) = c.filter(|c| c.truthy()) else { return false };
     let f = |k: &str| jsx::get(Some(c), k);
-    if !non_empty_str(f("groupId")) || !non_empty_str(f("memberDeviceId")) {
+    if !non_empty_str(f("groupId")) || !non_empty_str(f("memberDeviceId")) || !within_lengths(c) {
         return false;
     }
     if !int_in(f("amountCents"), 0.0, MAX_AMOUNT_CENTS) {
@@ -308,7 +328,7 @@ fn stored_credits_of(ledger: &[Jv], g: Option<&Jv>, m: Option<&Jv>) -> Result<Ve
     Ok(out)
 }
 
-/// `Math.min(MAX, Math.max(0, Math.round(n)))`.
+/// `Math.min(MAX, Math.max(0, Math.round(n)))` — since 4004d only over a finite number of at least 0.
 fn clamp_amount(v: Option<&Jv>) -> f64 {
     let r = credit::round(credit::to_number(v));
     if r.is_nan() {
@@ -326,6 +346,12 @@ fn set(cx: &Context, ask: &mut Ask, input: Option<&Jv>, today: &Jv, now: f64) ->
     let g = jsx::prop(input, "groupId")?.cloned();
     let m = jsx::prop(input, "memberDeviceId")?.cloned();
     let i = |k: &str| jsx::get(input, k);
+    // 4004d: the amount is a real finite number of at least 0 — `-5`,
+    // `null` or a text are refused, not stored as 0 (above the most it is
+    // still capped).
+    if !matches!(i("amountCents"), Some(Jv::Num(n)) if n.is_finite() && *n >= 0.0) {
+        return Ok(Value::Null);
+    }
     let prev = config_of(&read_configs(cx), g.as_ref(), m.as_ref());
     let (history, carried) = if prev.truthy() {
         let stored = stored_credits_of(&read_ledger(cx), g.as_ref(), m.as_ref())?;
@@ -540,6 +566,11 @@ fn balance(list: &[Jv]) -> Jv {
     for e in list {
         let kind = jsx::get(Some(e), "kind");
         let amount = jsx::get(Some(e), "amountCents");
+        // 4004d: an amount that is no number (a stored text) is skipped, as
+        // the debt overview does — the balance stays a number.
+        if !matches!(amount, Some(Jv::Num(_))) {
+            continue;
+        }
         if kind.is_some_and(|k| k.is_str("credit")) {
             sum = credit::add(Some(&sum), amount);
         } else if kind.is_some_and(|k| k.is_str("expense")) {
@@ -552,7 +583,9 @@ fn balance(list: &[Jv]) -> Jv {
 /// `addBudgetExpense(input)`: my own expense against my own allowance, the
 /// row for the fan-out — or `null` (bounds, quota, not stored).
 fn add_expense(cx: &Context, ask: &mut Ask, input: Option<&Jv>, today: &Jv, now: f64) -> Run<Value> {
-    let amount = credit::round(credit::to_number(jsx::prop(input, "amountCents")?));
+    // 4004d: a real finite number — no text, no list (`Math.round` took them).
+    let Some(Jv::Num(raw)) = jsx::prop(input, "amountCents")?.cloned() else { return Ok(Value::Null) };
+    let amount = credit::round(raw);
     // 2950f: the same bounds as on receipt.
     if !credit::is_safe_integer(amount) || amount <= 0.0 || amount > MAX_EXPENSE_CENTS {
         return Ok(Value::Null);
@@ -577,6 +610,10 @@ fn add_expense(cx: &Context, ask: &mut Ask, input: Option<&Jv>, today: &Jv, now:
     e.set("createdAt", Some(at.clone()));
     e.set("updatedAt", Some(at));
     let entry = e.done();
+    // 4004d: what this device stores, every member takes — the same lengths.
+    if !within_lengths(&entry) {
+        return Ok(Value::Null);
+    }
     let mut ledger = read_ledger(cx);
     if live_entries_of(&ledger, entry.get("groupId"), entry.get("memberDeviceId"))? >= MAX_INCOMING_ENTRIES_PER_MEMBER {
         return Ok(Value::Null);
@@ -595,6 +632,10 @@ fn remove_expense(cx: &Context, ask: &mut Ask, id: Option<&Jv>, owner: Option<&J
     let Some(i) = area::find_index(&ledger, id)? else { return Ok(Value::Null) };
     let local = &ledger[i];
     if !jsx::get(Some(local), "kind").is_some_and(|k| k.is_str("expense")) || !jsx::same(jsx::get(Some(local), "memberDeviceId"), owner) {
+        return Ok(Value::Null);
+    }
+    // 4004d: an expense already removed is not stamped again.
+    if jsx::truthy(jsx::get(Some(local), "deleted")) {
         return Ok(Value::Null);
     }
     let mut o = Lit::new();
@@ -616,7 +657,7 @@ fn entry_malformed(ask: &mut Ask, raw: Option<&Jv>) -> bool {
     let Some(e) = raw.filter(|e| e.truthy() && matches!(e, Jv::Obj(_) | Jv::Arr(_))) else { return true };
     let f = |k: &str| jsx::get(Some(e), k);
     let Some(Jv::Str(id)) = f("id") else { return true };
-    if id.is_empty() || !non_empty_str(f("groupId")) || !non_empty_str(f("memberDeviceId")) {
+    if id.is_empty() || !non_empty_str(f("groupId")) || !non_empty_str(f("memberDeviceId")) || !within_lengths(e) {
         return true;
     }
     if !f("kind").is_some_and(|k| k.is_str("expense")) || !id.starts_with(&u16s(EXPENSE_ID_PREFIX)) {

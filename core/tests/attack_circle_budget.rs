@@ -7,9 +7,9 @@
 //! not theirs — and nothing must panic. The ledger and the balance must
 //! finish on whatever lies in the store.
 //!
-//! Where today's web code has no limit (the length of ids and notes) or
-//! answers oddly (a stored amount that is text turns the balance into a
-//! text), the tests pin what happens — they do not invent a rule.
+//! The fixes the CEO decided after the port (4004d: lengths, a text amount
+//! in the balance, a second removal, own amounts, a config's amount) stand
+//! in `attack_circle_budget_fixes.rs`.
 //!
 //! The rig answers the core's questions strictly: two device ids are one
 //! account only when they are equal (no proof anywhere), `Date.parse` reads
@@ -191,7 +191,7 @@ fn stamps_ahead_and_replays_change_nothing() {
 }
 
 #[test]
-fn bounds_hold_and_unbounded_fields_are_pinned() {
+fn bounds_hold() {
     let mut r = rig();
     for amount in [json!(0), json!(-5), json!(1.5), json!(1_000_001), json!("500"), json!(null)] {
         assert!(!r.received("entry", &with(expense("gbe-b", "anna", NOW - MIN), "amountCents", amount), "anna"));
@@ -204,10 +204,7 @@ fn bounds_hold_and_unbounded_fields_are_pinned() {
     }
     assert_eq!(r.stored(LED), None);
     assert_eq!(r.stored(CFG), None);
-    // Pinned (no limit today): an over-long id and note are kept as sent.
-    let id = format!("gbe-{}", "x".repeat(100_000));
-    assert!(r.received("entry", &with(expense(&id, "anna", NOW - MIN), "note", json!("n".repeat(100_000))), "anna"));
-    assert_eq!(r.entry(&id).unwrap()["note"].as_str().unwrap().len(), 100_000);
+    // Over-long texts: `attack_circle_budget_fixes.rs` (4004d).
 }
 
 #[test]
@@ -238,9 +235,7 @@ fn the_ledger_and_the_balance_finish_on_any_store() {
     r.put(CFG, &huge.to_string());
     assert!(r.ledger_of("g1", "anna").is_empty());
     assert_eq!(r.balance("g1", "anna"), json!(0));
-    // Pinned (as the web): a stored amount that is text turns the balance into a text.
-    r.put(LED, &json!([{ "id": "gbe-t", "groupId": "g1", "memberDeviceId": "ben", "kind": "credit", "amountCents": "5", "date": "2026-10-01" }]).to_string());
-    assert!(r.balance("g1", "ben").is_string());
+    // A stored amount that is text: `attack_circle_budget_fixes.rs` (4004d).
     // Garbage rows and a store that is no list.
     r.put(LED, r#"[1,"x",{},{"groupId":"g1","memberDeviceId":"ben","kind":"expense","amountCents":1e999,"date":"2026-10-01"}]"#);
     let _ = r.balance("g1", "ben");
