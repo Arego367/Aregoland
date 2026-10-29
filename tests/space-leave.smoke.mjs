@@ -23,9 +23,10 @@
 // Runs as:  npx tsx tests/space-leave.smoke.mjs
 
 const ls = new Map();
+const writes = [];
 globalThis.localStorage = {
   getItem: (k) => (ls.has(k) ? ls.get(k) : null),
-  setItem: (k, v) => ls.set(k, String(v)),
+  setItem: (k, v) => { writes.push(k); ls.set(k, String(v)); },
   removeItem: (k) => ls.delete(k),
   clear: () => ls.clear(),
   key: (i) => Array.from(ls.keys())[i] ?? null,
@@ -127,6 +128,10 @@ ok(!spaceNow("space-S"), "2: the house is cleared on this device");
 ok(await sync.sendPendingLeaves(NOW + 60_000) === 1 && posts.length === pend.targets.length && posts.every((p) => p.from === G.deviceId),
   "2: the parked request still goes to every target as the device that signed it");
 ok(JSON.stringify(sync.pendingLeaveOf("space-S").runDays) === JSON.stringify(["2026-10-18"]), "2: the day counts as one run (not each post)");
+// 4086: a second send the same day changes nothing, so the list is not rewritten.
+writes.length = 0;
+ok(await sync.sendPendingLeaves(NOW + 120_000) === 1 && !writes.includes("aregoland_space_leave_pending"),
+  "2: a send on a day already counted leaves the parked list unwritten");
 const memberDevice = snapshot();
 posts.length = 0;
 ok(await sync.sendPendingLeaves(NOW + 8 * DAY) === 0 && posts.length === 0 && !sync.pendingLeaveOf("space-S"),

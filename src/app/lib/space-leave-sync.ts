@@ -199,9 +199,14 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
       if (!any) continue;
       posted++;
       const day = dayOf(now);
-      writePending(readPending().map((x) => (x.spaceId === p.spaceId && !x.runDays.includes(day)
-        ? { ...x, runDays: [...x.runDays, day] }
-        : x)));
+      // 4086: only a new day changes the list — the freund PC rewrote ~107k
+      // characters for every request posted (×120 in 300 s), unchanged.
+      const list = readPending();
+      if (list.some((x) => x.spaceId === p.spaceId && !x.runDays.includes(day))) {
+        writePending(list.map((x) => (x.spaceId === p.spaceId && !x.runDays.includes(day)
+          ? { ...x, runDays: [...x.runDays, day] }
+          : x)));
+      }
     }
     return posted;
   })().finally(() => { sending = null; });
