@@ -13,9 +13,9 @@
 //!
 //! Compared in milliseconds, never as text. `Date.parse` is [`Ask::date_parse`].
 //!
-//! `area-stamp.ts` stays on the web too while other areas (poll, timetable,
-//! the area switches, Kochen's shared meals) still run there; it moves away
-//! with the last of them.
+//! Both modules read it (the area switches in the start module, 4005).
+//! `area-stamp.ts` stays on the web while cost split, budget, timetable, food
+//! offers, Kochen's shared meals and pocket money read it there.
 
 use super::ask::Ask;
 use crate::jsv::jv::Jv;

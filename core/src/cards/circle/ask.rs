@@ -1,4 +1,4 @@
-//! What the area parts ask the web while they run (card 11 part 2).
+//! What the area parts ask the web while they run (card 11 part 2; both modules since 4005).
 //!
 //! Two answers are not the core's own: whether two device ids provably are
 //! one account (`isSenderAccountProven`, card 4's rule over the contact book

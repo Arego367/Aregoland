@@ -24,10 +24,12 @@ import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
 /**
  * The area parts of card 11 in the core, the moments' records of this device
  * (4000a), their feed store (4000b), the cost split (`costSplit`) and the
- * budget (`groupBudget`, 4004a), the food offers (`food`, 4002a) and the house
- * timetable (`timetable`, 4003, START module).
+ * budget (`groupBudget`, 4004a), the food offers (`food`, 4002a), the house
+ * timetable (`timetable`, 4003, START module) and the area switches
+ * (`areaSwitches`, 4005, START module beside the groups, asked synchronously
+ * from the start on by `group-areas.ts` and `group-area-gate.ts`).
  */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "timetable";
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "timetable" | "areaSwitches";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {
@@ -100,7 +102,8 @@ const RULES: Record<string, (...args: unknown[]) => unknown> = {
 };
 
 function rethrown(err: unknown): unknown {
-  if (err instanceof CoreRefused && err.rule === "cooking-type-error") {
+  // The area switches read the group lists with card 4's rules (4005).
+  if (err instanceof CoreRefused && (err.rule === "cooking-type-error" || err.rule === "people-type-error")) {
     return new TypeError("Cannot read properties of null (a stored Kreis area record)");
   }
   // `toISOString()` of an invalid date (an album's day, `moment-labels.ts`).

@@ -102,7 +102,6 @@ pub mod news;
 pub mod queues;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 mod area;
-#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod ask;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod bring;
@@ -118,8 +117,9 @@ pub mod pinboard;
 pub mod poll;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod food;
-#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod stamp;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod switches;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod tile;
 
@@ -148,6 +148,8 @@ pub enum CircleAction {
     FamilyMove(family::MoveAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Timetable(timetable::TimetableAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    AreaSwitches(switches::SwitchesAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pinboard(pinboard::PinboardAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -186,6 +188,8 @@ pub enum CircleQuery {
     FamilyMove(family::MoveQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Timetable(timetable::TimetableQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    AreaSwitches(switches::SwitchesQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pinboard(pinboard::PinboardQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -232,6 +236,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             "familyMove" => family::MoveAction::parse(body).map(CircleAction::FamilyMove),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "timetable" => timetable::TimetableAction::parse(body).map(CircleAction::Timetable),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "areaSwitches" => switches::SwitchesAction::parse(body).map(CircleAction::AreaSwitches),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pinboard" => pinboard::PinboardAction::parse(body).map(CircleAction::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -276,6 +282,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "familyMove" => family::MoveQuery::parse(body).map(CircleQuery::FamilyMove),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "timetable" => timetable::TimetableQuery::parse(body).map(CircleQuery::Timetable),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "areaSwitches" => switches::SwitchesQuery::parse(body).map(CircleQuery::AreaSwitches),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pinboard" => pinboard::PinboardQuery::parse(body).map(CircleQuery::Pinboard),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -333,6 +341,8 @@ impl ViewModel for Circle {
             CircleQuery::FamilyMove(q) => family::query_move(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::Timetable(q) => timetable::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::AreaSwitches(q) => switches::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Pinboard(q) => pinboard::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -368,6 +378,8 @@ impl ViewModel for Circle {
             CircleAction::FamilyMove(a) => family::act_move(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::Timetable(a) => timetable::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleAction::AreaSwitches(a) => switches::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Pinboard(a) => pinboard::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

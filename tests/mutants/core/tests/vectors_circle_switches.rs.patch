@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/switches.rs b/core/src/cards/circle/switches.rs
+--- a/core/src/cards/circle/switches.rs
++++ b/core/src/cards/circle/switches.rs
+@@ -231,7 +231,8 @@
+ 
+ /// `GROUP_AREA_KEYS.filter((k) => list.includes(k))`.
+ fn canonical<S: AsRef<str>>(list: &[S]) -> Vec<&'static str> {
+-    AREA_KEYS.iter().copied().filter(|k| list.iter().any(|x| x.as_ref() == *k)).collect()
++    // mutant (4005): the switched-on set keeps the order it was given in
++    list.iter().filter_map(|x| AREA_KEYS.iter().copied().find(|k| x.as_ref() == *k)).collect()
+ }
+ 
+ fn keys_jv(list: &[&str]) -> Jv {

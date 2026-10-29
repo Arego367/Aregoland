@@ -1,6 +1,9 @@
 /**
- * LWW-Stempel der Gruppen-Bereiche (Pinnwand, Abstimmung, Wer-bringt-was,
- * Stundenplan, Bereichs-Schalter) — EINE Lesart für alle (2950c).
+ * LWW-Stempel der Gruppen-Bereiche — EINE Lesart für alle (2950c). Die Regel
+ * steht im Kern (`core/src/cards/circle/stamp.rs`); Pinnwand, Wer-bringt-was,
+ * Abstimmung und die Bereichs-Schalter lesen sie dort. Diese Datei lesen noch
+ * Kosten, Budget, Stundenplan, Essen, Kochens geteilte Mahlzeiten und das
+ * Taschengeld; sie geht mit dem letzten von ihnen.
  *
  * Bis 2950 verglichen die Bereiche ihre `updatedAt` als Zeichenketten. Ein
  * Mitglied, das `"z"` oder `"9999-…"` schickte, gewann damit jede spätere

@@ -94,10 +94,12 @@ const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identi
  * (3893b) the family points ledger (its pot and receiver run from the start)
  * and the old family group's move (runs at start); the house timetable (4003),
  * read synchronously by the house's full sync and feature check
- * (`spaces-domain.ts`). Card 11's other parts (and its read model) are in the
+ * (`spaces-domain.ts`); the area switches (4005: the receivers, the group
+ * packets' meta, a group's teardown and move and the sync pot ask them from
+ * the start on). Card 11's other parts (and its read model) are in the
  * cards module.
  */
-const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove', 'timetable']);
+const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove', 'timetable', 'areaSwitches']);
 
 function namesPart(payload: unknown, parts: ReadonlySet<string>): boolean {
   return !!payload && typeof payload === 'object' && Object.keys(payload).some((k) => parts.has(k));

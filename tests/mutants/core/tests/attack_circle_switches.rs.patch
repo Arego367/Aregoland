@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/circle/switches.rs b/core/src/cards/circle/switches.rs
+--- a/core/src/cards/circle/switches.rs
++++ b/core/src/cards/circle/switches.rs
+@@ -331,9 +331,7 @@
+     }
+     let sender_jv = Jv::s(sender);
+     for m in groups::load_members(cx, id)? {
+-        if !js::is_text(groups::member(&m, "role")?.as_ref(), "owner") {
+-            continue;
+-        }
++        // mutant (4005): any member of my list switches for the group
+         let device = groups::member(&m, "deviceId")?;
+         if js::is_text(device.as_ref(), sender) || ask.account_proven(device.as_ref(), Some(&sender_jv)) {
+             return Ok(true);

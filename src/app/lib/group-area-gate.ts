@@ -17,15 +17,16 @@
  * Own module, not in `group-areas.ts`: that one is a leaf the sync pot and the
  * group card read; this question needs the member mirror and the proof index.
  */
-import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { applyIncomingGroupAreaConfig } from "@/app/lib/group-areas";
+import { circleAct, circleAsk } from "@/app/lib/core/circle-core";
+import { GROUP_AREAS_EVENT } from "@/app/lib/group-areas";
 
+/**
+ * 4005: the gate runs in the core (`core/src/cards/circle/switches.rs`,
+ * `mayChange`): it reads the member list itself and asks the web for
+ * `isSenderAccountProven` (the rules in `circle-core.ts`).
+ */
 export function mayChangeGroupAreas(groupId: string, senderDeviceId: string): boolean {
-  if (!groupId || !senderDeviceId) return false;
-  return loadGroupMembers(groupId).some(
-    (m) => m.role === "owner" && (m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId)),
-  );
+  return circleAsk<boolean>("areaSwitches", { q: "mayChange", id: groupId, sender: senderDeviceId });
 }
 
 /**
@@ -35,16 +36,18 @@ export function mayChangeGroupAreas(groupId: string, senderDeviceId: string): bo
  * switch, so a member who joined afterwards saw „nothing switched on" until the
  * next flip. Taken here by the same rule as a `group_areas` packet: only from
  * the owner in MY mirror (so call it after the mirror stands), only newer
- * (LWW, `applyIncomingGroupAreaConfig` checks the stamp), and `setBy` is the
- * bound sender, never what the packet claims. `true` = taken.
+ * (LWW), and `setBy` is the bound sender, never what the packet claims.
+ * `true` = taken.
  */
 export function applyGroupAreasFromWire(groupId: string, wireAreas: unknown, senderDeviceId: string | undefined): boolean {
-  if (!wireAreas || typeof wireAreas !== "object" || !senderDeviceId) return false;
-  const { enabled, updatedAt } = wireAreas as { enabled?: unknown; updatedAt?: unknown };
-  if (!Array.isArray(enabled) || typeof updatedAt !== "string") return false;
-  if (!mayChangeGroupAreas(groupId, senderDeviceId)) return false;
-  return applyIncomingGroupAreaConfig(
-    { groupId, enabled: enabled.filter((k): k is string => typeof k === "string"), updatedAt, setBy: senderDeviceId },
-    senderDeviceId,
-  );
+  const taken = circleAct<boolean>("areaSwitches", {
+    op: "fromWire",
+    id: groupId,
+    wire: JSON.stringify(wireAreas) ?? null,
+    sender: senderDeviceId ?? null,
+  });
+  if (taken && typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(GROUP_AREAS_EVENT)); } catch { /* noop */ }
+  }
+  return taken;
 }
