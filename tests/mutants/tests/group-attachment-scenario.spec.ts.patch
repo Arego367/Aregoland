@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-attachments.ts
++++ b/src/app/lib/group-attachments.ts
+@@ -333,7 +333,7 @@
+   info: { senderDeviceId: string; groupId: string; scope?: 'group' | 'task' },
+   peerId: string | null,
+ ): boolean {
+-  return circleAsk<boolean>("attachmentHead", { q: "admit", info: JSON.stringify(info), peer: peerId });
++  return !!peerId || circleAsk<boolean>("attachmentHead", { q: "admit", info: JSON.stringify(info), peer: peerId }); // mutant 4006i: any sender with a line is admitted
+ }
+ 
+ /**

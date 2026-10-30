@@ -9351,6 +9351,14 @@
             "send": "Bild senden",
             "receipt": "Partner bestätigt"
           }
+        },
+        "group-attachment": {
+          "title": "Anhänge in Gruppen",
+          "steps": {
+            "head": "Ein Anhang-Kopf wird nur in seiner Form gelesen",
+            "binding": "Nur ein Mitglied über seine eigene Leitung darf Anhänge schicken",
+            "queue": "Die Warteschlange einer Leitung nimmt einen Anhang einmal und gibt ihn wieder frei"
+          }
         }
       },
       "calendar": {

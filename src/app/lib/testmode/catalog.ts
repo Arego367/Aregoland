@@ -110,6 +110,8 @@ import { dropLocal, lastLocalWriteRejection, localKey, measureLocalStore, readLo
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, whenCards } from '@/app/lib/core/app-core';
+import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending } from '@/app/lib/group-attachments';
+import { parseAttachmentStart } from '@/app/lib/day-wire-guard';
 import { askDay } from '@/app/lib/day-core';
 import { reminderZoneTable } from '@/app/lib/local-zone';
 import { isTileReachable, tileForScreen } from '@/app/lib/tile-gate';
@@ -415,6 +417,48 @@ const momentVideoCellular = scenarioOf({
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
       }
+    });
+  },
+});
+
+/**
+ * 4006 (card 11 11.20): the group attachments' record half runs in the core —
+ * the head of an attachment on the line is read in its form only (a head of
+ * four billion pieces or a foreign id lays no buffer), the sender is bound to
+ * the line's peer and to the group's members, and a line's queue takes an
+ * attachment once and lets it go again. Test ids only: the queue entry goes
+ * on a line of its own and leaves with the step, the orphan record is not
+ * touched, nothing leaves the device.
+ */
+const groupAttachment = scenarioOf({
+  id: 'media.group-attachment',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const id = 'att-0000000000000000000a';
+    const head = { _t: 'attachment_start', senderDeviceId: 'testlauf-a', attachmentId: id, mime: 'image/jpeg', groupId: 'testlauf-gruppe', totalChunks: 3 };
+    await ctx.step('head', async () => {
+      const read = parseAttachmentStart(head);
+      if (read?.attachmentId !== id || read.totalChunks !== 3) throw new Error(`the head reads as ${JSON.stringify(read)}`);
+      if (parseAttachmentStart({ ...head, totalChunks: 4e9 }) !== null) throw new Error('a head of four billion pieces was taken');
+      if (parseAttachmentStart({ ...head, attachmentId: '../x' }) !== null) throw new Error('a head with a foreign id was taken');
+    });
+    await ctx.step('binding', async () => {
+      if (isAttachmentSenderAdmitted(head, null)) throw new Error('a sender without a line was admitted');
+      if (isAttachmentSenderAdmitted(head, 'testlauf-b')) throw new Error('a sender who is not the line\'s peer was admitted');
+      if (isAttachmentSenderAdmitted(head, 'testlauf-a')) throw new Error('a sender of a group that is not here was admitted');
+    });
+    await ctx.step('queue', async () => {
+      const room = 'testlauf-a:testlauf-b';
+      try {
+        if (!addAttachmentPending(room, { attachmentId: id, groupId: 'testlauf-gruppe' })) throw new Error('the queue did not take the attachment');
+        addAttachmentPending(room, { attachmentId: id, groupId: 'testlauf-gruppe' });
+        const held = loadAttachmentPending(room).filter((x) => x.attachmentId === id).length;
+        if (held !== 1) throw new Error(`the queue holds the attachment ${held} times`);
+      } finally {
+        removeAttachmentPending(room, id);
+      }
+      if (listAttachmentPendingRooms().includes(room)) throw new Error('the emptied line still has a queue');
     });
   },
 });
@@ -4562,6 +4606,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   picture,
   pictures,
   momentVideoCellular,
+  groupAttachment,
   calendarInvite,
   reminder,
   labelRemove,
