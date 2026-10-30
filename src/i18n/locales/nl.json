@@ -1835,7 +1835,8 @@
     "title": "Dag",
     "today": "Vandaag",
     "month": "Maand",
-    "alltag": "Dag",
+    "viewDay": "Dag",
+    "viewWeek": "Week",
     "proposal": {
       "suggest": "Voorstellen",
       "title": "Afspraak voorstellen",

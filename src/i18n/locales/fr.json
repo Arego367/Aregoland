@@ -1838,7 +1838,8 @@
     "title": "Jour",
     "today": "Aujourd'hui",
     "month": "Mois",
-    "alltag": "Jour",
+    "viewDay": "Jour",
+    "viewWeek": "Semaine",
     "proposal": {
       "suggest": "Proposer",
       "title": "Proposer un rendez-vous",

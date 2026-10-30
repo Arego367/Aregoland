@@ -1838,7 +1838,8 @@
     "title": "Jum",
     "today": "Illum",
     "month": "Xahar",
-    "alltag": "Jum",
+    "viewDay": "Jum",
+    "viewWeek": "Ġimgħa",
     "proposal": {
       "suggest": "Ipproponi",
       "title": "Ipproponi appuntament",

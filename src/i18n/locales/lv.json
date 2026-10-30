@@ -1837,7 +1837,8 @@
     "title": "Diena",
     "today": "Šodien",
     "month": "Mēnesis",
-    "alltag": "Diena",
+    "viewDay": "Diena",
+    "viewWeek": "Nedēļa",
     "proposal": {
       "suggest": "Ierosināt",
       "title": "Ierosināt tikšanos",

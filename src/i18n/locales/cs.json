@@ -1835,7 +1835,8 @@
     "title": "Den",
     "today": "Dnes",
     "month": "Měsíc",
-    "alltag": "Den",
+    "viewDay": "Den",
+    "viewWeek": "Týden",
     "proposal": {
       "suggest": "Navrhnout",
       "title": "Navrhnout termín",

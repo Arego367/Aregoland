@@ -1838,7 +1838,8 @@
     "title": "Ημέρα",
     "today": "Σήμερα",
     "month": "Μήνας",
-    "alltag": "Ημέρα",
+    "viewDay": "Ημέρα",
+    "viewWeek": "Εβδομάδα",
     "proposal": {
       "suggest": "Πρόταση",
       "title": "Πρόταση ραντεβού",

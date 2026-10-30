@@ -1835,7 +1835,8 @@
     "title": "Deň",
     "today": "Dnes",
     "month": "Mesiac",
-    "alltag": "Deň",
+    "viewDay": "Deň",
+    "viewWeek": "Týždeň",
     "proposal": {
       "suggest": "Navrhnúť",
       "title": "Navrhnúť termín",

@@ -1838,7 +1838,8 @@
     "title": "Päivä",
     "today": "Tänään",
     "month": "Kuukausi",
-    "alltag": "Päivä",
+    "viewDay": "Päivä",
+    "viewWeek": "Viikko",
     "proposal": {
       "suggest": "Ehdota",
       "title": "Ehdota tapaamista",
