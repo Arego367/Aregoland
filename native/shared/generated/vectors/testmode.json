@@ -26253,6 +26253,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wire-guard",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26669,6 +26673,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wire-guard",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27118,6 +27126,10 @@
           },
           {
             "id": "calendar.ics-core",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.wire-guard",
             "st": "reihe"
           },
           {
@@ -27534,6 +27546,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wire-guard",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27936,6 +27952,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wire-guard",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28037,6 +28057,7 @@
           "calendar.shopping-household",
           "calendar.task-nudge",
           "calendar.ics-core",
+          "calendar.wire-guard",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -28111,6 +28132,7 @@
           "calendar.shopping-household",
           "calendar.task-nudge",
           "calendar.ics-core",
+          "calendar.wire-guard",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28193,6 +28215,7 @@
           "calendar.shopping-household",
           "calendar.task-nudge",
           "calendar.ics-core",
+          "calendar.wire-guard",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28278,6 +28301,7 @@
           "calendar.shopping-household",
           "calendar.task-nudge",
           "calendar.ics-core",
+          "calendar.wire-guard",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28374,6 +28398,7 @@
           "calendar.shopping-household",
           "calendar.task-nudge",
           "calendar.ics-core",
+          "calendar.wire-guard",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -30953,6 +30978,23 @@
         "import",
         "reimport",
         "export"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.wire-guard",
+      "needs": [],
+      "sections": [
+        "5.6",
+        "5.73",
+        "5.78"
+      ],
+      "steps": [
+        "accept",
+        "shield",
+        "refuse",
+        "forged",
+        "span"
       ]
     },
     {

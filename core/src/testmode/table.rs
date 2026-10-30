@@ -151,6 +151,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4021: card 5's reminder plan on the core (5.36 task nudges, 5.76), local only.
     row("calendar.task-nudge", "calendar", &[], &["5.36", "5.76"], &["daily", "snooze", "stranger", "off"], None),
     row("calendar.ics-core", "calendar", &[], &["5.19", "5.42", "5.77"], &["import", "reimport", "export"], None),
+    // 4023: card 5's receive check of the day packets on the core (5.6, 5.73, 5.78).
+    row("calendar.wire-guard", "calendar", &[], &["5.6", "5.73", "5.78"], &["accept", "shield", "refuse", "forged", "span"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the

@@ -9415,6 +9415,16 @@
             "cap": "Endlose Dauer bleibt bei 3.660 Tagen stehen"
           }
         },
+        "wire-guard": {
+          "title": "Eingangsprüfung der Termin-Pakete",
+          "steps": {
+            "accept": "Eine heile Einladung kommt vollständig an",
+            "shield": "Eine abgeschirmte Einladung kommt ohne Titel und Notiz an",
+            "refuse": "Ein 31. Februar oder eine Uhrzeit als Zahl wird abgelehnt",
+            "forged": "Eine gefälschte Grenz-Marke wird abgelehnt, der Antwort-Stand reist mit",
+            "span": "Eine Serie darf höchstens 62 Tage lang sein"
+          }
+        },
         "shopping-household": {
           "title": "Einkaufsliste im Haushalt",
           "steps": {
