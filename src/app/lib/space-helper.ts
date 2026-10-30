@@ -32,8 +32,8 @@ import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
 import { localKey } from "@/app/lib/local-store";
-import { houseAct, houseAsk } from "@/app/lib/core/house-core";
-import { memberHasRole, spaceMemberDeviceIds, type SpaceMember } from '@/app/lib/spaces-domain';
+import { houseAct, houseAsk, houseRights, houseText } from "@/app/lib/core/house-core";
+import { type SpaceMember } from '@/app/lib/spaces-domain';
 
 const STORAGE_KEY = localKey("aregoland_network_helper", {
   stays: "device",
@@ -93,8 +93,8 @@ export const HELPER_ACL_CHANNEL = '__helper__';
 export function computeHelperAcl(
   members: Pick<SpaceMember, 'deviceId' | 'role' | 'roles' | 'memberDevices'>[],
 ): { channel_id: string; reader_ids: string[] } {
-  const helpers = members.filter((m) => memberHasRole(m, 'founder') || memberHasRole(m, 'admin'));
-  return { channel_id: HELPER_ACL_CHANNEL, reader_ids: spaceMemberDeviceIds(helpers) };
+  // 4010a: on the core (`core/src/cards/house/rights.rs`).
+  return houseRights('helperAcl', { members: houseText(members) });
 }
 
 // ── Mobilfunk-Erkennung ──────────────────────────────────────────────────────

@@ -38,6 +38,8 @@
 //! `maybeFskHeartbeat`) are also actions, which write it once nothing is
 //! missing.
 
+pub mod admission;
+pub mod bans;
 pub mod directory;
 pub mod fsk;
 pub mod subscription;
@@ -257,6 +259,8 @@ fn run(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             _ if subscription::OPS.contains(&op) => subscription::run(&mut r, op, m),
             _ if fsk::OPS.contains(&op) => fsk::run(&mut r, op, m),
             _ if transfer::OPS.contains(&op) => transfer::run(&mut r, op, m),
+            _ if bans::OPS.contains(&op) => bans::run(&mut r, op, m),
+            _ if admission::OPS.contains(&op) => admission::run(&mut r, op, m),
             _ => return Err(super::unknown("server", op)),
         }
     };

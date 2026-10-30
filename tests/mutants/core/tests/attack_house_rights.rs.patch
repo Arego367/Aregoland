@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/rights.rs
++++ b/core/src/cards/house/rights.rs
+@@ -284,9 +284,7 @@
+     if has(&roles, "founder")? {
+         return Ok(true);
+     }
+-    if truthy(opt(dot(Some(member), "roleGrant")?.as_ref(), "issuer_id")?.as_ref()) {
+-        return Ok(false);
+-    }
++    // mutant 4010a: a role from a delegate's grant moderates
+     if admin_allowed && has(&roles, "admin")? {
+         return Ok(true);
+     }

@@ -14,27 +14,31 @@
  * and its guardians' devices know that a member is a child, so only they award
  * and show points.
  *
- * Leaf module: reads only its own storage, imports nothing from the house code.
+ * Leaf module: imports nothing from the house code but the core's door.
  */
 
 import { getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { getFamilyRound } from "@/app/lib/family-round";
+import { houseRights, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
-function childIdsOf(childId: string): Set<string> {
-  return new Set([childId, ...childDeviceAliases(childId)]);
-}
-
-/** Is `childId` this device's own account (I am the child)? */
-function isMe(childId: string, myId: string | undefined): boolean {
-  return !!myId && childIdsOf(childId).has(myId);
-}
+/**
+ * 4010a: the rule is the core's (`core/src/cards/house/rights.rs`); what it
+ * reads of this device is answered here, one fact at a time and only when
+ * asked.
+ */
+const FACTS: HouseSyncRules = {
+  me: () => loadIdentity()?.deviceId,
+  aliases: (childId: string) => childDeviceAliases(childId),
+  verwalter: () => getVerwalter(),
+  linked: () => loadLinkedChildren().map((c) => c.childId),
+  round: (childId: string) => getFamilyRound(childId)?.guardianIds ?? null,
+};
 
 /** Am I a guardian of `childId` (a linked child, by any of its devices)? */
 export function isMyChild(childId: string): boolean {
-  const ids = childIdsOf(childId);
-  return loadLinkedChildren().some((c) => ids.has(c.childId));
+  return houseRights("isMyChild", { childId: houseText(childId) }, FACTS);
 }
 
 /**
@@ -43,13 +47,7 @@ export function isMyChild(childId: string): boolean {
  * the family round. Anywhere else: none.
  */
 export function localGuardiansOfChild(childId: string): ReadonlySet<string> {
-  if (!childId) return new Set();
-  const myId = loadIdentity()?.deviceId;
-  if (isMe(childId, myId)) return new Set(getVerwalter());
-  if (!isMyChild(childId)) return new Set();
-  const out = new Set<string>(getFamilyRound(childId)?.guardianIds ?? []);
-  if (myId) out.add(myId);
-  return out;
+  return new Set(houseRights<string[]>("guardiansOf", { childId: houseText(childId) }, FACTS));
 }
 
 /**
@@ -58,6 +56,5 @@ export function localGuardiansOfChild(childId: string): ReadonlySet<string> {
  * must not wipe it (`replaceConfigsForSpace` keep rule).
  */
 export function isOwnChildData(childId: string): boolean {
-  if (!childId) return false;
-  return isMe(childId, loadIdentity()?.deviceId) || isMyChild(childId);
+  return houseRights("isOwnChildData", { childId: houseText(childId) }, FACTS);
 }

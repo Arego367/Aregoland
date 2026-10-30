@@ -13,26 +13,23 @@
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { actsForFounder } from "@/app/lib/founder-acting";
 import { publishSpaceChannelAcl } from '@/app/lib/spaces-api';
-import {
-  computeRestrictedChannelAcls, computeCallAcl, computeCallModeratorAcl, computeModerateAcl,
-  type Space,
-} from '@/app/lib/spaces-domain';
-import { computeHelperAcl } from '@/app/lib/space-helper';
-import { roleMatrixAdminAllows } from '@/app/lib/space-role-matrix-signature';
+import type { Space } from '@/app/lib/spaces-domain';
+import { roleMatrixAdminAllows, type RoleMatrixAdminFlag } from '@/app/lib/space-role-matrix-signature';
+import { houseRights, houseText } from '@/app/lib/core/house-core';
 
-/** The lists of one Haus as its founder publishes them. */
-export function founderAclsOf(space: Space) {
-  return [
-    ...computeRestrictedChannelAcls(space.members, space.channels),
-    computeCallAcl(space.members),
-    // 202k: call moderators (role-bound call moderation).
-    computeCallModeratorAcl(space.members, space.customRoles ?? []),
-    // 2912am: who may set/lift soft blocks and house bans besides the founder.
-    // Always sent (empty = founder alone); the server reads it fail-closed.
-    computeModerateAcl(space.members, space.customRoles ?? [], roleMatrixAdminAllows(space, "moderateBlocks")),
-    // 2957 B2: helper list (founder/admin devices).
-    computeHelperAcl(space.members),
-  ];
+/**
+ * The lists of one Haus as its founder publishes them: each restricted
+ * channel's readers, the call's members, its moderators (202k), who may set
+ * and lift soft blocks and house bans besides the founder (2912am — always
+ * sent, empty = the founder alone; the server reads it fail-closed) and the
+ * helper devices (2957 B2). 4010a: made by the core
+ * (`core/src/cards/house/rights.rs`); the role matrix's admin switch is asked
+ * here.
+ */
+export function founderAclsOf(space: Space): { channel_id: string; reader_ids: string[] }[] {
+  return houseRights('founderAcls', { space: houseText(space) }, {
+    adminAllows: (flag: RoleMatrixAdminFlag) => roleMatrixAdminAllows(space, flag),
+  });
 }
 
 /**

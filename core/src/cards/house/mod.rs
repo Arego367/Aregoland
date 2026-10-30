@@ -50,6 +50,7 @@ pub mod helper;
 pub mod ids;
 pub mod line;
 pub mod lists;
+pub mod rights;
 pub mod server;
 pub mod look;
 pub mod store;
@@ -142,6 +143,7 @@ impl ViewModel for House {
             "sync" => sync::query(cx, &op, &mut m)?,
             "line" => line::query(cx, &op, &mut m)?,
             "server" => server::query(cx, &op, &mut m)?,
+            "rights" => rights::query(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;

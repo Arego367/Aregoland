@@ -4,8 +4,10 @@
  * store and its migrations (`spaces-domain.ts`), the appearance, look and text
  * color (`space-look.ts`, `space-text-color.ts`), the list records
  * (`space-list-deleted.ts`, `space-list-known-by.ts`), the ids (`space-id.ts`),
- * the emojis (`space-custom-emojis.ts`) and the network helper's record
- * (`space-helper.ts`).
+ * the emojis (`space-custom-emojis.ts`), the network helper's record
+ * (`space-helper.ts`) and the small rules of members and rights (`space-acl.ts`,
+ * `house-member-watch.ts`, `group-message-guard.ts`, `space-child-guardians.ts`,
+ * `space-bans.ts`, `space-admission.ts`).
  *
  * Card 6 lives in the start module (card 0.134.5): the houses are read at
  * start. Records and values cross as JSON text (`houseText`), so a stored
@@ -18,7 +20,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -190,4 +192,24 @@ export async function houseServer<T>(op: string, args: Record<string, string | u
     }
     for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
   }
+}
+
+/**
+ * The same one round at a time without a promise, for a server op that asks
+ * nothing of the network (`spaceBanSetCanonical`, `spaceBanNoticeFrom` — at
+ * most `Date.parse`, 4010a).
+ */
+export function houseServerSync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
+  return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("server", { q: op, at: houseText(Date.now()), ...args, answers }), rules));
+}
+
+/**
+ * One of card 6's small rules of members and rights (4010a,
+ * `core/src/cards/house/rights.rs`): its op is the rule, its arguments JSON
+ * text (`houseText`). What only other files know (`rules`: the role matrix's
+ * admin switch, a caller's own `matches`, the facts of a child) is asked one
+ * thing at a time and it is asked again.
+ */
+export function houseRights<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
+  return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("rights", { q: op, ...args, answers }), rules));
 }

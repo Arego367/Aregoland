@@ -57,7 +57,7 @@ import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
 import type { SignedFolderSharePolicy } from "@/app/lib/space-cloud-folder-share-policy";
 import type { NodeGrant } from "@/app/lib/node-grant";
 import { localKey } from "@/app/lib/local-store";
-import { houseAct, houseAsk, houseLine, houseSync, houseSyncValue, houseText, houseValue, HOUSE_UNDEFINED, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { houseAct, houseAsk, houseLine, houseRights, houseSync, houseSyncValue, houseText, houseValue, HOUSE_UNDEFINED, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // ── Types ──
 
@@ -2555,21 +2555,8 @@ export function computeRestrictedChannelAcls(
   members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[],
   channels: Pick<SpaceChannel, "id" | "isGlobal" | "public" | "readRoles" | "excludedMemberIds">[],
 ): { channel_id: string; reader_ids: string[] }[] {
-  const out: { channel_id: string; reader_ids: string[] }[] = [];
-  for (const ch of channels) {
-    if (ch.isGlobal === true || ch.public === true) continue;
-    // 187i: gegen die ganze Rollen-Liste des Mitglieds prüfen (multi-role).
-    // 1221: Die Entscheidung fällt am MITGLIED (Ausschluss + Rolle), gelistet
-    // werden seine GERÄTE — sonst käme ein Mitglied vom Zweitgerät nicht an den
-    // Kanal, obwohl seine Rolle ihn lesen darf. Damit steht die Erlaubnis
-    // ausdrücklich in der Liste, statt dass der Server sie über Konto-Geschwister
-    // erraten müsste.
-    const readerIds = spaceMemberDeviceIds(
-      members.filter(m => !ch.excludedMemberIds?.includes(m.deviceId) && canSeeChannel(memberRoleList(m), ch)),
-    );
-    out.push({ channel_id: ch.id, reader_ids: readerIds });
-  }
-  return out;
+  // 4010a: on the core (`core/src/cards/house/rights.rs`).
+  return houseRights("restrictedChannelAcls", { members: houseText(members), channels: houseText(channels) });
 }
 
 // 202g: Reservierter Sentinel-channel_id für die Call-Beitritts-Allowlist. Muss
@@ -2592,7 +2579,7 @@ export const CALL_ACL_CHANNEL = "__call__";
 export function computeCallAcl(
   members: Pick<SpaceMember, "deviceId" | "memberDevices">[],
 ): { channel_id: string; reader_ids: string[] } {
-  return { channel_id: CALL_ACL_CHANNEL, reader_ids: spaceMemberDeviceIds(members) };
+  return houseRights("callAcl", { members: houseText(members) });
 }
 
 // 202k: Reservierter Sentinel-channel_id für die Call-Moderatoren-Allowlist. Muss
@@ -2606,9 +2593,7 @@ export function memberCanModerateCalls(
   member: Pick<SpaceMember, "role" | "roles">,
   customRoles: CustomRole[],
 ): boolean {
-  const roles = memberRoleList(member);
-  if (roles.includes("founder") || roles.includes("admin")) return true;
-  return roles.some(r => Boolean(customRoles.find(cr => cr.name === r)?.permissions.moderateCalls));
+  return houseRights("memberCanModerateCalls", { member: houseText(member), customRoles: houseText(customRoles) });
 }
 
 // 202k: Moderatoren-Allowlist für den Raum-Call = alle Mitglieder mit dem Recht
@@ -2621,10 +2606,7 @@ export function computeCallModeratorAcl(
   members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[],
   customRoles: CustomRole[],
 ): { channel_id: string; reader_ids: string[] } {
-  // 1221: wie bei den Kanal-ACLs — die Rolle entscheidet am Mitglied, gelistet
-  // werden seine Geräte.
-  const ids = spaceMemberDeviceIds(members.filter(m => memberCanModerateCalls(m, customRoles)));
-  return { channel_id: CALL_MOD_ACL_CHANNEL, reader_ids: ids };
+  return houseRights("callModeratorAcl", { members: houseText(members), customRoles: houseText(customRoles) });
 }
 
 // 2912am: sentinel channel_id for the list of who may set and lift a soft block
@@ -2648,13 +2630,7 @@ export function memberCanModerateBlocks(
   customRoles: CustomRole[],
   adminAllowed: boolean,
 ): boolean {
-  const roles = memberRoleList(member);
-  if (roles.includes("founder")) return true;
-  if (member.roleGrant?.issuer_id) return false;
-  if (adminAllowed && roles.includes("admin")) return true;
-  // 863f: a custom role named like a built-in one never counts.
-  return roles.some(r => r !== "admin" && r !== "founder" && r !== "guest"
-    && customRoles.find(cr => cr.name === r)?.permissions.moderateBlocks === true);
+  return houseRights("memberCanModerateBlocks", { member: houseText(member), customRoles: houseText(customRoles), adminAllowed: houseText(adminAllowed) });
 }
 
 // 2912am: the list the founder publishes under `MODERATE_ACL_CHANNEL` — the
@@ -2666,8 +2642,7 @@ export function computeModerateAcl(
   customRoles: CustomRole[],
   adminAllowed: boolean,
 ): { channel_id: string; reader_ids: string[] } {
-  const ids = spaceMemberDeviceIds(members.filter(m => memberCanModerateBlocks(m, customRoles, adminAllowed)));
-  return { channel_id: MODERATE_ACL_CHANNEL, reader_ids: ids };
+  return houseRights("moderateAcl", { members: houseText(members), customRoles: houseText(customRoles), adminAllowed: houseText(adminAllowed) });
 }
 
 // 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden

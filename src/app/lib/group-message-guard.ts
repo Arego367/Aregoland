@@ -8,11 +8,13 @@
  * schreiben, solange seine 1:1-Pair-Leitungen standen. Diese reine Funktion
  * schließt das, analog zur Rechte-Prüfung im `group_event`-Pfad.
  *
- * Bewusst OHNE React/localStorage/i18n-Import gehalten, damit sie ohne
- * Browser-Umgebung pur testbar ist. Die geräte-übergreifende Zuordnung (welche
+ * Bewusst OHNE React/localStorage/i18n-Import gehalten; die Entscheidung trifft
+ * seit 4010a der Kern (`core/src/cards/house/rights.rs`), hier steht die Tür. Die geräte-übergreifende Zuordnung (welche
  * Geräte-ID spricht für welchen Mitglieder-Eintrag) wird als Vergleichs-Funktion
  * hereingereicht (`matches`), statt hier die Konto-Roster-Schicht zu ziehen.
  */
+
+import { houseRights, houseText } from '@/app/lib/core/house-core';
 
 /** Nur die Geräte-ID zählt für die Prüfung. */
 type MemberRef = { deviceId: string };
@@ -77,21 +79,17 @@ export function isGroupMessageSenderAuthorized(args: {
    */
   allowBootstrap?: boolean;
 }): boolean {
-  const sender = args.senderDeviceId;
-  // (1) Spoofing abwehren: verifizierter Transport-Peer == behaupteter Absender (exakt).
-  if (!sender) return false;
-  if (!args.transportPeer || args.transportPeer !== sender) return false;
-
-  // (2) Mitgliedschaft — bekannte Gruppe über die Autorität; unbekannte Gruppe
-  // (leere Autorität = Bootstrap) über die mitgelieferte Liste, aber NUR wenn der
-  // Aufrufer den Bootstrap erlaubt (s. `allowBootstrap`).
-  const matches = args.matches ?? ((memberDeviceId, senderDeviceId) => memberDeviceId === senderDeviceId);
-  if (args.priorMembers.length > 0) {
-    return args.priorMembers.some((m) => matches(m.deviceId, sender));
-  }
-  if (args.allowBootstrap === false) return false;
-  const brought = Array.isArray(args.broughtMembers) ? args.broughtMembers : [];
-  return brought.some((m) => matches(m.deviceId, sender));
+  // 4010a: the two bolts are the core's (`core/src/cards/house/rights.rs`);
+  // a caller's own `matches` is asked one member at a time, as `some` did.
+  const { matches, ...rest } = args;
+  return houseRights('messageGuard', {
+    transportPeer: houseText(rest.transportPeer),
+    senderDeviceId: houseText(rest.senderDeviceId),
+    priorMembers: houseText(rest.priorMembers),
+    broughtMembers: houseText(rest.broughtMembers),
+    allowBootstrap: houseText(rest.allowBootstrap),
+    matches: houseText(matches ? true : undefined),
+  }, matches ? { matches: (memberDeviceId: string, senderDeviceId: string) => matches(memberDeviceId, senderDeviceId) } : {});
 }
 
 /*

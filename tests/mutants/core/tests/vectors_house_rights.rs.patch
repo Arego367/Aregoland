@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/server/bans.rs
++++ b/core/src/cards/house/server/bans.rs
+@@ -104,7 +104,8 @@
+     let f = |k: &str| pjs::index(input, k);
+     let (space, device, until, contact) = (f("space_id")?, f("device_id")?, f("until")?, f("objection_contact")?);
+     let until = match until {
+-        None | Some(Jv::Null) => Vec::new(),
++        // mutant 4010a: an open-ended ban signs "null"
++        None => Vec::new(),
+         u => js::string_of(u.as_ref()),
+     };
+     let Some(contact) = encode_uri_component(&js::string_of(contact.as_ref())) else { return Ok(None) };

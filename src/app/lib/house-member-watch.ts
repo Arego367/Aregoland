@@ -15,8 +15,10 @@
  * the cross-owner outbox names the recipients it still holds a copy for. The
  * list is memory only — it is rebuilt from those two whenever it is read.
  *
- * Kept free of imports so the presence watch list (and its smoke) stays light.
+ * Its only import is the core's door (`house-core.ts`); the merge runs there.
  */
+
+import { houseRights, houseText } from '@/app/lib/core/house-core';
 
 /** memberDeviceId → spaceId the asker names as the reason. */
 type HouseMemberSource = () => Record<string, string>;
@@ -45,20 +47,19 @@ export function setHouseMemberWatch(owner: string, source: HouseMemberSource | n
 
 /** At most this many members ride along — the server takes 200 ids, and a big
  *  house must not push the contacts off the list for good. A member left out
- *  is asked for once others' keys are learned (they drop out of the list). */
+ *  is asked for once others' keys are learned (they drop out of the list).
+ *  The core holds the same limit (`HOUSE_MEMBER_WATCH_MAX` in `rights.rs`). */
 export const HOUSE_MEMBER_WATCH_MAX = 50;
 
-/** All named members with their house; the first naming of a member wins. */
+/**
+ * All named members with their house; the first naming of a member wins.
+ * 4010a: the merge is the core's (`core/src/cards/house/rights.rs`); a user
+ * whose list throws is left out here.
+ */
 export function houseMemberWatch(): Record<string, string> {
-  const out: Record<string, string> = {};
-  let count = 0;
+  const lists: unknown[] = [];
   for (const source of sources.values()) {
-    let named: Record<string, string>;
-    try { named = source(); } catch { continue; }
-    for (const [id, spaceId] of Object.entries(named)) {
-      if (count >= HOUSE_MEMBER_WATCH_MAX) return out;
-      if (id && spaceId && !out[id]) { out[id] = spaceId; count++; }
-    }
+    try { lists.push(source()); } catch { continue; }
   }
-  return out;
+  return houseRights('memberWatch', { lists: houseText(lists) });
 }

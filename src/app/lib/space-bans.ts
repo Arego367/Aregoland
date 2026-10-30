@@ -18,12 +18,57 @@
  * person.
  */
 import type { TFunction } from '@/i18n/lookup';
-import { proofHeaders } from '@/app/lib/proof-headers';
 import { appLocale } from '@/app/lib/clock-format';
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { houseServer, houseServerSync, houseText, type HouseSyncRules } from '@/app/lib/core/house-core';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
+
+/**
+ * 4010a: the ban calls run on the core (`core/src/cards/house/server/bans.rs`,
+ * card 6 6.141 part 3a). The core builds each signed string and request and
+ * reads each answer; the web keeps the key and the network.
+ */
+/**
+ * `fetch` as the core's server ops ask it (`{method, path, headers, body}`
+ * against the server base): the answer `{status, text}`, `null` when the
+ * line threw (4010a; this module and the admission
+ * ticket are the ones the send door lets send).
+ */
+export function houseFetchRule(base: string): (text: string) => Promise<{ status: number; text: string } | null> {
+  return async (text: string) => {
+    const req = JSON.parse(text) as { method: string; path: string; headers: [string, string][]; body: string | null };
+    try {
+      const res = await fetch(`${base}${req.path}`, {
+        method: req.method,
+        headers: Object.fromEntries(req.headers),
+        ...(req.body === null ? {} : { body: req.body }),
+      });
+      // A stand-in answer may carry only `json()` (the smokes' fetch).
+      const body = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
+      return { status: res.status, text: body };
+    } catch {
+      return null;
+    }
+  };
+}
+
+function banArgs(auth: SpaceBanAuth): Record<string, string | undefined> {
+  return { at: houseText(Date.now()), callerId: houseText(auth.callerId), key: houseText(auth.publicKeyJwk) };
+}
+
+function banRules(auth: SpaceBanAuth): HouseSyncRules {
+  return {
+    sign: async (canonical: string) => {
+      try {
+        return await signData(auth.signingKey, canonical);
+      } catch {
+        return null;
+      }
+    },
+    fetch: houseFetchRule(BASE),
+  };
+}
 
 /**
  * Eigentümer-Nachweis für die Permanent-Bann-Endpoints (Aufgabe 246b, Audit
@@ -65,14 +110,6 @@ export interface SpaceBanForAffected {
 /** Why a ban action did not go through. */
 export type SpaceBanFailure = 'not_space_founder' | 'target_no_anchor' | 'failed';
 
-async function failureOf(res: Response): Promise<SpaceBanFailure> {
-  if (res.status !== 403 && res.status !== 409) return 'failed';
-  const data = await res.json().catch(() => null) as { error?: string } | null;
-  if (res.status === 403 && data?.error === 'not_space_founder') return 'not_space_founder';
-  if (res.status === 409 && data?.error === 'target_no_anchor') return 'target_no_anchor';
-  return 'failed';
-}
-
 export interface SetSpaceBanInput {
   space_id: string;
   device_id: string;
@@ -89,7 +126,10 @@ export interface SetSpaceBanInput {
  * ('' = open-ended), the contact URI-encoded.
  */
 export function spaceBanSetCanonical(callerId: string, input: SetSpaceBanInput, timestamp: number): string {
-  return `space-ban-set:v3|${callerId}|${input.space_id}|${input.device_id}|${input.until ?? ''}|${encodeURIComponent(input.objection_contact)}|${timestamp}`;
+  const out = houseServerSync<string | null>('spaceBanSetCanonical', { callerId: houseText(callerId), input: houseText(input), timestamp: houseText(timestamp) });
+  // `null`: encodeURIComponent threw on the contact (a lone surrogate).
+  if (out === null) throw new URIError('URI malformed');
+  return out;
 }
 
 /**
@@ -101,27 +141,7 @@ export async function setSpaceBan(
   input: SetSpaceBanInput,
   auth: SpaceBanAuth,
 ): Promise<{ ban: SpaceBan } | { error: SpaceBanFailure }> {
-  try {
-    const timestamp = Date.now();
-    const signature = await signData(auth.signingKey, spaceBanSetCanonical(auth.callerId, input, timestamp));
-    const res = await fetch(`${BASE}/space-ban`, {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
-      body: JSON.stringify({
-        space_id: input.space_id,
-        device_id: input.device_id,
-        until: input.until ?? '',
-        objection_contact: input.objection_contact,
-        set_by: input.set_by,
-        signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk,
-      }),
-    });
-    if (!res.ok) return { error: await failureOf(res) };
-    const data = await res.json();
-    return data.ban ? { ban: data.ban } : { error: 'failed' };
-  } catch {
-    return { error: 'failed' };
-  }
+  return houseServer('setSpaceBan', { ...banArgs(auth), input: houseText(input) }, banRules(auth));
 }
 
 /**
@@ -139,23 +159,7 @@ export async function listSpaceBansForSpace(
   auth: SpaceBanAuth,
   opts: { includeRevoked?: boolean } = {},
 ): Promise<SpaceBan[] | null> {
-  const url = new URL(`${BASE}/space-bans`, window.location.origin);
-  url.searchParams.set('space_id', spaceId);
-  if (opts.includeRevoked) url.searchParams.set('include_revoked', '1');
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-bans-list|${auth.callerId}|${spaceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    // 2955cq: the proof in headers, not in the address.
-    const res = await fetch(url.toString(), {
-      headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return Array.isArray(data?.bans) ? data.bans : null;
-  } catch {
-    return null;
-  }
+  return houseServer('listSpaceBansForSpace', { ...banArgs(auth), spaceId: houseText(spaceId), opts: houseText(opts) }, banRules(auth));
 }
 
 /**
@@ -166,22 +170,7 @@ export async function listSpaceBansForSpace(
  * `id` und `set_by` (1286). `null` = nicht abrufbar, nicht „keine" (2945).
  */
 export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBanForAffected[] | null> {
-  const url = new URL(`${BASE}/space-bans-for-user`, window.location.origin);
-  url.searchParams.set('device_id', deviceId);
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-bans-for-user|${auth.callerId}|${deviceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    // 2955cq: the proof in headers, not in the address.
-    const res = await fetch(url.toString(), {
-      headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return Array.isArray(data?.bans) ? data.bans : null;
-  } catch {
-    return null;
-  }
+  return houseServer('listSpaceBansForUser', { ...banArgs(auth), deviceId: houseText(deviceId) }, banRules(auth));
 }
 
 /**
@@ -194,19 +183,7 @@ export async function revokeSpaceBan(
   revokedBy: string,
   auth: SpaceBanAuth,
 ): Promise<{ ok: true } | { ok: false; error: SpaceBanFailure }> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-ban-revoke|${auth.callerId}|${id}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/space-ban/${encodeURIComponent(id)}/revoke`, {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
-      body: JSON.stringify({ revoked_by: revokedBy, signature, timestamp, revoked_by_public_key_jwk: auth.publicKeyJwk }),
-    });
-    return res.ok ? { ok: true } : { ok: false, error: await failureOf(res) };
-  } catch {
-    return { ok: false, error: 'failed' };
-  }
+  return houseServer('revokeSpaceBan', { ...banArgs(auth), id: houseText(id), revokedBy: houseText(revokedBy) }, banRules(auth));
 }
 
 /**
@@ -221,12 +198,7 @@ export interface SpaceBanNotice {
 }
 
 export function spaceBanNoticeFrom(data: unknown): SpaceBanNotice | null {
-  if (!data || typeof data !== 'object') return null;
-  const d = data as { error?: unknown; banned_until?: unknown; objection_contact?: unknown };
-  if (d.error !== undefined && d.error !== 'space_banned') return null;
-  const until = typeof d.banned_until === 'string' && Number.isFinite(Date.parse(d.banned_until)) ? d.banned_until : null;
-  const contact = typeof d.objection_contact === 'string' && d.objection_contact.trim() ? d.objection_contact.trim() : null;
-  return { bannedUntil: until, objectionContact: contact };
+  return houseServerSync<SpaceBanNotice | null>('spaceBanNoticeFrom', { data: houseText(data) });
 }
 
 /** The day a ban ends, in the app language (0.1.84). */

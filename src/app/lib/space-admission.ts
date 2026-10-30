@@ -14,6 +14,8 @@
  * node refuses it — the call stays in the mesh, as for `sfu_unavailable`.
  */
 import { hausSessionToken } from '@/app/lib/identities/haus-identity';
+import { houseServer, houseServerSync, houseText } from '@/app/lib/core/house-core';
+import { houseFetchRule } from '@/app/lib/space-bans';
 
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -26,47 +28,33 @@ export interface SpaceAdmissionTicket {
   signature: string;
 }
 
-/** Renew this long before the end, so a ticket never runs out mid-request. */
-const RENEW_BEFORE_MS = 5 * 60 * 1000;
-
 const cache = new Map<string, SpaceAdmissionTicket>();
 const pending = new Map<string, Promise<SpaceAdmissionTicket | null>>();
 
-function isTicket(x: unknown, spaceId: string): x is SpaceAdmissionTicket {
-  if (!x || typeof x !== 'object') return false;
-  const t = x as Record<string, unknown>;
-  return t.v === 1 && t.space_id === spaceId && typeof t.device_id === 'string'
-    && typeof t.exp === 'number' && Number.isFinite(t.exp) && typeof t.signature === 'string';
-}
-
 /**
  * A valid ticket for this house, from memory or freshly asked for. Never
- * throws; `null` when there is none to be had.
+ * throws; `null` when there is none to be had. 4010a: whether the held one
+ * still serves (renewed five minutes before its end), the request and the
+ * reading of its answer are the core's (`core/src/cards/house/server/
+ * admission.rs`); the memory and the one request at a time stay here.
  */
 export async function spaceAdmissionTicket(spaceId: string, nowMs: number = Date.now()): Promise<SpaceAdmissionTicket | null> {
-  if (!spaceId) return null;
-  const held = cache.get(spaceId);
-  if (held && held.exp - RENEW_BEFORE_MS > nowMs) return held;
+  const held = spaceId ? cache.get(spaceId) : undefined;
+  const at = houseText(nowMs);
+  const kept = houseServerSync<'none' | 'held' | 'ask'>('spaceAdmissionHeld', { at, spaceId: houseText(spaceId), held: houseText(held) });
+  if (kept === 'none') return null;
+  if (kept === 'held') return held as SpaceAdmissionTicket;
   const running = pending.get(spaceId);
   if (running) return running;
   const ask = (async () => {
     const token = hausSessionToken(spaceId) /* 3301 (H1) */;
-    if (!token) return null;
-    try {
-      const res = await fetch(`${BASE}/space-admission`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-session-token': token },
-        body: JSON.stringify({ space_id: spaceId }),
-      });
-      if (!res.ok) { cache.delete(spaceId); return null; }
-      const data = await res.json().catch(() => null) as { ticket?: unknown } | null;
-      if (!isTicket(data?.ticket, spaceId)) return null;
-      cache.set(spaceId, data.ticket);
-      return data.ticket;
-    } catch {
-      return null;
-    }
-  })();
+    const out = await houseServer<{ ticket: SpaceAdmissionTicket | null; memory: 'keep' | 'drop' | 'set' }>(
+      'spaceAdmissionTicket', { at, spaceId: houseText(spaceId), token: houseText(token ?? undefined) }, { fetch: houseFetchRule(BASE) },
+    );
+    if (out.memory === 'drop') cache.delete(spaceId);
+    if (out.memory === 'set' && out.ticket) cache.set(spaceId, out.ticket);
+    return out.ticket;
+  })().catch(() => null);
   pending.set(spaceId, ask);
   try { return await ask; } finally { pending.delete(spaceId); }
 }
