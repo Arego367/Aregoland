@@ -412,9 +412,10 @@ console.log("\n── Höchstalter ──");
 // ── 8) Transport — Quell-Prüfung ─────────────────────────────────────────────
 console.log("\n── Transport ──");
 {
-  const domain = src("src/app/lib/spaces-domain.ts");
-  const payloadBlock = domain.slice(domain.indexOf("export function buildSyncPayload"));
-  ok(/alIdGrant:\s*space\.alIdGrant/.test(payloadBlock),
+  // 4007a: the payload is put together in the core (`payload.rs`, `fn build`).
+  const core = src("core/src/cards/house/sync/payload.rs");
+  const payloadBlock = core.slice(core.indexOf("fn build("));
+  ok(/\["customRoles", "roleMatrix", "alIdGrant"\]/.test(payloadBlock),
     "buildSyncPayload trägt den NACHWEIS mit");
 }
 {
@@ -438,7 +439,7 @@ console.log("\n── Transport ──");
     channels: [], rooms: [], posts: [], createdAt: at,
   };
   const toMember = buildSyncPayload(house, member.deviceId);
-  ok(toMember?.alIdGrant === grant && toMember.members.some((m) => m.deviceId === member.deviceId),
+  ok(JSON.stringify(toMember?.alIdGrant) === JSON.stringify(grant) && toMember.members.some((m) => m.deviceId === member.deviceId),
     "Gegenprobe: das Mitglied bekommt einen vollen Sync mit Nachweis — und am Haus klebt die Kennung roh");
   ok(!!toMember && !("alId" in toMember),
     "…und KEIN blankes `alId`-Feld — der Empfänger soll gar keinen ungedeckten Wert vorfinden");

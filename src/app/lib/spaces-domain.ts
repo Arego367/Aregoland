@@ -24,7 +24,6 @@ import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-helpers";
 import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
-import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 import type { RoomTaskAward, ChildScheduleConfig } from "@/app/types";
 import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
 import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
@@ -1818,20 +1817,7 @@ export function spaceSyncSenderMay(auth: SpaceSyncSenderAuthority, field: SpaceS
  * id and a short, sorted provider chain of plain names.
  */
 export function sanitizeAttachmentCloudFolder(raw: unknown): Space["attachmentCloudFolder"] {
-  if (!raw || typeof raw !== "object") return undefined;
-  const o = raw as { folderId?: unknown; providers?: unknown };
-  if (typeof o.folderId !== "string" || !o.folderId || o.folderId.length > 200) return undefined;
-  if (!Array.isArray(o.providers)) return undefined;
-  const providers: Array<{ position: number; provider: string }> = [];
-  for (const p of o.providers.slice(0, 16)) {
-    const q = p as { position?: unknown; provider?: unknown } | null;
-    if (!q || typeof q.position !== "number" || !Number.isSafeInteger(q.position)) continue;
-    if (typeof q.provider !== "string" || !q.provider || q.provider.length > 64) continue;
-    providers.push({ position: q.position, provider: q.provider });
-  }
-  if (!providers.length) return undefined;
-  providers.sort((a, b) => a.position - b.position);
-  return { folderId: o.folderId, providers };
+  return houseSyncValue("sanitizeAttachmentCloudFolder", { raw: houseText(raw) });
 }
 
 /**
@@ -1999,82 +1985,9 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
   return houseSyncValue<Room[] | undefined>("mergeSpaceRooms", { local: houseText(local), remote: houseText(remote) }) ?? local ?? [];
 }
 
-/**
- * 1274 — DIE POSITIVLISTE: was ein NICHT-MITGLIED aus dem Hausstand bekommen darf.
- *
- * Die Empfänger-Filter darüber (`filterMembersForRecipient`,
- * `filterPostsForRecipient`, `filterChannelsForRecipient`,
- * `filterRoomsForRecipient`, `filterReportsForRecipient`) beantworten je EINE
- * Frage: wer darf DIESE Liste sehen. Alles, wofür es keinen solchen Filter gab,
- * fuhr bis hierher ungeprüft mit — der Stundenplan samt Klarnamen der Lehrkraft,
- * die Kind-Konfigs mit OGS-Zeiten und Bus-Ankunft, die Ferien, die ganze
- * Erbfolge, die Rechte-Matrix, die Zahlungslage. Wer eine Haus-Kennung erriet
- * oder noch kannte, bekam das auf Anfrage zugestellt, versiegelt an ihn selbst —
- * er konnte es also lesen. Beim Stundenplan und den Kind-Zeiten hört das beim
- * Datenschutz auf und fängt beim Kinderschutz an (R1/R2): dort steht, wann ein
- * bestimmtes Kind am Bus steht.
- *
- * WARUM POSITIVLISTE UND KEINE SPERRLISTE. Eine Sperrliste schützt nur die
- * Felder, an die jemand beim Schreiben gedacht hat. Das nächste Feld im Payload
- * — und es kommt eines — wäre wieder offen, und zwar leise: genau so ist dieser
- * Befund entstanden. Hier ist es umgekehrt. Was nicht in dieser Liste steht,
- * geht an einen Fremden NICHT hinaus, auch wenn es erst morgen erfunden wird.
- * Wer ein neues Feld für Gäste freigeben will, trägt es hier ein und begründet
- * es an dieser Stelle.
- *
- * WAS DRIN STEHT UND WARUM: das Schaufenster, das ein Haus ohnehin nach außen
- * zeigt. Im Kern genau die Felder, die der Server für ein gelistetes Haus im
- * Verzeichnis veröffentlicht (`public_spaces`: Name, Beschreibung, Schlagworte,
- * Gründer, FSK, Beitritts-Anforderung), dazu das Aussehen und die Inhalte, die
- * die Filter oben schon auf Gast-Niveau gekürzt haben (öffentliche
- * Kanäle/Beiträge/Räume; Roster, Grabsteine und Meldungen kommen dort als leere
- * Liste heraus und bleiben es).
- *
- * DIESE LISTE GILT NUR FÜR EIN GELISTETES HAUS. Das ist die Korrektur aus
- * Schritt J: Der Maßstab „steht ohnehin im Verzeichnis" trägt nur, solange das
- * Haus wirklich dort steht. Schaltet der Gründer auf privat, nimmt die App es
- * mit `unregisterPublicSpace` heraus — danach gibt der Server einem Fremden
- * NICHTS mehr, und dasselbe muss dann für dieses Gerät gelten. `private` ist
- * dabei die Vorgabe, das gelistete Haus der Sonderfall. Wer entscheidet, steht
- * in {@link syncPayloadForRecipient}; hier steht nur, WAS im gelisteten Fall
- * hinausgeht.
- *
- * WAS BEWUSST DRIN BLEIBT, obwohl „Nachweis" draufsteht: `fskGrant` und
- * `alIdGrant`. Beide tragen nur öffentliches Schlüssel-Material, den Wert und
- * die Unterschrift des Gründers — keine Person, und der Server veröffentlicht
- * `fsk`/`fsk_levels` und `al_id` für ein gelistetes Haus selbst mit. Ohne
- * `fskGrant` bliebe ein Gast-Gerät auf der strengsten Stufe 18 stehen und
- * zeigte für ein freigegebenes Kinder-Haus die falsche.
- *
- * WAS BEWUSST FEHLT, obwohl es harmlos aussieht: `visibility`. Ein privates
- * Haus, das einem Fremden sagt „ich bin privat", hat schon zu viel gesagt.
- *
- * Die Typ-Angabe `keyof SpaceSyncPayload` ist Absicht und keine Zierde: ein
- * Vertipper in der Liste wäre sonst ein stilles Loch (der Name träfe kein Feld,
- * das Feld ginge trotzdem nicht hinaus — oder umgekehrt). So ist er ein
- * Übersetzungsfehler. Nachgemessen: `joinIdentityRequirment` -> TS2820.
- */
-const GUEST_SYNC_FIELDS: readonly (keyof SpaceSyncPayload)[] = [
-  "space_id",
-  // Schaufenster. Es geht NUR an ein gelistetes Haus hinaus (Entscheidung in
-  // `syncPayloadForRecipient`) — dort veröffentlicht der Server dieselben
-  // Angaben an jeden, und ein Ausstieg aus dem Verzeichnis nimmt sie zurück.
-  "name", "description", "template", "color", "founderId", "tags",
-  "appearance", "spaceImages",
-  // Schon auf Gast-Niveau gefiltert (Roster/Grabsteine/Meldungen: leer).
-  "members", "removedMembers", "channels", "posts", "rooms", "reports",
-  // Welche Teile das Haus überhaupt hat, und ob auf Öffentliches reagiert werden
-  // darf — sonst zeigte das Gast-Gerät Teile, die es nicht gibt, und eine
-  // eingeschaltete Beschränkung fiele beim Fehlen auf „erlaubt" zurück.
-  "features", "restrictReactions",
-  // Altersfreigabe: ohne sie bleibt der Gast auf der strengsten Stufe stehen.
-  "fsk", "fskLevels", "fskGrant",
-  // Die öffentliche Kennung des Hauses (nur mit Unterschrift lesbar).
-  "alIdGrant",
-  // Was der Gründer für den Beitritt verlangt — diese Angabe ist für den
-  // Anfragenden gemacht, VOR dem Beitritt.
-  "joinIdentityRequirement",
-];
+// 1274: the guest list (`GUEST_SYNC_FIELDS`) — what a non-member of a listed
+// house gets — lives in the core with its reasons
+// (`core/src/cards/house/sync/payload.rs`, 4007a).
 
 /**
  * 1274: Den fertigen Payload auf die Gast-Positivliste eindampfen.
@@ -2086,24 +1999,11 @@ const GUEST_SYNC_FIELDS: readonly (keyof SpaceSyncPayload)[] = [
  * in `use-inbox-listener.ts`, der genau deshalb ebenfalls hier durchläuft).
  */
 export function guestSyncPayload(full: SpaceSyncPayload): SpaceSyncPayload {
-  const src = full as unknown as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const key of GUEST_SYNC_FIELDS) {
-    if (src[key] !== undefined) out[key] = src[key];
-  }
-  // `customRoles` ist Pflichtfeld der Wire-Form, die Rollen-Struktur des Hauses
-  // aber nichts für einen Fremden. Leer heißt hier „keine Aussage": ohne den
-  // signierten `roleMatrix`-Nachweis — der nicht mitgeht — behält der Empfänger
-  // ohnehin seine lokale Matrix (`resolveIncomingRoleMatrix`, fail-closed).
-  // Dieselbe Semantik wie beim leeren Roster.
-  out.customRoles = [];
-  // Die Versions-Meta MUSS mit: ohne sie überspringt der Empfänger die
-  // LWW-Prüfung und ein alter Stand überschreibt bedingungslos einen frischeren
-  // (200b). Der NAME des letzten Änderers gehört aber zum Roster und nicht in
-  // eine Fremd-Antwort — für die Reihenfolge zählt er nicht (`resolveConflict`
-  // liest nur version/role/at), also fährt er leer mit.
-  if (full.versionMeta) out.versionMeta = { ...full.versionMeta, lastChangedBy: "" };
-  return out as unknown as SpaceSyncPayload;
+  // A function as `versionMeta` (a house id named like an `Object.prototype`
+  // member) crosses as the mark: truthy, absent from JSON.
+  const v = (full as unknown as { versionMeta?: unknown } | null | undefined)?.versionMeta;
+  const text = typeof v === "function" ? houseText({ ...full, versionMeta: STORE_FUNCTION }) : houseText(full);
+  return houseSyncValue("guestSyncPayload", { full: text });
 }
 
 /**
@@ -2121,7 +2021,7 @@ export function guestSyncPayload(full: SpaceSyncPayload): SpaceSyncPayload {
  * nicht setzen — er bekommt `visibility` gar nicht erst (Positivliste).
  */
 export function spaceIsListed(space: Pick<Space, "visibility">): boolean {
-  return (space.visibility ?? "private") === "public";
+  return houseSync<boolean>("spaceIsListed", { visibility: houseText(space.visibility) });
 }
 
 /**
@@ -2174,10 +2074,36 @@ export function syncPayloadForRecipient(
 ): SpaceSyncPayload | null {
   // Ohne `recipientId` gibt es überhaupt keinen Nachweis von Mitgliedschaft,
   // also gilt der Fremd-Fall: fail-closed, derselbe Maßstab wie in
-  // `filterMembersForRecipient`.
-  if (isSpaceMemberDevice(space.members, recipientId)) return full;
-  if (!spaceIsListed(space)) return null;
-  return guestSyncPayload(full);
+  // `filterMembersForRecipient`. The core decides; a member gets the caller's
+  // own object back.
+  const cut = houseSyncValue<"member" | "guest" | undefined>("syncPayloadForRecipient", { members: houseText(space.members), visibility: houseText(space.visibility), recipientId: houseText(recipientId) });
+  if (cut === "member") return full;
+  return cut === "guest" ? guestSyncPayload(full) : null;
+}
+
+/** 4007a: the mark of a store value that is a function (`payload.rs`). */
+const STORE_FUNCTION = { "\u0000f": 1 } as const;
+
+/**
+ * 4007a: the web's answers to the payload's questions about a roster row's
+ * bundles (`payload.rs`): `ownOffer(id)` — `null` when the id is not one of
+ * my identities, else the JSON text of that identity's own offer;
+ * `rosterOffer(id)` — the JSON text of the offer the account roster learned
+ * checked (3305), or `null`. Offers cross as text to keep their member order.
+ */
+function bundleRules(): HouseSyncRules {
+  let roster: Map<string, ReturnType<typeof getAccountRoster>[number]> | undefined;
+  return {
+    ownOffer: (id: string) => {
+      const me = ownIdentityForDevice(id);
+      return me ? JSON.stringify(ownBundleOffer(me, loadLocalSignalBundle(id))) : null;
+    },
+    rosterOffer: (id: string) => {
+      roster ??= new Map(getAccountRoster().map((d) => [d.deviceId, d]));
+      const d = roster.get(id);
+      return d?.signalBundle && d.publicKeyJwk ? JSON.stringify({ publicKeyJwk: d.publicKeyJwk, bundle: d.signalBundle }) : null;
+    },
+  };
 }
 
 /**
@@ -2199,58 +2125,11 @@ export function syncPayloadForRecipient(
 export function memberBundleField(
   m: Pick<SpaceMember, "deviceId" | "signalBundle" | "memberDevices" | "deviceBundles">,
 ): { signalBundle?: SpaceMemberBundle; deviceBundles?: Record<string, SpaceMemberBundle> } {
-  const devices = deviceBundlesField(m);
-  // 3301 (H1/H2): my entry — under the page's identity or a FURTHER one (a
-  // profile in this Haus) — carries the bundle of exactly that identity's own
-  // Signal store; the page's bundle never stands under a profile's name.
-  const me = ownIdentityForDevice(m.deviceId);
-  if (me) {
-    const own = ownBundleOffer(me, loadLocalSignalBundle(m.deviceId));
-    return { ...(own ? { signalBundle: own } : {}), ...devices };
-  }
-  return { ...(m.signalBundle ? { signalBundle: m.signalBundle } : {}), ...devices };
+  return houseSyncValue("memberBundleField", { m: houseText(m), me: houseText(loadIdentity()?.deviceId) }, bundleRules());
 }
 
 /** 3510bh: at most this many other-device bundles per member entry. */
 export const MAX_DEVICE_BUNDLES = 16;
-
-/**
- * 3510bh: the bundles of the entry's other devices. An entry of this account —
- * this device's own, or the one whose proof lists this device — gets them
- * fresh: this device's from the mirror, every sibling's from the account
- * roster, which learned them checked (3305). Any other entry passes on what
- * arrived checked. Only devices the proof lists, never more than
- * {@link MAX_DEVICE_BUNDLES}.
- */
-function deviceBundlesField(
-  m: Pick<SpaceMember, "deviceId" | "memberDevices" | "deviceBundles">,
-): { deviceBundles?: Record<string, SpaceMemberBundle> } {
-  const listed = (m.memberDevices?.devices ?? [])
-    .map((d) => d?.deviceId)
-    .filter((id): id is string => typeof id === "string" && !!id && id !== m.deviceId)
-    .slice(0, MAX_DEVICE_BUNDLES);
-  if (!listed.length) return {};
-  const me = loadIdentity();
-  const out: Record<string, SpaceMemberBundle> = {};
-  if (me?.deviceId && (m.deviceId === me.deviceId || listed.includes(me.deviceId))) {
-    const roster = new Map(getAccountRoster().map((d) => [d.deviceId, d]));
-    for (const id of listed) {
-      if (id === me.deviceId) {
-        const own = ownBundleOffer(me, loadLocalSignalBundle(id));
-        if (own) out[id] = own;
-        continue;
-      }
-      const d = roster.get(id);
-      if (d?.signalBundle && d.publicKeyJwk) out[id] = { publicKeyJwk: d.publicKeyJwk, bundle: d.signalBundle };
-    }
-  } else {
-    for (const id of listed) {
-      const offer = m.deviceBundles?.[id];
-      if (offer) out[id] = offer;
-    }
-  }
-  return Object.keys(out).length ? { deviceBundles: out } : {};
-}
 
 /**
  * Baut den Hausstand für einen Empfänger — und entscheidet am Ende über
@@ -2262,218 +2141,33 @@ function deviceBundlesField(
  * vergisst, übersetzt nicht.
  */
 export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload | null {
-  // 814: Bild-Bytes reisen NICHT mehr inline im Sync. Ein Bild-Icon liegt
-  // AES-GCM-verschlüsselt im Objekt-Speicher, der Sync trägt nur die Ref
-  // (spaceImages, s.u.); die Custom-Emojis reisen als EIN verschlüsseltes
-  // Bündel-Objekt. Inline bleiben nur die winzigen Nicht-Bild-Anteile:
-  // Emoji-Icon + Banner-Farbe. Vorher trug ein Alltags-Haus (Icon + 5
-  // Emojis) ~110 KB Base64 in JEDEM Sync an JEDEN Empfänger.
-  const appearance = loadAppearance(space.id);
-  const inlineAppearance: SpaceAppearance = {};
-  if (appearance.icon?.type === "emoji") inlineAppearance.icon = appearance.icon;
-  if (appearance.banner) inlineAppearance.banner = appearance.banner;
-  // Schriftfarbe reist inline wie die Banner-Farbe — ein Wort, keine Bytes.
-  if (appearance.textColor) inlineAppearance.textColor = appearance.textColor;
-  // Haus-Look (0.1.54) ebenso — zwei Wörter. Ohne diese Zeile käme der Look
-  // eines Hauses ohne Icon/Banner/Schriftfarbe bei niemandem an.
-  if (appearance.look) inlineAppearance.look = appearance.look;
-  const imageRefs = loadSpaceImageRefs(space.id);
-  const spaceImages = (imageRefs.icon || imageRefs.emojiBundle)
-    ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
-    : undefined;
-  const childAudience = localChildDataAudience(space);
-  const full: SpaceSyncPayload = {
-    space_id: space.id,
-    name: space.name,
-    description: space.description,
-    template: space.template,
-    color: space.color,
-    founderId: space.founderId,
-    // 187i: `roles` (Multi-Role-Liste) mit-syncen, sonst sieht das Zielgerät nur
-    // die abgeleitete Primär-`role` und verliert Zweit-/Dritt-Rollen still.
-    // Alt-Clients ignorieren das Feld und nutzen weiter `role`.
-    // Der Klarnamen-Roster geht nur an Empfänger, die selbst Mitglied sind
-    // (filterMembersForRecipient) — ein fremder Anfrager mit bekannter Raum-ID
-    // bekommt eine leere Liste.
-    // 1172c: `rewardAwards` mitschicken — sonst bleibt die Belohnungs-Bilanz auf
-    // dem Gerät liegen, das die Aufgabe abgehakt hat, und der Verwalter sieht 0.
-    // `updatedAt` (LWW-Anker) mitschicken, sonst zählt jeder Eintrag beim
-    // Empfänger als ältester Stand und verliert jeden Roster-Vergleich.
-    // 1221: `memberDevices` (konto-signierte Geräte-Liste je Mitglied) reist im
-    // Roster mit — sie ist der Weg, auf dem ein Haus die eigenen Geräte erreicht.
-    // Der Empfänger prüft sie, bevor er sie übernimmt (space-member-devices.ts);
-    // ein Alt-Gerät überliest das Feld und verhält sich wie vorher.
-    // 863: `roleGrant` (Gründer-signierter Rollen-Nachweis) mit-syncen, sonst
-    // könnte der Empfänger die Rollen nicht autorisieren und würde sie
-    // grandfathern/auf guest kappen. Nur an Mitglieder (wie der Roster).
-    // `lastSeen` (Lebenszeichen „zuletzt hier") reist mit dem Roster mit — es
-    // löst KEINEN eigenen Sync aus, sondern fährt in dem mit, der ohnehin
-    // fährt. So bleibt ein großes Haus bei linearem Verkehr statt sich mit
-    // Heartbeats selbst zuzufunken.
-    // 880: `wake`/`wakeAt` (Weck-Wunsch je Mitglied) reisen genauso beiläufig
-    // mit. Sie sind die EINZIGE Quelle, aus der ein Absender lesen kann, wen er
-    // bei geschlossener App wecken darf — fehlen sie im Roster, fällt jedes
-    // Mitglied für den Empfänger auf den Standard zurück und ein „Stumm" wäre
-    // nach dem nächsten Sync wieder wirkungslos.
-    // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
-    // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
-    // zu fragen verriete ihm, wer sich für wen interessiert (S2).
-    // 3404: a member's reward ledger only to that member and its known
-    // guardians (`mayReceiveChildData`) — not the day-by-day record of every
-    // child to every member. The receiver unites ledgers, so leaving it out
-    // removes nothing there.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.displayNameAt ? { displayNameAt: m.displayNameAt } : {}), ...(m.rewardAwards?.length && mayReceiveChildData(m.deviceId, recipientId, childAudience) ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
-    // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
-    // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
-    // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
-    // Roster nur an Mitglieder — ein Fremder bekommt auch keine Entfernungs-
-    // Historie (leere Liste löst beim Empfänger wegen des Leer-Roster-Guards
-    // nichts aus).
-    removedMembers: isSpaceMemberDevice(space.members, recipientId)
-      ? (space.removedMembers ?? [])
-      : [],
-    // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
-    // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
-    // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
-    // Merge beim Empfänger via `mergeSpaceChannels` (Union per id).
-    // House channels carry `excludedMemberIds` like room channels do: the
-    // sender-key fan-out (`sender-key-distribution.ts`) reads it locally on
-    // every device, so a list that only lived on one device left the others
-    // distributing keys to the excluded member.
-    channels: filterChannelsForRecipient(space.channels, recipientId, space.members).map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })),
-    customRoles: space.customRoles,
-    // 925: Der Nachweis über die Rechte-Matrix reist MIT ihr — ohne ihn nimmt
-    // kein Empfänger eine geänderte Matrix mehr an (er behielte die lokale).
-    // Geht an alle Empfänger, die auch die Matrix bekommen: er enthält nur
-    // öffentliches Schlüssel-Material + Signatur, nichts Zusätzliches.
-    roleMatrix: space.roleMatrix,
-    // 1107: Der Nachweis über die AL-H-ID reist mit — und ZWAR NUR ER. Ein
-    // ungedecktes `alId`-Feld gibt es im Payload bewusst nicht: der Empfänger
-    // soll gar keinen Wert vorfinden, den er ohne Unterschrift anzeigen könnte
-    // (fail-closed). Er enthält nur öffentliches Schlüssel-Material, die Kennung
-    // und die Unterschrift des Gründers — geht darum an jeden Empfänger, der
-    // ohnehin einen Sync bekommt.
-    alIdGrant: space.alIdGrant,
-    // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
-    // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
-    // `mergeSpacePosts` (Union per id, Sammel-Felder vereinigt).
-    // 237e: Pro Empfänger auf das filtern, was seine Rolle sehen darf
-    // (canSeeContent) — nicht-öffentliche Beiträge (voller Text) dürfen nicht auf
-    // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur public).
-    posts: filterPostsForRecipient(space.posts, recipientId, space.members),
-    // 245b: parentRoomId + orgVisibility mit-syncen (wie der Antwort-Pfad in
-    // use-inbox-listener.ts:892). Ohne parentRoomId rutschen verschachtelte
-    // Räume beim Empfänger auf die Wurzel (Organigramm-Baum flach); ohne
-    // orgVisibility fällt der Wert auf Default 'house_members' und ein als
-    // 'none'/'room_members' verborgener Raum wird als Knoten sichtbar.
-    // 187j: visibleRoles (Raum-Sichtbarkeit über Rolle) analog moderatorId/orgVisibility mit-syncen.
-    // 237g: Pro Empfänger auf die sichtbaren Räume filtern (filterRoomsForRecipient,
-    // gleiche Sicht wie das Organigramm), inkl. der darin sichtbaren Kanäle. Merge
-    // beim Empfänger via `mergeSpaceRooms` (Union per id).
-    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, cloudFolderSetAt: sr.cloudFolderSetAt, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
-    tags: space.tags ?? [],
-    visibility: space.visibility,
-    appearance: (inlineAppearance.icon || inlineAppearance.banner || inlineAppearance.textColor || inlineAppearance.look) ? inlineAppearance : undefined,
-    // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher
-    // (Icon + Emoji-Bündel) — der Empfänger lädt die Bytes einmal nach
-    // (ensureSpaceImagesLoaded) und hält sie in seinen lokalen Stores.
-    spaceImages,
-    paidUntil: space.paidUntil ?? null,
-    autoRenew: space.autoRenew ?? true,
-    payStatus: space.payStatus,
-    // Aufgabe 1170a: Features ins Sync-Payload. Fallback all-on, falls das
-    // Space-Objekt im Speicher noch kein features-Feld hat (z.B. direkt nach
-    // Migration in einem anderen Tab).
-    features: space.features ?? { ...ALL_FEATURES_ON },
-    // 213g: Reagieren-Beschränkung mit-syncen, sonst greift sie nur auf dem
-    // Gerät des Gründers und Mitglieder sähen weiter alle Reaktions-Knöpfe.
-    restrictReactions: space.restrictReactions ?? false,
-    // 1258d: FSK-Stufe des Raums mit-synchronisieren, damit Mitglieder den
-    // tatsächlichen Wert sehen statt dem Bestands-Default 18.
-    // 1140: dazu die ganze Menge — sie ist die Wahrheit, `fsk` nur ihre
-    // Untergrenze. Der Gründer ist der Einzige, der sie vom Server bekommt
-    // (Anker), also reist sie von ihm zu den Mitgliedern. Nur mitschicken, wenn
-    // er sie hat: ein `[18]` aus einer Ableitung würde beim Mitglied eine echte,
-    // per Sync schon angekommene Menge überschreiben.
-    // 1151: Beide Felder sind seither UNGEDECKT — ein neuer Empfänger liest sie
-    // gar nicht mehr, für ihn zählt allein `fskGrant`. Sie bleiben im Payload
-    // stehen, weil Alt-Empfänger nur sie kennen: sie wegzulassen nähme denen die
-    // echte Stufe, ohne irgendwem Schutz zu geben (ein Angreifer schickt sie
-    // ohnehin, was auch immer wir hier tun).
-    fsk: space.fsk ?? 18,
-    ...(space.fskLevels ? { fskLevels: space.fskLevels } : {}),
-    // 1151: Der Nachweis über die Stufen-Menge reist mit — DAS ist der Weg, auf
-    // dem die Stufe seither zu den Mitgliedern kommt. Er enthält nur öffentliches
-    // Schlüssel-Material, die Menge und die Unterschrift des Gründers; er geht
-    // darum an jeden Empfänger, der ohnehin einen Sync bekommt. Ohne ihn behält
-    // der Empfänger seinen lokalen Stand (fail-closed).
-    fskGrant: space.fskGrant,
-    // Aufgabe 415: Beitritts-Anforderung mit-syncen, damit alle Geräte des
-    // Gründers (und spätere Erben) dieselbe Regel halten. Fehlend → 'displayName'.
-    joinIdentityRequirement: space.joinIdentityRequirement ?? 'displayName',
-    // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
-    // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
-    // 238b: Meldungen sind vertraulich. NUR die Meldungen mitsenden, deren
-    // Ziel-Rolle der Empfänger trägt — sonst lägen die Roh-Daten (Melder,
-    // Vorschau, Notiz) auf den Geräten ALLER Mitglieder. Ohne `recipientId`
-    // (z.B. unbekannter Kontext) gehen sicherheitshalber keine Meldungen raus.
-    reports: filterReportsForRecipient(space.reports, recipientId, space.members),
-    // 814: `customEmojis` (inline-Base64) entfällt im Sende-Pfad — die Emojis
-    // reisen als verschlüsseltes Bündel-Objekt (spaceImages.emojiBundle, oben).
-    // Der Empfangs-Pfad nimmt das Inline-Feld von Alt-Clients weiter an.
-    // Aufgabe 1177: Aufgaben-Vorlagen mitschicken. Voll-Ersetzung beim
-    // Empfänger über `versionMeta`-LWW (wie die Emojis).
-    taskTemplates: loadTemplatesForSpace(space.id),
-    // Aufgabe 214b: Stundenplan-Einträge (6.40) mitschicken, sonst sieht nur
-    // die eintragende Lehrkraft den Plan. Voll-Ersetzung beim Empfänger über
-    // `replaceTimetableForSpace` (LWW über `versionMeta` wie `taskTemplates`).
-    timetableEntries: getEntriesBySpace(space.id),
-    // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs (6.43/6.44/6.45)
-    // mitschicken, sonst sieht nur der eintragende Moderator sie. Voll-
-    // Ersetzung beim Empfänger über `replaceHolidaysForSpace` /
-    // `replaceConfigsForSpace` (LWW über `versionMeta` wie timetableEntries).
-    schoolHolidays: getHolidaysBySpace(space.id),
-    // 3404: per recipient — see `filterChildConfigsForRecipient`.
-    childScheduleConfigs: filterChildConfigsForRecipient(getConfigsBySpace(space.id), recipientId, childAudience),
-    // Der Gründer-Heartbeat reist mit (er trägt den Roster).
-    founderLastSeen: space.founderLastSeen,
-    // Die Wahl „weitergeben oder auflösen" reist mit, damit sie auf allen
-    // Geräten des Gründers gleich steht — gespiegelt wird sie von dort auf den
-    // Server, der sie im Moment der Konto-Löschung anwendet.
-    founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
-    // The attachment-storage pointer (non-secret folder id + provider chain)
-    // travels to every member, otherwise only the device that set it could use
-    // the direct path (Weg B). `null` = cleared, so a removal travels as well.
-    // The receiver takes it only from founder/admin senders
-    // (`spaceSyncSenderMay`). Not on the guest positive list: a stranger gets
-    // nothing about the house's storage.
-    attachmentCloudFolder: space.attachmentCloudFolder ?? null,
-    // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
-    // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
-    founderTransfer: space.founderTransfer,
-    // 2957: the whole hand-over chain (the single `founderTransfer` above stays
-    // for old clients). Not on the guest positive list — members only.
-    ...(space.founderTransferChain?.length ? { founderTransferChain: space.founderTransferChain } : {}),
-    // 2957: founder-signed folder restrictions (members only, like the chain).
-    ...(space.folderSharePolicies?.length ? { folderSharePolicies: space.folderSharePolicies } : {}),
-    // 3510am: the house grants of its nodes (members only, like the policies).
-    ...(space.nodeGrants?.length ? { nodeGrants: space.nodeGrants } : {}),
-    // 863f: Rollen-Vollmachten nur an MITGLIEDER (wie Roster/Tombstones) — ein
-    // Fremder braucht die Haus-interne Rechte-Struktur nicht. Wichtig: IMMER die
-    // volle Liste inkl. der Widerrufe, sonst wirkte ein Entzug beim Empfänger nicht.
-    roleDelegations: (space.members ?? []).some(m => m.deviceId === recipientId)
-      ? (space.roleDelegations ?? [])
-      : [],
-    // 200b: Versions-Meta in den Vollsync aufnehmen. Ohne diese überspringt der
-    // Empfänger die LWW-Prüfung und ein alter Stand überschreibt bedingungslos
-    // frischere Daten ('wer zuletzt ankommt' statt versionsbasiert).
-    versionMeta: SpaceVersionStore.get(space.id),
-  };
-  // 1274: Die Entscheidung steht in EINER Funktion, nicht hier — der zweite,
-  // von Hand gebaute Antwort-Pfad (`space_sync_request` in
-  // use-inbox-listener.ts) ruft dieselbe auf. Zwei Bauplätze wären die nächste
-  // Stelle, die beim nächsten Feld auseinanderläuft.
-  return syncPayloadForRecipient(full, space, recipientId);
+  // 4007a: the state is put together in the core (`payload.rs`); this
+  // device's stores are read here, in the order the web read them. Bild-Bytes
+  // reisen NICHT inline (814): the core keeps only the emoji icon, banner,
+  // text colour and look of the appearance, and the image refs.
+  const id = space.id;
+  const appearance = loadAppearance(id) as unknown;
+  const imageRefs = loadSpaceImageRefs(id) as unknown;
+  const audience = localChildDataAudience(space);
+  const templates = loadTemplatesForSpace(id);
+  const timetable = getEntriesBySpace(id);
+  const holidays = getHolidaysBySpace(id);
+  const configs = getConfigsBySpace(id);
+  const version = SpaceVersionStore.get(id) as unknown;
+  // A store value under an `Object.prototype` name is a function: it reads like `{}`.
+  const asObject = (v: unknown) => (v !== null && typeof v === "object" ? v : {});
+  return houseSyncValue<SpaceSyncPayload | null>("buildSyncPayload", {
+    space: houseText(space),
+    recipientId: houseText(recipientId),
+    appearance: houseText(asObject(appearance)),
+    imageRefs: houseText(asObject(imageRefs)),
+    me: houseText(audience.myDeviceId),
+    templates: houseText(templates),
+    timetable: houseText(timetable),
+    holidays: houseText(holidays),
+    configs: houseText(configs),
+    version: houseText(typeof version === "function" ? STORE_FUNCTION : version),
+  }, { ...bundleRules(), ...childRules(audience) });
 }
 
 /**

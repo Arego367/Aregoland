@@ -1,14 +1,17 @@
 //! The house sync (card 6 part 2b, 4007a; `Doku/6 Spaces Module.md` 6.141):
 //! what a house's full state carries to whom, and how a received state is
-//! taken in — moved into the core from `spaces-domain.ts`.
+//! taken in — moved into the core from `spaces-domain.ts` and
+//! `space-sync-answer.ts`.
 //!
 //! * `members` — the member behind a device id, the role list, the sight
 //!   rules for posts and channels.
 //! * `audience` — the recipient filters (roster, posts, channels, rooms with
 //!   the org tree's sight, reports, a child's data) and the authority of a
 //!   received sync's sender.
-//! * `payload` — the full state a sync carries, its guest list and pre-key
-//!   bundles: still on the web, follows as part 2c (a placeholder here).
+//! * `payload` — the full state a sync carries (`buildSyncPayload`), cut to
+//!   the guest list for a non-member of a listed house and to nothing for
+//!   anyone else; the pre-key bundles per roster row; the reader of an
+//!   incoming attachment-storage pointer.
 //! * `merges` — the posts, reports, channels (and their activity), rooms,
 //!   and which channels and rooms a received sync may delete here.
 //! * `roster` — the reward ledgers, the roster merge with its removal

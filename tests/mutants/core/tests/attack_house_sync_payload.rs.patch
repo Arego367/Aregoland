@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/payload.rs b/core/src/cards/house/sync/payload.rs
+--- a/core/src/cards/house/sync/payload.rs
++++ b/core/src/cards/house/sync/payload.rs
+@@ -435,7 +435,8 @@
+     let awards = dot(Some(m), "rewardAwards")?;
+     if truthy(opt(awards.as_ref(), "length")?.as_ref()) {
+         let child = dot(Some(m), "deviceId")?;
+-        if audience::may_receive_child_data(ask, child.as_ref(), rec, members, me)? {
++        // mutant 4007a: any member of the house gets a child's reward ledger
++        if audience::may_receive_child_data(ask, child.as_ref(), rec, members, me)? || mb::is_member_device(members, rec)? {
+             put(&mut o, "rewardAwards", awards);
+         }
+     }

@@ -17,7 +17,7 @@
 //   H4  the sync-request answer carries founderTransfer, the chain and the
 //       folder restrictions — the latter two only when there are any (since
 //       3901u the answer IS the house sync, `buildSyncPayload` through
-//       `answerSpaceSyncRequest`; read there)
+//       `answerSpaceSyncRequest`; driven there)
 //   H5  a stranger (listed house, not a member) gets none of the three;
 //       a member gets all (`syncPayloadForRecipient`, the same filter the
 //       answer passes through)
@@ -49,7 +49,7 @@ import { readFileSync } from "node:fs";
 import { parse, findAll, ts, drive } from "./harness/source-reader.mjs";
 
 const { computeHelperAcl, HELPER_ACL_CHANNEL } = await import("../src/app/lib/space-helper.ts");
-const { syncPayloadForRecipient } = await import("../src/app/lib/spaces-domain.ts");
+const { syncPayloadForRecipient, buildSyncPayload } = await import("../src/app/lib/spaces-domain.ts");
 
 let passed = 0;
 let failed = 0;
@@ -98,26 +98,23 @@ ok(computeHelperAcl([{ deviceId: "M1", role: "member" }, { deviceId: "G1", role:
   ok(aclsDecl.length === 1 && publishes.length > 0, "H3b that list is what publishSpaceChannelAcl sends");
 }
 
-// H4 — drive the answer's three fields as written. 3901u: the answer to
-// `space_sync_request` is `buildSyncPayload` (src/app/lib/space-sync-answer.ts),
-// so its object literal is the one read.
+// H4 — drive the answer's three fields. 3901u: the answer to
+// `space_sync_request` is `buildSyncPayload` (src/app/lib/space-sync-answer.ts);
+// since 4007a the core puts it together (core/src/cards/house/sync/payload.rs),
+// so the function itself is driven for a member, not its source read.
 const lsf = parse("src/app/hooks/use-inbox-listener.ts");
-const dsf = parse("src/app/lib/spaces-domain.ts");
-const answerObj = findAll(dsf, (n) => ts.isObjectLiteralExpression(n)
-  && n.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(dsf) === "attachmentCloudFolder")
-  && n.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(dsf) === "versionMeta"))[0];
-const parts = [];
-for (const p of answerObj?.properties ?? []) {
-  if (ts.isPropertyAssignment(p) && p.name.getText(dsf) === "founderTransfer") parts.push(p.getText(dsf));
-  if (ts.isSpreadAssignment(p) && /founderTransferChain|folderSharePolicies/.test(p.getText(dsf))) parts.push(p.getText(dsf));
-}
-ok(parts.length === 3, "H4a the sync answer names founderTransfer, the chain and the folder restrictions");
-const answerFields = (space) => drive(`({ ${parts.join(", ")} })`, { space }).value;
+const THREE = ["founderTransfer", "founderTransferChain", "folderSharePolicies"];
+const answerFields = (space) => {
+  const p = buildSyncPayload({ id: "s1", name: "Haus", founderId: "M1", members: [{ deviceId: "M1", role: "founder" }], channels: [], rooms: [], posts: [], ...space }, "M1") ?? {};
+  return Object.fromEntries(THREE.filter((k) => k in p).map((k) => [k, p[k]]));
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const T = { neuer_gruender_id: "N1" };
 const CHAIN = [{ neuer_gruender_id: "X1" }, T];
 const POL = [{ folder_id: "fo1", issued_at: 1 }];
 const full = answerFields({ founderTransfer: T, founderTransferChain: CHAIN, folderSharePolicies: POL });
-ok(full.founderTransfer === T && full.founderTransferChain === CHAIN && full.folderSharePolicies === POL,
+ok(same(Object.keys(full), THREE), "H4a the sync answer names founderTransfer, the chain and the folder restrictions");
+ok(same(full.founderTransfer, T) && same(full.founderTransferChain, CHAIN) && same(full.folderSharePolicies, POL),
   "H4b a house with hand-over chain and restrictions sends all three");
 const bare = answerFields({ founderTransferChain: [], folderSharePolicies: [] });
 ok(!("founderTransferChain" in bare) && !("folderSharePolicies" in bare), "H4c empty chain/restrictions are left out");
@@ -130,7 +127,7 @@ ok(!!forStranger && forStranger.name === "Haus"
   && !("founderTransfer" in forStranger) && !("founderTransferChain" in forStranger) && !("folderSharePolicies" in forStranger),
   "H5a a stranger of a listed house gets the shop window, none of the three");
 const forMember = syncPayloadForRecipient(payload, house, "M1");
-ok(forMember?.founderTransferChain === CHAIN && forMember?.folderSharePolicies === POL, "H5b a member gets them");
+ok(forMember === payload && same(forMember?.founderTransferChain, CHAIN) && same(forMember?.folderSharePolicies, POL), "H5b a member gets them");
 
 // H6
 {

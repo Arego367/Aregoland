@@ -404,7 +404,9 @@ const SPACE = "space-1291f";
 
   const domain = read("../src/app/lib/spaces-domain.ts");
   warnPoint(/signalBundle: undefined/.test(domain), "the merge strips every incoming bundle unseen");
-  warnPoint(/\.\.\.memberBundleField\(m\)/.test(domain), "and the payload carries the verified ones on");
+  // 4007a: the roster rows are put together in the core (`payload.rs`, `member_row`).
+  const payload = read("../core/src/cards/house/sync/payload.rs");
+  warnPoint(/bundle_field\(ask, Some\(m\), me, &mut o\)/.test(payload), "and the payload carries the verified ones on");
 
   const screen = read("../src/app/components/SpacesScreen.tsx");
   warnPoint(/learnPeerBundleOffer\(req\.user_id, req\.user_bundle\)/.test(screen),

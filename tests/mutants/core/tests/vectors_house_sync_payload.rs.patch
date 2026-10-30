@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/payload.rs b/core/src/cards/house/sync/payload.rs
+--- a/core/src/cards/house/sync/payload.rs
++++ b/core/src/cards/house/sync/payload.rs
+@@ -414,7 +414,8 @@
+     put(&mut o, "joinedAt", dot(Some(m), "joinedAt")?);
+     for k in ["updatedAt", "lastSeen"] {
+         let v = dot(Some(m), k)?;
+-        if truthy(v.as_ref()) {
++        // mutant 4007a: an empty lastSeen stamp travels in the roster row
++        if v.is_some() {
+             put(&mut o, k, v);
+         }
+     }
