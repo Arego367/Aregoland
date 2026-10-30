@@ -699,6 +699,20 @@ async function rigOps() {
 }
 
 export async function build() {
+  // `Date.parse` reads a text like "5" or "7" as LOCAL time (V8's legacy
+  // parser), and `dates` records what it gave — so the zone is pinned, as in
+  // circle-budget.ts, or the gate (UTC) writes other numbers than a desk in Berlin.
+  const hadTz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    return await buildInZone();
+  } finally {
+    if (hadTz === undefined) delete process.env.TZ;
+    else process.env.TZ = hadTz;
+  }
+}
+
+async function buildInZone() {
   return withRig('house-sync-merges-4007a', [], async (rig) => {
     const op = await rigOps();
     const played = await play(rig, SCENARIOS, () => false, op);
