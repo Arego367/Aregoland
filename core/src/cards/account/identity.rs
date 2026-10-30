@@ -814,6 +814,12 @@ fn child_flag(io: &Io, loose: bool) -> bool {
     child || v.get("accountType").is_some_and(|t| t.is_str("child"))
 }
 
+/// [`child_flag`] for another part of card 2 (the guardian lock's call
+/// limit, 3900a).
+pub(super) fn child_flag_of(cx: &Context, loose: bool) -> bool {
+    child_flag(&Io { cx, wrote: Cell::new(false) }, loose)
+}
+
 /// The raw own device id (`ownDeviceId` of the media holders and the media
 /// reduce consent, `loadMyDeviceId` of the room tasks): a non-empty text
 /// `deviceId`, no healing. The roster's and the aliases' readings ("" for

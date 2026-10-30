@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_lock.rs b/core/src/cards/account/guardian_lock.rs
+--- a/core/src/cards/account/guardian_lock.rs
++++ b/core/src/cards/account/guardian_lock.rs
+@@ -492,7 +492,7 @@
+     let mine = |e: &Jv| is(e, "kategorie", kategorie) && is(e, "guardianId", guardian_id);
+     let ts: U16 = timestamp.encode_utf16().collect();
+     // An older package never replaces a newer one that is already kept.
+-    if list.iter().find(|e| mine(e)).is_some_and(|prev| later(text_of(prev, "timestamp"), &ts)) {
++    if false { // mutant 3900a: an older package replaces the newer one kept
+         return;
+     }
+     let mut next: Vec<Jv> = list.into_iter().filter(|e| !mine(e)).collect();

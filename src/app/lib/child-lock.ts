@@ -25,7 +25,7 @@
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 // 3642bf: the age level's rules run in the core (card 0, `fsk.rs`) — the
 // level as stored, the last server answer, the unverified wall.
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
@@ -40,6 +40,21 @@ function fskAsk<T>(question: Record<string, unknown>): T {
  */
 function identityAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { identity: question });
+}
+/**
+ * 3900a: the guardian's switches, the call switch and limit and the approved
+ * contacts are read and written by the core's account card (card 2, part
+ * `guardianLock`, start module). The child account and the age level are
+ * other parts' answers; they go in as they are asked here.
+ */
+function lockAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianLock: question });
+}
+function lockAct(action: Record<string, unknown>): number {
+  return actCard<{ notices: number }>(CoreCard.Account, { guardianLock: action }).notices;
+}
+function gate<T>(name: string): T {
+  return lockAsk<T>({ q: "gate", gate: name, child: isChildAccount(), self: isChildSelfDetermined() });
 }
 export const APPROVED_KEY = localKey("aregoland_guardian_approved", {
   travels: "guardian",
@@ -158,11 +173,8 @@ export function localIsChildAccount(): boolean {
  * no limit for any other account. Read at call time by the house call.
  */
 export function childMaxCallParticipants(): number {
-  try {
-    if (!identityAsk<boolean>({ q: "childFlag", loose: true })) return Infinity;
-    const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
-    return settings.max_call_participants ?? Infinity;
-  } catch { return Infinity; }
+  // The stored value as it stands (`null` from the core = no limit).
+  return lockAsk<number | null>({ q: "maxCall" }) ?? Infinity;
 }
 
 /**
@@ -375,13 +387,7 @@ export function isChildStrangerScreened(): boolean {
  * er erneut (gleiches Muster wie {@link loadChildWorldMode}).
  */
 export function areChildRoomLikesBlocked(): boolean {
-  if (!isChildAccount()) return false;
-  if (isChildSelfDetermined()) return false;
-  try {
-    return localStorage.getItem(CHILD_ROOM_LIKES_KEY) !== "true";
-  } catch {
-    return true; // Unlesbarer Status = sicherheitshalber gesperrt
-  }
+  return gate<boolean>("roomLikes");
 }
 
 /**
@@ -401,13 +407,7 @@ export function areChildRoomLikesBlocked(): boolean {
  * again should the account fall back under 12.
  */
 export function areChildCallVotesBlocked(): boolean {
-  if (!isChildAccount()) return false;
-  if (isChildSelfDetermined()) return false;
-  try {
-    return localStorage.getItem(CHILD_CALL_VOTES_KEY) === "false";
-  } catch {
-    return false; // default ON — a storage fault does not take the votes away
-  }
+  return gate<boolean>("callVotes");
 }
 
 export type ChildWorldMode = "on" | "limited" | "off";
@@ -424,14 +424,7 @@ export type ChildWorldMode = "on" | "limited" | "off";
  * Für Nicht-Kind-Konten (Verwalter/Erwachsene) immer "on".
  */
 export function loadChildWorldMode(): ChildWorldMode {
-  if (!isChildAccount()) return "on";
-  if (isChildSelfDetermined()) return "on"; // ab FSK 12 kein Verwalter-Eingriff (987)
-  try {
-    const raw = localStorage.getItem(CHILD_WORLD_MODE_KEY);
-    return raw === "off" || raw === "limited" ? raw : "on";
-  } catch {
-    return "on";
-  }
+  return gate<ChildWorldMode>("worldMode");
 }
 
 /** True, wenn der Verwalter die Welt fürs Kind ganz abgeschaltet hat (694). */
@@ -447,13 +440,7 @@ export function isChildWorldOff(): boolean {
  * lässt die Weiterleitung an den Verwalter stehen, er sieht den Fremden dann.
  */
 export function isChildStrangersOff(): boolean {
-  if (!isChildAccount()) return false;
-  if (isChildSelfDetermined()) return false;
-  try {
-    return localStorage.getItem(CHILD_STRANGERS_KEY) === "false";
-  } catch {
-    return false;
-  }
+  return gate<boolean>("strangers");
 }
 
 /**
@@ -475,13 +462,7 @@ export function isChildStrangersOff(): boolean {
  * {@link loadChildWorldMode}. Für Nicht-Kind-Konten nie an.
  */
 export function isChildSpaceSearchOff(): boolean {
-  if (!isChildAccount()) return false;
-  if (isChildSelfDetermined()) return false;
-  try {
-    return localStorage.getItem(CHILD_SPACE_SEARCH_KEY) === "false";
-  } catch {
-    return false; // Default AN — ein Speicher-Fehler nimmt dem Kind die Suche nicht
-  }
+  return gate<boolean>("spaceSearch");
 }
 
 /**
@@ -491,12 +472,7 @@ export function isChildSpaceSearchOff(): boolean {
  * unabhängig vom Konto-Typ lesen kann.
  */
 export function loadChildCallsEnabled(): boolean | undefined {
-  try {
-    const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
-    return typeof settings?.calls_enabled === "boolean" ? settings.calls_enabled : undefined;
-  } catch {
-    return undefined;
-  }
+  return lockAsk<boolean | null>({ q: "callsEnabled" }) ?? undefined;
 }
 
 /**
@@ -529,9 +505,7 @@ export function loadChildCallsEnabled(): boolean | undefined {
  * Stellen (Weck-Ruf, Haus-Beitritt).
  */
 export function areChildCallsBlocked(): boolean {
-  if (!isChildAccount()) return false;
-  if (isChildSelfDetermined()) return false;
-  return loadChildCallsEnabled() === false;
+  return gate<boolean>("callsBlocked");
 }
 
 /**
@@ -543,49 +517,30 @@ export function areChildCallsBlocked(): boolean {
  * Lesen-ändern-schreiben, siehe {@link CHILD_SETTINGS_KEY}.
  */
 export function saveChildCallsEnabled(enabled: boolean): void {
-  try {
-    const raw = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
-    const settings = raw && typeof raw === "object" ? raw : {};
-    settings.calls_enabled = enabled;
-    writeLocal(CHILD_SETTINGS_KEY, JSON.stringify(settings));
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("aregoland-child-settings-changed"));
-    }
-  } catch { /* Speicher voll/gesperrt — Server-Gate bleibt die harte Sperre */ }
+  const notices = lockAct({ op: "saveCalls", enabled });
+  if (notices && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("aregoland-child-settings-changed"));
+  }
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */
 export function loadVerwalterApproved(): string[] {
-  try {
-    const raw = localStorage.getItem(APPROVED_KEY);
-    if (!raw) return [];
-    const list = JSON.parse(raw);
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  return lockAsk<string[]>({ q: "approved" });
 }
 
 /** Markiert einen Kontakt als vom Verwalter genehmigt. Idempotent. */
 export function markVerwalterApproved(deviceId: string): void {
-  if (!deviceId) return;
-  const list = loadVerwalterApproved();
-  if (!list.includes(deviceId)) {
-    list.push(deviceId);
-    writeLocal(APPROVED_KEY, JSON.stringify(list));
-  }
+  lockAct({ op: "approve", id: String(deviceId ?? "") });
 }
 
 /** Entfernt einen Kontakt aus der Verwalter-Genehmigt-Liste. */
 export function unmarkVerwalterApproved(deviceId: string): void {
-  if (!deviceId) return;
-  const list = loadVerwalterApproved().filter((id) => id !== deviceId);
-  writeLocal(APPROVED_KEY, JSON.stringify(list));
+  lockAct({ op: "unapprove", id: String(deviceId ?? "") });
 }
 
 /** True wenn der Kontakt vom Verwalter genehmigt ist. */
 export function isContactVerwalterApproved(deviceId: string): boolean {
-  return loadVerwalterApproved().includes(deviceId);
+  return lockAsk<boolean>({ q: "isApproved", id: String(deviceId ?? "") });
 }
 
 /**

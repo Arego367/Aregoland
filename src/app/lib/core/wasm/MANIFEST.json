@@ -1,11 +1,11 @@
 {
   "built_by": "scripts/core-wasm.sh (3534c)",
   "wasm_bindgen": "0.2.129",
-  "sources": "615ffd2f48bebe2b4cb0c50d5cae72535e5848636be18627f8e8838ae0568bd6",
+  "sources": "420c8261c6126c4a8bbf6917ad4c3f11e303fdfe9c69d284bab33c920d36f0e4",
   "files": {
     "aregoland_core.js": "9b765a84d7b6f56c0c8b635fb5617a0a9f354f0069993a23989158d8a56279c7",
     "aregoland_core.d.ts": "f62c3122c69661acc7229e382fefa89405f4db01fa1f7af4d02e7f7d356e6092",
-    "aregoland_core_bg.wasm": "263840af98f91470dbf857faae7b5191f52e20151a990f73be097f13ad8fbb33",
+    "aregoland_core_bg.wasm": "7517fb123d382e753a0eaa3f73d7c7d25ab4596d2c1afab41ccebcf09625c209",
     "aregoland_core_bg.wasm.d.ts": "18e6622be01aa9e86f3b247e803687ab9bbf1f2afe768afc1af8c24580286943",
     "aregoland_cards.js": "3443a5304dfd40bd2c87431edffa5e0c4faaeb511e14edb04939ff9d0a8fd4ae",
     "aregoland_cards.d.ts": "b46fa45d08151e1b0cf44d4abfaede76c02966805b5ead94fab46c427f71c202",

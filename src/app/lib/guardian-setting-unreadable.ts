@@ -24,8 +24,9 @@
  * the sender"): his side only sees that no acknowledgement came.
  */
 
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
-import { isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
+import { localKey } from "@/app/lib/local-store";
+import { isChildSelfDetermined } from "@/app/lib/child-lock";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Kept for 30 days after it last arrived — see the head of this file. */
 export const UNREADABLE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -60,26 +61,19 @@ export interface UnreadableGuardianSetting {
   safeStateApplied?: boolean;
 }
 
-function isEntry(x: unknown): x is UnreadableGuardianSetting {
-  const e = x as UnreadableGuardianSetting | null;
-  return !!e && typeof e.kategorie === "string" && typeof e.guardianId === "string"
-    && typeof e.timestamp === "string" && typeof e.receivedAt === "number"
-    && !!e.frame && typeof e.frame === "object";
-}
-
-function save(list: UnreadableGuardianSetting[]): void {
-  writeLocalList(GUARDIAN_SETTING_UNREADABLE_KEY, list);
+// 3900a: the kept packages and their rules (one per category and guardian,
+// a newer one wins, the deadline, the strict-end mark) live in the core's
+// account card (card 2, part `guardianLock`, start module). Every read clears
+// what is past its deadline on the way, so it is an action too; the notice
+// goes out as often as the core wrote.
+function act<T>(action: Record<string, unknown>): T {
+  const done = actCard<{ answer: T; notices: number }>(CoreCard.Account, { guardianLock: action });
   if (typeof window !== "undefined") {
-    try { window.dispatchEvent(new Event(GUARDIAN_SETTING_UNREADABLE_EVENT)); } catch { /* noop */ }
+    for (let i = 0; i < done.notices; i++) {
+      try { window.dispatchEvent(new Event(GUARDIAN_SETTING_UNREADABLE_EVENT)); } catch { /* noop */ }
+    }
   }
-}
-
-/** The kept packages, with every one past its deadline cleared on the way. */
-function loadUnreadableGuardianSettings(now: number = Date.now()): UnreadableGuardianSetting[] {
-  const all = readLocalList<unknown>(GUARDIAN_SETTING_UNREADABLE_KEY).filter(isEntry);
-  const alive = all.filter((e) => now - e.receivedAt < UNREADABLE_KEEP_MS);
-  if (alive.length !== all.length) save(alive);
-  return alive;
+  return done.answer;
 }
 
 /**
@@ -90,8 +84,7 @@ function loadUnreadableGuardianSettings(now: number = Date.now()): UnreadableGua
  * nothing left to say. Same reason and same moment as `clearGuardianLocks`.
  */
 export function clearUnreadableGuardianSettings(): void {
-  if (!readLocalList<unknown>(GUARDIAN_SETTING_UNREADABLE_KEY).length) return;
-  save([]);
+  act({ op: "clearUnreadable" });
 }
 
 /** Keeps (or renews) the package for this category and guardian. */
@@ -100,24 +93,15 @@ export function keepUnreadableGuardianSetting(
   guardianId: string,
   timestamp: string,
   frame: Record<string, unknown>,
-  now: number = Date.now(),
 ): void {
-  if (!kategorie || !guardianId) return;
   // 987/P17: From 12 on NO guardian setting has any effect — so there is
   // nothing to keep for an update to apply later, and „Sobald du die App
-  // aktualisierst, wird es übernommen." would be a promise we cannot keep. The
-  // ordinary apply already refuses from 12 (`ACKED_ONLY`); a newer-format
-  // package never reaches that refusal, because its value cannot be read at
-  // all — so the bar stands here too, at the one place that keeps.
-  // Aras 2944z: except `rewards`, which the guardian sets also from 12.
-  if (isGuardianCategorySelfDetermined(kategorie)) return;
-  const list = loadUnreadableGuardianSettings(now);
-  const prev = list.find((e) => e.kategorie === kategorie && e.guardianId === guardianId);
-  // An older package never replaces a newer one that is already kept.
-  if (prev && Date.parse(prev.timestamp) > Date.parse(timestamp)) return;
-  const next = list.filter((e) => !(e.kategorie === kategorie && e.guardianId === guardianId));
-  next.push({ kategorie, guardianId, timestamp, receivedAt: now, frame });
-  save(next);
+  // aktualisierst, wird es übernommen." would be a promise we cannot keep.
+  // The core refuses it there (Aras 2944z: except `rewards`).
+  act({
+    op: "keep", kategorie: String(kategorie ?? ""), guardianId: String(guardianId ?? ""),
+    timestamp: String(timestamp ?? ""), frame: JSON.stringify(frame ?? {}), self: isChildSelfDetermined(),
+  });
 }
 
 /**
@@ -125,15 +109,8 @@ export function keepUnreadableGuardianSetting(
  * because of the kept package. Only the caller knows whether the write really
  * went through, so only the caller may set it.
  */
-export function markSafeStateApplied(kategorie: string, now: number = Date.now()): void {
-  const list = loadUnreadableGuardianSettings(now);
-  let geaendert = false;
-  const next = list.map((e) => {
-    if (e.kategorie !== kategorie || e.safeStateApplied) return e;
-    geaendert = true;
-    return { ...e, safeStateApplied: true };
-  });
-  if (geaendert) save(next);
+export function markSafeStateApplied(kategorie: string): void {
+  act({ op: "markSafe", kategorie: String(kategorie) });
 }
 
 /**
@@ -143,12 +120,8 @@ export function markSafeStateApplied(kategorie: string, now: number = Date.now()
  *
  * As a sorted string for the same reason as {@link unreadableCategoryKey}.
  */
-export function safeStateCategoryKey(now: number = Date.now()): string {
-  return loadUnreadableGuardianSettings(now)
-    .filter((e) => e.safeStateApplied)
-    .map((e) => e.kategorie)
-    .sort()
-    .join("\u0000");
+export function safeStateCategoryKey(): string {
+  return act<string>({ op: "unreadable", ask: "safe" });
 }
 
 /**
@@ -157,9 +130,7 @@ export function safeStateCategoryKey(now: number = Date.now()): string {
  * been refused by the replay ledger before it got here.
  */
 export function dropUnreadableGuardianSetting(kategorie: string): void {
-  const list = loadUnreadableGuardianSettings();
-  const next = list.filter((e) => e.kategorie !== kategorie);
-  if (next.length !== list.length) save(next);
+  act({ op: "drop", kategorie: String(kategorie) });
 }
 
 /**
@@ -169,9 +140,9 @@ export function dropUnreadableGuardianSetting(kategorie: string): void {
  * applied here that was not checked there.
  */
 export function replayUnreadableGuardianSettings(handle: (frame: Record<string, unknown>) => void): number {
-  const list = loadUnreadableGuardianSettings();
-  for (const entry of list) handle(entry.frame);
-  return list.length;
+  const frames = act<string[]>({ op: "unreadable", ask: "replay" });
+  for (const frame of frames) handle(JSON.parse(frame) as Record<string, unknown>);
+  return frames.length;
 }
 
 /**
@@ -182,12 +153,12 @@ export function replayUnreadableGuardianSettings(handle: (frame: Record<string, 
  * As a sorted string, not a Set: `useSyncExternalStore` compares by identity,
  * and a fresh Set on every read would re-render for ever.
  */
-export function unreadableCategoryKey(now: number = Date.now()): string {
-  return loadUnreadableGuardianSettings(now).map((e) => e.kategorie).sort().join("\u0000");
+export function unreadableCategoryKey(): string {
+  return act<string>({ op: "unreadable", ask: "categories" });
 }
 
 /** The categories of {@link unreadableCategoryKey}, as a list. */
-export function unreadableCategories(now: number = Date.now()): string[] { // test seam (2943l)
-  const key = unreadableCategoryKey(now);
+export function unreadableCategories(): string[] { // test seam (2943l)
+  const key = unreadableCategoryKey();
   return key ? key.split("\u0000") : [];
 }

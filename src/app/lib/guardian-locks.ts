@@ -31,20 +31,41 @@
  * die Wochen-Belohnung eines Kind-Kontos stellt immer der Verwalter ein, auch ab 12.
  */
 
-import {
-  isChildAccount,
-  isChildLocked,
-  isChildSelfDetermined,
-  loadChildCallsEnabled,
-  CHILD_WORLD_MODE_KEY,
-  CHILD_CALL_VOTES_KEY,
-  CHILD_SPACE_SEARCH_KEY,
-  CHILD_STRANGERS_KEY,
-} from "@/app/lib/child-lock";
+import { isChildAccount, isChildLocked, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
 import { loadFsk } from "@/app/auth/fsk";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3900a: the memo and the rules over it live in the core's account card
+// (card 2, part `guardianLock`, start module). What it needs from other cards
+// — the child account, the age level, the guardian's quiet hours, the hidden
+// houses — is read here and goes in as facts.
+function lockAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianLock: question });
+}
+function lockAct(action: Record<string, unknown>): number {
+  return actCard<{ notices: number }>(CoreCard.Account, { guardianLock: action }).notices;
+}
+function notify(notices: number): void {
+  if (notices && typeof window !== "undefined") window.dispatchEvent(new Event(GUARDIAN_LOCKS_EVENT));
+}
+
+/** What the lock question reads from other cards, asked only when it is needed. */
+function lockFacts(): Record<string, boolean> {
+  const child = isChildAccount();
+  if (!child) return { child, self: false, locked: false, quietSet: false, hidden: false, fskParent: false };
+  const quiet = loadGuardianQuietHours();
+  return {
+    child,
+    self: isChildSelfDetermined(),
+    locked: isChildLocked(),
+    quietSet: quiet.enabled || quiet.windows.length > 0,
+    hidden: loadHiddenGuardianSpaces().length > 0,
+    fskParent: loadFsk()?.method === "parent",
+  };
+}
 
 /** Merker-Topf: welcher Verwalter hat welche Kategorie gesetzt. */
 export const GUARDIAN_LOCKS_KEY = localKey("aregoland_guardian_locks", {
@@ -112,27 +133,9 @@ export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = 
 
 /** Does a lock-hint box stand at this category's screen? (See the list above.) */
 export function hasGuardianLockNotice(kategorie: string): boolean {
-  return (GUARDIAN_LOCK_NOTICE_CATEGORIES as readonly string[]).includes(kategorie);
+  return lockAsk<boolean>({ q: "notice", kategorie: String(kategorie) });
 }
 
-interface GuardianLockRecord {
-  /** Geräte-ID des Verwalters, der zuletzt gesetzt hat. Bleibt auf dem Gerät. */
-  guardianId: string;
-  /** Zeitpunkt der Übernahme (ISO). */
-  at: string;
-}
-
-type GuardianLockStore = Partial<Record<GuardianLockCategory, GuardianLockRecord>>;
-
-function loadStore(): GuardianLockStore {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(GUARDIAN_LOCKS_KEY) ?? "{}");
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return parsed as GuardianLockStore;
-  } catch {
-    return {};
-  }
-}
 
 /**
  * Merkt, dass ein Verwalter diese Kategorie gesetzt hat. Gerufen von
@@ -145,17 +148,7 @@ function loadStore(): GuardianLockStore {
  * bleibt beim allgemeinen „dein Verwalter".
  */
 export function recordGuardianLock(kategorie: string, guardianId?: string): void {
-  if (!isGuardianLockCategory(kategorie)) return;
-  try {
-    const store = loadStore();
-    store[kategorie] = { guardianId: guardianId ?? "", at: new Date().toISOString() };
-    writeLocal(GUARDIAN_LOCKS_KEY, JSON.stringify(store));
-  } catch {
-    return;
-  }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(GUARDIAN_LOCKS_EVENT));
-  }
+  notify(lockAct({ op: "record", kategorie: String(kategorie), ...(guardianId === undefined ? {} : { guardianId: String(guardianId) }) }));
 }
 
 /**
@@ -164,112 +157,7 @@ export function recordGuardianLock(kategorie: string, guardianId?: string): void
  * mehr, der etwas gesetzt haben könnte.
  */
 export function clearGuardianLocks(): void {
-  try {
-    localStorage.removeItem(GUARDIAN_LOCKS_KEY);
-  } catch {
-    return;
-  }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(GUARDIAN_LOCKS_EVENT));
-  }
-}
-
-const CATEGORIES: readonly GuardianLockCategory[] = [
-  "language",
-  "start_screen",
-  "notifications",
-  "quiet_hours",
-  "visible_spaces",
-  "fsk",
-  "room_likes",
-  "call_votes",
-  "world",
-  "calls",
-  "allow_links",
-  "space_search",
-  "strangers",
-  "rewards",
-];
-
-function isGuardianLockCategory(value: string): value is GuardianLockCategory {
-  return (CATEGORIES as readonly string[]).includes(value);
-}
-
-/**
- * Kategorien, die für ein verwaltetes Kind IMMER beim Verwalter liegen — auch
- * wenn er nie etwas zugestellt hat. Beide sind ab Werk ZU und haben kind-seitig
- * gar keinen eigenen Bedien-Weg: `allow_links` liest bei `isChildLocked()`
- * ausschließlich den Verwalter-Wert (allow-links.ts), `room_likes` ist ohne
- * Verwalter-Freigabe gesperrt (DSA Art. 28 / Leitlinie 6.3.1.9). Ein Hinweis
- * ist dort also auch ohne Zustellung wahr — anders als bei „Welt" oder
- * „Anrufen", die ohne Verwalter-Eingriff schlicht normal laufen.
- */
-const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"];
-
-/**
- * Kategorien, bei denen ALLEIN der gespeicherte Wert zählt — der Merker genügt
- * nicht. Mehrere Fälle, alle aus demselben Grund: der zugestellte Wert kann der
- * NORMALZUSTAND sein und schränkt dann nichts ein.
- *  - `quiet_hours`: eine leere bzw. abgeschaltete Ruhezeiten-Vorgabe. Sonst
- *    stünde der Hinweis über dem eigenen Ruhezeiten-Editor des Kindes, ohne dass
- *    es eine Verwalter-Ruhezeit gäbe.
- *  - `space_search` (1129b): Default AN. Stellt der Verwalter die Haus-Suche
- *    wieder AN, ist das genau der Normalzustand — ein Hinweis behauptete dann,
- *    das Kind dürfe etwas nicht.
- *  - `call_votes` (556): default ON like `space_search` — "on" is the normal
- *    state. For the same reason NOT in {@link STRUCTURAL}: without a guardian
- *    the child may vote, so a hint there would be false.
- *  - `visible_spaces`: nimmt der Verwalter seine Kalender-Auswahl zurück
- *    („alle"), kommt ein `null` an und das Kind hat keine Whitelist mehr — der
- *    Merker bleibt aber von der Übernahme stehen. Und auch mit Liste gilt nur,
- *    was wirklich fehlt (`loadHiddenGuardianSpaces`).
- * Bei allen anderen Kategorien ist jeder zugestellte Wert eine echte Vorgabe
- * (auch „an" oder „normal").
- */
-const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search", "strangers", "call_votes", "visible_spaces"];
-
-/**
- * Liegt für diese Kategorie ein vom Verwalter gesetzter Wert im Speicher?
- * Deckt die Geräte ab, auf denen schon vor dem Merker (989) gesetzt wurde.
- * Für `language`/`start_screen`/`notifications` gibt es keine Spur — der
- * Verwalter schreibt dort in dieselben Schlüssel, die das Kind sonst selbst
- * setzt; die sind nicht unterscheidbar. Dort zählt allein der Merker.
- */
-function hasGuardianValue(kategorie: GuardianLockCategory): boolean {
-  try {
-    switch (kategorie) {
-      case "quiet_hours": {
-        const q = loadGuardianQuietHours();
-        return q.enabled || q.windows.length > 0;
-      }
-      case "visible_spaces":
-        // 1774: Nicht „es liegt eine Liste", sondern „es fehlt wirklich ein
-        // Haus". Eine Liste, die nur fremde Kennungen trägt oder jedes
-        // gemeinsame Haus freigibt, schränkt nichts ein.
-        return loadHiddenGuardianSpaces().length > 0;
-      case "fsk":
-        return loadFsk()?.method === "parent";
-      case "world":
-        return localStorage.getItem(CHILD_WORLD_MODE_KEY) !== null;
-      case "calls":
-        return loadChildCallsEnabled() !== undefined;
-      case "space_search":
-        // 1129b: Default AN — nur ein ausdrückliches "false" ist eine Vorgabe.
-        // Ein gespeichertes "true" ist der Normalzustand und darf keinen Hinweis
-        // erzeugen, das Kind dürfe etwas nicht.
-        return localStorage.getItem(CHILD_SPACE_SEARCH_KEY) === "false";
-      case "strangers":
-        // 3404i: Default AN, wie `space_search` — nur "false" ist eine Vorgabe.
-        return localStorage.getItem(CHILD_STRANGERS_KEY) === "false";
-      case "call_votes":
-        // 556: default ON like `space_search` — only "false" restricts.
-        return localStorage.getItem(CHILD_CALL_VOTES_KEY) === "false";
-      default:
-        return false;
-    }
-  } catch {
-    return false;
-  }
+  notify(lockAct({ op: "clearLocks" }));
 }
 
 /**
@@ -288,8 +176,7 @@ export const GUARDIAN_PAST_SELF_DETERMINATION: readonly GuardianLockCategory[] =
  * {@link GUARDIAN_PAST_SELF_DETERMINATION}.
  */
 export function isGuardianCategorySelfDetermined(kategorie: string): boolean {
-  if (!isChildSelfDetermined()) return false;
-  return !(GUARDIAN_PAST_SELF_DETERMINATION as readonly string[]).includes(kategorie);
+  return lockAsk<boolean>({ q: "selfDetermined", kategorie: String(kategorie), self: isChildSelfDetermined() });
 }
 
 /**
@@ -297,18 +184,7 @@ export function isGuardianCategorySelfDetermined(kategorie: string): boolean {
  * jede Einstellungs-Seite stellt, bevor sie ihren Schalter sperrt.
  */
 export function isGuardianLocked(kategorie: string): boolean {
-  if (!isGuardianLockCategory(kategorie)) return false;
-  if (!isChildAccount()) return false;
-  // Aras 2944q/2944z: the weekly reward of a child account is the parent's —
-  // always, whether a guardian has sent one yet or not (the child has no way of
-  // its own to set it), and also from 12 on (the exception above).
-  if (kategorie === "rewards") return true;
-  // 987: Ab FSK 12 wirkt keine Verwalter-Vorgabe mehr — also auch keine Sperre.
-  if (isGuardianCategorySelfDetermined(kategorie)) return false;
-  if ((STRUCTURAL as readonly string[]).includes(kategorie)) return isChildLocked();
-  if ((VALUE_ONLY as readonly string[]).includes(kategorie)) return hasGuardianValue(kategorie);
-  if (loadStore()[kategorie]) return true;
-  return hasGuardianValue(kategorie);
+  return lockAsk<boolean>({ q: "locked", kategorie: String(kategorie), facts: lockFacts() });
 }
 
 /**
@@ -322,8 +198,5 @@ export function isGuardianLocked(kategorie: string): boolean {
  * beim allgemeinen „dein Verwalter".
  */
 export function guardianLockSetterId(kategorie: string, guardianIds: string[]): string | null {
-  if (!isGuardianLocked(kategorie)) return null;
-  const recorded = isGuardianLockCategory(kategorie) ? loadStore()[kategorie]?.guardianId : "";
-  if (recorded) return recorded;
-  return guardianIds.length === 1 ? guardianIds[0] : null;
+  return lockAsk<string | null>({ q: "setter", kategorie: String(kategorie), guardians: guardianIds, facts: lockFacts() });
 }

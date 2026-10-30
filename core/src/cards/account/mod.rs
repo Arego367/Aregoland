@@ -10,7 +10,8 @@
 //! the account secret with its read grace (`secret`), its rotation after a
 //! removal (`rotation`), the account's proof fingerprint (`proofFp`) and the
 //! readers of the server's own-account answer (`truth`, all four 3996a), the
-//! own-device sync's records beside its outbox (`sync`, 3996b).
+//! own-device sync's records beside its outbox (`sync`, 3996b), what a child
+//! device keeps about what its guardian set (`guardianLock`, 3900a).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -57,6 +58,8 @@ pub mod secret;
 pub mod sync;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod truth;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod guardian_lock;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -112,6 +115,8 @@ pub enum AccountAction {
     ProofFp(proof_fp::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Sync(sync::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianLock(guardian_lock::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -144,6 +149,8 @@ pub enum AccountQuery {
     Truth(truth::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Sync(sync::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianLock(guardian_lock::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -184,6 +191,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "proofFp" => proof_fp::Action::from_value(inner).map(AccountAction::ProofFp),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "sync" => sync::Action::from_value(inner).map(AccountAction::Sync),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianLock" => guardian_lock::Action::from_value(inner).map(AccountAction::GuardianLock),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -222,6 +231,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "truth" => truth::Query::from_value(inner).map(AccountQuery::Truth),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "sync" => sync::Query::from_value(inner).map(AccountQuery::Sync),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianLock" => guardian_lock::Query::from_value(inner).map(AccountQuery::GuardianLock),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -275,6 +286,8 @@ impl ViewModel for Account {
             AccountQuery::Truth(q) => truth::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Sync(q) => sync::query(&self.sync, cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::GuardianLock(q) => guardian_lock::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -306,6 +319,8 @@ impl ViewModel for Account {
             AccountAction::ProofFp(a) => proof_fp::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::Sync(a) => sync::act(&mut self.sync, cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::GuardianLock(a) => guardian_lock::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };
