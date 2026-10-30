@@ -192,13 +192,15 @@ fn set(r: &mut Run, caller: Option<&Jv>, input: Option<&Jv>, key: Option<&Jv>) -
 }
 
 /// `spaceBanNoticeFrom(data)`: the end only when `Date.parse` reads it, the
-/// contact trimmed and only when something is left; `null` = no ban notice.
-fn notice(r: &mut Run, data: Option<&Jv>) -> R<Value> {
-    let Some(d) = data.filter(|d| d.truthy() && matches!(d, Jv::Obj(_) | Jv::Arr(_))) else { return ret(Some(Jv::Null)) };
+/// contact trimmed and only when something is left; `Some(None)` = no ban
+/// notice, `None` = asked. The join request reads its refusal with it too
+/// (`joins.rs`, 4009b).
+pub fn notice_of(r: &mut Run, data: Option<&Jv>) -> Option<Option<Jv>> {
+    let Some(d) = data.filter(|d| d.truthy() && matches!(d, Jv::Obj(_) | Jv::Arr(_))) else { return Some(None) };
     let g = |k: &str| d.get(k).cloned();
     if let Some(e) = g("error") {
         if !e.is_str("space_banned") {
-            return ret(Some(Jv::Null));
+            return Some(None);
         }
     }
     let until = match g("banned_until") {
@@ -213,12 +215,19 @@ fn notice(r: &mut Run, data: Option<&Jv>) -> R<Value> {
         _ => Jv::Null,
     };
     if r.ask.needs() {
-        return Ok(Value::Null);
+        return None;
     }
     let mut o = Jv::obj();
     o.set("bannedUntil", until);
     o.set("objectionContact", contact);
-    ret(Some(Jv::Obj(o)))
+    Some(Some(Jv::Obj(o)))
+}
+
+fn notice(r: &mut Run, data: Option<&Jv>) -> R<Value> {
+    match notice_of(r, data) {
+        None => Ok(Value::Null),
+        Some(n) => ret(Some(n.unwrap_or(Jv::Null))),
+    }
 }
 
 impl Run<'_> {

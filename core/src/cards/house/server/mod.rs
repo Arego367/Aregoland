@@ -13,6 +13,11 @@
 //!   level set (1714), the e-mail form check of the hand-over request.
 //! * `transfer` — the founder hand-over: the request's state, the request,
 //!   the continuation as another own identity, withdraw and accept.
+//! * `joins` — the join requests (part 2d-2, 4009b): what a request seals,
+//!   the request, the founder's list and answer, the own requests with the
+//!   answers waiting at the house, the acknowledgement.
+//! * `pending` — this device's own join marks with their reconcile, and a
+//!   child's held answers.
 //!
 //! Every op is called by the web function's name, its arguments JSON text
 //! (absent = `undefined`), its answer JSON text. The core builds each request
@@ -33,15 +38,17 @@
 //!   (`logDiag`) — each answered once it ran.
 //!
 //! The moment of a call (`at`) is pinned by the web, so a call asked again
-//! signs the same string. Questions write nothing; the three ops that keep a
-//! record (`maybeMirrorFounderGoneAction`, `maybeHeartbeat`,
-//! `maybeFskHeartbeat`) are also actions, which write it once nothing is
-//! missing.
+//! signs the same string. Questions write nothing; the ops that keep a record
+//! (`maybeMirrorFounderGoneAction`, `maybeHeartbeat`, `maybeFskHeartbeat`,
+//! and the writers of `pending`) are also actions, which write it once
+//! nothing is missing.
 
 pub mod admission;
 pub mod bans;
 pub mod directory;
 pub mod fsk;
+pub mod joins;
+pub mod pending;
 pub mod subscription;
 pub mod transfer;
 
@@ -237,6 +244,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
     match op {
         "maybeMirrorFounderGoneAction" | "maybeHeartbeat" | "maybeFskHeartbeat" => run(cx, op, m, true),
+        _ if pending::WRITERS.contains(&op) => run(cx, op, m, true),
         _ => Err(super::unknown("server", op)),
     }
 }
@@ -261,6 +269,8 @@ fn run(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             _ if transfer::OPS.contains(&op) => transfer::run(&mut r, op, m),
             _ if bans::OPS.contains(&op) => bans::run(&mut r, op, m),
             _ if admission::OPS.contains(&op) => admission::run(&mut r, op, m),
+            _ if joins::OPS.contains(&op) => joins::run(&mut r, op, m),
+            _ if pending::OPS.contains(&op) => pending::run(&mut r, op, m),
             _ => return Err(super::unknown("server", op)),
         }
     };
