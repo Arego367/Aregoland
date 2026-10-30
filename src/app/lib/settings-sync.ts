@@ -47,6 +47,12 @@ import {
   internalApplyJoinAlwaysMain,
   readJoinAlwaysMainSetting,
 } from "@/app/lib/identities/join-main-setting";
+import {
+  COLOR_ROW_CHANGED_EVENT,
+  COLOR_ROW_SYNC_AT_KEY,
+  internalApplyColorRow,
+  readColorRowSetting,
+} from "@/app/lib/event-colors";
 
 const WEATHER_LOCATIONS_AT_KEY = localKey("aregoland_app_setting_at_weather_locations", {
   stays: "transport",
@@ -121,6 +127,16 @@ export function initSettingsSync(): void {
     read: () => readJoinAlwaysMainSetting(),
     apply: (value) => internalApplyJoinAlwaysMain(value),
     changeEvents: [JOIN_ALWAYS_MAIN_CHANGED_EVENT],
+  });
+
+  // The own colour row of the appointment form (4115, 0.1.42): the person's
+  // quick choice, so it is the same on every one of their devices.
+  registerSyncedValue({
+    pot: defineValuePot("setting_calendar_colors"),
+    atKey: COLOR_ROW_SYNC_AT_KEY,
+    read: () => readColorRowSetting(),
+    apply: (value) => internalApplyColorRow(value),
+    changeEvents: [COLOR_ROW_CHANGED_EVENT],
   });
 
   // Hängt am Server-Stand dieses Geräts noch eine alte Anfragen-Wahl (ein

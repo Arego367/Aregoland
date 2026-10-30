@@ -85,6 +85,24 @@ export async function mountEventForm(): Promise<void> {
   await new Promise((r) => setTimeout(r, 200));
 }
 
+/** A NEW appointment (4115): the second-round form with nothing filled in. */
+export async function mountNewEventForm(): Promise<void> {
+  await seed();
+  savedEvent = null;
+  localStorage.removeItem('aregoland_calendar_color_row');
+  createRoot(host()).render(React.createElement(EventFormModal, {
+    initial: null, defaultDate: '2026-11-02',
+    onSave: (ev: CalendarEvent) => { savedEvent = ev; },
+    onClose: () => {},
+  }));
+  await new Promise((r) => setTimeout(r, 200));
+}
+
+export function storedColorRow(): string[] | null {
+  const raw = localStorage.getItem('aregoland_calendar_color_row');
+  return raw ? JSON.parse(raw) : null;
+}
+
 export function getSavedEvent(): CalendarEvent | null { return savedEvent; }
 
 export function storedLabels(): { id: string; name: string; color: string }[] {

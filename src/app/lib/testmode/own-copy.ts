@@ -22,6 +22,7 @@ export const OWN_COPY_POTS: ReadonlySet<string> = new Set([
   'setting_unknown_policy',
   'setting_privacy_visibility',
   'setting_join_always_main',
+  'setting_calendar_colors',
   'setting_day_layout',
   'setting_cooking',
   'world_settings',

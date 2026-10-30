@@ -53,7 +53,19 @@ export interface ColorPickerOption<V extends string = string> {
    * `--icon-solid-l` = L 0.53 (Faktor 4,9); bei L 0.65 sind es noch 3,3 — alles
    * darüber reißt die Grenze. Dunkler ist immer sicher.
    */
-  color: string;
+  color?: string;
+  /**
+   * A palette tone in a custom set (the appointment row, 4115): drawn by its
+   * class, so it keeps moving with light/dark. Either this or `color`.
+   */
+  solidClass?: string;
+  /**
+   * Check-mark colour on a free colour the caller lets the person choose
+   * (appointments, 0.1.42): black or white by contrast instead of white.
+   */
+  ink?: string;
+  /** A very light free colour gets a thin outline, or it melts into a light surface. */
+  outline?: boolean;
 }
 
 interface ColorPickerProps<V extends string> {
@@ -78,6 +90,8 @@ interface Swatch<V extends string> {
   label: string;
   solidClass?: string;
   color?: string;
+  ink?: string;
+  outline?: boolean;
 }
 
 export default function ColorPicker<V extends string = PaletteTone>({
@@ -92,7 +106,14 @@ export default function ColorPicker<V extends string = PaletteTone>({
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
   const swatches: Swatch<V>[] = options
-    ? options.map((option) => ({ value: option.value, label: option.label, color: option.color }))
+    ? options.map((option) => ({
+        value: option.value,
+        label: option.label,
+        color: option.color,
+        solidClass: option.solidClass,
+        ink: option.ink,
+        outline: option.outline,
+      }))
     : PALETTE_TONES.map((tone) => ({
         // Ohne eigenen Ton-Satz IST die Reihe die Palette — `V` ist dann der
         // Ton-Typ des Aufrufers, und der ist `PaletteTone`.
@@ -188,7 +209,11 @@ export default function ColorPicker<V extends string = PaletteTone>({
                 "flex h-8 w-8 items-center justify-center rounded-full text-white",
                 swatch.solidClass,
               )}
-              style={swatch.color ? { backgroundColor: swatch.color } : undefined}
+              style={swatch.color ? {
+                backgroundColor: swatch.color,
+                ...(swatch.ink ? { color: swatch.ink } : {}),
+                ...(swatch.outline ? { boxShadow: "inset 0 0 0 1px rgba(128,128,128,.6)" } : {}),
+              } : undefined}
               aria-hidden="true"
             >
               {/* Das Häkchen ist das zweite, farbfreie Merkmal der Wahl (0.3). */}

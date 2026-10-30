@@ -913,29 +913,6 @@ export function inviteTargets(ev: ShieldFields & Pick<CalendarEvent, "invitees">
 }
 
 /**
- * The release list a shielded appointment carries when it is saved.
- *
- * With invitees it is never `undefined` again: an appointment that names people
- * and keeps the invitation back from all of them would be the old Lite state
- * under a new name (`shieldWithheldDelivery`). Everybody invited still gets the
- * appointment; the list only says who sees the content.
- *
- * 3382cg: unset means NOBODY sees the content — the switch says „others only
- * see that the time is taken", so nobody starts ticked and the content goes
- * only to whom the person ticks. (Until 3382cg unset meant „everybody invited",
- * which turned the switch into a no-op for the invitees.) An explicit selection
- * is kept as it is: a stored list of an existing appointment stays untouched.
- */
-export function shieldWhitelist(
-  shielded: boolean,
-  inviteeIds: readonly string[],
-  current: readonly string[] | undefined,
-): string[] | undefined {
-  if (!shielded || inviteeIds.length === 0) return undefined;
-  return [...(current ?? [])];
-}
-
-/**
  * The devices that get a cancel when an event's invitees change: every id of a
  * person who is no longer invited under ANY of their devices.
  *

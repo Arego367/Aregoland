@@ -181,7 +181,7 @@ half = "A";
   ok(!!form.node, "precondition: the event form is found in the source");
   const React = { Fragment: "Fragment", createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
   const scope = {
-    ...(await importsFor(SCREEN, ["contactPersonRows", "onePerPerson", "togglePerson", "loadContacts", "shieldWhitelist"])),
+    ...(await importsFor(SCREEN, ["contactPersonRows", "onePerPerson", "togglePerson", "loadContacts"])),
     React,
     useTranslation: () => ({ t: (k) => k, i18n: { language: "en" } }),
     useState: (v) => [typeof v === "function" ? v() : v, () => {}],

@@ -1,20 +1,17 @@
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, type ReactNode } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
-import ColorPicker from "./ColorPicker";
+import EventColorField from "./EventColorField";
+import { readyColorOf, readyName, toEventColor, eventColorPaint, eventColorSurface } from "@/app/lib/event-colors";
 import {
   PALETTE_BORDER_CLASS,
-  PALETTE_NAME_KEYS,
   PALETTE_SOFT_CLASS,
-  PALETTE_SOLID_CLASS,
-  PALETTE_RING_CLASS,
   PALETTE_TEXT_CLASS,
   toPaletteTone,
   isPaletteTone,
-  type PaletteTone,
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useToday } from "@/app/hooks/use-today";
@@ -42,11 +39,6 @@ import {
   AlertTriangle,
   ClipboardCheck,
   Calendar as CalendarIcon,
-  Bell,
-  Palette,
-  Users,
-  MapPin,
-  Flag,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Tabs from "./Tabs";
@@ -136,7 +128,7 @@ import {
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
-import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
 import CalendarSettingsTab, { type CalendarSettingsSection } from "./settings/CalendarSettingsTab";
 import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
@@ -169,7 +161,7 @@ import {
 } from "@/app/lib/event-alternative-proposals";
 import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
 import type { TaskInvitedMember, TaskList, TaskListInvitedMember, TaskStatus } from "@/app/types";
-import { Inbox, Plus, CornerDownRight } from "lucide-react";
+import { Inbox, Plus, CornerDownRight, SlidersHorizontal } from "lucide-react";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import {
@@ -319,18 +311,15 @@ const REMINDERS: { value: CalendarEvent["reminder"]; labelKey: string }[] = [
   { value: "1day", labelKey: "calendar.rem1day" },
 ];
 
-const RECURRENCES: { value: RecurrenceFreq | "none"; labelKey: string }[] = [
-  { value: "none", labelKey: "calendar.recurNone" },
-  { value: "DAILY", labelKey: "calendar.recurDaily" },
-  { value: "WEEKLY", labelKey: "calendar.recurWeekly" },
-  { value: "MONTHLY", labelKey: "calendar.recurMonthly" },
-  { value: "YEARLY", labelKey: "calendar.recurYearly" },
-];
-
 // BYDAY weekday codes in Monday-first display order (index matches
 // calendar.weekdaysShort, which supplies the button labels — no separate
 // label constant needed). Used by the WEEKLY BYDAY picker in EventFormModal.
 const BYDAY_ORDER = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+
+/** The BYDAY code of a date's weekday (`2026-11-02` → `MO`). */
+function weekdayCodeOf(dateStr: string): string {
+  return BYDAY_ORDER[(parseDate(dateStr).getDay() + 6) % 7];
+}
 
 function durationMinutes(dur: CalendarEvent["duration"], customMinutes?: number): number {
   switch (dur) {
@@ -426,19 +415,6 @@ function spanHintText(
     return t('calendar.overnightHint', { to });
   }
   return null;
-}
-
-/** Termin-/Aufgaben-Farbe → Klassen eines Palette-Tons (0.1.42). Nimmt sowohl
- *  einen Ton-Namen als auch die Bestands-Formen (alter Farb-Name, freie
- *  Hex-Farbe) entgegen — `toPaletteTone` ist der eine Weg dorthin. */
-function getColor(id: string | undefined): { tone: PaletteTone; bg: string; dot: string; ring: string } {
-  const tone = toPaletteTone(id);
-  const solid = PALETTE_SOLID_CLASS[tone];
-  return { tone, bg: solid, dot: solid, ring: PALETTE_RING_CLASS[tone] };
-}
-
-function colorBgClass(id: string | undefined): string {
-  return PALETTE_SOLID_CLASS[toPaletteTone(id)];
 }
 
 /**
@@ -735,10 +711,12 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
       {...(enableDrag ? handleProps : {})}
       onClick={() => onSelectEvent(event)}
       aria-label={withdrawal ? withdrawnPillLabel(t, { title: event.title, withdrawal }) : undefined}
-      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start ${withdrawal ? `text-fg ${WITHDRAWN_PILL_BG}` : `text-white ${colorBgClass(event.color)}`} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
+      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start ${withdrawal ? `text-fg ${WITHDRAWN_PILL_BG}` : eventColorPaint(event.color).className} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
         top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
         zIndex: 2, opacity: isDragging ? 0.4 : 1,
+        // A free colour (4115, 0.1.42) paints by style, with its contrast lettering.
+        ...(withdrawal ? {} : eventColorPaint(event.color).style),
       }}
     >
       <span className="flex items-baseline gap-1 min-w-0 leading-tight" style={{ fontSize: titleFontPx }}>
@@ -3373,7 +3351,7 @@ export default function CalendarScreen({
                           setCalSearchFiltersOpen(false);
                         }}
                         className="w-full flex items-center gap-3 p-2.5 bg-surface rounded-xl hover:bg-surface transition-colors text-start">
-                        <div className={`w-2 h-8 rounded-full ${colorBgClass(ev.color)} shrink-0`} />
+                        <div className={`w-2 h-8 rounded-full ${eventColorSurface(ev.color).className} shrink-0`} style={eventColorSurface(ev.color).style} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{ev.title}</div>
                           <div className="text-[11px] text-fg-muted">{d}. {MONTHS[m - 1]} {y}{ev.startTime !== "00:00" ? ` · ${ev.startTime}` : ""}</div>
@@ -4078,8 +4056,8 @@ function MonthView({
                     return (
                       <div
                         key={displayKey(ev)}
-                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
-                       
+                        className={`${eventColorPaint(ev.color).className} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
+                        style={eventColorPaint(ev.color).style}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
                         {(isRoomTask || childParsed) && (
@@ -4291,8 +4269,8 @@ function WeekView({
                         // die Spanne durch — nur an ihrem echten Anfang und Ende
                         // ist die Kante rund, dazwischen stößt sie an die
                         // Nachbarspalte an.
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
-                       
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold truncate ${eventColorPaint(ev.color).className} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
+                        style={eventColorPaint(ev.color).style}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                         aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
                       >
@@ -4420,48 +4398,50 @@ function multiReminderSummary(
 }
 
 
-// ── Recurrence label helper ─────────────────────────────────────────────────
-
-function recurrenceSummary(
-  recurrence: RecurrenceFreq | "none" | "custom",
-  customInterval: number | undefined,
-  customUnit: RecurrenceUnit | undefined,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-  end?: { mode: 'never' | 'count' | 'until'; count: number; until: string },
-): string {
-  let base: string;
-  if (recurrence === "custom" && customInterval && customUnit) {
-    base = t('calendar.customRecurrenceValue', { value: customInterval, unit: t(recurrenceUnitKey(customUnit)) });
-  } else {
-    const found = RECURRENCES.find((r) => r.value === recurrence);
-    base = found ? t(found.labelKey) : t('calendar.recurNone');
-  }
-  if (recurrence === "none" || !end || end.mode === 'never') return base;
-  if (end.mode === 'count') return `${base} · ${t('calendar.recurEndAfterValue', { n: Math.max(1, end.count) })}`;
-  if (end.mode === 'until' && end.until) {
-    const [y, m, d] = end.until.split("-");
-    return `${base} · ${t('calendar.recurEndOnValue', { date: `${d}.${m}.${y}` })}`;
-  }
-  return base;
-}
-
 // ── Color/label summary helper ──────────────────────────────────────────────
 
 function colorLabelSummary(
   color: string,
   label: string | undefined,
-  t: (key: string) => string,
+  t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
   if (label) return label;
-  // Derselbe Ton und derselbe Name, die der Farbwähler gerade als gewählt
-  // zeigt (0.1.42) — nicht die alte Kalender-Liste, die „violet" & Co. nicht kennt.
-  return t(PALETTE_NAME_KEYS[toPaletteTone(color)]);
+  // Derselbe Name, den die Farb-Zeile unter dem Fleck zeigt (0.1.42); eine
+  // freie Farbe, die keiner fertigen gleicht, heißt hier „Eigene Farbe“ (4115).
+  const value = toEventColor(color);
+  const ready = readyColorOf(value);
+  return ready ? readyName(ready, t) : t('calendar.colors.own');
 }
 
 // ── Pill Section Component ──────────────────────────────────────────────────
 
-/** The cards of the appointment page (0.1.113), in their order. */
-type FormCard = 'event' | 'reminder' | 'recurrence' | 'colorLabel' | 'invitees' | 'addressNote' | 'priority' | 'visibility';
+/** The singular unit after „Alle 1 …“ (4115); from 2 on `recurrenceUnitKey`. */
+const RECURRENCE_UNIT_ONE_KEY: Record<RecurrenceUnit, string> = {
+  days: 'calendar.form.unitDay',
+  weeks: 'calendar.form.unitWeek',
+  months: 'calendar.form.unitMonth',
+  years: 'calendar.form.unitYear',
+};
+
+/**
+ * An open group of the appointment page (4115, 0.1.113 „second round“): a
+ * small head over one card. Its parts are separated by {@link FormPart}.
+ */
+function FormGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
+      <div className="bg-surface rounded-2xl border border-line overflow-hidden">
+        <div className="p-3 space-y-3">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+/** One part of a group or of „Weitere Angaben“, under a line — unless it is the first. */
+function FormPart({ children, first = false }: { children: ReactNode; first?: boolean }) {
+  return <div className={first ? "space-y-3" : "border-t border-line pt-3 space-y-3"}>{children}</div>;
+}
 
 const noop = () => {};
 
@@ -4599,20 +4579,6 @@ export function EventFormModal({
     eventDraftKey ? `${eventDraftKey}-note` : null,
     initial?.note ?? "",
   );
-  // Neue Termine: der Schalter standardmäßig AN (App-Default, Aufgabe 484).
-  // Bearbeiten: gespeicherten Wert bewahren (Bestand ohne Flag = false).
-  // Er regelt seit 1389 den INHALT, nicht die Zustellung — wen der Nutzer
-  // einlädt, bekommt den Termin.
-  const [shielded, setShielded] = useState<boolean>(initial ? (initial.shielded ?? false) : true);
-  // Privacy-Shield Voll (1179) — Freigabe-Liste: wer den Inhalt sehen darf.
-  // `undefined` = noch keine eigene Auswahl → niemand (3382cg; bis dahin alle
-  //               Eingeladenen, 1389).
-  // `[]`        = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
-  // `[id, ...]` = Voll-Invite an die Ausgewählten, blocked-only an den Rest.
-  const [shieldedRecipients, setShieldedRecipients] = useState<string[] | undefined>(() =>
-    initial ? initial.shieldedRecipients
-    : defaultTitle && defaultInviteeIds?.length ? onePerPerson(defaultInviteeIds, contactPersonRows().samePerson)
-    : undefined);
   // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen.
   const [priority, setPriority] = useState<'fixed' | 'flexible'>(() => {
     if (initial?.priority === 'fixed') return 'fixed';
@@ -4629,20 +4595,30 @@ export function EventFormModal({
   // A rule the fields cannot express (imported "last weekday", BYMONTHDAY, …)
   // stays as it is: rebuilding it from the fields would silently change the series.
   const rruleLocked = !!initial?.rrule && !isRRuleEditableInForm(initial.rrule);
-  const initialFreq = (() => {
-    if (!initialParsed) return defaults.recurrence ?? "none";
-    if (initialParsed.interval > 1) return "custom" as const;
-    return initialParsed.freq as RecurrenceFreq;
-  })();
-  const [recurrence, setRecurrence] = useState<RecurrenceFreq | "none" | "custom">(initialFreq);
-  const [customRecInterval, setCustomRecInterval] = useState<number>(
-    initialParsed && initialParsed.interval > 1 ? initialParsed.interval : (defaults.customRecurrenceInterval ?? 2),
-  );
-  const [customRecUnit, setCustomRecUnit] = useState<RecurrenceUnit>(
-    initialParsed ? freqToRecurrenceUnit(initialParsed.freq) : (defaults.customRecurrenceUnit ?? 'days'),
-  );
-  // BYDAY-Wochentage (nur WEEKLY): beim Edit aus parseRRule(initial.rrule).byday vorbelegt.
-  const [selectedWeekdays, setSelectedWeekdays] = useState<string[]>(initialParsed?.byday ?? []);
+  // Repetition is a switch (4115, 0.1.113): „Wiederholen“, then „Alle [n]
+  // [Einheit]“. A stored rule of the old preset list reads into the same
+  // fields — „Wöchentlich“ is „Alle 1 Woche“.
+  const [repeat, setRepeat] = useState<boolean>(() =>
+    initialParsed ? true : !initial && (defaults.recurrence ?? "none") !== "none");
+  const [repN, setRepN] = useState<number>(() => {
+    if (initialParsed) return Math.max(1, initialParsed.interval);
+    if (!initial && defaults.recurrence === "custom") return Math.max(1, defaults.customRecurrenceInterval ?? 1);
+    return 1;
+  });
+  const [repUnit, setRepUnit] = useState<RecurrenceUnit>(() => {
+    if (initialParsed) return freqToRecurrenceUnit(initialParsed.freq);
+    if (!initial && defaults.recurrence === "custom") return defaults.customRecurrenceUnit ?? "weeks";
+    if (!initial && defaults.recurrence && defaults.recurrence !== "none" && defaults.recurrence !== "custom") return freqToRecurrenceUnit(defaults.recurrence);
+    return "weeks";
+  });
+  // BYDAY (weeks only). The start date's weekday is chosen from the start
+  // (Aras 4115n) — also for a stored weekly rule without BYDAY, which means
+  // exactly that day.
+  const [selectedWeekdays, setSelectedWeekdays] = useState<string[]>(() => {
+    if (initialParsed?.byday?.length) return initialParsed.byday;
+    const base = isSeriesInstance && instanceDate ? instanceDate : (initial?.date ?? defaultDate);
+    return isDateStr(base) ? [weekdayCodeOf(base)] : [];
+  });
   // Ende der Serie: 'never' (kein COUNT/UNTIL), 'count' (nach N Malen → COUNT),
   // 'until' (am Datum → UNTIL). Beim Edit aus dem vorhandenen rrule vorbelegt.
   const [recEnd, setRecEnd] = useState<'never' | 'count' | 'until'>(
@@ -4654,7 +4630,7 @@ export function EventFormModal({
   // Vollform fuer die Sprachausgabe — die Mehrfachauswahl (0.1.38) zeigt die
   // Kurzform auf der Pille und liest die Vollform vor.
   const weekdaysFull = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
-  const showWeekdayPicker = recurrence === 'WEEKLY' || (recurrence === 'custom' && customRecUnit === 'weeks');
+  const showWeekdayPicker = repeat && repUnit === 'weeks';
 
   // Labels
   const [labels, setLabels] = useState<CalendarLabel[]>(() => loadLabels());
@@ -4668,11 +4644,6 @@ export function EventFormModal({
     initial?.invitees?.map((i) => i.deviceId) ?? defaultInviteeIds ?? []
   );
   const inviteePersons = onePerPerson(selectedInvitees, people.samePerson);
-  // Die Freigabe-Liste, wie sie gespeichert wird (1389): ohne eigene Auswahl
-  // ist niemand freigegeben (3382cg) — alle Eingeladenen bekommen den Termin,
-  // den Inhalt nur, wen der Nutzer ankreuzt. Der alte Lite-Zustand — abgeschirmt
-  // mit Eingeladenen und ohne Liste — ist von hier aus nicht mehr erreichbar.
-  const effectiveShieldedRecipients = shieldWhitelist(shielded, inviteePersons, shieldedRecipients);
   // „Ich bin selbst dabei" (5.66): beim Bearbeiten aus dem Bestand (Feld fehlt =
   // dabei wie bisher), beim Neu-Anlegen greift die Vorbelegung aus der Kreis-
   // Zuweisung, sonst Default an.
@@ -4680,11 +4651,10 @@ export function EventFormModal({
     initial ? initial.organizerAttending !== false : defaultIncludeSelf !== false,
   );
 
-  // The cards (0.1.113): only one open at a time, „Termin" open when the page opens.
-  const [openSection, setOpenSection] = useState<FormCard | null>('event');
-  const toggleSection = (section: FormCard) => {
-    setOpenSection((prev) => (prev === section ? null : section));
-  };
+  // „Weitere Angaben“ — the one card, closed when the page opens (4115).
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Pressed once with a field error: the missing date/time says so at its field.
+  const [triedSave, setTriedSave] = useState(false);
 
   const selectedDurationMins = duration === "allday" ? null : durationMinutes(duration, customDurationMinutes);
   // Like a clock in the narrow field, written out in its list (3693, Aras 3693i).
@@ -4833,15 +4803,21 @@ export function EventFormModal({
     setSelectedInvitees((prev) => togglePerson(prev, deviceId, people.samePerson));
   };
 
+  // The defaults keep their old shape: „Alle 1 Woche“ is „WEEKLY“, anything
+  // else „custom“ with interval and unit.
+  const storedRecurrence: RecurrenceFreq | "none" | "custom" = !repeat
+    ? "none"
+    : repN === 1 ? recurrenceUnitToFreq(repUnit) : "custom";
+
   const handleSaveDefaults = () => {
     const newDefaults: CalendarEventDefaults = {
       duration,
       customDurationMinutes: duration === 'custom' ? customDurationMinutes : undefined,
       reminder,
       customReminderMinutes: reminder === 'custom' ? toCustomReminderMinutes(customReminderValue, customReminderUnit) : undefined,
-      recurrence,
-      customRecurrenceInterval: recurrence === 'custom' ? customRecInterval : undefined,
-      customRecurrenceUnit: recurrence === 'custom' ? customRecUnit : undefined,
+      recurrence: storedRecurrence,
+      customRecurrenceInterval: storedRecurrence === 'custom' ? repN : undefined,
+      customRecurrenceUnit: storedRecurrence === 'custom' ? repUnit : undefined,
       color,
       label: labelText.trim() || undefined,
     };
@@ -4878,6 +4854,10 @@ export function EventFormModal({
    *  Spannenlänge beim Verschieben erhalten bleibt. */
   const changeDate = (next: string) => {
     const len = isDateStr(date) && isDateStr(endDate) && endDate > date ? daysBetween(date, endDate) : 0;
+    // The preset weekday follows the date while it is still only the preset.
+    if (isDateStr(date) && isDateStr(next) && selectedWeekdays.length === 1 && selectedWeekdays[0] === weekdayCodeOf(date)) {
+      setSelectedWeekdays([weekdayCodeOf(next)]);
+    }
     setDate(next);
     setEndDate(len > 0 && isDateStr(next) ? shiftDate(next, len) : next);
   };
@@ -4899,19 +4879,19 @@ export function EventFormModal({
   // Serien-Ende „am Datum" (2944b #21): ohne Datum wäre es eine endlose Serie,
   // ein Datum vor dem Anfang eine Serie ohne ein einziges Vorkommen — die
   // trotzdem gespeichert und an alle Geräte verteilt würde.
-  const recUntilError: string | null = !rruleLocked && recurrence !== 'none' && recEnd === 'until'
+  const recUntilError: string | null = !rruleLocked && repeat && recEnd === 'until'
     ? (!isDateStr(recUntil)
         ? t('calendar.recurEndUntilMissing')
         : isDateStr(date) && recUntil < date ? t('calendar.recurEndUntilBeforeStart') : null)
     : null;
-  const canSave = title.trim().length > 0
-    && isDateStr(date)
-    && /^\d{2}:\d{2}$/.test(startTime)
-    && !endDateInvalid
-    && !recUntilError;
+  // The main action is never disabled (Aras 4115f): without a title the entry
+  // is saved as „Termin“; the other errors stand red at their field.
+  const dateMissing = !isDateStr(date);
+  const timeMissing = duration !== "allday" && !/^\d{2}:\d{2}$/.test(startTime);
+  const canSave = !dateMissing && !timeMissing && !endDateInvalid && !recUntilError;
 
   const handleSave = () => {
-    if (!canSave) return;
+    if (!canSave) { setTriedSave(true); return; }
     let rrule: string | undefined;
     // BYDAY nur bei WEEKLY-Wiederholung; in kanonischer Mo-erst-Reihenfolge + dedupliziert.
     if (rruleLocked) {
@@ -4923,17 +4903,10 @@ export function EventFormModal({
     // Ende-Bedingung: COUNT und UNTIL schließen sich gegenseitig aus (RFC 5545).
     const endCount = recEnd === 'count' ? Math.max(1, recCount) : undefined;
     const endUntil = recEnd === 'until' && recUntil ? recUntil : undefined;
-    if (recurrence === "custom") {
+    if (repeat) {
       rrule = buildRRule({
-        freq: recurrenceUnitToFreq(customRecUnit),
-        interval: customRecInterval,
-        count: endCount,
-        until: endUntil,
-        byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
-      });
-    } else if (recurrence !== "none") {
-      rrule = buildRRule({
-        freq: recurrence,
+        freq: recurrenceUnitToFreq(repUnit),
+        interval: repN > 1 ? repN : undefined,
         count: endCount,
         until: endUntil,
         byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
@@ -4976,7 +4949,7 @@ export function EventFormModal({
     writePauses(eventId);
     onSave({
       id: eventId,
-      title: title.trim(),
+      title: title.trim() || t('calendar.form.untitled'),
       date,
       // Spanne (5.4.4): nur festhalten, wenn sie über einen Tag hinausgeht —
       // ein eintägiger Termin bleibt genau so gespeichert wie bisher.
@@ -5001,11 +4974,11 @@ export function EventFormModal({
       // Eingeladene gibt es nichts abzuwählen — dann bleibt das Feld leer, damit
       // an einem privaten Termin keine tote Angabe hängen bleibt.
       organizerAttending: invitees && !includeSelf ? false : undefined,
-      shielded,
-      // Privacy-Shield Voll (1179) — nur persistieren wenn shielded aktiv ist;
-      // sonst stale-Whitelists am ungeschützten Termin vermeiden. Mit
-      // Eingeladenen steht hier immer eine Liste (1389).
-      shieldedRecipients: effectiveShieldedRecipients,
+      // „Nur als „belegt“ zeigen“ is gone (Aras 4115m): invitees always see
+      // the whole entry. An older shielded entry stays as it was until it is
+      // edited — saving it here is that edit.
+      shielded: false,
+      shieldedRecipients: undefined,
       priority: finalPriority,
     }, isSeriesInstance ? {
       scope: effectiveScope,
@@ -5048,15 +5021,8 @@ export function EventFormModal({
     </BottomSheet>
   ) : null;
 
-  // ── What each card says when it is closed: the value, not a sentence (0.1.113) ──
-  const dayShown = (d: string) =>
-    isDateStr(d) ? formatDate(parseDate(d), { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
   const endTimeShown = customEndTimeInput || dayWindowEndTime(startTime, durationMinutes(duration, customDurationMinutes));
-  const eventSummary = [
-    title.trim(),
-    isDateStr(endDate) && endDate > date ? `${dayShown(date)}–${dayShown(endDate)}` : dayShown(date),
-    duration === "allday" ? t('calendar.form.allDayShort') : `${formatClockStamp(startTime)}–${formatClockStamp(endTimeShown)}`,
-  ].filter(Boolean).join(" · ");
+  // ── What the collapsed card says: the values, not a sentence (0.1.113) ──
   const inviteeNames = inviteePersons.map((id) => pickerLabel(id, contacts.find((c) => c.deviceId === id)?.displayName));
   const autoFixed = !priorityTouched && blockingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block)));
   const effectivePriority: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
@@ -5065,25 +5031,28 @@ export function EventFormModal({
   const pickedRows = people.rows
     .filter((c) => selectedInvitees.some((id) => people.samePerson(id, c.deviceId)))
     .map((c) => c.deviceId);
-  const sharedWith = effectiveShieldedRecipients === undefined
-    ? []
-    : inviteePersons.filter((id) => effectiveShieldedRecipients.some((x) => people.samePerson(x, id)));
   /** The one id a multi-select change added or removed. */
   const changedId = (before: string[], after: string[]) =>
     after.find((id) => !before.includes(id)) ?? before.find((id) => !after.includes(id));
+  const moreSummary = [
+    multiReminderSummary(eventReminders, t),
+    colorLabelSummary(color, labelText.trim() || undefined, t),
+    autoFixed
+      ? t('calendar.form.priorityAuto')
+      : effectivePriority === 'fixed' ? t('calendar.priorityFixed') : t('calendar.priorityFlexible'),
+  ].join(" · ");
+  /** „1 Woche“, „2 Wochen“ — the unit after the number (4115). */
+  const unitWord = (unit: RecurrenceUnit, n: number) =>
+    t(n === 1 ? RECURRENCE_UNIT_ONE_KEY[unit] : recurrenceUnitKey(unit));
+  const turnRepeat = (on: boolean) => {
+    setRepeat(on);
+    if (on && selectedWeekdays.length === 0 && isDateStr(date)) setSelectedWeekdays([weekdayCodeOf(date)]);
+  };
 
   const formBody = (
     <>
-        {/* ── Termin: title, the span and the day window ── */}
-        <CollapsibleSection
-          variant="card"
-          title={t('calendar.form.cardEvent')}
-          subtitle={eventSummary}
-          leading={<SectionTile icon={CalendarIcon} tone="cyan" />}
-          isOpen={openSection === 'event'}
-          onToggle={() => toggleSection('event')}
-        >
-          <div className="p-3 space-y-3">
+        {/* ── Wann: title, the span, the day window and the repetition (4115) ── */}
+        <FormGroup title={t('calendar.form.groupWhen')}>
             <TextField
               label={t('calendar.eventTitle')}
               value={title}
@@ -5100,6 +5069,7 @@ export function EventFormModal({
                   label={t('calendar.date')}
                   value={date}
                   onChange={changeDate}
+                  error={triedSave && dateMissing ? t('calendar.form.dateMissing') : undefined}
                 />
               </div>
               <div className="flex-1 min-w-0 basis-36">
@@ -5128,6 +5098,7 @@ export function EventFormModal({
                     label={t('calendar.time')}
                     value={startTime}
                     onChange={setStartTime}
+                    error={triedSave && timeMissing ? t('calendar.form.timeMissing') : undefined}
                   />
                 )}
               </div>
@@ -5190,12 +5161,110 @@ export function EventFormModal({
                 <p className="text-xs text-danger">{t('calendar.endDateBeforeStart')}</p>
               )}
             </LiveRegion>
-          </div>
-        </CollapsibleSection>
+
+            {/* ── Wiederholung: a switch, then „Alle [n] [Einheit]“ (Aras 4115n) ── */}
+            <FormPart>
+              {rruleLocked && initial?.rrule ? (
+                <>
+                  <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurrence')}</p>
+                  <p className="text-sm text-fg">{rruleLabel(initial.rrule, t)}</p>
+                  <p className="text-sm text-fg-muted">{t('calendar.recurLockedHint')}</p>
+                </>
+              ) : (<>
+              <SettingRow
+                title={t('calendar.form.repeat')}
+                checked={repeat}
+                onChange={turnRepeat}
+              />
+              {repeat && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-fg shrink-0">{t('calendar.form.every')}</span>
+                  <NumberField
+                    ariaLabel={t('calendar.recurrenceIntervalValue')}
+                    min={1}
+                    max={999}
+                    value={repN}
+                    onChange={(raw) => setRepN(Math.max(1, Math.round(raw ?? 1)))}
+                    className="w-20 shrink-0"
+                  />
+                  <SelectField<RecurrenceUnit>
+                    value={repUnit}
+                    onChange={(unit) => {
+                      setRepUnit(unit);
+                      if (unit === 'weeks' && selectedWeekdays.length === 0 && isDateStr(date)) setSelectedWeekdays([weekdayCodeOf(date)]);
+                    }}
+                    ariaLabel={t('calendar.recurrenceIntervalValue')}
+                    className="flex-1"
+                    options={(['days', 'weeks', 'months', 'years'] as const).map((u) => ({ value: u, label: unitWord(u, repN) }))}
+                  />
+                </div>
+              )}
+              {showWeekdayPicker && (
+                <div>
+                  <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurWeekdays')}</p>
+                  {/* Mehrfachauswahl (0.1.38), Form `pills`: Kurzform auf der Pille,
+                      Vollform für die Sprachausgabe. */}
+                  <MultiSelect<string>
+                    options={BYDAY_ORDER.map((code, i) => ({
+                      value: code as string,
+                      label: weekdaysFull[i] ?? weekdaysShort[i],
+                      shortLabel: weekdaysShort[i],
+                    }))}
+                    value={selectedWeekdays}
+                    onChange={setSelectedWeekdays}
+                    ariaLabel={t('calendar.recurWeekdays')}
+                    summary={t('calendar.recurWeekdaysSummary', { count: selectedWeekdays.length })}
+                    requireOne
+                  />
+                </div>
+              )}
+              {repeat && (
+                <div>
+                  <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurEnd')}</p>
+                  {/* Auswahl-Pillen (0.1.15): drei kurze Beschriftungen, eine Wahl. */}
+                  <ChoicePills
+                    options={[
+                      { value: 'never' as const, label: t('calendar.recurEndNever') },
+                      { value: 'count' as const, label: t('calendar.recurEndAfter') },
+                      { value: 'until' as const, label: t('calendar.recurEndOn') },
+                    ]}
+                    value={recEnd}
+                    onChange={setRecEnd}
+                    ariaLabel={t('calendar.recurEnd')}
+                  />
+                  {recEnd === 'count' && (
+                    <div className="mt-3 flex items-center gap-2">
+                      <NumberField
+                        ariaLabel={t('calendar.recurEndCountLabel')}
+                        min={1}
+                        max={999}
+                        value={recCount}
+                        onChange={(raw) => setRecCount(Math.max(1, Math.round(raw ?? 1)))}
+                        className="w-20 shrink-0"
+                      />
+                      <span className="text-sm text-fg-muted">{t('calendar.recurEndCountSuffix')}</span>
+                    </div>
+                  )}
+                  {recEnd === 'until' && (
+                    <div className="mt-3">
+                      <TextField
+                        form="date"
+                        ariaLabel={t('calendar.recurEndUntilLabel')}
+                        value={recUntil}
+                        onChange={setRecUntil}
+                        error={recUntilError ?? undefined}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+              </>)}
+            </FormPart>
+        </FormGroup>
 
         {/* Zeitblock-Hinweis (Weg A) — nur für nicht-unterbrechbare Blöcke
-            (5.10.2). Er braucht eine Antwort, darum keine Karte: er steht unter
-            der Karte „Termin", auch wenn sie zu ist (0.1.113). */}
+            (5.10.2). Er braucht eine Antwort, darum steht er für sich unter
+            „Wann“ (0.1.113). */}
         {overlappingBlocks.filter(({ source, block }) => !block.isInterruptible && !dismissedTbHints.has(source.id)).map(({ source, block }) => (
           <NoticeBox key={source.id} tone="warning" icon={<AlertTriangle size={16} />}>
             {/* Name des Blocks, der an dem Tag WIRKLICH dort steht — pausiert
@@ -5212,242 +5281,10 @@ export function EventFormModal({
           </NoticeBox>
         ))}
 
-        {/* ── Erinnerung — mehrere möglich ── */}
-        <CollapsibleSection
-          variant="card"
-          title={t('calendar.reminder')}
-          subtitle={multiReminderSummary(eventReminders, t)}
-          leading={<SectionTile icon={Bell} tone="amber" />}
-          isOpen={openSection === 'reminder'}
-          onToggle={() => toggleSection('reminder')}
-        >
-          <div className="p-3 space-y-2">
-            {eventReminders.map((r, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <SelectField<EventReminderPreset>
-                  value={r.preset}
-                  onChange={(preset) => {
-                    const next = [...eventReminders];
-                    // The number field shows 15 for an untouched „Eigene" — store it, or the reminder fires at the start.
-                    next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
-                    setEventReminders(next);
-                  }}
-                  ariaLabel={t('calendar.reminder')}
-                  className="flex-1"
-                  options={[
-                    ...REMINDERS.filter(rem => rem.value !== 'none').map((rem) => ({
-                      value: rem.value as EventReminderPreset,
-                      label: t(rem.labelKey),
-                    })),
-                    { value: 'custom' as EventReminderPreset, label: t('calendar.remCustom') },
-                  ]}
-                />
-                {r.preset === 'custom' && (
-                  <>
-                    <NumberField
-                      ariaLabel={t('calendar.reminderCustomValue')}
-                      min={1}
-                      max={999}
-                      value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).value : 15}
-                      onChange={(raw) => {
-                        const val = Math.max(1, Math.round(raw ?? 1));
-                        const unit = r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes';
-                        const next = [...eventReminders];
-                        next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
-                        setEventReminders(next);
-                      }}
-                      className="w-20 shrink-0"
-                    />
-                    <SelectField<ReminderUnit>
-                      value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes'}
-                      onChange={(unit) => {
-                        const val = r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).value : 15;
-                        const next = [...eventReminders];
-                        next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
-                        setEventReminders(next);
-                      }}
-                      ariaLabel={t('calendar.reminderCustomValue')}
-                      className="w-auto"
-                      options={[
-                        { value: 'minutes', label: t('calendar.unitMinutes') },
-                        { value: 'hours', label: t('calendar.unitHours') },
-                        { value: 'days', label: t('calendar.unitDays') },
-                        { value: 'weeks', label: t('calendar.unitWeeks') },
-                      ]}
-                    />
-                  </>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setEventReminders(prev => prev.filter((_, i) => i !== idx))}
-                  aria-label={t('common.delete')}
-                >
-                  <X size={14} aria-hidden="true" />
-                </Button>
-              </div>
-            ))}
-            <AddEntryButton
-              size="sm"
-              label={t('calendar.bdAddReminder')}
-              onClick={() => setEventReminders(prev => [...prev, { preset: '10min' }])}
-            />
-          </div>
-        </CollapsibleSection>
-
-        {/* ── Wiederholung ── */}
-        <CollapsibleSection
-          variant="card"
-          title={t('calendar.recurrence')}
-          subtitle={rruleLocked && initial?.rrule
-            ? rruleLabel(initial.rrule, t)
-            : recurrenceSummary(recurrence, customRecInterval, customRecUnit, t, { mode: recEnd, count: recCount, until: recUntil })}
-          leading={<SectionTile icon={Repeat} tone="teal" />}
-          isOpen={openSection === 'recurrence'}
-          onToggle={() => toggleSection('recurrence')}
-        >
-          <div className="p-3">
-          {rruleLocked ? (
-            <p className="text-sm text-fg-muted">{t('calendar.recurLockedHint')}</p>
-          ) : (<>
-          {/* Auswahl-FELD (0.1.32), nicht Pillen: sechs Möglichkeiten, „Eigene"
-              ist der dokumentierte letzte Eintrag, der daneben die freien
-              Felder freischaltet (0.1.15). */}
-          <SelectField<RecurrenceFreq | "none" | "custom">
-            className="mb-3"
-            value={recurrence}
-            onChange={setRecurrence}
-            ariaLabel={t('calendar.recurrence')}
-            options={[
-              ...RECURRENCES.map((r) => ({ value: r.value, label: t(r.labelKey) })),
-              { value: 'custom' as const, label: t('calendar.recurCustom') },
-            ]}
-          />
-          {recurrence === 'custom' && (
-            <div className="flex items-center gap-2">
-              <NumberField
-                ariaLabel={t('calendar.recurrenceIntervalValue')}
-                min={1}
-                max={999}
-                value={customRecInterval}
-                onChange={(raw) => setCustomRecInterval(Math.max(1, Math.round(raw ?? 1)))}
-                className="w-20 shrink-0"
-              />
-              <SelectField<RecurrenceUnit>
-                value={customRecUnit}
-                onChange={setCustomRecUnit}
-                ariaLabel={t('calendar.recurrenceIntervalValue')}
-                className="flex-1"
-                options={[
-                  { value: 'days', label: t('calendar.unitDays') },
-                  { value: 'weeks', label: t('calendar.unitWeeks') },
-                  { value: 'months', label: t('calendar.unitMonths') },
-                  { value: 'years', label: t('calendar.unitYears') },
-                ]}
-              />
-            </div>
-          )}
-          {showWeekdayPicker && (
-            <div className="mt-3">
-              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurWeekdays')}</p>
-              {/* Mehrfachauswahl (0.1.38), Form `pills`: Kurzform auf der Pille,
-                  Vollform für die Sprachausgabe. */}
-              <MultiSelect<string>
-                options={BYDAY_ORDER.map((code, i) => ({
-                  value: code as string,
-                  label: weekdaysFull[i] ?? weekdaysShort[i],
-                  shortLabel: weekdaysShort[i],
-                }))}
-                value={selectedWeekdays}
-                onChange={setSelectedWeekdays}
-                ariaLabel={t('calendar.recurWeekdays')}
-                summary={t('calendar.recurWeekdaysSummary', { count: selectedWeekdays.length })}
-              />
-            </div>
-          )}
-          {recurrence !== 'none' && (
-            <div className="mt-3">
-              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurEnd')}</p>
-              {/* Auswahl-Pillen (0.1.15): drei kurze Beschriftungen, eine Wahl. */}
-              <ChoicePills
-                options={[
-                  { value: 'never' as const, label: t('calendar.recurEndNever') },
-                  { value: 'count' as const, label: t('calendar.recurEndAfter') },
-                  { value: 'until' as const, label: t('calendar.recurEndOn') },
-                ]}
-                value={recEnd}
-                onChange={setRecEnd}
-                ariaLabel={t('calendar.recurEnd')}
-              />
-              {recEnd === 'count' && (
-                <div className="mt-3 flex items-center gap-2">
-                  <NumberField
-                    ariaLabel={t('calendar.recurEndCountLabel')}
-                    min={1}
-                    max={999}
-                    value={recCount}
-                    onChange={(raw) => setRecCount(Math.max(1, Math.round(raw ?? 1)))}
-                    className="w-20 shrink-0"
-                  />
-                  <span className="text-sm text-fg-muted">{t('calendar.recurEndCountSuffix')}</span>
-                </div>
-              )}
-              {recEnd === 'until' && (
-                <div className="mt-3">
-                  <TextField
-                    form="date"
-                    ariaLabel={t('calendar.recurEndUntilLabel')}
-                    value={recUntil}
-                    onChange={setRecUntil}
-                    error={recUntilError ?? undefined}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-          </>)}
-          </div>
-        </CollapsibleSection>
-
-        {/* ── Farbe & Label — die gespeicherten Labels stehen als Vorschläge am
-            Feld (0.1.37); entfernt werden sie in Einstellungen → Alltag. ── */}
-        <CollapsibleSection
-          variant="card"
-          title={t('calendar.colorAndLabel')}
-          subtitle={colorLabelSummary(color, labelText.trim() || undefined, t)}
-          leading={<SectionTile icon={Palette} tone="violet" />}
-          isOpen={openSection === 'colorLabel'}
-          onToggle={() => toggleSection('colorLabel')}
-        >
-          <div className="p-3 space-y-3">
-            <ColorPicker
-              value={toPaletteTone(color)}
-              onChange={setColor}
-              ariaLabel={t('calendar.colorPickerTitle')}
-            />
-            <TextField
-              ariaLabel={t('calendar.labelNamePlaceholder')}
-              value={labelText}
-              onChange={changeLabelText}
-              placeholder={t('calendar.labelNamePlaceholder')}
-              suggestions={labels.map((l) => ({ value: l.name }))}
-            />
-          </div>
-        </CollapsibleSection>
-
-        {/* ── Eingeladene — nur, wenn es Kontakte gibt. Eine Zeile je MENSCH
-            (1645k), die Liste steht offen in der Karte, kein innerer
-            Aufklapper (0.1.36). ── */}
-        {people.rows.length > 0 && (
-          <CollapsibleSection
-            variant="card"
-            title={t('calendar.invitees')}
-            subtitle={inviteeNames.length > 0 ? inviteeNames.join(", ") : t('calendar.form.nobody')}
-            leading={<SectionTile icon={Users} tone="blue" />}
-            isOpen={openSection === 'invitees'}
-            onToggle={() => toggleSection('invitees')}
-          >
-            <div className="p-3 space-y-3">
+        {/* ── Wer & Wo: invitees (only with contacts), address, note ── */}
+        <FormGroup title={t('calendar.form.groupWhoWhere')}>
+          {people.rows.length > 0 && (
+            <>
               {inviteePersons.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {/* Schildchen mit Entfernen-Kreuz (0.1.39) — der Name nennt den Menschen. */}
@@ -5463,14 +5300,27 @@ export function EventFormModal({
                   ))}
                 </div>
               )}
+              {/* Eine Zeile je MENSCH (1645k), mit „Alle auswählen“ darüber (0.1.38). */}
               <MultiSelect<string>
                 form="list"
+                selectAll
                 ariaLabel={t('calendar.invitees')}
                 options={people.rows.map((c) => ({ value: c.deviceId, label: pickerLabel(c.deviceId, c.displayName) }))}
                 value={pickedRows}
                 onChange={(next) => {
-                  const id = changedId(pickedRows, next);
-                  if (id) toggleInvitee(id);
+                  // „Alle auswählen“ changes many rows at once, one tap one row.
+                  const added = next.filter((id) => !pickedRows.includes(id));
+                  const removed = pickedRows.filter((id) => !next.includes(id));
+                  if (added.length + removed.length === 1) {
+                    const id = changedId(pickedRows, next);
+                    if (id) toggleInvitee(id);
+                    return;
+                  }
+                  setSelectedInvitees((prev) => {
+                    let out = prev.filter((x) => !removed.some((r) => people.samePerson(r, x)));
+                    for (const id of added) out = togglePerson(out, id, people.samePerson);
+                    return out;
+                  });
                 }}
                 summary={t('calendar.form.countOf', { count: pickedRows.length, total: people.rows.length })}
               />
@@ -5483,20 +5333,9 @@ export function EventFormModal({
                   onChange={setIncludeSelf}
                 />
               )}
-            </div>
-          </CollapsibleSection>
-        )}
-
-        {/* ── Adresse & Notiz ── */}
-        <CollapsibleSection
-          variant="card"
-          title={t('calendar.form.cardAddressNote')}
-          subtitle={address.trim() || note.trim().split("\n")[0] || t('calendar.form.none')}
-          leading={<SectionTile icon={MapPin} tone="green" />}
-          isOpen={openSection === 'addressNote'}
-          onToggle={() => toggleSection('addressNote')}
-        >
-          <div className="p-3 space-y-3">
+            </>
+          )}
+          <FormPart first={people.rows.length === 0}>
             <TextField
               label={t('calendar.addressOptional')}
               value={address}
@@ -5509,73 +5348,128 @@ export function EventFormModal({
               onChange={setNote}
               rows={2}
             />
-          </div>
-        </CollapsibleSection>
+          </FormPart>
+        </FormGroup>
 
-        {/* ── Priorität (Welle D / 1080b) — fest vs. flexibel bei Konflikt;
-            was „Fest" tut, sagt die Anleitung. ── */}
+        {/* ── Weitere Angaben: what is rarely touched, in ONE card (Aras 4115a) ── */}
         <CollapsibleSection
           variant="card"
-          title={t('calendar.priorityLabel')}
-          subtitle={autoFixed
-            ? t('calendar.form.priorityAuto')
-            : effectivePriority === 'fixed' ? t('calendar.priorityFixed') : t('calendar.priorityFlexible')}
-          leading={<SectionTile icon={Flag} tone="pink" />}
-          isOpen={openSection === 'priority'}
-          onToggle={() => toggleSection('priority')}
+          title={t('calendar.form.more')}
+          subtitle={moreSummary}
+          leading={<SectionTile icon={SlidersHorizontal} tone="indigo" />}
+          isOpen={moreOpen}
+          onToggle={() => setMoreOpen((v) => !v)}
         >
           <div className="p-3 space-y-3">
-            {autoFixed && <Badge tone="warning">{t('calendar.priorityAutoFixed')}</Badge>}
-            <ChoicePills<'fixed' | 'flexible'>
-              ariaLabel={t('calendar.priorityLabel')}
-              value={effectivePriority}
-              onChange={(next) => { setPriority(next); setPriorityTouched(true); }}
-              options={[
-                { value: 'fixed', label: t('calendar.priorityFixed') },
-                { value: 'flexible', label: t('calendar.priorityFlexible') },
-              ]}
-            />
-          </div>
-        </CollapsibleSection>
+            {/* Erinnerung — mehrere möglich */}
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.reminder')}</p>
+              {eventReminders.map((r, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <SelectField<EventReminderPreset>
+                    value={r.preset}
+                    onChange={(preset) => {
+                      const next = [...eventReminders];
+                      // The number field shows 15 for an untouched „Eigene" — store it, or the reminder fires at the start.
+                      next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
+                      setEventReminders(next);
+                    }}
+                    ariaLabel={t('calendar.reminder')}
+                    className="flex-1"
+                    options={[
+                      ...REMINDERS.filter(rem => rem.value !== 'none').map((rem) => ({
+                        value: rem.value as EventReminderPreset,
+                        label: t(rem.labelKey),
+                      })),
+                      { value: 'custom' as EventReminderPreset, label: t('calendar.remCustom') },
+                    ]}
+                  />
+                  {r.preset === 'custom' && (
+                    <>
+                      <NumberField
+                        ariaLabel={t('calendar.reminderCustomValue')}
+                        min={1}
+                        max={999}
+                        value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).value : 15}
+                        onChange={(raw) => {
+                          const val = Math.max(1, Math.round(raw ?? 1));
+                          const unit = r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes';
+                          const next = [...eventReminders];
+                          next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
+                          setEventReminders(next);
+                        }}
+                        className="w-20 shrink-0"
+                      />
+                      <SelectField<ReminderUnit>
+                        value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes'}
+                        onChange={(unit) => {
+                          const val = r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).value : 15;
+                          const next = [...eventReminders];
+                          next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
+                          setEventReminders(next);
+                        }}
+                        ariaLabel={t('calendar.reminderCustomValue')}
+                        className="w-auto"
+                        options={[
+                          { value: 'minutes', label: t('calendar.unitMinutes') },
+                          { value: 'hours', label: t('calendar.unitHours') },
+                          { value: 'days', label: t('calendar.unitDays') },
+                          { value: 'weeks', label: t('calendar.unitWeeks') },
+                        ]}
+                      />
+                    </>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setEventReminders(prev => prev.filter((_, i) => i !== idx))}
+                    aria-label={t('common.delete')}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </Button>
+                </div>
+              ))}
+              <AddEntryButton
+                size="sm"
+                label={t('calendar.bdAddReminder')}
+                onClick={() => setEventReminders(prev => [...prev, { preset: '10min' }])}
+              />
+            </div>
 
-        {/* ── Sichtbarkeit — der Abschirm-Schalter (Privacy-Shield): andere
-            sehen nur, dass die Zeit belegt ist. Verschickt wird der Termin
-            trotzdem an alle Eingeladenen (1389). ── */}
-        <CollapsibleSection
-          variant="card"
-          title={t('calendar.form.cardVisibility')}
-          subtitle={shielded ? t('calendar.form.visibilityBusy') : t('calendar.form.visibilityAll')}
-          leading={<SectionTile icon={EyeOff} tone="indigo" />}
-          isOpen={openSection === 'visibility'}
-          onToggle={() => toggleSection('visibility')}
-        >
-          <div className="p-3 space-y-3">
-            <SettingRow
-              title={t('calendar.shieldedToggle')}
-              checked={shielded}
-              onChange={setShielded}
-            />
-            {/* Privacy-Shield Voll (1179) — wer den INHALT sehen darf. 3382cg:
-                niemand ist vorbelegt. Wer nicht angekreuzt ist, bekommt den
-                Termin trotzdem — als „Geblockt"-Zeitfenster ohne Titel und Ort. */}
-            {shielded && effectiveShieldedRecipients !== undefined && (
-              <div>
-                <p className="text-sm font-medium text-fg mb-1.5">{t('calendar.shieldedRecipientsTitle')}</p>
-                <MultiSelect<string>
-                  form="list"
-                  ariaLabel={t('calendar.shieldedRecipientsTitle')}
-                  options={inviteePersons.map((id, i) => ({ value: id, label: inviteeNames[i] }))}
-                  value={sharedWith}
-                  onChange={(next) => {
-                    const id = changedId(sharedWith, next);
-                    if (id) setShieldedRecipients(togglePerson(effectiveShieldedRecipients, id, people.samePerson));
-                  }}
-                  summary={sharedWith.length === 0
-                    ? t('calendar.shieldedRecipientsAllBlocked')
-                    : t('calendar.form.countOf', { count: sharedWith.length, total: inviteePersons.length })}
-                />
-              </div>
-            )}
+            {/* Farbe & Label — the own colour row and „Farbe wählen“ (0.1.42);
+                the saved labels stand as suggestions at the field (0.1.37). */}
+            <FormPart>
+              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.colorAndLabel')}</p>
+              <EventColorField
+                value={color}
+                onChange={setColor}
+                ariaLabel={t('calendar.colorAndLabel')}
+                previewTitle={`${duration === "allday" ? "" : `${formatClockStamp(startTime)} `}${title.trim() || t('calendar.form.untitled')}`}
+              />
+              <TextField
+                ariaLabel={t('calendar.labelNamePlaceholder')}
+                value={labelText}
+                onChange={changeLabelText}
+                placeholder={t('calendar.labelNamePlaceholder')}
+                suggestions={labels.map((l) => ({ value: l.name }))}
+              />
+            </FormPart>
+
+            {/* Priorität (Welle D / 1080b) — fest vs. flexibel bei Konflikt;
+                was „Fest" tut, sagt die Anleitung. */}
+            <FormPart>
+              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.priorityLabel')}</p>
+              {autoFixed && <Badge tone="warning">{t('calendar.priorityAutoFixed')}</Badge>}
+              <ChoicePills<'fixed' | 'flexible'>
+                ariaLabel={t('calendar.priorityLabel')}
+                value={effectivePriority}
+                onChange={(next) => { setPriority(next); setPriorityTouched(true); }}
+                options={[
+                  { value: 'fixed', label: t('calendar.priorityFixed') },
+                  { value: 'flexible', label: t('calendar.priorityFlexible') },
+                ]}
+              />
+            </FormPart>
           </div>
         </CollapsibleSection>
 
@@ -5624,7 +5518,7 @@ export function EventFormModal({
       {/* The main action stays in sight, outside the scrolling list (0.1.113, Aras 3693d). */}
       <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
         <div className="max-w-lg mx-auto">
-          <Button onClick={handleSave} disabled={!canSave} block className="font-bold">
+          <Button onClick={handleSave} block className="font-bold">
             {initial && !isDuplicate ? t('common.save') : t('calendar.createEvent')}
           </Button>
         </div>
@@ -5722,7 +5616,6 @@ export function EventDetailModal({
   // Löschen fand nichts, Bearbeiten legte eine `invite-…`-Kopie bei mir an.
   // Eine zurückgezogene Einladung behält/löscht man über ihr Banner.
   const isOwn = isDraggableOwnEvent(event.id);
-  const c = getColor(event.color);
   const dateObj = parseDate(displayDateStr);
   // Spanne (5.4.4): Bei einer Serien-Instanz wandert sie auf das angeklickte
   // Vorkommen — der angeklickte TAG ist dabei nicht ihr Anfang (er kann mitten
@@ -5776,7 +5669,7 @@ export function EventDetailModal({
         className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
       >
         {/* Color bar */}
-        <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} />
+        <div className={`w-full h-1.5 rounded-full ${eventColorSurface(event.color).className} mb-4`} style={eventColorSurface(event.color).style} />
 
         <h2 className="text-xl font-bold text-fg mb-1">{event.title}</h2>
         {event.shielded && (
