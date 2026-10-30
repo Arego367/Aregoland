@@ -163,6 +163,30 @@ async function forceDeadlockState(page: Page): Promise<void> {
 }
 
 test.describe('WebRTC-Wiederaufbau bei lebendem Signaling (680)', () => {
+  test('4138: pairLineNote sagt, wo der Aufbau steht — verbunden, dann ohne pc', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const { a, b } = await establishedPair(browser);
+    const note = (p: Page) => p.evaluate(() => { const w = window as any; return w.__p2p.pairLineNote(w.__room) as Promise<string>; });
+    const [atA, atB] = [await note(a.page), await note(b.page)];
+    for (const n of [atA, atB]) {
+      expect(n).toContain('pc connected/connected/');
+      expect(n).toContain('Kanal open');
+      expect(n).toMatch(/ICE-Paare .*succeeded gewählt/);
+    }
+    // whoever offered took the answer; the other side sent it — never both alike
+    const offered = atA.includes('bot an') ? atA : atB;
+    const answered = offered === atA ? atB : atA;
+    expect(offered).toContain('bot an');
+    expect(offered).toContain('„Answer angenommen“');
+    expect(answered).toContain('antwortete');
+    expect(answered).toContain('„Answer gesendet“');
+    expect([atA, atB].filter((n) => n.includes('Re-Offer-Seite ja'))).toHaveLength(1);
+    await forceDeadlockState(a.page);
+    expect(await note(a.page)).toContain('pc keine, Kanal keiner');
+    await a.ctx.close();
+    await b.ctx.close();
+  });
+
   test('Kanal-Abbruch heilt sich selbst + gestaute Nachricht kommt an', async ({ browser }) => {
     test.setTimeout(90_000);
     const { a, b } = await establishedPair(browser);

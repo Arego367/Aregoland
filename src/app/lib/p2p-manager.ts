@@ -56,7 +56,7 @@ import type {
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
-import { logCallDiag } from '@/app/lib/call-diagnostics';
+import { logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
 import { noteDeliveryReceipts, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
 import type { PeerPresence } from '@/app/lib/delivery-diag';
 import {
@@ -709,6 +709,13 @@ interface Conn {
    * `c.pc`/`c.channel` — a superseded start neither assigns nor tears down.
    */
   webrtcGen?: number;
+  /**
+   * 4138: the step the running `startWebRTC` (or the answer it waits for)
+   * stands at — read only by `pairLineNote`. elternteil (iPhone) and kind2
+   * (Linux) held each other in 'handshake' for hours (26.–30.10); the red
+   * could not say whether a build hung before its pc or ICE never met.
+   */
+  buildStep?: string;
   /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
   _ephKP?: CryptoKeyPair | null;
   /** 538: Trickle-ICE-Puffer. Über das Signaling getrickelte ICE-Kandidaten der
@@ -3136,6 +3143,42 @@ export class P2PManager {
     return !!this.conns.get(roomId)?.pairRefused;
   }
 
+  /**
+   * 4138: one line on where a pair room's build stands — for the test mode's
+   * red, never shown to a person. Status, the pc's four states, the channel,
+   * the build's step and age, the ladder, who is in the room, and the ICE
+   * candidate pairs by type and state (never an address). A 'handshake' that
+   * holds for hours then says whether a build hung before its pc, an offer
+   * was never answered, or ICE checked and never met.
+   */
+  async pairLineNote(roomId: string): Promise<string> {
+    const c = this.conns.get(roomId);
+    if (!c) return 'keine Verbindung';
+    const pc = c.pc;
+    const parts = [
+      pc ? `pc ${pc.connectionState}/${pc.iceConnectionState}/${pc.iceGatheringState}/${pc.signalingState}` : 'pc keine',
+      `Kanal ${c.channel?.readyState ?? 'keiner'}`,
+      `Aufbau ${c.webrtcGen ?? 0}${c.buildStep ? ` bei „${c.buildStep}“` : ''}${c.handshakeAt !== undefined ? ` vor ${Math.round((performance.now() - c.handshakeAt) / 1000)} s` : ''}`,
+      `${c.isInitiator === undefined ? 'Rolle ?' : c.isInitiator ? 'bot an' : 'antwortete'}, Re-Offer-Seite ${this.isPairInitiator(roomId) ? 'ja' : 'nein'}`,
+      `Treppe ${c.renegotiateAttempts}${c.renegotiateSlow ? ' langsam' : ''}${c.renegotiateTimer ? ' geplant' : ''}`,
+      `Raum ${c.peersInRoom ?? '?'} fremd, Gegenseite ${c.otherSideOnLine === undefined ? '?' : c.otherSideOnLine ? 'da' : 'nicht da'}, Sitz ${this.mux.joinState(roomId)}`,
+    ];
+    if (pc) {
+      try {
+        const read = (async () => {
+          const out = new Map<string, Record<string, unknown>>();
+          (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+          return out;
+        })();
+        const stats = await Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), 2_000))]);
+        parts.push(`ICE-Paare ${stats ? pairTallyText(stats) : 'Statistik kam nicht'}`);
+      } catch {
+        parts.push('ICE-Paare nicht lesbar');
+      }
+    }
+    return parts.join(', ');
+  }
+
   /** 3489: this line's seat in a pair room (signaling-mux `joinState`), for the test mode. */
   pairJoinState(roomId: string): string {
     return this.mux.joinState(roomId);
@@ -5432,6 +5475,7 @@ export class P2PManager {
         await pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
         if (c.pc !== pc) return;
         c.sessionKey = key;
+        c.buildStep = 'Answer angenommen'; // 4138
         // 538: vor der Answer getrickelte Kandidaten jetzt nachschieben.
         await this.flushPendingIce(c);
         // 538/550y: ECDH-sessionKey steht (Initiator) → id-Handshake anstoßen; öffnet
@@ -5548,6 +5592,8 @@ export class P2PManager {
     const superseded = () => c.destroyed || !!c.pairRefused || c.webrtcGen !== gen;
     c.handshakeAt = performance.now();
     this.setStatus(c, 'handshake');
+    const step = (name: string) => { if (c.webrtcGen === gen) c.buildStep = name; };
+    step(isInitiator ? 'Sitzung (Anbieter)' : 'Sitzung (Antwortender)');
 
     // 379e: X3DH-Session-Aufbau. Peer-Arego-ID wird aus der Pair-Room-ID
     // abgeleitet (peerForRoom).
@@ -5580,6 +5626,7 @@ export class P2PManager {
     if (superseded()) return;
     const ownStore = this.storeOf(c);
     if (ownStore && peerDeviceId && !c.signalSession && isInitiator) {
+      step('X3DH');
       try {
         const { establishSession } = await import('@/app/lib/signal/session-manager');
         const session = await establishSession(ownStore, peerDeviceId);
@@ -5592,11 +5639,13 @@ export class P2PManager {
       }
     }
 
+    step('Schlüssel');
     const ephKP = await generateEphemeralKeyPair();
     const myPubJwk = await exportECDHPublicKey(ephKP.publicKey);
     if (superseded()) return;
     c._ephKP = ephKP; // temporär für answer-Empfang
 
+    step('ICE-Server');
     const iceServers = await buildIceServers();
     if (superseded()) return;
     let pc: RTCPeerConnection;
@@ -5662,13 +5711,16 @@ export class P2PManager {
     if (isInitiator) {
       const ch = pc.createDataChannel('chat', { ordered: true });
       this.bindChannel(c, ch);
+      step('Offer bauen');
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       if (abandon()) return;
       // 379e: signalCapable = „ich kann Signal" (Store da), nicht „Session steht".
       // Die Session baut der Initiator aus dem im id-Handshake empfangenen Bundle.
       this.mux.sendToRoom(c.roomId, sdpFrame('offer', offer.sdp ?? '', myPubJwk, !!this.storeOf(c)));
+      step('Offer gesendet, Answer offen');
     } else if (offerMsg) {
+      step('Answer bauen');
       // 379e: Responder baut die Session NICHT vorab — sonst würde encryptForConn
       // den id-Handshake über eine leere Signal-Session zu verschlüsseln versuchen
       // (und scheitern), bevor das Bundle des Initiators da ist. Der Responder
@@ -5686,6 +5738,7 @@ export class P2PManager {
       if (abandon()) return;
       // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
       this.mux.sendToRoom(c.roomId, sdpFrame('answer', answer.sdp ?? '', myPubJwk, !!this.storeOf(c)));
+      step('Answer gesendet');
       // 538/550y: Der ECDH-`sessionKey` steht jetzt (Responder). Den id-Handshake
       // (mit eigenem Bundle) sofort anstoßen — öffnet der DataChannel cross-Netz
       // nie, trägt sendIdHandshake ihn über den `id_relay`-Notweg. So lernt der

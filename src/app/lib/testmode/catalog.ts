@@ -3807,7 +3807,9 @@ const pairRooms = scenarioOf({
       } catch (err) {
         if (ctx.signal.aborted) throw err;
         const open = list.filter((p) => manager.getStatus(room(p)) !== 'connected');
-        throw new Error(`Pair-Room nicht verbunden mit ${open.map((p) => `${p.role} (${manager.getStatus(room(p))})`).join(', ')} (90 s gewartet)`);
+        // 4138: where each open line's build stands — a 'handshake' alone said nothing.
+        const notes = await Promise.all(open.map(async (p) => `${p.role} (${manager.getStatus(room(p))}: ${await manager.pairLineNote(room(p))})`));
+        throw new Error(`Pair-Room nicht verbunden mit ${notes.join('; ')} (90 s gewartet)`);
       }
     });
   },
