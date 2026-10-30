@@ -59,7 +59,7 @@ import {
 } from "@/app/lib/parent-inbox";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, childProfileDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildCloudLog,
   removeChildCloudNotice,
@@ -1368,6 +1368,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       abgelehnt.has(key)
         ? <DeliveryMark state="refused" className={className} onResend={() => void resendRefusedGuardianDelivery(kindGeraeteIds, key)} />
         : wartet ? <DeliveryMark className={className} /> : null;
+    // 4133: the profile is one sending per child device (`childprofile:<device>`);
+    // refused on any of them → the X at the save button, and „Erneut senden"
+    // seals it anew for every refused device.
+    const profilAbgelehnt = kindGeraeteIds.map(childProfileDeliveryKey).filter((key) => abgelehnt.has(key));
     const einstellungsMarke = (kategorie: string, className?: string) =>
       zustellMarke(settingDeliveryKey(kategorie), wartetAufZustellung(kategorie), className);
     // 0.1.88: EINE Erklär-Zeile an der Karte, solange mindestens eine Zeile
@@ -2492,7 +2496,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   ist der Knopf, an dem sie gemacht wurde. */}
               {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt nach dem Speichern — sonst stumm. */}
               <LiveRegion tone="polite">
-                {!isSelfDetermined && profilWartet && (
+                {!isSelfDetermined && profilAbgelehnt.length > 0 && (
+                  <DeliveryMark state="refused" onResend={() => { for (const key of profilAbgelehnt) void resendRefusedGuardianDelivery(kindGeraeteIds, key); }} />
+                )}
+                {!isSelfDetermined && profilAbgelehnt.length === 0 && profilWartet && (
                   <>
                     <DeliveryMark />
                     {/* 1979ah: … und an der letzten Stelle, an der eine Uhr stehen

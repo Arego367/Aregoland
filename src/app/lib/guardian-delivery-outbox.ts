@@ -933,7 +933,7 @@ const REFUSAL_ACTION = "guardian_delivery_refused";
  * a full store, a replay — all of those can still turn.
  *  - `unsigned`        — the package carries no guardian signature (built before 1375h).
  *  - `not_my_guardian` — the signing device is none of my guardians, with my guardian state confirmed.
- *  - `unreadable`      — a setting whose envelope does not open with my key.
+ *  - `unreadable`      — a setting or the profile (4133) whose envelope does not open with my key.
  */
 export const GUARDIAN_REFUSAL_REASONS = ["unsigned", "not_my_guardian", "unreadable"] as const;
 export type GuardianRefusalReason = (typeof GUARDIAN_REFUSAL_REASONS)[number];
@@ -1082,7 +1082,7 @@ export async function handleGuardianDeliveryRefusal(msg: {
   ).catch(() => false);
   if (!valid) { logGuardianAnswerOut(kind, "refusal_bad_signature"); return false; }
   if ((reason === "unsigned" && heldPackageIsSigned(held))
-    || (reason === "unreadable" && held.message.type !== "child_settings_update")) {
+    || (reason === "unreadable" && !isResealedOnResend(held.key))) {
     logGuardianAnswerOut(kind, `refusal_contradicted · ${reason}`);
     return false;
   }
@@ -1147,6 +1147,9 @@ export async function resealHeldDeliveries(childDeviceId: string): Promise<numbe
  *    take (unsigned, or sealed to a key it no longer has). The entry goes and
  *    the device is marked for re-delivery — the held state goes out freshly
  *    signed and sealed to the key known now (`child-settings-resend.ts`).
+ *    The PROFILE goes the same way (4133): the same bytes stay sealed to the
+ *    key the child could not open; the marker rebuilds it from the held
+ *    profile and seals it anew.
  *  - Every other package goes again, and one without a signature is signed
  *    now — only when it names this device as its signer.
  *
@@ -1159,7 +1162,7 @@ export async function resendRefusedGuardianDelivery(
   const ids = new Set(childDeviceIds);
   const refused = loadGuardianDeliveries().filter((i) => ids.has(i.childId) && i.key === key && !isTrying(i));
   if (!refused.length) return 0;
-  if (key.startsWith("setting:")) {
+  if (isResealedOnResend(key)) {
     const { markChildDeviceForResend, flushChildSettingsResend } = await import("@/app/lib/child-settings-resend");
     let n = 0;
     for (const item of refused) {
@@ -1186,6 +1189,15 @@ export async function resendRefusedGuardianDelivery(
     n++;
   }
   return n;
+}
+
+/**
+ * The sealed packages built from what this guardian holds (a setting, the
+ * profile): sent again they are rebuilt and sealed anew, never resent as they
+ * were — and only they can be refused as `unreadable`.
+ */
+function isResealedOnResend(key: string): boolean {
+  return key.startsWith("setting:") || key.startsWith("childprofile:");
 }
 
 /** An unsigned approval this device sent is signed now, under a fresh time; anything else stays as it is. */

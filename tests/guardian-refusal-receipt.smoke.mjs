@@ -30,6 +30,10 @@
 //   6) „Erneut senden" on a refused yes: tried again under a fresh stamp, and
 //      an unsigned yes of this device is signed now
 //   7) a newer state of the same thing replaces the refused one
+//   8) 4133: the PROFILE sealed to a key the child does not hold — refused as
+//      `unreadable` (it dropped it silently before, and the guardian resent
+//      the same bytes for days: Mia showed only her AL-ID); the guardian takes
+//      it, and „Erneut senden" rebuilds it sealed anew
 //
 // Runs as:  npx tsx tests/guardian-refusal-receipt.smoke.mjs
 
@@ -84,11 +88,13 @@ const signing = await import("../src/app/lib/guardian-grant-signing.ts");
 const { encryptGuardianSettingPayload } = await import("../src/app/lib/guardian-settings-crypto.ts");
 const { createChildActionHandlers } = await import("../src/app/hooks/use-child-actions.ts");
 const outbox = await import("../src/app/lib/guardian-delivery-outbox.ts");
-const { hasChildSettingsResend } = await import("../src/app/lib/child-settings-resend.ts");
+const { hasChildSettingsResend, flushChildSettingsResend } = await import("../src/app/lib/child-settings-resend.ts");
+const { storeLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
 const {
   sendGuardianDelivery, flushGuardianDeliveries, handleGuardianDeliveryRefusal, resendRefusedGuardianDelivery,
   guardianDeliveryRefusalSignedData, loadGuardianDeliveries, hasGuardianDeliveries, waitingDeliveryKeys,
   refusedDeliveryKeys, heldDeliveryKeys, contactDeliveryKey, settingDeliveryKey, refuseGuardianDelivery,
+  childProfileDeliveryKey,
 } = outbox;
 
 async function geraet(name) {
@@ -332,6 +338,51 @@ ok(refusedDeliveryKeys([MIA.deviceId]).has(CKEY), "7 (stage) the PC still holds 
 sendGuardianDelivery(MIA.deviceId, CKEY, { ...yesFromPc, timestamp: stamp() });
 ok(!refusedDeliveryKeys([MIA.deviceId]).has(CKEY) && hasGuardianDeliveries(), "7 a newer yes for the same contact replaces it and is tried");
 leave("pc");
+
+// ── 8) 4133: the profile sealed to another key ──────────────────────────────
+makeGuardianWorld("handy8", PAPA_HANDY);
+makeChildWorld("mia8");
+const PKEY = childProfileDeliveryKey(MIA.deviceId);
+const profileAt = stamp();
+const profileCipher = await encryptGuardianSettingPayload(FREMD.deviceId, FREMD.publicKeyJwk,
+  JSON.stringify({ firstName: "Mia", lastName: "Wilkat", updatedAt: profileAt }));
+enter("handy8");
+// The profile Papa set, held for Mia — the one the marker rebuilds from.
+store.set("aregoland_child_profiles", JSON.stringify({ [MIA.deviceId]: { firstName: "Mia", lastName: "Wilkat", updatedAt: profileAt } }));
+// …and Mia's key, learned since: what the rebuild seals to now.
+storeLearnedIdentityKey(MIA.deviceId, MIA.publicKeyJwk);
+sendGuardianDelivery(MIA.deviceId, PKEY, {
+  type: "child_profile_sync", child_id: MIA.deviceId, from: PAPA_HANDY.deviceId, encrypted_profile: profileCipher, timestamp: profileAt,
+});
+const held8 = loadGuardianDeliveries().find((i) => i.key === PKEY);
+leave("handy8");
+buehne(!!held8, "Papa holds the profile for Mia");
+enter("mia8");
+frames.length = 0;
+await handler().handleChildProfileSync({ ...held8.message, delivery_at: String(held8.createdAt) });
+const [receipt8] = await framesOf("guardian_delivery_refused");
+const nameOnMia = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}").firstName;
+leave("mia8");
+ok(receipt8?.reason === "unreadable" && receipt8.key === PKEY && receipt8.delivery_at === String(held8.createdAt) && !nameOnMia,
+  "8a a profile this device cannot open is refused as `unreadable`, naming the package (no longer dropped without a word)");
+enter("handy8");
+ok(await handleGuardianDeliveryRefusal(receipt8), "8b the guardian takes the refusal of a sealed profile");
+ok(refusedDeliveryKeys([MIA.deviceId], "childprofile:").has(PKEY) && !hasGuardianDeliveries(),
+  "8c the profile carries the X, and the same bytes are not sent again");
+const n8 = await resendRefusedGuardianDelivery([MIA.deviceId], PKEY);
+await flushChildSettingsResend();
+const rebuilt = loadGuardianDeliveries().find((i) => i.key === PKEY);
+ok(n8 === 1 && !!rebuilt && rebuilt.createdAt !== held8.createdAt && !rebuilt.refusedAt && rebuilt.message.encrypted_profile !== profileCipher,
+  "8d „Erneut senden\" drops the unusable package and seals the held profile anew");
+leave("handy8");
+enter("mia8");
+frames.length = 0;
+await handler().handleChildProfileSync({ ...rebuilt.message, delivery_at: String(rebuilt.createdAt) });
+const ack8 = await framesOf("guardian_delivery_ack");
+const nameNow = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
+leave("mia8");
+ok(nameNow.firstName === "Mia" && nameNow.lastName === "Wilkat" && ack8.length === 1,
+  "8e the re-sealed profile opens on Mia's device: her name is hers now, and she acknowledges it");
 
 console.log(`\nguardian-refusal-receipt.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

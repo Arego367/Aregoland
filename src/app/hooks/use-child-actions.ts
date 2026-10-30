@@ -994,8 +994,20 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       );
       profile = JSON.parse(json);
     } catch {
-      // Nicht für dieses Gerät / Entschlüsselung fehlgeschlagen → kein ACK; die
-      // lokal gehaltene Verwalter-Outbox (483l) stellt beim nächsten Versuch erneut zu.
+      // 4133: Der Umschlag geht mit dem eigenen Schlüssel nicht auf — gesiegelt
+      // auf einen Schlüssel, den dieses Gerät nicht hält (auf einem Gerät mit
+      // Hardware-Identität: auf den Identitäts- statt den Siegel-Schlüssel,
+      // 2952). Bisher endete das hier still: keine Quittung, keine Absage, kein
+      // Eintrag. Der Verwalter stellte dieselben Bytes tagelang neu zu, und der
+      // Name kam beim Kind nie an — sein geteiltes Profil trug keinen, seine
+      // Kontakte sahen nur die AL-ID (Aras, Mia). Wie bei einer Einstellung
+      // (3356b) geht jetzt die Absage zurück: der Verwalter hört auf, zeigt das
+      // X an der Zeile und siegelt beim „Erneut senden" auf den Schlüssel, den
+      // er dann kennt.
+      logGuardianAnswerIn('child_profile_sync', 'apply_null · unopened');
+      if (msg.child_id === identity.deviceId && typeof msg.from === 'string' && msg.from) {
+        void refuseGuardianDelivery(identity, { guardianId: msg.from, key: childProfileDeliveryKey(identity.deviceId), deliveryAt: msg.delivery_at, reason: 'unreadable' });
+      }
       return;
     }
     if (!profile || typeof profile !== 'object') return;
@@ -1092,8 +1104,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Kind-Pull holt den Sync beim nächsten Mal nach. Der zweite Verwalter quittiert
     // ebenfalls (No-op beim Sender, da nur das Kind gehalten wird).
     const fromGuardian = typeof msg.from === 'string' ? msg.from : '';
+    logGuardianAnswerIn('child_profile_sync', stored ? (superseded ? 'applied · superseded' : 'applied') : 'apply_null');
     if (stored && fromGuardian && localWriteRejections() === rejectionsAtStart) {
       void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D11
+      logGuardianAnswerIn('child_profile_sync', 'acked');
     }
     if (stored && !superseded) {
       showFlashToast(i18n.t('guardianNotice.profileUpdated', { who: guardianWho(fromGuardian) }), 'blue');
