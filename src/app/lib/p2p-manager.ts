@@ -587,6 +587,28 @@ const RX_STEP_MAX_MS = 15_000;
 const GROUP_RECEIPT_FRAMES: ReadonlySet<unknown> = new Set(['msg_ack', 'pkt_ack', 'delivery_have_request', 'delivery_have']);
 
 /**
+ * 4113j: a Termin invitation between members of a group — the invitation, its
+ * withdrawal and the answer back. A co-member who is not a contact may send
+ * these too: a group's „+ Termin" invites the group's members, contact or not
+ * (CEO 4113j). Before, the filter dropped them without a receipt — the
+ * invitee never saw it, the organizer stood at „Einladung in Zustellung"
+ * (tester 4113i). Passing decides nothing: the handlers bind the organizer to
+ * the line, the gate (`isCalendarFromGroupMember`, 4113d) files it only from a
+ * member of one of my groups, and an answer counts only from an invitee.
+ */
+const GROUP_MEMBER_CALENDAR_FRAMES: ReadonlySet<unknown> = new Set(['calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp']);
+
+/**
+ * What the frame filter lets through from a co-member who is no contact
+ * (`dropUnknownNonGroup`): group traffic, its receipts, and since 4113j the
+ * Termin frames between members. One function, so the test mode's
+ * `calendar.group-invite` asks exactly the filter's rule.
+ */
+export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
+  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType) || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType);
+}
+
+/**
  * 1490l: a chunk count for a SPARSE buffer — nothing is allocated from it, so
  * it needs a form but no ceiling (moment media has no size limit).
  */
@@ -6404,7 +6426,7 @@ export class P2PManager {
         // acknowledged in it (1816), so nothing of mine reaches the stranger.
         // Dropped, every group message to a co-member who is no contact kept
         // its clock for good: since 2943bv strangers are off by default.
-        if (dropUnknownNonGroup && !isGroupTraffic(text) && !GROUP_RECEIPT_FRAMES.has(msg.t)) return;
+        if (dropUnknownNonGroup && !coMemberFramePasses(msg.t, text)) return;
 
         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der

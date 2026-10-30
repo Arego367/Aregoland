@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -605,7 +605,7 @@
+  * `calendar.group-invite` asks exactly the filter's rule.
+  */
+ export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
+-  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType) || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType);
++  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType); // mutant 4113j: a co-member's Termin frames are dropped again
+ }
+ 
+ /**

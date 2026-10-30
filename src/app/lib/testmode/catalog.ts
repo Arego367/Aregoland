@@ -12,6 +12,7 @@
  */
 
 import { isSenderInMyGroups } from '@/app/lib/share-consent';
+import { coMemberFramePasses } from '@/app/lib/p2p-manager';
 import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { COMPACT_WIRE_VERSION, OLM_FRAME_TYPE_NORMAL, OLM_FRAME_TYPE_PRE_KEY, binaryStringToBytes, bytesToBase64, decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, packPlaintextChecked, unpackPlaintext } from '@/app/lib/wire-frame';
 import { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, generateEphemeralKeyPair, importECDHPublicKey, sealEcdhFrame } from '@/app/lib/p2p-crypto';
@@ -1209,13 +1210,17 @@ const icsCore = scenarioOf({
  * 4113 (card 4.81, 11.5): a Termin invitation from a fellow member of one of
  * my groups goes in without „Annehmen" — the rule the receiving gate asks
  * (`isSenderInMyGroups`), driven with example rosters: a member counts, a
- * stranger does not, a group my membership ended in vouches nothing. Nothing
- * is saved, nothing leaves the device.
+ * stranger does not, a group my membership ended in vouches nothing; and
+ * (4113j) the frame filter lets a co-member's Termin frames through even when
+ * the member is no contact (`coMemberFramePasses`). Nothing is saved, nothing
+ * leaves the device.
  */
 const groupInvite = scenarioOf({
   id: 'calendar.group-invite',
   timeoutMs: 15_000,
   async run(ctx) {
+    // 4113j: the frame filter's group-traffic answer comes from the core's cards module.
+    await whenCards();
     const group = { ended: false, memberIds: ['testlauf-ich', 'testlauf-mitglied'] };
     await ctx.step('member', async () => {
       if (!isSenderInMyGroups('testlauf-mitglied', [group])) throw new Error('ein Gruppenmitglied zählt nicht als Mitglied');
@@ -1225,6 +1230,14 @@ const groupInvite = scenarioOf({
     });
     await ctx.step('ended', async () => {
       if (isSenderInMyGroups('testlauf-mitglied', [{ ...group, ended: true }])) throw new Error('eine verlassene Gruppe zählt noch');
+    });
+    // 4113j: the invitation reaches a member who is no contact — the frame
+    // filter lets a co-member's Termin frames through, and still no plain message.
+    await ctx.step('noncontact', async () => {
+      for (const t of ['calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp']) {
+        if (!coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
+      }
+      if (coMemberFramePasses('msg', JSON.stringify({ _t: 'msg' }))) throw new Error('eine Einzel-Nachricht eines Fremden kommt durch');
     });
   },
 });
