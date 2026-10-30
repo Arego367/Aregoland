@@ -1,0 +1,11 @@
+--- a/src/app/hooks/use-p2p-handlers.ts
++++ b/src/app/hooks/use-p2p-handlers.ts
+@@ -1919,7 +1919,7 @@
+             // nie → altes Verhalten (gesendet = raus), sonst würde die Datei bei jedem
+             // Wiederverbinden komplett neu übertragen.
+             const fkey = packetKey(roomId, 'file', f.msgId);
+-            if (wasRecentlySent(fkey, f.attempts ?? 0)) { skipped(packetDueInMs(fkey, f.attempts ?? 0)); continue; } // 2042
++            if (wasRecentlySent(fkey, f.attempts ?? 0)) continue; // 2042
+             // 802 (4.77): Drossel VOR dem (langen) Transfer setzen — sonst könnte eine
+             // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal komplett
+             // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox

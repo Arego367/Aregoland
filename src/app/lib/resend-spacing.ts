@@ -129,6 +129,19 @@ export function resendNotDue(
   return true;
 }
 
+/** 4126: how long until {@link resendNotDue} lets this entry go again — 0 when it does now. */
+export function resendDueInMs(
+  kind: DeliveryKind,
+  roomId: string,
+  receipt: string | null | undefined,
+  unackedBefore: number,
+  now: number = Date.now(),
+): number {
+  if (!receipt) return 0;
+  const t = lastSendAt.get(spacingKey(kind, roomId, receipt));
+  return t === undefined ? 0 : Math.max(0, t + resendSpacingMs(unackedBefore) - now);
+}
+
 /**
  * 2943dl: the line of this pair room closed — forget the door's records of
  * sends that are still inside the plain throttle. Their bytes went into a

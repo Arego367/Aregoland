@@ -400,6 +400,12 @@ export function wasRecentlySent(key: string, unackedBefore = 0): boolean {
   return true;
 }
 
+/** 4126: how long until {@link wasRecentlySent} lets this packet go again — 0 when it does now. */
+export function packetDueInMs(key: string, unackedBefore = 0, now: number = Date.now()): number {
+  const t = recentSends.get(key);
+  return t == null ? 0 : Math.max(0, t + resendSpacingMs(unackedBefore) - now);
+}
+
 // ── Fragen statt neu senden (1816, Card 0.69): die Buchhaltung ──
 
 /**

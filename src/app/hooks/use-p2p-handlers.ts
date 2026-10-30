@@ -39,7 +39,10 @@ import {
   wasRecentlySent,
   unmarkPacketSent,
   packetKey,
+  packetDueInMs,
 } from "@/app/lib/contact-delivery";
+import { resendDueInMs } from "@/app/lib/resend-spacing";
+import { createResendRecheck } from "@/app/lib/resend-recheck";
 import { askBeforeResend } from "@/app/lib/delivery-ask";
 import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
@@ -1586,9 +1589,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }).catch(() => { /* Warteschlange nicht lesbar — der Haken bleibt, wo er ist */ });
     }
 
+    // 4126: what the flush skips as sent too recently is looked at again when
+    // its spacing ends — on a line that stays up, nothing else runs the flush.
+    const resendRecheck = createResendRecheck({
+      run: (roomId) => {
+        if (!manager.isConnected(roomId)) return; // the next 'connected' flushes it
+        if (flushingRooms.has(roomId)) { resendRecheck.later(roomId, 0); return; }
+        void flushPending(roomId).catch((err) => console.warn('[p2p] recheck flush failed', err));
+      },
+    });
+
     async function flushPending(roomId: string) {
       if (flushingRooms.has(roomId)) return;
       flushingRooms.add(roomId);
+      const skipped = (inMs: number) => resendRecheck.later(roomId, inMs);
       try {
         if (hasPendingChatClear(roomId)) {
           const ok = await manager.sendChatClear(roomId);
@@ -1704,7 +1718,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // Gegenseite, und geräumt wird von der Quittung (onDeliveryAck).
               const gkey = packetKey(roomId, 'msg', item.msgId);
               // 2042: the spacing lets up with every run the line took unacknowledged.
-              if (wasRecentlySent(gkey, item.attempts ?? 0)) continue;
+              if (wasRecentlySent(gkey, item.attempts ?? 0)) { skipped(packetDueInMs(gkey, item.attempts ?? 0)); continue; }
               markPacketSent(gkey, item.attempts ?? 0);
               const groupClearedBy = clearedByFor('group-message', kreisQuittiert);
               const groupOk = await resendFromQueue(
@@ -1724,7 +1738,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               );
               // 2148b: the door's own spacing said not yet — the packet throttle above
               // was set a moment before the door's record; skip it, as the throttle would.
-              if (groupOk === 'not-due') { unmarkPacketSent(gkey); continue; }
+              if (groupOk === 'not-due') { unmarkPacketSent(gkey); skipped(resendDueInMs('group-message', roomId, groupClearedBy === 'ack' ? item.msgId : null, item.attempts ?? 0)); continue; }
               if (!groupOk) { unmarkPacketSent(gkey); break; }
               deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
               resentAttempts.push((item.attempts ?? 0) + 2);
@@ -1749,7 +1763,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // beweist keine Zustellung). Resend-Drossel: ein Paket mit noch
             // ausstehender Quittung nicht doppelt senden.
             const pkey = packetKey(roomId, 'msg', item.msgId);
-            if (wasRecentlySent(pkey, item.attempts ?? 0)) continue; // 2042
+            if (wasRecentlySent(pkey, item.attempts ?? 0)) { skipped(packetDueInMs(pkey, item.attempts ?? 0)); continue; } // 2042
             // 1816: die Marke VOR dem Senden. Dieser Flush und die Delta-Antwort
             // warten auf dieselbe Nachfrage und laufen danach im selben Takt los;
             // setzte jeder die Marke erst nach seinem `await`, kämen beide an
@@ -1767,7 +1781,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             );
             // 2148b: the door's own spacing said not yet — the packet throttle above
             // was set a moment before the door's record; skip it, as the throttle would.
-            if (ok === 'not-due') { unmarkPacketSent(pkey); continue; }
+            if (ok === 'not-due') { unmarkPacketSent(pkey); skipped(resendDueInMs('message', roomId, item.msgId, item.attempts ?? 0)); continue; }
             if (!ok) { unmarkPacketSent(pkey); break; }
             delivered1to1.push(item.msgId);
             resentAttempts.push((item.attempts ?? 0) + 2);
@@ -1862,7 +1876,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // beim Text: ohne sie überträgt ein zweiter Nachsende-Weg dasselbe
               // Foto ein zweites Mal komplett.
               const gfkey = packetKey(roomId, 'file', f.msgId);
-              if (wasRecentlySent(gfkey, f.attempts ?? 0)) continue; // 2042
+              if (wasRecentlySent(gfkey, f.attempts ?? 0)) { skipped(packetDueInMs(gfkey, f.attempts ?? 0)); continue; } // 2042
               markPacketSent(gfkey, f.attempts ?? 0);
               const gfClearedBy = clearedByFor('group-file', manager.peerSupportsGroupAck(roomId));
               const groupOk = await resendFromQueue(
@@ -1883,7 +1897,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               );
               // 2148b: the door's own spacing said not yet — the packet throttle above
               // was set a moment before the door's record; skip it, as the throttle would.
-              if (groupOk === 'not-due') { unmarkPacketSent(gfkey); continue; }
+              if (groupOk === 'not-due') { unmarkPacketSent(gfkey); skipped(resendDueInMs('group-file', roomId, gfClearedBy === 'ack' ? f.msgId : null, f.attempts ?? 0)); continue; }
               if (!groupOk) { unmarkPacketSent(gfkey); break; }
               fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
               // Gegenseite ohne Kreis-Quittung: „gesendet = raus" wie beim
@@ -1905,7 +1919,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // nie → altes Verhalten (gesendet = raus), sonst würde die Datei bei jedem
             // Wiederverbinden komplett neu übertragen.
             const fkey = packetKey(roomId, 'file', f.msgId);
-            if (wasRecentlySent(fkey, f.attempts ?? 0)) continue; // 2042
+            if (wasRecentlySent(fkey, f.attempts ?? 0)) { skipped(packetDueInMs(fkey, f.attempts ?? 0)); continue; } // 2042
             // 802 (4.77): Drossel VOR dem (langen) Transfer setzen — sonst könnte eine
             // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal komplett
             // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox
@@ -1940,7 +1954,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             );
             // 2148b: the door's own spacing said not yet — the packet throttle above
             // was set a moment before the door's record; skip it, as the throttle would.
-            if (ok === 'not-due') { unmarkPacketSent(fkey); continue; }
+            if (ok === 'not-due') { unmarkPacketSent(fkey); skipped(resendDueInMs('file', roomId, fileClearedBy === 'ack' ? f.msgId : null, f.attempts ?? 0)); continue; }
             if (!ok) break;
             if (fileClearedBy === 'ack') {
               const n = await bumpPendingFileAttempts(roomId, f.msgId);
@@ -5779,6 +5793,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       clearTimeout(initialFlushTimer);
       returnStagger?.cancel();
       resendWaker.stop();
+      resendRecheck.stop();
       manager.disconnectAll();
     };
   }, [manager]);
