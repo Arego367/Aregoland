@@ -179,6 +179,7 @@ import {
   renegotiateNextStep,
   renegotiatePauseNote,
   renegotiateReset,
+  renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
 import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
@@ -2454,7 +2455,8 @@ export class P2PManager {
       // 740: Gegenseite hat den Room inzwischen verlassen → Treppe beenden;
       // ihr nächster Join löst peer_joined und damit den normalen Aufbau aus.
       // 3630c: both stops say so in the log — silence read as a dead loop.
-      const pause = renegotiatePauseNote({ lineOpen: this.mux.isLineOpen(), peersInRoom: c.peersInRoom });
+      const pause = renegotiatePauseNote({ lineOpen: this.mux.isLineOpen(), peersInRoom: c.peersInRoom })
+        ?? renegotiateRoomPauseNote({ roomJoined: this.mux.isRoomJoined(c.roomId), rejection: this.mux.joinRejection(c.roomId) });
       if (pause) {
         logDiag('connection', 'renegotiate paused', `room=${diagShortId(c.roomId)} ${pause}${late}`);
         return;

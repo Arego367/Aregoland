@@ -113,3 +113,19 @@ export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number
   if (s.peersInRoom === 0) return 'other side left the room — its next join takes over';
   return null;
 }
+
+/**
+ * 4120 — the room this connection lives in is not joined on the open line
+ * (refused, or the join still on its way). A re-offer then goes nowhere: the
+ * server drops a frame into a room the line is not in, and every try tears the
+ * connection down first. Measured on a child's phone woken by a push while
+ * locked (diagnose #156): all four joins refused `proof_required`, then
+ * `renegotiate (re-offer)` try=1…5 each followed by `data channel close`. The
+ * join takes over: once it stands, the other side's `peer_joined` builds.
+ */
+export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: string | undefined }): string | null {
+  if (s.roomJoined) return null;
+  return s.rejection
+    ? `room join refused (${s.rejection}) — its next join takes over`
+    : 'room not joined yet — its join takes over';
+}

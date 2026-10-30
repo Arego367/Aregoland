@@ -1,6 +1,6 @@
 --- a/src/app/lib/renegotiate-ladder.ts
 +++ b/src/app/lib/renegotiate-ladder.ts
-@@ -110,6 +110,6 @@
+@@ -110,7 +110,7 @@
   */
  export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number | undefined }): string | null {
    if (!s.lineOpen) return 'signaling line down — its rejoin takes over';
@@ -8,3 +8,13 @@
 +  // mutant 3630c: empty room pauses silently
    return null;
  }
+ 
+@@ -124,7 +124,7 @@
+  * join takes over: once it stands, the other side's `peer_joined` builds.
+  */
+ export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: string | undefined }): string | null {
+-  if (s.roomJoined) return null;
++  if (s.roomJoined || true) return null; // mutant 4120: a refused room re-offers anyway
+   return s.rejection
+     ? `room join refused (${s.rejection}) — its next join takes over`
+     : 'room not joined yet — its join takes over';
