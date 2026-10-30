@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "{{count}} нова скарга в {{name}}",
+    "reportNew_other": "Нові скарги в {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Цей пристрій ще не підтверджено",
     "bannerBody": "Ви можете спілкуватися в чаті, дзвонити та публікувати повідомлення як зазвичай. Важливі дії (видалення акаунта, видалення пристроїв, відокремлення профілю, стосунки з опікуном, гроші) стануть можливими лише після того, як ви один раз підтвердите цей пристрій через EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Завантажити оригінал",
+    "notOnDevice": {
+      "photos_one": "{{count}} фото немає на цьому пристрої.",
+      "photos_other": "{{count}} фото немає на цьому пристрої."
+    },
+    "notChecked": {
+      "photos_one": "Застосунку не вдалося перевірити, чи є {{count}} фото на цьому пристрої.",
+      "photos_other": "Застосунку не вдалося перевірити, чи є {{count}} фото на цьому пристрої."
+    },
     "tapToOpen": "Натисніть, щоб відкрити",
     "save": "Зберегти",
     "cancel": "Скасувати",
     "confirm": "Підтвердити",
+    "confirmSureTitle": "Ти впевнений?",
+    "confirmSureBody": "Це не можна скасувати.",
+    "confirmYesDelete": "Так, видалити",
     "accept": "Прийняти",
     "reject": "Відхилити",
+    "undo": "Скасувати",
+    "colorAmber": "Жовтий",
+    "colorGreen": "Зелений",
+    "colorTeal": "Бірюзовий",
+    "colorCyan": "Блакитний",
+    "colorBlue": "Синій",
+    "colorIndigo": "Індиго",
+    "colorViolet": "Фіолетовий",
+    "colorPink": "Рожевий",
+    "showPassword": "Показати пароль",
+    "hidePassword": "Сховати пароль",
+    "pickDate": "Вибрати дату",
+    "minutes": "Хвилини",
+    "dateMaskDay": "ДД",
+    "dateMaskMonth": "ММ",
+    "dateMaskYear": "РРРР",
     "previous": "Попередній",
     "delete": "Видалити",
     "back": "Назад",
@@ -32,15 +63,17 @@
     "search": "Шукати",
     "edit": "Редагувати",
     "done": "Готово",
-    "loading": "Завантаження...",
+    "loading": "Завантаження…",
     "error": "Помилка",
     "retry": "Спробувати ще раз",
     "profile": "Профіль",
     "settings": "Налаштування",
     "qrCode": "QR-код",
+    "menu": "Меню",
     "copied": "Скопійовано",
     "copy": "Копіювати",
     "share": "Поділитися",
+    "print": "Друк",
     "comingSoon": "{{feature}} незабаром",
     "help": "Допомога",
     "expandCollapse": "Розгорнути або згорнути деталі",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Хвилини",
     "durationUnitHours": "Години",
     "durationUnitDays": "Дні",
-    "durationUnitAria": "{{label}} — одиниця"
+    "durationUnitAria": "{{label}} — одиниця",
+    "imageLoadFailed": "Не вдалося завантажити зображення",
+    "pickYear": "Вибрати рік",
+    "typeYearError": "Введи рік від {{min}} до {{max}}."
+  },
+  "dragSort": {
+    "handle": "Перемістити {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Ласкаво просимо до Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Відскануйте цей код іншим своїм пристроєм — або через «Мій акаунт → QR-код → Сканувати», або через список пристроїв за допомогою «Додати пристрій через QR».",
     "deviceQrAlt": "QR-код цього пристрою для додавання до вашого акаунта",
     "deviceWaiting": "Очікування іншого пристрою… Щойно він відсканує код, тут усе продовжиться автоматично.",
+    "deviceCodeTextLabel": "Код цього пристрою",
     "deviceJoining": "З'єднання цього пристрою з вашим акаунтом…",
     "deviceAddError": "Це не вдалося. Спробуйте, будь ласка, ще раз — обидва пристрої мають бути онлайн."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} непрочитаних повідомлень",
     "kreis": "Коло",
     "diary": "Щоденник",
-    "unreadAria_one": "{{count}} непрочитане повідомлення"
+    "passwords": "Сейф",
+    "unreadAria_one": "{{count}} непрочитане повідомлення",
+    "cooking": "Кухня"
   },
   "kreis": {
     "title": "Коло",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Буде видалено в усіх отримувачів.",
     "momentRevokeAria": "Відкликати цей момент",
     "momentPhotoFailed": "Не вдалося обробити фото.",
+    "settings": {
+      "keepAllHint": "За замовчуванням. Нічого не виноситься й не зменшується.",
+      "keepBothHint": "Що настане раніше",
+      "keepAge3m": "3 місяці"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} фото",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} фото",
+    "albumsHint": "Твої альбоми. Їх бачиш лише ти.",
+    "tagsHint": "Твої ключові слова бачиш лише ти.",
+    "selectedCount_one": "Вибрано {{count}} момент",
+    "selectedCount_other": "Вибрано: {{count}}",
+    "albumSheetTitle_one": "Новий альбом з {{count}} моменту",
+    "albumSheetTitle_other": "Новий альбом з {{count}} моментів",
+    "tagSheetTitle_one": "Ключове слово для {{count}} моменту",
+    "tagSheetTitle_other": "Ключове слово для {{count}} моментів",
+    "keepNoticeBody_one": "{{count}} оригінал із {{years}} переходить у твою хмару. Тут залишається зменшена версія. Кожен момент залишається видимим.",
+    "keepNoticeBody_other": "Оригінали з {{years}} ({{count}}) переходять у твою хмару. Тут залишається зменшена версія. Кожен момент залишається видимим.",
+    "keepSheetYearCount_one": "{{count}} оригінал",
+    "keepSheetYearCount_other": "Оригіналів: {{count}}",
+    "momentsEmpty": "У цій групі ще немає моментів.",
     "composeTitle": "Поділитися моментом з {{circle}}",
     "composePlaceholder": "Чим ви хочете поділитися?",
     "composePhotoAlt": "Вибране фото",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} записів",
     "openEntryAria": "Відкрити запис від {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} запис",
+    "filterEntries_other": "Записів: {{count}}",
+    "pastSummary_one": "{{count}} квиток",
+    "pastSummary_other": "Квитків: {{count}}",
+    "cardName": "Ім’я",
+    "ticketDate": "Дата",
+    "fieldPassword": "Пароль",
+    "selectFound_one": "Знайдено {{count}} акаунт.",
+    "selectFound_other": "Знайдено акаунтів: {{count}}.",
+    "selectRefused_one": "{{count}} акаунт рахує за кількістю входів, а не за часом, або пошкоджений. Він залишається в Google Authenticator.",
+    "selectRefused_other": "Акаунтів, що рахують за кількістю входів, а не за часом, або пошкоджені: {{count}}. Вони залишаються в Google Authenticator.",
+    "selectTake_one": "Перенести {{count}}",
+    "selectTake_other": "Перенести {{count}}",
+    "doneBody_one": "{{count}} код тепер у сейфі й синхронізується з іншими твоїми пристроями.",
+    "doneBody_other": "Кодів перенесено в сейф: {{count}}. Вони синхронізуються з іншими твоїми пристроями."
+  },
   "format": {
     "label": "Форматування",
     "show": "Показати форматування",
@@ -656,13 +735,16 @@
       "deleteForMe": "Видалити в мене",
       "deleteForBoth": "Видалити в обох"
     },
+    "delivery": {
+      "announceNotDelivered": "Повідомлення не доставлено."
+    },
     "toast": {
       "copied": "Повідомлення скопійовано",
       "copyFailed": "Не вдалося скопіювати"
     },
     "search": {
       "label": "Пошук у чаті",
-      "placeholder": "Пошук у чаті..."
+      "placeholder": "Пошук у чаті…"
     },
     "media": {
       "title": "Медіа та документи",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Скасувати запис",
-      "running": "Запис..."
+      "running": "Запис…"
     },
     "emoji": {
       "insert": "Вставити емодзі"
     },
     "input": {
       "label": "Написати повідомлення",
-      "placeholder": "Повідомлення...",
-      "placeholderEdit": "Відредагуйте своє повідомлення..."
+      "placeholder": "Повідомлення…",
+      "placeholderEdit": "Відредагуйте своє повідомлення…"
     },
     "attach": {
       "label": "Додати вкладення",
@@ -755,7 +837,7 @@
     "keyMismatch": "Ця картка контакту не відповідає своєму ідентифікатору — можливо, її було змінено. Будь ласка, не додавайте її та запитайте цю особу напряму.",
     "contactAdded": "Контакт додано.",
     "enterShortCode": "Введіть 6-значний код — отриманий через SMS, телефон або месенджер",
-    "checking": "Перевірка...",
+    "checking": "Перевірка…",
     "addContact": "Додати контакт",
     "scanQRHint": "Скануйте QR-код іншої людини",
     "scanQrButton": "Сканувати QR-код",
@@ -900,13 +982,13 @@
     "addAddress": "Додати адресу",
     "editAddress": "Редагувати адресу",
     "addressLabel": "Позначення",
-    "addressLabelPlaceholder": "напр. Дім, Робота...",
+    "addressLabelPlaceholder": "напр. Дім, Робота…",
     "contact": "Контакт",
     "addContact": "Додати контакт",
     "editContact": "Редагувати контакт",
     "contactType": "Тип",
     "contactLabel": "Позначення",
-    "contactLabelPlaceholder": "напр. Особистий, Робочий..."
+    "contactLabelPlaceholder": "напр. Особистий, Робочий…"
   },
   "settings": {
     "title": "Налаштування",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "На цьому пристрої не збережено EUDI-хеш.",
     "profilesErrDelete": "Не вдалося видалити профіль.",
     "localDeleteAction": "Видалити локально",
+    "localDeleteOtherProfilesRescue_one": "На цьому пристрої є ще {{count}} профіль. Він теж буде видалений — разом зі своїми ключами. На наступному кроці ти можеш зберегти і його.",
+    "localDeleteOtherProfilesRescue_other": "Інших профілів на цьому пристрої: {{count}}. Вони теж будуть видалені — разом зі своїми ключами. На наступному кроці ти можеш зберегти і їх.",
     "deleteProfileBtn": "Видалити",
     "localDeleteBtn": "Очистити",
     "startScreen": "Стартовий екран",
     "startScreenDesc": "Визначає, який екран відображається першим при запуску додатку.",
     "dashboardDefault": "Головна (за замовчуванням)",
     "appearance": "Оформлення",
+    "appearanceSystem": "Як на пристрої",
     "appearanceLight": "Світла",
     "appearanceDark": "Темна",
     "themeAppearance": "Світла чи темна",
@@ -1529,6 +1614,8 @@
     "deviceAddPasteConnect": "З'єднати пристрій",
     "deviceAddPasteCancel": "Скасувати",
     "deviceAddPasteInvalid": "Це недійсний код з'єднання. Будь ласка, скопіюйте весь рядок із термінала.",
+    "childDeviceReplaceUnwitnessed_one": "Цей пристрій не може сам підтвердити {{count}} опікуна {{name}} — його називає лише сервер. Тому новий телефон не визнає його опікуном. Цей пристрій може підтвердити опікуна, якщо {{name}} вказав(-ла) його тут або ти сам(-а) його схвалив(-ла).",
+    "childDeviceReplaceUnwitnessed_other": "Цей пристрій не може сам підтвердити опікунів {{name}} ({{count}}) — їх називає лише сервер. Тому новий телефон не визнає їх опікунами. Цей пристрій може підтвердити опікуна, якщо {{name}} вказав(-ла) його тут або ти сам(-а) його схвалив(-ла).",
     "deviceRelinkApplying": "З'єднання застосовується — застосунок зараз перезапуститься …",
     "deviceRelinkSwitchIntro": "Цей пристрій наразі належить до іншого акаунта. Тепер ви можете перенести його до акаунта {{account}} — він стане пристроєм цього акаунта.",
     "deviceRelinkSwitchConfirm": "Так, перенести пристрій",
@@ -1575,7 +1662,7 @@
     "nestOptNotThis": "Не цей пристрій",
     "nestSafetyInSync": "У синхронному стані",
     "nestSafetyWaiting": "Очікує синхронізації",
-    "nestSafetyDevices_one": "На одному пристрої",
+    "nestSafetyDevices_one": "На {{count}} пристрої",
     "nestSafetyDevices_other": "На {{count}} пристроях",
     "nestSafetyOnlyThisTitle": "Лише на цьому пристрої",
     "nestSafetyOnlyThis": "Немає резервної копії на інших пристроях.",
@@ -1620,6 +1707,8 @@
     "nestSettingsLimitHint": "Залиште порожнім = пристрій використовує вільний простір свого диска. Ви можете ввести, наприклад, 500 GB або 2 TB, щоб зайняти менше місця.",
     "nestSettingsSaved": "Збережено",
     "nestSettingsSaveFailed": "Не вдалося надіслати налаштування на пристрій. Він доступний?",
+    "nestWaiting_one": "{{count}} файл чекає на цей Nest.",
+    "nestWaiting_other": "Файлів, що чекають на цей Nest: {{count}}.",
     "nestRetrieveTitle": "Забрати з Nest",
     "nestRetrieveSubtitle": "Що зберігається на пристрої зберігання",
     "nestRetrieveHint": "Якщо пристрій втрачено, тут ви можете забрати те, що зберігається в Nest — фото, відео й документи знову потраплять на цей пристрій.",
@@ -1699,7 +1788,11 @@
     "cloudScopePhotos": "Фото та відео",
     "cloudScopePhotosHint": "Зображення та відео з цієї плитки.",
     "cloudScopeVoice": "Голосові повідомлення",
-    "cloudScopeVoiceHint": "Записані голосові повідомлення з цієї плитки."
+    "cloudScopeVoiceHint": "Записані голосові повідомлення з цієї плитки.",
+    "addChildRequestArrived_one": "Надійшов {{count}} запит. Підтверди його вгорі цієї сторінки — лише після цього прив’язку буде завершено.",
+    "addChildRequestArrived_other": "Надійшло запитів: {{count}}. Підтверди їх угорі цієї сторінки — лише після цього діти будуть прив’язані.",
+    "nestManualFailed_one": "{{count}} файл не вдалося покласти в Nest («{{names}}») — на цьому пристрої не було місця, або його не вдалося прочитати. Спробуй ще раз.",
+    "nestManualFailed_other": "Файли не вдалося покласти в Nest ({{count}}: {{names}}) — на цьому пристрої не було місця, або їх не вдалося прочитати. Спробуй ще раз."
   },
   "startScreen": {
     "tilesTitle": "Плитки панелі",
@@ -1855,7 +1948,7 @@
       "Сб",
       "Нд"
     ],
-    "searchPlaceholder": "Шукати події...",
+    "searchPlaceholder": "Шукати події…",
     "noSearchResults": "Подій не знайдено",
     "searchFiltersToggle": "Показати/сховати фільтри",
     "searchFilterDate": "Період",
@@ -2107,7 +2200,9 @@
     "rewardGoalLabel": "Тижнева ціль",
     "rewardGoalDays_one": "{{count}} день",
     "rewardGoalDays_other": "{{count}} днів",
-    "rewardBonusLabel": "Тижневий бонус (бали)"
+    "rewardBonusLabel": "Тижневий бонус (бали)",
+    "rewardNoteGoal_one": "Кожне виконане завдання дає один бал. Хто за тиждень щось робить у {{goal}} із 7 днів, отримує ще {{count}} бонусний бал.",
+    "rewardNoteGoal_other": "Кожне виконане завдання дає один бал. Хто за тиждень щось робить у {{goal}} із 7 днів, отримує ще бонусні бали: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} бал",
@@ -2131,12 +2226,12 @@
     "cameraUnavailable": "Камера недоступна — тільки аудіо",
     "dialing": "Встановлення захищеного з'єднання…",
     "cancel": "Скасувати",
-    "ringing": "Дзвінок...",
+    "ringing": "Дзвінок…",
     "acceptedConnecting": "Прийнято — встановлення з'єднання…",
     "incomingVideo": "Вхідний відеодзвінок",
     "incomingAudio": "Вхідний дзвінок",
     "unknownCaller": "Невідомо",
-    "connecting": "Встановлення з'єднання...",
+    "connecting": "Встановлення з'єднання…",
     "reject": "Відхилити",
     "accept": "Прийняти",
     "acceptVideo": "Прийняти відеодзвінок",
@@ -2147,7 +2242,7 @@
     "screenShareActive": "Екран поширюється",
     "screenShareRemote": "{{name}} ділиться екраном",
     "addParticipant": "Додати учасника",
-    "searchContacts": "Пошук контактів...",
+    "searchContacts": "Пошук контактів…",
     "noContactsFound": "Контактів не знайдено.",
     "noContacts": "Немає контактів.",
     "recordStart": "Почати запис",
@@ -3276,11 +3371,11 @@
     "postTextPlaceholder": "Що нового?",
     "publishPost": "Опублікувати",
     "noPosts": "Ще немає дописів.",
-    "commentPlaceholder": "Коментар...",
+    "commentPlaceholder": "Коментар…",
     "eventDate": "Дата",
     "eventTime": "Час",
     "eventLocation": "Місце",
-    "eventLocationPlaceholder": "напр. Спортзал, Кімната 3...",
+    "eventLocationPlaceholder": "напр. Спортзал, Кімната 3…",
     "newEvent": "Нова подія",
     "rsvp_yes": "Так",
     "rsvp_no": "Ні",
@@ -3312,7 +3407,7 @@
     "encryptBlocked": "Повідомлення не надіслано. Шифрування для цього каналу на цьому пристрої ще не готове — ваше повідомлення не буде надіслано незашифрованим. Спробуйте ще раз за хвилину.",
     "mlsEncryptBlocked": "Повідомлення не надіслано. Безпечне шифрування для цієї кімнати на цьому пристрої ще не готове — ваше повідомлення не буде надіслано незашифрованим. Спробуйте ще раз за хвилину.",
     "noMessagesYet": "Ще немає повідомлень. Напишіть перше!",
-    "chatInputPlaceholder": "Написати повідомлення...",
+    "chatInputPlaceholder": "Написати повідомлення…",
     "readOnlyChat": "Тільки перегляд — у вас немає доступу на запис",
     "subrooms": "Підкімнати",
     "deleteSubroom": "Видалити підкімнату",
@@ -3367,7 +3462,7 @@
     "restrictReactions": "Обмежити реагування ролями",
     "restrictReactionsHint": "Вимкнено: реагувати може кожен, хто бачить публікацію (палець угору, коментування, підтвердження й відмова). Увімкнено: це можуть лише засновник, адміни та ролі з правом «Реагувати на публікації».",
     "reactRestricted": "Тут можуть реагувати лише певні ролі.",
-    "recording": "Запис...",
+    "recording": "Запис…",
     "noMentionResults": "Учасника не знайдено",
     "largeFileWarning": "\"{{name}}\" має розмір {{size}} МБ. Це може зайняти деякий час.",
     "sendAnyway": "Надіслати все одно",
@@ -3428,7 +3523,7 @@
     "newSpace": "Новий дім",
     "editChat": "Редагувати чат",
     "editRole": "Редагувати роль",
-    "selectMember": "Обрати учасника...",
+    "selectMember": "Обрати учасника…",
     "nodesTitle": "Вузли",
     "nodesSearchPlaceholder": "Пошук вузлів…",
     "nodesSearchAria": "Шукати вузли в цьому списку",
@@ -3502,7 +3597,7 @@
     "insertContact": "Додати",
     "insertContactFailed": "Запит до {{name}} не вдався. Будь ласка, спробуйте одразу ще раз.",
     "removeContact": "Видалити контакт",
-    "searchPlaceholder": "Шукати дім...",
+    "searchPlaceholder": "Шукати дім…",
     "noSearchResults": "Дім не знайдено",
     "tags": "Теги",
     "customTag": "Створити власний тег",
@@ -3598,8 +3693,8 @@
     "absenceTo": "По",
     "absenceTypeLabel": "Тип",
     "absencePeriodLabel": "Період",
-    "absenceLabelPlaceholder": "Вкажіть причину...",
-    "absenceNotePlaceholder": "Необов'язкова нотатка для модератора...",
+    "absenceLabelPlaceholder": "Вкажіть причину…",
+    "absenceNotePlaceholder": "Необов'язкова нотатка для модератора…",
     "absenceSubmit": "Надіслати повідомлення",
     "absenceReported": "Відсутність повідомлено",
     "absenceStatusBoard": "Дошка статусів",
@@ -3652,7 +3747,7 @@
     "bookingTimePlaceholder": "напр. Пн 14:00, Вт 10:00",
     "bookingAddTime": "Додати час",
     "bookingRequestMessage": "Повідомлення (необов'язково)",
-    "bookingRequestMsgPlaceholder": "Додаткова інформація...",
+    "bookingRequestMsgPlaceholder": "Додаткова інформація…",
     "bookingRequestSubmit": "Надіслати запит",
     "bookingRequestsButton": "Запити",
     "bookingRequestsTitle": "Отримані запити",
@@ -3705,7 +3800,7 @@
     "timetableSubTeacherPlaceholder": "напр. Петренко Б.В.",
     "timetableSubRoom": "Замінний кабінет",
     "timetableStatusNote": "Примітка",
-    "timetableStatusNotePlaceholder": "Причина скасування...",
+    "timetableStatusNotePlaceholder": "Причина скасування…",
     "timetableCancellationAlert": "Скасування сьогодні",
     "timetableCancellationCount": "{{count}} скасованих/замін",
     "childScheduleTitle": "Розклад дитини",
@@ -3763,9 +3858,15 @@
   },
   "help": {
     "title": "Довідка",
+    "supportWindowFilesMissing_one": "Твоє повідомлення надійшло, а {{count}} вкладення — ні. Надішли його, будь ласка, ще раз новим повідомленням.",
+    "supportWindowFilesMissing_other": "Твоє повідомлення надійшло, але не всі вкладення: не дійшло {{count}}. Надішли їх, будь ласка, ще раз новим повідомленням.",
+    "supportWindowDiagnosticsOn_one": "{{count}} запис журналу додається файлом — лише до цього повідомлення.",
+    "supportWindowDiagnosticsOn_other": "Записів журналу: {{count}} — вони додаються файлом, лише до цього повідомлення.",
     "diagnostics": "Діагностика",
     "usage": "Інструкція",
     "securityFaq": "Безпека",
+    "licencesSameText_one": "Той самий текст стосується ще {{count}} компонента цього списку.",
+    "licencesSameText_other": "Той самий текст стосується ще {{count}} компонентів цього списку.",
     "emergency": "Екстрена допомога",
     "emergencyIntro": "Зовнішні гарячі лінії допомоги, розподілені за темами. Натискання на номер телефону одразу здійснює виклик.",
     "emergencyLinkChat": "Чат",
@@ -3977,6 +4078,15 @@
     "ingredientRemove": "Видалити інгредієнт",
     "ingredientCount_one": "{{count}} інгредієнт",
     "ingredientCount": "{{count}} інгредієнтів"
+  },
+  "cooking": {
+    "persons": "На скільки осіб?",
+    "personsLess": "Менше осіб",
+    "personsMore": "Більше осіб",
+    "mealShare": {
+      "sent_one": "Твої страви отримує {{count}} людина.",
+      "sent_other": "Отримувачів твоїх страв: {{count}}."
+    }
   },
   "shopping": {
     "title": "Список покупок",
@@ -4279,5 +4389,21 @@
     "settingsPinTooShort_other": "PIN повинен містити щонайменше {{count}} цифр (лише числа).",
     "settingsPinMismatch": "Обидва PIN-коди не збігаються.",
     "settingsPinSaveFailed": "Не вдалося зберегти PIN."
+  },
+  "daySettings": {
+    "unit_days_one": "день",
+    "unit_days": "днів",
+    "unit_weeks_one": "тиждень",
+    "unit_weeks": "тижнів",
+    "unit_months_one": "місяць",
+    "unit_months": "місяців"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Ти в {{count}} домі зі своїм основним профілем: {{names}}.",
+    "mainHaeuser_other": "Доми, де ти зі своїм основним профілем ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} пункт",
+    "takeCount_other": "Пунктів: {{count}}",
+    "askDesc_one": "Не використовується {{count}} місяць. Залишається, доки ти його не видалиш.",
+    "askDesc_other": "Місяців без використання: {{count}}. Залишається, доки ти його не видалиш."
   }
 }

@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Új bejelentés itt: {{name}}",
+    "reportNew_other": "{{count}} új bejelentés itt: {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Ez az eszköz még nincs megerősítve",
     "bannerBody": "Csevegni, hívni és bejegyzéseket írni ugyanúgy tudsz. A fontos műveletek (fiók törlése, eszközök eltávolítása, profil leválasztása, gondviselői kapcsolatok, Pénz) csak akkor érhetők el, ha egyszer megerősítetted ezt az eszközt EUDI-val.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Eredeti betöltése",
+    "notOnDevice": {
+      "photos_one": "Egy fotó nincs ezen az eszközön.",
+      "photos_other": "{{count}} fotó nincs ezen az eszközön."
+    },
+    "notChecked": {
+      "photos_one": "Az alkalmazás nem tudta ellenőrizni, hogy a fotó ezen az eszközön van-e.",
+      "photos_other": "Az alkalmazás nem tudta ellenőrizni, hogy a(z) {{count}} fotó ezen az eszközön van-e."
+    },
     "tapToOpen": "Koppints a megnyitáshoz",
     "save": "Mentés",
     "cancel": "Mégse",
     "confirm": "Megerősítés",
+    "confirmSureTitle": "Biztos vagy benne?",
+    "confirmSureBody": "Ez nem vonható vissza.",
+    "confirmYesDelete": "Igen, törlés",
     "accept": "Elfogadás",
     "reject": "Elutasítás",
+    "undo": "Visszavonás",
+    "colorAmber": "Sárga",
+    "colorGreen": "Zöld",
+    "colorTeal": "Türkiz",
+    "colorCyan": "Égszínkék",
+    "colorBlue": "Kék",
+    "colorIndigo": "Indigó",
+    "colorViolet": "Ibolya",
+    "colorPink": "Rózsaszín",
+    "showPassword": "Jelszó megjelenítése",
+    "hidePassword": "Jelszó elrejtése",
+    "pickDate": "Dátum kiválasztása",
+    "minutes": "Perc",
+    "dateMaskDay": "NN",
+    "dateMaskMonth": "HH",
+    "dateMaskYear": "ÉÉÉÉ",
     "previous": "Előző",
     "delete": "Eltávolítás",
     "back": "Vissza",
@@ -32,15 +63,17 @@
     "search": "Keresés",
     "edit": "Szerkesztés",
     "done": "Kész",
-    "loading": "Betöltés...",
+    "loading": "Betöltés…",
     "error": "Hiba",
     "retry": "Újrapróbálkozás",
     "profile": "Profil",
     "settings": "Beállítások",
     "qrCode": "QR-kód",
+    "menu": "Menü",
     "copied": "Másolva",
     "copy": "Másolás",
     "share": "Megosztás",
+    "print": "Nyomtatás",
     "comingSoon": "{{feature}} hamarosan érkezik",
     "help": "Súgó",
     "expandCollapse": "Részletek kinyitása vagy összecsukása",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Perc",
     "durationUnitHours": "Óra",
     "durationUnitDays": "Nap",
-    "durationUnitAria": "{{label}} — mértékegység"
+    "durationUnitAria": "{{label}} — mértékegység",
+    "imageLoadFailed": "A kép nem tölthető be",
+    "pickYear": "Év kiválasztása",
+    "typeYearError": "Adj meg egy évet {{min}} és {{max}} között."
+  },
+  "dragSort": {
+    "handle": "{{name}} áthelyezése"
   },
   "onboarding": {
     "welcomeTitle": "Üdvözlünk az Aregolandon",
@@ -64,6 +103,7 @@
     "deviceShowHint": "Olvasd be ezt a kódot a másik eszközöddel — vagy a „Fiókom → QR-kód → Beolvasás” útvonalon, vagy az eszközlistából az „Eszköz hozzáadása QR-kóddal” lehetőséggel.",
     "deviceQrAlt": "Ennek az eszköznek a QR-kódja a fiókodhoz való hozzáadáshoz",
     "deviceWaiting": "Várakozás a másik eszközödre … Amint beolvasta a kódot, itt automatikusan folytatódik.",
+    "deviceCodeTextLabel": "Ennek az eszköznek a kódja",
     "deviceJoining": "Az eszköz összekapcsolása a fiókoddal …",
     "deviceAddError": "Ez nem sikerült. Kérjük, próbáld meg még egyszer — mindkét eszköznek online kell lennie."
   },
@@ -83,7 +123,9 @@
     "unreadAria_other": "{{count}} olvasatlan üzenet",
     "kreis": "Kör",
     "diary": "Napló",
-    "unreadAria_one": "{{count}} olvasatlan üzenet"
+    "passwords": "Széf",
+    "unreadAria_one": "{{count}} olvasatlan üzenet",
+    "cooking": "Főzés"
   },
   "kreis": {
     "title": "Kör",
@@ -94,6 +136,26 @@
     "momentRevokeHint": "Minden címzettnél törlődik.",
     "momentRevokeAria": "Ennek a pillanatnak a visszavonása",
     "momentPhotoFailed": "A fotót nem sikerült feldolgozni.",
+    "settings": {
+      "keepAllHint": "Alapbeállítás. Semmi sem kerül át máshová, és semmi sem lesz kisebb.",
+      "keepBothHint": "Amelyik előbb bekövetkezik",
+      "keepAge3m": "3 hónap"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Egy kép",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} kép",
+    "albumsHint": "Az albumaid. Csak te látod őket.",
+    "tagsHint": "A kulcsszavaidat csak te látod.",
+    "selectedCount_one": "Egy pillanat kiválasztva",
+    "selectedCount_other": "{{count}} kiválasztva",
+    "albumSheetTitle_one": "Új album egy pillanatból",
+    "albumSheetTitle_other": "Új album {{count}} pillanatból",
+    "tagSheetTitle_one": "Kulcsszó egy pillanathoz",
+    "tagSheetTitle_other": "Kulcsszó {{count}} pillanathoz",
+    "keepNoticeBody_one": "Egy eredeti ({{years}}) a felhődbe kerül. Itt a kis változat marad. Minden pillanat látható marad.",
+    "keepNoticeBody_other": "{{count}} eredeti ({{years}}) a felhődbe kerül. Itt a kis változat marad. Minden pillanat látható marad.",
+    "keepSheetYearCount_one": "Egy eredeti",
+    "keepSheetYearCount_other": "{{count}} eredeti",
+    "momentsEmpty": "Ebben a csoportban még nincsenek pillanatok.",
     "composeTitle": "Pillanat megosztása a(z) {{circle}} csoporttal",
     "composePlaceholder": "Mit szeretnél megosztani?",
     "composePhotoAlt": "Kiválasztott fotó",
@@ -422,6 +484,23 @@
     "entriesSummary_other": "{{count}} bejegyzés",
     "openEntryAria": "Bejegyzés megnyitása: {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} bejegyzés",
+    "filterEntries_other": "{{count}} bejegyzés",
+    "pastSummary_one": "{{count}} jegy",
+    "pastSummary_other": "{{count}} jegy",
+    "cardName": "Név",
+    "ticketDate": "Dátum",
+    "fieldPassword": "Jelszó",
+    "selectFound_one": "{{count}} fiók található.",
+    "selectFound_other": "{{count}} fiók található.",
+    "selectRefused_one": "{{count}} fiók minden bejelentkezéskor továbbszámol ahelyett, hogy az órát követné, vagy sérült. Ez a Google Authenticatorban marad.",
+    "selectRefused_other": "{{count}} fiók minden bejelentkezéskor továbbszámol ahelyett, hogy az órát követné, vagy sérült. Ezek a Google Authenticatorban maradnak.",
+    "selectTake_one": "{{count}} átvétele",
+    "selectTake_other": "{{count}} átvétele",
+    "doneBody_one": "{{count}} kód már a széfben van, és szinkronizálódik a többi eszközöddel.",
+    "doneBody_other": "{{count}} kód már a széfben van, és szinkronizálódik a többi eszközöddel."
+  },
   "format": {
     "label": "Formázás",
     "show": "Formázás megjelenítése",
@@ -657,13 +736,16 @@
       "deleteForMe": "Törlés nálam",
       "deleteForBoth": "Törlés mindkettőnknél"
     },
+    "delivery": {
+      "announceNotDelivered": "Egy üzenetet nem sikerült kézbesíteni."
+    },
     "toast": {
       "copied": "Üzenet másolva",
       "copyFailed": "A másolás nem sikerült"
     },
     "search": {
       "label": "Keresés a csevegésben",
-      "placeholder": "Keresés a csevegésben..."
+      "placeholder": "Keresés a csevegésben…"
     },
     "media": {
       "title": "Média és dokumentumok",
@@ -695,15 +777,15 @@
     },
     "recording": {
       "cancel": "Felvétel megszakítása",
-      "running": "Felvétel..."
+      "running": "Felvétel…"
     },
     "emoji": {
       "insert": "Emoji beszúrása"
     },
     "input": {
       "label": "Üzenet írása",
-      "placeholder": "Üzenet...",
-      "placeholderEdit": "Szerkeszd az üzenetedet..."
+      "placeholder": "Üzenet…",
+      "placeholderEdit": "Szerkeszd az üzenetedet…"
     },
     "attach": {
       "label": "Melléklet hozzáadása",
@@ -756,7 +838,7 @@
     "keyMismatch": "Ez a névjegykártya nem illik az azonosítójához — elképzelhető, hogy módosították. Kérjük, ne add hozzá, és kérdezd meg közvetlenül a személyt.",
     "contactAdded": "Névjegy hozzáadva.",
     "enterShortCode": "Add meg a 6 jegyű kódot — SMS-ben, telefonon vagy üzenetküldőn keresztül kapott",
-    "checking": "Ellenőrzés...",
+    "checking": "Ellenőrzés…",
     "addContact": "Névjegy hozzáadása",
     "scanQRHint": "Olvasd be a másik személy QR-kódját (vagy rövidkódját)",
     "scanQrButton": "QR-kód beolvasása",
@@ -901,13 +983,13 @@
     "addAddress": "Cím hozzáadása",
     "editAddress": "Cím szerkesztése",
     "addressLabel": "Megnevezés",
-    "addressLabelPlaceholder": "pl. Otthon, Munka...",
+    "addressLabelPlaceholder": "pl. Otthon, Munka…",
     "contact": "Kapcsolat",
     "addContact": "Kapcsolat hozzáadása",
     "editContact": "Kapcsolat szerkesztése",
     "contactType": "Típus",
     "contactLabel": "Megnevezés",
-    "contactLabelPlaceholder": "pl. Magán, Munka..."
+    "contactLabelPlaceholder": "pl. Magán, Munka…"
   },
   "settings": {
     "title": "Beállítások",
@@ -1071,12 +1153,15 @@
     "profilesErrNoEudi": "Ezen az eszközön nincs EUDI-hash tárolva.",
     "profilesErrDelete": "A profil törlése sikertelen.",
     "localDeleteAction": "Helyi törlés",
+    "localDeleteOtherProfilesRescue_one": "Ezen az eszközön van még egy profil. Az is törlődik — a kulcsaival együtt. A következő lépésben azt is elmentheted.",
+    "localDeleteOtherProfilesRescue_other": "Ezen az eszközön van még {{count}} profil. Azok is törlődnek — a kulcsaikkal együtt. A következő lépésben azokat is elmentheted.",
     "deleteProfileBtn": "Törlés",
     "localDeleteBtn": "Ürítés",
     "startScreen": "Kezdőképernyő",
     "startScreenDesc": "Beállítja, melyik nézet jelenik meg először az alkalmazás indításakor.",
     "dashboardDefault": "Áttekintés",
     "appearance": "Megjelenés",
+    "appearanceSystem": "Mint az eszköz",
     "appearanceLight": "Világos",
     "appearanceDark": "Sötét",
     "themeAppearance": "Világos vagy sötét",
@@ -1420,8 +1505,8 @@
     "gdprExportFiles": "Mellékletek",
     "gdprExportAlwaysIncluded": "mindig benne van",
     "gdprExportNoMedia": "A csevegéseidben nincsenek fotók vagy hangüzenetek.",
-    "gdprExportMissing_one": "{{count}} üzenethez már nincs meg a médiafájl ezen az eszközön. Listaként kerül az archívumba („fehlende-medien.txt”) — semmi nem marad ki szó nélkül.",
-    "gdprExportMissing_other": "{{count}} üzenethez már nincsenek meg a médiafájlok ezen az eszközön. Listaként kerülnek az archívumba („fehlende-medien.txt”) — semmi nem marad ki szó nélkül.",
+    "gdprExportMissing_one": "{{count}} üzenethez tartozó média már nincs ezen az eszközön. Listaként („fehlende-medien.txt”) kerül az archívumba — semmi sem marad ki szó nélkül.",
+    "gdprExportMissing_other": "{{count}} üzenethez tartozó médiafájlok már nincsenek ezen az eszközön. Listaként („fehlende-medien.txt”) kerülnek az archívumba — semmi sem marad ki szó nélkül.",
     "gdprExportMediaUnavailable": "A csevegési médiafájljaidat nem sikerült beolvasni. Az export a többi adatodat tartalmazza.",
     "gdprExportError": "Az exportot nem sikerült létrehozni. Kérjük, próbáld meg még egyszer.",
     "cloudScopeTitle": "Mi kerül szinkronizálásra?",
@@ -1530,6 +1615,8 @@
     "deviceAddPasteConnect": "Eszköz csatlakoztatása",
     "deviceAddPasteCancel": "Mégse",
     "deviceAddPasteInvalid": "Ez nem érvényes párosítási kód. Másold ki a teljes sort a terminálból.",
+    "childDeviceReplaceUnwitnessed_one": "Ez az eszköz nem tudja magától megerősíteni {{name}} egyik gondviselőjét — csak a szerver nevezi meg. Ezért az új telefon nem ismeri fel gondviselőként. Ez az eszköz akkor tud megerősíteni egy gondviselőt, ha {{name}} ide jelentette, vagy te magad jóváhagytad.",
+    "childDeviceReplaceUnwitnessed_other": "Ez az eszköz nem tudja magától megerősíteni {{name}} {{count}} gondviselőjét — csak a szerver nevezi meg őket. Ezért az új telefon nem ismeri fel őket gondviselőként. Ez az eszköz akkor tud megerősíteni egy gondviselőt, ha {{name}} ide jelentette, vagy te magad jóváhagytad.",
     "deviceRelinkApplying": "A párosítás életbe lép — az alkalmazás mindjárt újraindul …",
     "deviceRelinkSwitchIntro": "Ez az eszköz eddig egy másik fiókhoz tartozott. Most átviheted ide: {{account}} — ezután ennek a fióknak az eszköze lesz.",
     "deviceRelinkSwitchConfirm": "Igen, eszköz átvitele",
@@ -1621,6 +1708,8 @@
     "nestSettingsLimitHint": "Üresen hagyva = az eszköz a lemezén lévő szabad helyet használja. Beírhatsz pl. 500 GB-ot vagy 2 TB-ot, hogy kevesebbet foglaljon.",
     "nestSettingsSaved": "Mentve",
     "nestSettingsSaveFailed": "Nem sikerült elküldeni a beállításokat az eszköznek. Elérhető egyáltalán?",
+    "nestWaiting_one": "{{count}} fájl vár erre a Nestre.",
+    "nestWaiting_other": "{{count}} fájl vár erre a Nestre.",
     "nestRetrieveTitle": "Visszahozás a Nestből",
     "nestRetrieveSubtitle": "Ami a tárolóeszközön van",
     "nestRetrieveHint": "Ha elveszik egy eszköz, itt hozhatod vissza azt, ami a Nesten van — a fotók, a videók és a dokumentumok visszakerülnek erre az eszközre.",
@@ -1700,7 +1789,11 @@
     "cloudScopePhotos": "Fotók és videók",
     "cloudScopePhotosHint": "A csempén lévő képek és videók.",
     "cloudScopeVoice": "Hangüzenetek",
-    "cloudScopeVoiceHint": "A csempén lévő rögzített hangüzenetek."
+    "cloudScopeVoiceHint": "A csempén lévő rögzített hangüzenetek.",
+    "addChildRequestArrived_one": "Megérkezett egy kérés. Erősítsd meg az oldal tetején — csak ezután lesz összekapcsolva a gyermeked.",
+    "addChildRequestArrived_other": "Megérkezett {{count}} kérés. Erősítsd meg őket az oldal tetején — csak ezután lesznek összekapcsolva a gyermekek.",
+    "nestManualFailed_one": "„{{names}}” nem került a Nestbe — ezen az eszközön nem volt hely, vagy a fájlt nem lehetett beolvasni. Próbáld újra.",
+    "nestManualFailed_other": "{{count}} fájl nem került a Nestbe ({{names}}) — ezen az eszközön nem volt hely, vagy nem lehetett beolvasni őket. Próbáld újra."
   },
   "startScreen": {
     "tilesTitle": "Irányítópult-csempék",
@@ -1856,7 +1949,7 @@
       "Szo",
       "V"
     ],
-    "searchPlaceholder": "Találkozók keresése...",
+    "searchPlaceholder": "Találkozók keresése…",
     "noSearchResults": "Nem található találkozó",
     "searchFiltersToggle": "Szűrők megjelenítése/elrejtése",
     "searchFilterDate": "Időszak",
@@ -2108,7 +2201,9 @@
     "rewardGoalLabel": "Heti cél",
     "rewardGoalDays_one": "{{count}} nap",
     "rewardGoalDays_other": "{{count}} nap",
-    "rewardBonusLabel": "Heti bónusz (pont)"
+    "rewardBonusLabel": "Heti bónusz (pont)",
+    "rewardNoteGoal_one": "Minden elvégzett feladat egy pontot ér. Aki egy héten a 7 napból {{goal}} napon elvégez valamit, kap mellé egy bónuszpontot.",
+    "rewardNoteGoal_other": "Minden elvégzett feladat egy pontot ér. Aki egy héten a 7 napból {{goal}} napon elvégez valamit, kap mellé {{count}} bónuszpontot."
   },
   "reward": {
     "points_one": "{{count}} pont",
@@ -2132,7 +2227,7 @@
     "cameraUnavailable": "Kamera nem elérhető — csak hang",
     "dialing": "Biztonságos kapcsolat létrehozása …",
     "cancel": "Mégse",
-    "ringing": "Csöng...",
+    "ringing": "Csöng…",
     "acceptedConnecting": "Elfogadva — kapcsolódás folyamatban …",
     "incomingVideo": "Bejövő videóhívás",
     "incomingAudio": "Bejövő hívás",
@@ -2148,7 +2243,7 @@
     "screenShareActive": "A képernyőd megosztás alatt áll",
     "screenShareRemote": "{{name}} megosztja a képernyőjét",
     "addParticipant": "Résztvevő hozzáadása",
-    "searchContacts": "Névjegyek keresése...",
+    "searchContacts": "Névjegyek keresése…",
     "noContactsFound": "Nem találhatók névjegyek.",
     "noContacts": "Nincsenek névjegyek.",
     "recordStart": "Felvétel indítása",
@@ -3278,11 +3373,11 @@
     "postTextPlaceholder": "Mi újság?",
     "publishPost": "Közzététel",
     "noPosts": "Még nincsenek bejegyzések.",
-    "commentPlaceholder": "Hozzászólás...",
+    "commentPlaceholder": "Hozzászólás…",
     "eventDate": "Dátum",
     "eventTime": "Időpont",
     "eventLocation": "Helyszín",
-    "eventLocationPlaceholder": "pl. Tornaterem, 3. terem...",
+    "eventLocationPlaceholder": "pl. Tornaterem, 3. terem…",
     "newEvent": "Új esemény",
     "rsvp_yes": "Igen",
     "rsvp_no": "Nem",
@@ -3314,7 +3409,7 @@
     "encryptBlocked": "Az üzenet nem lett elküldve. Ennek a csatornának a titkosítása ezen az eszközön még nem áll készen — az üzeneted nem megy el titkosítatlanul. Próbáld meg mindjárt újra.",
     "mlsEncryptBlocked": "Az üzenet nem lett elküldve. Ennek a szobának a biztonságos titkosítása ezen az eszközön még nem áll készen — az üzeneted nem megy el titkosítatlanul. Próbáld meg mindjárt újra.",
     "noMessagesYet": "Még nincsenek üzenetek. Írd az elsőt!",
-    "chatInputPlaceholder": "Üzenet írása...",
+    "chatInputPlaceholder": "Üzenet írása…",
     "readOnlyChat": "Csak olvasás — nincs írási jogosultságod",
     "subrooms": "Szobák",
     "deleteSubroom": "Szoba törlése",
@@ -3369,7 +3464,7 @@
     "restrictReactions": "Reagálás korlátozása szerepkörökre",
     "restrictReactionsHint": "Kikapcsolva: mindenki reagálhat, aki látja a bejegyzést (tetszik, hozzászólás, részvétel jelzése és lemondása). Bekapcsolva: csak az alapító, az adminok és a „Reagálás a bejegyzésekre” jogosultsággal rendelkező szerepkörök tehetik meg.",
     "reactRestricted": "Itt csak bizonyos szerepkörök reagálhatnak.",
-    "recording": "Felvétel folyamatban...",
+    "recording": "Felvétel folyamatban…",
     "noMentionResults": "Nem található tag",
     "largeFileWarning": "„{{name}}” {{size}} MB méretű. Ez eltarthat egy ideig.",
     "sendAnyway": "Küldés mindenképp",
@@ -3430,7 +3525,7 @@
     "newSpace": "Új tér",
     "editChat": "Csevegés szerkesztése",
     "editRole": "Szerepkör szerkesztése",
-    "selectMember": "Tag kiválasztása...",
+    "selectMember": "Tag kiválasztása…",
     "nodesTitle": "Csomópontok",
     "nodesSearchPlaceholder": "Csomópont keresése…",
     "nodesSearchAria": "Csomópont keresése ebben a listában",
@@ -3504,7 +3599,7 @@
     "insertContact": "Hozzáadás",
     "insertContactFailed": "A kérés elküldése nem sikerült. Címzett: {{name}}. Kérjük, próbáld meg mindjárt újra.",
     "removeContact": "Kapcsolat eltávolítása",
-    "searchPlaceholder": "Tér keresése...",
+    "searchPlaceholder": "Tér keresése…",
     "noSearchResults": "Nem található tér",
     "tags": "Címkék",
     "customTag": "Saját címke létrehozása",
@@ -3601,8 +3696,8 @@
     "absenceTo": "Meddig",
     "absenceTypeLabel": "Típus",
     "absencePeriodLabel": "Időszak",
-    "absenceLabelPlaceholder": "Indok megadása...",
-    "absenceNotePlaceholder": "Opcionális megjegyzés a moderátornak...",
+    "absenceLabelPlaceholder": "Indok megadása…",
+    "absenceNotePlaceholder": "Opcionális megjegyzés a moderátornak…",
     "absenceSubmit": "Bejelentés küldése",
     "absenceReported": "A hiányzás bejelentve",
     "absenceStatusBoard": "Állapottábla",
@@ -3655,7 +3750,7 @@
     "bookingTimePlaceholder": "pl. Hé 14:00, Ke 10:00",
     "bookingAddTime": "Időpont hozzáadása",
     "bookingRequestMessage": "Üzenet (opcionális)",
-    "bookingRequestMsgPlaceholder": "További információ...",
+    "bookingRequestMsgPlaceholder": "További információ…",
     "bookingRequestSubmit": "Kérés küldése",
     "bookingRequestsButton": "Kérések",
     "bookingRequestsTitle": "Beérkezett kérések",
@@ -3708,7 +3803,7 @@
     "timetableSubTeacherPlaceholder": "pl. Szabó tanár úr",
     "timetableSubRoom": "Helyettesítő terem",
     "timetableStatusNote": "Megjegyzés",
-    "timetableStatusNotePlaceholder": "Az elmaradás oka...",
+    "timetableStatusNotePlaceholder": "Az elmaradás oka…",
     "timetableCancellationAlert": "Mai elmaradások",
     "timetableCancellationCount": "{{count}} elmaradás/helyettesítés",
     "childScheduleTitle": "Felügyeleti idők gyermekenként",
@@ -3749,8 +3844,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Kilépés a hívásból – {{count}} aktív",
-    "joining": "Csatlakozás...",
-    "leaving": "Kilépés a hívásból...",
+    "joining": "Csatlakozás…",
+    "leaving": "Kilépés a hívásból…",
     "reconnecting": "Kapcsolat helyreállítása …",
     "cancel": "Mégse",
     "switchCamera": "Kameraváltás",
@@ -3766,9 +3861,15 @@
   },
   "help": {
     "title": "Súgó",
+    "supportWindowFilesMissing_one": "Az üzeneted megérkezett, de egy melléklet nem. Kérlek, küldd el újra egy új üzenetben.",
+    "supportWindowFilesMissing_other": "Az üzeneted megérkezett, de {{count}} melléklet nem. Kérlek, küldd el őket újra egy új üzenetben.",
+    "supportWindowDiagnosticsOn_one": "Egy rögzített bejegyzés fájlként megy vele — csak ennél az üzenetnél.",
+    "supportWindowDiagnosticsOn_other": "{{count}} rögzített bejegyzés fájlként megy vele — csak ennél az üzenetnél.",
     "diagnostics": "Diagnosztika",
     "usage": "Használat",
     "securityFaq": "Biztonság",
+    "licencesSameText_one": "Ugyanez a szöveg érvényes a lista egy további komponensére is.",
+    "licencesSameText_other": "Ugyanez a szöveg érvényes a lista {{count}} további komponensére is.",
     "emergency": "Vészhelyzet",
     "emergencyIntro": "Külső segélyvonalak témák szerint rendezve. A telefonszámra koppintva azonnal indul a hívás.",
     "emergencyLinkChat": "Csevegés",
@@ -3980,6 +4081,15 @@
     "ingredientRemove": "Hozzávaló eltávolítása",
     "ingredientCount_one": "{{count}} hozzávaló",
     "ingredientCount": "{{count}} hozzávaló"
+  },
+  "cooking": {
+    "persons": "Hány főre?",
+    "personsLess": "Kevesebb fő",
+    "personsMore": "Több fő",
+    "mealShare": {
+      "sent_one": "Az étkezéseidet {{count}} személlyel osztod meg.",
+      "sent_other": "Az étkezéseidet {{count}} személlyel osztod meg."
+    }
   },
   "shopping": {
     "title": "Bevásárlólista",
@@ -4282,5 +4392,21 @@
     "settingsPinTooShort_other": "A PIN-hez legalább {{count}} számjegy kell (csak számok).",
     "settingsPinMismatch": "A két PIN nem egyezik.",
     "settingsPinSaveFailed": "A PIN-t nem sikerült menteni."
+  },
+  "daySettings": {
+    "unit_days_one": "Nap",
+    "unit_days": "Nap",
+    "unit_weeks_one": "Hét",
+    "unit_weeks": "Hét",
+    "unit_months_one": "Hónap",
+    "unit_months": "Hónap"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "{{count}} térben vagy benne a fő profiloddal: {{names}}.",
+    "mainHaeuser_other": "{{count}} térben vagy benne a fő profiloddal: {{names}}.",
+    "takeCount_one": "{{count}} adat",
+    "takeCount_other": "{{count}} adat",
+    "askDesc_one": "Egy hónapja nem használtad. Megmarad, amíg nem törlöd.",
+    "askDesc_other": "{{count}} hónapja nem használtad. Megmarad, amíg nem törlöd."
   }
 }

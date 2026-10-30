@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Νέα αναφορά στον χώρο {{name}}",
+    "reportNew_other": "{{count}} νέες αναφορές στον χώρο {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Αυτή η συσκευή δεν έχει επιβεβαιωθεί ακόμη",
     "bannerBody": "Μπορείς κανονικά να συνομιλείς, να καλείς και να δημοσιεύεις. Οι σημαντικές ενέργειες (διαγραφή λογαριασμού, αφαίρεση συσκευών, απόσπαση προφίλ, σχέσεις κηδεμονίας, χρήματα) γίνονται μόνο αφού επιβεβαιώσεις μία φορά αυτή τη συσκευή μέσω EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Φόρτωση πρωτότυπου",
+    "notOnDevice": {
+      "photos_one": "Μία φωτογραφία δεν βρίσκεται σε αυτή τη συσκευή.",
+      "photos_other": "{{count}} φωτογραφίες δεν βρίσκονται σε αυτή τη συσκευή."
+    },
+    "notChecked": {
+      "photos_one": "Η εφαρμογή δεν μπόρεσε να ελέγξει αν η φωτογραφία βρίσκεται σε αυτή τη συσκευή.",
+      "photos_other": "Η εφαρμογή δεν μπόρεσε να ελέγξει αν οι {{count}} φωτογραφίες βρίσκονται σε αυτή τη συσκευή."
+    },
     "tapToOpen": "Πάτησε για άνοιγμα",
     "save": "Αποθήκευση",
     "cancel": "Ακύρωση",
     "confirm": "Επιβεβαίωση",
+    "confirmSureTitle": "Είσαι σίγουρος;",
+    "confirmSureBody": "Αυτό δεν μπορεί να αναιρεθεί.",
+    "confirmYesDelete": "Ναι, διαγραφή",
     "accept": "Αποδοχή",
     "reject": "Απόρριψη",
+    "undo": "Αναίρεση",
+    "colorAmber": "Κίτρινο",
+    "colorGreen": "Πράσινο",
+    "colorTeal": "Τιρκουάζ",
+    "colorCyan": "Γαλάζιο",
+    "colorBlue": "Μπλε",
+    "colorIndigo": "Λουλακί",
+    "colorViolet": "Βιολετί",
+    "colorPink": "Ροζ",
+    "showPassword": "Εμφάνιση κωδικού",
+    "hidePassword": "Απόκρυψη κωδικού",
+    "pickDate": "Επιλογή ημερομηνίας",
+    "minutes": "Λεπτά",
+    "dateMaskDay": "ΗΗ",
+    "dateMaskMonth": "ΜΜ",
+    "dateMaskYear": "ΕΕΕΕ",
     "previous": "Προηγούμενο",
     "delete": "Αφαίρεση",
     "back": "Πίσω",
@@ -32,15 +63,17 @@
     "search": "Αναζήτηση",
     "edit": "Επεξεργασία",
     "done": "Ολοκληρώθηκε",
-    "loading": "Φόρτωση...",
+    "loading": "Φόρτωση…",
     "error": "Σφάλμα",
     "retry": "Νέα προσπάθεια",
     "profile": "Προφίλ",
     "settings": "Ρυθμίσεις",
     "qrCode": "Κωδικός QR",
+    "menu": "Μενού",
     "copied": "Αντιγράφηκε",
     "copy": "Αντιγραφή",
     "share": "Κοινοποίηση",
+    "print": "Εκτύπωση",
     "comingSoon": "{{feature}} έρχεται σύντομα",
     "help": "Βοήθεια",
     "expandCollapse": "Ανάπτυξη ή σύμπτυξη λεπτομερειών",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Λεπτά",
     "durationUnitHours": "Ώρες",
     "durationUnitDays": "Ημέρες",
-    "durationUnitAria": "{{label}} — μονάδα"
+    "durationUnitAria": "{{label}} — μονάδα",
+    "imageLoadFailed": "Δεν ήταν δυνατή η φόρτωση της εικόνας",
+    "pickYear": "Επιλογή έτους",
+    "typeYearError": "Δώσε ένα έτος από {{min}} έως {{max}}."
+  },
+  "dragSort": {
+    "handle": "Μετακίνηση: {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Καλώς ήρθες στο Aregoland",
@@ -64,6 +103,7 @@
     "deviceShowHint": "Σάρωσε αυτόν τον κωδικό με την άλλη σου συσκευή — είτε μέσω «Ο λογαριασμός μου → Κωδικός QR → Σάρωση» είτε μέσω της λίστας συσκευών με «Προσθήκη συσκευής με QR».",
     "deviceQrAlt": "Κωδικός QR αυτής της συσκευής για προσθήκη στον λογαριασμό σου",
     "deviceWaiting": "Αναμονή για την άλλη σου συσκευή … Μόλις σαρώσει τον κωδικό, εδώ συνεχίζει αυτόματα.",
+    "deviceCodeTextLabel": "Ο κωδικός αυτής της συσκευής",
     "deviceJoining": "Σύνδεση αυτής της συσκευής με τον λογαριασμό σου …",
     "deviceAddError": "Δεν πέτυχε. Δοκίμασε ξανά — και οι δύο συσκευές πρέπει να είναι σε σύνδεση."
   },
@@ -83,7 +123,9 @@
     "unreadAria_other": "{{count}} μη αναγνωσμένα μηνύματα",
     "kreis": "Κύκλος",
     "diary": "Ημερολόγιο",
-    "unreadAria_one": "{{count}} μη αναγνωσμένο μήνυμα"
+    "passwords": "Χρηματοκιβώτιο",
+    "unreadAria_one": "{{count}} μη αναγνωσμένο μήνυμα",
+    "cooking": "Μαγείρεμα"
   },
   "kreis": {
     "title": "Κύκλος",
@@ -94,6 +136,26 @@
     "momentRevokeHint": "Θα αφαιρεθεί από όλους τους παραλήπτες.",
     "momentRevokeAria": "Απόσυρση αυτής της στιγμής",
     "momentPhotoFailed": "Δεν ήταν δυνατή η επεξεργασία της φωτογραφίας.",
+    "settings": {
+      "keepAllHint": "Προεπιλογή. Τίποτα δεν μεταφέρεται αλλού ούτε μικραίνει.",
+      "keepBothHint": "Ό,τι συμβεί πρώτο",
+      "keepAge3m": "3 μήνες"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Μία εικόνα",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} εικόνες",
+    "albumsHint": "Τα άλμπουμ σου. Μόνο εσύ τα βλέπεις.",
+    "tagsHint": "Μόνο εσύ βλέπεις τις λέξεις-κλειδιά σου.",
+    "selectedCount_one": "Επιλέχθηκε μία στιγμή",
+    "selectedCount_other": "Επιλέχθηκαν {{count}}",
+    "albumSheetTitle_one": "Νέο άλμπουμ από μία στιγμή",
+    "albumSheetTitle_other": "Νέο άλμπουμ από {{count}} στιγμές",
+    "tagSheetTitle_one": "Λέξη-κλειδί για μία στιγμή",
+    "tagSheetTitle_other": "Λέξη-κλειδί για {{count}} στιγμές",
+    "keepNoticeBody_one": "Ένα πρωτότυπο από {{years}} μεταφέρεται στο σύννεφό σου. Εδώ μένει η μικρή εκδοχή. Κάθε στιγμή μένει ορατή.",
+    "keepNoticeBody_other": "{{count}} πρωτότυπα από {{years}} μεταφέρονται στο σύννεφό σου. Εδώ μένει η μικρή εκδοχή. Κάθε στιγμή μένει ορατή.",
+    "keepSheetYearCount_one": "Ένα πρωτότυπο",
+    "keepSheetYearCount_other": "{{count}} πρωτότυπα",
+    "momentsEmpty": "Δεν υπάρχουν ακόμα στιγμές σε αυτή την ομάδα.",
     "composeTitle": "Κοινοποίηση στιγμής σε: {{circle}}",
     "composePlaceholder": "Τι θέλεις να μοιραστείς;",
     "composePhotoAlt": "Επιλεγμένη φωτογραφία",
@@ -422,6 +484,23 @@
     "entriesSummary_other": "{{count}} καταχωρίσεις",
     "openEntryAria": "Άνοιγμα καταχώρισης: {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} καταχώριση",
+    "filterEntries_other": "{{count}} καταχωρίσεις",
+    "pastSummary_one": "{{count}} εισιτήριο",
+    "pastSummary_other": "{{count}} εισιτήρια",
+    "cardName": "Όνομα",
+    "ticketDate": "Ημερομηνία",
+    "fieldPassword": "Κωδικός πρόσβασης",
+    "selectFound_one": "Βρέθηκε {{count}} λογαριασμός.",
+    "selectFound_other": "Βρέθηκαν {{count}} λογαριασμοί.",
+    "selectRefused_one": "{{count}} λογαριασμός μετρά με κάθε σύνδεση αντί με το ρολόι ή είναι κατεστραμμένος. Παραμένει στο Google Authenticator.",
+    "selectRefused_other": "{{count}} λογαριασμοί μετρούν με κάθε σύνδεση αντί με το ρολόι ή είναι κατεστραμμένοι. Παραμένουν στο Google Authenticator.",
+    "selectTake_one": "Μεταφορά {{count}}",
+    "selectTake_other": "Μεταφορά {{count}}",
+    "doneBody_one": "{{count}} κωδικός είναι τώρα στο χρηματοκιβώτιο και συγχρονίζεται με τις άλλες συσκευές σου.",
+    "doneBody_other": "{{count}} κωδικοί είναι τώρα στο χρηματοκιβώτιο και συγχρονίζονται με τις άλλες συσκευές σου."
+  },
   "format": {
     "label": "Μορφοποίηση",
     "show": "Εμφάνιση μορφοποίησης",
@@ -657,13 +736,16 @@
       "deleteForMe": "Διαγραφή για μένα",
       "deleteForBoth": "Διαγραφή και για τους δύο"
     },
+    "delivery": {
+      "announceNotDelivered": "Ένα μήνυμα δεν παραδόθηκε."
+    },
     "toast": {
       "copied": "Το μήνυμα αντιγράφηκε",
       "copyFailed": "Η αντιγραφή δεν είναι δυνατή"
     },
     "search": {
       "label": "Αναζήτηση στη συνομιλία",
-      "placeholder": "Αναζήτηση στη συνομιλία..."
+      "placeholder": "Αναζήτηση στη συνομιλία…"
     },
     "media": {
       "title": "Πολυμέσα και έγγραφα",
@@ -695,15 +777,15 @@
     },
     "recording": {
       "cancel": "Ακύρωση ηχογράφησης",
-      "running": "Ηχογράφηση..."
+      "running": "Ηχογράφηση…"
     },
     "emoji": {
       "insert": "Εισαγωγή εμότζι"
     },
     "input": {
       "label": "Γράψε μήνυμα",
-      "placeholder": "Μήνυμα...",
-      "placeholderEdit": "Επεξεργάσου το μήνυμά σου..."
+      "placeholder": "Μήνυμα…",
+      "placeholderEdit": "Επεξεργάσου το μήνυμά σου…"
     },
     "attach": {
       "label": "Προσθήκη συνημμένου",
@@ -756,7 +838,7 @@
     "keyMismatch": "Αυτή η κάρτα επαφής δεν ταιριάζει με το αναγνωριστικό της — ίσως έχει αλλοιωθεί. Μην την προσθέσεις και ρώτησε το άτομο απευθείας.",
     "contactAdded": "Η επαφή προστέθηκε.",
     "enterShortCode": "Εισάγαγε τον 6ψήφιο κωδικό — λήφθηκε μέσω SMS, τηλεφώνου ή messenger",
-    "checking": "Γίνεται έλεγχος...",
+    "checking": "Γίνεται έλεγχος…",
     "addContact": "Προσθήκη επαφής",
     "scanQRHint": "Σάρωσε τον κωδικό QR (ή τον σύντομο κωδικό) του άλλου ατόμου",
     "scanQrButton": "Σάρωση κωδικού QR",
@@ -901,13 +983,13 @@
     "addAddress": "Προσθήκη διεύθυνσης",
     "editAddress": "Επεξεργασία διεύθυνσης",
     "addressLabel": "Ετικέτα",
-    "addressLabelPlaceholder": "π.χ. Σπίτι, Εργασία...",
+    "addressLabelPlaceholder": "π.χ. Σπίτι, Εργασία…",
     "contact": "Επαφή",
     "addContact": "Προσθήκη επαφής",
     "editContact": "Επεξεργασία επαφής",
     "contactType": "Τύπος",
     "contactLabel": "Ετικέτα",
-    "contactLabelPlaceholder": "π.χ. Προσωπικό, Εργασία..."
+    "contactLabelPlaceholder": "π.χ. Προσωπικό, Εργασία…"
   },
   "settings": {
     "title": "Ρυθμίσεις",
@@ -1071,12 +1153,15 @@
     "profilesErrNoEudi": "Δεν έχει καταχωριστεί κατακερματισμός EUDI σε αυτή τη συσκευή.",
     "profilesErrDelete": "Η διαγραφή προφίλ απέτυχε.",
     "localDeleteAction": "Τοπική διαγραφή",
+    "localDeleteOtherProfilesRescue_one": "Σε αυτή τη συσκευή υπάρχει ακόμα ένα προφίλ. Φεύγει κι αυτό — μαζί με τα κλειδιά του. Στο επόμενο βήμα μπορείς να το αποθηκεύσεις κι αυτό.",
+    "localDeleteOtherProfilesRescue_other": "Σε αυτή τη συσκευή υπάρχουν ακόμα {{count}} προφίλ. Φεύγουν κι αυτά — μαζί με τα κλειδιά τους. Στο επόμενο βήμα μπορείς να τα αποθηκεύσεις κι αυτά.",
     "deleteProfileBtn": "Διαγραφή",
     "localDeleteBtn": "Εκκαθάριση",
     "startScreen": "Αρχική οθόνη",
     "startScreenDesc": "Καθορίζει ποια προβολή εμφανίζεται πρώτη κατά την εκκίνηση της εφαρμογής.",
     "dashboardDefault": "Επισκόπηση",
     "appearance": "Εμφάνιση",
+    "appearanceSystem": "Όπως η συσκευή",
     "appearanceLight": "Φωτεινό",
     "appearanceDark": "Σκοτεινό",
     "themeAppearance": "Φωτεινό ή σκοτεινό",
@@ -1530,6 +1615,8 @@
     "deviceAddPasteConnect": "Σύνδεση συσκευής",
     "deviceAddPasteCancel": "Ακύρωση",
     "deviceAddPasteInvalid": "Αυτός δεν είναι έγκυρος κωδικός σύζευξης. Αντίγραψε ολόκληρη τη γραμμή από το τερματικό.",
+    "childDeviceReplaceUnwitnessed_one": "Αυτή η συσκευή δεν μπορεί να επιβεβαιώσει μόνη της έναν κηδεμόνα για {{name}} — μόνο ο διακομιστής τον αναφέρει. Γι’ αυτό το νέο κινητό δεν τον αναγνωρίζει ως κηδεμόνα. Αυτή η συσκευή μπορεί να επιβεβαιώσει έναν κηδεμόνα, αν τον δήλωσε εδώ {{name}} ή αν συμφώνησες εσύ ο ίδιος μαζί του.",
+    "childDeviceReplaceUnwitnessed_other": "Αυτή η συσκευή δεν μπορεί να επιβεβαιώσει μόνη της {{count}} κηδεμόνες για {{name}} — μόνο ο διακομιστής τους αναφέρει. Γι’ αυτό το νέο κινητό δεν τους αναγνωρίζει ως κηδεμόνες. Αυτή η συσκευή μπορεί να επιβεβαιώσει έναν κηδεμόνα, αν τον δήλωσε εδώ {{name}} ή αν συμφώνησες εσύ ο ίδιος μαζί του.",
     "deviceRelinkApplying": "Η σύζευξη εφαρμόζεται — η εφαρμογή θα ξεκινήσει ξανά αμέσως …",
     "deviceRelinkSwitchIntro": "Αυτή η συσκευή ανήκει μέχρι τώρα σε άλλον λογαριασμό. Μπορείς να τη μεταφέρεις τώρα στον λογαριασμό {{account}} — θα γίνει τότε συσκευή αυτού του λογαριασμού.",
     "deviceRelinkSwitchConfirm": "Ναι, μεταφορά της συσκευής",
@@ -1621,6 +1708,8 @@
     "nestSettingsLimitHint": "Άφησέ το κενό = η συσκευή χρησιμοποιεί τον ελεύθερο χώρο του δίσκου της. Μπορείς να πληκτρολογήσεις π.χ. 500 GB ή 2 TB, ώστε να δεσμεύεται λιγότερος χώρος.",
     "nestSettingsSaved": "Αποθηκεύτηκε",
     "nestSettingsSaveFailed": "Δεν ήταν δυνατή η αποστολή των ρυθμίσεων στη συσκευή. Είναι προσβάσιμη;",
+    "nestWaiting_one": "{{count}} αρχείο περιμένει αυτό το Nest.",
+    "nestWaiting_other": "{{count}} αρχεία περιμένουν αυτό το Nest.",
     "nestRetrieveTitle": "Ανάκτηση από το Nest",
     "nestRetrieveSubtitle": "Τι βρίσκεται στη συσκευή αποθήκευσης",
     "nestRetrieveHint": "Αν χαθεί μια συσκευή, ανακτάς εδώ ό,τι βρίσκεται στο Nest — φωτογραφίες, βίντεο και έγγραφα έρχονται ξανά σε αυτή τη συσκευή.",
@@ -1700,7 +1789,11 @@
     "cloudScopePhotos": "Φωτογραφίες & βίντεο",
     "cloudScopePhotosHint": "Εικόνες και βίντεο από αυτό το πλακίδιο.",
     "cloudScopeVoice": "Φωνητικά μηνύματα",
-    "cloudScopeVoiceHint": "Ηχογραφημένα φωνητικά μηνύματα από αυτό το πλακίδιο."
+    "cloudScopeVoiceHint": "Ηχογραφημένα φωνητικά μηνύματα από αυτό το πλακίδιο.",
+    "addChildRequestArrived_one": "Έφτασε ένα αίτημα. Επιβεβαίωσέ το στην κορυφή αυτής της σελίδας — μόνο τότε συνδέεται το παιδί σου.",
+    "addChildRequestArrived_other": "Έφτασαν {{count}} αιτήματα. Επιβεβαίωσέ τα στην κορυφή αυτής της σελίδας — μόνο τότε συνδέονται τα παιδιά.",
+    "nestManualFailed_one": "Το «{{names}}» δεν ήταν δυνατό να μπει στο Nest — δεν υπήρχε χώρος σε αυτή τη συσκευή ή το αρχείο δεν μπορούσε να διαβαστεί. Δοκίμασε ξανά.",
+    "nestManualFailed_other": "{{count}} αρχεία δεν ήταν δυνατό να μπουν στο Nest ({{names}}) — δεν υπήρχε χώρος σε αυτή τη συσκευή ή δεν μπορούσαν να διαβαστούν. Δοκίμασε ξανά."
   },
   "startScreen": {
     "tilesTitle": "Πλακίδια του πίνακα ελέγχου",
@@ -1856,7 +1949,7 @@
       "Σα",
       "Κυ"
     ],
-    "searchPlaceholder": "Αναζήτηση ραντεβού...",
+    "searchPlaceholder": "Αναζήτηση ραντεβού…",
     "noSearchResults": "Δεν βρέθηκε ραντεβού",
     "searchFiltersToggle": "Εμφάνιση/απόκρυψη φίλτρων",
     "searchFilterDate": "Χρονικό διάστημα",
@@ -2108,7 +2201,9 @@
     "rewardGoalLabel": "Εβδομαδιαίος στόχος",
     "rewardGoalDays_one": "{{count}} ημέρα",
     "rewardGoalDays_other": "{{count}} ημέρες",
-    "rewardBonusLabel": "Εβδομαδιαίο μπόνους (πόντοι)"
+    "rewardBonusLabel": "Εβδομαδιαίο μπόνους (πόντοι)",
+    "rewardNoteGoal_one": "Κάθε ολοκληρωμένη εργασία δίνει έναν πόντο. Όποιος μέσα σε μια εβδομάδα καταφέρει κάτι σε {{goal}} από τις 7 ημέρες παίρνει επιπλέον έναν πόντο μπόνους.",
+    "rewardNoteGoal_other": "Κάθε ολοκληρωμένη εργασία δίνει έναν πόντο. Όποιος μέσα σε μια εβδομάδα καταφέρει κάτι σε {{goal}} από τις 7 ημέρες παίρνει επιπλέον {{count}} πόντους μπόνους."
   },
   "reward": {
     "points_one": "{{count}} πόντος",
@@ -2132,7 +2227,7 @@
     "cameraUnavailable": "Η κάμερα δεν είναι διαθέσιμη — μόνο ήχος",
     "dialing": "Δημιουργείται ασφαλής σύνδεση …",
     "cancel": "Ακύρωση",
-    "ringing": "Κουδουνίζει...",
+    "ringing": "Κουδουνίζει…",
     "acceptedConnecting": "Έγινε αποδοχή — γίνεται σύνδεση …",
     "incomingVideo": "Εισερχόμενη βιντεοκλήση",
     "incomingAudio": "Εισερχόμενη κλήση",
@@ -2148,7 +2243,7 @@
     "screenShareActive": "Η οθόνη κοινοποιείται",
     "screenShareRemote": "Κοινοποίηση οθόνης από: {{name}}",
     "addParticipant": "Προσθήκη συμμετέχοντα",
-    "searchContacts": "Αναζήτηση επαφών...",
+    "searchContacts": "Αναζήτηση επαφών…",
     "noContactsFound": "Δεν βρέθηκαν επαφές.",
     "noContacts": "Δεν υπάρχουν επαφές.",
     "recordStart": "Έναρξη εγγραφής",
@@ -3278,11 +3373,11 @@
     "postTextPlaceholder": "Τι νέα υπάρχουν;",
     "publishPost": "Δημοσίευση",
     "noPosts": "Δεν υπάρχουν ακόμα αναρτήσεις.",
-    "commentPlaceholder": "Σχόλιο...",
+    "commentPlaceholder": "Σχόλιο…",
     "eventDate": "Ημερομηνία",
     "eventTime": "Ώρα",
     "eventLocation": "Τοποθεσία",
-    "eventLocationPlaceholder": "π.χ. Γυμναστήριο, Αίθουσα 3...",
+    "eventLocationPlaceholder": "π.χ. Γυμναστήριο, Αίθουσα 3…",
     "newEvent": "Νέο ραντεβού",
     "rsvp_yes": "Ναι",
     "rsvp_no": "Όχι",
@@ -3314,7 +3409,7 @@
     "encryptBlocked": "Το μήνυμα δεν στάλθηκε. Η κρυπτογράφηση για αυτό το κανάλι δεν είναι ακόμα έτοιμη σε αυτήν τη συσκευή — το μήνυμά σου δεν θα σταλεί χωρίς κρυπτογράφηση. Δοκίμασε ξανά σε λίγο.",
     "mlsEncryptBlocked": "Το μήνυμα δεν στάλθηκε. Η ασφαλής κρυπτογράφηση για αυτό το δωμάτιο δεν είναι ακόμα έτοιμη σε αυτήν τη συσκευή — το μήνυμά σου δεν θα σταλεί χωρίς κρυπτογράφηση. Δοκίμασε ξανά σε λίγο.",
     "noMessagesYet": "Δεν υπάρχουν ακόμα μηνύματα. Γράψε το πρώτο!",
-    "chatInputPlaceholder": "Γράψε μήνυμα...",
+    "chatInputPlaceholder": "Γράψε μήνυμα…",
     "readOnlyChat": "Μόνο ανάγνωση — δεν έχεις δικαίωμα εγγραφής",
     "subrooms": "Δωμάτια",
     "deleteSubroom": "Διαγραφή δωματίου",
@@ -3369,7 +3464,7 @@
     "restrictReactions": "Περιορισμός αντιδράσεων σε ρόλους",
     "restrictReactionsHint": "Ανενεργό: όποιος βλέπει μια ανάρτηση μπορεί να αντιδράσει (μου αρέσει, σχόλιο, αποδοχή και απόρριψη). Ενεργό: μόνο ο ιδρυτής, οι διαχειριστές και οι ρόλοι με το δικαίωμα «Αντίδραση σε αναρτήσεις» μπορούν να το κάνουν.",
     "reactRestricted": "Μόνο ορισμένοι ρόλοι μπορούν να αντιδράσουν εδώ.",
-    "recording": "Εγγραφή σε εξέλιξη...",
+    "recording": "Εγγραφή σε εξέλιξη…",
     "noMentionResults": "Δεν βρέθηκε μέλος",
     "largeFileWarning": "Το «{{name}}» έχει μέγεθος {{size}} MB. Αυτό μπορεί να πάρει λίγο χρόνο.",
     "sendAnyway": "Αποστολή ούτως ή άλλως",
@@ -3430,7 +3525,7 @@
     "newSpace": "Νέος χώρος",
     "editChat": "Επεξεργασία συνομιλίας",
     "editRole": "Επεξεργασία ρόλου",
-    "selectMember": "Επιλογή μέλους...",
+    "selectMember": "Επιλογή μέλους…",
     "nodesTitle": "Κόμβοι",
     "nodesSearchPlaceholder": "Αναζήτηση κόμβων…",
     "nodesSearchAria": "Αναζήτηση κόμβων σε αυτή τη λίστα",
@@ -3504,7 +3599,7 @@
     "insertContact": "Προσθήκη",
     "insertContactFailed": "Δεν στάλθηκε το αίτημα σε: {{name}}. Δοκίμασε ξανά σε λίγο.",
     "removeContact": "Αφαίρεση επαφής",
-    "searchPlaceholder": "Αναζήτηση χώρου...",
+    "searchPlaceholder": "Αναζήτηση χώρου…",
     "noSearchResults": "Δεν βρέθηκε χώρος",
     "tags": "Ετικέτες",
     "customTag": "Δημιουργία προσαρμοσμένης ετικέτας",
@@ -3601,8 +3696,8 @@
     "absenceTo": "Έως",
     "absenceTypeLabel": "Τύπος",
     "absencePeriodLabel": "Περίοδος",
-    "absenceLabelPlaceholder": "Ανάφερε τον λόγο...",
-    "absenceNotePlaceholder": "Προαιρετική σημείωση για τον συντονιστή...",
+    "absenceLabelPlaceholder": "Ανάφερε τον λόγο…",
+    "absenceNotePlaceholder": "Προαιρετική σημείωση για τον συντονιστή…",
     "absenceSubmit": "Αποστολή αναφοράς",
     "absenceReported": "Η απουσία αναφέρθηκε",
     "absenceStatusBoard": "Πίνακας κατάστασης",
@@ -3655,7 +3750,7 @@
     "bookingTimePlaceholder": "π.χ. Δευ 14:00, Τρ 10:00",
     "bookingAddTime": "Προσθήκη ώρας",
     "bookingRequestMessage": "Μήνυμα (προαιρετικό)",
-    "bookingRequestMsgPlaceholder": "Επιπλέον πληροφορίες...",
+    "bookingRequestMsgPlaceholder": "Επιπλέον πληροφορίες…",
     "bookingRequestSubmit": "Αποστολή αιτήματος",
     "bookingRequestsButton": "Αιτήματα",
     "bookingRequestsTitle": "Εισερχόμενα αιτήματα",
@@ -3708,7 +3803,7 @@
     "timetableSubTeacherPlaceholder": "π.χ. κ. Παπαδόπουλος",
     "timetableSubRoom": "Αίθουσα αντικατάστασης",
     "timetableStatusNote": "Σημείωση",
-    "timetableStatusNotePlaceholder": "Λόγος ακύρωσης...",
+    "timetableStatusNotePlaceholder": "Λόγος ακύρωσης…",
     "timetableCancellationAlert": "Ακυρώσεις σήμερα",
     "timetableCancellationCount": "{{count}} ακυρώσεις/αντικαταστάσεις",
     "childScheduleTitle": "Ώρες φύλαξης ανά παιδί",
@@ -3749,8 +3844,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Αποχώρηση από την κλήση – {{count}} ενεργοί",
-    "joining": "Είσοδος στην κλήση...",
-    "leaving": "Αποχώρηση από την κλήση...",
+    "joining": "Είσοδος στην κλήση…",
+    "leaving": "Αποχώρηση από την κλήση…",
     "reconnecting": "Γίνεται επανασύνδεση…",
     "cancel": "Ακύρωση",
     "switchCamera": "Αλλαγή κάμερας",
@@ -3766,9 +3861,15 @@
   },
   "help": {
     "title": "Βοήθεια",
+    "supportWindowFilesMissing_one": "Το μήνυμά σου έφτασε, αλλά ένα συνημμένο όχι. Στείλ’ το ξανά με ένα νέο μήνυμα, σε παρακαλώ.",
+    "supportWindowFilesMissing_other": "Το μήνυμά σου έφτασε, αλλά {{count}} συνημμένα όχι. Στείλ’ τα ξανά με ένα νέο μήνυμα, σε παρακαλώ.",
+    "supportWindowDiagnosticsOn_one": "Μία καταγεγραμμένη εγγραφή επισυνάπτεται ως αρχείο — μόνο σε αυτό το μήνυμα.",
+    "supportWindowDiagnosticsOn_other": "{{count}} καταγεγραμμένες εγγραφές επισυνάπτονται ως αρχείο — μόνο σε αυτό το μήνυμα.",
     "diagnostics": "Διαγνωστικά",
     "usage": "Οδηγίες χρήσης",
     "securityFaq": "Ασφάλεια",
+    "licencesSameText_one": "Το ίδιο κείμενο ισχύει για ένα ακόμα στοιχείο αυτής της λίστας.",
+    "licencesSameText_other": "Το ίδιο κείμενο ισχύει για {{count}} ακόμα στοιχεία αυτής της λίστας.",
     "emergency": "Έκτακτη ανάγκη",
     "emergencyIntro": "Εξωτερικές γραμμές βοήθειας, ταξινομημένες κατά θέμα. Πάτα τον αριθμό τηλεφώνου για άμεση κλήση.",
     "emergencyLinkChat": "Συνομιλία",
@@ -3980,6 +4081,15 @@
     "ingredientRemove": "Αφαίρεση υλικού",
     "ingredientCount_one": "{{count}} υλικό",
     "ingredientCount": "{{count}} υλικά"
+  },
+  "cooking": {
+    "persons": "Για πόσα άτομα;",
+    "personsLess": "Λιγότερα άτομα",
+    "personsMore": "Περισσότερα άτομα",
+    "mealShare": {
+      "sent_one": "Τα γεύματά σου πηγαίνουν σε {{count}} άτομο.",
+      "sent_other": "Τα γεύματά σου πηγαίνουν σε {{count}} άτομα."
+    }
   },
   "shopping": {
     "title": "Λίστα αγορών",
@@ -4282,5 +4392,21 @@
     "settingsPinTooShort_other": "Το PIN χρειάζεται τουλάχιστον {{count}} ψηφία (μόνο αριθμοί).",
     "settingsPinMismatch": "Τα δύο PIN δεν ταιριάζουν.",
     "settingsPinSaveFailed": "Το PIN δεν μπόρεσε να αποθηκευτεί."
+  },
+  "daySettings": {
+    "unit_days_one": "ημέρα",
+    "unit_days": "ημέρες",
+    "unit_weeks_one": "εβδομάδα",
+    "unit_weeks": "εβδομάδες",
+    "unit_months_one": "μήνας",
+    "unit_months": "μήνες"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Είσαι σε {{count}} χώρο με το κύριο προφίλ σου: {{names}}.",
+    "mainHaeuser_other": "Είσαι σε {{count}} χώρους με το κύριο προφίλ σου: {{names}}.",
+    "takeCount_one": "{{count}} στοιχείο",
+    "takeCount_other": "{{count}} στοιχεία",
+    "askDesc_one": "Δεν χρησιμοποιήθηκε εδώ και έναν μήνα. Μένει μέχρι να το διαγράψεις.",
+    "askDesc_other": "Δεν χρησιμοποιήθηκε εδώ και {{count}} μήνες. Μένει μέχρι να το διαγράψεις."
   }
 }

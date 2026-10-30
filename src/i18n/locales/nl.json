@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Nieuwe melding in {{name}}",
+    "reportNew_other": "{{count}} nieuwe meldingen in {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Dit apparaat is nog niet bevestigd",
     "bannerBody": "Je kunt gewoon chatten, bellen en posten. Belangrijke acties (account verwijderen, apparaten verwijderen, profiel afsplitsen, voogd-relaties, geld) zijn pas mogelijk als je dit apparaat een keer via EUDI hebt bevestigd.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Origineel laden",
+    "notOnDevice": {
+      "photos_one": "Eén foto staat niet op dit apparaat.",
+      "photos_other": "{{count}} foto's staan niet op dit apparaat."
+    },
+    "notChecked": {
+      "photos_one": "De app kon niet nagaan of de foto op dit apparaat staat.",
+      "photos_other": "De app kon niet nagaan of de {{count}} foto's op dit apparaat staan."
+    },
     "tapToOpen": "Tikken om te openen",
     "save": "Opslaan",
     "cancel": "Annuleren",
     "confirm": "Bevestigen",
+    "confirmSureTitle": "Weet je het zeker?",
+    "confirmSureBody": "Dit kan niet ongedaan worden gemaakt.",
+    "confirmYesDelete": "Ja, verwijderen",
     "accept": "Accepteren",
     "reject": "Afwijzen",
+    "undo": "Ongedaan maken",
+    "colorAmber": "Geel",
+    "colorGreen": "Groen",
+    "colorTeal": "Turquoise",
+    "colorCyan": "Hemelsblauw",
+    "colorBlue": "Blauw",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violet",
+    "colorPink": "Roze",
+    "showPassword": "Wachtwoord tonen",
+    "hidePassword": "Wachtwoord verbergen",
+    "pickDate": "Datum kiezen",
+    "minutes": "Minuten",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "JJJJ",
     "previous": "Vorige",
     "delete": "Verwijderen",
     "back": "Terug",
@@ -32,15 +63,17 @@
     "search": "Zoeken",
     "edit": "Bewerken",
     "done": "Klaar",
-    "loading": "Laden...",
+    "loading": "Laden…",
     "error": "Fout",
     "retry": "Opnieuw proberen",
     "profile": "Profiel",
     "settings": "Instellingen",
     "qrCode": "QR-code",
+    "menu": "Menu",
     "copied": "Gekopieerd",
     "copy": "Kopiëren",
     "share": "Delen",
+    "print": "Afdrukken",
     "comingSoon": "{{feature}} binnenkort",
     "help": "Hulp",
     "expandCollapse": "Details in- of uitklappen",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minuten",
     "durationUnitHours": "Uren",
     "durationUnitDays": "Dagen",
-    "durationUnitAria": "{{label}} — eenheid"
+    "durationUnitAria": "{{label}} — eenheid",
+    "imageLoadFailed": "Afbeelding kon niet worden geladen",
+    "pickYear": "Jaar kiezen",
+    "typeYearError": "Voer een jaar in van {{min}} tot {{max}}."
+  },
+  "dragSort": {
+    "handle": "{{name}} verplaatsen"
   },
   "onboarding": {
     "welcomeTitle": "Welkom bij Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Scan deze code met je andere apparaat — via «Mijn account → QR-code → Scannen» of via de apparatenlijst met «Apparaat via QR toevoegen».",
     "deviceQrAlt": "QR-code van dit apparaat om aan je account toe te voegen",
     "deviceWaiting": "Wachten op je andere apparaat … Zodra het de code gescand heeft, gaat het hier automatisch verder.",
+    "deviceCodeTextLabel": "De code van dit apparaat",
     "deviceJoining": "Dit apparaat wordt met je account verbonden …",
     "deviceAddError": "Dat is niet gelukt. Probeer het nog eens — beide apparaten moeten online zijn."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} ongelezen berichten",
     "kreis": "Kring",
     "diary": "Dagboek",
-    "unreadAria_one": "{{count}} ongelezen bericht"
+    "passwords": "Kluis",
+    "unreadAria_one": "{{count}} ongelezen bericht",
+    "cooking": "Koken"
   },
   "kreis": {
     "title": "Kring",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Wordt bij alle ontvangers verwijderd.",
     "momentRevokeAria": "Dit moment intrekken",
     "momentPhotoFailed": "De foto kon niet worden verwerkt.",
+    "settings": {
+      "keepAllHint": "Standaard. Niets wordt verplaatst of verkleind.",
+      "keepBothHint": "Wat het eerst gebeurt",
+      "keepAge3m": "3 maanden"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Eén afbeelding",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} afbeeldingen",
+    "albumsHint": "Je albums. Alleen jij ziet ze.",
+    "tagsHint": "Alleen jij ziet je trefwoorden.",
+    "selectedCount_one": "Eén moment geselecteerd",
+    "selectedCount_other": "{{count}} geselecteerd",
+    "albumSheetTitle_one": "Nieuw album van één moment",
+    "albumSheetTitle_other": "Nieuw album van {{count}} momenten",
+    "tagSheetTitle_one": "Trefwoord voor één moment",
+    "tagSheetTitle_other": "Trefwoord voor {{count}} momenten",
+    "keepNoticeBody_one": "Eén origineel uit {{years}} gaat naar je wolk. Hier blijft de kleine versie. Elk moment blijft zichtbaar.",
+    "keepNoticeBody_other": "{{count}} originelen uit {{years}} gaan naar je wolk. Hier blijft de kleine versie. Elk moment blijft zichtbaar.",
+    "keepSheetYearCount_one": "Eén origineel",
+    "keepSheetYearCount_other": "{{count}} originelen",
+    "momentsEmpty": "Nog geen momenten in deze groep.",
     "composeTitle": "Moment delen met {{circle}}",
     "composePlaceholder": "Wat wil je delen?",
     "composePhotoAlt": "Gekozen foto",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} notities",
     "openEntryAria": "Notitie van {{when}} openen"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} item",
+    "filterEntries_other": "{{count}} items",
+    "pastSummary_one": "{{count}} ticket",
+    "pastSummary_other": "{{count}} tickets",
+    "cardName": "Naam",
+    "ticketDate": "Datum",
+    "fieldPassword": "Wachtwoord",
+    "selectFound_one": "{{count}} account gevonden.",
+    "selectFound_other": "{{count}} accounts gevonden.",
+    "selectRefused_one": "{{count}} account telt bij elke aanmelding verder in plaats van volgens de klok, of is beschadigd. Het blijft in Google Authenticator.",
+    "selectRefused_other": "{{count}} accounts tellen bij elke aanmelding verder in plaats van volgens de klok, of zijn beschadigd. Ze blijven in Google Authenticator.",
+    "selectTake_one": "{{count}} overnemen",
+    "selectTake_other": "{{count}} overnemen",
+    "doneBody_one": "{{count}} code staat nu in de kluis en wordt gesynchroniseerd met je andere apparaten.",
+    "doneBody_other": "{{count}} codes staan nu in de kluis en worden gesynchroniseerd met je andere apparaten."
+  },
   "format": {
     "label": "Opmaak",
     "show": "Opmaak tonen",
@@ -656,13 +735,16 @@
       "deleteForMe": "Voor mij verwijderen",
       "deleteForBoth": "Voor beiden verwijderen"
     },
+    "delivery": {
+      "announceNotDelivered": "Een bericht is niet afgeleverd."
+    },
     "toast": {
       "copied": "Bericht gekopieerd",
       "copyFailed": "Kopiëren niet mogelijk"
     },
     "search": {
       "label": "In de chat zoeken",
-      "placeholder": "In de chat zoeken..."
+      "placeholder": "In de chat zoeken…"
     },
     "media": {
       "title": "Media en documenten",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Opname annuleren",
-      "running": "Opname..."
+      "running": "Opname…"
     },
     "emoji": {
       "insert": "Emoji invoegen"
     },
     "input": {
       "label": "Bericht schrijven",
-      "placeholder": "Bericht...",
-      "placeholderEdit": "Bewerk je bericht..."
+      "placeholder": "Bericht…",
+      "placeholderEdit": "Bewerk je bericht…"
     },
     "attach": {
       "label": "Bijlage toevoegen",
@@ -755,7 +837,7 @@
     "keyMismatch": "Deze contactkaart komt niet overeen met de bijbehorende ID — hij is mogelijk gewijzigd. Voeg hem niet toe en vraag het direct aan de persoon.",
     "contactAdded": "Contact toegevoegd.",
     "enterShortCode": "Voer de 6-cijferige code in — ontvangen via SMS, telefoon of messenger",
-    "checking": "Controleren...",
+    "checking": "Controleren…",
     "addContact": "Contact toevoegen",
     "scanQRHint": "Scan de QR-code van de andere persoon",
     "scanQrButton": "QR-code scannen",
@@ -900,13 +982,13 @@
     "addAddress": "Adres toevoegen",
     "editAddress": "Adres bewerken",
     "addressLabel": "Label",
-    "addressLabelPlaceholder": "bijv. Thuis, Werk...",
+    "addressLabelPlaceholder": "bijv. Thuis, Werk…",
     "contact": "Contact",
     "addContact": "Contact toevoegen",
     "editContact": "Contact bewerken",
     "contactType": "Type",
     "contactLabel": "Label",
-    "contactLabelPlaceholder": "bijv. Privé, Werk..."
+    "contactLabelPlaceholder": "bijv. Privé, Werk…"
   },
   "settings": {
     "title": "Instellingen",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Geen EUDI-hash op dit apparaat opgeslagen.",
     "profilesErrDelete": "Profiel verwijderen mislukt.",
     "localDeleteAction": "Lokaal verwijderen",
+    "localDeleteOtherProfilesRescue_one": "Op dit apparaat staat nog een profiel. Dat gaat ook mee — met zijn sleutels. In de volgende stap kun je er ook een back-up van maken.",
+    "localDeleteOtherProfilesRescue_other": "Op dit apparaat staan nog {{count}} andere profielen. Die gaan ook mee — met hun sleutels. In de volgende stap kun je er ook een back-up van maken.",
     "deleteProfileBtn": "Verwijderen",
     "localDeleteBtn": "Legen",
     "startScreen": "Startscherm",
     "startScreenDesc": "Bepaalt welke weergave als eerste wordt getoond bij het opstarten van de app.",
     "dashboardDefault": "Dashboard (standaard)",
     "appearance": "Weergave",
+    "appearanceSystem": "Zoals het apparaat",
     "appearanceLight": "Licht",
     "appearanceDark": "Donker",
     "themeAppearance": "Licht of donker",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Bijlagen",
     "gdprExportAlwaysIncluded": "altijd inbegrepen",
     "gdprExportNoMedia": "In je chats zitten geen foto's of spraakberichten.",
-    "gdprExportMissing_one": "Bij {{count}} bericht staat het medium niet meer op dit apparaat. Het komt als lijst («fehlende-medien.txt») in het archief — niets wordt stilzwijgend weggelaten.",
-    "gdprExportMissing_other": "Bij {{count}} berichten staan de media niet meer op dit apparaat. Ze komen als lijst («fehlende-medien.txt») in het archief — niets wordt stilzwijgend weggelaten.",
+    "gdprExportMissing_one": "Bij {{count}} bericht staat het medium niet meer op dit apparaat. Het komt als lijst („fehlende-medien.txt”) in het archief — niets wordt stilletjes weggelaten.",
+    "gdprExportMissing_other": "Bij {{count}} berichten staan de media niet meer op dit apparaat. Ze komen als lijst („fehlende-medien.txt”) in het archief — niets wordt stilletjes weggelaten.",
     "gdprExportMediaUnavailable": "Je chatmedia konden niet gelezen worden. De export bevat je overige gegevens.",
     "gdprExportError": "De export kon niet worden aangemaakt. Probeer het nog eens.",
     "cloudScopeTitle": "Wat wordt gesynchroniseerd?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Apparaat verbinden",
     "deviceAddPasteCancel": "Annuleren",
     "deviceAddPasteInvalid": "Dat is geen geldige koppelcode. Kopieer de volledige regel uit de terminal.",
+    "childDeviceReplaceUnwitnessed_one": "Eén beheerder van {{name}} kan dit apparaat niet zelf bevestigen — alleen de server noemt die. Daarom herkent de nieuwe telefoon die niet als beheerder. Dit apparaat kan een beheerder bevestigen als {{name}} die hier heeft gemeld of als je zelf met die beheerder hebt ingestemd.",
+    "childDeviceReplaceUnwitnessed_other": "{{count}} beheerders van {{name}} kan dit apparaat niet zelf bevestigen — alleen de server noemt ze. Daarom herkent de nieuwe telefoon ze niet als beheerders. Dit apparaat kan een beheerder bevestigen als {{name}} die hier heeft gemeld of als je zelf met die beheerder hebt ingestemd.",
     "deviceRelinkApplying": "Koppeling wordt toegepast — de app herstart zo meteen…",
     "deviceRelinkSwitchIntro": "Dit apparaat hoort nu bij een ander account. Je kunt het nu overbrengen naar het account {{account}} — het wordt dan een apparaat van dit account.",
     "deviceRelinkSwitchConfirm": "Ja, apparaat overbrengen",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Leeg laten = het apparaat gebruikt de vrije ruimte van zijn schijf. Je kunt bijv. 500 GB of 2 TB invullen om minder ruimte te gebruiken.",
     "nestSettingsSaved": "Opgeslagen",
     "nestSettingsSaveFailed": "Kon de instellingen niet naar het apparaat sturen. Is het bereikbaar?",
+    "nestWaiting_one": "{{count}} bestand wacht op dit Nest.",
+    "nestWaiting_other": "{{count}} bestanden wachten op dit Nest.",
     "nestRetrieveTitle": "Terughalen van het Nest",
     "nestRetrieveSubtitle": "Wat op het opslagapparaat staat",
     "nestRetrieveHint": "Raak je een apparaat kwijt, dan haal je hier terug wat op het Nest staat — foto's, video's en documenten komen weer op dit apparaat terecht.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Foto's & video's",
     "cloudScopePhotosHint": "Afbeeldingen en video's uit deze tegel.",
     "cloudScopeVoice": "Spraakberichten",
-    "cloudScopeVoiceHint": "Opgenomen spraakberichten uit deze tegel."
+    "cloudScopeVoiceHint": "Opgenomen spraakberichten uit deze tegel.",
+    "addChildRequestArrived_one": "Er is een verzoek binnengekomen. Bevestig het bovenaan deze pagina — pas daarna is je kind gekoppeld.",
+    "addChildRequestArrived_other": "Er zijn {{count}} verzoeken binnengekomen. Bevestig ze bovenaan deze pagina — pas daarna zijn de kinderen gekoppeld.",
+    "nestManualFailed_one": "„{{names}}” kon niet in het Nest worden gelegd — er was geen ruimte op dit apparaat, of het bestand kon niet worden gelezen. Probeer het opnieuw.",
+    "nestManualFailed_other": "{{count}} bestanden konden niet in het Nest worden gelegd ({{names}}) — er was geen ruimte op dit apparaat, of ze konden niet worden gelezen. Probeer het opnieuw."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-tegels",
@@ -1853,7 +1946,7 @@
       "Za",
       "Zo"
     ],
-    "searchPlaceholder": "Afspraken zoeken...",
+    "searchPlaceholder": "Afspraken zoeken…",
     "noSearchResults": "Geen afspraak gevonden",
     "searchFiltersToggle": "Filters weergeven/verbergen",
     "searchFilterDate": "Periode",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Weekdoel",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dagen",
-    "rewardBonusLabel": "Weekbonus (punten)"
+    "rewardBonusLabel": "Weekbonus (punten)",
+    "rewardNoteGoal_one": "Elke voltooide taak levert één punt op. Wie in een week op {{goal}} van de 7 dagen iets voor elkaar krijgt, krijgt er een bonuspunt bij.",
+    "rewardNoteGoal_other": "Elke voltooide taak levert één punt op. Wie in een week op {{goal}} van de 7 dagen iets voor elkaar krijgt, krijgt er {{count}} bonuspunten bij."
   },
   "reward": {
     "points_one": "{{count}} punt",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Camera niet beschikbaar — alleen audio",
     "dialing": "Veilige verbinding wordt gemaakt …",
     "cancel": "Annuleren",
-    "ringing": "Bellen...",
+    "ringing": "Bellen…",
     "acceptedConnecting": "Aangenomen — verbinding wordt gemaakt …",
     "incomingVideo": "Inkomend videogesprek",
     "incomingAudio": "Inkomend gesprek",
     "unknownCaller": "Onbekend",
-    "connecting": "Verbinding maken...",
+    "connecting": "Verbinding maken…",
     "reject": "Weigeren",
     "accept": "Aannemen",
     "acceptVideo": "Video-oproep aannemen",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Scherm wordt gedeeld",
     "screenShareRemote": "{{name}} deelt het scherm",
     "addParticipant": "Deelnemer toevoegen",
-    "searchContacts": "Contacten zoeken...",
+    "searchContacts": "Contacten zoeken…",
     "noContactsFound": "Geen contacten gevonden.",
     "noContacts": "Geen contacten.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Wat is er nieuw?",
     "publishPost": "Publiceren",
     "noPosts": "Nog geen berichten.",
-    "commentPlaceholder": "Reactie...",
+    "commentPlaceholder": "Reactie…",
     "eventDate": "Datum",
     "eventTime": "Tijd",
     "eventLocation": "Locatie",
-    "eventLocationPlaceholder": "bijv. Sportzaal, Zaal 3...",
+    "eventLocationPlaceholder": "bijv. Sportzaal, Zaal 3…",
     "newEvent": "Nieuwe afspraak",
     "rsvp_yes": "Ja",
     "rsvp_no": "Nee",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Bericht niet verzonden. De versleuteling voor dit kanaal is op dit apparaat nog niet klaar — je bericht wordt niet onversleuteld verstuurd. Probeer het zo nog eens.",
     "mlsEncryptBlocked": "Bericht niet verzonden. De beveiligde versleuteling voor deze kamer is op dit apparaat nog niet klaar — je bericht wordt niet onversleuteld verstuurd. Probeer het zo nog eens.",
     "noMessagesYet": "Nog geen berichten. Schrijf het eerste!",
-    "chatInputPlaceholder": "Bericht schrijven...",
+    "chatInputPlaceholder": "Bericht schrijven…",
     "readOnlyChat": "Alleen lezen — je hebt geen schrijftoegang",
     "subrooms": "Subruimtes",
     "deleteSubroom": "Subruimte verwijderen",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Reageren tot rollen beperken",
     "restrictReactionsHint": "Uit: iedereen die een bericht ziet, mag reageren (duim omhoog, reageren, toe- en afzeggen). Aan: alleen de oprichter, admins en rollen met het recht «Reageren op berichten» mogen dat.",
     "reactRestricted": "Alleen bepaalde rollen mogen hier reageren.",
-    "recording": "Opname bezig...",
+    "recording": "Opname bezig…",
     "noMentionResults": "Geen lid gevonden",
     "largeFileWarning": "\"{{name}}\" is {{size}} MB groot. Dit kan even duren.",
     "sendAnyway": "Toch versturen",
@@ -3425,7 +3520,7 @@
     "newSpace": "Nieuwe Space",
     "editChat": "Chat bewerken",
     "editRole": "Rol bewerken",
-    "selectMember": "Lid selecteren...",
+    "selectMember": "Lid selecteren…",
     "nodesTitle": "Knooppunten",
     "nodesSearchPlaceholder": "Knooppunten zoeken…",
     "nodesSearchAria": "Knooppunten in deze lijst zoeken",
@@ -3499,7 +3594,7 @@
     "insertContact": "Invoegen",
     "insertContactFailed": "Verzoek aan {{name}} is niet gelukt. Probeer het meteen nog eens.",
     "removeContact": "Contact verwijderen",
-    "searchPlaceholder": "Space zoeken...",
+    "searchPlaceholder": "Space zoeken…",
     "noSearchResults": "Geen Space gevonden",
     "tags": "Tags",
     "customTag": "Eigen tag aanmaken",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Tot",
     "absenceTypeLabel": "Type",
     "absencePeriodLabel": "Periode",
-    "absenceLabelPlaceholder": "Reden opgeven...",
-    "absenceNotePlaceholder": "Optionele notitie voor moderator...",
+    "absenceLabelPlaceholder": "Reden opgeven…",
+    "absenceNotePlaceholder": "Optionele notitie voor moderator…",
     "absenceSubmit": "Melding verzenden",
     "absenceReported": "Afwezigheid is gemeld",
     "absenceStatusBoard": "Statusbord",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "bijv. Ma 14:00, Di 10:00",
     "bookingAddTime": "Tijd toevoegen",
     "bookingRequestMessage": "Bericht (optioneel)",
-    "bookingRequestMsgPlaceholder": "Aanvullende informatie...",
+    "bookingRequestMsgPlaceholder": "Aanvullende informatie…",
     "bookingRequestSubmit": "Verzoek versturen",
     "bookingRequestsButton": "Aanvragen",
     "bookingRequestsTitle": "Ontvangen aanvragen",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Gesprek verlaten – {{count}} actief",
-    "joining": "Deelnemen...",
-    "leaving": "Gesprek verlaten...",
+    "joining": "Deelnemen…",
+    "leaving": "Gesprek verlaten…",
     "reconnecting": "Verbinding wordt hersteld …",
     "cancel": "Annuleren",
     "switchCamera": "Camera wisselen",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Hulp",
+    "supportWindowFilesMissing_one": "Je bericht is aangekomen, maar een bijlage niet. Stuur die alsjeblieft opnieuw in een nieuw bericht.",
+    "supportWindowFilesMissing_other": "Je bericht is aangekomen, maar {{count}} bijlagen niet. Stuur ze alsjeblieft opnieuw in een nieuw bericht.",
+    "supportWindowDiagnosticsOn_one": "Eén opgenomen item gaat als bestand mee — alleen bij dit bericht.",
+    "supportWindowDiagnosticsOn_other": "{{count}} opgenomen items gaan als bestand mee — alleen bij dit bericht.",
     "diagnostics": "Diagnose",
     "usage": "Bediening",
     "securityFaq": "Veiligheid",
+    "licencesSameText_one": "Dezelfde tekst geldt voor nog een onderdeel van deze lijst.",
+    "licencesSameText_other": "Dezelfde tekst geldt voor nog {{count}} onderdelen van deze lijst.",
     "emergency": "Noodgeval",
     "emergencyIntro": "Externe hulplijnen, gesorteerd op onderwerp. Tik op een telefoonnummer om direct te bellen.",
     "emergencyLinkChat": "Chat",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Ingrediënt verwijderen",
     "ingredientCount_one": "{{count}} ingrediënt",
     "ingredientCount": "{{count}} ingrediënten"
+  },
+  "cooking": {
+    "persons": "Voor hoeveel personen?",
+    "personsLess": "Minder personen",
+    "personsMore": "Meer personen",
+    "mealShare": {
+      "sent_one": "Je maaltijden gaan naar {{count}} persoon.",
+      "sent_other": "Je maaltijden gaan naar {{count}} personen."
+    }
   },
   "shopping": {
     "title": "Boodschappenlijst",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN heeft minstens {{count}} cijfers nodig (alleen cijfers).",
     "settingsPinMismatch": "De twee PIN's komen niet overeen.",
     "settingsPinSaveFailed": "PIN kon niet worden opgeslagen."
+  },
+  "daySettings": {
+    "unit_days_one": "Dag",
+    "unit_days": "Dagen",
+    "unit_weeks_one": "Week",
+    "unit_weeks": "Weken",
+    "unit_months_one": "Maand",
+    "unit_months": "Maanden"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "In {{count}} huis zit je met je hoofdprofiel: {{names}}.",
+    "mainHaeuser_other": "In {{count}} huizen zit je met je hoofdprofiel: {{names}}.",
+    "takeCount_one": "{{count}} gegeven",
+    "takeCount_other": "{{count}} gegevens",
+    "askDesc_one": "Al een maand niet gebruikt. Het blijft tot je het verwijdert.",
+    "askDesc_other": "Al {{count}} maanden niet gebruikt. Het blijft tot je het verwijdert."
   }
 }

@@ -99,14 +99,16 @@ android {
         // The words are generated from the 27 locale files and checked there
         // (scripts/native-shared/strings.ts): a language without a plural form the
         // web lacks too falls back as the web does, and most keys are not used yet.
-        // ImpliedQuantity and the typography hints read the translations' wording
-        // (201 plural `one` forms without a number, „..." for „…"); they are the
-        // locale files' matter, reported to the CEO from cover 4075, not this
-        // project's code.
+        // The wording rules behind ImpliedQuantity and TypographyEllipsis are held by
+        // that check (cover 4093): „..." is refused, and a translated `one` form must
+        // name its number where the language's `one` means more numbers. What lint
+        // would still report is not wrong: unit words beside a number field
+        // (`daySettings.unit_days_one` „день" fits 21 too), German texts standing in
+        // for missing translations, and „SSP5-8.5", a scenario's name (TypographyDashes).
         disable += setOf(
             "MissingQuantity", "UnusedQuantity", "ImpliedQuantity", "UnusedResources", "MissingTranslation",
             "ExtraTranslation", "Typos", "PluralsCandidate", "StringFormatCount", "StringFormatInvalid",
-            "TypographyEllipsis", "TypographyDashes",
+            "TypographyDashes",
             // Versions are pinned on purpose; a bump is its own change.
             "GradleDependency", "NewerVersionAvailable",
         )

@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Rapport ġdid f’{{name}}",
+    "reportNew_other": "Rapporti ġodda f’{{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Dan l-apparat għadu mhux ikkonfermat",
     "bannerBody": "Tista’ tuża ċ-chat, iċċempel u tippubblika bħas-soltu. L-azzjonijiet importanti (tħassar il-kont, tneħħi apparati, tifred profil, relazzjonijiet ta’ kustodju, flus) isiru possibbli biss meta tkun ikkonfermajt darba dan l-apparat permezz tal-EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Illowdja l-oriġinal",
+    "notOnDevice": {
+      "photos_one": "Ritratt wieħed mhuwiex fuq dan l-apparat.",
+      "photos_other": "{{count}} ritratti mhumiex fuq dan l-apparat."
+    },
+    "notChecked": {
+      "photos_one": "L-app ma setgħetx tiċċekkja jekk ir-ritratt hux fuq dan l-apparat.",
+      "photos_other": "L-app ma setgħetx tiċċekkja jekk il-{{count}} ritratti humiex fuq dan l-apparat."
+    },
     "tapToOpen": "Ittappja biex tiftaħ",
     "save": "Issejvja",
     "cancel": "Ikkanċella",
     "confirm": "Ikkonferma",
+    "confirmSureTitle": "Żgur?",
+    "confirmSureBody": "Dan ma jistax jitreġġa’ lura.",
+    "confirmYesDelete": "Iva, ħassar",
     "accept": "Aċċetta",
     "reject": "Irrifjuta",
+    "undo": "Erġa’ lura",
+    "colorAmber": "Isfar",
+    "colorGreen": "Aħdar",
+    "colorTeal": "Turkważ",
+    "colorCyan": "Ċelesti",
+    "colorBlue": "Blu",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Vjola",
+    "colorPink": "Roża",
+    "showPassword": "Uri l-password",
+    "hidePassword": "Aħbi l-password",
+    "pickDate": "Agħżel data",
+    "minutes": "Minuti",
+    "dateMaskDay": "JJ",
+    "dateMaskMonth": "XX",
+    "dateMaskYear": "SSSS",
     "previous": "Ta’ Qabel",
     "delete": "Neħħi",
     "back": "Lura",
@@ -32,15 +63,17 @@
     "search": "Fittex",
     "edit": "Editja",
     "done": "Lest",
-    "loading": "Jillowdja...",
+    "loading": "Jillowdja…",
     "error": "Żball",
     "retry": "Erġa’ pprova",
     "profile": "Profil",
     "settings": "Issettjar",
     "qrCode": "Kodiċi QR",
+    "menu": "Menu",
     "copied": "Ikkupjat",
     "copy": "Ikkopja",
     "share": "Aqsam",
+    "print": "Ipprintja",
     "comingSoon": "{{feature}} dalwaqt",
     "help": "Għajnuna",
     "expandCollapse": "Uri jew aħbi d-dettalji",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minuti",
     "durationUnitHours": "Sigħat",
     "durationUnitDays": "Ijiem",
-    "durationUnitAria": "{{label}} — unità"
+    "durationUnitAria": "{{label}} — unità",
+    "imageLoadFailed": "L-immaġni ma setgħetx titgħabba",
+    "pickYear": "Agħżel sena",
+    "typeYearError": "Daħħal sena minn {{min}} sa {{max}}."
+  },
+  "dragSort": {
+    "handle": "Ċaqlaq {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Merħba f’Aregoland",
@@ -64,6 +103,7 @@
     "deviceShowHint": "Skennja dan il-kodiċi bl-apparat l-ieħor tiegħek — jew permezz ta’ “Il-Kont Tiegħi → Kodiċi QR → Skennja”, jew mil-lista tal-apparati bi “Żid apparat permezz ta’ QR”.",
     "deviceQrAlt": "Il-Kodiċi QR ta’ dan l-apparat biex jiżdied mal-kont tiegħek",
     "deviceWaiting": "Qed jistenna l-apparat l-ieħor tiegħek … Hekk kif jiskennja l-kodiċi, hawn ikompli awtomatikament.",
+    "deviceCodeTextLabel": "Il-kodiċi ta’ dan l-apparat",
     "deviceJoining": "Dan l-apparat qed jiġi konness mal-kont tiegħek …",
     "deviceAddError": "Dan ma rnexxiex. Jekk jogħġbok erġa’ pprova — iż-żewġ apparati jridu jkunu onlajn."
   },
@@ -83,7 +123,9 @@
     "unreadAria_other": "{{count}} messaġġi mhux moqrija",
     "kreis": "Ċirku",
     "diary": "Djarju",
-    "unreadAria_one": "{{count}} messaġġ mhux moqri"
+    "passwords": "Kaxxaforti",
+    "unreadAria_one": "{{count}} messaġġ mhux moqri",
+    "cooking": "Tisjir"
   },
   "kreis": {
     "title": "Ċirku",
@@ -94,6 +136,26 @@
     "momentRevokeHint": "Jitneħħa għand kull min irċevieh.",
     "momentRevokeAria": "Irtira dan il-mument",
     "momentPhotoFailed": "Ir-ritratt ma setax jiġi pproċessat.",
+    "settings": {
+      "keepAllHint": "Default. Xejn ma jitneħħa jew isir iżgħar.",
+      "keepBothHint": "Dak li jiġri l-ewwel",
+      "keepAge3m": "3 xhur"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Stampa waħda",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · Stampi: {{count}}",
+    "albumsHint": "L-albums tiegħek. Tarahom int biss.",
+    "tagsHint": "Int biss tara l-kliem ċavetta tiegħek.",
+    "selectedCount_one": "Mument wieħed magħżul",
+    "selectedCount_other": "{{count}} magħżula",
+    "albumSheetTitle_one": "Album ġdid minn mument wieħed",
+    "albumSheetTitle_other": "Album ġdid minn {{count}} mumenti",
+    "tagSheetTitle_one": "Kelma ċavetta għal mument wieħed",
+    "tagSheetTitle_other": "Kelma ċavetta għal {{count}} mumenti",
+    "keepNoticeBody_one": "Oriġinal wieħed minn {{years}} imur fis-sħaba tiegħek. Hawn tibqa’ l-verżjoni ż-żgħira. Kull mument jibqa’ viżibbli.",
+    "keepNoticeBody_other": "L-oriġinali minn {{years}} ({{count}}) imorru fis-sħaba tiegħek. Hawn tibqa’ l-verżjoni ż-żgħira. Kull mument jibqa’ viżibbli.",
+    "keepSheetYearCount_one": "Oriġinal wieħed",
+    "keepSheetYearCount_other": "{{count}} oriġinali",
+    "momentsEmpty": "Għad m’hemmx mumenti f’dan il-grupp.",
     "composeTitle": "Aqsam mument ma’ {{circle}}",
     "composePlaceholder": "Xi trid taqsam?",
     "composePhotoAlt": "Ritratt magħżul",
@@ -422,6 +484,23 @@
     "entriesSummary_other": "{{count}} entrati",
     "openEntryAria": "Iftaħ l-entrata ta’ {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} oġġett",
+    "filterEntries_other": "{{count}} oġġetti",
+    "pastSummary_one": "{{count}} biljett",
+    "pastSummary_other": "{{count}} biljetti",
+    "cardName": "Isem",
+    "ticketDate": "Data",
+    "fieldPassword": "Password",
+    "selectFound_one": "Instab {{count}} kont.",
+    "selectFound_other": "Instabu {{count}} kontijiet.",
+    "selectRefused_one": "{{count}} kont jgħodd 'il quddiem ma’ kull dħul minflok ma jimxi mal-arloġġ, jew huwa bil-ħsara. Jibqa’ f’Google Authenticator.",
+    "selectRefused_other": "{{count}} kontijiet jgħoddu 'il quddiem ma’ kull dħul minflok ma jimxu mal-arloġġ, jew huma bil-ħsara. Jibqgħu f’Google Authenticator.",
+    "selectTake_one": "Ħu {{count}}",
+    "selectTake_other": "Ħu {{count}}",
+    "doneBody_one": "{{count}} kodiċi issa jinsab fil-kaxxaforti u jissinkronizza mal-apparati l-oħra tiegħek.",
+    "doneBody_other": "{{count}} kodiċijiet issa jinsabu fil-kaxxaforti u jissinkronizzaw mal-apparati l-oħra tiegħek."
+  },
   "format": {
     "label": "Formattjar",
     "show": "Uri l-formattjar",
@@ -657,13 +736,16 @@
       "deleteForMe": "Ħassar għalija",
       "deleteForBoth": "Ħassar għat-tnejn"
     },
+    "delivery": {
+      "announceNotDelivered": "Messaġġ ma twassalx."
+    },
     "toast": {
       "copied": "Messaġġ ikkopjat",
       "copyFailed": "Ma setax jiġi kkopjat"
     },
     "search": {
       "label": "Fittex fiċ-chat",
-      "placeholder": "Fittex fiċ-chat..."
+      "placeholder": "Fittex fiċ-chat…"
     },
     "media": {
       "title": "Midja u dokumenti",
@@ -695,15 +777,15 @@
     },
     "recording": {
       "cancel": "Ikkanċella r-rekordjar",
-      "running": "Qed jirrekordja..."
+      "running": "Qed jirrekordja…"
     },
     "emoji": {
       "insert": "Daħħal emoji"
     },
     "input": {
       "label": "Ikteb messaġġ",
-      "placeholder": "Messaġġ...",
-      "placeholderEdit": "Editja l-messaġġ tiegħek..."
+      "placeholder": "Messaġġ…",
+      "placeholderEdit": "Editja l-messaġġ tiegħek…"
     },
     "attach": {
       "label": "Żid mehmuż",
@@ -756,7 +838,7 @@
     "keyMismatch": "Din il-karta tal-kuntatt ma taqbilx mal-identifikatur tagħha — għandha mnejn inbidlet. Jekk jogħġbok la żżidhiex u staqsi lill-persuna direttament.",
     "contactAdded": "Il-kuntatt ġie miżjud.",
     "enterShortCode": "Daħħal kodiċi ta’ 6 ċifri — irċevut permezz ta’ SMS, telefon jew messenger",
-    "checking": "Qed jiċċekkja...",
+    "checking": "Qed jiċċekkja…",
     "addContact": "Żid kuntatt",
     "scanQRHint": "Skennja l-Kodiċi QR (jew il-kodiċi qasir) tal-persuna l-oħra",
     "scanQrButton": "Skennja l-Kodiċi QR",
@@ -901,13 +983,13 @@
     "addAddress": "Żid indirizz",
     "editAddress": "Editja indirizz",
     "addressLabel": "Deskrizzjoni",
-    "addressLabelPlaceholder": "eż. Dar, Xogħol...",
+    "addressLabelPlaceholder": "eż. Dar, Xogħol…",
     "contact": "Kuntatt",
     "addContact": "Żid kuntatt",
     "editContact": "Editja kuntatt",
     "contactType": "Tip",
     "contactLabel": "Deskrizzjoni",
-    "contactLabelPlaceholder": "eż. Personali, Xogħol..."
+    "contactLabelPlaceholder": "eż. Personali, Xogħol…"
   },
   "settings": {
     "title": "Issettjar",
@@ -1071,12 +1153,15 @@
     "profilesErrNoEudi": "Ma hemm l-ebda hash EUDI maħżun fuq dan l-apparat.",
     "profilesErrDelete": "It-tħassir tal-profil ma rnexxiex.",
     "localDeleteAction": "Ħassar lokalment",
+    "localDeleteOtherProfilesRescue_one": "Fuq dan l-apparat għad hemm profil ieħor. Dan imur ukoll — flimkien maċ-ċwievet tiegħu. Fil-pass li jmiss tista’ tagħmel backup tiegħu wkoll.",
+    "localDeleteOtherProfilesRescue_other": "Fuq dan l-apparat għad hemm {{count}} profili oħra. Dawn imorru wkoll — flimkien maċ-ċwievet tagħhom. Fil-pass li jmiss tista’ tagħmel backup tagħhom ukoll.",
     "deleteProfileBtn": "Ħassar",
     "localDeleteBtn": "Battal",
     "startScreen": "Skrin tal-bidu",
     "startScreenDesc": "Jiddetermina liema vista tintwera l-ewwel meta tiftaħ l-app.",
     "dashboardDefault": "Ħarsa ġenerali",
     "appearance": "Dehra",
+    "appearanceSystem": "Bħall-apparat",
     "appearanceLight": "Ċar",
     "appearanceDark": "Skur",
     "themeAppearance": "Ċar jew skur",
@@ -1420,8 +1505,8 @@
     "gdprExportFiles": "Mehmużin",
     "gdprExportAlwaysIncluded": "dejjem inklużi",
     "gdprExportNoMedia": "Fiċ-chats tiegħek m’hemmx ritratti jew messaġġi bil-vuċi.",
-    "gdprExportMissing_one": "Għal messaġġ wieħed, il-midja m’għadhiex fuq dan l-apparat. Tidħol fl-arkivju bħala lista (“fehlende-medien.txt”) — xejn ma jitħalla barra bil-moħbi.",
-    "gdprExportMissing_other": "Għal {{count}} messaġġi, il-midja m’għadhiex fuq dan l-apparat. Tidħol fl-arkivju bħala lista (“fehlende-medien.txt”) — xejn ma jitħalla barra bil-moħbi.",
+    "gdprExportMissing_one": "Għal {{count}} messaġġ, il-midja m’għadhiex fuq dan l-apparat. Tidħol fl-arkivju bħala lista („fehlende-medien.txt“) — xejn ma jitħalla barra bil-moħbi.",
+    "gdprExportMissing_other": "Għal {{count}} messaġġi, il-midja m’għadhiex fuq dan l-apparat. Tidħol fl-arkivju bħala lista („fehlende-medien.txt“) — xejn ma jitħalla barra bil-moħbi.",
     "gdprExportMediaUnavailable": "Il-midja taċ-chats tiegħek ma setgħetx tinqara. L-esportazzjoni fiha l-bqija tad-data tiegħek.",
     "gdprExportError": "L-esportazzjoni ma setgħetx tinħoloq. Jekk jogħġbok erġa’ pprova.",
     "cloudScopeTitle": "X’jiġi ssinkronizzat?",
@@ -1530,6 +1615,8 @@
     "deviceAddPasteConnect": "Qabbad l-apparat",
     "deviceAddPasteCancel": "Ikkanċella",
     "deviceAddPasteInvalid": "Dan mhuwiex kodiċi ta’ konnessjoni validu. Jekk jogħġbok ikkopja r-ringiela sħiħa mit-terminal.",
+    "childDeviceReplaceUnwitnessed_one": "Dan it-tagħmir ma jistax jikkonferma waħdu kustodju wieħed ta’ {{name}} — is-server biss isemmih. Għalhekk it-telefon il-ġdid ma jagħrfux bħala kustodju. Dan it-tagħmir jista’ jikkonferma kustodju jekk {{name}} irrapportah hawn jew jekk int stess qbilt miegħu.",
+    "childDeviceReplaceUnwitnessed_other": "Dan it-tagħmir ma jistax jikkonferma waħdu l-kustodji ta’ {{name}} ({{count}}) — is-server biss isemmihom. Għalhekk it-telefon il-ġdid ma jagħrafhomx bħala kustodji. Dan it-tagħmir jista’ jikkonferma kustodju jekk {{name}} irrapportah hawn jew jekk int stess qbilt miegħu.",
     "deviceRelinkApplying": "Il-konnessjoni qed tiġi applikata — l-app se terġa’ tibda dalwaqt …",
     "deviceRelinkSwitchIntro": "Dan l-apparat sa issa jappartjeni għal kont ieħor. Issa tista’ tittrasferih fil-kont {{account}} — imbagħad isir apparat ta’ dak il-kont.",
     "deviceRelinkSwitchConfirm": "Iva, ittrasferixxi l-apparat",
@@ -1621,6 +1708,8 @@
     "nestSettingsLimitHint": "Ħallih vojt = l-apparat juża l-post ħieles tad-diska tiegħu. Tista’ ttajpja eż. 500 GB jew 2 TB biex tuża inqas.",
     "nestSettingsSaved": "Issejvjat",
     "nestSettingsSaveFailed": "L-issettjar ma setax jintbagħat lill-apparat. Huwa aċċessibbli?",
+    "nestWaiting_one": "{{count}} fajl qed jistenna dan in-Nest.",
+    "nestWaiting_other": "{{count}} fajls qed jistennew dan in-Nest.",
     "nestRetrieveTitle": "Ġib lura min-Nest",
     "nestRetrieveSubtitle": "X’hemm fuq l-apparat tal-ħażna",
     "nestRetrieveHint": "Jekk jintilef apparat, hawn iġġib lura dak li hemm fin-Nest — ir-ritratti, il-vidjos u d-dokumenti jerġgħu jmorru fuq dan l-apparat.",
@@ -1700,7 +1789,11 @@
     "cloudScopePhotos": "Ritratti u vidjos",
     "cloudScopePhotosHint": "Ir-ritratti u l-vidjos minn din it-taqsima.",
     "cloudScopeVoice": "Messaġġi bil-vuċi",
-    "cloudScopeVoiceHint": "Il-messaġġi bil-vuċi rrekordjati minn din it-taqsima."
+    "cloudScopeVoiceHint": "Il-messaġġi bil-vuċi rrekordjati minn din it-taqsima.",
+    "addChildRequestArrived_one": "Waslet talba. Ikkonfermaha fil-quċċata ta’ din il-paġna — imbagħad biss it-tifel jew tifla tiegħek jiġi marbut.",
+    "addChildRequestArrived_other": "Waslu {{count}} talbiet. Ikkonfermahom fil-quċċata ta’ din il-paġna — imbagħad biss it-tfal jiġu marbuta.",
+    "nestManualFailed_one": "“{{names}}” ma setax jitqiegħed fin-Nest — ma kienx hemm spazju fuq dan it-tagħmir, jew il-fajl ma setax jinqara. Erġa’ pprova.",
+    "nestManualFailed_other": "Il-fajls ma setgħux jitqiegħdu fin-Nest ({{count}}: {{names}}) — ma kienx hemm spazju fuq dan it-tagħmir, jew ma setgħux jinqraw. Erġa’ pprova."
   },
   "startScreen": {
     "tilesTitle": "Madum tad-dashboard",
@@ -1856,7 +1949,7 @@
       "Sib",
       "Ħad"
     ],
-    "searchPlaceholder": "Fittex appuntamenti...",
+    "searchPlaceholder": "Fittex appuntamenti…",
     "noSearchResults": "L-ebda appuntament instab",
     "searchFiltersToggle": "Uri/aħbi l-filtri",
     "searchFilterDate": "Perjodu",
@@ -2108,7 +2201,9 @@
     "rewardGoalLabel": "Mira tal-ġimgħa",
     "rewardGoalDays_one": "{{count}} jum",
     "rewardGoalDays_other": "{{count}} ijiem",
-    "rewardBonusLabel": "Bonus tal-ġimgħa (punti)"
+    "rewardBonusLabel": "Bonus tal-ġimgħa (punti)",
+    "rewardNoteGoal_one": "Kull kompitu lest jagħti punt wieħed. Min f’ġimgħa jagħmel xi ħaġa f’{{goal}} minn 7 ijiem jieħu punt bonus żejjed.",
+    "rewardNoteGoal_other": "Kull kompitu lest jagħti punt wieħed. Min f’ġimgħa jagħmel xi ħaġa f’{{goal}} minn 7 ijiem jieħu punti bonus żejda: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} punt",
@@ -2132,7 +2227,7 @@
     "cameraUnavailable": "Il-kamera mhix disponibbli — awdjo biss",
     "dialing": "Qed tinħoloq konnessjoni sigura …",
     "cancel": "Ikkanċella",
-    "ringing": "Qed idoqq...",
+    "ringing": "Qed idoqq…",
     "acceptedConnecting": "Aċċettata — qed issir il-konnessjoni …",
     "incomingVideo": "Sejħa tal-vidjo dieħla",
     "incomingAudio": "Sejħa dieħla",
@@ -2148,7 +2243,7 @@
     "screenShareActive": "L-iskrin qed jinqasam",
     "screenShareRemote": "{{name}} qed jaqsam l-iskrin",
     "addParticipant": "Żid parteċipant",
-    "searchContacts": "Fittex kuntatti...",
+    "searchContacts": "Fittex kuntatti…",
     "noContactsFound": "L-ebda kuntatti nstabu.",
     "noContacts": "L-ebda kuntatti.",
     "recordStart": "Ibda r-reġistrazzjoni",
@@ -3278,11 +3373,11 @@
     "postTextPlaceholder": "Xi hemm ġdid?",
     "publishPost": "Ippubblika",
     "noPosts": "Għad m’hemmx posts.",
-    "commentPlaceholder": "Kumment...",
+    "commentPlaceholder": "Kumment…",
     "eventDate": "Data",
     "eventTime": "Ħin",
     "eventLocation": "Post",
-    "eventLocationPlaceholder": "eż. Ġinnasju, Kamra 3...",
+    "eventLocationPlaceholder": "eż. Ġinnasju, Kamra 3…",
     "newEvent": "Appuntament ġdid",
     "rsvp_yes": "Iva",
     "rsvp_no": "Le",
@@ -3314,7 +3409,7 @@
     "encryptBlocked": "Il-messaġġ ma ntbagħatx. Il-kriptaġġ għal dan il-kanal għadu mhux lest fuq dan l-apparat — il-messaġġ tiegħek mhux se jintbagħat mhux kriptat. Erġa’ pprova fi ftit mumenti.",
     "mlsEncryptBlocked": "Il-messaġġ ma ntbagħatx. Il-kriptaġġ sigur għal din il-kamra għadu mhux lest fuq dan l-apparat — il-messaġġ tiegħek mhux se jintbagħat mhux kriptat. Erġa’ pprova fi ftit mumenti.",
     "noMessagesYet": "Għad m’hemmx messaġġi. Ikteb l-ewwel wieħed!",
-    "chatInputPlaceholder": "Ikteb messaġġ...",
+    "chatInputPlaceholder": "Ikteb messaġġ…",
     "readOnlyChat": "Qari Biss — m’għandekx aċċess għall-kitba",
     "subrooms": "Kmamar",
     "deleteSubroom": "Ħassar il-kamra",
@@ -3369,7 +3464,7 @@
     "restrictReactions": "Illimita r-reazzjonijiet għal ċerti rwoli",
     "restrictReactionsHint": "Mitfi: kull min jara post jista’ jirreaġixxi (pulzier ’il fuq, kummenti, aċċettazzjoni u rifjut). Mixgħul: il-fundatur, l-admins u r-rwoli bil-permess “Irreaġixxi għal posts” biss jistgħu jagħmlu dan.",
     "reactRestricted": "Ċerti rwoli biss jistgħu jirreaġixxu hawn.",
-    "recording": "Qed jirrekordja...",
+    "recording": "Qed jirrekordja…",
     "noMentionResults": "L-ebda membru nstab",
     "largeFileWarning": "“{{name}}” huwa ta’ {{size}} MB. Dan jista’ jieħu ftit ħin.",
     "sendAnyway": "Ibgħat xorta",
@@ -3430,7 +3525,7 @@
     "newSpace": "Spazju ġdid",
     "editChat": "Editja chat",
     "editRole": "Editja rwol",
-    "selectMember": "Agħżel membru...",
+    "selectMember": "Agħżel membru…",
     "nodesTitle": "Nodi",
     "nodesSearchPlaceholder": "Fittex nodi…",
     "nodesSearchAria": "Fittex nodi f’din il-lista",
@@ -3504,7 +3599,7 @@
     "insertContact": "Żid",
     "insertContactFailed": "It-talba lil {{name}} ma rnexxietx. Jekk jogħġbok erġa’ pprova mill-ewwel.",
     "removeContact": "Neħħi l-kuntatt",
-    "searchPlaceholder": "Fittex spazju...",
+    "searchPlaceholder": "Fittex spazju…",
     "noSearchResults": "L-ebda spazju ma nstab",
     "tags": "Tags",
     "customTag": "Oħloq tag personalizzat",
@@ -3601,8 +3696,8 @@
     "absenceTo": "Sa",
     "absenceTypeLabel": "Tip",
     "absencePeriodLabel": "Perjodu",
-    "absenceLabelPlaceholder": "Speċifika r-raġuni...",
-    "absenceNotePlaceholder": "Nota opzjonali għall-moderatur...",
+    "absenceLabelPlaceholder": "Speċifika r-raġuni…",
+    "absenceNotePlaceholder": "Nota opzjonali għall-moderatur…",
     "absenceSubmit": "Ibgħat ir-rapport",
     "absenceReported": "L-assenza ġiet irrapportata",
     "absenceStatusBoard": "Bord tal-istatus",
@@ -3655,7 +3750,7 @@
     "bookingTimePlaceholder": "eż. Tne 14:00, Tli 10:00",
     "bookingAddTime": "Żid ħin",
     "bookingRequestMessage": "Messaġġ (mhux obbligatorju)",
-    "bookingRequestMsgPlaceholder": "Informazzjoni addizzjonali...",
+    "bookingRequestMsgPlaceholder": "Informazzjoni addizzjonali…",
     "bookingRequestSubmit": "Ibgħat it-talba",
     "bookingRequestsButton": "Talbiet",
     "bookingRequestsTitle": "Talbiet li waslu",
@@ -3708,7 +3803,7 @@
     "timetableSubTeacherPlaceholder": "eż. is-Sur Camilleri",
     "timetableSubRoom": "Kamra sostituta",
     "timetableStatusNote": "Nota",
-    "timetableStatusNotePlaceholder": "Raġuni għall-kanċellazzjoni...",
+    "timetableStatusNotePlaceholder": "Raġuni għall-kanċellazzjoni…",
     "timetableCancellationAlert": "Kanċellazzjonijiet illum",
     "timetableCancellationCount": "{{count}} kanċellazzjonijiet/sostituzzjonijiet",
     "childScheduleTitle": "Ħinijiet tal-kura għal kull tifel/tifla",
@@ -3749,8 +3844,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Oħroġ mis-sejħa – {{count}} attivi",
-    "joining": "Qed jissieħeb...",
-    "leaving": "Qed joħroġ mis-sejħa...",
+    "joining": "Qed jissieħeb…",
+    "leaving": "Qed joħroġ mis-sejħa…",
     "reconnecting": "Qed terġa’ ssir il-konnessjoni …",
     "cancel": "Ikkanċella",
     "switchCamera": "Ibdel il-kamera",
@@ -3766,9 +3861,15 @@
   },
   "help": {
     "title": "Għajnuna",
+    "supportWindowFilesMissing_one": "Il-messaġġ tiegħek wasal, iżda mehmuż wieħed le. Jekk jogħġbok erġa’ ibagħtu f’messaġġ ġdid.",
+    "supportWindowFilesMissing_other": "Il-messaġġ tiegħek wasal, iżda {{count}} mehmużin le. Jekk jogħġbok erġa’ ibgħathom f’messaġġ ġdid.",
+    "supportWindowDiagnosticsOn_one": "Entrata reġistrata waħda tintbagħat bħala fajl — ma’ dan il-messaġġ biss.",
+    "supportWindowDiagnosticsOn_other": "{{count}} entrati reġistrati jintbagħtu bħala fajl — ma’ dan il-messaġġ biss.",
     "diagnostics": "Dijanjostika",
     "usage": "Użu",
     "securityFaq": "Sigurtà",
+    "licencesSameText_one": "L-istess test japplika għal komponent ieħor f’din il-lista.",
+    "licencesSameText_other": "L-istess test japplika għal {{count}} komponenti oħra f’din il-lista.",
     "emergency": "Emerġenza",
     "emergencyIntro": "Linji ta’ għajnuna esterni, issortjati skont it-tema. Ittappja n-numru tat-telefon biex iċċempel direttament.",
     "emergencyLinkChat": "Chat",
@@ -3980,6 +4081,15 @@
     "ingredientRemove": "Neħħi l-ingredjent",
     "ingredientCount_one": "{{count}} ingredjent",
     "ingredientCount": "{{count}} ingredjenti"
+  },
+  "cooking": {
+    "persons": "Għal kemm persuni?",
+    "personsLess": "Inqas persuni",
+    "personsMore": "Aktar persuni",
+    "mealShare": {
+      "sent_one": "Il-ikliet tiegħek imorru għand persuna waħda.",
+      "sent_other": "Il-ikliet tiegħek imorru għand {{count}} persuni."
+    }
   },
   "shopping": {
     "title": "Lista tax-xiri",
@@ -4282,5 +4392,21 @@
     "settingsPinTooShort_other": "Il-PIN irid mill-inqas {{count}} ċifri (numri biss).",
     "settingsPinMismatch": "Iż-żewġ kodiċi PIN ma jaqblux.",
     "settingsPinSaveFailed": "Il-PIN ma setax jiġi ssejvjat."
+  },
+  "daySettings": {
+    "unit_days_one": "jum",
+    "unit_days": "jiem",
+    "unit_weeks_one": "ġimgħa",
+    "unit_weeks": "ġimgħat",
+    "unit_months_one": "xahar",
+    "unit_months": "xhur"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Int f’spazju wieħed bil-profil ewlieni tiegħek: {{names}}.",
+    "mainHaeuser_other": "L-ispazji fejn int bil-profil ewlieni tiegħek ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} dettall",
+    "takeCount_other": "{{count}} dettalji",
+    "askDesc_one": "Ma ntużax għal xahar. Jibqa’ sakemm tħassru.",
+    "askDesc_other": "Ma ntużax għal {{count}} xhur. Jibqa’ sakemm tħassru."
   }
 }

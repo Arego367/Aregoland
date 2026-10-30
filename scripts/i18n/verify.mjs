@@ -16,7 +16,13 @@ for(const lang of files){
     if(!keys.has(k)) continue;
     const dv=deFlat[k], lv=flat[k], ev=enFlat[k];
     if(typeof dv==='string'&&typeof lv==='string'){
-      if(JSON.stringify(tokens(dv))!==JSON.stringify(tokens(lv))) tokMis.push(k);
+      // A plural form answers to its whole German group: ru/fr `_one` names
+      // {{count}} where the German `_one` says „ein" (cover 4093).
+      const grp = /^(.*)_(zero|one|two|few|many|other)$/.exec(k)?.[1];
+      if(grp){
+        const allowed = new Set(Object.keys(deFlat).filter(x=>x===grp||x.startsWith(grp+'_')&&/^(zero|one|two|few|many|other)$/.test(x.slice(grp.length+1))).flatMap(x=>tokens(deFlat[x])));
+        if(tokens(lv).some(t=>!allowed.has(t))) tokMis.push(k);
+      } else if(JSON.stringify(tokens(dv))!==JSON.stringify(tokens(lv))) tokMis.push(k);
       if(dv===lv && dv.trim()!=='' && /\p{L}/u.test(dv)) same.push(k);
       // English-fallback: value == en AND en differs from de (genuinely English, not a brand shared with de)
       else if(typeof ev==='string' && lv===ev && ev!==dv && ev.trim()!=='' && /\p{L}/u.test(ev)) sameEn.push(k);

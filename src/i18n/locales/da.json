@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Ny anmeldelse i {{name}}",
+    "reportNew_other": "{{count}} nye anmeldelser i {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Denne enhed er endnu ikke bekræftet",
     "bannerBody": "Du kan chatte, ringe og poste som normalt. Vigtige handlinger (slet konto, fjern enheder, opdel profil, værge-relationer, penge) er først mulige, når du har bekræftet denne enhed én gang via EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Indlæs original",
+    "notOnDevice": {
+      "photos_one": "Et foto ligger ikke på denne enhed.",
+      "photos_other": "{{count}} fotos ligger ikke på denne enhed."
+    },
+    "notChecked": {
+      "photos_one": "Appen kunne ikke tjekke, om fotoet ligger på denne enhed.",
+      "photos_other": "Appen kunne ikke tjekke, om de {{count}} fotos ligger på denne enhed."
+    },
     "tapToOpen": "Tryk for at åbne",
     "save": "Gem",
     "cancel": "Annuller",
     "confirm": "Bekræft",
+    "confirmSureTitle": "Er du sikker?",
+    "confirmSureBody": "Det kan ikke fortrydes.",
+    "confirmYesDelete": "Ja, slet",
     "accept": "Accepter",
     "reject": "Afvis",
+    "undo": "Fortryd",
+    "colorAmber": "Gul",
+    "colorGreen": "Grøn",
+    "colorTeal": "Turkis",
+    "colorCyan": "Himmelblå",
+    "colorBlue": "Blå",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violet",
+    "colorPink": "Pink",
+    "showPassword": "Vis adgangskode",
+    "hidePassword": "Skjul adgangskode",
+    "pickDate": "Vælg dato",
+    "minutes": "Minutter",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "ÅÅÅÅ",
     "previous": "Forrige",
     "delete": "Fjern",
     "back": "Tilbage",
@@ -32,15 +63,17 @@
     "search": "Søg",
     "edit": "Rediger",
     "done": "Færdig",
-    "loading": "Indlæser...",
+    "loading": "Indlæser…",
     "error": "Fejl",
     "retry": "Prøv igen",
     "profile": "Profil",
     "settings": "Indstillinger",
     "qrCode": "QR-kode",
+    "menu": "Menu",
     "copied": "Kopieret",
     "copy": "Kopier",
     "share": "Del",
+    "print": "Udskriv",
     "comingSoon": "{{feature}} kommer snart",
     "help": "Hjælp",
     "expandCollapse": "Fold detaljer ud eller sammen",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minutter",
     "durationUnitHours": "Timer",
     "durationUnitDays": "Dage",
-    "durationUnitAria": "{{label}} — enhed"
+    "durationUnitAria": "{{label}} — enhed",
+    "imageLoadFailed": "Billedet kunne ikke indlæses",
+    "pickYear": "Vælg år",
+    "typeYearError": "Indtast et år fra {{min}} til {{max}}."
+  },
+  "dragSort": {
+    "handle": "Flyt {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Velkommen til Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Scan denne kode med din anden enhed — enten via «Min konto → QR-kode → Scan» eller via enhedslisten med «Tilføj enhed via QR».",
     "deviceQrAlt": "QR-kode for denne enhed til tilføjelse til din konto",
     "deviceWaiting": "Venter på din anden enhed … Så snart den har scannet koden, fortsætter det automatisk her.",
+    "deviceCodeTextLabel": "Denne enheds kode",
     "deviceJoining": "Forbinder denne enhed til din konto …",
     "deviceAddError": "Det lykkedes ikke. Prøv igen — begge enheder skal være online."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} ulæste beskeder",
     "kreis": "Kreds",
     "diary": "Dagbog",
-    "unreadAria_one": "{{count}} ulæst besked"
+    "passwords": "Boks",
+    "unreadAria_one": "{{count}} ulæst besked",
+    "cooking": "Madlavning"
   },
   "kreis": {
     "title": "Kreds",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Bliver fjernet hos alle modtagere.",
     "momentRevokeAria": "Træk dette øjeblik tilbage",
     "momentPhotoFailed": "Fotoet kunne ikke behandles.",
+    "settings": {
+      "keepAllHint": "Standard. Intet flyttes ud eller gøres mindre.",
+      "keepBothHint": "Det, der sker først",
+      "keepAge3m": "3 måneder"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Ét billede",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} billeder",
+    "albumsHint": "Dine albummer. Kun du kan se dem.",
+    "tagsHint": "Kun du kan se dine nøgleord.",
+    "selectedCount_one": "Ét øjeblik valgt",
+    "selectedCount_other": "{{count}} valgt",
+    "albumSheetTitle_one": "Nyt album fra ét øjeblik",
+    "albumSheetTitle_other": "Nyt album fra {{count}} øjeblikke",
+    "tagSheetTitle_one": "Nøgleord til ét øjeblik",
+    "tagSheetTitle_other": "Nøgleord til {{count}} øjeblikke",
+    "keepNoticeBody_one": "Én original fra {{years}} flytter til din sky. Her bliver den lille udgave. Hvert øjeblik forbliver synligt.",
+    "keepNoticeBody_other": "{{count}} originaler fra {{years}} flytter til din sky. Her bliver den lille udgave. Hvert øjeblik forbliver synligt.",
+    "keepSheetYearCount_one": "Én original",
+    "keepSheetYearCount_other": "{{count}} originaler",
+    "momentsEmpty": "Endnu ingen øjeblikke i denne gruppe.",
     "composeTitle": "Del øjeblik med {{circle}}",
     "composePlaceholder": "Hvad vil du dele?",
     "composePhotoAlt": "Valgt foto",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} opslag",
     "openEntryAria": "Åbn opslag fra {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} post",
+    "filterEntries_other": "{{count}} poster",
+    "pastSummary_one": "{{count}} billet",
+    "pastSummary_other": "{{count}} billetter",
+    "cardName": "Navn",
+    "ticketDate": "Dato",
+    "fieldPassword": "Adgangskode",
+    "selectFound_one": "{{count}} konto fundet.",
+    "selectFound_other": "{{count}} konti fundet.",
+    "selectRefused_one": "{{count}} konto tæller op ved hvert login i stedet for efter uret eller er beskadiget. Den bliver i Google Authenticator.",
+    "selectRefused_other": "{{count}} konti tæller op ved hvert login i stedet for efter uret eller er beskadigede. De bliver i Google Authenticator.",
+    "selectTake_one": "Overfør {{count}}",
+    "selectTake_other": "Overfør {{count}}",
+    "doneBody_one": "{{count}} kode er nu i boksen og synkroniseres med dine andre enheder.",
+    "doneBody_other": "{{count}} koder er nu i boksen og synkroniseres med dine andre enheder."
+  },
   "format": {
     "label": "Formatering",
     "show": "Vis formatering",
@@ -656,13 +735,16 @@
       "deleteForMe": "Slet for mig",
       "deleteForBoth": "Slet for begge"
     },
+    "delivery": {
+      "announceNotDelivered": "En besked blev ikke leveret."
+    },
     "toast": {
       "copied": "Besked kopieret",
       "copyFailed": "Kopiering ikke mulig"
     },
     "search": {
       "label": "Søg i chatten",
-      "placeholder": "Søg i chatten..."
+      "placeholder": "Søg i chatten…"
     },
     "media": {
       "title": "Medier og dokumenter",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Annuller optagelse",
-      "running": "Optager..."
+      "running": "Optager…"
     },
     "emoji": {
       "insert": "Indsæt emoji"
     },
     "input": {
       "label": "Skriv besked",
-      "placeholder": "Besked...",
-      "placeholderEdit": "Rediger din besked..."
+      "placeholder": "Besked…",
+      "placeholderEdit": "Rediger din besked…"
     },
     "attach": {
       "label": "Tilføj vedhæftning",
@@ -755,7 +837,7 @@
     "keyMismatch": "Dette kontaktkort passer ikke til dets identifikation — det er muligvis blevet ændret. Tilføj det ikke, og spørg personen direkte.",
     "contactAdded": "Kontakt blev tilføjet.",
     "enterShortCode": "Indtast 6-cifret kode — modtaget via SMS, telefon eller messenger",
-    "checking": "Kontrollerer...",
+    "checking": "Kontrollerer…",
     "addContact": "Tilføj kontakt",
     "scanQRHint": "Scan den anden persons QR-kode",
     "scanQrButton": "Scan QR-kode",
@@ -900,13 +982,13 @@
     "addAddress": "Tilføj adresse",
     "editAddress": "Rediger adresse",
     "addressLabel": "Betegnelse",
-    "addressLabelPlaceholder": "f.eks. Hjem, Arbejde...",
+    "addressLabelPlaceholder": "f.eks. Hjem, Arbejde…",
     "contact": "Kontakt",
     "addContact": "Tilføj kontakt",
     "editContact": "Rediger kontakt",
     "contactType": "Type",
     "contactLabel": "Betegnelse",
-    "contactLabelPlaceholder": "f.eks. Privat, Arbejde..."
+    "contactLabelPlaceholder": "f.eks. Privat, Arbejde…"
   },
   "settings": {
     "title": "Indstillinger",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Ingen EUDI-hash gemt på denne enhed.",
     "profilesErrDelete": "Sletning af profil mislykkedes.",
     "localDeleteAction": "Slet lokalt",
+    "localDeleteOtherProfilesRescue_one": "Der ligger endnu en profil på denne enhed. Den forsvinder også — med sine nøgler. I næste trin kan du også sikkerhedskopiere den.",
+    "localDeleteOtherProfilesRescue_other": "Der ligger {{count}} andre profiler på denne enhed. De forsvinder også — med deres nøgler. I næste trin kan du også sikkerhedskopiere dem.",
     "deleteProfileBtn": "Slet",
     "localDeleteBtn": "Ryd",
     "startScreen": "Startskærm",
     "startScreenDesc": "Bestemmer hvilken visning der vises først, når appen startes.",
     "dashboardDefault": "Dashboard (standard)",
     "appearance": "Udseende",
+    "appearanceSystem": "Som enheden",
     "appearanceLight": "Lys",
     "appearanceDark": "Mørk",
     "themeAppearance": "Lys eller mørk",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Vedhæftninger",
     "gdprExportAlwaysIncluded": "altid inkluderet",
     "gdprExportNoMedia": "I dine chats er der ingen fotos eller talebeskeder.",
-    "gdprExportMissing_one": "For {{count}} besked er mediet ikke længere på denne enhed. Det kommer med som liste («fehlende-medien.txt») i arkivet — intet bliver udeladt i det stille.",
-    "gdprExportMissing_other": "For {{count}} beskeder er medierne ikke længere på denne enhed. De kommer med som liste («fehlende-medien.txt») i arkivet — intet bliver udeladt i det stille.",
+    "gdprExportMissing_one": "Til {{count}} besked er mediet ikke længere på denne enhed. Det kommer med i arkivet som en liste („fehlende-medien.txt“) — intet udelades i stilhed.",
+    "gdprExportMissing_other": "Til {{count}} beskeder er medierne ikke længere på denne enhed. De kommer med i arkivet som en liste („fehlende-medien.txt“) — intet udelades i stilhed.",
     "gdprExportMediaUnavailable": "Dine chat-medier kunne ikke læses. Eksporten indeholder dine øvrige data.",
     "gdprExportError": "Eksporten kunne ikke oprettes. Prøv venligst igen.",
     "cloudScopeTitle": "Hvad bliver synkroniseret?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Forbind enhed",
     "deviceAddPasteCancel": "Annuller",
     "deviceAddPasteInvalid": "Det er ikke en gyldig koblingskode. Kopier hele linjen fra terminalen.",
+    "childDeviceReplaceUnwitnessed_one": "Denne enhed kan ikke selv bekræfte én forvalter af {{name}} — kun serveren nævner vedkommende. Den nye telefon genkender derfor ikke vedkommende som forvalter. Denne enhed kan bekræfte en forvalter, hvis {{name}} har meldt vedkommende her, eller hvis du selv har godkendt vedkommende.",
+    "childDeviceReplaceUnwitnessed_other": "Denne enhed kan ikke selv bekræfte {{count}} forvaltere af {{name}} — kun serveren nævner dem. Den nye telefon genkender dem derfor ikke som forvaltere. Denne enhed kan bekræfte en forvalter, hvis {{name}} har meldt vedkommende her, eller hvis du selv har godkendt vedkommende.",
     "deviceRelinkApplying": "Koblingen gennemføres — appen genstarter om lidt …",
     "deviceRelinkSwitchIntro": "Denne enhed tilhører indtil videre en anden konto. Du kan nu overføre den til kontoen {{account}} — den bliver så en enhed i denne konto.",
     "deviceRelinkSwitchConfirm": "Ja, overfør enhed",
@@ -1573,7 +1660,7 @@
     "nestOptNotThis": "Ikke denne enhed",
     "nestSafetyInSync": "Synkroniseret",
     "nestSafetyWaiting": "Venter på synkronisering",
-    "nestSafetyDevices_one": "På en enhed",
+    "nestSafetyDevices_one": "På én enhed",
     "nestSafetyDevices_other": "På {{count}} enheder",
     "nestSafetyOnlyThisTitle": "Kun på denne enhed",
     "nestSafetyOnlyThis": "Ingen sikkerhedskopi på andre enheder.",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Lad stå tomt = enheden bruger den ledige plads på sin disk. Du kan f.eks. skrive 500 GB eller 2 TB for at bruge mindre plads.",
     "nestSettingsSaved": "Gemt",
     "nestSettingsSaveFailed": "Kunne ikke sende indstillingerne til enheden. Er den tilgængelig?",
+    "nestWaiting_one": "{{count}} fil venter på dette Nest.",
+    "nestWaiting_other": "{{count}} filer venter på dette Nest.",
     "nestRetrieveTitle": "Hent tilbage fra Nestet",
     "nestRetrieveSubtitle": "Hvad der ligger på lagerenheden",
     "nestRetrieveHint": "Går en enhed tabt, henter du her det, der ligger på Nestet, tilbage — fotos, videoer og dokumenter vandrer igen til denne enhed.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Fotos & videoer",
     "cloudScopePhotosHint": "Billeder og videoer fra dette felt.",
     "cloudScopeVoice": "Talebeskeder",
-    "cloudScopeVoiceHint": "Optagne talebeskeder fra dette felt."
+    "cloudScopeVoiceHint": "Optagne talebeskeder fra dette felt.",
+    "addChildRequestArrived_one": "En anmodning er kommet. Bekræft den øverst på denne side — først derefter er dit barn forbundet.",
+    "addChildRequestArrived_other": "{{count}} anmodninger er kommet. Bekræft dem øverst på denne side — først derefter er børnene forbundet.",
+    "nestManualFailed_one": "»{{names}}« kunne ikke lægges i Nestet — der var ikke plads på denne enhed, eller filen kunne ikke læses. Prøv igen.",
+    "nestManualFailed_other": "{{count}} filer kunne ikke lægges i Nestet ({{names}}) — der var ikke plads på denne enhed, eller de kunne ikke læses. Prøv igen."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-fliser",
@@ -1853,7 +1946,7 @@
       "Lø",
       "Sø"
     ],
-    "searchPlaceholder": "Søg aftaler...",
+    "searchPlaceholder": "Søg aftaler…",
     "noSearchResults": "Ingen aftale fundet",
     "searchFiltersToggle": "Vis/skjul filtre",
     "searchFilterDate": "Tidsrum",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Ugemål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dage",
-    "rewardBonusLabel": "Ugebonus (point)"
+    "rewardBonusLabel": "Ugebonus (point)",
+    "rewardNoteGoal_one": "Hver udført opgave giver ét point. Den, der på en uge får noget gjort på {{goal}} ud af 7 dage, får et bonuspoint oveni.",
+    "rewardNoteGoal_other": "Hver udført opgave giver ét point. Den, der på en uge får noget gjort på {{goal}} ud af 7 dage, får {{count}} bonuspoint oveni."
   },
   "reward": {
     "points_one": "{{count}} point",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Kamera ikke tilgængeligt — kun lyd",
     "dialing": "Sikker forbindelse oprettes …",
     "cancel": "Annuller",
-    "ringing": "Ringer...",
+    "ringing": "Ringer…",
     "acceptedConnecting": "Accepteret — forbindelse oprettes …",
     "incomingVideo": "Indgående videoopkald",
     "incomingAudio": "Indgående opkald",
     "unknownCaller": "Ukendt",
-    "connecting": "Forbindelse oprettes...",
+    "connecting": "Forbindelse oprettes…",
     "reject": "Afvis",
     "accept": "Besvar",
     "acceptVideo": "Accepter videoopkald",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Skærmen deles",
     "screenShareRemote": "{{name}} deler skærmen",
     "addParticipant": "Tilføj deltager",
-    "searchContacts": "Søg kontakter...",
+    "searchContacts": "Søg kontakter…",
     "noContactsFound": "Ingen kontakter fundet.",
     "noContacts": "Ingen kontakter.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Hvad er der nyt?",
     "publishPost": "Udgiv",
     "noPosts": "Ingen opslag endnu.",
-    "commentPlaceholder": "Kommentar...",
+    "commentPlaceholder": "Kommentar…",
     "eventDate": "Dato",
     "eventTime": "Tidspunkt",
     "eventLocation": "Sted",
-    "eventLocationPlaceholder": "f.eks. Gymnastiksalen, Lokale 3...",
+    "eventLocationPlaceholder": "f.eks. Gymnastiksalen, Lokale 3…",
     "newEvent": "Ny aftale",
     "rsvp_yes": "Ja",
     "rsvp_no": "Nej",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Besked ikke sendt. Krypteringen til denne kanal er endnu ikke klar på denne enhed — din besked bliver ikke sendt ukrypteret. Prøv igen om lidt.",
     "mlsEncryptBlocked": "Besked ikke sendt. Den sikre kryptering til dette rum er endnu ikke klar på denne enhed — din besked bliver ikke sendt ukrypteret. Prøv igen om lidt.",
     "noMessagesYet": "Ingen beskeder endnu. Skriv den første!",
-    "chatInputPlaceholder": "Skriv besked...",
+    "chatInputPlaceholder": "Skriv besked…",
     "readOnlyChat": "Kun læsning — du har ingen skriveadgang",
     "subrooms": "Underrum",
     "deleteSubroom": "Slet underrum",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Begræns reaktioner til roller",
     "restrictReactionsHint": "Fra: Alle, der ser et opslag, må reagere (tommel op, kommentere, til- og afmelde). Til: Kun grundlæggeren, Admins og roller med rettigheden «Reagere på opslag» må det.",
     "reactRestricted": "Kun bestemte roller må reagere her.",
-    "recording": "Optagelse i gang...",
+    "recording": "Optagelse i gang…",
     "noMentionResults": "Intet medlem fundet",
     "largeFileWarning": "\"{{name}}\" er {{size}} MB stor. Det kan tage lidt tid.",
     "sendAnyway": "Send alligevel",
@@ -3425,7 +3520,7 @@
     "newSpace": "Nyt Space",
     "editChat": "Rediger chat",
     "editRole": "Rediger rolle",
-    "selectMember": "Vælg medlem...",
+    "selectMember": "Vælg medlem…",
     "nodesTitle": "Knudepunkter",
     "nodesSearchPlaceholder": "Søg knudepunkter…",
     "nodesSearchAria": "Søg knudepunkter i denne liste",
@@ -3499,7 +3594,7 @@
     "insertContact": "Indsæt",
     "insertContactFailed": "Anmodning til {{name}} mislykkedes. Prøv igen med det samme.",
     "removeContact": "Fjern kontakt",
-    "searchPlaceholder": "Søg Space...",
+    "searchPlaceholder": "Søg Space…",
     "noSearchResults": "Intet Space fundet",
     "tags": "Tags",
     "customTag": "Opret eget tag",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Til",
     "absenceTypeLabel": "Type",
     "absencePeriodLabel": "Periode",
-    "absenceLabelPlaceholder": "Angiv årsag...",
-    "absenceNotePlaceholder": "Valgfri note til moderator...",
+    "absenceLabelPlaceholder": "Angiv årsag…",
+    "absenceNotePlaceholder": "Valgfri note til moderator…",
     "absenceSubmit": "Send melding",
     "absenceReported": "Fraværet er meldt",
     "absenceStatusBoard": "Statusoversigt",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "f.eks. Man 14:00, Tir 10:00",
     "bookingAddTime": "Tilføj tidspunkt",
     "bookingRequestMessage": "Besked (valgfri)",
-    "bookingRequestMsgPlaceholder": "Yderligere information...",
+    "bookingRequestMsgPlaceholder": "Yderligere information…",
     "bookingRequestSubmit": "Send anmodning",
     "bookingRequestsButton": "Anmodninger",
     "bookingRequestsTitle": "Modtagne anmodninger",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Forlad opkald – {{count}} aktive",
-    "joining": "Deltager...",
-    "leaving": "Forlader opkald...",
+    "joining": "Deltager…",
+    "leaving": "Forlader opkald…",
     "reconnecting": "Forbindelsen genoprettes …",
     "cancel": "Annuller",
     "switchCamera": "Skift kamera",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Hjælp",
+    "supportWindowFilesMissing_one": "Din besked er kommet frem, men en vedhæftning er ikke. Send den venligst igen i en ny besked.",
+    "supportWindowFilesMissing_other": "Din besked er kommet frem, men {{count}} vedhæftninger er ikke. Send dem venligst igen i en ny besked.",
+    "supportWindowDiagnosticsOn_one": "En optaget post sendes med som fil — kun med denne besked.",
+    "supportWindowDiagnosticsOn_other": "{{count}} optagne poster sendes med som fil — kun med denne besked.",
     "diagnostics": "Diagnose",
     "usage": "Betjening",
     "securityFaq": "Sikkerhed",
+    "licencesSameText_one": "Den samme tekst gælder for endnu en komponent på denne liste.",
+    "licencesSameText_other": "Den samme tekst gælder for {{count}} andre komponenter på denne liste.",
     "emergency": "Nødsituation",
     "emergencyIntro": "Eksterne hjælpe-hotlines, sorteret efter emne. Tryk på telefonnummeret for at ringe direkte op.",
     "emergencyLinkChat": "Chat",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Fjern ingrediens",
     "ingredientCount_one": "{{count}} ingrediens",
     "ingredientCount": "{{count}} ingredienser"
+  },
+  "cooking": {
+    "persons": "Til hvor mange personer?",
+    "personsLess": "Færre personer",
+    "personsMore": "Flere personer",
+    "mealShare": {
+      "sent_one": "Dine måltider går til {{count}} person.",
+      "sent_other": "Dine måltider går til {{count}} personer."
+    }
   },
   "shopping": {
     "title": "Indkøbsliste",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN skal have mindst {{count}} cifre (kun tal).",
     "settingsPinMismatch": "De to PIN-koder stemmer ikke overens.",
     "settingsPinSaveFailed": "PIN kunne ikke gemmes."
+  },
+  "daySettings": {
+    "unit_days_one": "Dag",
+    "unit_days": "Dage",
+    "unit_weeks_one": "Uge",
+    "unit_weeks": "Uger",
+    "unit_months_one": "Måned",
+    "unit_months": "Måneder"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Du er med i {{count}} hus med din hovedprofil: {{names}}.",
+    "mainHaeuser_other": "Du er med i {{count}} huse med din hovedprofil: {{names}}.",
+    "takeCount_one": "{{count}} oplysning",
+    "takeCount_other": "{{count}} oplysninger",
+    "askDesc_one": "Ikke brugt i en måned. Den bliver, indtil du sletter den.",
+    "askDesc_other": "Ikke brugt i {{count}} måneder. Den bliver, indtil du sletter den."
   }
 }

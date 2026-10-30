@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Uus kaebus majas {{name}}",
+    "reportNew_other": "{{count}} uut kaebust majas {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "See seade ei ole veel kinnitatud",
     "bannerBody": "Sa saad tavapäraselt vestelda, helistada ja postitada. Olulised toimingud (konto kustutamine, seadmete eemaldamine, profiili lahutamine, eestkostja suhted, raha) on võimalikud alles siis, kui oled selle seadme korra EUDI kaudu kinnitanud.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Laadi originaal alla",
+    "notOnDevice": {
+      "photos_one": "Üks foto ei ole selles seadmes.",
+      "photos_other": "{{count}} fotot ei ole selles seadmes."
+    },
+    "notChecked": {
+      "photos_one": "Rakendus ei saanud kontrollida, kas foto on selles seadmes.",
+      "photos_other": "Rakendus ei saanud kontrollida, kas need {{count}} fotot on selles seadmes."
+    },
     "tapToOpen": "Puuduta, et avada",
     "save": "Salvesta",
     "cancel": "Tühista",
     "confirm": "Kinnita",
+    "confirmSureTitle": "Kas oled kindel?",
+    "confirmSureBody": "Seda ei saa tagasi võtta.",
+    "confirmYesDelete": "Jah, kustuta",
     "accept": "Nõustu",
     "reject": "Keeldu",
+    "undo": "Võta tagasi",
+    "colorAmber": "Kollane",
+    "colorGreen": "Roheline",
+    "colorTeal": "Türkiis",
+    "colorCyan": "Taevasinine",
+    "colorBlue": "Sinine",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violetne",
+    "colorPink": "Roosa",
+    "showPassword": "Näita parooli",
+    "hidePassword": "Peida parool",
+    "pickDate": "Vali kuupäev",
+    "minutes": "Minutid",
+    "dateMaskDay": "PP",
+    "dateMaskMonth": "KK",
+    "dateMaskYear": "AAAA",
     "previous": "Eelmine",
     "delete": "Eemalda",
     "back": "Tagasi",
@@ -32,15 +63,17 @@
     "search": "Otsi",
     "edit": "Muuda",
     "done": "Valmis",
-    "loading": "Laadimine...",
+    "loading": "Laadimine…",
     "error": "Viga",
     "retry": "Proovi uuesti",
     "profile": "Profiil",
     "settings": "Seaded",
     "qrCode": "QR-kood",
+    "menu": "Menüü",
     "copied": "Kopeeritud",
     "copy": "Kopeeri",
     "share": "Jaga",
+    "print": "Prindi",
     "comingSoon": "{{feature}} tuleb peagi",
     "help": "Abi",
     "expandCollapse": "Ava või sulge üksikasjad",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minutid",
     "durationUnitHours": "Tunnid",
     "durationUnitDays": "Päevad",
-    "durationUnitAria": "{{label}} — ühik"
+    "durationUnitAria": "{{label}} — ühik",
+    "imageLoadFailed": "Pilti ei õnnestunud laadida",
+    "pickYear": "Vali aasta",
+    "typeYearError": "Sisesta aasta vahemikus {{min}}–{{max}}."
+  },
+  "dragSort": {
+    "handle": "Liiguta {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Tere tulemast Aregolandi",
@@ -64,6 +103,7 @@
     "deviceShowHint": "Skaneeri see kood oma teise seadmega — kas „Minu konto → QR-kood → Skaneeri\" kaudu või seadmete loendist valikuga „Lisa seade QR-koodiga\".",
     "deviceQrAlt": "Selle seadme QR-kood lisamiseks su kontole",
     "deviceWaiting": "Ootan su teist seadet … Niipea kui see koodi skaneerib, jätkub siin automaatselt.",
+    "deviceCodeTextLabel": "Selle seadme kood",
     "deviceJoining": "Ühendan seda seadet su kontoga …",
     "deviceAddError": "See ei õnnestunud. Palun proovi uuesti — mõlemad seadmed peavad olema võrgus."
   },
@@ -83,7 +123,9 @@
     "unreadAria_other": "{{count}} lugemata sõnumit",
     "kreis": "Ring",
     "diary": "Päevik",
-    "unreadAria_one": "{{count}} lugemata sõnum"
+    "passwords": "Seif",
+    "unreadAria_one": "{{count}} lugemata sõnum",
+    "cooking": "Kokkamine"
   },
   "kreis": {
     "title": "Ring",
@@ -94,6 +136,26 @@
     "momentRevokeHint": "Eemaldatakse kõigilt saajatelt.",
     "momentRevokeAria": "Võta see hetk tagasi",
     "momentPhotoFailed": "Fotot ei õnnestunud töödelda.",
+    "settings": {
+      "keepAllHint": "Vaikimisi. Midagi ei teisaldata ega vähendata.",
+      "keepBothHint": "See, mis juhtub varem",
+      "keepAge3m": "3 kuud"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Üks pilt",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} pilti",
+    "albumsHint": "Sinu albumid. Ainult sina näed neid.",
+    "tagsHint": "Ainult sina näed oma märksõnu.",
+    "selectedCount_one": "Üks hetk valitud",
+    "selectedCount_other": "{{count}} valitud",
+    "albumSheetTitle_one": "Uus album ühest hetkest",
+    "albumSheetTitle_other": "Uus album {{count}} hetkest",
+    "tagSheetTitle_one": "Märksõna ühele hetkele",
+    "tagSheetTitle_other": "Märksõna {{count}} hetkele",
+    "keepNoticeBody_one": "Üks originaal ({{years}}) läheb sinu pilve. Siia jääb väike versioon. Iga hetk jääb nähtavaks.",
+    "keepNoticeBody_other": "{{count}} originaali ({{years}}) läheb sinu pilve. Siia jääb väike versioon. Iga hetk jääb nähtavaks.",
+    "keepSheetYearCount_one": "Üks originaal",
+    "keepSheetYearCount_other": "{{count}} originaali",
+    "momentsEmpty": "Selles rühmas pole veel hetki.",
     "composeTitle": "Jaga hetke: {{circle}}",
     "composePlaceholder": "Mida soovid jagada?",
     "composePhotoAlt": "Valitud foto",
@@ -422,6 +484,23 @@
     "entriesSummary_other": "{{count}} kannet",
     "openEntryAria": "Ava kanne: {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} kirje",
+    "filterEntries_other": "{{count}} kirjet",
+    "pastSummary_one": "{{count}} pilet",
+    "pastSummary_other": "{{count}} piletit",
+    "cardName": "Nimi",
+    "ticketDate": "Kuupäev",
+    "fieldPassword": "Parool",
+    "selectFound_one": "Leiti {{count}} konto.",
+    "selectFound_other": "Leiti {{count}} kontot.",
+    "selectRefused_one": "{{count}} konto loendab iga sisselogimisega edasi, selle asemel et kella järgi käia, või on rikutud. See jääb Google Authenticatori.",
+    "selectRefused_other": "{{count}} kontot loendavad iga sisselogimisega edasi, selle asemel et kella järgi käia, või on rikutud. Need jäävad Google Authenticatori.",
+    "selectTake_one": "Võta üle {{count}}",
+    "selectTake_other": "Võta üle {{count}}",
+    "doneBody_one": "{{count}} kood on nüüd seifis ja sünkroonitakse sinu teiste seadmetega.",
+    "doneBody_other": "{{count}} koodi on nüüd seifis ja sünkroonitakse sinu teiste seadmetega."
+  },
   "format": {
     "label": "Vormindus",
     "show": "Näita vormindust",
@@ -657,13 +736,16 @@
       "deleteForMe": "Kustuta minu jaoks",
       "deleteForBoth": "Kustuta mõlema jaoks"
     },
+    "delivery": {
+      "announceNotDelivered": "Üks sõnum jäi kohale toimetamata."
+    },
     "toast": {
       "copied": "Sõnum kopeeritud",
       "copyFailed": "Kopeerimine ebaõnnestus"
     },
     "search": {
       "label": "Otsi vestlusest",
-      "placeholder": "Otsi vestlusest..."
+      "placeholder": "Otsi vestlusest…"
     },
     "media": {
       "title": "Meedia ja dokumendid",
@@ -695,15 +777,15 @@
     },
     "recording": {
       "cancel": "Tühista salvestamine",
-      "running": "Salvestamine..."
+      "running": "Salvestamine…"
     },
     "emoji": {
       "insert": "Lisa emoji"
     },
     "input": {
       "label": "Kirjuta sõnum",
-      "placeholder": "Sõnum...",
-      "placeholderEdit": "Muuda oma sõnumit..."
+      "placeholder": "Sõnum…",
+      "placeholderEdit": "Muuda oma sõnumit…"
     },
     "attach": {
       "label": "Lisa manus",
@@ -756,7 +838,7 @@
     "keyMismatch": "See kontaktkaart ei sobi oma tunnusega — seda on võib-olla muudetud. Palun ära lisa ja küsi otse selle inimese käest.",
     "contactAdded": "Kontakt lisatud.",
     "enterShortCode": "Sisesta 6-kohaline kood — saadud SMS-i, telefoni või messengeri teel",
-    "checking": "Kontrollimine...",
+    "checking": "Kontrollimine…",
     "addContact": "Lisa kontakt",
     "scanQRHint": "Skanni teise isiku QR-koodi",
     "scanQrButton": "Skaneeri QR-kood",
@@ -901,13 +983,13 @@
     "addAddress": "Lisa aadress",
     "editAddress": "Muuda aadressi",
     "addressLabel": "Nimetus",
-    "addressLabelPlaceholder": "nt Kodu, Töö...",
+    "addressLabelPlaceholder": "nt Kodu, Töö…",
     "contact": "Kontakt",
     "addContact": "Lisa kontakt",
     "editContact": "Muuda kontakti",
     "contactType": "Tüüp",
     "contactLabel": "Nimetus",
-    "contactLabelPlaceholder": "nt Isiklik, Töö..."
+    "contactLabelPlaceholder": "nt Isiklik, Töö…"
   },
   "settings": {
     "title": "Seaded",
@@ -1071,12 +1153,15 @@
     "profilesErrNoEudi": "Sellel seadmel ei ole EUDI-räsi salvestatud.",
     "profilesErrDelete": "Profiili kustutamine ebaõnnestus.",
     "localDeleteAction": "Kustuta kohapeal",
+    "localDeleteOtherProfilesRescue_one": "Selles seadmes on veel üks profiil. See kaob samuti — koos oma võtmetega. Järgmises etapis saad ka selle varundada.",
+    "localDeleteOtherProfilesRescue_other": "Selles seadmes on veel {{count}} profiili. Need kaovad samuti — koos oma võtmetega. Järgmises etapis saad ka need varundada.",
     "deleteProfileBtn": "Kustuta",
     "localDeleteBtn": "Tühjenda",
     "startScreen": "Avakuva",
     "startScreenDesc": "Määrab, millist vaadet näidatakse rakenduse käivitamisel esimesena.",
     "dashboardDefault": "Töölaud (vaikimisi)",
     "appearance": "Välimus",
+    "appearanceSystem": "Nagu seade",
     "appearanceLight": "Hele",
     "appearanceDark": "Tume",
     "themeAppearance": "Hele või tume",
@@ -1420,8 +1505,8 @@
     "gdprExportFiles": "Manused",
     "gdprExportAlwaysIncluded": "alati kaasas",
     "gdprExportNoMedia": "Sinu vestlustes pole fotosid ega häälsõnumeid.",
-    "gdprExportMissing_one": "{{count}} sõnumi puhul ei ole meedium enam sellel seadmel. See läheb arhiivi nimekirjana („fehlende-medien.txt“) — midagi ei jäeta vaikselt kõrvale.",
-    "gdprExportMissing_other": "{{count}} sõnumi puhul ei ole meediumid enam sellel seadmel. Need lähevad arhiivi nimekirjana („fehlende-medien.txt“) — midagi ei jäeta vaikselt kõrvale.",
+    "gdprExportMissing_one": "{{count}} sõnumi meediat ei ole enam selles seadmes. See lisatakse arhiivi loendina („fehlende-medien.txt“) — midagi ei jäeta vaikselt välja.",
+    "gdprExportMissing_other": "{{count}} sõnumi meediafaile ei ole enam selles seadmes. Need lisatakse arhiivi loendina („fehlende-medien.txt“) — midagi ei jäeta vaikselt välja.",
     "gdprExportMediaUnavailable": "Sinu vestluste meediumeid ei õnnestunud lugeda. Eksport sisaldab sinu ülejäänud andmeid.",
     "gdprExportError": "Eksporti ei õnnestunud luua. Palun proovi uuesti.",
     "cloudScopeTitle": "Mida sünkroonitakse?",
@@ -1530,6 +1615,8 @@
     "deviceAddPasteConnect": "Ühenda seade",
     "deviceAddPasteCancel": "Tühista",
     "deviceAddPasteInvalid": "See ei ole kehtiv sidumiskood. Palun kopeeri terminalist kogu rida.",
+    "childDeviceReplaceUnwitnessed_one": "See seade ei saa ise kinnitada üht kasutaja {{name}} eestkostjat — teda nimetab ainult server. Seepärast ei tunne uus telefon teda eestkostjana ära. See seade saab eestkostja kinnitada, kui {{name}} on ta siia teatanud või oled ise temaga nõustunud.",
+    "childDeviceReplaceUnwitnessed_other": "See seade ei saa ise kinnitada kasutaja {{name}} {{count}} eestkostjat — neid nimetab ainult server. Seepärast ei tunne uus telefon neid eestkostjatena ära. See seade saab eestkostja kinnitada, kui {{name}} on ta siia teatanud või oled ise temaga nõustunud.",
     "deviceRelinkApplying": "Sidumine rakendatakse — rakendus käivitub kohe uuesti …",
     "deviceRelinkSwitchIntro": "See seade kuulub praegu teisele kontole. Saad selle nüüd üle viia kontosse {{account}} — sellest saab siis selle konto seade.",
     "deviceRelinkSwitchConfirm": "Jah, vii seade üle",
@@ -1621,6 +1708,8 @@
     "nestSettingsLimitHint": "Tühjaks jätmine = seade kasutab oma ketta vaba ruumi. Võid sisestada nt 500 GB või 2 TB, et kasutada vähem ruumi.",
     "nestSettingsSaved": "Salvestatud",
     "nestSettingsSaveFailed": "Seadeid ei õnnestunud seadmesse saata. Kas see on kättesaadav?",
+    "nestWaiting_one": "{{count}} fail ootab seda Nesti.",
+    "nestWaiting_other": "{{count}} faili ootavad seda Nesti.",
     "nestRetrieveTitle": "Too Nestist tagasi",
     "nestRetrieveSubtitle": "Mis on salvestusseadmes",
     "nestRetrieveHint": "Kui seade läheb kaotsi, tood siin tagasi selle, mis on Nestis — fotod, videod ja dokumendid liiguvad taas sellesse seadmesse.",
@@ -1700,7 +1789,11 @@
     "cloudScopePhotos": "Fotod ja videod",
     "cloudScopePhotosHint": "Pildid ja videod sellelt kaardilt.",
     "cloudScopeVoice": "Häälsõnumid",
-    "cloudScopeVoiceHint": "Selle kaardi salvestatud häälsõnumid."
+    "cloudScopeVoiceHint": "Selle kaardi salvestatud häälsõnumid.",
+    "addChildRequestArrived_one": "Saabus taotlus. Kinnita see selle lehe ülaosas — alles siis on sinu laps seotud.",
+    "addChildRequestArrived_other": "Saabus {{count}} taotlust. Kinnita need selle lehe ülaosas — alles siis on lapsed seotud.",
+    "nestManualFailed_one": "„{{names}}“ ei õnnestunud Nesti panna — selles seadmes polnud ruumi või faili ei saanud lugeda. Proovi uuesti.",
+    "nestManualFailed_other": "{{count}} faili ei õnnestunud Nesti panna ({{names}}) — selles seadmes polnud ruumi või neid ei saanud lugeda. Proovi uuesti."
   },
   "startScreen": {
     "tilesTitle": "Töölaua plaadid",
@@ -1856,7 +1949,7 @@
       "L",
       "P"
     ],
-    "searchPlaceholder": "Otsi sündmusi...",
+    "searchPlaceholder": "Otsi sündmusi…",
     "noSearchResults": "Sündmust ei leitud",
     "searchFiltersToggle": "Näita/peida filtrid",
     "searchFilterDate": "Ajavahemik",
@@ -2108,7 +2201,9 @@
     "rewardGoalLabel": "Nädalaeesmärk",
     "rewardGoalDays_one": "{{count}} päev",
     "rewardGoalDays_other": "{{count}} päeva",
-    "rewardBonusLabel": "Nädalaboonus (punktid)"
+    "rewardBonusLabel": "Nädalaboonus (punktid)",
+    "rewardNoteGoal_one": "Iga tehtud ülesanne annab ühe punkti. Kes saab nädala jooksul midagi tehtud {{goal}} päeval 7-st, saab lisaks ühe boonuspunkti.",
+    "rewardNoteGoal_other": "Iga tehtud ülesanne annab ühe punkti. Kes saab nädala jooksul midagi tehtud {{goal}} päeval 7-st, saab lisaks {{count}} boonuspunkti."
   },
   "reward": {
     "points_one": "{{count}} punkt",
@@ -2132,12 +2227,12 @@
     "cameraUnavailable": "Kaamera pole saadaval — ainult heli",
     "dialing": "Turvalist ühendust luuakse …",
     "cancel": "Tühista",
-    "ringing": "Heliseb...",
+    "ringing": "Heliseb…",
     "acceptedConnecting": "Vastu võetud — ühendust luuakse …",
     "incomingVideo": "Sissetulev videokõne",
     "incomingAudio": "Sissetulev kõne",
     "unknownCaller": "Tundmatu",
-    "connecting": "Ühenduse loomine...",
+    "connecting": "Ühenduse loomine…",
     "reject": "Keeldu",
     "accept": "Vasta",
     "acceptVideo": "Võta videokõne vastu",
@@ -2148,7 +2243,7 @@
     "screenShareActive": "Ekraani jagatakse",
     "screenShareRemote": "{{name}} jagab ekraani",
     "addParticipant": "Lisa osaleja",
-    "searchContacts": "Otsi kontakte...",
+    "searchContacts": "Otsi kontakte…",
     "noContactsFound": "Kontakte ei leitud.",
     "noContacts": "Kontaktid puuduvad.",
     "recordStart": "Alusta salvestust",
@@ -3277,11 +3372,11 @@
     "postTextPlaceholder": "Mis on uut?",
     "publishPost": "Avalda",
     "noPosts": "Postitused puuduvad.",
-    "commentPlaceholder": "Kommentaar...",
+    "commentPlaceholder": "Kommentaar…",
     "eventDate": "Kuupäev",
     "eventTime": "Kellaaeg",
     "eventLocation": "Koht",
-    "eventLocationPlaceholder": "nt Spordisaal, Ruum 3...",
+    "eventLocationPlaceholder": "nt Spordisaal, Ruum 3…",
     "newEvent": "Uus sündmus",
     "rsvp_yes": "Jah",
     "rsvp_no": "Ei",
@@ -3313,7 +3408,7 @@
     "encryptBlocked": "Sõnumit ei saadetud. Selle kanali krüpteerimine ei ole sellel seadmel veel valmis — sinu sõnumit ei saadeta krüpteerimata kujul. Proovi kohe uuesti.",
     "mlsEncryptBlocked": "Sõnumit ei saadetud. Selle toa turvaline krüpteerimine ei ole sellel seadmel veel valmis — sinu sõnumit ei saadeta krüpteerimata kujul. Proovi kohe uuesti.",
     "noMessagesYet": "Sõnumeid pole veel. Kirjuta esimesena!",
-    "chatInputPlaceholder": "Kirjuta sõnum...",
+    "chatInputPlaceholder": "Kirjuta sõnum…",
     "readOnlyChat": "Ainult lugemine — sul puudub kirjutamisõigus",
     "subrooms": "Alamruumid",
     "deleteSubroom": "Kustuta alamruum",
@@ -3368,7 +3463,7 @@
     "restrictReactions": "Reageerimine piiratud rollidega",
     "restrictReactionsHint": "Väljas: reageerida tohib igaüks, kes postitust näeb (pöial püsti, kommenteerimine, osalemise kinnitamine ja äraütlemine). Sees: seda tohivad ainult asutaja, administraatorid ja rollid, millel on õigus „Reageeri postitustele“.",
     "reactRestricted": "Siin tohivad reageerida ainult teatud rollid.",
-    "recording": "Salvestamine käib...",
+    "recording": "Salvestamine käib…",
     "noMentionResults": "Liiget ei leitud",
     "largeFileWarning": "\"{{name}}\" on {{size}} MB suur. See võib veidi aega võtta.",
     "sendAnyway": "Saada siiski",
@@ -3429,7 +3524,7 @@
     "newSpace": "Uus maja",
     "editChat": "Muuda vestlust",
     "editRole": "Muuda rolli",
-    "selectMember": "Vali liige...",
+    "selectMember": "Vali liige…",
     "nodesTitle": "Sõlmed",
     "nodesSearchPlaceholder": "Otsi sõlme…",
     "nodesSearchAria": "Otsi sõlme sellest loendist",
@@ -3503,7 +3598,7 @@
     "insertContact": "Lisa",
     "insertContactFailed": "Päring kasutajale {{name}} ei õnnestunud. Palun proovi kohe uuesti.",
     "removeContact": "Eemalda kontakt",
-    "searchPlaceholder": "Otsi maja...",
+    "searchPlaceholder": "Otsi maja…",
     "noSearchResults": "Maja ei leitud",
     "tags": "Sildid",
     "customTag": "Loo kohandatud silt",
@@ -3600,8 +3695,8 @@
     "absenceTo": "Kuni",
     "absenceTypeLabel": "Tüüp",
     "absencePeriodLabel": "Periood",
-    "absenceLabelPlaceholder": "Märgi põhjus...",
-    "absenceNotePlaceholder": "Valikuline märkus moderaatorile...",
+    "absenceLabelPlaceholder": "Märgi põhjus…",
+    "absenceNotePlaceholder": "Valikuline märkus moderaatorile…",
     "absenceSubmit": "Saada teade",
     "absenceReported": "Puudumine on teatatud",
     "absenceStatusBoard": "Olekutahvel",
@@ -3654,7 +3749,7 @@
     "bookingTimePlaceholder": "nt E 14:00, T 10:00",
     "bookingAddTime": "Lisa sooviaeg",
     "bookingRequestMessage": "Sõnum (valikuline)",
-    "bookingRequestMsgPlaceholder": "Lisainfo...",
+    "bookingRequestMsgPlaceholder": "Lisainfo…",
     "bookingRequestSubmit": "Saada soov",
     "bookingRequestsButton": "Päringud",
     "bookingRequestsTitle": "Saabunud päringud",
@@ -3707,7 +3802,7 @@
     "timetableSubTeacherPlaceholder": "nt õp Saar",
     "timetableSubRoom": "Asendusruum",
     "timetableStatusNote": "Märkus",
-    "timetableStatusNotePlaceholder": "Tühistamise põhjus...",
+    "timetableStatusNotePlaceholder": "Tühistamise põhjus…",
     "timetableCancellationAlert": "Tänased tühistamised",
     "timetableCancellationCount": "{{count}} tühistamist/asendust",
     "childScheduleTitle": "Hoiuajad lapse kohta",
@@ -3748,8 +3843,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Lahku kõnest – {{count}} aktiivne",
-    "joining": "Liitub...",
-    "leaving": "Lahkub kõnest...",
+    "joining": "Liitub…",
+    "leaving": "Lahkub kõnest…",
     "reconnecting": "Ühendust taastatakse …",
     "cancel": "Tühista",
     "switchCamera": "Vaheta kaamerat",
@@ -3765,9 +3860,15 @@
   },
   "help": {
     "title": "Abi",
+    "supportWindowFilesMissing_one": "Sinu sõnum jõudis kohale, kuid üks manus mitte. Saada see palun uue sõnumiga uuesti.",
+    "supportWindowFilesMissing_other": "Sinu sõnum jõudis kohale, kuid {{count}} manust mitte. Saada need palun uue sõnumiga uuesti.",
+    "supportWindowDiagnosticsOn_one": "Üks salvestatud kirje läheb failina kaasa — ainult selle sõnumiga.",
+    "supportWindowDiagnosticsOn_other": "{{count}} salvestatud kirjet läheb failina kaasa — ainult selle sõnumiga.",
     "diagnostics": "Diagnostika",
     "usage": "Kasutamine",
     "securityFaq": "Turvalisus",
+    "licencesSameText_one": "Sama tekst kehtib selle loendi veel ühe komponendi kohta.",
+    "licencesSameText_other": "Sama tekst kehtib selle loendi veel {{count}} komponendi kohta.",
     "emergency": "Hädaabi",
     "emergencyIntro": "Välised abiliinid, sorditud teemade järgi. Telefoninumbri puudutamine helistab otse.",
     "emergencyLinkChat": "Vestlus",
@@ -3979,6 +4080,15 @@
     "ingredientRemove": "Eemalda koostisosa",
     "ingredientCount_one": "{{count}} koostisosa",
     "ingredientCount": "{{count}} koostisosa"
+  },
+  "cooking": {
+    "persons": "Mitmele inimesele?",
+    "personsLess": "Vähem inimesi",
+    "personsMore": "Rohkem inimesi",
+    "mealShare": {
+      "sent_one": "Sinu toidukorrad lähevad {{count}} inimesele.",
+      "sent_other": "Sinu toidukorrad lähevad {{count}} inimesele."
+    }
   },
   "shopping": {
     "title": "Ostunimekiri",
@@ -4281,5 +4391,21 @@
     "settingsPinTooShort_other": "PIN vajab vähemalt {{count}} numbrit (ainult numbrid).",
     "settingsPinMismatch": "Need kaks PIN-i ei kattu.",
     "settingsPinSaveFailed": "PIN-i ei õnnestunud salvestada."
+  },
+  "daySettings": {
+    "unit_days_one": "Päev",
+    "unit_days": "Päeva",
+    "unit_weeks_one": "Nädal",
+    "unit_weeks": "Nädalat",
+    "unit_months_one": "Kuu",
+    "unit_months": "Kuud"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Oma põhiprofiiliga oled {{count}} majas: {{names}}.",
+    "mainHaeuser_other": "Oma põhiprofiiliga oled {{count}} majas: {{names}}.",
+    "takeCount_one": "{{count}} andmeüksus",
+    "takeCount_other": "{{count}} andmeüksust",
+    "askDesc_one": "Pole kuu aega kasutatud. See jääb alles, kuni sa selle kustutad.",
+    "askDesc_other": "Pole {{count}} kuud kasutatud. See jääb alles, kuni sa selle kustutad."
   }
 }

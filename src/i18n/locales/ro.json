@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Raportare nouă în {{name}}",
+    "reportNew_other": "Raportări noi în {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Acest dispozitiv nu este încă confirmat",
     "bannerBody": "Poți discuta, suna și posta normal. Acțiunile importante (ștergerea contului, eliminarea dispozitivelor, separarea profilului, relațiile de tutore, banii) sunt posibile abia după ce confirmi acest dispozitiv o dată prin EUDI.",
@@ -18,19 +22,31 @@
   },
   "common": {
     "loadOriginal": "Încarcă originalul",
+    "notOnDevice": {
+      "photos_one": "O fotografie nu se află pe acest dispozitiv.",
+      "photos_other": "{{count}} fotografii nu se află pe acest dispozitiv."
+    },
+    "notChecked": {
+      "photos_one": "Aplicația nu a putut verifica dacă fotografia se află pe acest dispozitiv.",
+      "photos_other": "Aplicația nu a putut verifica dacă cele {{count}} fotografii se află pe acest dispozitiv."
+    },
     "tapToOpen": "Atinge pentru a deschide",
     "open": "Deschide",
     "save": "Salvează",
     "cancel": "Anulează",
     "confirm": "Confirmă",
+    "confirmSureTitle": "Ești sigur?",
+    "confirmSureBody": "Acțiunea nu poate fi anulată.",
+    "confirmYesDelete": "Da, șterge",
     "accept": "Acceptă",
     "reject": "Refuză",
+    "undo": "Anulează",
     "clearSearch": "Golește căutarea",
     "selectAll": "Selectează tot",
     "colorAmber": "Galben",
     "colorGreen": "Verde",
     "colorTeal": "Turcoaz",
-    "colorCyan": "Azuriu",
+    "colorCyan": "Bleu",
     "colorBlue": "Albastru",
     "colorIndigo": "Indigo",
     "colorViolet": "Violet",
@@ -59,7 +75,7 @@
     "search": "Caută",
     "edit": "Editează",
     "done": "Gata",
-    "loading": "Se încarcă...",
+    "loading": "Se încarcă…",
     "error": "Eroare",
     "retry": "Încearcă din nou",
     "profile": "Profil",
@@ -69,6 +85,7 @@
     "copied": "Copiat",
     "copy": "Copiază",
     "share": "Distribuie",
+    "print": "Tipărește",
     "comingSoon": "{{feature}} în curând",
     "help": "Ajutor",
     "expandCollapse": "Extinde sau restrânge detaliile",
@@ -79,7 +96,10 @@
     "durationUnitHours": "Ore",
     "durationUnitDays": "Zile",
     "durationUnitAria": "{{label}} — unitate",
-    "change": "Modifică"
+    "change": "Modifică",
+    "imageLoadFailed": "Imaginea nu a putut fi încărcată",
+    "pickYear": "Alege anul",
+    "typeYearError": "Introdu un an între {{min}} și {{max}}."
   },
   "dragSort": {
     "handle": "Mută {{name}}",
@@ -102,6 +122,7 @@
     "deviceShowHint": "Scanează acest cod cu celălalt dispozitiv al tău — pentru contul tău propriu prin «Contul meu → Cod QR → Scanează» sau din lista de dispozitive, ca părinte prin «Cerc → Copil → Administrează → Dispozitive».",
     "deviceQrAlt": "Codul QR al acestui dispozitiv pentru adăugare la contul tău",
     "deviceWaiting": "Se așteaptă celălalt dispozitiv al tău … De îndată ce scanează codul, continuă automat aici.",
+    "deviceCodeTextLabel": "Codul acestui dispozitiv",
     "deviceJoining": "Se conectează acest dispozitiv la contul tău …",
     "deviceAddError": "Nu a funcționat. Te rugăm să încerci din nou — ambele dispozitive trebuie să fie online.",
     "doorRecoverTitle": "Recuperează contul",
@@ -138,7 +159,9 @@
     "unreadAria_other": "{{count}} mesaje necitite",
     "kreis": "Cerc",
     "diary": "Jurnal",
-    "unreadAria_one": "{{count}} mesaj necitit"
+    "passwords": "Seif",
+    "unreadAria_one": "{{count}} mesaj necitit",
+    "cooking": "Gătit"
   },
   "kreis": {
     "title": "Cerc",
@@ -149,6 +172,26 @@
     "momentRevokeHint": "Va fi eliminat la toți destinatarii.",
     "momentRevokeAria": "Retrage acest moment",
     "momentPhotoFailed": "Poza nu a putut fi procesată.",
+    "settings": {
+      "keepAllHint": "Implicit. Nimic nu este mutat sau micșorat.",
+      "keepBothHint": "Ce se întâmplă mai întâi",
+      "keepAge3m": "3 luni"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · O imagine",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · Imagini: {{count}}",
+    "albumsHint": "Albumele tale. Doar tu le vezi.",
+    "tagsHint": "Doar tu îți vezi cuvintele-cheie.",
+    "selectedCount_one": "Un moment selectat",
+    "selectedCount_other": "{{count}} selectate",
+    "albumSheetTitle_one": "Album nou dintr-un moment",
+    "albumSheetTitle_other": "Album nou din {{count}} momente",
+    "tagSheetTitle_one": "Cuvânt-cheie pentru un moment",
+    "tagSheetTitle_other": "Cuvânt-cheie pentru {{count}} momente",
+    "keepNoticeBody_one": "Un original din {{years}} ajunge în norul tău. Aici rămâne versiunea mică. Fiecare moment rămâne vizibil.",
+    "keepNoticeBody_other": "Originalele din {{years}} ({{count}}) ajung în norul tău. Aici rămâne versiunea mică. Fiecare moment rămâne vizibil.",
+    "keepSheetYearCount_one": "Un original",
+    "keepSheetYearCount_other": "{{count}} originale",
+    "momentsEmpty": "Încă nu există momente în acest grup.",
     "composeTitle": "Distribuie un moment către {{circle}}",
     "composePlaceholder": "Ce vrei să distribui?",
     "composePhotoAlt": "Poza aleasă",
@@ -479,6 +522,23 @@
     "entriesSummary_other": "{{count}} însemnări",
     "openEntryAria": "Deschide însemnarea din {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} intrare",
+    "filterEntries_other": "{{count}} intrări",
+    "pastSummary_one": "{{count}} bilet",
+    "pastSummary_other": "{{count}} bilete",
+    "cardName": "Nume",
+    "ticketDate": "Data",
+    "fieldPassword": "Parolă",
+    "selectFound_one": "{{count}} cont găsit.",
+    "selectFound_other": "{{count}} conturi găsite.",
+    "selectRefused_one": "{{count}} cont avansează la fiecare autentificare în loc să urmeze ceasul sau este deteriorat. Rămâne în Google Authenticator.",
+    "selectRefused_other": "{{count}} conturi avansează la fiecare autentificare în loc să urmeze ceasul sau sunt deteriorate. Rămân în Google Authenticator.",
+    "selectTake_one": "Preia {{count}}",
+    "selectTake_other": "Preia {{count}}",
+    "doneBody_one": "{{count}} cod este acum în seif și se sincronizează cu celelalte dispozitive ale tale.",
+    "doneBody_other": "{{count}} coduri sunt acum în seif și se sincronizează cu celelalte dispozitive ale tale."
+  },
   "format": {
     "label": "Formatare",
     "show": "Arată formatarea",
@@ -741,13 +801,16 @@
       "deleteForMe": "Șterge pentru mine",
       "deleteForBoth": "Șterge pentru amândoi"
     },
+    "delivery": {
+      "announceNotDelivered": "Un mesaj nu a fost livrat."
+    },
     "toast": {
       "copied": "Mesaj copiat",
       "copyFailed": "Copierea nu este posibilă"
     },
     "search": {
       "label": "Caută în chat",
-      "placeholder": "Caută în chat..."
+      "placeholder": "Caută în chat…"
     },
     "media": {
       "title": "Media și documente",
@@ -779,15 +842,15 @@
     },
     "recording": {
       "cancel": "Anulează înregistrarea",
-      "running": "Se înregistrează..."
+      "running": "Se înregistrează…"
     },
     "emoji": {
       "insert": "Inserează un emoji"
     },
     "input": {
       "label": "Scrie un mesaj",
-      "placeholder": "Mesaj...",
-      "placeholderEdit": "Editează-ți mesajul..."
+      "placeholder": "Mesaj…",
+      "placeholderEdit": "Editează-ți mesajul…"
     },
     "attach": {
       "label": "Adaugă un atașament",
@@ -840,7 +903,7 @@
     "keyMismatch": "Această carte de contact nu se potrivește cu identificatorul ei — este posibil să fi fost modificată. Te rugăm să nu o adaugi și să întrebi direct persoana.",
     "contactAdded": "Contact adăugat.",
     "enterShortCode": "Introdu codul de 6 cifre — primit prin SMS, telefon sau messenger",
-    "checking": "Se verifică...",
+    "checking": "Se verifică…",
     "addContact": "Adaugă contact",
     "scanQRHint": "Scanează codul QR (sau codul scurt) al celeilalte persoane",
     "scanQrButton": "Scanează codul QR",
@@ -1018,13 +1081,13 @@
     "addAddress": "Adaugă adresă",
     "editAddress": "Editează adresa",
     "addressLabel": "Etichetă",
-    "addressLabelPlaceholder": "de ex. Acasă, Serviciu...",
+    "addressLabelPlaceholder": "de ex. Acasă, Serviciu…",
     "contact": "Contact",
     "addContact": "Adaugă contact",
     "editContact": "Editează contact",
     "contactType": "Tip",
     "contactLabel": "Etichetă",
-    "contactLabelPlaceholder": "de ex. Personal, Serviciu..."
+    "contactLabelPlaceholder": "de ex. Personal, Serviciu…"
   },
   "settings": {
     "title": "Setări",
@@ -1226,12 +1289,15 @@
     "profilesErrNoEudi": "Niciun EUDI-Hash stocat pe acest dispozitiv.",
     "profilesErrDelete": "Ștergerea profilului a eșuat.",
     "localDeleteAction": "Șterge local",
+    "localDeleteOtherProfilesRescue_one": "Pe acest dispozitiv mai există un profil. Se șterge și el — împreună cu cheile sale. La pasul următor îl poți salva și pe el.",
+    "localDeleteOtherProfilesRescue_other": "Pe acest dispozitiv mai există {{count}} profiluri. Se șterg și ele — împreună cu cheile lor. La pasul următor le poți salva și pe ele.",
     "deleteProfileBtn": "Șterge",
     "localDeleteBtn": "Golește",
     "startScreen": "Ecran de start",
     "startScreenDesc": "Stabilește care vizualizare este afișată prima la pornirea aplicației.",
     "dashboardDefault": "Prezentare generală",
     "appearance": "Aspect",
+    "appearanceSystem": "Ca dispozitivul",
     "appearanceLight": "Deschis",
     "appearanceDark": "Întunecat",
     "themeAppearance": "Deschis sau întunecat",
@@ -1637,8 +1703,8 @@
     "gdprExportFiles": "Atașamente",
     "gdprExportAlwaysIncluded": "mereu inclus",
     "gdprExportNoMedia": "În conversațiile tale nu sunt fotografii sau mesaje vocale.",
-    "gdprExportMissing_one": "Pentru {{count}} mesaj, fișierul media nu mai este pe acest dispozitiv. Apare ca listă (« fehlende-medien.txt ») în arhivă — nimic nu este omis pe tăcute.",
-    "gdprExportMissing_other": "Pentru {{count}} mesaje, fișierele media nu mai sunt pe acest dispozitiv. Apar ca listă (« fehlende-medien.txt ») în arhivă — nimic nu este omis pe tăcute.",
+    "gdprExportMissing_one": "Pentru {{count}} mesaj, fișierul media nu mai este pe acest dispozitiv. Ajunge în arhivă ca listă („fehlende-medien.txt”) — nimic nu este omis pe tăcute.",
+    "gdprExportMissing_other": "Pentru {{count}} mesaje, fișierele media nu mai sunt pe acest dispozitiv. Ajung în arhivă ca listă („fehlende-medien.txt”) — nimic nu este omis pe tăcute.",
     "gdprExportMediaUnavailable": "Fișierele media din conversațiile tale nu au putut fi citite. Exportul conține restul datelor tale.",
     "gdprExportError": "Exportul nu a putut fi creat. Te rugăm să încerci din nou.",
     "cloudScopeTitle": "Ce se sincronizează?",
@@ -1781,6 +1847,8 @@
     "childDeviceReplaceConnectTitle": "Conectează un dispozitiv nou",
     "childDeviceReplaceConnectHint": "Pe telefonul nou al copilului tău, {{name}}, deschide aplicația Aregoland și alege « Adaugă acest dispozitiv la contul meu » — apoi scanează aici codul QR afișat.",
     "childDeviceReplaceSent": "Gata. {{name}} este din nou cu același cont — același ID, aceeași limită de vârstă, tot în legătură cu tine.",
+    "childDeviceReplaceUnwitnessed_one": "Acest dispozitiv nu poate confirma singur un tutore al lui {{name}} — doar serverul îl indică. De aceea, noul telefon nu îl recunoaște ca tutore. Acest dispozitiv poate confirma un tutore dacă {{name}} l-a anunțat aici sau dacă tu însuți ți-ai dat acordul pentru el.",
+    "childDeviceReplaceUnwitnessed_other": "Acest dispozitiv nu poate confirma singur tutorii lui {{name}} ({{count}}) — doar serverul îi indică. De aceea, noul telefon nu îi recunoaște ca tutori. Acest dispozitiv poate confirma un tutore dacă {{name}} l-a anunțat aici sau dacă tu însuți ți-ai dat acordul pentru el.",
     "childDeviceReplaceSendError": "Nu a funcționat. Ambele dispozitive trebuie să fie online — te rugăm să scanezi din nou.",
     "childDeviceReplaceErrFsk": "De la limita de vârstă 12, {{name}} își recuperează singur(ă) contul, cu dovada digitală de vârstă.",
     "childDeviceReplaceErrNotGuardian": "Nu ești tutorele acestui copil.",
@@ -1880,6 +1948,8 @@
     "nestSettingsLimitHint": "Lasă gol = dispozitivul folosește spațiul liber al discului său. Poți introduce de ex. 500 GB sau 2 TB pentru a ocupa mai puțin.",
     "nestSettingsSaved": "Salvat",
     "nestSettingsSaveFailed": "Setările nu au putut fi trimise dispozitivului. Este accesibil?",
+    "nestWaiting_one": "{{count}} fișier așteaptă acest Nest.",
+    "nestWaiting_other": "{{count}} fișiere așteaptă acest Nest.",
     "nestRetrieveTitle": "Recuperează din Nest",
     "nestRetrieveSubtitle": "Ce se află pe dispozitivul de stocare",
     "nestRetrieveHint": "Dacă pierzi un dispozitiv, recuperezi aici ce se află în Nest — fotografiile, videoclipurile și documentele ajung din nou pe acest dispozitiv.",
@@ -2163,7 +2233,11 @@
     "childRemoveGuardianConfirmTitle": "Elimini tutorele?",
     "childRemoveGuardianConfirmDesc": "După aceea, {{name}} nu mai este tutorele tău și nu îți mai vede contul. Poți restabili asocierea mai târziu, dacă amândoi vreți.",
     "childRemoveGuardianDone": "{{name}} nu mai este tutorele tău.",
-    "childRemoveGuardianFailed": "Eliminarea nu a funcționat. Te rugăm să încerci din nou imediat."
+    "childRemoveGuardianFailed": "Eliminarea nu a funcționat. Te rugăm să încerci din nou imediat.",
+    "addChildRequestArrived_one": "A sosit o cerere. Confirm-o în partea de sus a acestei pagini — abia apoi copilul tău va fi conectat.",
+    "addChildRequestArrived_other": "Au sosit {{count}} cereri. Confirmă-le în partea de sus a acestei pagini — abia apoi copiii vor fi conectați.",
+    "nestManualFailed_one": "„{{names}}” nu a putut fi pus în Nest — pe acest dispozitiv nu era loc sau fișierul nu a putut fi citit. Încearcă din nou.",
+    "nestManualFailed_other": "Fișierele nu au putut fi puse în Nest ({{count}}: {{names}}) — pe acest dispozitiv nu era loc sau nu au putut fi citite. Încearcă din nou."
   },
   "startScreen": {
     "tilesTitle": "Panouri dashboard",
@@ -2320,7 +2394,7 @@
       "Sâ",
       "Du"
     ],
-    "searchPlaceholder": "Caută întâlniri...",
+    "searchPlaceholder": "Caută întâlniri…",
     "noSearchResults": "Nicio întâlnire găsită",
     "searchFiltersToggle": "Afișează/ascunde filtrele",
     "searchFilterDate": "Interval de timp",
@@ -2612,7 +2686,9 @@
     "rewardGoalLabel": "Obiectiv săptămânal",
     "rewardGoalDays_one": "{{count}} zi",
     "rewardGoalDays_other": "{{count}} zile",
-    "rewardBonusLabel": "Bonus săptămânal (puncte)"
+    "rewardBonusLabel": "Bonus săptămânal (puncte)",
+    "rewardNoteGoal_one": "Fiecare sarcină îndeplinită aduce un punct. Cine reușește ceva într-o săptămână în {{goal}} din 7 zile primește în plus un punct bonus.",
+    "rewardNoteGoal_other": "Fiecare sarcină îndeplinită aduce un punct. Cine reușește ceva într-o săptămână în {{goal}} din 7 zile primește în plus puncte bonus: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} punct",
@@ -2636,12 +2712,12 @@
     "cameraUnavailable": "Cameră indisponibilă — doar audio",
     "dialing": "Se creează o conexiune sigură …",
     "cancel": "Anulează",
-    "ringing": "Sună...",
+    "ringing": "Sună…",
     "acceptedConnecting": "Acceptat — se stabilește conexiunea …",
     "incomingVideo": "Apel video primit",
     "incomingAudio": "Apel primit",
     "unknownCaller": "Necunoscut",
-    "connecting": "Se conectează...",
+    "connecting": "Se conectează…",
     "reject": "Respinge",
     "accept": "Acceptă",
     "acceptVideo": "Acceptă apelul video",
@@ -2652,7 +2728,7 @@
     "screenShareActive": "Ecranul este partajat",
     "screenShareRemote": "{{name}} partajează ecranul",
     "addParticipant": "Adaugă participant",
-    "searchContacts": "Căutați contacte...",
+    "searchContacts": "Căutați contacte…",
     "noContactsFound": "Nu s-au găsit contacte.",
     "noContacts": "Fără contacte.",
     "recordStart": "Pornește înregistrarea",
@@ -3821,11 +3897,11 @@
     "postTextPlaceholder": "Ce e nou?",
     "publishPost": "Publică",
     "noPosts": "Încă fără articole.",
-    "commentPlaceholder": "Comentariu...",
+    "commentPlaceholder": "Comentariu…",
     "eventDate": "Dată",
     "eventTime": "Oră",
     "eventLocation": "Loc",
-    "eventLocationPlaceholder": "de ex. Sală de sport, Sala 3...",
+    "eventLocationPlaceholder": "de ex. Sală de sport, Sala 3…",
     "newEvent": "Întâlnire nouă",
     "rsvp_yes": "Da",
     "rsvpLabel": "Confirmarea ta",
@@ -3866,7 +3942,7 @@
     "encryptBlocked": "Mesaj netrimis. Criptarea pentru acest canal nu este încă pregătită pe acest dispozitiv — mesajul tău nu este trimis necriptat. Încearcă din nou peste puțin timp.",
     "mlsEncryptBlocked": "Mesaj netrimis. Criptarea securizată pentru această cameră nu este încă pregătită pe acest dispozitiv — mesajul tău nu este trimis necriptat. Încearcă din nou peste puțin timp.",
     "noMessagesYet": "Încă fără mesaje. Scrie primul!",
-    "chatInputPlaceholder": "Scrie mesaj...",
+    "chatInputPlaceholder": "Scrie mesaj…",
     "readOnlyChat": "Doar citire — nu ai acces la scriere",
     "subrooms": "Sub-spații",
     "deleteSubroom": "Șterge sub-spațiul",
@@ -3921,7 +3997,7 @@
     "restrictReactions": "Limitează reacțiile la anumite roluri",
     "restrictReactionsHint": "Dezactivat: oricine vede o postare poate reacționa (like, comentare, confirmare și refuz). Activat: doar fondatorul, adminii și rolurile cu dreptul «Reacționează la postări» pot face asta.",
     "reactRestricted": "Doar anumite roluri pot reacționa aici.",
-    "recording": "Înregistrare în curs...",
+    "recording": "Înregistrare în curs…",
     "noMentionResults": "Niciun membru găsit",
     "largeFileWarning": "\"{{name}}\" are {{size}} MB. Poate dura un moment.",
     "sendAnyway": "Trimite oricum",
@@ -3999,7 +4075,7 @@
     "newSpace": "Spațiu nou",
     "editChat": "Editează conversația",
     "editRole": "Editează rolul",
-    "selectMember": "Selectează membrul...",
+    "selectMember": "Selectează membrul…",
     "nodesTitle": "Noduri",
     "nodesSearchPlaceholder": "Caută noduri…",
     "nodesSearchAria": "Caută noduri în această listă",
@@ -4109,7 +4185,7 @@
     "insertContact": "Inserează",
     "insertContactFailed": "Cererea către {{name}} nu a funcționat. Te rugăm să încerci din nou imediat.",
     "removeContact": "Elimină contactul",
-    "searchPlaceholder": "Caută spațiu...",
+    "searchPlaceholder": "Caută spațiu…",
     "noSearchResults": "Niciun spațiu găsit",
     "tags": "Etichete",
     "customTag": "Creează etichetă personalizată",
@@ -4208,8 +4284,8 @@
     "absenceTo": "Până la",
     "absenceTypeLabel": "Tip",
     "absencePeriodLabel": "Perioadă",
-    "absenceLabelPlaceholder": "Specifică motivul...",
-    "absenceNotePlaceholder": "Notă opțională pentru moderator...",
+    "absenceLabelPlaceholder": "Specifică motivul…",
+    "absenceNotePlaceholder": "Notă opțională pentru moderator…",
     "absenceSubmit": "Trimite raportul",
     "absenceReported": "Absența a fost raportată",
     "absenceStatusBoard": "Panou de stare",
@@ -4263,7 +4339,7 @@
     "bookingAddTime": "Adaugă oră",
     "bookingRemoveTime": "Elimină ora preferată",
     "bookingRequestMessage": "Mesaj (opțional)",
-    "bookingRequestMsgPlaceholder": "Informații suplimentare...",
+    "bookingRequestMsgPlaceholder": "Informații suplimentare…",
     "bookingRequestSubmit": "Trimite cererea",
     "bookingRequestsButton": "Cereri",
     "bookingRequestsTitle": "Cereri primite",
@@ -4318,7 +4394,7 @@
     "timetableSubTeacherPlaceholder": "de ex. Domnul Schmidt",
     "timetableSubRoom": "Cameră înlocuitoare",
     "timetableStatusNote": "Indicație",
-    "timetableStatusNotePlaceholder": "Motivul anulării...",
+    "timetableStatusNotePlaceholder": "Motivul anulării…",
     "timetableCancellationAlert": "Ore anulate azi",
     "timetableCancellationCount": "{{count}} anulări/supliniri",
     "childScheduleTitle": "Program de îngrijire per copil",
@@ -4372,8 +4448,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Părăsește apelul — {{count}} activ",
-    "joining": "Se alătură...",
-    "leaving": "Se părăsește apelul...",
+    "joining": "Se alătură…",
+    "leaving": "Se părăsește apelul…",
     "reconnecting": "Se restabilește conexiunea …",
     "cancel": "Anulează",
     "switchCamera": "Schimbă camera",
@@ -4391,9 +4467,15 @@
   },
   "help": {
     "title": "Ajutor",
+    "supportWindowFilesMissing_one": "Mesajul tău a ajuns, dar un atașament nu. Trimite-l din nou într-un mesaj nou.",
+    "supportWindowFilesMissing_other": "Mesajul tău a ajuns, dar {{count}} atașamente nu. Trimite-le din nou într-un mesaj nou.",
+    "supportWindowDiagnosticsOn_one": "O înregistrare salvată se trimite ca fișier — doar cu acest mesaj.",
+    "supportWindowDiagnosticsOn_other": "{{count}} înregistrări salvate se trimit ca fișier — doar cu acest mesaj.",
     "diagnostics": "Diagnostic",
     "usage": "Utilizare",
     "securityFaq": "Securitate",
+    "licencesSameText_one": "Același text se aplică pentru încă o componentă din această listă.",
+    "licencesSameText_other": "Același text se aplică pentru încă {{count}} componente din această listă.",
     "emergency": "Urgență",
     "emergencyIntro": "Linii externe de ajutor, sortate pe teme. Atingerea numărului de telefon sună direct.",
     "emergencyLinkChat": "Chat",
@@ -4612,6 +4694,15 @@
     "ingredientRemove": "Elimină ingredientul",
     "ingredientCount_one": "{{count}} ingredient",
     "ingredientCount": "{{count}} ingrediente"
+  },
+  "cooking": {
+    "persons": "Pentru câte persoane?",
+    "personsLess": "Mai puține persoane",
+    "personsMore": "Mai multe persoane",
+    "mealShare": {
+      "sent_one": "Mesele tale ajung la {{count}} persoană.",
+      "sent_other": "Mesele tale ajung la {{count}} persoane."
+    }
   },
   "shopping": {
     "title": "Listă de cumpărături",
@@ -4944,5 +5035,21 @@
       "cloud": "Director Nor",
       "world": "Lume"
     }
+  },
+  "daySettings": {
+    "unit_days_one": "zi",
+    "unit_days": "zile",
+    "unit_weeks_one": "săptămână",
+    "unit_weeks": "săptămâni",
+    "unit_months_one": "lună",
+    "unit_months": "luni"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Ești într-un spațiu cu profilul tău principal: {{names}}.",
+    "mainHaeuser_other": "Spațiile în care ești cu profilul tău principal ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} informație",
+    "takeCount_other": "{{count}} informații",
+    "askDesc_one": "Nefolosit de o lună. Rămâne până îl ștergi.",
+    "askDesc_other": "Nefolosit de {{count}} luni. Rămâne până îl ștergi."
   }
 }

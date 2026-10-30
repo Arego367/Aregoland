@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Ny anmälan i {{name}}",
+    "reportNew_other": "{{count}} nya anmälningar i {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Den här enheten är ännu inte bekräftad",
     "bannerBody": "Du kan chatta, ringa och posta som vanligt. Viktiga åtgärder (radera konto, ta bort enheter, avskilja profil, vårdnadshavarrelationer, pengar) är först möjliga när du har bekräftat den här enheten en gång via EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Ladda original",
+    "notOnDevice": {
+      "photos_one": "Ett foto finns inte på den här enheten.",
+      "photos_other": "{{count}} foton finns inte på den här enheten."
+    },
+    "notChecked": {
+      "photos_one": "Appen kunde inte kontrollera om fotot finns på den här enheten.",
+      "photos_other": "Appen kunde inte kontrollera om de {{count}} fotona finns på den här enheten."
+    },
     "tapToOpen": "Tryck för att öppna",
     "save": "Spara",
     "cancel": "Avbryt",
     "confirm": "Bekräfta",
+    "confirmSureTitle": "Är du säker?",
+    "confirmSureBody": "Det går inte att ångra.",
+    "confirmYesDelete": "Ja, radera",
     "accept": "Acceptera",
     "reject": "Avvisa",
+    "undo": "Ångra",
+    "colorAmber": "Gul",
+    "colorGreen": "Grön",
+    "colorTeal": "Turkos",
+    "colorCyan": "Himmelsblå",
+    "colorBlue": "Blå",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violett",
+    "colorPink": "Rosa",
+    "showPassword": "Visa lösenord",
+    "hidePassword": "Dölj lösenord",
+    "pickDate": "Välj datum",
+    "minutes": "Minuter",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "ÅÅÅÅ",
     "previous": "Föregående",
     "delete": "Ta bort",
     "back": "Tillbaka",
@@ -32,15 +63,17 @@
     "search": "Sök",
     "edit": "Redigera",
     "done": "Klart",
-    "loading": "Laddar...",
+    "loading": "Laddar…",
     "error": "Fel",
     "retry": "Försök igen",
     "profile": "Profil",
     "settings": "Inställningar",
     "qrCode": "QR-kod",
+    "menu": "Meny",
     "copied": "Kopierat",
     "copy": "Kopiera",
     "share": "Dela",
+    "print": "Skriv ut",
     "comingSoon": "{{feature}} kommer snart",
     "help": "Hjälp",
     "expandCollapse": "Fäll ut eller fäll ihop detaljer",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minuter",
     "durationUnitHours": "Timmar",
     "durationUnitDays": "Dagar",
-    "durationUnitAria": "{{label}} — enhet"
+    "durationUnitAria": "{{label}} — enhet",
+    "imageLoadFailed": "Bilden kunde inte läsas in",
+    "pickYear": "Välj år",
+    "typeYearError": "Ange ett år från {{min}} till {{max}}."
+  },
+  "dragSort": {
+    "handle": "Flytta {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Välkommen till Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Skanna den här koden med din andra enhet — antingen via «Mitt konto → QR-kod → Skanna» eller via enhetslistan med «Lägg till enhet med QR».",
     "deviceQrAlt": "QR-kod för den här enheten, för att lägga till den till ditt konto",
     "deviceWaiting": "Väntar på din andra enhet … Så snart den har skannat koden fortsätter det automatiskt här.",
+    "deviceCodeTextLabel": "Den här enhetens kod",
     "deviceJoining": "Ansluter den här enheten till ditt konto …",
     "deviceAddError": "Det gick inte. Försök igen — båda enheterna måste vara online."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} olästa meddelanden",
     "kreis": "Krets",
     "diary": "Dagbok",
-    "unreadAria_one": "{{count}} oläst meddelande"
+    "passwords": "Valv",
+    "unreadAria_one": "{{count}} oläst meddelande",
+    "cooking": "Matlagning"
   },
   "kreis": {
     "title": "Krets",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Tas bort hos alla mottagare.",
     "momentRevokeAria": "Dra tillbaka det här ögonblicket",
     "momentPhotoFailed": "Fotot kunde inte bearbetas.",
+    "settings": {
+      "keepAllHint": "Standard. Ingenting flyttas ut eller görs mindre.",
+      "keepBothHint": "Det som inträffar först",
+      "keepAge3m": "3 månader"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · En bild",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} bilder",
+    "albumsHint": "Dina album. Bara du ser dem.",
+    "tagsHint": "Bara du ser dina nyckelord.",
+    "selectedCount_one": "Ett ögonblick valt",
+    "selectedCount_other": "{{count}} valda",
+    "albumSheetTitle_one": "Nytt album från ett ögonblick",
+    "albumSheetTitle_other": "Nytt album från {{count}} ögonblick",
+    "tagSheetTitle_one": "Nyckelord för ett ögonblick",
+    "tagSheetTitle_other": "Nyckelord för {{count}} ögonblick",
+    "keepNoticeBody_one": "Ett original från {{years}} flyttas till ditt moln. Den lilla versionen stannar här. Varje ögonblick förblir synligt.",
+    "keepNoticeBody_other": "{{count}} original från {{years}} flyttas till ditt moln. Den lilla versionen stannar här. Varje ögonblick förblir synligt.",
+    "keepSheetYearCount_one": "Ett original",
+    "keepSheetYearCount_other": "{{count}} original",
+    "momentsEmpty": "Inga ögonblick i den här gruppen än.",
     "composeTitle": "Dela ögonblick med {{circle}}",
     "composePlaceholder": "Vad vill du dela?",
     "composePhotoAlt": "Valt foto",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} anteckningar",
     "openEntryAria": "Öppna anteckning från {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} post",
+    "filterEntries_other": "{{count}} poster",
+    "pastSummary_one": "{{count}} biljett",
+    "pastSummary_other": "{{count}} biljetter",
+    "cardName": "Namn",
+    "ticketDate": "Datum",
+    "fieldPassword": "Lösenord",
+    "selectFound_one": "{{count}} konto hittat.",
+    "selectFound_other": "{{count}} konton hittade.",
+    "selectRefused_one": "{{count}} konto räknar upp vid varje inloggning i stället för efter klockan eller är skadat. Det stannar i Google Authenticator.",
+    "selectRefused_other": "{{count}} konton räknar upp vid varje inloggning i stället för efter klockan eller är skadade. De stannar i Google Authenticator.",
+    "selectTake_one": "För över {{count}}",
+    "selectTake_other": "För över {{count}}",
+    "doneBody_one": "{{count}} kod finns nu i valvet och synkas med dina andra enheter.",
+    "doneBody_other": "{{count}} koder finns nu i valvet och synkas med dina andra enheter."
+  },
   "format": {
     "label": "Formatering",
     "show": "Visa formatering",
@@ -656,13 +735,16 @@
       "deleteForMe": "Ta bort för mig",
       "deleteForBoth": "Ta bort för båda"
     },
+    "delivery": {
+      "announceNotDelivered": "Ett meddelande levererades inte."
+    },
     "toast": {
       "copied": "Meddelande kopierat",
       "copyFailed": "Kopiering misslyckades"
     },
     "search": {
       "label": "Sök i chatten",
-      "placeholder": "Sök i chatten..."
+      "placeholder": "Sök i chatten…"
     },
     "media": {
       "title": "Media och dokument",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Avbryt inspelning",
-      "running": "Inspelning..."
+      "running": "Inspelning…"
     },
     "emoji": {
       "insert": "Infoga emoji"
     },
     "input": {
       "label": "Skriv meddelande",
-      "placeholder": "Meddelande...",
-      "placeholderEdit": "Redigera ditt meddelande..."
+      "placeholder": "Meddelande…",
+      "placeholderEdit": "Redigera ditt meddelande…"
     },
     "attach": {
       "label": "Lägg till bilaga",
@@ -755,7 +837,7 @@
     "keyMismatch": "Det här kontaktkortet stämmer inte med sin identifierare — det kan ha ändrats. Lägg inte till det och fråga personen direkt.",
     "contactAdded": "Kontakt tillagd.",
     "enterShortCode": "Ange 6-siffrig kod — mottagen via SMS, telefon eller messenger",
-    "checking": "Kontrollerar...",
+    "checking": "Kontrollerar…",
     "addContact": "Lägg till kontakt",
     "scanQRHint": "Skanna den andra personens QR-kod",
     "scanQrButton": "Skanna QR-kod",
@@ -900,13 +982,13 @@
     "addAddress": "Lägg till adress",
     "editAddress": "Redigera adress",
     "addressLabel": "Etikett",
-    "addressLabelPlaceholder": "t.ex. Hem, Arbete...",
+    "addressLabelPlaceholder": "t.ex. Hem, Arbete…",
     "contact": "Kontakt",
     "addContact": "Lägg till kontakt",
     "editContact": "Redigera kontakt",
     "contactType": "Typ",
     "contactLabel": "Etikett",
-    "contactLabelPlaceholder": "t.ex. Privat, Arbete..."
+    "contactLabelPlaceholder": "t.ex. Privat, Arbete…"
   },
   "settings": {
     "title": "Inställningar",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Ingen EUDI-hash sparad på den här enheten.",
     "profilesErrDelete": "Borttagning av profil misslyckades.",
     "localDeleteAction": "Ta bort lokalt",
+    "localDeleteOtherProfilesRescue_one": "Det finns ytterligare en profil på den här enheten. Den försvinner också — med sina nycklar. I nästa steg kan du säkerhetskopiera den också.",
+    "localDeleteOtherProfilesRescue_other": "Det finns {{count}} profiler till på den här enheten. De försvinner också — med sina nycklar. I nästa steg kan du säkerhetskopiera dem också.",
     "deleteProfileBtn": "Ta bort",
     "localDeleteBtn": "Töm",
     "startScreen": "Startskärm",
     "startScreenDesc": "Bestämmer vilken vy som visas först när appen startas.",
     "dashboardDefault": "Instrumentpanel (standard)",
     "appearance": "Utseende",
+    "appearanceSystem": "Som enheten",
     "appearanceLight": "Ljust",
     "appearanceDark": "Mörkt",
     "themeAppearance": "Ljust eller mörkt",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Bilagor",
     "gdprExportAlwaysIncluded": "alltid med",
     "gdprExportNoMedia": "Dina chattar innehåller inga foton eller röstmeddelanden.",
-    "gdprExportMissing_one": "För {{count}} meddelande finns mediet inte längre kvar på den här enheten. Det läggs till som lista («fehlende-medien.txt») i arkivet — inget utelämnas i tysthet.",
-    "gdprExportMissing_other": "För {{count}} meddelanden finns medierna inte längre kvar på den här enheten. De läggs till som lista («fehlende-medien.txt») i arkivet — inget utelämnas i tysthet.",
+    "gdprExportMissing_one": "För {{count}} meddelande finns mediet inte längre på den här enheten. Det läggs till i arkivet som en lista (”fehlende-medien.txt”) — ingenting utelämnas i tysthet.",
+    "gdprExportMissing_other": "För {{count}} meddelanden finns medierna inte längre på den här enheten. De läggs till i arkivet som en lista (”fehlende-medien.txt”) — ingenting utelämnas i tysthet.",
     "gdprExportMediaUnavailable": "Dina chattmedier kunde inte läsas. Exporten innehåller dina övriga data.",
     "gdprExportError": "Exporten kunde inte skapas. Försök igen.",
     "cloudScopeTitle": "Vad synkroniseras?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Anslut enhet",
     "deviceAddPasteCancel": "Avbryt",
     "deviceAddPasteInvalid": "Det är ingen giltig kopplingskod. Kopiera hela raden från terminalen.",
+    "childDeviceReplaceUnwitnessed_one": "Den här enheten kan inte själv bekräfta en förvaltare för {{name}} — bara servern anger hen. Den nya telefonen känner därför inte igen hen som förvaltare. Den här enheten kan bekräfta en förvaltare om {{name}} har anmält hen hit eller om du själv har godkänt hen.",
+    "childDeviceReplaceUnwitnessed_other": "Den här enheten kan inte själv bekräfta {{count}} förvaltare för {{name}} — bara servern anger dem. Den nya telefonen känner därför inte igen dem som förvaltare. Den här enheten kan bekräfta en förvaltare om {{name}} har anmält hen hit eller om du själv har godkänt hen.",
     "deviceRelinkApplying": "Kopplingen tillämpas — appen startar om strax …",
     "deviceRelinkSwitchIntro": "Den här enheten tillhör hittills ett annat konto. Du kan nu föra över den till kontot {{account}} — den blir då en enhet i det kontot.",
     "deviceRelinkSwitchConfirm": "Ja, för över enheten",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Lämna tomt = enheten använder det lediga utrymmet på sin disk. Du kan t.ex. ange 500 GB eller 2 TB för att uppta mindre.",
     "nestSettingsSaved": "Sparat",
     "nestSettingsSaveFailed": "Kunde inte skicka inställningarna till enheten. Är den nåbar?",
+    "nestWaiting_one": "{{count}} fil väntar på detta Nest.",
+    "nestWaiting_other": "{{count}} filer väntar på detta Nest.",
     "nestRetrieveTitle": "Hämta tillbaka från Nestet",
     "nestRetrieveSubtitle": "Vad som ligger på lagringsenheten",
     "nestRetrieveHint": "Går en enhet förlorad hämtar du här tillbaka det som ligger på Nestet — foton, videor och dokument vandrar tillbaka till den här enheten.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Foton och videor",
     "cloudScopePhotosHint": "Bilder och videor från den här rutan.",
     "cloudScopeVoice": "Röstmeddelanden",
-    "cloudScopeVoiceHint": "Inspelade röstmeddelanden från den här rutan."
+    "cloudScopeVoiceHint": "Inspelade röstmeddelanden från den här rutan.",
+    "addChildRequestArrived_one": "En förfrågan har kommit. Bekräfta den högst upp på den här sidan — först då är ditt barn kopplat.",
+    "addChildRequestArrived_other": "{{count}} förfrågningar har kommit. Bekräfta dem högst upp på den här sidan — först då är barnen kopplade.",
+    "nestManualFailed_one": "”{{names}}” kunde inte läggas i Nestet — det fanns inget utrymme på den här enheten, eller så gick filen inte att läsa. Försök igen.",
+    "nestManualFailed_other": "{{count}} filer kunde inte läggas i Nestet ({{names}}) — det fanns inget utrymme på den här enheten, eller så gick de inte att läsa. Försök igen."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-rutor",
@@ -1853,7 +1946,7 @@
       "Lör",
       "Sön"
     ],
-    "searchPlaceholder": "Sök möten...",
+    "searchPlaceholder": "Sök möten…",
     "noSearchResults": "Inget möte hittat",
     "searchFiltersToggle": "Visa/dölj filter",
     "searchFilterDate": "Tidsperiod",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Veckomål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dagar",
-    "rewardBonusLabel": "Veckobonus (poäng)"
+    "rewardBonusLabel": "Veckobonus (poäng)",
+    "rewardNoteGoal_one": "Varje utförd uppgift ger en poäng. Den som under en vecka klarar något på {{goal}} av 7 dagar får en bonuspoäng till.",
+    "rewardNoteGoal_other": "Varje utförd uppgift ger en poäng. Den som under en vecka klarar något på {{goal}} av 7 dagar får {{count}} bonuspoäng till."
   },
   "reward": {
     "points_one": "{{count}} poäng",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Kamera ej tillgänglig — bara ljud",
     "dialing": "Säker anslutning upprättas …",
     "cancel": "Avbryt",
-    "ringing": "Ringer...",
+    "ringing": "Ringer…",
     "acceptedConnecting": "Accepterat — anslutning upprättas …",
     "incomingVideo": "Inkommande videosamtal",
     "incomingAudio": "Inkommande samtal",
     "unknownCaller": "Okänd",
-    "connecting": "Ansluter...",
+    "connecting": "Ansluter…",
     "reject": "Avvisa",
     "accept": "Svara",
     "acceptVideo": "Acceptera videosamtal",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Skärmen delas",
     "screenShareRemote": "{{name}} delar skärmen",
     "addParticipant": "Lägg till deltagare",
-    "searchContacts": "Sök kontakter...",
+    "searchContacts": "Sök kontakter…",
     "noContactsFound": "Inga kontakter hittades.",
     "noContacts": "Inga kontakter.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Vad är nytt?",
     "publishPost": "Publicera",
     "noPosts": "Inga inlägg ännu.",
-    "commentPlaceholder": "Kommentar...",
+    "commentPlaceholder": "Kommentar…",
     "eventDate": "Datum",
     "eventTime": "Tid",
     "eventLocation": "Plats",
-    "eventLocationPlaceholder": "t.ex. Gympasal, Rum 3...",
+    "eventLocationPlaceholder": "t.ex. Gympasal, Rum 3…",
     "newEvent": "Nytt möte",
     "rsvp_yes": "Ja",
     "rsvp_no": "Nej",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Meddelandet skickades inte. Krypteringen för den här kanalen är inte klar på den här enheten än — ditt meddelande skickas inte okrypterat. Försök igen om en stund.",
     "mlsEncryptBlocked": "Meddelandet skickades inte. Den säkra krypteringen för det här rummet är inte klar på den här enheten än — ditt meddelande skickas inte okrypterat. Försök igen om en stund.",
     "noMessagesYet": "Inga meddelanden ännu. Skriv det första!",
-    "chatInputPlaceholder": "Skriv meddelande...",
+    "chatInputPlaceholder": "Skriv meddelande…",
     "readOnlyChat": "Bara läsa — du har ingen skrivåtkomst",
     "subrooms": "Underrum",
     "deleteSubroom": "Radera underrum",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Begränsa reaktioner till roller",
     "restrictReactionsHint": "Av: Alla som ser ett inlägg får reagera (tumme upp, kommentera, tacka ja och nej). På: Endast grundaren, administratörer och roller med rättigheten «Reagera på inlägg» får göra det.",
     "reactRestricted": "Endast vissa roller får reagera här.",
-    "recording": "Inspelning pågår...",
+    "recording": "Inspelning pågår…",
     "noMentionResults": "Ingen medlem hittad",
     "largeFileWarning": "\"{{name}}\" är {{size}} MB stor. Det kan ta en stund.",
     "sendAnyway": "Skicka ändå",
@@ -3425,7 +3520,7 @@
     "newSpace": "Ny Space",
     "editChat": "Redigera chatt",
     "editRole": "Redigera roll",
-    "selectMember": "Välj medlem...",
+    "selectMember": "Välj medlem…",
     "nodesTitle": "Noder",
     "nodesSearchPlaceholder": "Sök noder…",
     "nodesSearchAria": "Sök noder i den här listan",
@@ -3499,7 +3594,7 @@
     "insertContact": "Lägg till",
     "insertContactFailed": "Förfrågan till {{name}} misslyckades. Försök igen direkt.",
     "removeContact": "Ta bort kontakt",
-    "searchPlaceholder": "Sök Space...",
+    "searchPlaceholder": "Sök Space…",
     "noSearchResults": "Ingen Space hittad",
     "tags": "Taggar",
     "customTag": "Skapa egen tagg",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Till",
     "absenceTypeLabel": "Typ",
     "absencePeriodLabel": "Period",
-    "absenceLabelPlaceholder": "Ange orsak...",
-    "absenceNotePlaceholder": "Valfri anteckning till moderator...",
+    "absenceLabelPlaceholder": "Ange orsak…",
+    "absenceNotePlaceholder": "Valfri anteckning till moderator…",
     "absenceSubmit": "Skicka rapport",
     "absenceReported": "Frånvaron har rapporterats",
     "absenceStatusBoard": "Statusbräde",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "t.ex. Mån 14:00, Tis 10:00",
     "bookingAddTime": "Lägg till tid",
     "bookingRequestMessage": "Meddelande (valfritt)",
-    "bookingRequestMsgPlaceholder": "Ytterligare information...",
+    "bookingRequestMsgPlaceholder": "Ytterligare information…",
     "bookingRequestSubmit": "Skicka förfrågan",
     "bookingRequestsButton": "Förfrågningar",
     "bookingRequestsTitle": "Inkomna förfrågningar",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Lämna samtalet – {{count}} aktiva",
-    "joining": "Går med...",
-    "leaving": "Lämnar samtalet...",
+    "joining": "Går med…",
+    "leaving": "Lämnar samtalet…",
     "reconnecting": "Anslutningen återställs …",
     "cancel": "Avbryt",
     "switchCamera": "Byt kamera",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Hjälp",
+    "supportWindowFilesMissing_one": "Ditt meddelande har kommit fram, men en bilaga har inte det. Skicka den igen i ett nytt meddelande.",
+    "supportWindowFilesMissing_other": "Ditt meddelande har kommit fram, men {{count}} bilagor har inte det. Skicka dem igen i ett nytt meddelande.",
+    "supportWindowDiagnosticsOn_one": "En inspelad post skickas med som fil — bara med det här meddelandet.",
+    "supportWindowDiagnosticsOn_other": "{{count}} inspelade poster skickas med som fil — bara med det här meddelandet.",
     "diagnostics": "Diagnostik",
     "usage": "Bruksanvisning",
     "securityFaq": "Säkerhet",
+    "licencesSameText_one": "Samma text gäller för ytterligare en komponent i den här listan.",
+    "licencesSameText_other": "Samma text gäller för {{count}} komponenter till i den här listan.",
     "emergency": "Nödläge",
     "emergencyIntro": "Externa hjälplinjer, sorterade efter ämne. Tryck på telefonnumret för att ringa direkt.",
     "emergencyLinkChat": "Chatt",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Ta bort ingrediens",
     "ingredientCount_one": "{{count}} ingrediens",
     "ingredientCount": "{{count}} ingredienser"
+  },
+  "cooking": {
+    "persons": "För hur många personer?",
+    "personsLess": "Färre personer",
+    "personsMore": "Fler personer",
+    "mealShare": {
+      "sent_one": "Dina måltider går till {{count}} person.",
+      "sent_other": "Dina måltider går till {{count}} personer."
+    }
   },
   "shopping": {
     "title": "Handlingslista",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN-koden behöver minst {{count}} siffror (endast siffror).",
     "settingsPinMismatch": "De två PIN-koderna stämmer inte överens.",
     "settingsPinSaveFailed": "PIN-koden kunde inte sparas."
+  },
+  "daySettings": {
+    "unit_days_one": "Dag",
+    "unit_days": "Dagar",
+    "unit_weeks_one": "Vecka",
+    "unit_weeks": "Veckor",
+    "unit_months_one": "Månad",
+    "unit_months": "Månader"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Du är med i {{count}} hus med din huvudprofil: {{names}}.",
+    "mainHaeuser_other": "Du är med i {{count}} hus med din huvudprofil: {{names}}.",
+    "takeCount_one": "{{count}} uppgift",
+    "takeCount_other": "{{count}} uppgifter",
+    "askDesc_one": "Inte använd på en månad. Den finns kvar tills du raderar den.",
+    "askDesc_other": "Inte använd på {{count}} månader. Den finns kvar tills du raderar den."
   }
 }

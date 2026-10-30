@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "{{count}} новая жалоба в {{name}}",
+    "reportNew_other": "Новые жалобы в {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Это устройство ещё не подтверждено",
     "bannerBody": "Вы можете как обычно переписываться, звонить и публиковать записи. Важные действия (удаление аккаунта, удаление устройств, отделение профиля, отношения с опекуном, деньги) станут возможны только после того, как вы один раз подтвердите это устройство через EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Загрузить оригинал",
+    "notOnDevice": {
+      "photos_one": "{{count}} фото нет на этом устройстве.",
+      "photos_other": "{{count}} фото нет на этом устройстве."
+    },
+    "notChecked": {
+      "photos_one": "Приложению не удалось проверить, есть ли {{count}} фото на этом устройстве.",
+      "photos_other": "Приложению не удалось проверить, есть ли {{count}} фото на этом устройстве."
+    },
     "tapToOpen": "Нажмите, чтобы открыть",
     "save": "Сохранить",
     "cancel": "Отмена",
     "confirm": "Подтвердить",
+    "confirmSureTitle": "Ты уверен?",
+    "confirmSureBody": "Это нельзя отменить.",
+    "confirmYesDelete": "Да, удалить",
     "accept": "Принять",
     "reject": "Отклонить",
+    "undo": "Отменить",
+    "colorAmber": "Жёлтый",
+    "colorGreen": "Зелёный",
+    "colorTeal": "Бирюзовый",
+    "colorCyan": "Голубой",
+    "colorBlue": "Синий",
+    "colorIndigo": "Индиго",
+    "colorViolet": "Фиолетовый",
+    "colorPink": "Розовый",
+    "showPassword": "Показать пароль",
+    "hidePassword": "Скрыть пароль",
+    "pickDate": "Выбрать дату",
+    "minutes": "Минуты",
+    "dateMaskDay": "ДД",
+    "dateMaskMonth": "ММ",
+    "dateMaskYear": "ГГГГ",
     "previous": "Предыдущий",
     "delete": "Удалить",
     "back": "Назад",
@@ -32,15 +63,17 @@
     "search": "Поиск",
     "edit": "Редактировать",
     "done": "Готово",
-    "loading": "Загрузка...",
+    "loading": "Загрузка…",
     "error": "Ошибка",
     "retry": "Повторить попытку",
     "profile": "Профиль",
     "settings": "Настройки",
     "qrCode": "QR-код",
+    "menu": "Меню",
     "copied": "Скопировано",
     "copy": "Копировать",
     "share": "Поделиться",
+    "print": "Печать",
     "comingSoon": "{{feature}} скоро появится",
     "help": "Помощь",
     "expandCollapse": "Развернуть или свернуть подробности",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Минуты",
     "durationUnitHours": "Часы",
     "durationUnitDays": "Дни",
-    "durationUnitAria": "{{label}} — единица измерения"
+    "durationUnitAria": "{{label}} — единица измерения",
+    "imageLoadFailed": "Не удалось загрузить изображение",
+    "pickYear": "Выбрать год",
+    "typeYearError": "Введи год от {{min}} до {{max}}."
+  },
+  "dragSort": {
+    "handle": "Переместить {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Добро пожаловать в Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Отсканируйте этот код другим устройством — либо через «Мой аккаунт → QR-код → Сканировать», либо через список устройств с помощью «Добавить устройство по QR».",
     "deviceQrAlt": "QR-код этого устройства для добавления к вашему аккаунту",
     "deviceWaiting": "Ожидание другого устройства … Как только оно отсканирует код, здесь всё продолжится автоматически.",
+    "deviceCodeTextLabel": "Код этого устройства",
     "deviceJoining": "Подключение этого устройства к вашему аккаунту …",
     "deviceAddError": "Не получилось. Пожалуйста, попробуйте ещё раз — оба устройства должны быть в сети."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} непрочитанных сообщений",
     "kreis": "Круг",
     "diary": "Дневник",
-    "unreadAria_one": "{{count}} непрочитанное сообщение"
+    "passwords": "Сейф",
+    "unreadAria_one": "{{count}} непрочитанное сообщение",
+    "cooking": "Кухня"
   },
   "kreis": {
     "title": "Круг",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Будет удалено у всех получателей.",
     "momentRevokeAria": "Отозвать этот момент",
     "momentPhotoFailed": "Не удалось обработать фото.",
+    "settings": {
+      "keepAllHint": "По умолчанию. Ничего не выносится и не уменьшается.",
+      "keepBothHint": "Что наступит раньше",
+      "keepAge3m": "3 месяца"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} фото",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} фото",
+    "albumsHint": "Твои альбомы. Их видишь только ты.",
+    "tagsHint": "Твои ключевые слова видишь только ты.",
+    "selectedCount_one": "Выбран {{count}} момент",
+    "selectedCount_other": "Выбрано: {{count}}",
+    "albumSheetTitle_one": "Новый альбом из {{count}} момента",
+    "albumSheetTitle_other": "Новый альбом из {{count}} моментов",
+    "tagSheetTitle_one": "Ключевое слово для {{count}} момента",
+    "tagSheetTitle_other": "Ключевое слово для {{count}} моментов",
+    "keepNoticeBody_one": "{{count}} оригинал из {{years}} переходит в твоё облако. Здесь остаётся уменьшенная версия. Каждый момент остаётся видимым.",
+    "keepNoticeBody_other": "Оригиналы из {{years}} ({{count}}) переходят в твоё облако. Здесь остаётся уменьшенная версия. Каждый момент остаётся видимым.",
+    "keepSheetYearCount_one": "{{count}} оригинал",
+    "keepSheetYearCount_other": "Оригиналов: {{count}}",
+    "momentsEmpty": "В этой группе пока нет моментов.",
     "composeTitle": "Поделиться моментом с {{circle}}",
     "composePlaceholder": "Чем вы хотите поделиться?",
     "composePhotoAlt": "Выбранное фото",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} записей",
     "openEntryAria": "Открыть запись от {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} запись",
+    "filterEntries_other": "Записей: {{count}}",
+    "pastSummary_one": "{{count}} билет",
+    "pastSummary_other": "Билетов: {{count}}",
+    "cardName": "Имя",
+    "ticketDate": "Дата",
+    "fieldPassword": "Пароль",
+    "selectFound_one": "Найден {{count}} аккаунт.",
+    "selectFound_other": "Найдено аккаунтов: {{count}}.",
+    "selectRefused_one": "{{count}} аккаунт считает по числу входов, а не по времени, или повреждён. Он остаётся в Google Authenticator.",
+    "selectRefused_other": "Аккаунтов, которые считают по числу входов, а не по времени, или повреждены: {{count}}. Они остаются в Google Authenticator.",
+    "selectTake_one": "Перенести {{count}}",
+    "selectTake_other": "Перенести {{count}}",
+    "doneBody_one": "{{count}} код теперь в сейфе и синхронизируется с другими твоими устройствами.",
+    "doneBody_other": "Кодов перенесено в сейф: {{count}}. Они синхронизируются с другими твоими устройствами."
+  },
   "format": {
     "label": "Форматирование",
     "show": "Показать форматирование",
@@ -656,13 +735,16 @@
       "deleteForMe": "Удалить у меня",
       "deleteForBoth": "Удалить у обоих"
     },
+    "delivery": {
+      "announceNotDelivered": "Сообщение не доставлено."
+    },
     "toast": {
       "copied": "Сообщение скопировано",
       "copyFailed": "Не удалось скопировать"
     },
     "search": {
       "label": "Поиск в чате",
-      "placeholder": "Поиск в чате..."
+      "placeholder": "Поиск в чате…"
     },
     "media": {
       "title": "Медиа и документы",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Отменить запись",
-      "running": "Запись..."
+      "running": "Запись…"
     },
     "emoji": {
       "insert": "Вставить эмодзи"
     },
     "input": {
       "label": "Написать сообщение",
-      "placeholder": "Сообщение...",
-      "placeholderEdit": "Отредактируйте ваше сообщение..."
+      "placeholder": "Сообщение…",
+      "placeholderEdit": "Отредактируйте ваше сообщение…"
     },
     "attach": {
       "label": "Добавить вложение",
@@ -755,7 +837,7 @@
     "keyMismatch": "Эта визитка не соответствует своему идентификатору — возможно, она была изменена. Пожалуйста, не добавляйте её и спросите об этом человека напрямую.",
     "contactAdded": "Контакт добавлен.",
     "enterShortCode": "Введите 6-значный код — полученный по SMS, телефону или мессенджеру",
-    "checking": "Проверка...",
+    "checking": "Проверка…",
     "addContact": "Добавить контакт",
     "scanQRHint": "Отсканируйте QR-код другого человека",
     "scanQrButton": "Сканировать QR-код",
@@ -900,13 +982,13 @@
     "addAddress": "Добавить адрес",
     "editAddress": "Редактировать адрес",
     "addressLabel": "Название",
-    "addressLabelPlaceholder": "напр. Дом, Работа...",
+    "addressLabelPlaceholder": "напр. Дом, Работа…",
     "contact": "Контакт",
     "addContact": "Добавить контакт",
     "editContact": "Редактировать контакт",
     "contactType": "Тип",
     "contactLabel": "Название",
-    "contactLabelPlaceholder": "напр. Личный, Рабочий..."
+    "contactLabelPlaceholder": "напр. Личный, Рабочий…"
   },
   "settings": {
     "title": "Настройки",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "На этом устройстве не сохранён EUDI-хеш.",
     "profilesErrDelete": "Не удалось удалить профиль.",
     "localDeleteAction": "Удалить локально",
+    "localDeleteOtherProfilesRescue_one": "На этом устройстве есть ещё {{count}} профиль. Он тоже будет удалён — вместе со своими ключами. На следующем шаге ты можешь сохранить и его.",
+    "localDeleteOtherProfilesRescue_other": "Других профилей на этом устройстве: {{count}}. Они тоже будут удалены — вместе со своими ключами. На следующем шаге ты можешь сохранить и их.",
     "deleteProfileBtn": "Удалить",
     "localDeleteBtn": "Очистить",
     "startScreen": "Стартовый экран",
     "startScreenDesc": "Определяет, какой экран отображается первым при запуске приложения.",
     "dashboardDefault": "Главная (по умолчанию)",
     "appearance": "Внешний вид",
+    "appearanceSystem": "Как на устройстве",
     "appearanceLight": "Светлая",
     "appearanceDark": "Тёмная",
     "themeAppearance": "Светлая или тёмная",
@@ -1529,6 +1614,8 @@
     "deviceAddPasteConnect": "Подключить устройство",
     "deviceAddPasteCancel": "Отмена",
     "deviceAddPasteInvalid": "Это недействительный код сопряжения. Пожалуйста, скопируйте всю строку из терминала.",
+    "childDeviceReplaceUnwitnessed_one": "Это устройство не может само подтвердить {{count}} опекуна {{name}} — его называет только сервер. Поэтому новый телефон не признаёт его опекуном. Это устройство может подтвердить опекуна, если {{name}} указал(а) его здесь или ты сам(а) его одобрил(а).",
+    "childDeviceReplaceUnwitnessed_other": "Это устройство не может само подтвердить опекунов {{name}} ({{count}}) — их называет только сервер. Поэтому новый телефон не признаёт их опекунами. Это устройство может подтвердить опекуна, если {{name}} указал(а) его здесь или ты сам(а) его одобрил(а).",
     "deviceRelinkApplying": "Сопряжение применяется — приложение сейчас перезапустится …",
     "deviceRelinkSwitchIntro": "Это устройство пока принадлежит другому аккаунту. Теперь вы можете перевести его в аккаунт {{account}} — оно станет устройством этого аккаунта.",
     "deviceRelinkSwitchConfirm": "Да, перевести устройство",
@@ -1575,7 +1662,7 @@
     "nestOptNotThis": "Не это устройство",
     "nestSafetyInSync": "Синхронизировано",
     "nestSafetyWaiting": "Ожидает синхронизации",
-    "nestSafetyDevices_one": "На одном устройстве",
+    "nestSafetyDevices_one": "На {{count}} устройстве",
     "nestSafetyDevices_other": "На {{count}} устройствах",
     "nestSafetyOnlyThisTitle": "Только на этом устройстве",
     "nestSafetyOnlyThis": "Нет резервной копии на других устройствах.",
@@ -1620,6 +1707,8 @@
     "nestSettingsLimitHint": "Оставьте пустым, если устройство должно использовать весь свободный объём своего диска. Вы можете, например, ввести 500 GB или 2 TB, чтобы занимать меньше места.",
     "nestSettingsSaved": "Сохранено",
     "nestSettingsSaveFailed": "Не удалось отправить настройки на устройство. Оно доступно?",
+    "nestWaiting_one": "{{count}} файл ждёт этот Nest.",
+    "nestWaiting_other": "Файлов, ожидающих этот Nest: {{count}}.",
     "nestRetrieveTitle": "Вернуть из Nest",
     "nestRetrieveSubtitle": "Что находится на устройстве хранения",
     "nestRetrieveHint": "Если устройство потеряно, здесь вы можете вернуть то, что находится в Nest, — фото, видео и документы снова попадут на это устройство.",
@@ -1699,7 +1788,11 @@
     "cloudScopePhotos": "Фото и видео",
     "cloudScopePhotosHint": "Изображения и видео из этой плитки.",
     "cloudScopeVoice": "Голосовые сообщения",
-    "cloudScopeVoiceHint": "Записанные голосовые сообщения из этой плитки."
+    "cloudScopeVoiceHint": "Записанные голосовые сообщения из этой плитки.",
+    "addChildRequestArrived_one": "Пришёл {{count}} запрос. Подтверди его вверху этой страницы — только после этого привязка будет завершена.",
+    "addChildRequestArrived_other": "Пришло запросов: {{count}}. Подтверди их вверху этой страницы — только после этого дети будут привязаны.",
+    "nestManualFailed_one": "{{count}} файл не удалось положить в Nest («{{names}}») — на этом устройстве не было места, или его не удалось прочитать. Попробуй ещё раз.",
+    "nestManualFailed_other": "Файлы не удалось положить в Nest ({{count}}: {{names}}) — на этом устройстве не было места, или их не удалось прочитать. Попробуй ещё раз."
   },
   "startScreen": {
     "tilesTitle": "Плитки главного экрана",
@@ -1855,7 +1948,7 @@
       "Сб",
       "Вс"
     ],
-    "searchPlaceholder": "Поиск событий...",
+    "searchPlaceholder": "Поиск событий…",
     "noSearchResults": "Событие не найдено",
     "searchFiltersToggle": "Показать/скрыть фильтры",
     "searchFilterDate": "Период",
@@ -2107,7 +2200,9 @@
     "rewardGoalLabel": "Недельная цель",
     "rewardGoalDays_one": "{{count}} день",
     "rewardGoalDays_other": "{{count}} дней",
-    "rewardBonusLabel": "Недельный бонус (баллы)"
+    "rewardBonusLabel": "Недельный бонус (баллы)",
+    "rewardNoteGoal_one": "Каждая выполненная задача даёт один балл. Кто за неделю что-то делает в {{goal}} из 7 дней, получает ещё {{count}} бонусный балл.",
+    "rewardNoteGoal_other": "Каждая выполненная задача даёт один балл. Кто за неделю что-то делает в {{goal}} из 7 дней, получает ещё бонусные баллы: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} балл",
@@ -2131,12 +2226,12 @@
     "cameraUnavailable": "Камера недоступна — только аудио",
     "dialing": "Устанавливается защищённое соединение …",
     "cancel": "Отмена",
-    "ringing": "Звонок...",
+    "ringing": "Звонок…",
     "acceptedConnecting": "Принято — устанавливается соединение …",
     "incomingVideo": "Входящий видеозвонок",
     "incomingAudio": "Входящий звонок",
     "unknownCaller": "Неизвестный",
-    "connecting": "Установка соединения...",
+    "connecting": "Установка соединения…",
     "reject": "Отклонить",
     "accept": "Принять",
     "acceptVideo": "Принять видеозвонок",
@@ -2147,7 +2242,7 @@
     "screenShareActive": "Идёт демонстрация экрана",
     "screenShareRemote": "{{name}} демонстрирует экран",
     "addParticipant": "Добавить участника",
-    "searchContacts": "Поиск контактов...",
+    "searchContacts": "Поиск контактов…",
     "noContactsFound": "Контакты не найдены.",
     "noContacts": "Нет контактов.",
     "recordStart": "Начать запись",
@@ -3276,11 +3371,11 @@
     "postTextPlaceholder": "Что нового?",
     "publishPost": "Опубликовать",
     "noPosts": "Пока нет публикаций.",
-    "commentPlaceholder": "Комментарий...",
+    "commentPlaceholder": "Комментарий…",
     "eventDate": "Дата",
     "eventTime": "Время",
     "eventLocation": "Место",
-    "eventLocationPlaceholder": "напр. Спортзал, Кабинет 3...",
+    "eventLocationPlaceholder": "напр. Спортзал, Кабинет 3…",
     "newEvent": "Новое событие",
     "rsvp_yes": "Да",
     "rsvp_no": "Нет",
@@ -3312,7 +3407,7 @@
     "encryptBlocked": "Сообщение не отправлено. Шифрование для этого канала на этом устройстве ещё не готово — ваше сообщение не будет отправлено без шифрования. Попробуйте ещё раз через некоторое время.",
     "mlsEncryptBlocked": "Сообщение не отправлено. Надёжное шифрование для этой комнаты на этом устройстве ещё не готово — ваше сообщение не будет отправлено без шифрования. Попробуйте ещё раз через некоторое время.",
     "noMessagesYet": "Пока нет сообщений. Напишите первое!",
-    "chatInputPlaceholder": "Написать сообщение...",
+    "chatInputPlaceholder": "Написать сообщение…",
     "readOnlyChat": "Только чтение — у вас нет доступа на запись",
     "subrooms": "Подкомнаты",
     "deleteSubroom": "Удалить подкомнату",
@@ -3367,7 +3462,7 @@
     "restrictReactions": "Ограничить реакции определёнными ролями",
     "restrictReactionsHint": "Выкл.: реагировать может любой, кто видит публикацию (лайк, комментирование, подтверждение и отказ от участия). Вкл.: это разрешено только Основателю, Админам и ролям с правом «Реагировать на публикации».",
     "reactRestricted": "Реагировать здесь могут только определённые роли.",
-    "recording": "Идёт запись...",
+    "recording": "Идёт запись…",
     "noMentionResults": "Участник не найден",
     "largeFileWarning": "\"{{name}}\" имеет размер {{size}} МБ. Это может занять некоторое время.",
     "sendAnyway": "Отправить всё равно",
@@ -3428,7 +3523,7 @@
     "newSpace": "Новый дом",
     "editChat": "Редактировать чат",
     "editRole": "Редактировать роль",
-    "selectMember": "Выбрать участника...",
+    "selectMember": "Выбрать участника…",
     "nodesTitle": "Узлы",
     "nodesSearchPlaceholder": "Поиск узлов…",
     "nodesSearchAria": "Поиск узлов в этом списке",
@@ -3502,7 +3597,7 @@
     "insertContact": "Добавить",
     "insertContactFailed": "Запрос к {{name}} не удался. Пожалуйста, попробуйте ещё раз.",
     "removeContact": "Удалить контакт",
-    "searchPlaceholder": "Поиск дома...",
+    "searchPlaceholder": "Поиск дома…",
     "noSearchResults": "Дом не найден",
     "tags": "Теги",
     "customTag": "Создать свой тег",
@@ -3598,8 +3693,8 @@
     "absenceTo": "По",
     "absenceTypeLabel": "Тип",
     "absencePeriodLabel": "Период",
-    "absenceLabelPlaceholder": "Укажите причину...",
-    "absenceNotePlaceholder": "Необязательная заметка для модератора...",
+    "absenceLabelPlaceholder": "Укажите причину…",
+    "absenceNotePlaceholder": "Необязательная заметка для модератора…",
     "absenceSubmit": "Отправить сообщение",
     "absenceReported": "Отсутствие сообщено",
     "absenceStatusBoard": "Доска статусов",
@@ -3652,7 +3747,7 @@
     "bookingTimePlaceholder": "напр. Пн 14:00, Вт 10:00",
     "bookingAddTime": "Добавить время",
     "bookingRequestMessage": "Сообщение (необязательно)",
-    "bookingRequestMsgPlaceholder": "Дополнительная информация...",
+    "bookingRequestMsgPlaceholder": "Дополнительная информация…",
     "bookingRequestSubmit": "Отправить запрос",
     "bookingRequestsButton": "Запросы",
     "bookingRequestsTitle": "Полученные запросы",
@@ -3705,7 +3800,7 @@
     "timetableSubTeacherPlaceholder": "напр. Петров Б.В.",
     "timetableSubRoom": "Замещающий кабинет",
     "timetableStatusNote": "Примечание",
-    "timetableStatusNotePlaceholder": "Причина отмены...",
+    "timetableStatusNotePlaceholder": "Причина отмены…",
     "timetableCancellationAlert": "Отмены сегодня",
     "timetableCancellationCount": "{{count}} отменённых/замен",
     "childScheduleTitle": "Расписание ребёнка",
@@ -3746,8 +3841,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Покинуть звонок — активно {{count}}",
-    "joining": "Присоединение...",
-    "leaving": "Выход из звонка...",
+    "joining": "Присоединение…",
+    "leaving": "Выход из звонка…",
     "reconnecting": "Восстановление соединения…",
     "cancel": "Отмена",
     "switchCamera": "Переключить камеру",
@@ -3763,9 +3858,15 @@
   },
   "help": {
     "title": "Помощь",
+    "supportWindowFilesMissing_one": "Твоё сообщение пришло, а {{count}} вложение — нет. Отправь его, пожалуйста, ещё раз в новом сообщении.",
+    "supportWindowFilesMissing_other": "Твоё сообщение пришло, но не все вложения: не дошло {{count}}. Отправь их, пожалуйста, ещё раз в новом сообщении.",
+    "supportWindowDiagnosticsOn_one": "{{count}} запись журнала прикрепляется файлом — только к этому сообщению.",
+    "supportWindowDiagnosticsOn_other": "Записей журнала: {{count}} — они прикрепляются файлом, только к этому сообщению.",
     "diagnostics": "Диагностика",
     "usage": "Инструкция",
     "securityFaq": "Безопасность",
+    "licencesSameText_one": "Тот же текст относится ещё к {{count}} компоненту этого списка.",
+    "licencesSameText_other": "Тот же текст относится ещё к {{count}} компонентам этого списка.",
     "emergency": "Экстренная помощь",
     "emergencyIntro": "Внешние горячие линии помощи, отсортированные по темам. Нажатие на номер телефона выполняет прямой звонок.",
     "emergencyLinkChat": "Чат",
@@ -3977,6 +4078,15 @@
     "ingredientRemove": "Удалить ингредиент",
     "ingredientCount_one": "{{count}} ингредиент",
     "ingredientCount": "{{count}} ингредиентов"
+  },
+  "cooking": {
+    "persons": "На сколько человек?",
+    "personsLess": "Меньше человек",
+    "personsMore": "Больше человек",
+    "mealShare": {
+      "sent_one": "Твои блюда получает {{count}} человек.",
+      "sent_other": "Получателей твоих блюд: {{count}}."
+    }
   },
   "shopping": {
     "title": "Список покупок",
@@ -4279,5 +4389,21 @@
     "settingsPinTooShort_other": "PIN должен содержать не менее {{count}} цифр (только цифры).",
     "settingsPinMismatch": "Оба PIN-кода не совпадают.",
     "settingsPinSaveFailed": "Не удалось сохранить PIN."
+  },
+  "daySettings": {
+    "unit_days_one": "день",
+    "unit_days": "дней",
+    "unit_weeks_one": "неделя",
+    "unit_weeks": "недель",
+    "unit_months_one": "месяц",
+    "unit_months": "месяцев"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Ты в {{count}} доме со своим основным профилем: {{names}}.",
+    "mainHaeuser_other": "Дома, где ты со своим основным профилем ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} пункт",
+    "takeCount_other": "Пунктов: {{count}}",
+    "askDesc_one": "Не используется {{count}} месяц. Остаётся, пока ты его не удалишь.",
+    "askDesc_other": "Месяцев без использования: {{count}}. Остаётся, пока ты его не удалишь."
   }
 }

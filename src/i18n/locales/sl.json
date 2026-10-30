@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "{{count}} nova prijava v hiši {{name}}",
+    "reportNew_other": "Nove prijave v hiši {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Ta naprava še ni potrjena",
     "bannerBody": "Lahko normalno klepetaš, kličeš in objavljaš. Pomembna dejanja (izbris računa, odstranitev naprav, ločitev profila, skrbniška razmerja, denar) so mogoča šele, ko to napravo enkrat potrdiš prek EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Naloži izvirnik",
+    "notOnDevice": {
+      "photos_one": "{{count}} fotografija ni na tej napravi.",
+      "photos_other": "{{count}} fotografij ni na tej napravi."
+    },
+    "notChecked": {
+      "photos_one": "Aplikacija ni mogla preveriti, ali je {{count}} fotografija na tej napravi.",
+      "photos_other": "Aplikacija ni mogla preveriti, ali je {{count}} fotografij na tej napravi."
+    },
     "tapToOpen": "Dotakni se za odpiranje",
     "save": "Shrani",
     "cancel": "Prekliči",
     "confirm": "Potrdi",
+    "confirmSureTitle": "Res želiš?",
+    "confirmSureBody": "Tega ni mogoče razveljaviti.",
+    "confirmYesDelete": "Da, izbriši",
     "accept": "Sprejmi",
     "reject": "Zavrni",
+    "undo": "Razveljavi",
+    "colorAmber": "Rumena",
+    "colorGreen": "Zelena",
+    "colorTeal": "Turkizna",
+    "colorCyan": "Nebesno modra",
+    "colorBlue": "Modra",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Vijolična",
+    "colorPink": "Roza",
+    "showPassword": "Pokaži geslo",
+    "hidePassword": "Skrij geslo",
+    "pickDate": "Izberi datum",
+    "minutes": "Minute",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "LLLL",
     "previous": "Prejšnji",
     "delete": "Odstrani",
     "back": "Nazaj",
@@ -32,15 +63,17 @@
     "search": "Iskanje",
     "edit": "Uredi",
     "done": "Končano",
-    "loading": "Nalaganje...",
+    "loading": "Nalaganje…",
     "error": "Napaka",
     "retry": "Poskusi znova",
     "profile": "Profil",
     "settings": "Nastavitve",
     "qrCode": "QR koda",
+    "menu": "Meni",
     "copied": "Kopirano",
     "copy": "Kopiraj",
     "share": "Deli",
+    "print": "Natisni",
     "comingSoon": "{{feature}} prihaja kmalu",
     "help": "Pomoč",
     "expandCollapse": "Prikaži ali skrij podrobnosti",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minute",
     "durationUnitHours": "Ure",
     "durationUnitDays": "Dnevi",
-    "durationUnitAria": "{{label}} — enota"
+    "durationUnitAria": "{{label}} — enota",
+    "imageLoadFailed": "Slike ni bilo mogoče naložiti",
+    "pickYear": "Izberi leto",
+    "typeYearError": "Vnesi leto od {{min}} do {{max}}."
+  },
+  "dragSort": {
+    "handle": "Premakni {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Dobrodošli v Aregolandu",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Skeniraj to kodo z drugo napravo — bodisi prek «Moj račun → QR-koda → Skeniraj» ali prek seznama naprav z «Dodaj napravo prek QR».",
     "deviceQrAlt": "QR-koda te naprave za dodajanje k tvojemu računu",
     "deviceWaiting": "Čakanje na tvojo drugo napravo … Takoj ko skenira kodo, se bo tukaj samodejno nadaljevalo.",
+    "deviceCodeTextLabel": "Koda te naprave",
     "deviceJoining": "Povezovanje te naprave s tvojim računom …",
     "deviceAddError": "To ni uspelo. Prosimo, poskusi znova — obe napravi morata biti povezani z internetom."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} neprebranih sporočil",
     "kreis": "Krog",
     "diary": "Dnevnik",
-    "unreadAria_one": "{{count}} neprebrano sporočilo"
+    "passwords": "Sef",
+    "unreadAria_one": "{{count}} neprebrano sporočilo",
+    "cooking": "Kuhanje"
   },
   "kreis": {
     "title": "Krog",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Odstranjeno bo pri vseh prejemnikih.",
     "momentRevokeAria": "Umakni ta trenutek",
     "momentPhotoFailed": "Fotografije ni bilo mogoče obdelati.",
+    "settings": {
+      "keepAllHint": "Privzeto. Nič se ne prestavi drugam in nič ne pomanjša.",
+      "keepBothHint": "Kar nastopi prej",
+      "keepAge3m": "3 meseci"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} slika",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · slike: {{count}}",
+    "albumsHint": "Tvoji albumi. Vidiš jih samo ti.",
+    "tagsHint": "Svoje ključne besede vidiš samo ti.",
+    "selectedCount_one": "Izbran {{count}} trenutek",
+    "selectedCount_other": "Izbrano: {{count}}",
+    "albumSheetTitle_one": "Nov album iz {{count}} trenutka",
+    "albumSheetTitle_other": "Nov album iz {{count}} trenutkov",
+    "tagSheetTitle_one": "Ključna beseda za {{count}} trenutek",
+    "tagSheetTitle_other": "Ključna beseda za {{count}} trenutkov",
+    "keepNoticeBody_one": "{{count}} original iz {{years}} gre v tvoj oblak. Tu ostane mala različica. Vsak trenutek ostane viden.",
+    "keepNoticeBody_other": "Originali iz {{years}} ({{count}}) gredo v tvoj oblak. Tu ostane mala različica. Vsak trenutek ostane viden.",
+    "keepSheetYearCount_one": "{{count}} izvirnik",
+    "keepSheetYearCount_other": "{{count}} izvirnikov",
+    "momentsEmpty": "V tej skupini še ni trenutkov.",
     "composeTitle": "Deli trenutek z {{circle}}",
     "composePlaceholder": "Kaj želiš deliti?",
     "composePhotoAlt": "Izbrana fotografija",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} vnosov",
     "openEntryAria": "Odpri vnos z dne {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} vnos",
+    "filterEntries_other": "{{count}} vnosov",
+    "pastSummary_one": "{{count}} vstopnica",
+    "pastSummary_other": "{{count}} vstopnic",
+    "cardName": "Ime",
+    "ticketDate": "Datum",
+    "fieldPassword": "Geslo",
+    "selectFound_one": "Najden {{count}} račun.",
+    "selectFound_other": "Najdenih {{count}} računov.",
+    "selectRefused_one": "{{count}} račun pri vsaki prijavi šteje naprej namesto po uri ali je poškodovan. Ostane v Google Authenticatorju.",
+    "selectRefused_other": "{{count}} računov pri vsaki prijavi šteje naprej namesto po uri ali so poškodovani. Ostanejo v Google Authenticatorju.",
+    "selectTake_one": "Prevzemi {{count}}",
+    "selectTake_other": "Prevzemi {{count}}",
+    "doneBody_one": "{{count}} koda je zdaj v sefu in se usklajuje s tvojimi drugimi napravami.",
+    "doneBody_other": "{{count}} kod je zdaj v sefu in se usklajuje s tvojimi drugimi napravami."
+  },
   "format": {
     "label": "Oblikovanje",
     "show": "Prikaži oblikovanje",
@@ -656,13 +735,16 @@
       "deleteForMe": "Izbriši zase",
       "deleteForBoth": "Izbriši za oba"
     },
+    "delivery": {
+      "announceNotDelivered": "Sporočilo ni bilo dostavljeno."
+    },
     "toast": {
       "copied": "Sporočilo kopirano",
       "copyFailed": "Kopiranje ni mogoče"
     },
     "search": {
       "label": "Išči v klepetu",
-      "placeholder": "Išči v klepetu..."
+      "placeholder": "Išči v klepetu…"
     },
     "media": {
       "title": "Mediji in dokumenti",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Prekliči snemanje",
-      "running": "Snemanje..."
+      "running": "Snemanje…"
     },
     "emoji": {
       "insert": "Vstavi emoji"
     },
     "input": {
       "label": "Napiši sporočilo",
-      "placeholder": "Sporočilo...",
-      "placeholderEdit": "Uredi svoje sporočilo..."
+      "placeholder": "Sporočilo…",
+      "placeholderEdit": "Uredi svoje sporočilo…"
     },
     "attach": {
       "label": "Dodaj priponko",
@@ -755,7 +837,7 @@
     "keyMismatch": "Ta vizitka se ne ujema s svojim identifikatorjem — morda je bila spremenjena. Prosimo, ne dodajaj je in vprašaj osebo neposredno.",
     "contactAdded": "Stik je bil dodan.",
     "enterShortCode": "Vnesi 6-mestno kodo — prejeto prek SMS, telefona ali sporočil",
-    "checking": "Preverjanje...",
+    "checking": "Preverjanje…",
     "addContact": "Dodaj stik",
     "scanQRHint": "Skeniraj QR kodo druge osebe",
     "scanQrButton": "Skeniraj QR-kodo",
@@ -900,13 +982,13 @@
     "addAddress": "Dodaj naslov",
     "editAddress": "Uredi naslov",
     "addressLabel": "Oznaka",
-    "addressLabelPlaceholder": "npr. Doma, Delo...",
+    "addressLabelPlaceholder": "npr. Doma, Delo…",
     "contact": "Stik",
     "addContact": "Dodaj stik",
     "editContact": "Uredi stik",
     "contactType": "Vrsta",
     "contactLabel": "Oznaka",
-    "contactLabelPlaceholder": "npr. Zasebno, Delo..."
+    "contactLabelPlaceholder": "npr. Zasebno, Delo…"
   },
   "settings": {
     "title": "Nastavitve",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Na tej napravi ni shranjenega EUDI-hasha.",
     "profilesErrDelete": "Brisanje profila ni uspelo.",
     "localDeleteAction": "Izbriši lokalno",
+    "localDeleteOtherProfilesRescue_one": "Na tej napravi je še {{count}} drug profil. Izbrisan bo tudi ta — skupaj s svojimi ključi. V naslednjem koraku ga lahko varnostno kopiraš zraven.",
+    "localDeleteOtherProfilesRescue_other": "Na tej napravi je še {{count}} drugih profilov. Izbrisani bodo tudi ti — skupaj s svojimi ključi. V naslednjem koraku jih lahko varnostno kopiraš zraven.",
     "deleteProfileBtn": "Izbriši",
     "localDeleteBtn": "Počisti",
     "startScreen": "Začetni zaslon",
     "startScreenDesc": "Določi, kateri pogled se prikaže ob zagonu aplikacije.",
     "dashboardDefault": "Nadzorna plošča (privzeto)",
     "appearance": "Videz",
+    "appearanceSystem": "Kot naprava",
     "appearanceLight": "Svetlo",
     "appearanceDark": "Temno",
     "themeAppearance": "Svetlo ali temno",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Priloge",
     "gdprExportAlwaysIncluded": "vedno vključeno",
     "gdprExportNoMedia": "V tvojih klepetih ni fotografij ali glasovnih sporočil.",
-    "gdprExportMissing_one": "Pri {{count}} sporočilu medija ni več na tej napravi. V arhiv pride kot seznam («fehlende-medien.txt») — nič ni tiho izpuščeno.",
-    "gdprExportMissing_other": "Pri {{count}} sporočilih medijev ni več na tej napravi. V arhiv pridejo kot seznam («fehlende-medien.txt») — nič ni tiho izpuščeno.",
+    "gdprExportMissing_one": "Pri {{count}} sporočilu medija ni več na tej napravi. V arhiv pride kot seznam (»fehlende-medien.txt«) — nič ni tiho izpuščeno.",
+    "gdprExportMissing_other": "Pri {{count}} sporočilih medijev ni več na tej napravi. V arhiv pridejo kot seznam (»fehlende-medien.txt«) — nič ni tiho izpuščeno.",
     "gdprExportMediaUnavailable": "Tvojih medijev iz klepetov ni bilo mogoče prebrati. Izvoz vsebuje tvoje preostale podatke.",
     "gdprExportError": "Izvoza ni bilo mogoče ustvariti. Poskusi znova.",
     "cloudScopeTitle": "Kaj se usklajuje?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Poveži napravo",
     "deviceAddPasteCancel": "Prekliči",
     "deviceAddPasteInvalid": "To ni veljavna koda za povezovanje. Kopiraj celotno vrstico iz terminala.",
+    "childDeviceReplaceUnwitnessed_one": "Ta naprava ne more sama potrditi {{count}} upravitelja osebe {{name}} — navaja ga samo strežnik. Zato ga novi telefon ne prepozna kot upravitelja. Ta naprava lahko potrdi upravitelja, če ga je {{name}} prijavil(a) sem ali si mu sam(a) dal(a) soglasje.",
+    "childDeviceReplaceUnwitnessed_other": "Ta naprava ne more sama potrditi upraviteljev osebe {{name}} ({{count}}) — navaja jih samo strežnik. Zato jih novi telefon ne prepozna kot upravitelje. Ta naprava lahko potrdi upravitelja, če ga je {{name}} prijavil(a) sem ali si mu sam(a) dal(a) soglasje.",
     "deviceRelinkApplying": "Povezava se uveljavlja — App se bo kmalu znova zagnala …",
     "deviceRelinkSwitchIntro": "Ta naprava doslej pripada drugemu računu. Zdaj jo lahko preneseš v račun {{account}} — postala bo naprava tega računa.",
     "deviceRelinkSwitchConfirm": "Da, prenesi napravo",
@@ -1573,7 +1660,7 @@
     "nestOptNotThis": "Ne ta naprava",
     "nestSafetyInSync": "Usklajeno",
     "nestSafetyWaiting": "Čaka na uskladitev",
-    "nestSafetyDevices_one": "Na eni napravi",
+    "nestSafetyDevices_one": "Na {{count}} napravi",
     "nestSafetyDevices_other": "Na {{count}} napravah",
     "nestSafetyOnlyThisTitle": "Samo na tej napravi",
     "nestSafetyOnlyThis": "Brez varnostne kopije na drugih napravah.",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Pusti prazno = naprava uporablja prosti prostor na svojem disku. Lahko vtipkaš npr. 500 GB ali 2 TB, da zasedeš manj.",
     "nestSettingsSaved": "Shranjeno",
     "nestSettingsSaveFailed": "Nastavitev ni bilo mogoče poslati napravi. Je dosegljiva?",
+    "nestWaiting_one": "{{count}} datoteka čaka na ta Nest.",
+    "nestWaiting_other": "{{count}} datotek čaka na ta Nest.",
     "nestRetrieveTitle": "Pridobi nazaj iz Nesta",
     "nestRetrieveSubtitle": "Kaj je na napravi za shrambo",
     "nestRetrieveHint": "Če se naprava izgubi, tukaj pridobiš nazaj, kar je v Nestu — fotografije, videoposnetki in dokumenti se znova prenesejo na to napravo.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Fotografije in videoposnetki",
     "cloudScopePhotosHint": "Slike in videoposnetki iz te ploščice.",
     "cloudScopeVoice": "Glasovna sporočila",
-    "cloudScopeVoiceHint": "Posneta glasovna sporočila iz te ploščice."
+    "cloudScopeVoiceHint": "Posneta glasovna sporočila iz te ploščice.",
+    "addChildRequestArrived_one": "Prispela je {{count}} zahteva. Potrdi jo na vrhu te strani — šele nato bo otrok povezan.",
+    "addChildRequestArrived_other": "Prispelo je {{count}} zahtev. Potrdi jih na vrhu te strani — šele nato bodo otroci povezani.",
+    "nestManualFailed_one": "{{count}} datoteke ni bilo mogoče položiti v Nest („{{names}}“) — na tej napravi ni bilo prostora ali je ni bilo mogoče prebrati. Poskusi znova.",
+    "nestManualFailed_other": "Datotek ni bilo mogoče položiti v Nest ({{count}}: {{names}}) — na tej napravi ni bilo prostora ali jih ni bilo mogoče prebrati. Poskusi znova."
   },
   "startScreen": {
     "tilesTitle": "Ploščice nadzorne plošče",
@@ -1853,7 +1946,7 @@
       "So",
       "Ne"
     ],
-    "searchPlaceholder": "Išči termine...",
+    "searchPlaceholder": "Išči termine…",
     "noSearchResults": "Noben termin ni najden",
     "searchFiltersToggle": "Prikaži/skrij filtre",
     "searchFilterDate": "Časovno obdobje",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Tedenski cilj",
     "rewardGoalDays_one": "{{count}} dan",
     "rewardGoalDays_other": "{{count}} dni",
-    "rewardBonusLabel": "Tedenski bonus (točke)"
+    "rewardBonusLabel": "Tedenski bonus (točke)",
+    "rewardNoteGoal_one": "Vsaka opravljena naloga prinese eno točko. Kdor v tednu nekaj naredi na {{goal}} od 7 dni, dobi še {{count}} bonus točko.",
+    "rewardNoteGoal_other": "Vsaka opravljena naloga prinese eno točko. Kdor v tednu nekaj naredi na {{goal}} od 7 dni, dobi še bonus točke: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} točka",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Kamera ni na voljo — samo zvok",
     "dialing": "Vzpostavlja se varna povezava …",
     "cancel": "Prekliči",
-    "ringing": "Zvoni...",
+    "ringing": "Zvoni…",
     "acceptedConnecting": "Sprejeto — vzpostavlja se povezava …",
     "incomingVideo": "Dohodni video klic",
     "incomingAudio": "Dohodni klic",
     "unknownCaller": "Neznano",
-    "connecting": "Vzpostavljanje povezave...",
+    "connecting": "Vzpostavljanje povezave…",
     "reject": "Zavrni",
     "accept": "Sprejmi",
     "acceptVideo": "Sprejmi videoklic",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Zaslon je deljen",
     "screenShareRemote": "{{name}} deli zaslon",
     "addParticipant": "Dodaj udeleženca",
-    "searchContacts": "Iskanje stikov...",
+    "searchContacts": "Iskanje stikov…",
     "noContactsFound": "Stiki niso najdeni.",
     "noContacts": "Ni stikov.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Kaj je novega?",
     "publishPost": "Objavi",
     "noPosts": "Še ni objav.",
-    "commentPlaceholder": "Komentar...",
+    "commentPlaceholder": "Komentar…",
     "eventDate": "Datum",
     "eventTime": "Ura",
     "eventLocation": "Lokacija",
-    "eventLocationPlaceholder": "npr. Telovadnica, Učilnica 3...",
+    "eventLocationPlaceholder": "npr. Telovadnica, Učilnica 3…",
     "newEvent": "Nov termin",
     "rsvp_yes": "Da",
     "rsvp_no": "Ne",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Sporočilo ni bilo poslano. Šifriranje za ta kanal na tej napravi še ni pripravljeno — tvoje sporočilo ne bo poslano nešifrirano. Poskusi še enkrat čez trenutek.",
     "mlsEncryptBlocked": "Sporočilo ni bilo poslano. Varno šifriranje za to sobo na tej napravi še ni pripravljeno — tvoje sporočilo ne bo poslano nešifrirano. Poskusi še enkrat čez trenutek.",
     "noMessagesYet": "Še ni sporočil. Napiši prvo!",
-    "chatInputPlaceholder": "Napiši sporočilo...",
+    "chatInputPlaceholder": "Napiši sporočilo…",
     "readOnlyChat": "Samo branje — nimaš pisalnega dostopa",
     "subrooms": "Podprostori",
     "deleteSubroom": "Izbriši podprostor",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Omeji odzivanje na vloge",
     "restrictReactionsHint": "Izklopljeno: vsak, ki vidi objavo, se lahko odzove (všeček, komentiranje, potrditev in odjava). Vklopljeno: to lahko počnejo le ustanovitelj, administratorji in vloge s pravico «Odzivi na objave».",
     "reactRestricted": "Tukaj se lahko odzovejo le določene vloge.",
-    "recording": "Snemanje poteka...",
+    "recording": "Snemanje poteka…",
     "noMentionResults": "Noben član ni najden",
     "largeFileWarning": "\"{{name}}\" je velik {{size}} MB. To lahko traja nekaj časa.",
     "sendAnyway": "Vseeno pošlji",
@@ -3425,7 +3520,7 @@
     "newSpace": "Nov prostor",
     "editChat": "Uredi klepet",
     "editRole": "Uredi vlogo",
-    "selectMember": "Izberi člana...",
+    "selectMember": "Izberi člana…",
     "nodesTitle": "Vozlišča",
     "nodesSearchPlaceholder": "Išči vozlišča …",
     "nodesSearchAria": "Išči vozlišča na tem seznamu",
@@ -3499,7 +3594,7 @@
     "insertContact": "Vstavi",
     "insertContactFailed": "Zahteva za {{name}} ni uspela. Poskusi takoj znova.",
     "removeContact": "Odstrani stik",
-    "searchPlaceholder": "Išči prostor...",
+    "searchPlaceholder": "Išči prostor…",
     "noSearchResults": "Noben prostor ni najden",
     "tags": "Oznake",
     "customTag": "Ustvari lastno oznako",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Do",
     "absenceTypeLabel": "Vrsta",
     "absencePeriodLabel": "Obdobje",
-    "absenceLabelPlaceholder": "Navedite razlog...",
-    "absenceNotePlaceholder": "Neobvezna opomba za moderatorja...",
+    "absenceLabelPlaceholder": "Navedite razlog…",
+    "absenceNotePlaceholder": "Neobvezna opomba za moderatorja…",
     "absenceSubmit": "Pošlji prijavo",
     "absenceReported": "Odsotnost je prijavljena",
     "absenceStatusBoard": "Tabla stanja",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "npr. Pon 14:00, Tor 10:00",
     "bookingAddTime": "Dodaj termin",
     "bookingRequestMessage": "Sporočilo (neobvezno)",
-    "bookingRequestMsgPlaceholder": "Dodatne informacije...",
+    "bookingRequestMsgPlaceholder": "Dodatne informacije…",
     "bookingRequestSubmit": "Pošlji zahtevo",
     "bookingRequestsButton": "Zahteve",
     "bookingRequestsTitle": "Prejete zahteve",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Pomoč",
+    "supportWindowFilesMissing_one": "Tvoje sporočilo je prispelo, {{count}} priponka pa ne. Pošlji jo znova z novim sporočilom.",
+    "supportWindowFilesMissing_other": "Tvoje sporočilo je prispelo, {{count}} priponk pa ne. Pošlji jih znova z novim sporočilom.",
+    "supportWindowDiagnosticsOn_one": "{{count}} zabeležen vnos gre zraven kot datoteka — samo pri tem sporočilu.",
+    "supportWindowDiagnosticsOn_other": "{{count}} zabeleženih vnosov gre zraven kot datoteka — samo pri tem sporočilu.",
     "diagnostics": "Diagnostika",
     "usage": "Uporaba",
     "securityFaq": "Varnost",
+    "licencesSameText_one": "Isto besedilo velja še za {{count}} gradnik tega seznama.",
+    "licencesSameText_other": "Isto besedilo velja še za {{count}} gradnikov tega seznama.",
     "emergency": "Nujni primer",
     "emergencyIntro": "Zunanje telefonske linije za pomoč, razvrščene po temah. Dotik telefonske številke pokliče neposredno.",
     "emergencyLinkChat": "Klepet",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Odstrani sestavino",
     "ingredientCount_one": "{{count}} sestavina",
     "ingredientCount": "{{count}} sestavin"
+  },
+  "cooking": {
+    "persons": "Za koliko oseb?",
+    "personsLess": "Manj oseb",
+    "personsMore": "Več oseb",
+    "mealShare": {
+      "sent_one": "Tvoji obroki gredo {{count}} osebi.",
+      "sent_other": "Tvoji obroki gredo {{count}} osebam."
+    }
   },
   "shopping": {
     "title": "Nakupovalni seznam",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN potrebuje vsaj {{count}} številk (samo števke).",
     "settingsPinMismatch": "PIN-a se ne ujemata.",
     "settingsPinSaveFailed": "PIN-a ni bilo mogoče shraniti."
+  },
+  "daySettings": {
+    "unit_days_one": "dan",
+    "unit_days": "dni",
+    "unit_weeks_one": "teden",
+    "unit_weeks": "tednov",
+    "unit_months_one": "mesec",
+    "unit_months": "mesecev"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "V {{count}} hiši si s svojim glavnim profilom: {{names}}.",
+    "mainHaeuser_other": "Hiše, v katerih si s svojim glavnim profilom ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} podatek",
+    "takeCount_other": "{{count}} podatkov",
+    "askDesc_one": "Ni bil uporabljen {{count}} mesec. Ostane, dokler ga ne izbrišeš.",
+    "askDesc_other": "Ni bil uporabljen {{count}} mesecev. Ostane, dokler ga ne izbrišeš."
   }
 }

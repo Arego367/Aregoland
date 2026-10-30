@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Nové nahlásenie v {{name}}",
+    "reportNew_other": "Nové nahlásenia v {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Toto zariadenie ešte nie je potvrdené",
     "bannerBody": "Môžeš bežne chatovať, volať a prispievať. Dôležité akcie (zmazanie účtu, odstránenie zariadení, oddelenie profilu, opatrovnícke vzťahy, peniaze) budú možné až vtedy, keď toto zariadenie raz potvrdíš cez EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Načítať originál",
+    "notOnDevice": {
+      "photos_one": "Jedna fotka nie je v tomto zariadení.",
+      "photos_other": "{{count}} fotiek nie je v tomto zariadení."
+    },
+    "notChecked": {
+      "photos_one": "Aplikácia nemohla overiť, či je fotka v tomto zariadení.",
+      "photos_other": "Aplikácia nemohla overiť, či je {{count}} fotiek v tomto zariadení."
+    },
     "tapToOpen": "Ťuknutím otvoríš",
     "save": "Uložiť",
     "cancel": "Zrušiť",
     "confirm": "Potvrdiť",
+    "confirmSureTitle": "Naozaj?",
+    "confirmSureBody": "Toto sa nedá vrátiť späť.",
+    "confirmYesDelete": "Áno, vymazať",
     "accept": "Prijať",
     "reject": "Odmietnuť",
+    "undo": "Vrátiť späť",
+    "colorAmber": "Žltá",
+    "colorGreen": "Zelená",
+    "colorTeal": "Tyrkysová",
+    "colorCyan": "Blankytná",
+    "colorBlue": "Modrá",
+    "colorIndigo": "Indigová",
+    "colorViolet": "Fialová",
+    "colorPink": "Ružová",
+    "showPassword": "Zobraziť heslo",
+    "hidePassword": "Skryť heslo",
+    "pickDate": "Vybrať dátum",
+    "minutes": "Minúty",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "RRRR",
     "previous": "Predchádzajúci",
     "delete": "Odstrániť",
     "back": "Späť",
@@ -32,15 +63,17 @@
     "search": "Hľadať",
     "edit": "Upraviť",
     "done": "Hotovo",
-    "loading": "Načítavanie...",
+    "loading": "Načítavanie…",
     "error": "Chyba",
     "retry": "Skúsiť znova",
     "profile": "Profil",
     "settings": "Nastavenia",
     "qrCode": "QR kód",
+    "menu": "Menu",
     "copied": "Skopírované",
     "copy": "Kopírovať",
     "share": "Zdieľať",
+    "print": "Tlačiť",
     "comingSoon": "{{feature}} bude čoskoro k dispozícii",
     "help": "Pomoc",
     "expandCollapse": "Rozbaliť alebo zbaliť podrobnosti",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minúty",
     "durationUnitHours": "Hodiny",
     "durationUnitDays": "Dni",
-    "durationUnitAria": "{{label}} — jednotka"
+    "durationUnitAria": "{{label}} — jednotka",
+    "imageLoadFailed": "Obrázok sa nepodarilo načítať",
+    "pickYear": "Vybrať rok",
+    "typeYearError": "Zadaj prosím rok od {{min}} do {{max}}."
+  },
+  "dragSort": {
+    "handle": "Presunúť {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Vitaj v Aregolande",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Naskenuj tento kód svojím druhým zariadením — buď cez «Môj účet → QR kód → Skenovať», alebo cez zoznam zariadení pomocou «Pridať zariadenie cez QR».",
     "deviceQrAlt": "QR kód tohto zariadenia na pridanie k tvojmu účtu",
     "deviceWaiting": "Čaká sa na tvoje druhé zariadenie … Hneď ako naskenuje kód, tu to automaticky pokračuje.",
+    "deviceCodeTextLabel": "Kód tohto zariadenia",
     "deviceJoining": "Spája sa toto zariadenie s tvojím účtom …",
     "deviceAddError": "Nepodarilo sa to. Skús to prosím ešte raz — obe zariadenia musia byť online."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} neprečítaných správ",
     "kreis": "Kruh",
     "diary": "Denník",
-    "unreadAria_one": "{{count}} neprečítaná správa"
+    "passwords": "Trezor",
+    "unreadAria_one": "{{count}} neprečítaná správa",
+    "cooking": "Varenie"
   },
   "kreis": {
     "title": "Kruh",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Bude odstránený u všetkých príjemcov.",
     "momentRevokeAria": "Stiahnuť tento moment",
     "momentPhotoFailed": "Fotku sa nepodarilo spracovať.",
+    "settings": {
+      "keepAllHint": "Predvolené nastavenie. Nič sa nepresúva ani nezmenšuje.",
+      "keepBothHint": "Čo nastane skôr",
+      "keepAge3m": "3 mesiace"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Jeden obrázok",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · Obrázky: {{count}}",
+    "albumsHint": "Tvoje albumy. Vidíš ich len ty.",
+    "tagsHint": "Svoje kľúčové slová vidíš len ty.",
+    "selectedCount_one": "Vybraný jeden moment",
+    "selectedCount_other": "Vybrané: {{count}}",
+    "albumSheetTitle_one": "Nový album z jedného momentu",
+    "albumSheetTitle_other": "Nový album z {{count}} momentov",
+    "tagSheetTitle_one": "Kľúčové slovo pre jeden moment",
+    "tagSheetTitle_other": "Kľúčové slovo pre {{count}} momentov",
+    "keepNoticeBody_one": "Jeden originál z {{years}} ide do tvojho cloudu. Tu zostane malá verzia. Každý moment zostane viditeľný.",
+    "keepNoticeBody_other": "Originály z {{years}} ({{count}}) idú do tvojho cloudu. Tu zostane malá verzia. Každý moment zostane viditeľný.",
+    "keepSheetYearCount_one": "Jeden originál",
+    "keepSheetYearCount_other": "{{count}} originálov",
+    "momentsEmpty": "V tejto skupine zatiaľ nie sú žiadne momenty.",
     "composeTitle": "Zdieľať moment s {{circle}}",
     "composePlaceholder": "Čo chceš zdieľať?",
     "composePhotoAlt": "Vybraná fotka",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} záznamov",
     "openEntryAria": "Otvoriť záznam z {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} položka",
+    "filterEntries_other": "{{count}} položiek",
+    "pastSummary_one": "{{count}} lístok",
+    "pastSummary_other": "{{count}} lístkov",
+    "cardName": "Názov",
+    "ticketDate": "Dátum",
+    "fieldPassword": "Heslo",
+    "selectFound_one": "Našiel sa {{count}} účet.",
+    "selectFound_other": "Nájdené účty: {{count}}.",
+    "selectRefused_one": "{{count}} účet pri každom prihlásení počíta ďalej namiesto podľa hodín, alebo je poškodený. Zostane v Google Authenticatore.",
+    "selectRefused_other": "{{count}} účtov pri každom prihlásení počíta ďalej namiesto podľa hodín, alebo sú poškodené. Zostanú v Google Authenticatore.",
+    "selectTake_one": "Prevziať {{count}}",
+    "selectTake_other": "Prevziať {{count}}",
+    "doneBody_one": "{{count}} kód je teraz v trezore a synchronizuje sa s tvojimi ďalšími zariadeniami.",
+    "doneBody_other": "{{count}} kódov je teraz v trezore a synchronizuje sa s tvojimi ďalšími zariadeniami."
+  },
   "format": {
     "label": "Formátovanie",
     "show": "Zobraziť formátovanie",
@@ -656,13 +735,16 @@
       "deleteForMe": "Zmazať pre mňa",
       "deleteForBoth": "Zmazať pre oboch"
     },
+    "delivery": {
+      "announceNotDelivered": "Správa nebola doručená."
+    },
     "toast": {
       "copied": "Správa skopírovaná",
       "copyFailed": "Kopírovanie nie je možné"
     },
     "search": {
       "label": "Hľadať v chate",
-      "placeholder": "Hľadať v chate..."
+      "placeholder": "Hľadať v chate…"
     },
     "media": {
       "title": "Médiá a dokumenty",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Zrušiť nahrávanie",
-      "running": "Nahrávanie..."
+      "running": "Nahrávanie…"
     },
     "emoji": {
       "insert": "Vložiť emoji"
     },
     "input": {
       "label": "Napísať správu",
-      "placeholder": "Správa...",
-      "placeholderEdit": "Uprav svoju správu..."
+      "placeholder": "Správa…",
+      "placeholderEdit": "Uprav svoju správu…"
     },
     "attach": {
       "label": "Pridať prílohu",
@@ -755,7 +837,7 @@
     "keyMismatch": "Táto kontaktná karta nesedí so svojím identifikátorom — možno bola zmenená. Prosím nepridávaj ju a opýtaj sa danej osoby priamo.",
     "contactAdded": "Kontakt bol pridaný.",
     "enterShortCode": "Zadaj 6-miestny kód — prijatý cez SMS, telefón alebo messenger",
-    "checking": "Overuje sa...",
+    "checking": "Overuje sa…",
     "addContact": "Pridať kontakt",
     "scanQRHint": "Skenuj QR kód druhej osoby",
     "scanQrButton": "Naskenovať QR kód",
@@ -900,13 +982,13 @@
     "addAddress": "Pridať adresu",
     "editAddress": "Upraviť adresu",
     "addressLabel": "Označenie",
-    "addressLabelPlaceholder": "napr. Domov, Práca...",
+    "addressLabelPlaceholder": "napr. Domov, Práca…",
     "contact": "Kontakt",
     "addContact": "Pridať kontakt",
     "editContact": "Upraviť kontakt",
     "contactType": "Typ",
     "contactLabel": "Označenie",
-    "contactLabelPlaceholder": "napr. Súkromné, Práca..."
+    "contactLabelPlaceholder": "napr. Súkromné, Práca…"
   },
   "settings": {
     "title": "Nastavenia",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Na tomto zariadení nie je uložený žiadny EUDI-hash.",
     "profilesErrDelete": "Odstránenie profilu zlyhalo.",
     "localDeleteAction": "Vymazať lokálne údaje",
+    "localDeleteOtherProfilesRescue_one": "V tomto zariadení je ešte jeden ďalší profil. Odíde tiež — aj so svojimi kľúčmi. V ďalšom kroku ho môžeš zálohovať spolu.",
+    "localDeleteOtherProfilesRescue_other": "V tomto zariadení je ešte {{count}} ďalších profilov. Odídu tiež — aj so svojimi kľúčmi. V ďalšom kroku ich môžeš zálohovať spolu.",
     "deleteProfileBtn": "Odstrániť",
     "localDeleteBtn": "Vymazať",
     "startScreen": "Úvodná obrazovka",
     "startScreenDesc": "Určuje, ktoré zobrazenie sa ukáže ako prvé pri spustení aplikácie.",
     "dashboardDefault": "Dashboard (predvolené)",
     "appearance": "Vzhľad",
+    "appearanceSystem": "Podľa zariadenia",
     "appearanceLight": "Svetlý",
     "appearanceDark": "Tmavý",
     "themeAppearance": "Svetlý alebo tmavý",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Prílohy",
     "gdprExportAlwaysIncluded": "vždy súčasťou",
     "gdprExportNoMedia": "V tvojich chatoch nie sú žiadne fotky ani hlasové správy.",
-    "gdprExportMissing_one": "K {{count}} správe už nie je médium na tomto zariadení. Do archívu sa pridá ako zoznam («fehlende-medien.txt») — nič sa potichu nevynecháva.",
-    "gdprExportMissing_other": "K {{count}} správam už nie sú médiá na tomto zariadení. Do archívu sa pridajú ako zoznam («fehlende-medien.txt») — nič sa potichu nevynecháva.",
+    "gdprExportMissing_one": "Pri {{count}} správe už médium nie je v tomto zariadení. Do archívu príde ako zoznam („fehlende-medien.txt“) — nič sa potichu nevynechá.",
+    "gdprExportMissing_other": "Pri {{count}} správach už médiá nie sú v tomto zariadení. Do archívu prídu ako zoznam („fehlende-medien.txt“) — nič sa potichu nevynechá.",
     "gdprExportMediaUnavailable": "Tvoje chatové médiá sa nepodarilo prečítať. Export obsahuje tvoje ostatné dáta.",
     "gdprExportError": "Export sa nepodarilo vytvoriť. Skús to, prosím, znova.",
     "cloudScopeTitle": "Čo sa synchronizuje?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Pripojiť zariadenie",
     "deviceAddPasteCancel": "Zrušiť",
     "deviceAddPasteInvalid": "Toto nie je platný párovací kód. Skopíruj, prosím, celý riadok z terminálu.",
+    "childDeviceReplaceUnwitnessed_one": "Jedného správcu používateľa {{name}} toto zariadenie nemôže samo potvrdiť — uvádza ho len server. Nový telefón ho preto nerozpozná ako správcu. Toto zariadenie môže správcu potvrdiť, ak ho sem {{name}} nahlásil(a) alebo si s ním sám/sama súhlasil(a).",
+    "childDeviceReplaceUnwitnessed_other": "Správcov používateľa {{name}} ({{count}}) toto zariadenie nemôže samo potvrdiť — uvádza ich len server. Nový telefón ich preto nerozpozná ako správcov. Toto zariadenie môže správcu potvrdiť, ak ho sem {{name}} nahlásil(a) alebo si s ním sám/sama súhlasil(a).",
     "deviceRelinkApplying": "Párovanie sa preberá — aplikácia sa hneď reštartuje …",
     "deviceRelinkSwitchIntro": "Toto zariadenie doteraz patrilo inému účtu. Teraz ho môžeš previesť do účtu {{account}} — stane sa zariadením tohto účtu.",
     "deviceRelinkSwitchConfirm": "Áno, previesť zariadenie",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Nechaj prázdne = zariadenie využíva voľné miesto na svojom disku. Môžeš zadať napr. 500 GB alebo 2 TB a obsadiť tak menej miesta.",
     "nestSettingsSaved": "Uložené",
     "nestSettingsSaveFailed": "Nastavenia sa nepodarilo odoslať zariadeniu. Je dostupné?",
+    "nestWaiting_one": "{{count}} súbor čaká na tento Nest.",
+    "nestWaiting_other": "{{count}} súborov čaká na tento Nest.",
     "nestRetrieveTitle": "Získať späť z Nestu",
     "nestRetrieveSubtitle": "Čo leží na úložnom zariadení",
     "nestRetrieveHint": "Ak sa zariadenie stratí, tu získaš späť to, čo leží na Neste — fotky, videá a dokumenty sa znova presunú na toto zariadenie.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Fotky a videá",
     "cloudScopePhotosHint": "Obrázky a videá z tejto dlaždice.",
     "cloudScopeVoice": "Hlasové správy",
-    "cloudScopeVoiceHint": "Nahrané hlasové správy z tejto dlaždice."
+    "cloudScopeVoiceHint": "Nahrané hlasové správy z tejto dlaždice.",
+    "addChildRequestArrived_one": "Prišla žiadosť. Potvrď ju hore na tejto stránke — až potom bude tvoje dieťa prepojené.",
+    "addChildRequestArrived_other": "Prišlo {{count}} žiadostí. Potvrď ich hore na tejto stránke — až potom budú deti prepojené.",
+    "nestManualFailed_one": "„{{names}}“ sa nepodarilo vložiť do Nestu — na tomto zariadení nebolo miesto alebo sa súbor nedal prečítať. Skús to znova.",
+    "nestManualFailed_other": "Súbory sa nepodarilo vložiť do Nestu ({{count}}: {{names}}) — na tomto zariadení nebolo miesto alebo sa nedali prečítať. Skús to znova."
   },
   "startScreen": {
     "tilesTitle": "Dlaždice nástenky",
@@ -1853,7 +1946,7 @@
       "So",
       "Ne"
     ],
-    "searchPlaceholder": "Hľadať udalosti...",
+    "searchPlaceholder": "Hľadať udalosti…",
     "noSearchResults": "Žiadna udalosť sa nenašla",
     "searchFiltersToggle": "Zobraziť/skryť filtre",
     "searchFilterDate": "Obdobie",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Týždenný cieľ",
     "rewardGoalDays_one": "{{count}} deň",
     "rewardGoalDays_other": "{{count}} dní",
-    "rewardBonusLabel": "Týždenný bonus (body)"
+    "rewardBonusLabel": "Týždenný bonus (body)",
+    "rewardNoteGoal_one": "Každá splnená úloha dá jeden bod. Kto za týždeň niečo zvládne v {{goal}} zo 7 dní, dostane navyše jeden bonusový bod.",
+    "rewardNoteGoal_other": "Každá splnená úloha dá jeden bod. Kto za týždeň niečo zvládne v {{goal}} zo 7 dní, dostane navyše bonusové body: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} bod",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Kamera nedostupná — iba audio",
     "dialing": "Vytvára sa bezpečné spojenie …",
     "cancel": "Zrušiť",
-    "ringing": "Vyzváňa...",
+    "ringing": "Vyzváňa…",
     "acceptedConnecting": "Prijaté — spojenie sa nadväzuje …",
     "incomingVideo": "Prichádzajúci videohovor",
     "incomingAudio": "Prichádzajúci hovor",
     "unknownCaller": "Neznámy",
-    "connecting": "Pripájanie...",
+    "connecting": "Pripájanie…",
     "reject": "Odmietnuť",
     "accept": "Prijať",
     "acceptVideo": "Prijať videohovor",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Obrazovka sa zdieľa",
     "screenShareRemote": "{{name}} zdieľa obrazovku",
     "addParticipant": "Pridať účastníka",
-    "searchContacts": "Hľadať kontakty...",
+    "searchContacts": "Hľadať kontakty…",
     "noContactsFound": "Žiadne kontakty nenájdené.",
     "noContacts": "Žiadne kontakty.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Čo je nové?",
     "publishPost": "Publikovať",
     "noPosts": "Zatiaľ žiadne príspevky.",
-    "commentPlaceholder": "Komentár...",
+    "commentPlaceholder": "Komentár…",
     "eventDate": "Dátum",
     "eventTime": "Čas",
     "eventLocation": "Miesto",
-    "eventLocationPlaceholder": "napr. Telocvičňa, Miestnosť 3...",
+    "eventLocationPlaceholder": "napr. Telocvičňa, Miestnosť 3…",
     "newEvent": "Nová udalosť",
     "rsvp_yes": "Áno",
     "rsvp_no": "Nie",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Správa nebola odoslaná. Šifrovanie pre tento kanál ešte nie je na tomto zariadení pripravené — tvoja správa sa neodošle nezašifrovaná. Skús to znova o chvíľu.",
     "mlsEncryptBlocked": "Správa nebola odoslaná. Bezpečné šifrovanie pre túto miestnosť ešte nie je na tomto zariadení pripravené — tvoja správa sa neodošle nezašifrovaná. Skús to znova o chvíľu.",
     "noMessagesYet": "Zatiaľ žiadne správy. Napíš prvú!",
-    "chatInputPlaceholder": "Napísať správu...",
+    "chatInputPlaceholder": "Napísať správu…",
     "readOnlyChat": "Iba čítanie — nemáš prístup na zápis",
     "subrooms": "Podmiestnosti",
     "deleteSubroom": "Vymazať podmiestnosť",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Obmedziť reagovanie na role",
     "restrictReactionsHint": "Vypnuté: Reagovať smie každý, kto príspevok vidí (palec hore, komentovanie, potvrdenie a odmietnutie účasti). Zapnuté: Smie to len zakladateľ, admini a role s právom «Reagovať na príspevky».",
     "reactRestricted": "Reagovať tu smú len vybrané role.",
-    "recording": "Nahrávanie prebieha...",
+    "recording": "Nahrávanie prebieha…",
     "noMentionResults": "Žiadny člen sa nenašiel",
     "largeFileWarning": "\"{{name}}\" má {{size}} MB. Môže to chvíľu trvať.",
     "sendAnyway": "Aj tak odoslať",
@@ -3425,7 +3520,7 @@
     "newSpace": "Nový Space",
     "editChat": "Upraviť chat",
     "editRole": "Upraviť rolu",
-    "selectMember": "Vybrať člena...",
+    "selectMember": "Vybrať člena…",
     "nodesTitle": "Uzly",
     "nodesSearchPlaceholder": "Hľadať uzol…",
     "nodesSearchAria": "Hľadať uzol v tomto zozname",
@@ -3499,7 +3594,7 @@
     "insertContact": "Vložiť",
     "insertContactFailed": "Žiadosť pre {{name}} sa nepodarila. Skús to, prosím, hneď znova.",
     "removeContact": "Odstrániť kontakt",
-    "searchPlaceholder": "Hľadať Space...",
+    "searchPlaceholder": "Hľadať Space…",
     "noSearchResults": "Žiadny Space sa nenašiel",
     "tags": "Značky",
     "customTag": "Vytvoriť vlastnú značku",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Do",
     "absenceTypeLabel": "Typ",
     "absencePeriodLabel": "Obdobie",
-    "absenceLabelPlaceholder": "Uveďte dôvod...",
-    "absenceNotePlaceholder": "Voliteľná poznámka pre moderátora...",
+    "absenceLabelPlaceholder": "Uveďte dôvod…",
+    "absenceNotePlaceholder": "Voliteľná poznámka pre moderátora…",
     "absenceSubmit": "Odoslať hlásenie",
     "absenceReported": "Neprítomnosť bola nahlásená",
     "absenceStatusBoard": "Stavová nástenka",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "napr. Po 14:00, Ut 10:00",
     "bookingAddTime": "Pridať čas",
     "bookingRequestMessage": "Správa (voliteľné)",
-    "bookingRequestMsgPlaceholder": "Ďalšie informácie...",
+    "bookingRequestMsgPlaceholder": "Ďalšie informácie…",
     "bookingRequestSubmit": "Odoslať žiadosť",
     "bookingRequestsButton": "Žiadosti",
     "bookingRequestsTitle": "Prijaté žiadosti",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Opustiť hovor – {{count}} aktívnych",
-    "joining": "Pripája sa...",
-    "leaving": "Opúšťa hovor...",
+    "joining": "Pripája sa…",
+    "leaving": "Opúšťa hovor…",
     "reconnecting": "Obnovuje sa spojenie…",
     "cancel": "Zrušiť",
     "switchCamera": "Prepnúť kameru",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Pomoc",
+    "supportWindowFilesMissing_one": "Tvoja správa prišla, ale jedna príloha nie. Pošli ju prosím znova v novej správe.",
+    "supportWindowFilesMissing_other": "Tvoja správa prišla, ale {{count}} príloh nie. Pošli ich prosím znova v novej správe.",
+    "supportWindowDiagnosticsOn_one": "Jeden zaznamenaný záznam sa priloží ako súbor — len k tejto správe.",
+    "supportWindowDiagnosticsOn_other": "{{count}} zaznamenaných záznamov sa priloží ako súbor — len k tejto správe.",
     "diagnostics": "Diagnostika",
     "usage": "Ovládanie",
     "securityFaq": "Bezpečnosť",
+    "licencesSameText_one": "Rovnaký text platí pre jeden ďalší komponent tohto zoznamu.",
+    "licencesSameText_other": "Rovnaký text platí pre {{count}} ďalších komponentov tohto zoznamu.",
     "emergency": "Núdza",
     "emergencyIntro": "Externé linky pomoci, zoradené podľa tém. Ťuknutím na telefónne číslo zavoláš priamo.",
     "emergencyLinkChat": "Chat",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Odstrániť surovinu",
     "ingredientCount_one": "{{count}} surovina",
     "ingredientCount": "{{count}} surovín"
+  },
+  "cooking": {
+    "persons": "Pre koľko osôb?",
+    "personsLess": "Menej osôb",
+    "personsMore": "Viac osôb",
+    "mealShare": {
+      "sent_one": "Tvoje jedlá idú {{count}} osobe.",
+      "sent_other": "Tvoje jedlá idú {{count}} osobám."
+    }
   },
   "shopping": {
     "title": "Nákupný zoznam",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN potrebuje aspoň {{count}} číslic (len čísla).",
     "settingsPinMismatch": "Oba PIN-y sa nezhodujú.",
     "settingsPinSaveFailed": "PIN sa nepodarilo uložiť."
+  },
+  "daySettings": {
+    "unit_days_one": "deň",
+    "unit_days": "dní",
+    "unit_weeks_one": "týždeň",
+    "unit_weeks": "týždňov",
+    "unit_months_one": "mesiac",
+    "unit_months": "mesiacov"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "V {{count}} dome si so svojím hlavným profilom: {{names}}.",
+    "mainHaeuser_other": "Domy, v ktorých si so svojím hlavným profilom ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} údaj",
+    "takeCount_other": "{{count}} údajov",
+    "askDesc_one": "Nepoužitý už mesiac. Zostane, kým ho nevymažeš.",
+    "askDesc_other": "Nepoužitý už {{count}} mesiacov. Zostane, kým ho nevymažeš."
   }
 }

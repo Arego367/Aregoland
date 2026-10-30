@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Нов сигнал в {{name}}",
+    "reportNew_other": "{{count}} нови сигнала в {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Това устройство все още не е потвърдено",
     "bannerBody": "Можеш да разговаряш, да се обаждаш и да публикуваш както обикновено. Важни действия (изтриване на акаунт, премахване на устройства, разделяне на профил, отношения с настойник, пари) са възможни едва след като потвърдиш това устройство веднъж чрез EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Зареждане на оригинала",
+    "notOnDevice": {
+      "photos_one": "Една снимка не е на това устройство.",
+      "photos_other": "{{count}} снимки не са на това устройство."
+    },
+    "notChecked": {
+      "photos_one": "Приложението не успя да провери дали снимката е на това устройство.",
+      "photos_other": "Приложението не успя да провери дали {{count}}-те снимки са на това устройство."
+    },
     "tapToOpen": "Докосване за отваряне",
     "save": "Запазване",
     "cancel": "Отказ",
     "confirm": "Потвърждаване",
+    "confirmSureTitle": "Сигурен ли си?",
+    "confirmSureBody": "Това не може да бъде отменено.",
+    "confirmYesDelete": "Да, изтрий",
     "accept": "Приемане",
     "reject": "Отхвърляне",
+    "undo": "Отмяна",
+    "colorAmber": "Жълто",
+    "colorGreen": "Зелено",
+    "colorTeal": "Тюркоазено",
+    "colorCyan": "Небесносиньо",
+    "colorBlue": "Синьо",
+    "colorIndigo": "Индиго",
+    "colorViolet": "Виолетово",
+    "colorPink": "Розово",
+    "showPassword": "Покажи паролата",
+    "hidePassword": "Скрий паролата",
+    "pickDate": "Избери дата",
+    "minutes": "Минути",
+    "dateMaskDay": "ДД",
+    "dateMaskMonth": "ММ",
+    "dateMaskYear": "ГГГГ",
     "previous": "Предишен",
     "delete": "Премахване",
     "back": "Назад",
@@ -32,15 +63,17 @@
     "search": "Търсене",
     "edit": "Редактиране",
     "done": "Готово",
-    "loading": "Зареждане...",
+    "loading": "Зареждане…",
     "error": "Грешка",
     "retry": "Повторен опит",
     "profile": "Профил",
     "settings": "Настройки",
     "qrCode": "QR код",
+    "menu": "Меню",
     "copied": "Копирано",
     "copy": "Копиране",
     "share": "Споделяне",
+    "print": "Печат",
     "comingSoon": "{{feature}} идва скоро",
     "help": "Помощ",
     "expandCollapse": "Разгъване или сгъване на детайли",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Минути",
     "durationUnitHours": "Часове",
     "durationUnitDays": "Дни",
-    "durationUnitAria": "{{label}} — единица"
+    "durationUnitAria": "{{label}} — единица",
+    "imageLoadFailed": "Изображението не можа да се зареди",
+    "pickYear": "Избери година",
+    "typeYearError": "Въведи година от {{min}} до {{max}}."
+  },
+  "dragSort": {
+    "handle": "Премести {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Добре дошъл в Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Сканирай този код с другото си устройство — или през «Моят акаунт → QR код → Сканиране», или през списъка с устройства с «Добавяне на устройство чрез QR».",
     "deviceQrAlt": "QR код на това устройство за добавяне към акаунта ти",
     "deviceWaiting": "Изчакване на другото ти устройство … Щом сканира кода, тук продължава автоматично.",
+    "deviceCodeTextLabel": "Кодът на това устройство",
     "deviceJoining": "Свързване на това устройство с акаунта ти …",
     "deviceAddError": "Това не проработи. Моля, опитай отново — и двете устройства трябва да са онлайн."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} непрочетени съобщения",
     "kreis": "Кръг",
     "diary": "Дневник",
-    "unreadAria_one": "{{count}} непрочетено съобщение"
+    "passwords": "Сейф",
+    "unreadAria_one": "{{count}} непрочетено съобщение",
+    "cooking": "Готвене"
   },
   "kreis": {
     "title": "Кръг",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Ще бъде премахнат при всички получатели.",
     "momentRevokeAria": "Оттегляне на този момент",
     "momentPhotoFailed": "Снимката не можа да бъде обработена.",
+    "settings": {
+      "keepAllHint": "По подразбиране. Нищо не се изнася и не се смалява.",
+      "keepBothHint": "Което настъпи първо",
+      "keepAge3m": "3 месеца"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Една снимка",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} снимки",
+    "albumsHint": "Твоите албуми. Само ти ги виждаш.",
+    "tagsHint": "Само ти виждаш ключовите си думи.",
+    "selectedCount_one": "Избран е един момент",
+    "selectedCount_other": "Избрани: {{count}}",
+    "albumSheetTitle_one": "Нов албум от един момент",
+    "albumSheetTitle_other": "Нов албум от {{count}} момента",
+    "tagSheetTitle_one": "Ключова дума за един момент",
+    "tagSheetTitle_other": "Ключова дума за {{count}} момента",
+    "keepNoticeBody_one": "Един оригинал от {{years}} отива в твоя облак. Тук остава малката версия. Всеки момент остава видим.",
+    "keepNoticeBody_other": "{{count}} оригинала от {{years}} отиват в твоя облак. Тук остава малката версия. Всеки момент остава видим.",
+    "keepSheetYearCount_one": "Един оригинал",
+    "keepSheetYearCount_other": "{{count}} оригинала",
+    "momentsEmpty": "Все още няма моменти в тази група.",
     "composeTitle": "Споделяне на момент с {{circle}}",
     "composePlaceholder": "Какво искаш да споделиш?",
     "composePhotoAlt": "Избрана снимка",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} записа",
     "openEntryAria": "Отваряне на запис от {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} запис",
+    "filterEntries_other": "{{count}} записа",
+    "pastSummary_one": "{{count}} билет",
+    "pastSummary_other": "{{count}} билета",
+    "cardName": "Име",
+    "ticketDate": "Дата",
+    "fieldPassword": "Парола",
+    "selectFound_one": "Намерен е {{count}} акаунт.",
+    "selectFound_other": "Намерени са {{count}} акаунта.",
+    "selectRefused_one": "{{count}} акаунт брои по броя влизания, а не по часовника, или е повреден. Той остава в Google Authenticator.",
+    "selectRefused_other": "{{count}} акаунта броят по броя влизания, а не по часовника, или са повредени. Те остават в Google Authenticator.",
+    "selectTake_one": "Прехвърли {{count}}",
+    "selectTake_other": "Прехвърли {{count}}",
+    "doneBody_one": "{{count}} код вече е в сейфа и се синхронизира с другите ти устройства.",
+    "doneBody_other": "{{count}} кода вече са в сейфа и се синхронизират с другите ти устройства."
+  },
   "format": {
     "label": "Форматиране",
     "show": "Показване на форматирането",
@@ -656,13 +735,16 @@
       "deleteForMe": "Изтриване за мен",
       "deleteForBoth": "Изтриване за двамата"
     },
+    "delivery": {
+      "announceNotDelivered": "Едно съобщение не беше доставено."
+    },
     "toast": {
       "copied": "Съобщението е копирано",
       "copyFailed": "Копирането не е възможно"
     },
     "search": {
       "label": "Търсене в чата",
-      "placeholder": "Търсене в чата..."
+      "placeholder": "Търсене в чата…"
     },
     "media": {
       "title": "Медия и документи",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Отказ от записа",
-      "running": "Записване..."
+      "running": "Записване…"
     },
     "emoji": {
       "insert": "Вмъкване на емоджи"
     },
     "input": {
       "label": "Писане на съобщение",
-      "placeholder": "Съобщение...",
-      "placeholderEdit": "Редактирай съобщението си..."
+      "placeholder": "Съобщение…",
+      "placeholderEdit": "Редактирай съобщението си…"
     },
     "attach": {
       "label": "Добавяне на прикачен файл",
@@ -755,7 +837,7 @@
     "keyMismatch": "Тази контактна карта не съответства на своя идентификатор — възможно е да е била променена. Моля, не я добавяй и попитай човека директно.",
     "contactAdded": "Контактът беше добавен.",
     "enterShortCode": "Въведи 6-цифрен код — получен чрез SMS, телефон или месинджър",
-    "checking": "Проверяване...",
+    "checking": "Проверяване…",
     "addContact": "Добавяне на контакт",
     "scanQRHint": "Сканирай QR кода на другия човек",
     "scanQrButton": "Сканиране на QR код",
@@ -900,13 +982,13 @@
     "addAddress": "Добавяне на адрес",
     "editAddress": "Редактиране на адрес",
     "addressLabel": "Наименование",
-    "addressLabelPlaceholder": "напр. Вкъщи, Работа...",
+    "addressLabelPlaceholder": "напр. Вкъщи, Работа…",
     "contact": "Контакт",
     "addContact": "Добавяне на контакт",
     "editContact": "Редактиране на контакт",
     "contactType": "Тип",
     "contactLabel": "Наименование",
-    "contactLabelPlaceholder": "напр. Личен, Работа..."
+    "contactLabelPlaceholder": "напр. Личен, Работа…"
   },
   "settings": {
     "title": "Настройки",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "На това устройство не е записан EUDI-Hash.",
     "profilesErrDelete": "Изтриването на профила беше неуспешно.",
     "localDeleteAction": "Локално изтриване",
+    "localDeleteOtherProfilesRescue_one": "На това устройство има още един профил. Той също ще бъде изтрит — заедно с ключовете си. В следващата стъпка можеш да го архивираш и него.",
+    "localDeleteOtherProfilesRescue_other": "На това устройство има още {{count}} профила. Те също ще бъдат изтрити — заедно с ключовете си. В следващата стъпка можеш да ги архивираш и тях.",
     "deleteProfileBtn": "Изтриване",
     "localDeleteBtn": "Изчистване",
     "startScreen": "Начален екран",
     "startScreenDesc": "Определя кой изглед се показва първи при стартиране на приложението.",
     "dashboardDefault": "Табло (по подразбиране)",
     "appearance": "Външен вид",
+    "appearanceSystem": "Като устройството",
     "appearanceLight": "Светла",
     "appearanceDark": "Тъмна",
     "themeAppearance": "Светла или тъмна",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Свързване на устройство",
     "deviceAddPasteCancel": "Отказ",
     "deviceAddPasteInvalid": "Това не е валиден код за сдвояване. Моля, копирай целия ред от терминала.",
+    "childDeviceReplaceUnwitnessed_one": "Това устройство не може само да потвърди един управител на {{name}} — само сървърът го посочва. Затова новият телефон не го разпознава като управител. Това устройство може да потвърди управител, ако {{name}} го е съобщил тук или ти сам си се съгласил с него.",
+    "childDeviceReplaceUnwitnessed_other": "Това устройство не може само да потвърди {{count}} управители на {{name}} — само сървърът ги посочва. Затова новият телефон не ги разпознава като управители. Това устройство може да потвърди управител, ако {{name}} го е съобщил тук или ти сам си се съгласил с него.",
     "deviceRelinkApplying": "Сдвояването се прилага — приложението веднага ще се рестартира …",
     "deviceRelinkSwitchIntro": "Досега това устройство принадлежи на друг акаунт. Сега можеш да го прехвърлиш в акаунта {{account}} — то ще стане устройство на този акаунт.",
     "deviceRelinkSwitchConfirm": "Да, прехвърляне на устройството",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Остави празно = устройството използва свободното място на диска си. Можеш да въведеш напр. 500 GB или 2 TB, за да заемаш по-малко.",
     "nestSettingsSaved": "Запазено",
     "nestSettingsSaveFailed": "Настройките не можаха да бъдат изпратени на устройството. Достъпно ли е?",
+    "nestWaiting_one": "{{count}} файл чака този Nest.",
+    "nestWaiting_other": "{{count}} файла чакат този Nest.",
     "nestRetrieveTitle": "Връщане от Nest",
     "nestRetrieveSubtitle": "Какво се намира на устройството за съхранение",
     "nestRetrieveHint": "Ако изгубиш устройство, тук връщаш това, което се намира в Nest — снимки, видеа и документи отново се прехвърлят на това устройство.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Снимки и видеа",
     "cloudScopePhotosHint": "Снимки и видеа от тази плочка.",
     "cloudScopeVoice": "Гласови съобщения",
-    "cloudScopeVoiceHint": "Записани гласови съобщения от тази плочка."
+    "cloudScopeVoiceHint": "Записани гласови съобщения от тази плочка.",
+    "addChildRequestArrived_one": "Пристигна една заявка. Потвърди я горе на тази страница — едва тогава детето ти ще бъде свързано.",
+    "addChildRequestArrived_other": "Пристигнаха {{count}} заявки. Потвърди ги горе на тази страница — едва тогава децата ще бъдат свързани.",
+    "nestManualFailed_one": "„{{names}}“ не можа да бъде поставен в Nest — на това устройство нямаше място или файлът не можа да бъде прочетен. Опитай отново.",
+    "nestManualFailed_other": "{{count}} файла не можаха да бъдат поставени в Nest ({{names}}) — на това устройство нямаше място или не можаха да бъдат прочетени. Опитай отново."
   },
   "startScreen": {
     "tilesTitle": "Плочки на таблото",
@@ -1853,7 +1946,7 @@
       "Сб",
       "Нд"
     ],
-    "searchPlaceholder": "Търсене на събития...",
+    "searchPlaceholder": "Търсене на събития…",
     "noSearchResults": "Не е намерено събитие",
     "searchFiltersToggle": "Показване/скриване на филтри",
     "searchFilterDate": "Период",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Седмична цел",
     "rewardGoalDays_one": "{{count}} ден",
     "rewardGoalDays_other": "{{count}} дни",
-    "rewardBonusLabel": "Седмичен бонус (точки)"
+    "rewardBonusLabel": "Седмичен бонус (точки)",
+    "rewardNoteGoal_one": "Всяка изпълнена задача дава една точка. Който за седмица свърши нещо в {{goal}} от 7 дни, получава допълнително една бонус точка.",
+    "rewardNoteGoal_other": "Всяка изпълнена задача дава една точка. Който за седмица свърши нещо в {{goal}} от 7 дни, получава допълнително {{count}} бонус точки."
   },
   "reward": {
     "points_one": "{{count}} точка",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Камерата не е налична — само аудио",
     "dialing": "Установява се сигурна връзка …",
     "cancel": "Отказ",
-    "ringing": "Звънене...",
+    "ringing": "Звънене…",
     "acceptedConnecting": "Прието — установява се връзка …",
     "incomingVideo": "Входящо видео обаждане",
     "incomingAudio": "Входящо обаждане",
     "unknownCaller": "Неизвестен",
-    "connecting": "Установяване на връзка...",
+    "connecting": "Установяване на връзка…",
     "reject": "Отхвърляне",
     "accept": "Приемане",
     "acceptVideo": "Приемане на видеообаждане",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Екранът се споделя",
     "screenShareRemote": "{{name}} споделя екрана",
     "addParticipant": "Добави участник",
-    "searchContacts": "Търсене на контакти...",
+    "searchContacts": "Търсене на контакти…",
     "noContactsFound": "Няма намерени контакти.",
     "noContacts": "Няма контакти.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Какво ново?",
     "publishPost": "Публикуване",
     "noPosts": "Все още няма публикации.",
-    "commentPlaceholder": "Коментар...",
+    "commentPlaceholder": "Коментар…",
     "eventDate": "Дата",
     "eventTime": "Час",
     "eventLocation": "Място",
-    "eventLocationPlaceholder": "напр. Физкултурен салон, Стая 3...",
+    "eventLocationPlaceholder": "напр. Физкултурен салон, Стая 3…",
     "newEvent": "Ново събитие",
     "rsvp_yes": "Да",
     "rsvp_no": "Не",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Съобщението не е изпратено. Криптирането за този канал все още не е готово на това устройство — съобщението ти няма да бъде изпратено некриптирано. Опитай отново след малко.",
     "mlsEncryptBlocked": "Съобщението не е изпратено. Сигурното криптиране за тази стая все още не е готово на това устройство — съобщението ти няма да бъде изпратено некриптирано. Опитай отново след малко.",
     "noMessagesYet": "Все още няма съобщения. Напиши първото!",
-    "chatInputPlaceholder": "Напиши съобщение...",
+    "chatInputPlaceholder": "Напиши съобщение…",
     "readOnlyChat": "Само четене — нямаш достъп за писане",
     "subrooms": "Подстаи",
     "deleteSubroom": "Изтриване на подстая",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Ограничаване на реагирането до определени роли",
     "restrictReactionsHint": "Изключено: всеки, който вижда публикация, може да реагира (харесване, коментиране, потвърждаване и отказване). Включено: само основателят, администраторите и ролите с правото «Реагиране на публикации» могат да правят това.",
     "reactRestricted": "Тук могат да реагират само определени роли.",
-    "recording": "Запис в ход...",
+    "recording": "Запис в ход…",
     "noMentionResults": "Не е намерен член",
     "largeFileWarning": "\"{{name}}\" е {{size}} MB голям. Това може да отнеме известно време.",
     "sendAnyway": "Изпращане въпреки това",
@@ -3425,7 +3520,7 @@
     "newSpace": "Нов Space",
     "editChat": "Редактиране на чат",
     "editRole": "Редактиране на роля",
-    "selectMember": "Избери член...",
+    "selectMember": "Избери член…",
     "nodesTitle": "Възли",
     "nodesSearchPlaceholder": "Търсене на възел…",
     "nodesSearchAria": "Търсене на възел в този списък",
@@ -3499,7 +3594,7 @@
     "insertContact": "Вмъкване",
     "insertContactFailed": "Заявката до {{name}} не бе успешна. Моля, опитай веднага отново.",
     "removeContact": "Премахване на контакт",
-    "searchPlaceholder": "Търсене на Space...",
+    "searchPlaceholder": "Търсене на Space…",
     "noSearchResults": "Не е намерен Space",
     "tags": "Тагове",
     "customTag": "Създаване на собствен таг",
@@ -3595,8 +3690,8 @@
     "absenceTo": "До",
     "absenceTypeLabel": "Тип",
     "absencePeriodLabel": "Период",
-    "absenceLabelPlaceholder": "Посочете причина...",
-    "absenceNotePlaceholder": "Незадължителна бележка за модератора...",
+    "absenceLabelPlaceholder": "Посочете причина…",
+    "absenceNotePlaceholder": "Незадължителна бележка за модератора…",
     "absenceSubmit": "Изпрати доклад",
     "absenceReported": "Отсъствието е докладвано",
     "absenceStatusBoard": "Табло за статус",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "напр. Пон 14:00, Вт 10:00",
     "bookingAddTime": "Добави час",
     "bookingRequestMessage": "Съобщение (по избор)",
-    "bookingRequestMsgPlaceholder": "Допълнителна информация...",
+    "bookingRequestMsgPlaceholder": "Допълнителна информация…",
     "bookingRequestSubmit": "Изпрати заявка",
     "bookingRequestsButton": "Заявки",
     "bookingRequestsTitle": "Получени заявки",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Напускане на обаждането — {{count}} активни",
-    "joining": "Присъединяване...",
-    "leaving": "Напускане на обаждането...",
+    "joining": "Присъединяване…",
+    "leaving": "Напускане на обаждането…",
     "reconnecting": "Връзката се възстановява …",
     "cancel": "Отказ",
     "switchCamera": "Смяна на камерата",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Помощ",
+    "supportWindowFilesMissing_one": "Съобщението ти пристигна, но един прикачен файл не. Изпрати го отново с ново съобщение, моля.",
+    "supportWindowFilesMissing_other": "Съобщението ти пристигна, но {{count}} прикачени файла не. Изпрати ги отново с ново съобщение, моля.",
+    "supportWindowDiagnosticsOn_one": "Един записан елемент се изпраща като файл — само с това съобщение.",
+    "supportWindowDiagnosticsOn_other": "{{count}} записани елемента се изпращат като файл — само с това съобщение.",
     "diagnostics": "Диагностика",
     "usage": "Употреба",
     "securityFaq": "Сигурност",
+    "licencesSameText_one": "Същият текст важи за още един компонент от този списък.",
+    "licencesSameText_other": "Същият текст важи за още {{count}} компонента от този списък.",
     "emergency": "Спешна помощ",
     "emergencyIntro": "Външни горещи линии за помощ, подредени по теми. Докосването на телефонния номер набира директно.",
     "emergencyLinkChat": "Чат",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Премахване на съставка",
     "ingredientCount_one": "{{count}} съставка",
     "ingredientCount": "{{count}} съставки"
+  },
+  "cooking": {
+    "persons": "За колко души?",
+    "personsLess": "По-малко души",
+    "personsMore": "Повече души",
+    "mealShare": {
+      "sent_one": "Твоите ястия отиват при {{count}} човек.",
+      "sent_other": "Твоите ястия отиват при {{count}} души."
+    }
   },
   "shopping": {
     "title": "Списък за пазаруване",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN трябва да съдържа поне {{count}} цифри (само числа).",
     "settingsPinMismatch": "Двата PIN кода не съвпадат.",
     "settingsPinSaveFailed": "PIN не можа да бъде запазен."
+  },
+  "daySettings": {
+    "unit_days_one": "ден",
+    "unit_days": "дни",
+    "unit_weeks_one": "седмица",
+    "unit_weeks": "седмици",
+    "unit_months_one": "месец",
+    "unit_months": "месеца"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "В {{count}} дом си с основния си профил: {{names}}.",
+    "mainHaeuser_other": "В {{count}} дома си с основния си профил: {{names}}.",
+    "takeCount_one": "{{count}} данни",
+    "takeCount_other": "{{count}} данни",
+    "askDesc_one": "Не е използван от един месец. Остава, докато не го изтриеш.",
+    "askDesc_other": "Не е използван от {{count}} месеца. Остава, докато не го изтриеш."
   }
 }

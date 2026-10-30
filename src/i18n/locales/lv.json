@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "{{count}} jauna sūdzība mājā {{name}}",
+    "reportNew_other": "Jaunas sūdzības mājā {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Šī ierīce vēl nav apstiprināta",
     "bannerBody": "Tu vari parasti sarakstīties, zvanīt un publicēt. Svarīgas darbības (konta dzēšana, ierīču noņemšana, profila atdalīšana, aizbildņa attiecības, nauda) būs iespējamas tikai tad, kad būsi šo ierīci vienreiz apstiprinājis ar EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Lejupielādēt oriģinālu",
+    "notOnDevice": {
+      "photos_one": "{{count}} fotoattēls nav šajā ierīcē.",
+      "photos_other": "{{count}} fotoattēli nav šajā ierīcē."
+    },
+    "notChecked": {
+      "photos_one": "Lietotne nevarēja pārbaudīt, vai {{count}} fotoattēls ir šajā ierīcē.",
+      "photos_other": "Lietotne nevarēja pārbaudīt, vai {{count}} fotoattēli ir šajā ierīcē."
+    },
     "tapToOpen": "Pieskaries, lai atvērtu",
     "save": "Saglabāt",
     "cancel": "Atcelt",
     "confirm": "Apstiprināt",
+    "confirmSureTitle": "Vai tiešām?",
+    "confirmSureBody": "To nevarēs atsaukt.",
+    "confirmYesDelete": "Jā, dzēst",
     "accept": "Pieņemt",
     "reject": "Noraidīt",
+    "undo": "Atsaukt",
+    "colorAmber": "Dzeltena",
+    "colorGreen": "Zaļa",
+    "colorTeal": "Tirkīza",
+    "colorCyan": "Debeszila",
+    "colorBlue": "Zila",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violeta",
+    "colorPink": "Rozā",
+    "showPassword": "Rādīt paroli",
+    "hidePassword": "Slēpt paroli",
+    "pickDate": "Izvēlēties datumu",
+    "minutes": "Minūtes",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "GGGG",
     "previous": "Iepriekšējais",
     "delete": "Noņemt",
     "back": "Atpakaļ",
@@ -32,15 +63,17 @@
     "search": "Meklēt",
     "edit": "Rediģēt",
     "done": "Gatavs",
-    "loading": "Ielādē...",
+    "loading": "Ielādē…",
     "error": "Kļūda",
     "retry": "Mēģināt vēlreiz",
     "profile": "Profils",
     "settings": "Iestatījumi",
     "qrCode": "QR kods",
+    "menu": "Izvēlne",
     "copied": "Nokopēts",
     "copy": "Kopēt",
     "share": "Dalīties",
+    "print": "Drukāt",
     "comingSoon": "{{feature}} drīzumā",
     "help": "Palīdzība",
     "expandCollapse": "Izvērst vai sakļaut detaļas",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minūtes",
     "durationUnitHours": "Stundas",
     "durationUnitDays": "Dienas",
-    "durationUnitAria": "{{label}} — vienība"
+    "durationUnitAria": "{{label}} — vienība",
+    "imageLoadFailed": "Attēlu neizdevās ielādēt",
+    "pickYear": "Izvēlēties gadu",
+    "typeYearError": "Ievadi gadu no {{min}} līdz {{max}}."
+  },
+  "dragSort": {
+    "handle": "Pārvietot {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Laipni lūdzam Aregoland!",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Noskenē šo kodu ar savu citu ierīci — vai nu caur „Mans konts → QR kods → Skenēt“, vai caur ierīču sarakstu ar „Pievienot ierīci ar QR“.",
     "deviceQrAlt": "Šīs ierīces QR kods pievienošanai tavam kontam",
     "deviceWaiting": "Gaida tavu citu ierīci … Tiklīdz tā noskenēs kodu, šeit process turpināsies automātiski.",
+    "deviceCodeTextLabel": "Šīs ierīces kods",
     "deviceJoining": "Savieno šo ierīci ar tavu kontu …",
     "deviceAddError": "Tas neizdevās. Lūdzu, mēģini vēlreiz — abām ierīcēm jābūt tiešsaistē."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} nelasītas ziņas",
     "kreis": "Loks",
     "diary": "Dienasgrāmata",
-    "unreadAria_one": "{{count}} nelasīta ziņa"
+    "passwords": "Seifs",
+    "unreadAria_one": "{{count}} nelasīta ziņa",
+    "cooking": "Gatavošana"
   },
   "kreis": {
     "title": "Loks",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Tiks noņemts visiem saņēmējiem.",
     "momentRevokeAria": "Atsaukt šo mirkli",
     "momentPhotoFailed": "Foto neizdevās apstrādāt.",
+    "settings": {
+      "keepAllHint": "Noklusējums. Nekas netiek pārvietots vai samazināts.",
+      "keepBothHint": "Kas notiek pirmais",
+      "keepAge3m": "3 mēneši"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} attēls",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · attēli: {{count}}",
+    "albumsHint": "Tavi albumi. Tos redzi tikai tu.",
+    "tagsHint": "Savus atslēgvārdus redzi tikai tu.",
+    "selectedCount_one": "Atlasīts {{count}} mirklis",
+    "selectedCount_other": "Atlasīti: {{count}}",
+    "albumSheetTitle_one": "Jauns albums no {{count}} mirkļa",
+    "albumSheetTitle_other": "Jauns albums no {{count}} mirkļiem",
+    "tagSheetTitle_one": "Atslēgvārds {{count}} mirklim",
+    "tagSheetTitle_other": "Atslēgvārds {{count}} mirkļiem",
+    "keepNoticeBody_one": "{{count}} oriģināls no {{years}} nonāk tavā mākonī. Šeit paliek mazā versija. Katrs mirklis paliek redzams.",
+    "keepNoticeBody_other": "Oriģināli no {{years}} ({{count}}) nonāk tavā mākonī. Šeit paliek mazā versija. Katrs mirklis paliek redzams.",
+    "keepSheetYearCount_one": "{{count}} oriģināls",
+    "keepSheetYearCount_other": "{{count}} oriģināli",
+    "momentsEmpty": "Šajā grupā vēl nav mirkļu.",
     "composeTitle": "Kopīgot mirkli ar {{circle}}",
     "composePlaceholder": "Ko vēlies kopīgot?",
     "composePhotoAlt": "Izvēlētais foto",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} ieraksti",
     "openEntryAria": "Atvērt ierakstu no {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} ieraksts",
+    "filterEntries_other": "{{count}} ieraksti",
+    "pastSummary_one": "{{count}} biļete",
+    "pastSummary_other": "{{count}} biļetes",
+    "cardName": "Nosaukums",
+    "ticketDate": "Datums",
+    "fieldPassword": "Parole",
+    "selectFound_one": "Atrasts {{count}} konts.",
+    "selectFound_other": "Atrasti {{count}} konti.",
+    "selectRefused_one": "{{count}} konts katrā pieteikšanās reizē skaita tālāk, nevis pēc pulksteņa, vai ir bojāts. Tas paliek Google Authenticator.",
+    "selectRefused_other": "{{count}} konti katrā pieteikšanās reizē skaita tālāk, nevis pēc pulksteņa, vai ir bojāti. Tie paliek Google Authenticator.",
+    "selectTake_one": "Pārņemt {{count}}",
+    "selectTake_other": "Pārņemt {{count}}",
+    "doneBody_one": "{{count}} kods tagad ir seifā un sinhronizējas ar tavām pārējām ierīcēm.",
+    "doneBody_other": "{{count}} kodi tagad ir seifā un sinhronizējas ar tavām pārējām ierīcēm."
+  },
   "format": {
     "label": "Formatējums",
     "show": "Rādīt formatējumu",
@@ -656,13 +735,16 @@
       "deleteForMe": "Dzēst tikai man",
       "deleteForBoth": "Dzēst abiem"
     },
+    "delivery": {
+      "announceNotDelivered": "Ziņa netika piegādāta."
+    },
     "toast": {
       "copied": "Ziņa nokopēta",
       "copyFailed": "Kopēšana nav iespējama"
     },
     "search": {
       "label": "Meklēt čatā",
-      "placeholder": "Meklēt čatā..."
+      "placeholder": "Meklēt čatā…"
     },
     "media": {
       "title": "Multivide un dokumenti",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Atcelt ierakstu",
-      "running": "Ieraksts..."
+      "running": "Ieraksts…"
     },
     "emoji": {
       "insert": "Ievietot emocijzīmi"
     },
     "input": {
       "label": "Rakstīt ziņu",
-      "placeholder": "Ziņa...",
-      "placeholderEdit": "Rediģē savu ziņu..."
+      "placeholder": "Ziņa…",
+      "placeholderEdit": "Rediģē savu ziņu…"
     },
     "attach": {
       "label": "Pievienot pielikumu",
@@ -755,7 +837,7 @@
     "keyMismatch": "Šī kontaktkarte neatbilst tās identifikatoram — iespējams, tā ir mainīta. Lūdzu, nepievieno to un pajautā personai tieši.",
     "contactAdded": "Kontakts pievienots.",
     "enterShortCode": "Ievadi 6 ciparu kodu — saņemtu ar SMS, tālruni vai ziņotāju",
-    "checking": "Pārbauda...",
+    "checking": "Pārbauda…",
     "addContact": "Pievienot kontaktu",
     "scanQRHint": "Noskenē otras personas QR kodu",
     "scanQrButton": "Skenēt QR kodu",
@@ -900,13 +982,13 @@
     "addAddress": "Pievienot adresi",
     "editAddress": "Rediģēt adresi",
     "addressLabel": "Apzīmējums",
-    "addressLabelPlaceholder": "piem. Mājas, Darbs...",
+    "addressLabelPlaceholder": "piem. Mājas, Darbs…",
     "contact": "Kontakts",
     "addContact": "Pievienot kontaktu",
     "editContact": "Rediģēt kontaktu",
     "contactType": "Tips",
     "contactLabel": "Apzīmējums",
-    "contactLabelPlaceholder": "piem. Personīgais, Darba..."
+    "contactLabelPlaceholder": "piem. Personīgais, Darba…"
   },
   "settings": {
     "title": "Iestatījumi",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Šajā ierīcē nav saglabāts neviens EUDI hešs.",
     "profilesErrDelete": "Profila dzēšana neizdevās.",
     "localDeleteAction": "Dzēst lokāli",
+    "localDeleteOtherProfilesRescue_one": "Šajā ierīcē ir vēl {{count}} profils. Arī tas tiks dzēsts — kopā ar savām atslēgām. Nākamajā solī vari to arī saglabāt.",
+    "localDeleteOtherProfilesRescue_other": "Šajā ierīcē ir vēl {{count}} profili. Arī tie tiks dzēsti — kopā ar savām atslēgām. Nākamajā solī vari tos arī saglabāt.",
     "deleteProfileBtn": "Dzēst",
     "localDeleteBtn": "Notīrīt",
     "startScreen": "Sākuma ekrāns",
     "startScreenDesc": "Nosaka, kurš skats tiek rādīts pirmais, atverot lietotni.",
     "dashboardDefault": "Informācijas panelis (noklusējums)",
     "appearance": "Izskats",
+    "appearanceSystem": "Kā ierīcē",
     "appearanceLight": "Gaišs",
     "appearanceDark": "Tumšs",
     "themeAppearance": "Gaišs vai tumšs",
@@ -1419,8 +1504,8 @@
     "gdprExportFiles": "Pielikumi",
     "gdprExportAlwaysIncluded": "vienmēr iekļauts",
     "gdprExportNoMedia": "Tavos čatos nav fotogrāfiju vai balss ziņu.",
-    "gdprExportMissing_one": "{{count}} ziņai medijs vairs nav šajā ierīcē. Tas nonāks arhīvā kā saraksts („fehlende-medien.txt“) — nekas netiek klusībā izlaists.",
-    "gdprExportMissing_other": "{{count}} ziņām mediji vairs nav šajā ierīcē. Tie nonāks arhīvā kā saraksts („fehlende-medien.txt“) — nekas netiek klusībā izlaists.",
+    "gdprExportMissing_one": "{{count}} ziņas medijs vairs nav šajā ierīcē. Tas nonāks arhīvā kā saraksts („fehlende-medien.txt“) — nekas netiek klusām izlaists.",
+    "gdprExportMissing_other": "{{count}} ziņu mediji vairs nav šajā ierīcē. Tie nonāks arhīvā kā saraksts („fehlende-medien.txt“) — nekas netiek klusām izlaists.",
     "gdprExportMediaUnavailable": "Tavus čata medijus neizdevās nolasīt. Eksports satur pārējos tavus datus.",
     "gdprExportError": "Eksportu neizdevās izveidot. Lūdzu, mēģini vēlreiz.",
     "cloudScopeTitle": "Kas tiek sinhronizēts?",
@@ -1529,6 +1614,8 @@
     "deviceAddPasteConnect": "Savienot ierīci",
     "deviceAddPasteCancel": "Atcelt",
     "deviceAddPasteInvalid": "Tas nav derīgs savienošanas kods. Lūdzu, kopē visu rindu no termināļa.",
+    "childDeviceReplaceUnwitnessed_one": "Šī ierīce pati nevar apstiprināt {{count}} lietotāja {{name}} aizbildni — to nosauc tikai serveris. Tāpēc jaunais tālrunis viņu neatzīst par aizbildni. Šī ierīce var apstiprināt aizbildni, ja {{name}} viņu šeit ir paziņojis vai tu pats viņam esi piekritis.",
+    "childDeviceReplaceUnwitnessed_other": "Šī ierīce pati nevar apstiprināt lietotāja {{name}} aizbildņus ({{count}}) — tos nosauc tikai serveris. Tāpēc jaunais tālrunis tos neatzīst par aizbildņiem. Šī ierīce var apstiprināt aizbildni, ja {{name}} viņu šeit ir paziņojis vai tu pats viņam esi piekritis.",
     "deviceRelinkApplying": "Savienojums tiek pārņemts — lietotne tūlīt restartēsies …",
     "deviceRelinkSwitchIntro": "Šī ierīce līdz šim pieder citam kontam. Tagad tu vari to pārcelt uz kontu {{account}} — tā tad kļūs par šī konta ierīci.",
     "deviceRelinkSwitchConfirm": "Jā, pārcelt ierīci",
@@ -1575,7 +1662,7 @@
     "nestOptNotThis": "Ne šī ierīce",
     "nestSafetyInSync": "Sinhronizēts",
     "nestSafetyWaiting": "Gaida sinhronizāciju",
-    "nestSafetyDevices_one": "Vienā ierīcē",
+    "nestSafetyDevices_one": "{{count}} ierīcē",
     "nestSafetyDevices_other": "{{count}} ierīcēs",
     "nestSafetyOnlyThisTitle": "Tikai šajā ierīcē",
     "nestSafetyOnlyThis": "Nav dublējumkopijas citās ierīcēs.",
@@ -1620,6 +1707,8 @@
     "nestSettingsLimitHint": "Atstāj tukšu = ierīce izmanto sava diska brīvo vietu. Vari ierakstīt, piem., 500 GB vai 2 TB, lai aizņemtu mazāk.",
     "nestSettingsSaved": "Saglabāts",
     "nestSettingsSaveFailed": "Neizdevās nosūtīt iestatījumus ierīcei. Vai tā ir sasniedzama?",
+    "nestWaiting_one": "{{count}} fails gaida šo Nest.",
+    "nestWaiting_other": "{{count}} faili gaida šo Nest.",
     "nestRetrieveTitle": "Atgūt no Nest",
     "nestRetrieveSubtitle": "Kas atrodas krātuves ierīcē",
     "nestRetrieveHint": "Ja ierīce pazūd, šeit atgūsti to, kas atrodas Nest — fotogrāfijas, video un dokumenti atkal nonāk šajā ierīcē.",
@@ -1699,7 +1788,11 @@
     "cloudScopePhotos": "Fotogrāfijas un video",
     "cloudScopePhotosHint": "Attēli un video no šīs kartiņas.",
     "cloudScopeVoice": "Balss ziņas",
-    "cloudScopeVoiceHint": "Ierakstītas balss ziņas no šīs kartiņas."
+    "cloudScopeVoiceHint": "Ierakstītas balss ziņas no šīs kartiņas.",
+    "addChildRequestArrived_one": "Ir pienācis {{count}} pieprasījums. Apstiprini to šīs lapas augšdaļā — tikai tad bērns būs piesaistīts.",
+    "addChildRequestArrived_other": "Ir pienākuši {{count}} pieprasījumi. Apstiprini tos šīs lapas augšdaļā — tikai tad bērni būs piesaistīti.",
+    "nestManualFailed_one": "{{count}} failu nevarēja ievietot Nest („{{names}}“) — šajā ierīcē nebija vietas vai to nevarēja nolasīt. Mēģini vēlreiz.",
+    "nestManualFailed_other": "Failus nevarēja ievietot Nest ({{count}}: {{names}}) — šajā ierīcē nebija vietas vai tos nevarēja nolasīt. Mēģini vēlreiz."
   },
   "startScreen": {
     "tilesTitle": "Sākumlapas flīzes",
@@ -1855,7 +1948,7 @@
       "Se",
       "Sv"
     ],
-    "searchPlaceholder": "Meklēt notikumus...",
+    "searchPlaceholder": "Meklēt notikumus…",
     "noSearchResults": "Notikums nav atrasts",
     "searchFiltersToggle": "Rādīt/slēpt filtrus",
     "searchFilterDate": "Laika periods",
@@ -2107,7 +2200,9 @@
     "rewardGoalLabel": "Nedēļas mērķis",
     "rewardGoalDays_one": "{{count}} diena",
     "rewardGoalDays_other": "{{count}} dienas",
-    "rewardBonusLabel": "Nedēļas bonuss (punkti)"
+    "rewardBonusLabel": "Nedēļas bonuss (punkti)",
+    "rewardNoteGoal_one": "Katrs izpildīts uzdevums dod vienu punktu. Kas nedēļā kaut ko paveic {{goal}} no 7 dienām, saņem vēl {{count}} bonusa punktu.",
+    "rewardNoteGoal_other": "Katrs izpildīts uzdevums dod vienu punktu. Kas nedēļā kaut ko paveic {{goal}} no 7 dienām, saņem vēl bonusa punktus: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} punkts",
@@ -2131,12 +2226,12 @@
     "cameraUnavailable": "Kamera nav pieejama — tikai audio",
     "dialing": "Tiek izveidots drošs savienojums …",
     "cancel": "Atcelt",
-    "ringing": "Zvana...",
+    "ringing": "Zvana…",
     "acceptedConnecting": "Pieņemts — savienojums tiek veidots …",
     "incomingVideo": "Ienākošs videozvans",
     "incomingAudio": "Ienākošs zvans",
     "unknownCaller": "Nezināms",
-    "connecting": "Savienojums tiek veidots...",
+    "connecting": "Savienojums tiek veidots…",
     "reject": "Noraidīt",
     "accept": "Pieņemt",
     "acceptVideo": "Pieņemt videozvanu",
@@ -2147,7 +2242,7 @@
     "screenShareActive": "Ekrāns tiek kopīgots",
     "screenShareRemote": "{{name}} kopīgo ekrānu",
     "addParticipant": "Pievienot dalībnieku",
-    "searchContacts": "Meklēt kontaktus...",
+    "searchContacts": "Meklēt kontaktus…",
     "noContactsFound": "Kontakti nav atrasti.",
     "noContacts": "Nav kontaktu.",
     "recordStart": "Sākt ierakstīšanu",
@@ -3276,11 +3371,11 @@
     "postTextPlaceholder": "Kas jauns?",
     "publishPost": "Publicēt",
     "noPosts": "Vēl nav ierakstu.",
-    "commentPlaceholder": "Komentārs...",
+    "commentPlaceholder": "Komentārs…",
     "eventDate": "Datums",
     "eventTime": "Laiks",
     "eventLocation": "Vieta",
-    "eventLocationPlaceholder": "piem. Sporta zāle, Telpa 3...",
+    "eventLocationPlaceholder": "piem. Sporta zāle, Telpa 3…",
     "newEvent": "Jauns notikums",
     "rsvp_yes": "Jā",
     "rsvp_no": "Nē",
@@ -3312,7 +3407,7 @@
     "encryptBlocked": "Ziņa nav nosūtīta. Šī kanāla šifrēšana šajā ierīcē vēl nav gatava — tava ziņa netiks nosūtīta nešifrēta. Mēģini vēlreiz pēc brīža.",
     "mlsEncryptBlocked": "Ziņa nav nosūtīta. Šīs istabas drošā šifrēšana šajā ierīcē vēl nav gatava — tava ziņa netiks nosūtīta nešifrēta. Mēģini vēlreiz pēc brīža.",
     "noMessagesYet": "Vēl nav ziņu. Uzraksti pirmo!",
-    "chatInputPlaceholder": "Rakstīt ziņu...",
+    "chatInputPlaceholder": "Rakstīt ziņu…",
     "readOnlyChat": "Tikai lasīšana — tev nav rakstīšanas piekļuves",
     "subrooms": "Apakštelpas",
     "deleteSubroom": "Dzēst apakštelpu",
@@ -3367,7 +3462,7 @@
     "restrictReactions": "Ierobežot reaģēšanu pēc lomām",
     "restrictReactionsHint": "Izslēgts: ikviens, kas redz ierakstu, drīkst reaģēt (īkšķis augšā, komentēt, apstiprināt vai noraidīt). Ieslēgts: to drīkst tikai dibinātājs, administratori un lomas ar tiesību „Reaģēt uz ierakstiem“.",
     "reactRestricted": "Šeit reaģēt drīkst tikai noteiktas lomas.",
-    "recording": "Ieraksts notiek...",
+    "recording": "Ieraksts notiek…",
     "noMentionResults": "Dalībnieks nav atrasts",
     "largeFileWarning": "\"{{name}}\" ir {{size}} MB liels. Tas var aizņemt kādu laiku.",
     "sendAnyway": "Sūtīt tāpat",
@@ -3428,7 +3523,7 @@
     "newSpace": "Jauna māja",
     "editChat": "Rediģēt čatu",
     "editRole": "Rediģēt lomu",
-    "selectMember": "Izvēlēties dalībnieku...",
+    "selectMember": "Izvēlēties dalībnieku…",
     "nodesTitle": "Mezgli",
     "nodesSearchPlaceholder": "Meklēt mezglus…",
     "nodesSearchAria": "Meklēt mezglus šajā sarakstā",
@@ -3502,7 +3597,7 @@
     "insertContact": "Pievienot",
     "insertContactFailed": "Pieprasījums {{name}} neizdevās. Lūdzu, mēģini uzreiz vēlreiz.",
     "removeContact": "Noņemt kontaktu",
-    "searchPlaceholder": "Meklēt māju...",
+    "searchPlaceholder": "Meklēt māju…",
     "noSearchResults": "Māja nav atrasta",
     "tags": "Birkas",
     "customTag": "Izveidot savu birku",
@@ -3598,8 +3693,8 @@
     "absenceTo": "Līdz",
     "absenceTypeLabel": "Veids",
     "absencePeriodLabel": "Periods",
-    "absenceLabelPlaceholder": "Norādiet iemeslu...",
-    "absenceNotePlaceholder": "Neobligāta piezīme moderatoram...",
+    "absenceLabelPlaceholder": "Norādiet iemeslu…",
+    "absenceNotePlaceholder": "Neobligāta piezīme moderatoram…",
     "absenceSubmit": "Nosūtīt ziņojumu",
     "absenceReported": "Prombūtne ir ziņota",
     "absenceStatusBoard": "Statusa panelis",
@@ -3652,7 +3747,7 @@
     "bookingTimePlaceholder": "piem. Pr 14:00, Ot 10:00",
     "bookingAddTime": "Pievienot laiku",
     "bookingRequestMessage": "Ziņa (neobligāti)",
-    "bookingRequestMsgPlaceholder": "Papildu informācija...",
+    "bookingRequestMsgPlaceholder": "Papildu informācija…",
     "bookingRequestSubmit": "Nosūtīt pieprasījumu",
     "bookingRequestsButton": "Pieprasījumi",
     "bookingRequestsTitle": "Saņemtie pieprasījumi",
@@ -3705,7 +3800,7 @@
     "timetableSubTeacherPlaceholder": "piem. Kalniņa kungs",
     "timetableSubRoom": "Aizvietošanas telpa",
     "timetableStatusNote": "Piezīme",
-    "timetableStatusNotePlaceholder": "Iemesls atcelšanai...",
+    "timetableStatusNotePlaceholder": "Iemesls atcelšanai…",
     "timetableCancellationAlert": "Šodien atceltas stundas",
     "timetableCancellationCount": "{{count}} atcelšanas/aizvietošanas",
     "childScheduleTitle": "Pieskatīšanas laiki katram bērnam",
@@ -3746,8 +3841,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Pamest zvanu – {{count}} aktīvi",
-    "joining": "Pievienojas...",
-    "leaving": "Pamet zvanu...",
+    "joining": "Pievienojas…",
+    "leaving": "Pamet zvanu…",
     "reconnecting": "Savienojums tiek atjaunots …",
     "cancel": "Atcelt",
     "switchCamera": "Mainīt kameru",
@@ -3763,9 +3858,15 @@
   },
   "help": {
     "title": "Palīdzība",
+    "supportWindowFilesMissing_one": "Tava ziņa ir pienākusi, bet {{count}} pielikums ne. Lūdzu, nosūti to vēlreiz jaunā ziņā.",
+    "supportWindowFilesMissing_other": "Tava ziņa ir pienākusi, bet {{count}} pielikumi ne. Lūdzu, nosūti tos vēlreiz jaunā ziņā.",
+    "supportWindowDiagnosticsOn_one": "{{count}} reģistrēts ieraksts tiek pievienots kā fails — tikai šai ziņai.",
+    "supportWindowDiagnosticsOn_other": "{{count}} reģistrēti ieraksti tiek pievienoti kā fails — tikai šai ziņai.",
     "diagnostics": "Diagnostika",
     "usage": "Lietošana",
     "securityFaq": "Drošība",
+    "licencesSameText_one": "Tas pats teksts attiecas vēl uz {{count}} šī saraksta komponentu.",
+    "licencesSameText_other": "Tas pats teksts attiecas vēl uz {{count}} šī saraksta komponentiem.",
     "emergency": "Ārkārta",
     "emergencyIntro": "Ārējas palīdzības uzticības tālruņi, sakārtoti pēc tēmām. Pieskaroties tālruņa numuram, zvans sākas uzreiz.",
     "emergencyLinkChat": "Tērzēšana",
@@ -3977,6 +4078,15 @@
     "ingredientRemove": "Noņemt sastāvdaļu",
     "ingredientCount_one": "{{count}} sastāvdaļa",
     "ingredientCount": "{{count}} sastāvdaļas"
+  },
+  "cooking": {
+    "persons": "Cik personām?",
+    "personsLess": "Mazāk personu",
+    "personsMore": "Vairāk personu",
+    "mealShare": {
+      "sent_one": "Tavas maltītes saņem {{count}} persona.",
+      "sent_other": "Tavas maltītes saņem {{count}} personas."
+    }
   },
   "shopping": {
     "title": "Iepirkumu saraksts",
@@ -4278,5 +4388,21 @@
     "settingsPinTooShort_other": "PIN nepieciešami vismaz {{count}} cipari (tikai cipari).",
     "settingsPinMismatch": "Abi PIN kodi nesakrīt.",
     "settingsPinSaveFailed": "PIN neizdevās saglabāt."
+  },
+  "daySettings": {
+    "unit_days_one": "diena",
+    "unit_days": "dienas",
+    "unit_weeks_one": "nedēļa",
+    "unit_weeks": "nedēļas",
+    "unit_months_one": "mēnesis",
+    "unit_months": "mēneši"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Ar savu galveno profilu tu esi {{count}} mājā: {{names}}.",
+    "mainHaeuser_other": "Mājas, kurās tu esi ar savu galveno profilu ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} lauks",
+    "takeCount_other": "{{count}} lauki",
+    "askDesc_one": "Nav lietots {{count}} mēnesi. Tas paliek, līdz tu to izdzēsīsi.",
+    "askDesc_other": "Nav lietots {{count}} mēnešus. Tas paliek, līdz tu to izdzēsīsi."
   }
 }

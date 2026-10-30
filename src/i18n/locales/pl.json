@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Nowe zgłoszenie w {{name}}",
+    "reportNew_other": "Nowe zgłoszenia w {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "To urządzenie nie zostało jeszcze potwierdzone",
     "bannerBody": "Możesz normalnie czatować, dzwonić i publikować posty. Ważne działania (usunięcie konta, usuwanie urządzeń, oddzielenie profilu, relacje opiekuńcze, pieniądze) będą możliwe dopiero, gdy raz potwierdzisz to urządzenie przez EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Wczytaj oryginał",
+    "notOnDevice": {
+      "photos_one": "Jednego zdjęcia nie ma na tym urządzeniu.",
+      "photos_other": "{{count}} zdjęć nie ma na tym urządzeniu."
+    },
+    "notChecked": {
+      "photos_one": "Aplikacja nie mogła sprawdzić, czy zdjęcie jest na tym urządzeniu.",
+      "photos_other": "Aplikacja nie mogła sprawdzić, czy {{count}} zdjęć jest na tym urządzeniu."
+    },
     "tapToOpen": "Dotknij, aby otworzyć",
     "save": "Zapisz",
     "cancel": "Anuluj",
     "confirm": "Potwierdź",
+    "confirmSureTitle": "Na pewno?",
+    "confirmSureBody": "Tego nie da się cofnąć.",
+    "confirmYesDelete": "Tak, usuń",
     "accept": "Przyjmij",
     "reject": "Odrzuć",
+    "undo": "Cofnij",
+    "colorAmber": "Żółty",
+    "colorGreen": "Zielony",
+    "colorTeal": "Turkusowy",
+    "colorCyan": "Błękitny",
+    "colorBlue": "Niebieski",
+    "colorIndigo": "Indygo",
+    "colorViolet": "Fioletowy",
+    "colorPink": "Różowy",
+    "showPassword": "Pokaż hasło",
+    "hidePassword": "Ukryj hasło",
+    "pickDate": "Wybierz datę",
+    "minutes": "Minuty",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "RRRR",
     "previous": "Poprzedni",
     "delete": "Usuń",
     "back": "Wstecz",
@@ -32,15 +63,17 @@
     "search": "Szukaj",
     "edit": "Edytuj",
     "done": "Gotowe",
-    "loading": "Ładowanie...",
+    "loading": "Ładowanie…",
     "error": "Błąd",
     "retry": "Spróbuj ponownie",
     "profile": "Profil",
     "settings": "Ustawienia",
     "qrCode": "Kod QR",
+    "menu": "Menu",
     "copied": "Skopiowano",
     "copy": "Kopiuj",
     "share": "Udostępnij",
+    "print": "Drukuj",
     "comingSoon": "{{feature}} wkrótce",
     "help": "Pomoc",
     "expandCollapse": "Rozwiń lub zwiń szczegóły",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minuty",
     "durationUnitHours": "Godziny",
     "durationUnitDays": "Dni",
-    "durationUnitAria": "{{label}} — jednostka"
+    "durationUnitAria": "{{label}} — jednostka",
+    "imageLoadFailed": "Nie udało się wczytać obrazu",
+    "pickYear": "Wybierz rok",
+    "typeYearError": "Wpisz rok od {{min}} do {{max}}."
+  },
+  "dragSort": {
+    "handle": "Przesuń {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Witaj w Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Zeskanuj ten kod swoim drugim urządzeniem — albo przez «Moje konto → Kod QR → Skanuj», albo przez listę urządzeń, wybierając «Dodaj urządzenie przez QR».",
     "deviceQrAlt": "Kod QR tego urządzenia do dodania do Twojego konta",
     "deviceWaiting": "Czekanie na Twoje drugie urządzenie… Gdy tylko zeskanuje kod, tutaj nastąpi automatyczna kontynuacja.",
+    "deviceCodeTextLabel": "Kod tego urządzenia",
     "deviceJoining": "Łączenie tego urządzenia z Twoim kontem…",
     "deviceAddError": "To się nie udało. Spróbuj ponownie — oba urządzenia muszą być online."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} nieprzeczytanych wiadomości",
     "kreis": "Krąg",
     "diary": "Dziennik",
-    "unreadAria_one": "{{count}} nieprzeczytana wiadomość"
+    "passwords": "Sejf",
+    "unreadAria_one": "{{count}} nieprzeczytana wiadomość",
+    "cooking": "Gotowanie"
   },
   "kreis": {
     "title": "Krąg",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Zostanie usunięty u wszystkich odbiorców.",
     "momentRevokeAria": "Wycofaj ten moment",
     "momentPhotoFailed": "Nie udało się przetworzyć zdjęcia.",
+    "settings": {
+      "keepAllHint": "Ustawienie domyślne. Nic nie jest przenoszone ani zmniejszane.",
+      "keepBothHint": "Co nastąpi wcześniej",
+      "keepAge3m": "3 miesiące"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Jedno zdjęcie",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · Zdjęcia: {{count}}",
+    "albumsHint": "Twoje albumy. Widzisz je tylko ty.",
+    "tagsHint": "Tylko ty widzisz swoje słowa kluczowe.",
+    "selectedCount_one": "Wybrano jeden moment",
+    "selectedCount_other": "Wybrano: {{count}}",
+    "albumSheetTitle_one": "Nowy album z jednego momentu",
+    "albumSheetTitle_other": "Nowy album z {{count}} momentów",
+    "tagSheetTitle_one": "Słowo kluczowe dla jednego momentu",
+    "tagSheetTitle_other": "Słowo kluczowe dla {{count}} momentów",
+    "keepNoticeBody_one": "Jeden oryginał z {{years}} trafia do twojej chmury. Tutaj zostaje mała wersja. Każdy moment pozostaje widoczny.",
+    "keepNoticeBody_other": "Oryginały z {{years}} ({{count}}) trafiają do twojej chmury. Tutaj zostaje mała wersja. Każdy moment pozostaje widoczny.",
+    "keepSheetYearCount_one": "Jeden oryginał",
+    "keepSheetYearCount_other": "{{count}} oryginałów",
+    "momentsEmpty": "W tej grupie nie ma jeszcze momentów.",
     "composeTitle": "Udostępnij moment w {{circle}}",
     "composePlaceholder": "Co chcesz udostępnić?",
     "composePhotoAlt": "Wybrane zdjęcie",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} wpisów",
     "openEntryAria": "Otwórz wpis z {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} wpis",
+    "filterEntries_other": "{{count}} wpisów",
+    "pastSummary_one": "{{count}} bilet",
+    "pastSummary_other": "{{count}} biletów",
+    "cardName": "Nazwa",
+    "ticketDate": "Data",
+    "fieldPassword": "Hasło",
+    "selectFound_one": "Znaleziono {{count}} konto.",
+    "selectFound_other": "Znaleziono kont: {{count}}.",
+    "selectRefused_one": "{{count}} konto przy każdym logowaniu liczy dalej zamiast według zegara albo jest uszkodzone. Zostaje w Google Authenticator.",
+    "selectRefused_other": "{{count}} kont przy każdym logowaniu liczy dalej zamiast według zegara albo są uszkodzone. Zostają w Google Authenticator.",
+    "selectTake_one": "Przejmij {{count}}",
+    "selectTake_other": "Przejmij {{count}}",
+    "doneBody_one": "{{count}} kod jest teraz w sejfie i synchronizuje się z twoimi innymi urządzeniami.",
+    "doneBody_other": "{{count}} kodów jest teraz w sejfie i synchronizuje się z twoimi innymi urządzeniami."
+  },
   "format": {
     "label": "Formatowanie",
     "show": "Pokaż formatowanie",
@@ -656,13 +735,16 @@
       "deleteForMe": "Usuń dla mnie",
       "deleteForBoth": "Usuń dla obu stron"
     },
+    "delivery": {
+      "announceNotDelivered": "Wiadomość nie została dostarczona."
+    },
     "toast": {
       "copied": "Wiadomość skopiowana",
       "copyFailed": "Nie można skopiować"
     },
     "search": {
       "label": "Szukaj w czacie",
-      "placeholder": "Szukaj w czacie..."
+      "placeholder": "Szukaj w czacie…"
     },
     "media": {
       "title": "Multimedia i dokumenty",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Anuluj nagrywanie",
-      "running": "Nagrywanie..."
+      "running": "Nagrywanie…"
     },
     "emoji": {
       "insert": "Wstaw emoji"
     },
     "input": {
       "label": "Napisz wiadomość",
-      "placeholder": "Wiadomość...",
-      "placeholderEdit": "Edytuj swoją wiadomość..."
+      "placeholder": "Wiadomość…",
+      "placeholderEdit": "Edytuj swoją wiadomość…"
     },
     "attach": {
       "label": "Dodaj załącznik",
@@ -755,7 +837,7 @@
     "keyMismatch": "Ta wizytówka kontaktu nie pasuje do swojego identyfikatora — mogła zostać zmieniona. Nie dodawaj jej i zapytaj bezpośrednio tę osobę.",
     "contactAdded": "Kontakt dodany.",
     "enterShortCode": "Wprowadź 6-cyfrowy kod — otrzymany przez SMS, telefon lub komunikator",
-    "checking": "Sprawdzanie...",
+    "checking": "Sprawdzanie…",
     "addContact": "Dodaj kontakt",
     "scanQRHint": "Zeskanuj kod QR drugiej osoby",
     "scanQrButton": "Skanuj kod QR",
@@ -900,13 +982,13 @@
     "addAddress": "Dodaj adres",
     "editAddress": "Edytuj adres",
     "addressLabel": "Etykieta",
-    "addressLabelPlaceholder": "np. Dom, Praca...",
+    "addressLabelPlaceholder": "np. Dom, Praca…",
     "contact": "Kontakt",
     "addContact": "Dodaj kontakt",
     "editContact": "Edytuj kontakt",
     "contactType": "Typ",
     "contactLabel": "Etykieta",
-    "contactLabelPlaceholder": "np. Prywatny, Praca..."
+    "contactLabelPlaceholder": "np. Prywatny, Praca…"
   },
   "settings": {
     "title": "Ustawienia",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Na tym urządzeniu nie zapisano hasha EUDI.",
     "profilesErrDelete": "Nie udało się usunąć profilu.",
     "localDeleteAction": "Usuń lokalnie",
+    "localDeleteOtherProfilesRescue_one": "Na tym urządzeniu jest jeszcze jeden profil. On też zniknie — razem ze swoimi kluczami. W następnym kroku możesz go też zabezpieczyć.",
+    "localDeleteOtherProfilesRescue_other": "Na tym urządzeniu jest jeszcze {{count}} innych profili. One też znikną — razem ze swoimi kluczami. W następnym kroku możesz je też zabezpieczyć.",
     "deleteProfileBtn": "Usuń",
     "localDeleteBtn": "Wyczyść",
     "startScreen": "Ekran startowy",
     "startScreenDesc": "Określa, który widok jest wyświetlany jako pierwszy po uruchomieniu aplikacji.",
     "dashboardDefault": "Panel główny (domyślny)",
     "appearance": "Wygląd",
+    "appearanceSystem": "Jak w urządzeniu",
     "appearanceLight": "Jasny",
     "appearanceDark": "Ciemny",
     "themeAppearance": "Jasny lub ciemny",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Załączniki",
     "gdprExportAlwaysIncluded": "zawsze dołączone",
     "gdprExportNoMedia": "W Twoich czatach nie ma zdjęć ani wiadomości głosowych.",
-    "gdprExportMissing_one": "Dla {{count}} wiadomości medium nie znajduje się już na tym urządzeniu. Trafia do archiwum jako lista («fehlende-medien.txt») — nic nie zostaje po cichu pominięte.",
-    "gdprExportMissing_other": "Dla {{count}} wiadomości media nie znajdują się już na tym urządzeniu. Trafiają do archiwum jako lista («fehlende-medien.txt») — nic nie zostaje po cichu pominięte.",
+    "gdprExportMissing_one": "Dla {{count}} wiadomości pliku multimedialnego nie ma już na tym urządzeniu. Trafi do archiwum jako lista („fehlende-medien.txt”) — nic nie zostanie pominięte po cichu.",
+    "gdprExportMissing_other": "Dla {{count}} wiadomości plików multimedialnych nie ma już na tym urządzeniu. Trafią do archiwum jako lista („fehlende-medien.txt”) — nic nie zostanie pominięte po cichu.",
     "gdprExportMediaUnavailable": "Nie udało się odczytać mediów z czatu. Eksport zawiera pozostałe Twoje dane.",
     "gdprExportError": "Nie udało się utworzyć eksportu. Spróbuj ponownie.",
     "cloudScopeTitle": "Co jest synchronizowane?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Połącz urządzenie",
     "deviceAddPasteCancel": "Anuluj",
     "deviceAddPasteInvalid": "To nie jest prawidłowy kod parowania. Skopiuj całą linię z terminala.",
+    "childDeviceReplaceUnwitnessed_one": "To urządzenie nie może samo potwierdzić jednego zarządcy użytkownika {{name}} — podaje go tylko serwer. Dlatego nowy telefon nie rozpoznaje go jako zarządcy. To urządzenie może potwierdzić zarządcę, jeśli {{name}} zgłosił(a) go tutaj albo sam(a) wyraziłeś(-aś) na niego zgodę.",
+    "childDeviceReplaceUnwitnessed_other": "To urządzenie nie może samo potwierdzić zarządców użytkownika {{name}} ({{count}}) — podaje ich tylko serwer. Dlatego nowy telefon nie rozpoznaje ich jako zarządców. To urządzenie może potwierdzić zarządcę, jeśli {{name}} zgłosił(a) go tutaj albo sam(a) wyraziłeś(-aś) na niego zgodę.",
     "deviceRelinkApplying": "Parowanie jest wprowadzane — aplikacja zaraz się zrestartuje…",
     "deviceRelinkSwitchIntro": "To urządzenie należało dotychczas do innego konta. Możesz teraz przenieść je do konta {{account}} — stanie się wtedy urządzeniem tego konta.",
     "deviceRelinkSwitchConfirm": "Tak, przenieś urządzenie",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "Pozostaw puste = urządzenie wykorzystuje wolne miejsce na swoim dysku. Możesz wpisać np. 500 GB lub 2 TB, aby zająć mniej.",
     "nestSettingsSaved": "Zapisano",
     "nestSettingsSaveFailed": "Nie udało się wysłać ustawień do urządzenia. Czy jest ono dostępne?",
+    "nestWaiting_one": "{{count}} plik czeka na ten Nest.",
+    "nestWaiting_other": "{{count}} plików czeka na ten Nest.",
     "nestRetrieveTitle": "Odzyskaj z Nest",
     "nestRetrieveSubtitle": "Co znajduje się na urządzeniu pamięci",
     "nestRetrieveHint": "Jeśli urządzenie zostanie utracone, odzyskujesz tutaj to, co znajduje się w Nest — zdjęcia, filmy i dokumenty wracają na to urządzenie.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Zdjęcia i filmy",
     "cloudScopePhotosHint": "Zdjęcia i filmy z tego kafelka.",
     "cloudScopeVoice": "Wiadomości głosowe",
-    "cloudScopeVoiceHint": "Nagrane wiadomości głosowe z tego kafelka."
+    "cloudScopeVoiceHint": "Nagrane wiadomości głosowe z tego kafelka.",
+    "addChildRequestArrived_one": "Przyszła prośba. Potwierdź ją na górze tej strony — dopiero wtedy twoje dziecko będzie połączone.",
+    "addChildRequestArrived_other": "Przyszło {{count}} próśb. Potwierdź je na górze tej strony — dopiero wtedy dzieci będą połączone.",
+    "nestManualFailed_one": "Nie udało się umieścić „{{names}}” w Nest — na tym urządzeniu zabrakło miejsca albo nie udało się odczytać pliku. Spróbuj ponownie.",
+    "nestManualFailed_other": "Nie udało się umieścić plików w Nest ({{count}}: {{names}}) — na tym urządzeniu zabrakło miejsca albo nie udało się ich odczytać. Spróbuj ponownie."
   },
   "startScreen": {
     "tilesTitle": "Kafelki pulpitu",
@@ -1853,7 +1946,7 @@
       "So",
       "Nd"
     ],
-    "searchPlaceholder": "Szukaj spotkań...",
+    "searchPlaceholder": "Szukaj spotkań…",
     "noSearchResults": "Nie znaleziono spotkań",
     "searchFiltersToggle": "Pokaż/ukryj filtry",
     "searchFilterDate": "Zakres dat",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Cel tygodniowy",
     "rewardGoalDays_one": "{{count}} dzień",
     "rewardGoalDays_other": "{{count}} dni",
-    "rewardBonusLabel": "Bonus tygodniowy (punkty)"
+    "rewardBonusLabel": "Bonus tygodniowy (punkty)",
+    "rewardNoteGoal_one": "Każde wykonane zadanie daje jeden punkt. Kto w tygodniu coś zrobi w {{goal}} z 7 dni, dostaje dodatkowo jeden punkt bonusowy.",
+    "rewardNoteGoal_other": "Każde wykonane zadanie daje jeden punkt. Kto w tygodniu coś zrobi w {{goal}} z 7 dni, dostaje dodatkowo punkty bonusowe: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} punkt",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Kamera niedostępna — tylko audio",
     "dialing": "Nawiązywanie bezpiecznego połączenia…",
     "cancel": "Anuluj",
-    "ringing": "Dzwonienie...",
+    "ringing": "Dzwonienie…",
     "acceptedConnecting": "Przyjęto — nawiązywanie połączenia…",
     "incomingVideo": "Połączenie wideo przychodzące",
     "incomingAudio": "Połączenie przychodzące",
     "unknownCaller": "Nieznany",
-    "connecting": "Łączenie...",
+    "connecting": "Łączenie…",
     "reject": "Odrzuć",
     "accept": "Odbierz",
     "acceptVideo": "Odbierz połączenie wideo",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Ekran jest udostępniany",
     "screenShareRemote": "{{name}} udostępnia ekran",
     "addParticipant": "Dodaj uczestnika",
-    "searchContacts": "Szukaj kontaktów...",
+    "searchContacts": "Szukaj kontaktów…",
     "noContactsFound": "Nie znaleziono kontaktów.",
     "noContacts": "Brak kontaktów.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Co nowego?",
     "publishPost": "Opublikuj",
     "noPosts": "Jeszcze brak wpisów.",
-    "commentPlaceholder": "Komentarz...",
+    "commentPlaceholder": "Komentarz…",
     "eventDate": "Data",
     "eventTime": "Godzina",
     "eventLocation": "Miejsce",
-    "eventLocationPlaceholder": "np. Sala gimnastyczna, Pokój 3...",
+    "eventLocationPlaceholder": "np. Sala gimnastyczna, Pokój 3…",
     "newEvent": "Nowe spotkanie",
     "rsvp_yes": "Tak",
     "rsvp_no": "Nie",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Wiadomość nie została wysłana. Szyfrowanie dla tego kanału nie jest jeszcze gotowe na tym urządzeniu — Twoja wiadomość nie zostanie wysłana bez szyfrowania. Spróbuj ponownie za chwilę.",
     "mlsEncryptBlocked": "Wiadomość nie została wysłana. Bezpieczne szyfrowanie dla tego pokoju nie jest jeszcze gotowe na tym urządzeniu — Twoja wiadomość nie zostanie wysłana bez szyfrowania. Spróbuj ponownie za chwilę.",
     "noMessagesYet": "Jeszcze brak wiadomości. Napisz pierwszą!",
-    "chatInputPlaceholder": "Napisz wiadomość...",
+    "chatInputPlaceholder": "Napisz wiadomość…",
     "readOnlyChat": "Tylko odczyt — nie masz dostępu do zapisu",
     "subrooms": "Podprzestrzenie",
     "deleteSubroom": "Usuń podprzestrzeń",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Ogranicz reagowanie do wybranych ról",
     "restrictReactionsHint": "Wyłączone: każdy, kto widzi post, może reagować (kciuk w górę, komentowanie, potwierdzanie i odmowa udziału). Włączone: mogą to robić tylko założyciel, administratorzy i role z uprawnieniem «Reagowanie na posty».",
     "reactRestricted": "Tylko określone role mogą tu reagować.",
-    "recording": "Nagrywanie...",
+    "recording": "Nagrywanie…",
     "noMentionResults": "Nie znaleziono członka",
     "largeFileWarning": "\"{{name}}\" ma {{size}} MB. To może chwilę potrwać.",
     "sendAnyway": "Wyślij mimo to",
@@ -3425,7 +3520,7 @@
     "newSpace": "Nowa przestrzeń",
     "editChat": "Edytuj czat",
     "editRole": "Edytuj rolę",
-    "selectMember": "Wybierz członka...",
+    "selectMember": "Wybierz członka…",
     "nodesTitle": "Węzły",
     "nodesSearchPlaceholder": "Szukaj węzła…",
     "nodesSearchAria": "Szukaj węzła na tej liście",
@@ -3499,7 +3594,7 @@
     "insertContact": "Dodaj",
     "insertContactFailed": "Prośba do {{name}} się nie powiodła. Spróbuj ponownie za chwilę.",
     "removeContact": "Usuń kontakt",
-    "searchPlaceholder": "Szukaj przestrzeni...",
+    "searchPlaceholder": "Szukaj przestrzeni…",
     "noSearchResults": "Nie znaleziono przestrzeni",
     "tags": "Tagi",
     "customTag": "Utwórz własny tag",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Do",
     "absenceTypeLabel": "Typ",
     "absencePeriodLabel": "Okres",
-    "absenceLabelPlaceholder": "Podaj powód...",
-    "absenceNotePlaceholder": "Opcjonalna notatka dla moderatora...",
+    "absenceLabelPlaceholder": "Podaj powód…",
+    "absenceNotePlaceholder": "Opcjonalna notatka dla moderatora…",
     "absenceSubmit": "Wyślij zgłoszenie",
     "absenceReported": "Nieobecność została zgłoszona",
     "absenceStatusBoard": "Tablica statusów",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "np. Pon 14:00, Wt 10:00",
     "bookingAddTime": "Dodaj godzinę",
     "bookingRequestMessage": "Wiadomość (opcjonalna)",
-    "bookingRequestMsgPlaceholder": "Dodatkowe informacje...",
+    "bookingRequestMsgPlaceholder": "Dodatkowe informacje…",
     "bookingRequestSubmit": "Wyślij prośbę",
     "bookingRequestsButton": "Prośby",
     "bookingRequestsTitle": "Otrzymane prośby",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "np. Pani Nowak",
     "timetableSubRoom": "Sala zastępcza",
     "timetableStatusNote": "Uwaga",
-    "timetableStatusNotePlaceholder": "Powód odwołania...",
+    "timetableStatusNotePlaceholder": "Powód odwołania…",
     "timetableCancellationAlert": "Odwołania dziś",
     "timetableCancellationCount": "{{count}} odwołanych/zastępstw",
     "childScheduleTitle": "Harmonogram dziecka",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Opuść rozmowę — {{count}} aktywnych",
-    "joining": "Dołączanie...",
-    "leaving": "Opuszczanie rozmowy...",
+    "joining": "Dołączanie…",
+    "leaving": "Opuszczanie rozmowy…",
     "reconnecting": "Trwa przywracanie połączenia…",
     "cancel": "Anuluj",
     "switchCamera": "Zmień kamerę",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Pomoc",
+    "supportWindowFilesMissing_one": "Twoja wiadomość dotarła, ale jeden załącznik nie. Wyślij go jeszcze raz w nowej wiadomości.",
+    "supportWindowFilesMissing_other": "Twoja wiadomość dotarła, ale {{count}} załączników nie. Wyślij je jeszcze raz w nowej wiadomości.",
+    "supportWindowDiagnosticsOn_one": "Jeden zapisany wpis zostanie dołączony jako plik — tylko do tej wiadomości.",
+    "supportWindowDiagnosticsOn_other": "{{count}} zapisanych wpisów zostanie dołączonych jako plik — tylko do tej wiadomości.",
     "diagnostics": "Diagnostyka",
     "usage": "Obsługa",
     "securityFaq": "Bezpieczeństwo",
+    "licencesSameText_one": "Ten sam tekst dotyczy jeszcze jednego składnika tej listy.",
+    "licencesSameText_other": "Ten sam tekst dotyczy jeszcze {{count}} składników tej listy.",
     "emergency": "Nagły wypadek",
     "emergencyIntro": "Zewnętrzne infolinie pomocowe, posortowane według tematów. Dotknięcie numeru telefonu łączy bezpośrednio.",
     "emergencyLinkChat": "Czat",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Usuń składnik",
     "ingredientCount_one": "{{count}} składnik",
     "ingredientCount": "{{count}} składników"
+  },
+  "cooking": {
+    "persons": "Dla ilu osób?",
+    "personsLess": "Mniej osób",
+    "personsMore": "Więcej osób",
+    "mealShare": {
+      "sent_one": "Twoje posiłki trafiają do {{count}} osoby.",
+      "sent_other": "Twoje posiłki trafiają do {{count}} osób."
+    }
   },
   "shopping": {
     "title": "Lista zakupów",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN musi mieć co najmniej {{count}} cyfr (tylko liczby).",
     "settingsPinMismatch": "Podane numery PIN nie są zgodne.",
     "settingsPinSaveFailed": "Nie udało się zapisać PIN-u."
+  },
+  "daySettings": {
+    "unit_days_one": "dzień",
+    "unit_days": "dni",
+    "unit_weeks_one": "tydzień",
+    "unit_weeks": "tygodni",
+    "unit_months_one": "miesiąc",
+    "unit_months": "miesięcy"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "W {{count}} domu jesteś ze swoim profilem głównym: {{names}}.",
+    "mainHaeuser_other": "Domy, w których jesteś ze swoim profilem głównym ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} informacja",
+    "takeCount_other": "{{count}} informacji",
+    "askDesc_one": "Nieużywany od miesiąca. Zostaje, dopóki go nie usuniesz.",
+    "askDesc_other": "Nieużywany od {{count}} miesięcy. Zostaje, dopóki go nie usuniesz."
   }
 }

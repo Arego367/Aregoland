@@ -489,6 +489,41 @@ function build(root: string): Built {
     e.kind === 'plural' ? (args[idx].find((a) => a.name === 'count') ?? args[idx][0])?.name : undefined,
   );
 
+  // Wording the platforms' lints read (cover 4093). „..." is written „…". Where a
+  // language's `one` also means other numbers (ru 21, fr 0, sl 101 …), a `one` form
+  // of a group that names its number must name it too, or 21 items read as one.
+  // A translation that breaks this is refused; a German text standing in for a
+  // missing translation is only counted — new texts are German first.
+  let impliedFallback = 0;
+  for (const lang of langs) {
+    const own = new Map<string, string | string[]>();
+    flatten(lang.code === SOURCE ? base : read(lang.code), '', own, [], lang.code);
+    for (const [key, v] of own) {
+      for (const t of typeof v === 'string' ? [v] : v) if (t.includes('...')) problems.push(`${lang.code}: ${key} writes „..." — the ellipsis is „…"`);
+    }
+    // A counting form never writes the number itself: „1 Eintrag" reads „1" for 21 too
+    // once a translation copies it (card 0.26, rule 1).
+    list.forEach((e, idx) => {
+      if (e.kind !== 'plural' || selector[idx] === undefined) return;
+      for (const [c, t] of lang.rows[idx]) {
+        if (own.get(webKey(e, c)) === t && /(?<![\p{L}\d.,])1(?![\p{L}\d]|[.,]\d)/u.test(t.replace(PLACEHOLDER, ''))) {
+          problems.push(`${lang.code}: ${webKey(e, c)} writes the number 1 itself — it is {{${selector[idx]}}}`);
+        }
+      }
+    });
+    const rules = new Intl.PluralRules(platformLang(lang.code));
+    const alsoOne = Array.from({ length: 1001 }, (_, n) => n).filter((n) => n !== 1 && rules.select(n) === 'one');
+    if (alsoOne.length === 0) continue;
+    list.forEach((e, idx) => {
+      const one = lang.rows[idx].get('one');
+      const sel = selector[idx];
+      if (e.kind !== 'plural' || one === undefined || sel === undefined) return;
+      if (placeholders(one).some((p) => p.name === sel)) return;
+      if (own.get(`${e.key}_one`) === one) problems.push(`${lang.code}: ${e.key}_one names no {{${sel}}}, but "one" in ${lang.code} also means ${alsoOne.slice(0, 3).join(', ')} …`);
+      else impliedFallback++;
+    });
+  }
+
   // Names must stay distinct after sanitising (Windows is one flat namespace).
   const seen = new Map<string, string>();
   list.forEach((e, idx) => {
@@ -525,7 +560,8 @@ function build(root: string): Built {
     `${list.length} keys × ${langs.length} languages; ${pluralIdx.length} plural groups ` +
     `(${pluralIdx.filter((i) => source.rows[i].has('zero')).length} with an exact-0 form, kept as its own string), ` +
     `${args.flat().filter((a) => a.number).length} number arguments (formatted by the core); ` +
-    `${incomplete} language plural groups lack a form their language has (Android/Apple fall back to "other", as the web falls back to the bare key)`;
+    `${incomplete} language plural groups lack a form their language has (Android/Apple fall back to "other", as the web falls back to the bare key); ` +
+    `${impliedFallback} German "one" forms without a number stand in where that language's "one" means more numbers`;
   const built = { outputs, problems, ctx, summary };
   cache.set(root, built);
   return built;

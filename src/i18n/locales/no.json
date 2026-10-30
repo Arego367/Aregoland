@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Ny rapport i {{name}}",
+    "reportNew_other": "{{count}} nye rapporter i {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Denne enheten er ikke bekreftet ennå",
     "bannerBody": "Du kan chatte, ringe og poste som vanlig. Viktige handlinger (slette konto, fjerne enheter, dele opp profil, verge-relasjoner, penger) er først mulig når du har bekreftet denne enheten én gang med EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Last original",
+    "notOnDevice": {
+      "photos_one": "Ett bilde ligger ikke på denne enheten.",
+      "photos_other": "{{count}} bilder ligger ikke på denne enheten."
+    },
+    "notChecked": {
+      "photos_one": "Appen kunne ikke sjekke om bildet ligger på denne enheten.",
+      "photos_other": "Appen kunne ikke sjekke om de {{count}} bildene ligger på denne enheten."
+    },
     "tapToOpen": "Trykk for å åpne",
     "save": "Lagre",
     "cancel": "Avbryt",
     "confirm": "Bekreft",
+    "confirmSureTitle": "Er du sikker?",
+    "confirmSureBody": "Dette kan ikke angres.",
+    "confirmYesDelete": "Ja, slett",
     "accept": "Godta",
     "reject": "Avslå",
+    "undo": "Angre",
+    "colorAmber": "Gul",
+    "colorGreen": "Grønn",
+    "colorTeal": "Turkis",
+    "colorCyan": "Himmelblå",
+    "colorBlue": "Blå",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Fiolett",
+    "colorPink": "Rosa",
+    "showPassword": "Vis passord",
+    "hidePassword": "Skjul passord",
+    "pickDate": "Velg dato",
+    "minutes": "Minutter",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "ÅÅÅÅ",
     "previous": "Forrige",
     "delete": "Fjern",
     "back": "Tilbake",
@@ -32,15 +63,17 @@
     "search": "Søk",
     "edit": "Rediger",
     "done": "Ferdig",
-    "loading": "Laster...",
+    "loading": "Laster…",
     "error": "Feil",
     "retry": "Prøv igjen",
     "profile": "Profil",
     "settings": "Innstillinger",
     "qrCode": "QR-kode",
+    "menu": "Meny",
     "copied": "Kopiert",
     "copy": "Kopier",
     "share": "Del",
+    "print": "Skriv ut",
     "comingSoon": "{{feature}} kommer snart",
     "help": "Hjelp",
     "expandCollapse": "Vis eller skjul detaljer",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minutter",
     "durationUnitHours": "Timer",
     "durationUnitDays": "Dager",
-    "durationUnitAria": "{{label}} — enhet"
+    "durationUnitAria": "{{label}} — enhet",
+    "imageLoadFailed": "Bildet kunne ikke lastes inn",
+    "pickYear": "Velg år",
+    "typeYearError": "Skriv inn et år fra {{min}} til {{max}}."
+  },
+  "dragSort": {
+    "handle": "Flytt {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Velkommen til Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Skann denne koden med den andre enheten din — enten via «Min konto → QR-kode → Skann» eller via enhetslisten med «Legg til enhet via QR».",
     "deviceQrAlt": "QR-kode for denne enheten, for å legge den til kontoen din",
     "deviceWaiting": "Venter på den andre enheten din … Så snart den har skannet koden, fortsetter det automatisk her.",
+    "deviceCodeTextLabel": "Koden til denne enheten",
     "deviceJoining": "Kobler denne enheten til kontoen din …",
     "deviceAddError": "Det gikk ikke. Prøv gjerne igjen — begge enhetene må være online."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} uleste meldinger",
     "kreis": "Krets",
     "diary": "Dagbok",
-    "unreadAria_one": "{{count}} ulest melding"
+    "passwords": "Hvelv",
+    "unreadAria_one": "{{count}} ulest melding",
+    "cooking": "Matlaging"
   },
   "kreis": {
     "title": "Krets",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Fjernes hos alle mottakere.",
     "momentRevokeAria": "Trekk tilbake dette øyeblikket",
     "momentPhotoFailed": "Bildet kunne ikke behandles.",
+    "settings": {
+      "keepAllHint": "Standard. Ingenting flyttes ut eller gjøres mindre.",
+      "keepBothHint": "Det som skjer først",
+      "keepAge3m": "3 måneder"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Ett bilde",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} bilder",
+    "albumsHint": "Albumene dine. Bare du ser dem.",
+    "tagsHint": "Bare du ser nøkkelordene dine.",
+    "selectedCount_one": "Ett øyeblikk valgt",
+    "selectedCount_other": "{{count}} valgt",
+    "albumSheetTitle_one": "Nytt album fra ett øyeblikk",
+    "albumSheetTitle_other": "Nytt album fra {{count}} øyeblikk",
+    "tagSheetTitle_one": "Nøkkelord for ett øyeblikk",
+    "tagSheetTitle_other": "Nøkkelord for {{count}} øyeblikk",
+    "keepNoticeBody_one": "Én original fra {{years}} flyttes til skyen din. Den lille versjonen blir her. Hvert øyeblikk forblir synlig.",
+    "keepNoticeBody_other": "{{count}} originaler fra {{years}} flyttes til skyen din. Den lille versjonen blir her. Hvert øyeblikk forblir synlig.",
+    "keepSheetYearCount_one": "Én original",
+    "keepSheetYearCount_other": "{{count}} originaler",
+    "momentsEmpty": "Ingen øyeblikk i denne gruppen ennå.",
     "composeTitle": "Del øyeblikk med {{circle}}",
     "composePlaceholder": "Hva vil du dele?",
     "composePhotoAlt": "Valgt bilde",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} notater",
     "openEntryAria": "Åpne notat fra {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} oppføring",
+    "filterEntries_other": "{{count}} oppføringer",
+    "pastSummary_one": "{{count}} billett",
+    "pastSummary_other": "{{count}} billetter",
+    "cardName": "Navn",
+    "ticketDate": "Dato",
+    "fieldPassword": "Passord",
+    "selectFound_one": "{{count}} konto funnet.",
+    "selectFound_other": "{{count}} kontoer funnet.",
+    "selectRefused_one": "{{count}} konto teller opp ved hver innlogging i stedet for etter klokken, eller er skadet. Den blir værende i Google Authenticator.",
+    "selectRefused_other": "{{count}} kontoer teller opp ved hver innlogging i stedet for etter klokken, eller er skadet. De blir værende i Google Authenticator.",
+    "selectTake_one": "Overfør {{count}}",
+    "selectTake_other": "Overfør {{count}}",
+    "doneBody_one": "{{count}} kode er nå i hvelvet og synkroniseres med de andre enhetene dine.",
+    "doneBody_other": "{{count}} koder er nå i hvelvet og synkroniseres med de andre enhetene dine."
+  },
   "format": {
     "label": "Formatering",
     "show": "Vis formatering",
@@ -656,13 +735,16 @@
       "deleteForMe": "Slett for meg",
       "deleteForBoth": "Slett for begge"
     },
+    "delivery": {
+      "announceNotDelivered": "En melding ble ikke levert."
+    },
     "toast": {
       "copied": "Melding kopiert",
       "copyFailed": "Kopiering ikke mulig"
     },
     "search": {
       "label": "Søk i chatten",
-      "placeholder": "Søk i chatten..."
+      "placeholder": "Søk i chatten…"
     },
     "media": {
       "title": "Medier og dokumenter",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Avbryt opptak",
-      "running": "Opptak..."
+      "running": "Opptak…"
     },
     "emoji": {
       "insert": "Sett inn emoji"
     },
     "input": {
       "label": "Skriv melding",
-      "placeholder": "Melding...",
-      "placeholderEdit": "Rediger meldingen din..."
+      "placeholder": "Melding…",
+      "placeholderEdit": "Rediger meldingen din…"
     },
     "attach": {
       "label": "Legg til vedlegg",
@@ -755,7 +837,7 @@
     "keyMismatch": "Dette kontaktkortet stemmer ikke med identifikatoren sin — det kan ha blitt endret. Ikke legg til, spør heller personen direkte.",
     "contactAdded": "Kontakt ble lagt til.",
     "enterShortCode": "Skriv inn 6-sifret kode — mottatt via SMS, telefon eller messenger",
-    "checking": "Sjekker...",
+    "checking": "Sjekker…",
     "addContact": "Legg til kontakt",
     "scanQRHint": "Skann QR-koden til den andre personen",
     "scanQrButton": "Skann QR-kode",
@@ -900,13 +982,13 @@
     "addAddress": "Legg til adresse",
     "editAddress": "Rediger adresse",
     "addressLabel": "Betegnelse",
-    "addressLabelPlaceholder": "f.eks. Hjemme, Jobb...",
+    "addressLabelPlaceholder": "f.eks. Hjemme, Jobb…",
     "contact": "Kontakt",
     "addContact": "Legg til kontakt",
     "editContact": "Rediger kontakt",
     "contactType": "Type",
     "contactLabel": "Betegnelse",
-    "contactLabelPlaceholder": "f.eks. Privat, Jobb..."
+    "contactLabelPlaceholder": "f.eks. Privat, Jobb…"
   },
   "settings": {
     "title": "Innstillinger",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Ingen EUDI-hash lagret på denne enheten.",
     "profilesErrDelete": "Sletting av profil mislyktes.",
     "localDeleteAction": "Slett lokalt",
+    "localDeleteOtherProfilesRescue_one": "Det ligger enda en profil på denne enheten. Den forsvinner også — sammen med nøklene sine. I neste steg kan du sikkerhetskopiere den også.",
+    "localDeleteOtherProfilesRescue_other": "Det ligger {{count}} andre profiler på denne enheten. De forsvinner også — sammen med nøklene sine. I neste steg kan du sikkerhetskopiere dem også.",
     "deleteProfileBtn": "Slett",
     "localDeleteBtn": "Tøm",
     "startScreen": "Startskjerm",
     "startScreenDesc": "Bestemmer hvilken visning som vises først når appen startes.",
     "dashboardDefault": "Dashboard (standard)",
     "appearance": "Utseende",
+    "appearanceSystem": "Som enheten",
     "appearanceLight": "Lys",
     "appearanceDark": "Mørk",
     "themeAppearance": "Lyst eller mørkt",
@@ -1417,8 +1502,8 @@
     "gdprExportFiles": "Vedlegg",
     "gdprExportAlwaysIncluded": "alltid med",
     "gdprExportNoMedia": "Det er ingen bilder eller talemeldinger i chattene dine.",
-    "gdprExportMissing_one": "For {{count}} melding er mediet ikke lenger på denne enheten. Det kommer som liste («fehlende-medien.txt») i arkivet — ingenting utelates stilltiende.",
-    "gdprExportMissing_other": "For {{count}} meldinger er mediene ikke lenger på denne enheten. De kommer som liste («fehlende-medien.txt») i arkivet — ingenting utelates stilltiende.",
+    "gdprExportMissing_one": "For {{count}} melding er mediet ikke lenger på denne enheten. Det legges i arkivet som en liste («fehlende-medien.txt») — ingenting utelates i det stille.",
+    "gdprExportMissing_other": "For {{count}} meldinger er mediene ikke lenger på denne enheten. De legges i arkivet som en liste («fehlende-medien.txt») — ingenting utelates i det stille.",
     "gdprExportMediaUnavailable": "Chat-mediene dine kunne ikke leses. Eksporten inneholder de øvrige dataene dine.",
     "gdprExportError": "Eksporten kunne ikke opprettes. Prøv igjen.",
     "cloudScopeTitle": "Hva synkroniseres?",
@@ -1527,6 +1612,8 @@
     "deviceAddPasteConnect": "Koble til enhet",
     "deviceAddPasteCancel": "Avbryt",
     "deviceAddPasteInvalid": "Dette er ikke en gyldig koblingskode. Kopier hele linjen fra terminalen.",
+    "childDeviceReplaceUnwitnessed_one": "Denne enheten kan ikke selv bekrefte én forvalter for {{name}} — bare serveren oppgir vedkommende. Den nye telefonen gjenkjenner derfor ikke vedkommende som forvalter. Denne enheten kan bekrefte en forvalter hvis {{name}} har meldt vedkommende hit, eller du selv har godkjent vedkommende.",
+    "childDeviceReplaceUnwitnessed_other": "Denne enheten kan ikke selv bekrefte {{count}} forvaltere for {{name}} — bare serveren oppgir dem. Den nye telefonen gjenkjenner dem derfor ikke som forvaltere. Denne enheten kan bekrefte en forvalter hvis {{name}} har meldt vedkommende hit, eller du selv har godkjent vedkommende.",
     "deviceRelinkApplying": "Koblingen tas i bruk — appen starter snart på nytt …",
     "deviceRelinkSwitchIntro": "Denne enheten har til nå tilhørt en annen konto. Du kan nå overføre den til kontoen {{account}} — den blir da en enhet på denne kontoen.",
     "deviceRelinkSwitchConfirm": "Ja, overfør enhet",
@@ -1618,6 +1705,8 @@
     "nestSettingsLimitHint": "La stå tomt = enheten bruker den ledige plassen på disken sin. Du kan f.eks. skrive inn 500 GB eller 2 TB for å bruke mindre plass.",
     "nestSettingsSaved": "Lagret",
     "nestSettingsSaveFailed": "Kunne ikke sende innstillingene til enheten. Er den tilgjengelig?",
+    "nestWaiting_one": "{{count}} fil venter på dette Nestet.",
+    "nestWaiting_other": "{{count}} filer venter på dette Nestet.",
     "nestRetrieveTitle": "Hent tilbake fra Nestet",
     "nestRetrieveSubtitle": "Det som ligger på lagringsenheten",
     "nestRetrieveHint": "Går en enhet tapt, henter du her tilbake det som ligger i Nestet — bilder, videoer og dokumenter vandrer tilbake til denne enheten.",
@@ -1697,7 +1786,11 @@
     "cloudScopePhotos": "Bilder og videoer",
     "cloudScopePhotosHint": "Bilder og videoer fra denne flisen.",
     "cloudScopeVoice": "Talemeldinger",
-    "cloudScopeVoiceHint": "Innspilte talemeldinger fra denne flisen."
+    "cloudScopeVoiceHint": "Innspilte talemeldinger fra denne flisen.",
+    "addChildRequestArrived_one": "En forespørsel har kommet. Bekreft den øverst på denne siden — først da er barnet ditt koblet til.",
+    "addChildRequestArrived_other": "{{count}} forespørsler har kommet. Bekreft dem øverst på denne siden — først da er barna koblet til.",
+    "nestManualFailed_one": "«{{names}}» kunne ikke legges i Nestet — det var ikke plass på denne enheten, eller filen kunne ikke leses. Prøv igjen.",
+    "nestManualFailed_other": "{{count}} filer kunne ikke legges i Nestet ({{names}}) — det var ikke plass på denne enheten, eller de kunne ikke leses. Prøv igjen."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-fliser",
@@ -1853,7 +1946,7 @@
       "Lø",
       "Sø"
     ],
-    "searchPlaceholder": "Søk i avtaler...",
+    "searchPlaceholder": "Søk i avtaler…",
     "noSearchResults": "Ingen avtale funnet",
     "searchFiltersToggle": "Vis/skjul filter",
     "searchFilterDate": "Tidsrom",
@@ -2105,7 +2198,9 @@
     "rewardGoalLabel": "Ukemål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dager",
-    "rewardBonusLabel": "Ukesbonus (poeng)"
+    "rewardBonusLabel": "Ukesbonus (poeng)",
+    "rewardNoteGoal_one": "Hver fullførte oppgave gir ett poeng. Den som får til noe på {{goal}} av 7 dager i løpet av en uke, får et bonuspoeng i tillegg.",
+    "rewardNoteGoal_other": "Hver fullførte oppgave gir ett poeng. Den som får til noe på {{goal}} av 7 dager i løpet av en uke, får {{count}} bonuspoeng i tillegg."
   },
   "reward": {
     "points_one": "{{count}} poeng",
@@ -2129,12 +2224,12 @@
     "cameraUnavailable": "Kamera ikke tilgjengelig — kun lyd",
     "dialing": "Sikker forbindelse opprettes …",
     "cancel": "Avbryt",
-    "ringing": "Ringer...",
+    "ringing": "Ringer…",
     "acceptedConnecting": "Godtatt — kobler til …",
     "incomingVideo": "Innkommende videosamtale",
     "incomingAudio": "Innkommende anrop",
     "unknownCaller": "Ukjent",
-    "connecting": "Kobler til...",
+    "connecting": "Kobler til…",
     "reject": "Avvis",
     "accept": "Svar",
     "acceptVideo": "Godta videoanrop",
@@ -2145,7 +2240,7 @@
     "screenShareActive": "Skjermen deles",
     "screenShareRemote": "{{name}} deler skjermen",
     "addParticipant": "Legg til deltaker",
-    "searchContacts": "Søk kontakter...",
+    "searchContacts": "Søk kontakter…",
     "noContactsFound": "Ingen kontakter funnet.",
     "noContacts": "Ingen kontakter.",
     "recordStart": "Start recording",
@@ -3273,11 +3368,11 @@
     "postTextPlaceholder": "Hva er nytt?",
     "publishPost": "Publiser",
     "noPosts": "Ingen innlegg ennå.",
-    "commentPlaceholder": "Kommentar...",
+    "commentPlaceholder": "Kommentar…",
     "eventDate": "Dato",
     "eventTime": "Klokkeslett",
     "eventLocation": "Sted",
-    "eventLocationPlaceholder": "f.eks. Gymsal, Rom 3...",
+    "eventLocationPlaceholder": "f.eks. Gymsal, Rom 3…",
     "newEvent": "Ny avtale",
     "rsvp_yes": "Ja",
     "rsvp_no": "Nei",
@@ -3309,7 +3404,7 @@
     "encryptBlocked": "Melding ikke sendt. Krypteringen for denne kanalen er ikke klar på denne enheten ennå — meldingen din sendes ikke ukryptert. Prøv igjen om litt.",
     "mlsEncryptBlocked": "Melding ikke sendt. Den sikre krypteringen for dette rommet er ikke klar på denne enheten ennå — meldingen din sendes ikke ukryptert. Prøv igjen om litt.",
     "noMessagesYet": "Ingen meldinger ennå. Skriv den første!",
-    "chatInputPlaceholder": "Skriv melding...",
+    "chatInputPlaceholder": "Skriv melding…",
     "readOnlyChat": "Kun lesing — du har ikke skrivetilgang",
     "subrooms": "Underrom",
     "deleteSubroom": "Slett underrom",
@@ -3364,7 +3459,7 @@
     "restrictReactions": "Begrens reaksjoner til roller",
     "restrictReactionsHint": "Av: Alle som ser et innlegg, kan reagere (tommel opp, kommentere, si ja eller nei). På: Bare grunnleggeren, administratorer og roller med rettigheten «Reager på innlegg» kan gjøre det.",
     "reactRestricted": "Bare bestemte roller kan reagere her.",
-    "recording": "Opptak pågår...",
+    "recording": "Opptak pågår…",
     "noMentionResults": "Ingen medlemmer funnet",
     "largeFileWarning": "\"{{name}}\" er {{size}} MB stor. Det kan ta litt tid.",
     "sendAnyway": "Send likevel",
@@ -3425,7 +3520,7 @@
     "newSpace": "Nytt Space",
     "editChat": "Rediger chat",
     "editRole": "Rediger rolle",
-    "selectMember": "Velg medlem...",
+    "selectMember": "Velg medlem…",
     "nodesTitle": "Knutepunkter",
     "nodesSearchPlaceholder": "Søk etter knutepunkt…",
     "nodesSearchAria": "Søk etter knutepunkt i denne listen",
@@ -3499,7 +3594,7 @@
     "insertContact": "Legg til",
     "insertContactFailed": "Forespørselen til {{name}} gikk ikke gjennom. Prøv igjen med en gang.",
     "removeContact": "Fjern kontakt",
-    "searchPlaceholder": "Søk i Space...",
+    "searchPlaceholder": "Søk i Space…",
     "noSearchResults": "Ingen Space funnet",
     "tags": "Tagger",
     "customTag": "Opprett egen tagg",
@@ -3595,8 +3690,8 @@
     "absenceTo": "Til",
     "absenceTypeLabel": "Type",
     "absencePeriodLabel": "Periode",
-    "absenceLabelPlaceholder": "Oppgi årsak...",
-    "absenceNotePlaceholder": "Valgfri notat til moderator...",
+    "absenceLabelPlaceholder": "Oppgi årsak…",
+    "absenceNotePlaceholder": "Valgfri notat til moderator…",
     "absenceSubmit": "Send melding",
     "absenceReported": "Fraværet er meldt",
     "absenceStatusBoard": "Statusoversikt",
@@ -3649,7 +3744,7 @@
     "bookingTimePlaceholder": "f.eks. Man 14:00, Tir 10:00",
     "bookingAddTime": "Legg til tidspunkt",
     "bookingRequestMessage": "Melding (valgfritt)",
-    "bookingRequestMsgPlaceholder": "Tilleggsinformasjon...",
+    "bookingRequestMsgPlaceholder": "Tilleggsinformasjon…",
     "bookingRequestSubmit": "Send forespørsel",
     "bookingRequestsButton": "Forespørsler",
     "bookingRequestsTitle": "Mottatte forespørsler",
@@ -3702,7 +3797,7 @@
     "timetableSubTeacherPlaceholder": "e.g. Mr Jones",
     "timetableSubRoom": "Substitute room",
     "timetableStatusNote": "Note",
-    "timetableStatusNotePlaceholder": "Reason for cancellation...",
+    "timetableStatusNotePlaceholder": "Reason for cancellation…",
     "timetableCancellationAlert": "Cancellations today",
     "timetableCancellationCount": "{{count}} cancelled/substituted",
     "childScheduleTitle": "Child Schedule Settings",
@@ -3743,8 +3838,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Forlat anrop – {{count}} aktive",
-    "joining": "Blir med...",
-    "leaving": "Forlater anrop...",
+    "joining": "Blir med…",
+    "leaving": "Forlater anrop…",
     "reconnecting": "Kobler til på nytt …",
     "cancel": "Avbryt",
     "switchCamera": "Bytt kamera",
@@ -3760,9 +3855,15 @@
   },
   "help": {
     "title": "Hjelp",
+    "supportWindowFilesMissing_one": "Meldingen din har kommet frem, men ett vedlegg har ikke det. Send det på nytt i en ny melding.",
+    "supportWindowFilesMissing_other": "Meldingen din har kommet frem, men {{count}} vedlegg har ikke det. Send dem på nytt i en ny melding.",
+    "supportWindowDiagnosticsOn_one": "En registrert oppføring sendes med som fil — bare med denne meldingen.",
+    "supportWindowDiagnosticsOn_other": "{{count}} registrerte oppføringer sendes med som fil — bare med denne meldingen.",
     "diagnostics": "Diagnose",
     "usage": "Bruksanvisning",
     "securityFaq": "Sikkerhet",
+    "licencesSameText_one": "Den samme teksten gjelder for enda en komponent i denne listen.",
+    "licencesSameText_other": "Den samme teksten gjelder for {{count}} andre komponenter i denne listen.",
     "emergency": "Nødhjelp",
     "emergencyIntro": "Eksterne hjelpelinjer, sortert etter tema. Trykk på telefonnummeret for å ringe direkte.",
     "emergencyLinkChat": "Chat",
@@ -3974,6 +4075,15 @@
     "ingredientRemove": "Fjern ingrediens",
     "ingredientCount_one": "{{count}} ingrediens",
     "ingredientCount": "{{count}} ingredienser"
+  },
+  "cooking": {
+    "persons": "For hvor mange personer?",
+    "personsLess": "Færre personer",
+    "personsMore": "Flere personer",
+    "mealShare": {
+      "sent_one": "Måltidene dine går til {{count}} person.",
+      "sent_other": "Måltidene dine går til {{count}} personer."
+    }
   },
   "shopping": {
     "title": "Handleliste",
@@ -4276,5 +4386,21 @@
     "settingsPinTooShort_other": "PIN må ha minst {{count}} sifre (bare tall).",
     "settingsPinMismatch": "De to PIN-ene stemmer ikke overens.",
     "settingsPinSaveFailed": "PIN kunne ikke lagres."
+  },
+  "daySettings": {
+    "unit_days_one": "Dag",
+    "unit_days": "Dager",
+    "unit_weeks_one": "Uke",
+    "unit_weeks": "Uker",
+    "unit_months_one": "Måned",
+    "unit_months": "Måneder"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Du er i {{count}} hus med hovedprofilen din: {{names}}.",
+    "mainHaeuser_other": "Du er i {{count}} hus med hovedprofilen din: {{names}}.",
+    "takeCount_one": "{{count}} opplysning",
+    "takeCount_other": "{{count}} opplysninger",
+    "askDesc_one": "Ikke brukt på en måned. Den blir værende til du sletter den.",
+    "askDesc_other": "Ikke brukt på {{count}} måneder. Den blir værende til du sletter den."
   }
 }

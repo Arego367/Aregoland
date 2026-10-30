@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "Uusi ilmoitus tilassa {{name}}",
+    "reportNew_other": "{{count}} uutta ilmoitusta tilassa {{name}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Tätä laitetta ei ole vielä vahvistettu",
     "bannerBody": "Voit chatata, soittaa ja julkaista normaalisti. Tärkeät toiminnot (tilin poistaminen, laitteiden poistaminen, profiilin erottaminen, huoltajasuhteet, raha) ovat mahdollisia vasta, kun olet vahvistanut tämän laitteen kerran EUDI:n kautta.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Lataa alkuperäinen",
+    "notOnDevice": {
+      "photos_one": "Yksi kuva ei ole tällä laitteella.",
+      "photos_other": "{{count}} kuvaa ei ole tällä laitteella."
+    },
+    "notChecked": {
+      "photos_one": "Sovellus ei voinut tarkistaa, onko kuva tällä laitteella.",
+      "photos_other": "Sovellus ei voinut tarkistaa, onko {{count}} kuvaa tällä laitteella."
+    },
     "tapToOpen": "Napauta avataksesi",
     "save": "Tallenna",
     "cancel": "Peruuta",
     "confirm": "Vahvista",
+    "confirmSureTitle": "Oletko varma?",
+    "confirmSureBody": "Tätä ei voi perua.",
+    "confirmYesDelete": "Kyllä, poista",
     "accept": "Hyväksy",
     "reject": "Hylkää",
+    "undo": "Kumoa",
+    "colorAmber": "Keltainen",
+    "colorGreen": "Vihreä",
+    "colorTeal": "Turkoosi",
+    "colorCyan": "Taivaansininen",
+    "colorBlue": "Sininen",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violetti",
+    "colorPink": "Pinkki",
+    "showPassword": "Näytä salasana",
+    "hidePassword": "Piilota salasana",
+    "pickDate": "Valitse päivämäärä",
+    "minutes": "Minuuttia",
+    "dateMaskDay": "PP",
+    "dateMaskMonth": "KK",
+    "dateMaskYear": "VVVV",
     "previous": "Edellinen",
     "delete": "Poista",
     "back": "Takaisin",
@@ -32,15 +63,17 @@
     "search": "Hae",
     "edit": "Muokkaa",
     "done": "Valmis",
-    "loading": "Ladataan...",
+    "loading": "Ladataan…",
     "error": "Virhe",
     "retry": "Yritä uudelleen",
     "profile": "Profiili",
     "settings": "Asetukset",
     "qrCode": "QR-koodi",
+    "menu": "Valikko",
     "copied": "Kopioitu",
     "copy": "Kopioi",
     "share": "Jaa",
+    "print": "Tulosta",
     "comingSoon": "{{feature}} tulossa pian",
     "help": "Ohje",
     "expandCollapse": "Laajenna tai pienennä tiedot",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minuuttia",
     "durationUnitHours": "Tuntia",
     "durationUnitDays": "Päivää",
-    "durationUnitAria": "{{label}} — yksikkö"
+    "durationUnitAria": "{{label}} — yksikkö",
+    "imageLoadFailed": "Kuvaa ei voitu ladata",
+    "pickYear": "Valitse vuosi",
+    "typeYearError": "Anna vuosi väliltä {{min}}–{{max}}."
+  },
+  "dragSort": {
+    "handle": "Siirrä {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Tervetuloa Aregolandiin",
@@ -64,6 +103,7 @@
     "deviceShowHint": "Skannaa tämä koodi toisella laitteellasi — joko kohdasta ”Oma tili → QR-koodi → Skannaa” tai laiteluettelosta kohdasta ”Lisää laite QR-koodilla”.",
     "deviceQrAlt": "Tämän laitteen QR-koodi tiliisi lisäämistä varten",
     "deviceWaiting": "Odotetaan toista laitettasi … Heti kun koodi on skannattu, tästä jatketaan automaattisesti.",
+    "deviceCodeTextLabel": "Tämän laitteen koodi",
     "deviceJoining": "Yhdistetään tätä laitetta tiliisi …",
     "deviceAddError": "Se ei onnistunut. Yritä uudelleen — molempien laitteiden täytyy olla verkossa."
   },
@@ -83,7 +123,9 @@
     "unreadAria_other": "{{count}} lukematonta viestiä",
     "kreis": "Piiri",
     "diary": "Päiväkirja",
-    "unreadAria_one": "{{count}} lukematon viesti"
+    "passwords": "Holvi",
+    "unreadAria_one": "{{count}} lukematon viesti",
+    "cooking": "Ruoanlaitto"
   },
   "kreis": {
     "title": "Piiri",
@@ -94,6 +136,26 @@
     "momentRevokeHint": "Poistetaan kaikilta vastaanottajilta.",
     "momentRevokeAria": "Peruuta tämä hetki",
     "momentPhotoFailed": "Kuvaa ei voitu käsitellä.",
+    "settings": {
+      "keepAllHint": "Oletus. Mitään ei siirretä pois eikä pienennetä.",
+      "keepBothHint": "Kumpi tahansa tapahtuu ensin",
+      "keepAge3m": "3 kuukautta"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · Yksi kuva",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · {{count}} kuvaa",
+    "albumsHint": "Albumisi. Vain sinä näet ne.",
+    "tagsHint": "Vain sinä näet avainsanasi.",
+    "selectedCount_one": "Yksi hetki valittu",
+    "selectedCount_other": "{{count}} valittu",
+    "albumSheetTitle_one": "Uusi albumi yhdestä hetkestä",
+    "albumSheetTitle_other": "Uusi albumi {{count}} hetkestä",
+    "tagSheetTitle_one": "Avainsana yhdelle hetkelle",
+    "tagSheetTitle_other": "Avainsana {{count}} hetkelle",
+    "keepNoticeBody_one": "Yksi alkuperäinen ({{years}}) siirtyy pilveesi. Pieni versio jää tänne. Jokainen hetki pysyy näkyvissä.",
+    "keepNoticeBody_other": "{{count}} alkuperäistä ({{years}}) siirtyy pilveesi. Pieni versio jää tänne. Jokainen hetki pysyy näkyvissä.",
+    "keepSheetYearCount_one": "Yksi alkuperäinen",
+    "keepSheetYearCount_other": "{{count}} alkuperäistä",
+    "momentsEmpty": "Tässä ryhmässä ei ole vielä hetkiä.",
     "composeTitle": "Jaa hetki piirille {{circle}}",
     "composePlaceholder": "Mitä haluat jakaa?",
     "composePhotoAlt": "Valittu kuva",
@@ -422,6 +484,23 @@
     "entriesSummary_other": "{{count}} merkintää",
     "openEntryAria": "Avaa merkintä ajalta {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} merkintä",
+    "filterEntries_other": "{{count}} merkintää",
+    "pastSummary_one": "{{count}} lippu",
+    "pastSummary_other": "{{count}} lippua",
+    "cardName": "Nimi",
+    "ticketDate": "Päivämäärä",
+    "fieldPassword": "Salasana",
+    "selectFound_one": "{{count}} tili löytyi.",
+    "selectFound_other": "{{count}} tiliä löytyi.",
+    "selectRefused_one": "{{count}} tili laskee eteenpäin jokaisella kirjautumisella kellon sijaan tai on vioittunut. Se jää Google Authenticatoriin.",
+    "selectRefused_other": "{{count}} tiliä laskee eteenpäin jokaisella kirjautumisella kellon sijaan tai on vioittunut. Ne jäävät Google Authenticatoriin.",
+    "selectTake_one": "Siirrä {{count}}",
+    "selectTake_other": "Siirrä {{count}}",
+    "doneBody_one": "{{count}} koodi on nyt holvissa ja synkronoituu muiden laitteidesi kanssa.",
+    "doneBody_other": "{{count}} koodia on nyt holvissa ja synkronoituu muiden laitteidesi kanssa."
+  },
   "format": {
     "label": "Muotoilu",
     "show": "Näytä muotoilu",
@@ -657,13 +736,16 @@
       "deleteForMe": "Poista minulta",
       "deleteForBoth": "Poista molemmilta"
     },
+    "delivery": {
+      "announceNotDelivered": "Viestiä ei toimitettu."
+    },
     "toast": {
       "copied": "Viesti kopioitu",
       "copyFailed": "Kopiointi ei onnistunut"
     },
     "search": {
       "label": "Hae keskustelusta",
-      "placeholder": "Hae keskustelusta..."
+      "placeholder": "Hae keskustelusta…"
     },
     "media": {
       "title": "Media ja asiakirjat",
@@ -695,15 +777,15 @@
     },
     "recording": {
       "cancel": "Peruuta nauhoitus",
-      "running": "Nauhoitetaan..."
+      "running": "Nauhoitetaan…"
     },
     "emoji": {
       "insert": "Lisää emoji"
     },
     "input": {
       "label": "Kirjoita viesti",
-      "placeholder": "Viesti...",
-      "placeholderEdit": "Muokkaa viestiäsi..."
+      "placeholder": "Viesti…",
+      "placeholderEdit": "Muokkaa viestiäsi…"
     },
     "attach": {
       "label": "Lisää liite",
@@ -756,7 +838,7 @@
     "keyMismatch": "Tämä yhteystietokortti ei vastaa tunnistettaan — sitä on ehkä muutettu. Älä lisää sitä, vaan kysy henkilöltä suoraan.",
     "contactAdded": "Yhteystieto lisätty.",
     "enterShortCode": "Syötä 6-numeroinen koodi — saatu tekstiviestillä, puhelimella tai pikaviestimenä",
-    "checking": "Tarkistetaan...",
+    "checking": "Tarkistetaan…",
     "addContact": "Lisää yhteystieto",
     "scanQRHint": "Skannaa toisen henkilön QR-koodi (tai lyhytkoodi)",
     "scanQrButton": "Skannaa QR-koodi",
@@ -901,13 +983,13 @@
     "addAddress": "Lisää osoite",
     "editAddress": "Muokkaa osoitetta",
     "addressLabel": "Nimike",
-    "addressLabelPlaceholder": "esim. Koti, Työ...",
+    "addressLabelPlaceholder": "esim. Koti, Työ…",
     "contact": "Yhteystieto",
     "addContact": "Lisää yhteystieto",
     "editContact": "Muokkaa yhteystietoa",
     "contactType": "Tyyppi",
     "contactLabel": "Nimike",
-    "contactLabelPlaceholder": "esim. Henkilökohtainen, Työ..."
+    "contactLabelPlaceholder": "esim. Henkilökohtainen, Työ…"
   },
   "settings": {
     "title": "Asetukset",
@@ -1071,12 +1153,15 @@
     "profilesErrNoEudi": "EUDI-tiivistettä ei ole tallennettu tälle laitteelle.",
     "profilesErrDelete": "Profiilin poisto epäonnistui.",
     "localDeleteAction": "Poista paikallisesti",
+    "localDeleteOtherProfilesRescue_one": "Tällä laitteella on vielä yksi profiili. Sekin poistuu — avaimineen. Seuraavassa vaiheessa voit varmuuskopioida senkin.",
+    "localDeleteOtherProfilesRescue_other": "Tällä laitteella on vielä {{count}} muuta profiilia. Nekin poistuvat — avaimineen. Seuraavassa vaiheessa voit varmuuskopioida nekin.",
     "deleteProfileBtn": "Poista",
     "localDeleteBtn": "Tyhjennä",
     "startScreen": "Aloitusnäyttö",
     "startScreenDesc": "Määrittää, mikä näkymä näytetään ensimmäisenä sovellusta avattaessa.",
     "dashboardDefault": "Yleiskatsaus",
     "appearance": "Ulkoasu",
+    "appearanceSystem": "Kuten laite",
     "appearanceLight": "Vaalea",
     "appearanceDark": "Tumma",
     "themeAppearance": "Vaalea vai tumma",
@@ -1420,8 +1505,8 @@
     "gdprExportFiles": "Liitteet",
     "gdprExportAlwaysIncluded": "aina mukana",
     "gdprExportNoMedia": "Keskusteluissasi ei ole kuvia tai ääniviestejä.",
-    "gdprExportMissing_one": "Yhden viestin mediaa ei enää ole tällä laitteella. Se tulee arkistoon listana (”fehlende-medien.txt”) — mitään ei jätetä hiljaisesti pois.",
-    "gdprExportMissing_other": "{{count}} viestin mediaa ei enää ole tällä laitteella. Ne tulevat arkistoon listana (”fehlende-medien.txt”) — mitään ei jätetä hiljaisesti pois.",
+    "gdprExportMissing_one": "{{count}} viestin media ei ole enää tällä laitteella. Se lisätään arkistoon luettelona (”fehlende-medien.txt”) — mitään ei jätetä pois huomaamatta.",
+    "gdprExportMissing_other": "{{count}} viestin mediat eivät ole enää tällä laitteella. Ne lisätään arkistoon luettelona (”fehlende-medien.txt”) — mitään ei jätetä pois huomaamatta.",
     "gdprExportMediaUnavailable": "Keskustelujesi mediaa ei voitu lukea. Vienti sisältää muut tietosi.",
     "gdprExportError": "Vientiä ei voitu luoda. Yritä uudelleen.",
     "cloudScopeTitle": "Mitä synkronoidaan?",
@@ -1530,6 +1615,8 @@
     "deviceAddPasteConnect": "Yhdistä laite",
     "deviceAddPasteCancel": "Peruuta",
     "deviceAddPasteInvalid": "Tämä ei ole kelvollinen pariutuskoodi. Kopioi koko rivi terminaalista.",
+    "childDeviceReplaceUnwitnessed_one": "Tämä laite ei voi itse vahvistaa yhtä käyttäjän {{name}} huoltajaa — vain palvelin nimeää hänet. Siksi uusi puhelin ei tunnista häntä huoltajaksi. Tämä laite voi vahvistaa huoltajan, jos {{name}} on ilmoittanut hänet tänne tai olet itse hyväksynyt hänet.",
+    "childDeviceReplaceUnwitnessed_other": "Tämä laite ei voi itse vahvistaa käyttäjän {{name}} {{count}} huoltajaa — vain palvelin nimeää heidät. Siksi uusi puhelin ei tunnista heitä huoltajiksi. Tämä laite voi vahvistaa huoltajan, jos {{name}} on ilmoittanut hänet tänne tai olet itse hyväksynyt hänet.",
     "deviceRelinkApplying": "Pariutus otetaan käyttöön — sovellus käynnistyy kohta uudelleen …",
     "deviceRelinkSwitchIntro": "Tämä laite kuuluu toistaiseksi toiseen tiliin. Voit nyt siirtää sen tiliin {{account}} — siitä tulee silloin tämän tilin laite.",
     "deviceRelinkSwitchConfirm": "Kyllä, siirrä laite",
@@ -1621,6 +1708,8 @@
     "nestSettingsLimitHint": "Jätä tyhjäksi = laite käyttää levynsä vapaata tilaa. Voit kirjoittaa esim. 500 GB tai 2 TB, jos haluat käyttää vähemmän tilaa.",
     "nestSettingsSaved": "Tallennettu",
     "nestSettingsSaveFailed": "Asetuksia ei voitu lähettää laitteelle. Onko se tavoitettavissa?",
+    "nestWaiting_one": "{{count}} tiedosto odottaa tätä Nestiä.",
+    "nestWaiting_other": "{{count}} tiedostoa odottaa tätä Nestiä.",
     "nestRetrieveTitle": "Hae takaisin Nestistä",
     "nestRetrieveSubtitle": "Mitä tallennuslaitteella on",
     "nestRetrieveHint": "Jos laite katoaa, haet täältä takaisin sen, mitä Nestissä on — kuvat, videot ja asiakirjat siirtyvät taas tälle laitteelle.",
@@ -1700,7 +1789,11 @@
     "cloudScopePhotos": "Kuvat ja videot",
     "cloudScopePhotosHint": "Kuvat ja videot tästä kortista.",
     "cloudScopeVoice": "Ääniviestit",
-    "cloudScopeVoiceHint": "Tallennetut ääniviestit tästä kortista."
+    "cloudScopeVoiceHint": "Tallennetut ääniviestit tästä kortista.",
+    "addChildRequestArrived_one": "Pyyntö on saapunut. Vahvista se tämän sivun yläosassa — vasta sen jälkeen lapsesi on yhdistetty.",
+    "addChildRequestArrived_other": "{{count}} pyyntöä on saapunut. Vahvista ne tämän sivun yläosassa — vasta sen jälkeen lapset on yhdistetty.",
+    "nestManualFailed_one": "”{{names}}” ei voitu lisätä Nestiin — tällä laitteella ei ollut tilaa tai tiedostoa ei voitu lukea. Yritä uudelleen.",
+    "nestManualFailed_other": "{{count}} tiedostoa ei voitu lisätä Nestiin ({{names}}) — tällä laitteella ei ollut tilaa tai niitä ei voitu lukea. Yritä uudelleen."
   },
   "startScreen": {
     "tilesTitle": "Kojelaudan laatat",
@@ -1856,7 +1949,7 @@
       "La",
       "Su"
     ],
-    "searchPlaceholder": "Hae tapahtumia...",
+    "searchPlaceholder": "Hae tapahtumia…",
     "noSearchResults": "Tapahtumaa ei löytynyt",
     "searchFiltersToggle": "Näytä/piilota suodattimet",
     "searchFilterDate": "Ajanjakso",
@@ -2108,7 +2201,9 @@
     "rewardGoalLabel": "Viikkotavoite",
     "rewardGoalDays_one": "{{count}} päivä",
     "rewardGoalDays_other": "{{count}} päivää",
-    "rewardBonusLabel": "Viikkobonus (pisteet)"
+    "rewardBonusLabel": "Viikkobonus (pisteet)",
+    "rewardNoteGoal_one": "Jokainen tehty tehtävä antaa yhden pisteen. Kuka saa viikon aikana jotain aikaan {{goal}} päivänä seitsemästä, saa lisäksi yhden bonuspisteen.",
+    "rewardNoteGoal_other": "Jokainen tehty tehtävä antaa yhden pisteen. Kuka saa viikon aikana jotain aikaan {{goal}} päivänä seitsemästä, saa lisäksi {{count}} bonuspistettä."
   },
   "reward": {
     "points_one": "{{count}} piste",
@@ -2132,7 +2227,7 @@
     "cameraUnavailable": "Kamera ei käytettävissä — vain ääni",
     "dialing": "Luodaan suojattua yhteyttä …",
     "cancel": "Peruuta",
-    "ringing": "Soi...",
+    "ringing": "Soi…",
     "acceptedConnecting": "Hyväksytty — yhteyttä muodostetaan …",
     "incomingVideo": "Saapuva videopuhelu",
     "incomingAudio": "Saapuva puhelu",
@@ -2148,7 +2243,7 @@
     "screenShareActive": "Näyttöä jaetaan",
     "screenShareRemote": "{{name}} jakaa näyttöä",
     "addParticipant": "Lisää osallistuja",
-    "searchContacts": "Hae yhteystietoja...",
+    "searchContacts": "Hae yhteystietoja…",
     "noContactsFound": "Yhteystietoja ei löytynyt.",
     "noContacts": "Ei yhteystietoja.",
     "recordStart": "Aloita tallennus",
@@ -3278,11 +3373,11 @@
     "postTextPlaceholder": "Mitä uutta?",
     "publishPost": "Julkaise",
     "noPosts": "Ei vielä julkaisuja.",
-    "commentPlaceholder": "Kommentti...",
+    "commentPlaceholder": "Kommentti…",
     "eventDate": "Päivämäärä",
     "eventTime": "Kellonaika",
     "eventLocation": "Paikka",
-    "eventLocationPlaceholder": "esim. Liikuntahalli, Huone 3...",
+    "eventLocationPlaceholder": "esim. Liikuntahalli, Huone 3…",
     "newEvent": "Uusi tapahtuma",
     "rsvp_yes": "Kyllä",
     "rsvp_no": "Ei",
@@ -3314,7 +3409,7 @@
     "encryptBlocked": "Viestiä ei lähetetty. Tämän kanavan salaus ei ole vielä valmis tällä laitteella — viestiäsi ei lähetetä salaamattomana. Yritä hetken kuluttua uudelleen.",
     "mlsEncryptBlocked": "Viestiä ei lähetetty. Tämän huoneen turvallinen salaus ei ole vielä valmis tällä laitteella — viestiäsi ei lähetetä salaamattomana. Yritä hetken kuluttua uudelleen.",
     "noMessagesYet": "Ei vielä viestejä. Kirjoita ensimmäinen!",
-    "chatInputPlaceholder": "Kirjoita viesti...",
+    "chatInputPlaceholder": "Kirjoita viesti…",
     "readOnlyChat": "Vain luku — sinulla ei ole kirjoitusoikeutta",
     "subrooms": "Huoneet",
     "deleteSubroom": "Poista huone",
@@ -3369,7 +3464,7 @@
     "restrictReactions": "Rajoita reagointi rooleihin",
     "restrictReactionsHint": "Pois päältä: kaikki, jotka näkevät julkaisun, voivat reagoida (peukutus, kommentointi, osallistumisvahvistus). Päällä: vain perustaja, ylläpitäjät ja roolit, joilla on oikeus ”Reagoi julkaisuihin”, voivat tehdä niin.",
     "reactRestricted": "Vain tietyt roolit saavat reagoida täällä.",
-    "recording": "Nauhoitetaan...",
+    "recording": "Nauhoitetaan…",
     "noMentionResults": "Jäsentä ei löytynyt",
     "largeFileWarning": "”{{name}}” on {{size}} MB kokoinen. Tämä voi kestää hetken.",
     "sendAnyway": "Lähetä silti",
@@ -3430,7 +3525,7 @@
     "newSpace": "Uusi tila",
     "editChat": "Muokkaa keskustelua",
     "editRole": "Muokkaa roolia",
-    "selectMember": "Valitse jäsen...",
+    "selectMember": "Valitse jäsen…",
     "nodesTitle": "Solmut",
     "nodesSearchPlaceholder": "Hae solmuja…",
     "nodesSearchAria": "Hae solmuja tästä listasta",
@@ -3504,7 +3599,7 @@
     "insertContact": "Lisää",
     "insertContactFailed": "Pyyntö käyttäjälle {{name}} ei onnistunut. Yritä kohta uudelleen.",
     "removeContact": "Poista kontakti",
-    "searchPlaceholder": "Hae tilaa...",
+    "searchPlaceholder": "Hae tilaa…",
     "noSearchResults": "Tilaa ei löytynyt",
     "tags": "Tunnisteet",
     "customTag": "Luo oma tunniste",
@@ -3601,8 +3696,8 @@
     "absenceTo": "Päättyen",
     "absenceTypeLabel": "Tyyppi",
     "absencePeriodLabel": "Ajanjakso",
-    "absenceLabelPlaceholder": "Ilmoita syy...",
-    "absenceNotePlaceholder": "Valinnainen viesti moderaattorille...",
+    "absenceLabelPlaceholder": "Ilmoita syy…",
+    "absenceNotePlaceholder": "Valinnainen viesti moderaattorille…",
     "absenceSubmit": "Lähetä ilmoitus",
     "absenceReported": "Poissaolo on ilmoitettu",
     "absenceStatusBoard": "Tilataulu",
@@ -3655,7 +3750,7 @@
     "bookingTimePlaceholder": "esim. Ma 14:00, Ti 10:00",
     "bookingAddTime": "Lisää toiveaika",
     "bookingRequestMessage": "Viesti (valinnainen)",
-    "bookingRequestMsgPlaceholder": "Lisätietoja...",
+    "bookingRequestMsgPlaceholder": "Lisätietoja…",
     "bookingRequestSubmit": "Lähetä pyyntö",
     "bookingRequestsButton": "Pyynnöt",
     "bookingRequestsTitle": "Saapuneet pyynnöt",
@@ -3708,7 +3803,7 @@
     "timetableSubTeacherPlaceholder": "esim. Herra Schmidt",
     "timetableSubRoom": "Sijaishuone",
     "timetableStatusNote": "Huomautus",
-    "timetableStatusNotePlaceholder": "Syy peruutukselle...",
+    "timetableStatusNotePlaceholder": "Syy peruutukselle…",
     "timetableCancellationAlert": "Peruutuksia tänään",
     "timetableCancellationCount": "{{count}} peruutusta/sijaisuutta",
     "childScheduleTitle": "Hoitoajat lapsittain",
@@ -3749,8 +3844,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Poistu puhelusta – {{count}} aktiivisena",
-    "joining": "Liitytään...",
-    "leaving": "Poistutaan puhelusta...",
+    "joining": "Liitytään…",
+    "leaving": "Poistutaan puhelusta…",
     "reconnecting": "Yhteyttä palautetaan …",
     "cancel": "Peruuta",
     "switchCamera": "Vaihda kamera",
@@ -3766,9 +3861,15 @@
   },
   "help": {
     "title": "Ohje",
+    "supportWindowFilesMissing_one": "Viestisi tuli perille, mutta yksi liite ei. Lähetä se uudelleen uudessa viestissä.",
+    "supportWindowFilesMissing_other": "Viestisi tuli perille, mutta {{count}} liitettä ei. Lähetä ne uudelleen uudessa viestissä.",
+    "supportWindowDiagnosticsOn_one": "Yksi tallennettu merkintä lähtee mukaan tiedostona — vain tämän viestin kanssa.",
+    "supportWindowDiagnosticsOn_other": "{{count}} tallennettua merkintää lähtee mukaan tiedostona — vain tämän viestin kanssa.",
     "diagnostics": "Diagnoosi",
     "usage": "Käyttö",
     "securityFaq": "Turvallisuus",
+    "licencesSameText_one": "Sama teksti koskee vielä yhtä tämän luettelon komponenttia.",
+    "licencesSameText_other": "Sama teksti koskee vielä {{count}} muuta tämän luettelon komponenttia.",
     "emergency": "Hätätilanne",
     "emergencyIntro": "Ulkopuoliset apupuhelimet aiheittain lajiteltuina. Puhelinnumeron napauttaminen soittaa suoraan.",
     "emergencyLinkChat": "Chat",
@@ -3980,6 +4081,15 @@
     "ingredientRemove": "Poista raaka-aine",
     "ingredientCount_one": "{{count}} raaka-aine",
     "ingredientCount": "{{count}} raaka-ainetta"
+  },
+  "cooking": {
+    "persons": "Kuinka monelle hengelle?",
+    "personsLess": "Vähemmän henkilöitä",
+    "personsMore": "Enemmän henkilöitä",
+    "mealShare": {
+      "sent_one": "Ateriasi menevät {{count}} henkilölle.",
+      "sent_other": "Ateriasi menevät {{count}} henkilölle."
+    }
   },
   "shopping": {
     "title": "Ostoslista",
@@ -4282,5 +4392,21 @@
     "settingsPinTooShort_other": "PIN-koodissa täytyy olla vähintään {{count}} numeroa (vain numeroita).",
     "settingsPinMismatch": "PIN-koodit eivät täsmää.",
     "settingsPinSaveFailed": "PIN-koodia ei voitu tallentaa."
+  },
+  "daySettings": {
+    "unit_days_one": "Päivä",
+    "unit_days": "Päivää",
+    "unit_weeks_one": "Viikko",
+    "unit_weeks": "Viikkoa",
+    "unit_months_one": "Kuukausi",
+    "unit_months": "Kuukautta"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Olet pääprofiilillasi {{count}} tilassa: {{names}}.",
+    "mainHaeuser_other": "Olet pääprofiilillasi {{count}} tilassa: {{names}}.",
+    "takeCount_one": "{{count}} tieto",
+    "takeCount_other": "{{count}} tietoa",
+    "askDesc_one": "Ei käytetty kuukauteen. Se säilyy, kunnes poistat sen.",
+    "askDesc_other": "Ei käytetty {{count}} kuukauteen. Se säilyy, kunnes poistat sen."
   }
 }

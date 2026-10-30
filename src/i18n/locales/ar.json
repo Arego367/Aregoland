@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "بلاغ جديد في {{name}}",
+    "reportNew_other": "بلاغات جديدة في {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "لم يتم تأكيد هذا الجهاز بعد",
     "bannerBody": "يمكنك المحادثة والاتصال والنشر كالمعتاد. أما الإجراءات المهمة (حذف الحساب، إزالة الأجهزة، فصل الملف الشخصي، علاقات الأوصياء، المال) فلن تتاح إلا بعد أن تؤكد هذا الجهاز مرة واحدة عبر EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "تحميل النسخة الأصلية",
+    "notOnDevice": {
+      "photos_one": "هناك صورة ليست على هذا الجهاز.",
+      "photos_other": "عدد الصور غير الموجودة على هذا الجهاز: {{count}}."
+    },
+    "notChecked": {
+      "photos_one": "لم يتمكن التطبيق من التحقق مما إذا كانت الصورة على هذا الجهاز.",
+      "photos_other": "لم يتمكن التطبيق من التحقق مما إذا كانت الصور ({{count}}) على هذا الجهاز."
+    },
     "tapToOpen": "انقر للفتح",
     "save": "حفظ",
     "cancel": "إلغاء",
     "confirm": "تأكيد",
+    "confirmSureTitle": "هل أنت متأكد؟",
+    "confirmSureBody": "لا يمكن التراجع عن ذلك.",
+    "confirmYesDelete": "نعم، احذف",
     "accept": "قبول",
     "reject": "رفض",
+    "undo": "تراجع",
+    "colorAmber": "أصفر",
+    "colorGreen": "أخضر",
+    "colorTeal": "فيروزي",
+    "colorCyan": "أزرق سماوي",
+    "colorBlue": "أزرق",
+    "colorIndigo": "نيلي",
+    "colorViolet": "بنفسجي",
+    "colorPink": "وردي",
+    "showPassword": "إظهار كلمة المرور",
+    "hidePassword": "إخفاء كلمة المرور",
+    "pickDate": "اختر التاريخ",
+    "minutes": "دقائق",
+    "dateMaskDay": "يوم",
+    "dateMaskMonth": "شهر",
+    "dateMaskYear": "سنة",
     "previous": "السابق",
     "delete": "إزالة",
     "back": "رجوع",
@@ -32,15 +63,17 @@
     "search": "بحث",
     "edit": "تعديل",
     "done": "تم",
-    "loading": "جارٍ التحميل...",
+    "loading": "جارٍ التحميل…",
     "error": "خطأ",
     "retry": "إعادة المحاولة",
     "profile": "الملف الشخصي",
     "settings": "الإعدادات",
     "qrCode": "رمز QR",
+    "menu": "القائمة",
     "copied": "تم النسخ",
     "copy": "نسخ",
     "share": "مشاركة",
+    "print": "طباعة",
     "comingSoon": "{{feature}} قريباً",
     "help": "مساعدة",
     "expandCollapse": "عرض التفاصيل أو إخفاؤها",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "دقائق",
     "durationUnitHours": "ساعات",
     "durationUnitDays": "أيام",
-    "durationUnitAria": "{{label}} — الوحدة"
+    "durationUnitAria": "{{label}} — الوحدة",
+    "imageLoadFailed": "تعذّر تحميل الصورة",
+    "pickYear": "اختر السنة",
+    "typeYearError": "أدخل سنة من {{min}} إلى {{max}}."
+  },
+  "dragSort": {
+    "handle": "نقل {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "مرحباً بك في Aregoland",
@@ -64,6 +103,7 @@
     "deviceShowHint": "امسح هذا الرمز بجهازك الآخر — إما عبر «حسابي → رمز QR → مسح» أو من قائمة الأجهزة عبر «إضافة جهاز برمز QR».",
     "deviceQrAlt": "رمز QR لهذا الجهاز لإضافته إلى حسابك",
     "deviceWaiting": "في انتظار جهازك الآخر … وبمجرد أن يمسح الرمز ستتابع الأمور هنا تلقائياً.",
+    "deviceCodeTextLabel": "رمز هذا الجهاز",
     "deviceJoining": "جارٍ ربط هذا الجهاز بحسابك …",
     "deviceAddError": "لم ينجح ذلك. حاول مرة أخرى من فضلك — يجب أن يكون الجهازان متصلين."
   },
@@ -83,7 +123,9 @@
     "unreadAria_other": "{{count}} رسالة غير مقروءة",
     "kreis": "الدائرة",
     "diary": "المفكرة",
-    "unreadAria_one": "{{count}} رسالة غير مقروءة"
+    "passwords": "الخزنة",
+    "unreadAria_one": "{{count}} رسالة غير مقروءة",
+    "cooking": "الطبخ"
   },
   "kreis": {
     "title": "دائرة",
@@ -94,6 +136,26 @@
     "momentRevokeHint": "ستُزال عند جميع المستلمين.",
     "momentRevokeAria": "سحب هذه اللحظة",
     "momentPhotoFailed": "تعذّرت معالجة الصورة.",
+    "settings": {
+      "keepAllHint": "الإعداد الافتراضي. لا يُنقل شيء ولا يُصغَّر.",
+      "keepBothHint": "أيهما يحدث أولًا",
+      "keepAge3m": "3 أشهر"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · صورة واحدة",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · الصور: {{count}}",
+    "albumsHint": "ألبوماتك. لا يراها أحد غيرك.",
+    "tagsHint": "لا يرى كلماتك المفتاحية أحد غيرك.",
+    "selectedCount_one": "تم اختيار لحظة واحدة",
+    "selectedCount_other": "المحدد: {{count}}",
+    "albumSheetTitle_one": "ألبوم جديد من لحظة واحدة",
+    "albumSheetTitle_other": "ألبوم جديد من اللحظات المحددة ({{count}})",
+    "tagSheetTitle_one": "كلمة مفتاحية للحظة واحدة",
+    "tagSheetTitle_other": "كلمة مفتاحية للحظات المحددة ({{count}})",
+    "keepNoticeBody_one": "تنتقل نسخة أصلية واحدة من {{years}} إلى سحابتك. تبقى هنا النسخة الصغيرة. تبقى كل لحظة مرئية.",
+    "keepNoticeBody_other": "تنتقل النسخ الأصلية من {{years}} ({{count}}) إلى سحابتك. تبقى هنا النسخة الصغيرة. تبقى كل لحظة مرئية.",
+    "keepSheetYearCount_one": "نسخة أصلية واحدة",
+    "keepSheetYearCount_other": "النسخ الأصلية: {{count}}",
+    "momentsEmpty": "لا توجد لحظات في هذه المجموعة بعد.",
     "composeTitle": "مشاركة لحظة مع: {{circle}}",
     "composePlaceholder": "ماذا تريد أن تشارك؟",
     "composePhotoAlt": "الصورة المختارة",
@@ -422,6 +484,23 @@
     "entriesSummary_other": "{{count}} تدوينة",
     "openEntryAria": "فتح التدوينة من {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "إدخال واحد",
+    "filterEntries_other": "الإدخالات: {{count}}",
+    "pastSummary_one": "تذكرة واحدة",
+    "pastSummary_other": "التذاكر: {{count}}",
+    "cardName": "الاسم",
+    "ticketDate": "التاريخ",
+    "fieldPassword": "كلمة المرور",
+    "selectFound_one": "تم العثور على حساب واحد.",
+    "selectFound_other": "عدد الحسابات التي عُثر عليها: {{count}}.",
+    "selectRefused_one": "حساب واحد يعدّ مع كل تسجيل دخول بدلًا من الاعتماد على الوقت، أو أنه تالف. يبقى في Google Authenticator.",
+    "selectRefused_other": "عدد الحسابات التي تعدّ مع كل تسجيل دخول بدلًا من الاعتماد على الوقت، أو التالفة: {{count}}. تبقى في Google Authenticator.",
+    "selectTake_one": "نقل {{count}}",
+    "selectTake_other": "نقل {{count}}",
+    "doneBody_one": "أصبح رمز واحد الآن في الخزنة ويُزامَن مع أجهزتك الأخرى.",
+    "doneBody_other": "عدد الرموز التي أصبحت الآن في الخزنة: {{count}}. وتُزامَن مع أجهزتك الأخرى."
+  },
   "format": {
     "label": "التنسيق",
     "show": "عرض التنسيق",
@@ -657,13 +736,16 @@
       "deleteForMe": "حذف عندي",
       "deleteForBoth": "حذف عند الطرفين"
     },
+    "delivery": {
+      "announceNotDelivered": "لم تُسلَّم رسالة."
+    },
     "toast": {
       "copied": "تم نسخ الرسالة",
       "copyFailed": "تعذّر النسخ"
     },
     "search": {
       "label": "البحث في المحادثة",
-      "placeholder": "بحث في المحادثة..."
+      "placeholder": "بحث في المحادثة…"
     },
     "media": {
       "title": "الوسائط والمستندات",
@@ -695,15 +777,15 @@
     },
     "recording": {
       "cancel": "إلغاء التسجيل",
-      "running": "جارٍ التسجيل..."
+      "running": "جارٍ التسجيل…"
     },
     "emoji": {
       "insert": "إدراج رمز تعبيري"
     },
     "input": {
       "label": "كتابة رسالة",
-      "placeholder": "رسالة...",
-      "placeholderEdit": "عدّل رسالتك..."
+      "placeholder": "رسالة…",
+      "placeholderEdit": "عدّل رسالتك…"
     },
     "attach": {
       "label": "إضافة مرفق",
@@ -756,7 +838,7 @@
     "keyMismatch": "بطاقة جهة الاتصال هذه لا تطابق معرّفها — وربما تم تغييرها. لا تضفها من فضلك واسأل الشخص مباشرةً.",
     "contactAdded": "تمت إضافة جهة الاتصال.",
     "enterShortCode": "أدخل الرمز المكون من 6 أرقام — تم استلامه عبر رسالة نصية أو هاتف أو تطبيق مراسلة",
-    "checking": "جارٍ التحقق...",
+    "checking": "جارٍ التحقق…",
     "addContact": "إضافة جهة اتصال",
     "scanQRHint": "امسح رمز QR الخاص بالشخص الآخر",
     "scanQrButton": "مسح رمز QR",
@@ -901,13 +983,13 @@
     "addAddress": "إضافة عنوان",
     "editAddress": "تعديل العنوان",
     "addressLabel": "التسمية",
-    "addressLabelPlaceholder": "مثال: المنزل، العمل...",
+    "addressLabelPlaceholder": "مثال: المنزل، العمل…",
     "contact": "جهة الاتصال",
     "addContact": "إضافة جهة اتصال",
     "editContact": "تعديل جهة الاتصال",
     "contactType": "النوع",
     "contactLabel": "التسمية",
-    "contactLabelPlaceholder": "مثال: شخصي، عمل..."
+    "contactLabelPlaceholder": "مثال: شخصي، عمل…"
   },
   "settings": {
     "title": "الإعدادات",
@@ -1071,12 +1153,15 @@
     "profilesErrNoEudi": "لا توجد بصمة EUDI محفوظة على هذا الجهاز.",
     "profilesErrDelete": "فشل حذف الملف الشخصي.",
     "localDeleteAction": "الحذف محلياً",
+    "localDeleteOtherProfilesRescue_one": "يوجد على هذا الجهاز ملف شخصي آخر. سيُحذف هو أيضًا — مع مفاتيحه. في الخطوة التالية يمكنك نسخه احتياطيًا أيضًا.",
+    "localDeleteOtherProfilesRescue_other": "عدد الملفات الشخصية الأخرى على هذا الجهاز: {{count}}. ستُحذف هي أيضًا — مع مفاتيحها. في الخطوة التالية يمكنك نسخها احتياطيًا أيضًا.",
     "deleteProfileBtn": "حذف",
     "localDeleteBtn": "إفراغ",
     "startScreen": "شاشة البدء",
     "startScreenDesc": "يحدد العرض الذي يظهر أولاً عند تشغيل التطبيق.",
     "dashboardDefault": "لوحة التحكم (افتراضي)",
     "appearance": "المظهر",
+    "appearanceSystem": "مثل الجهاز",
     "appearanceLight": "فاتح",
     "appearanceDark": "داكن",
     "themeAppearance": "فاتح أو داكن",
@@ -1530,6 +1615,8 @@
     "deviceAddPasteConnect": "ربط الجهاز",
     "deviceAddPasteCancel": "إلغاء",
     "deviceAddPasteInvalid": "هذا ليس رمز اقتران صحيحاً. يرجى نسخ السطر كاملاً من الطرفية.",
+    "childDeviceReplaceUnwitnessed_one": "لا يستطيع هذا الجهاز أن يؤكد بنفسه وصيًّا واحدًا لـ{{name}} — الخادم وحده هو من يذكره. لذلك لا يتعرّف عليه الهاتف الجديد كوصي. يستطيع هذا الجهاز تأكيد وصي إذا أبلغ {{name}} عنه هنا أو وافقت عليه بنفسك.",
+    "childDeviceReplaceUnwitnessed_other": "لا يستطيع هذا الجهاز أن يؤكد بنفسه أوصياء {{name}} ({{count}}) — الخادم وحده هو من يذكرهم. لذلك لا يتعرّف عليهم الهاتف الجديد كأوصياء. يستطيع هذا الجهاز تأكيد وصي إذا أبلغ {{name}} عنه هنا أو وافقت عليه بنفسك.",
     "deviceRelinkApplying": "جارٍ تطبيق الاقتران — سيُعاد تشغيل التطبيق بعد قليل …",
     "deviceRelinkSwitchIntro": "هذا الجهاز ينتمي حتى الآن إلى حساب آخر. يمكنك نقله الآن إلى حساب {{account}} — وسيصبح بعدها جهازاً تابعاً لهذا الحساب.",
     "deviceRelinkSwitchConfirm": "نعم، انقل الجهاز",
@@ -1621,6 +1708,8 @@
     "nestSettingsLimitHint": "اتركه فارغاً = يستخدم الجهاز كل السعة المتاحة على قرصه. ويمكنك مثلاً إدخال 500 GB أو 2 TB لاستهلاك سعة أقل.",
     "nestSettingsSaved": "تم الحفظ",
     "nestSettingsSaveFailed": "تعذّر إرسال الإعدادات إلى الجهاز. هل هو متاح؟",
+    "nestWaiting_one": "ملف واحد ينتظر هذا الـ Nest.",
+    "nestWaiting_other": "عدد الملفات التي تنتظر هذا الـ Nest: {{count}}.",
     "nestRetrieveTitle": "الاسترجاع من Nest",
     "nestRetrieveSubtitle": "ما هو موجود على جهاز التخزين",
     "nestRetrieveHint": "إذا فُقد جهاز، فاسترجع من هنا ما هو موجود على Nest — تعود الصور والفيديوهات والمستندات إلى هذا الجهاز.",
@@ -1700,7 +1789,11 @@
     "cloudScopePhotos": "الصور والفيديوهات",
     "cloudScopePhotosHint": "الصور والفيديوهات من هذه البطاقة.",
     "cloudScopeVoice": "الرسائل الصوتية",
-    "cloudScopeVoiceHint": "الرسائل الصوتية المسجّلة من هذه البطاقة."
+    "cloudScopeVoiceHint": "الرسائل الصوتية المسجّلة من هذه البطاقة.",
+    "addChildRequestArrived_one": "وصل طلب. أكّده في أعلى هذه الصفحة — بعد ذلك فقط يُربط طفلك.",
+    "addChildRequestArrived_other": "عدد الطلبات التي وصلت: {{count}}. أكّدها في أعلى هذه الصفحة — بعد ذلك فقط يُربط الأطفال.",
+    "nestManualFailed_one": "تعذّر وضع «{{names}}» في Nest — لم تكن هناك مساحة على هذا الجهاز، أو تعذّرت قراءة الملف. حاول مرة أخرى.",
+    "nestManualFailed_other": "تعذّر وضع الملفات في Nest ({{count}}: {{names}}) — لم تكن هناك مساحة على هذا الجهاز، أو تعذّرت قراءتها. حاول مرة أخرى."
   },
   "startScreen": {
     "tilesTitle": "بطاقات شاشة البدء",
@@ -1856,7 +1949,7 @@
       "سب",
       "أح"
     ],
-    "searchPlaceholder": "بحث في المواعيد...",
+    "searchPlaceholder": "بحث في المواعيد…",
     "noSearchResults": "لم يتم العثور على موعد",
     "searchFiltersToggle": "إظهار/إخفاء عوامل التصفية",
     "searchFilterDate": "النطاق الزمني",
@@ -2108,7 +2201,9 @@
     "rewardGoalLabel": "هدف الأسبوع",
     "rewardGoalDays_one": "{{count}} يوم",
     "rewardGoalDays_other": "{{count}} أيام",
-    "rewardBonusLabel": "المكافأة الأسبوعية (نقاط)"
+    "rewardBonusLabel": "المكافأة الأسبوعية (نقاط)",
+    "rewardNoteGoal_one": "كل مهمة منجزة تمنح نقطة واحدة. من ينجز شيئًا خلال أسبوع في {{goal}} من 7 أيام يحصل على نقطة مكافأة إضافية.",
+    "rewardNoteGoal_other": "كل مهمة منجزة تمنح نقطة واحدة. من ينجز شيئًا خلال أسبوع في {{goal}} من 7 أيام يحصل على نقاط مكافأة إضافية: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} نقطة",
@@ -2132,12 +2227,12 @@
     "cameraUnavailable": "الكاميرا غير متوفرة — صوت فقط",
     "dialing": "جارٍ إنشاء اتصال آمن …",
     "cancel": "إلغاء",
-    "ringing": "جارٍ الرنين...",
+    "ringing": "جارٍ الرنين…",
     "acceptedConnecting": "تم القبول — جارٍ إنشاء الاتصال …",
     "incomingVideo": "مكالمة فيديو واردة",
     "incomingAudio": "مكالمة واردة",
     "unknownCaller": "غير معروف",
-    "connecting": "جارٍ إنشاء الاتصال الآمن...",
+    "connecting": "جارٍ إنشاء الاتصال الآمن…",
     "reject": "رفض",
     "accept": "قبول",
     "acceptVideo": "قبول مكالمة الفيديو",
@@ -2148,7 +2243,7 @@
     "screenShareActive": "تتم مشاركة الشاشة",
     "screenShareRemote": "«{{name}}» يشارك الشاشة",
     "addParticipant": "إضافة مشارك",
-    "searchContacts": "بحث جهات الاتصال...",
+    "searchContacts": "بحث جهات الاتصال…",
     "noContactsFound": "لم يتم العثور على جهات اتصال.",
     "noContacts": "لا توجد جهات اتصال.",
     "recordStart": "بدء التسجيل",
@@ -3278,11 +3373,11 @@
     "postTextPlaceholder": "ما الجديد؟",
     "publishPost": "نشر",
     "noPosts": "لا توجد منشورات بعد.",
-    "commentPlaceholder": "تعليق...",
+    "commentPlaceholder": "تعليق…",
     "eventDate": "التاريخ",
     "eventTime": "الوقت",
     "eventLocation": "المكان",
-    "eventLocationPlaceholder": "مثال: صالة الرياضة، غرفة 3...",
+    "eventLocationPlaceholder": "مثال: صالة الرياضة، غرفة 3…",
     "newEvent": "موعد جديد",
     "rsvp_yes": "نعم",
     "rsvp_no": "لا",
@@ -3314,7 +3409,7 @@
     "encryptBlocked": "لم تُرسل الرسالة. التشفير لهذه القناة غير جاهز بعد على هذا الجهاز — ولن تُرسل رسالتك دون تشفير. أعد المحاولة بعد قليل.",
     "mlsEncryptBlocked": "لم تُرسل الرسالة. التشفير الآمن لهذه الغرفة غير جاهز بعد على هذا الجهاز — ولن تُرسل رسالتك دون تشفير. أعد المحاولة بعد قليل.",
     "noMessagesYet": "لا توجد رسائل بعد. اكتب الأولى!",
-    "chatInputPlaceholder": "اكتب رسالة...",
+    "chatInputPlaceholder": "اكتب رسالة…",
     "readOnlyChat": "قراءة فقط — ليس لديك صلاحية الكتابة",
     "subrooms": "الغرف",
     "deleteSubroom": "حذف الغرفة",
@@ -3369,7 +3464,7 @@
     "restrictReactions": "قصر التفاعل على أدوار محددة",
     "restrictReactionsHint": "عند الإيقاف: كل من يرى منشوراً يمكنه التفاعل (الإعجاب والتعليق والقبول والرفض). وعند التشغيل: المؤسس والمشرفون والأدوار التي لها صلاحية «التفاعل مع المنشورات» فقط.",
     "reactRestricted": "أدوار محددة فقط يمكنها التفاعل هنا.",
-    "recording": "جارٍ التسجيل...",
+    "recording": "جارٍ التسجيل…",
     "noMentionResults": "لم يتم العثور على عضو",
     "largeFileWarning": "حجم «{{name}}» هو {{size}} MB. قد يستغرق ذلك بعض الوقت.",
     "sendAnyway": "إرسال على أي حال",
@@ -3430,7 +3525,7 @@
     "newSpace": "مساحة جديدة",
     "editChat": "تعديل المحادثة",
     "editRole": "تعديل الدور",
-    "selectMember": "اختيار عضو...",
+    "selectMember": "اختيار عضو…",
     "nodesTitle": "العُقَد",
     "nodesSearchPlaceholder": "البحث عن عقدة…",
     "nodesSearchAria": "البحث عن عقدة في هذه القائمة",
@@ -3504,7 +3599,7 @@
     "insertContact": "إضافة",
     "insertContactFailed": "لم ينجح الطلب المُرسل إلى «{{name}}». يُرجى المحاولة مرة أخرى بعد قليل.",
     "removeContact": "إزالة جهة الاتصال",
-    "searchPlaceholder": "بحث عن مساحة...",
+    "searchPlaceholder": "بحث عن مساحة…",
     "noSearchResults": "لم يتم العثور على مساحة",
     "tags": "وسوم",
     "customTag": "إنشاء وسم مخصص",
@@ -3601,8 +3696,8 @@
     "absenceTo": "إلى",
     "absenceTypeLabel": "النوع",
     "absencePeriodLabel": "الفترة",
-    "absenceLabelPlaceholder": "حدد السبب...",
-    "absenceNotePlaceholder": "ملاحظة اختيارية للمشرف...",
+    "absenceLabelPlaceholder": "حدد السبب…",
+    "absenceNotePlaceholder": "ملاحظة اختيارية للمشرف…",
     "absenceSubmit": "إرسال البلاغ",
     "absenceReported": "تم الإبلاغ عن الغياب",
     "absenceStatusBoard": "لوحة الحالة",
@@ -3655,7 +3750,7 @@
     "bookingTimePlaceholder": "مثال: الإثنين 14:00، الثلاثاء 10:00",
     "bookingAddTime": "إضافة وقت مفضل",
     "bookingRequestMessage": "رسالة (اختياري)",
-    "bookingRequestMsgPlaceholder": "معلومات إضافية...",
+    "bookingRequestMsgPlaceholder": "معلومات إضافية…",
     "bookingRequestSubmit": "إرسال الطلب",
     "bookingRequestsButton": "الطلبات",
     "bookingRequestsTitle": "الطلبات الواردة",
@@ -3708,7 +3803,7 @@
     "timetableSubTeacherPlaceholder": "مثال: الأستاذ سامي",
     "timetableSubRoom": "الغرفة البديلة",
     "timetableStatusNote": "ملاحظة",
-    "timetableStatusNotePlaceholder": "سبب الإلغاء...",
+    "timetableStatusNotePlaceholder": "سبب الإلغاء…",
     "timetableCancellationAlert": "إلغاءات اليوم",
     "timetableCancellationCount": "{{count}} حصة ملغاة أو بديلة",
     "childScheduleTitle": "أوقات الرعاية لكل طفل",
@@ -3749,8 +3844,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "مغادرة المكالمة — {{count}} مشارك نشط",
-    "joining": "جارٍ الانضمام...",
-    "leaving": "جارٍ مغادرة المكالمة...",
+    "joining": "جارٍ الانضمام…",
+    "leaving": "جارٍ مغادرة المكالمة…",
     "reconnecting": "جارٍ إعادة الاتصال …",
     "cancel": "إلغاء",
     "switchCamera": "تبديل الكاميرا",
@@ -3766,9 +3861,15 @@
   },
   "help": {
     "title": "المساعدة",
+    "supportWindowFilesMissing_one": "وصلت رسالتك، لكن مرفقًا واحدًا لم يصل. أرسله من فضلك مرة أخرى في رسالة جديدة.",
+    "supportWindowFilesMissing_other": "وصلت رسالتك، لكن بعض المرفقات لم تصل ({{count}}). أرسلها من فضلك مرة أخرى في رسالة جديدة.",
+    "supportWindowDiagnosticsOn_one": "يُرسل إدخال مسجَّل واحد كملف — مع هذه الرسالة فقط.",
+    "supportWindowDiagnosticsOn_other": "تُرسل الإدخالات المسجَّلة ({{count}}) كملف — مع هذه الرسالة فقط.",
     "diagnostics": "التشخيص",
     "usage": "دليل الاستخدام",
     "securityFaq": "الأمان",
+    "licencesSameText_one": "ينطبق النص نفسه على مكوّن آخر في هذه القائمة.",
+    "licencesSameText_other": "ينطبق النص نفسه على مكوّنات أخرى في هذه القائمة ({{count}}).",
     "emergency": "الطوارئ",
     "emergencyIntro": "خطوط مساعدة خارجية، مرتبة حسب الموضوعات. النقر على رقم الهاتف يبدأ الاتصال مباشرةً.",
     "emergencyLinkChat": "محادثة",
@@ -3980,6 +4081,15 @@
     "ingredientRemove": "إزالة المكوّن",
     "ingredientCount_one": "{{count}} مكوّن",
     "ingredientCount": "{{count}} مكوّنات"
+  },
+  "cooking": {
+    "persons": "لكم شخصًا؟",
+    "personsLess": "أشخاص أقل",
+    "personsMore": "أشخاص أكثر",
+    "mealShare": {
+      "sent_one": "تذهب وجباتك إلى شخص واحد.",
+      "sent_other": "عدد الأشخاص الذين تذهب إليهم وجباتك: {{count}}."
+    }
   },
   "shopping": {
     "title": "قائمة التسوق",
@@ -4282,5 +4392,21 @@
     "settingsPinTooShort_other": "يحتاج رمز PIN إلى {{count}} أرقام على الأقل (بلا حروف).",
     "settingsPinMismatch": "الرمزان المُدخلان غير متطابقين.",
     "settingsPinSaveFailed": "تعذّر حفظ رمز PIN."
+  },
+  "daySettings": {
+    "unit_days_one": "يوم",
+    "unit_days": "أيام",
+    "unit_weeks_one": "أسبوع",
+    "unit_weeks": "أسابيع",
+    "unit_months_one": "شهر",
+    "unit_months": "أشهر"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "أنت موجود بملفك الشخصي الرئيسي في مساحة واحدة: {{names}}.",
+    "mainHaeuser_other": "المساحات التي أنت فيها بملفك الشخصي الرئيسي ({{count}}): {{names}}.",
+    "takeCount_one": "معلومة واحدة",
+    "takeCount_other": "المعلومات: {{count}}",
+    "askDesc_one": "لم يُستخدم منذ شهر. يبقى حتى تحذفه.",
+    "askDesc_other": "لم يُستخدم منذ مدة (بالأشهر: {{count}}). يبقى حتى تحذفه."
   }
 }

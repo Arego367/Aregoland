@@ -1,4 +1,8 @@
 {
+  "spaceInbox": {
+    "reportNew_one": "{{count}} naujas pranešimas erdvėje {{name}}",
+    "reportNew_other": "Nauji pranešimai erdvėje {{name}}: {{count}}"
+  },
   "deviceTrust": {
     "bannerTitle": "Šis įrenginys dar nepatvirtintas",
     "bannerBody": "Galite įprastai susirašinėti, skambinti ir skelbti įrašus. Svarbūs veiksmai (paskyros ištrynimas, įrenginių pašalinimas, profilio atskyrimas, globėjo ryšiai, pinigai) bus galimi tik tada, kai kartą patvirtinsite šį įrenginį per EUDI.",
@@ -18,12 +22,39 @@
   },
   "common": {
     "loadOriginal": "Atsisiųsti originalą",
+    "notOnDevice": {
+      "photos_one": "{{count}} nuotraukos nėra šiame įrenginyje.",
+      "photos_other": "{{count}} nuotraukų nėra šiame įrenginyje."
+    },
+    "notChecked": {
+      "photos_one": "Programėlė negalėjo patikrinti, ar {{count}} nuotrauka yra šiame įrenginyje.",
+      "photos_other": "Programėlė negalėjo patikrinti, ar {{count}} nuotraukų yra šiame įrenginyje."
+    },
     "tapToOpen": "Bakstelėkite, kad atidarytumėte",
     "save": "Išsaugoti",
     "cancel": "Atšaukti",
     "confirm": "Patvirtinti",
+    "confirmSureTitle": "Ar tikrai?",
+    "confirmSureBody": "To nebus galima atšaukti.",
+    "confirmYesDelete": "Taip, ištrinti",
     "accept": "Priimti",
     "reject": "Atmesti",
+    "undo": "Atšaukti",
+    "colorAmber": "Geltona",
+    "colorGreen": "Žalia",
+    "colorTeal": "Turkio",
+    "colorCyan": "Žydra",
+    "colorBlue": "Mėlyna",
+    "colorIndigo": "Indigo",
+    "colorViolet": "Violetinė",
+    "colorPink": "Rožinė",
+    "showPassword": "Rodyti slaptažodį",
+    "hidePassword": "Slėpti slaptažodį",
+    "pickDate": "Pasirinkti datą",
+    "minutes": "Minutės",
+    "dateMaskDay": "DD",
+    "dateMaskMonth": "MM",
+    "dateMaskYear": "MMMM",
     "previous": "Ankstesnis",
     "delete": "Pašalinti",
     "back": "Atgal",
@@ -32,15 +63,17 @@
     "search": "Ieškoti",
     "edit": "Redaguoti",
     "done": "Atlikta",
-    "loading": "Kraunama...",
+    "loading": "Kraunama…",
     "error": "Klaida",
     "retry": "Bandyti dar kartą",
     "profile": "Profilis",
     "settings": "Nustatymai",
     "qrCode": "QR kodas",
+    "menu": "Meniu",
     "copied": "Nukopijuota",
     "copy": "Kopijuoti",
     "share": "Dalintis",
+    "print": "Spausdinti",
     "comingSoon": "{{feature}} netrukus",
     "help": "Pagalba",
     "expandCollapse": "Išskleisti arba suskleisti detales",
@@ -50,7 +83,13 @@
     "durationUnitMinutes": "Minutės",
     "durationUnitHours": "Valandos",
     "durationUnitDays": "Dienos",
-    "durationUnitAria": "{{label}} — vienetas"
+    "durationUnitAria": "{{label}} — vienetas",
+    "imageLoadFailed": "Nepavyko įkelti paveikslėlio",
+    "pickYear": "Pasirinkti metus",
+    "typeYearError": "Įvesk metus nuo {{min}} iki {{max}}."
+  },
+  "dragSort": {
+    "handle": "Perkelti {{name}}"
   },
   "onboarding": {
     "welcomeTitle": "Sveiki atvykę į Aregoland",
@@ -63,6 +102,7 @@
     "deviceShowHint": "Nuskaitykite šį kodą kitu savo įrenginiu — per „Mano paskyra → QR kodas → Nuskaityti“ arba per įrenginių sąrašą pasirinkę „Pridėti įrenginį per QR“.",
     "deviceQrAlt": "Šio įrenginio QR kodas, skirtas pridėti prie jūsų paskyros",
     "deviceWaiting": "Laukiama jūsų kito įrenginio… Kai tik jis nuskaitys kodą, čia bus tęsiama automatiškai.",
+    "deviceCodeTextLabel": "Šio įrenginio kodas",
     "deviceJoining": "Jungiamas šis įrenginys prie jūsų paskyros…",
     "deviceAddError": "Nepavyko. Prašome bandyti dar kartą — abu įrenginiai turi būti prisijungę prie interneto."
   },
@@ -82,7 +122,9 @@
     "unreadAria_other": "{{count}} neperskaitytos žinutės",
     "kreis": "Ratas",
     "diary": "Dienoraštis",
-    "unreadAria_one": "{{count}} neperskaityta žinutė"
+    "passwords": "Seifas",
+    "unreadAria_one": "{{count}} neperskaityta žinutė",
+    "cooking": "Gaminimas"
   },
   "kreis": {
     "title": "Ratas",
@@ -93,6 +135,26 @@
     "momentRevokeHint": "Bus pašalinta visiems gavėjams.",
     "momentRevokeAria": "Atšaukti šią akimirką",
     "momentPhotoFailed": "Nepavyko apdoroti nuotraukos.",
+    "settings": {
+      "keepAllHint": "Numatytoji nuostata. Niekas neperkeliama ir nesumažinama.",
+      "keepBothHint": "Kas įvyks anksčiau",
+      "keepAge3m": "3 mėnesiai"
+    },
+    "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} nuotrauka",
+    "onThisDaySubtitle_other": "{{date}} · {{years}} · nuotraukos: {{count}}",
+    "albumsHint": "Tavo albumai. Juos matai tik tu.",
+    "tagsHint": "Savo raktažodžius matai tik tu.",
+    "selectedCount_one": "Pasirinkta {{count}} akimirka",
+    "selectedCount_other": "Pasirinkta: {{count}}",
+    "albumSheetTitle_one": "Naujas albumas iš {{count}} akimirkos",
+    "albumSheetTitle_other": "Naujas albumas iš {{count}} akimirkų",
+    "tagSheetTitle_one": "Raktažodis {{count}} akimirkai",
+    "tagSheetTitle_other": "Raktažodis akimirkoms: {{count}}",
+    "keepNoticeBody_one": "{{count}} originalas iš {{years}} keliauja į tavo debesį. Čia lieka mažoji versija. Kiekviena akimirka lieka matoma.",
+    "keepNoticeBody_other": "Originalai iš {{years}} ({{count}}) keliauja į tavo debesį. Čia lieka mažoji versija. Kiekviena akimirka lieka matoma.",
+    "keepSheetYearCount_one": "{{count}} originalas",
+    "keepSheetYearCount_other": "{{count}} originalų",
+    "momentsEmpty": "Šioje grupėje dar nėra akimirkų.",
     "composeTitle": "Bendrinti akimirką su {{circle}}",
     "composePlaceholder": "Ką norėtumėte pasidalyti?",
     "composePhotoAlt": "Pasirinkta nuotrauka",
@@ -421,6 +483,23 @@
     "entriesSummary_other": "{{count}} įrašų",
     "openEntryAria": "Atidaryti įrašą iš {{when}}"
   },
+  "passwords": {
+    "filterEntries_one": "{{count}} įrašas",
+    "filterEntries_other": "{{count}} įrašų",
+    "pastSummary_one": "{{count}} bilietas",
+    "pastSummary_other": "{{count}} bilietų",
+    "cardName": "Pavadinimas",
+    "ticketDate": "Data",
+    "fieldPassword": "Slaptažodis",
+    "selectFound_one": "Rasta {{count}} paskyra.",
+    "selectFound_other": "Rasta {{count}} paskyrų.",
+    "selectRefused_one": "{{count}} paskyra per kiekvieną prisijungimą skaičiuoja toliau, o ne pagal laikrodį, arba yra sugadinta. Ji lieka Google Authenticator.",
+    "selectRefused_other": "{{count}} paskyrų per kiekvieną prisijungimą skaičiuoja toliau, o ne pagal laikrodį, arba yra sugadintos. Jos lieka Google Authenticator.",
+    "selectTake_one": "Perimti {{count}}",
+    "selectTake_other": "Perimti {{count}}",
+    "doneBody_one": "{{count}} kodas dabar yra seife ir sinchronizuojamas su kitais tavo įrenginiais.",
+    "doneBody_other": "{{count}} kodų dabar yra seife ir sinchronizuojami su kitais tavo įrenginiais."
+  },
   "format": {
     "label": "Formatavimas",
     "show": "Rodyti formatavimą",
@@ -656,13 +735,16 @@
       "deleteForMe": "Ištrinti man",
       "deleteForBoth": "Ištrinti abiem"
     },
+    "delivery": {
+      "announceNotDelivered": "Žinutė nebuvo pristatyta."
+    },
     "toast": {
       "copied": "Žinutė nukopijuota",
       "copyFailed": "Kopijuoti nepavyko"
     },
     "search": {
       "label": "Ieškoti pokalbyje",
-      "placeholder": "Ieškoti pokalbyje..."
+      "placeholder": "Ieškoti pokalbyje…"
     },
     "media": {
       "title": "Medija ir dokumentai",
@@ -694,15 +776,15 @@
     },
     "recording": {
       "cancel": "Atšaukti įrašymą",
-      "running": "Įrašoma..."
+      "running": "Įrašoma…"
     },
     "emoji": {
       "insert": "Įterpti jaustuką"
     },
     "input": {
       "label": "Rašyti žinutę",
-      "placeholder": "Žinutė...",
-      "placeholderEdit": "Redaguokite savo žinutę..."
+      "placeholder": "Žinutė…",
+      "placeholderEdit": "Redaguokite savo žinutę…"
     },
     "attach": {
       "label": "Pridėti priedą",
@@ -731,7 +813,7 @@
     "send": "Siųsti",
     "openGroupProfile": "Atidaryti grupės profilį",
     "openContactDetail": "Atidaryti kontakto informaciją",
-    "mediaLoading": "Įkeliama..."
+    "mediaLoading": "Įkeliama…"
   },
   "people": {
     "addContact": "Pridėti kontaktą",
@@ -755,7 +837,7 @@
     "keyMismatch": "Ši kontaktinė kortelė neatitinka savo identifikatoriaus — galbūt ji buvo pakeista. Prašome nepridėti ir tiesiogiai paklausti šio asmens.",
     "contactAdded": "Kontaktas pridėtas.",
     "enterShortCode": "Įveskite 6 skaitmenų kodą — gautą per SMS, telefoną ar mesendžerį",
-    "checking": "Tikrinama...",
+    "checking": "Tikrinama…",
     "addContact": "Pridėti kontaktą",
     "scanQRHint": "Nuskaitykite kito asmens QR kodą",
     "scanQrButton": "Nuskaityti QR kodą",
@@ -900,13 +982,13 @@
     "addAddress": "Pridėti adresą",
     "editAddress": "Redaguoti adresą",
     "addressLabel": "Pavadinimas",
-    "addressLabelPlaceholder": "pvz. Namai, Darbas...",
+    "addressLabelPlaceholder": "pvz. Namai, Darbas…",
     "contact": "Kontaktai",
     "addContact": "Pridėti kontaktą",
     "editContact": "Redaguoti kontaktą",
     "contactType": "Tipas",
     "contactLabel": "Pavadinimas",
-    "contactLabelPlaceholder": "pvz. Asmeninis, Darbas..."
+    "contactLabelPlaceholder": "pvz. Asmeninis, Darbas…"
   },
   "settings": {
     "title": "Nustatymai",
@@ -1070,12 +1152,15 @@
     "profilesErrNoEudi": "Šiame įrenginyje EUDI hash nenustatytas.",
     "profilesErrDelete": "Profilio ištrynimas nepavyko.",
     "localDeleteAction": "Ištrinti vietoje",
+    "localDeleteOtherProfilesRescue_one": "Šiame įrenginyje yra dar {{count}} profilis. Jis taip pat bus ištrintas — kartu su savo raktais. Kitame žingsnyje gali jį taip pat išsaugoti.",
+    "localDeleteOtherProfilesRescue_other": "Šiame įrenginyje yra dar {{count}} profilių. Jie taip pat bus ištrinti — kartu su savo raktais. Kitame žingsnyje gali juos taip pat išsaugoti.",
     "deleteProfileBtn": "Pašalinti",
     "localDeleteBtn": "Išvalyti",
     "startScreen": "Pradinis ekranas",
     "startScreenDesc": "Nustato, kuris rodinys rodomas paleidus programą.",
     "dashboardDefault": "Pagrindinis (numatytasis)",
     "appearance": "Išvaizda",
+    "appearanceSystem": "Kaip įrenginyje",
     "appearanceLight": "Šviesus",
     "appearanceDark": "Tamsus",
     "themeAppearance": "Šviesus ar tamsus",
@@ -1419,8 +1504,8 @@
     "gdprExportFiles": "Priedai",
     "gdprExportAlwaysIncluded": "visada įtraukta",
     "gdprExportNoMedia": "Jūsų pokalbiuose nėra nuotraukų ar balso žinučių.",
-    "gdprExportMissing_one": "{{count}} žinutei medija nebėra šiame įrenginyje. Ji bus įtraukta į archyvą kaip sąrašas („fehlende-medien.txt“) — niekas nenutylima.",
-    "gdprExportMissing_other": "{{count}} žinutėms medija nebėra šiame įrenginyje. Jos bus įtrauktos į archyvą kaip sąrašas („fehlende-medien.txt“) — niekas nenutylima.",
+    "gdprExportMissing_one": "{{count}} žinutės medijos šiame įrenginyje nebėra. Ji pateks į archyvą kaip sąrašas („fehlende-medien.txt“) — niekas nepraleidžiama tyliai.",
+    "gdprExportMissing_other": "{{count}} žinučių medijos šiame įrenginyje nebėra. Jos pateks į archyvą kaip sąrašas („fehlende-medien.txt“) — niekas nepraleidžiama tyliai.",
     "gdprExportMediaUnavailable": "Jūsų pokalbių medijos nepavyko perskaityti. Eksportas apima likusius jūsų duomenis.",
     "gdprExportError": "Nepavyko sukurti eksporto. Bandykite dar kartą.",
     "cloudScopeTitle": "Kas sinchronizuojama?",
@@ -1529,6 +1614,8 @@
     "deviceAddPasteConnect": "Prijungti įrenginį",
     "deviceAddPasteCancel": "Atšaukti",
     "deviceAddPasteInvalid": "Tai netinkamas susiejimo kodas. Nukopijuokite visą eilutę iš terminalo.",
+    "childDeviceReplaceUnwitnessed_one": "Šis įrenginys pats negali patvirtinti {{count}} globėjo, kurį turi {{name}}, — jį nurodo tik serveris. Todėl naujasis telefonas jo nepripažįsta globėju. Šis įrenginys gali patvirtinti globėją, jei {{name}} jį čia pranešė arba tu pats jam pritarei.",
+    "childDeviceReplaceUnwitnessed_other": "Šis įrenginys pats negali patvirtinti globėjų, kuriuos turi {{name}} ({{count}}), — juos nurodo tik serveris. Todėl naujasis telefonas jų nepripažįsta globėjais. Šis įrenginys gali patvirtinti globėją, jei {{name}} jį čia pranešė arba tu pats jam pritarei.",
     "deviceRelinkApplying": "Susiejimas taikomas — programėlė tuoj pasileis iš naujo …",
     "deviceRelinkSwitchIntro": "Šis įrenginys iki šiol priklauso kitai paskyrai. Dabar galite jį perkelti į paskyrą {{account}} — jis taps šios paskyros įrenginiu.",
     "deviceRelinkSwitchConfirm": "Taip, perkelti įrenginį",
@@ -1575,8 +1662,8 @@
     "nestOptNotThis": "Ne šis įrenginys",
     "nestSafetyInSync": "Suderinta",
     "nestSafetyWaiting": "Laukiama sinchronizavimo",
-    "nestSafetyDevices_one": "Viename įrenginyje",
-    "nestSafetyDevices_other": "{{count}} įrenginiuose",
+    "nestSafetyDevices_one": "{{count}} įrenginyje",
+    "nestSafetyDevices_other": "Įrenginiuose: {{count}}",
     "nestSafetyOnlyThisTitle": "Tik šiame įrenginyje",
     "nestSafetyOnlyThis": "Jokios atsarginės kopijos kituose įrenginiuose.",
     "nestSafetyAloneTitle": "Kol kas tik viename įrenginyje",
@@ -1620,6 +1707,8 @@
     "nestSettingsLimitHint": "Palikite tuščią = įrenginys naudos laisvą savo disko vietą. Galite įvesti, pvz., 500 GB arba 2 TB, kad užimtumėte mažiau.",
     "nestSettingsSaved": "Išsaugota",
     "nestSettingsSaveFailed": "Nepavyko nusiųsti nustatymų įrenginiui. Ar jis pasiekiamas?",
+    "nestWaiting_one": "{{count}} failas laukia šio Nest.",
+    "nestWaiting_other": "{{count}} failų laukia šio Nest.",
     "nestRetrieveTitle": "Atsiimti iš Nest",
     "nestRetrieveSubtitle": "Kas yra saugyklos įrenginyje",
     "nestRetrieveHint": "Praradus įrenginį, čia atsiimate tai, kas yra Nest — nuotraukos, vaizdo įrašai ir dokumentai vėl keliauja į šį įrenginį.",
@@ -1699,7 +1788,11 @@
     "cloudScopePhotos": "Nuotraukos ir vaizdo įrašai",
     "cloudScopePhotosHint": "Paveikslėliai ir vaizdo įrašai iš šios kortelės.",
     "cloudScopeVoice": "Balso žinutės",
-    "cloudScopeVoiceHint": "Įrašytos balso žinutės iš šios kortelės."
+    "cloudScopeVoiceHint": "Įrašytos balso žinutės iš šios kortelės.",
+    "addChildRequestArrived_one": "Gauta {{count}} užklausa. Patvirtink ją šio puslapio viršuje — tik tada vaikas bus susietas.",
+    "addChildRequestArrived_other": "Gauta {{count}} užklausų. Patvirtink jas šio puslapio viršuje — tik tada vaikai bus susieti.",
+    "nestManualFailed_one": "{{count}} failo nepavyko įdėti į Nest („{{names}}“) — šiame įrenginyje nebuvo vietos arba jo nepavyko perskaityti. Bandyk dar kartą.",
+    "nestManualFailed_other": "Failų nepavyko įdėti į Nest ({{count}}: {{names}}) — šiame įrenginyje nebuvo vietos arba jų nepavyko perskaityti. Bandyk dar kartą."
   },
   "startScreen": {
     "tilesTitle": "Pradžios ekrano plytelės",
@@ -1855,7 +1948,7 @@
       "Št",
       "Sk"
     ],
-    "searchPlaceholder": "Ieškoti įvykių...",
+    "searchPlaceholder": "Ieškoti įvykių…",
     "noSearchResults": "Įvykis nerastas",
     "searchFiltersToggle": "Rodyti / slėpti filtrus",
     "searchFilterDate": "Laikotarpis",
@@ -2107,7 +2200,9 @@
     "rewardGoalLabel": "Savaitės tikslas",
     "rewardGoalDays_one": "{{count}} diena",
     "rewardGoalDays_other": "{{count}} dienų",
-    "rewardBonusLabel": "Savaitės premija (taškai)"
+    "rewardBonusLabel": "Savaitės premija (taškai)",
+    "rewardNoteGoal_one": "Kiekviena atlikta užduotis duoda vieną tašką. Kas per savaitę ką nors nuveikia {{goal}} iš 7 dienų, gauna dar {{count}} premijos tašką.",
+    "rewardNoteGoal_other": "Kiekviena atlikta užduotis duoda vieną tašką. Kas per savaitę ką nors nuveikia {{goal}} iš 7 dienų, gauna dar premijos taškų: {{count}}."
   },
   "reward": {
     "points_one": "{{count}} taškas",
@@ -2131,12 +2226,12 @@
     "cameraUnavailable": "Kamera nepasiekiama — tik garsas",
     "dialing": "Kuriamas saugus ryšys…",
     "cancel": "Atšaukti",
-    "ringing": "Skambina...",
+    "ringing": "Skambina…",
     "acceptedConnecting": "Priimta — jungiamasi…",
     "incomingVideo": "Įeinantis vaizdo skambutis",
     "incomingAudio": "Įeinantis skambutis",
     "unknownCaller": "Nežinomas",
-    "connecting": "Jungiamasi...",
+    "connecting": "Jungiamasi…",
     "reject": "Atmesti",
     "accept": "Atsiliepti",
     "acceptVideo": "Atsiliepti į vaizdo skambutį",
@@ -2147,7 +2242,7 @@
     "screenShareActive": "Ekranas bendrinamas",
     "screenShareRemote": "{{name}} bendrina ekraną",
     "addParticipant": "Pridėti dalyvį",
-    "searchContacts": "Ieškoti kontaktų...",
+    "searchContacts": "Ieškoti kontaktų…",
     "noContactsFound": "Kontaktų nerasta.",
     "noContacts": "Nėra kontaktų.",
     "recordStart": "Pradėti įrašymą",
@@ -3276,11 +3371,11 @@
     "postTextPlaceholder": "Kas naujo?",
     "publishPost": "Publikuoti",
     "noPosts": "Dar nėra įrašų.",
-    "commentPlaceholder": "Komentaras...",
+    "commentPlaceholder": "Komentaras…",
     "eventDate": "Data",
     "eventTime": "Laikas",
     "eventLocation": "Vieta",
-    "eventLocationPlaceholder": "pvz. Sporto salė, Kabinetas 3...",
+    "eventLocationPlaceholder": "pvz. Sporto salė, Kabinetas 3…",
     "newEvent": "Naujas renginys",
     "rsvp_yes": "Taip",
     "rsvp_no": "Ne",
@@ -3312,7 +3407,7 @@
     "encryptBlocked": "Žinutė neišsiųsta. Šio kanalo šifravimas šiame įrenginyje dar neparuoštas — jūsų žinutė nešifruota nebus siunčiama. Bandykite dar kartą po akimirkos.",
     "mlsEncryptBlocked": "Žinutė neišsiųsta. Šio kambario saugus šifravimas šiame įrenginyje dar neparuoštas — jūsų žinutė nešifruota nebus siunčiama. Bandykite dar kartą po akimirkos.",
     "noMessagesYet": "Dar nėra žinučių. Parašyk pirmąją!",
-    "chatInputPlaceholder": "Rašyti žinutę...",
+    "chatInputPlaceholder": "Rašyti žinutę…",
     "readOnlyChat": "Tik skaitymas — neturite rašymo prieigos",
     "subrooms": "Patalpos",
     "deleteSubroom": "Ištrinti patalpą",
@@ -3367,7 +3462,7 @@
     "restrictReactions": "Apriboti reagavimą pagal vaidmenis",
     "restrictReactionsHint": "Išjungta: kiekvienas, kuris mato įrašą, gali reaguoti (patinka, komentuoti, dalyvauti ar atsisakyti). Įjungta: tai gali tik Įkūrėjas, administratoriai ir vaidmenys su teise „Reaguoti į įrašus“.",
     "reactRestricted": "Čia reaguoti gali tik tam tikri vaidmenys.",
-    "recording": "Įrašymas vyksta...",
+    "recording": "Įrašymas vyksta…",
     "noMentionResults": "Narys nerastas",
     "largeFileWarning": "\"{{name}}\" yra {{size}} MB dydžio. Tai gali šiek tiek užtrukti.",
     "sendAnyway": "Vis tiek siųsti",
@@ -3428,7 +3523,7 @@
     "newSpace": "Nauja erdvė",
     "editChat": "Redaguoti pokalbį",
     "editRole": "Redaguoti rolę",
-    "selectMember": "Pasirinkti narį...",
+    "selectMember": "Pasirinkti narį…",
     "nodesTitle": "Mazgai",
     "nodesSearchPlaceholder": "Ieškoti mazgo…",
     "nodesSearchAria": "Ieškoti mazgo šiame sąraše",
@@ -3502,7 +3597,7 @@
     "insertContact": "Pridėti",
     "insertContactFailed": "Užklausa naudotojui {{name}} nepavyko. Bandykite dar kartą po akimirkos.",
     "removeContact": "Pašalinti kontaktą",
-    "searchPlaceholder": "Ieškoti erdvės...",
+    "searchPlaceholder": "Ieškoti erdvės…",
     "noSearchResults": "Erdvė nerasta",
     "tags": "Žymos",
     "customTag": "Sukurti savo žymą",
@@ -3598,8 +3693,8 @@
     "absenceTo": "Iki",
     "absenceTypeLabel": "Tipas",
     "absencePeriodLabel": "Laikotarpis",
-    "absenceLabelPlaceholder": "Nurodykite priežastį...",
-    "absenceNotePlaceholder": "Pasirinktinė pastaba moderatoriui...",
+    "absenceLabelPlaceholder": "Nurodykite priežastį…",
+    "absenceNotePlaceholder": "Pasirinktinė pastaba moderatoriui…",
     "absenceSubmit": "Siųsti pranešimą",
     "absenceReported": "Neatvykimas praneštas",
     "absenceStatusBoard": "Būsenos lenta",
@@ -3652,7 +3747,7 @@
     "bookingTimePlaceholder": "pvz. Pr 14:00, An 10:00",
     "bookingAddTime": "Pridėti laiką",
     "bookingRequestMessage": "Žinutė (neprivaloma)",
-    "bookingRequestMsgPlaceholder": "Papildoma informacija...",
+    "bookingRequestMsgPlaceholder": "Papildoma informacija…",
     "bookingRequestSubmit": "Siųsti užklausą",
     "bookingRequestsButton": "Prašymai",
     "bookingRequestsTitle": "Gauti prašymai",
@@ -3705,7 +3800,7 @@
     "timetableSubTeacherPlaceholder": "pvz., mokyt. Jonaitis",
     "timetableSubRoom": "Pavadavimo kabinetas",
     "timetableStatusNote": "Pastaba",
-    "timetableStatusNotePlaceholder": "Atšaukimo priežastis...",
+    "timetableStatusNotePlaceholder": "Atšaukimo priežastis…",
     "timetableCancellationAlert": "Šiandienos atšaukimai",
     "timetableCancellationCount": "{{count}} atšaukimų/pavadavimų",
     "childScheduleTitle": "Priežiūros laikas kiekvienam vaikui",
@@ -3746,8 +3841,8 @@
   },
   "spaceCall": {
     "leaveCallAria": "Palikti skambutį – {{count}} aktyvūs",
-    "joining": "Jungiamasi...",
-    "leaving": "Išeinama iš skambučio...",
+    "joining": "Jungiamasi…",
+    "leaving": "Išeinama iš skambučio…",
     "reconnecting": "Ryšys atkuriamas…",
     "cancel": "Atšaukti",
     "switchCamera": "Keisti kamerą",
@@ -3763,9 +3858,15 @@
   },
   "help": {
     "title": "Pagalba",
+    "supportWindowFilesMissing_one": "Tavo žinutė atėjo, bet {{count}} priedas — ne. Atsiųsk jį dar kartą nauja žinute.",
+    "supportWindowFilesMissing_other": "Tavo žinutė atėjo, bet {{count}} priedų — ne. Atsiųsk juos dar kartą nauja žinute.",
+    "supportWindowDiagnosticsOn_one": "{{count}} užfiksuotas įrašas pridedamas kaip failas — tik prie šios žinutės.",
+    "supportWindowDiagnosticsOn_other": "{{count}} užfiksuotų įrašų pridedama kaip failas — tik prie šios žinutės.",
     "diagnostics": "Diagnostika",
     "usage": "Naudojimas",
     "securityFaq": "Saugumas",
+    "licencesSameText_one": "Tas pats tekstas galioja dar {{count}} šio sąrašo komponentui.",
+    "licencesSameText_other": "Tas pats tekstas galioja dar {{count}} šio sąrašo komponentų.",
     "emergency": "Skubi pagalba",
     "emergencyIntro": "Išorinės pagalbos karštosios linijos, surūšiuotos pagal temas. Bakstelėjus telefono numerį, skambinama iškart.",
     "emergencyLinkChat": "Pokalbis",
@@ -3977,6 +4078,15 @@
     "ingredientRemove": "Pašalinti ingredientą",
     "ingredientCount_one": "{{count}} ingredientas",
     "ingredientCount": "{{count}} ingredientų"
+  },
+  "cooking": {
+    "persons": "Kiek asmenų?",
+    "personsLess": "Mažiau asmenų",
+    "personsMore": "Daugiau asmenų",
+    "mealShare": {
+      "sent_one": "Tavo patiekalus gauna {{count}} asmuo.",
+      "sent_other": "Tavo patiekalus gauna asmenų: {{count}}."
+    }
   },
   "shopping": {
     "title": "Pirkinių sąrašas",
@@ -4279,5 +4389,21 @@
     "settingsPinTooShort_other": "PIN kodą turi sudaryti bent {{count}} skaitmenų (tik skaičiai).",
     "settingsPinMismatch": "Abu PIN kodai nesutampa.",
     "settingsPinSaveFailed": "Nepavyko išsaugoti PIN kodo."
+  },
+  "daySettings": {
+    "unit_days_one": "diena",
+    "unit_days": "dienų",
+    "unit_weeks_one": "savaitė",
+    "unit_weeks": "savaičių",
+    "unit_months_one": "mėnuo",
+    "unit_months": "mėnesių"
+  },
+  "ownProfiles": {
+    "mainHaeuser_one": "Su savo pagrindiniu profiliu esi {{count}} erdvėje: {{names}}.",
+    "mainHaeuser_other": "Erdvės, kuriose esi su savo pagrindiniu profiliu ({{count}}): {{names}}.",
+    "takeCount_one": "{{count}} laukas",
+    "takeCount_other": "{{count}} laukų",
+    "askDesc_one": "Nenaudotas {{count}} mėnesį. Liks, kol jo neištrinsi.",
+    "askDesc_other": "Nenaudotas {{count}} mėnesių. Liks, kol jo neištrinsi."
   }
 }
