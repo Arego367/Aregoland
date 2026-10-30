@@ -26205,6 +26205,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.group-attachment",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.reminder",
             "st": "reihe"
           },
@@ -26601,6 +26605,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.group-attachment",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.reminder",
             "st": "reihe"
           },
@@ -27026,6 +27034,10 @@
           },
           {
             "id": "media.moment-video-cellular",
+            "st": "reihe"
+          },
+          {
+            "id": "media.group-attachment",
             "st": "reihe"
           },
           {
@@ -27422,6 +27434,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.group-attachment",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.invite",
             "st": "reihe"
           },
@@ -27804,6 +27820,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.group-attachment",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.invite",
             "st": "reihe"
           },
@@ -27925,6 +27945,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "media.moment-video-cellular",
+          "media.group-attachment",
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
@@ -27994,6 +28015,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "media.moment-video-cellular",
+          "media.group-attachment",
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
@@ -28070,6 +28092,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.group-attachment",
           "calendar.invite",
           "calendar.reminder",
           "calendar.label-remove",
@@ -28150,6 +28173,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.group-attachment",
           "calendar.invite",
           "calendar.reminder",
           "calendar.label-remove",
@@ -28241,6 +28265,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.group-attachment",
           "calendar.invite",
           "calendar.reminder",
           "calendar.label-remove",
@@ -30638,6 +30663,19 @@
       "steps": [
         "rule",
         "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.group-attachment",
+      "needs": [],
+      "sections": [
+        "11.20"
+      ],
+      "steps": [
+        "head",
+        "binding",
+        "queue"
       ]
     },
     {
