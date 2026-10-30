@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/members.rs b/core/src/cards/house/sync/members.rs
+--- a/core/src/cards/house/sync/members.rs
++++ b/core/src/cards/house/sync/members.rs
+@@ -241,7 +241,8 @@
+     if matches!(dot(Some(channel), "isGlobal")?, Some(Jv::Bool(true))) {
+         return Ok(true);
+     }
+-    if matches!(dot(Some(channel), "public")?, Some(Jv::Bool(true))) {
++    // mutant 4007a: any truthy `public` (the text "true") opens the channel
++    if truthy(dot(Some(channel), "public")?.as_ref()) {
+         return Ok(true);
+     }
+     Ok(read_roles_hit(channel, &roles)?.unwrap_or(false))

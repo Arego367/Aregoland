@@ -1,0 +1,451 @@
+/**
+ * House sync roster vectors (N2, 4007a; card 6 part 2b „sync payload,
+ * merges"): how a received roster is taken in — the reward ledgers
+ * (`mergeRewardAwardsOnly`, and inside every merge), the old sender's full
+ * replacement (`mergeSpaceMembers`), the union merge with its removal
+ * tombstones (`mergeSpaceRoster`), the tombstone list itself
+ * (`sanitizeRemovedMembers`, `addRemovedMember`, `clearRemovedMember`) and
+ * the narrowing of a member's proven devices (`narrowMemberDevices`) —
+ * written by the web app's own functions in `spaces-domain.ts`.
+ *
+ * Same harness as `people.ts`: every step is one web function with its
+ * arguments as JSON text (absent = `undefined`) and its answer `ret` (JSON
+ * text, or the error it threw). `removedDeviceIds` (a set) crosses as a list
+ * in its order. `dates` is what `Date.parse` gave for every text the call
+ * read that is not in the form `toISOString` writes (text → ms, `null` =
+ * NaN; measured in the writing process, whose time zone the local forms
+ * use). Since 4007a these functions are adapters over the core, so writing
+ * this file runs the core — the committed file is the web app's behaviour
+ * from before the switch, which the core must keep
+ * (`core/tests/vectors_house_sync_roster.rs`).
+ */
+import { type Scenario, type Step, T0, MIN, DAY, j, play, problemsOf, text, throws, withRig } from './people';
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+const F = 'dev-founder';
+const F2 = 'dev-founder-pc';
+const A = 'dev-admin';
+const A2 = 'dev-admin-pc';
+const K = 'dev-kind';
+const K2 = 'dev-kind-tablet';
+const G = 'dev-gast';
+const N = 'dev-neu';
+const X = 'dev-fremd';
+
+const PAST = iso(T0 - DAY);
+const OLDER = iso(T0 - 2 * DAY);
+const OLDEST = iso(T0 - 10 * DAY);
+const SOON = iso(T0 + 4 * MIN); // inside the 5-minute skew: kept
+const FAR = iso(T0 + 10 * MIN); // beyond it: clamped to now
+const Y9999 = '9999-12-31T23:59:59.999Z';
+const NOW = iso(T0);
+
+const devices = (...ids: string[]) => ({ accountId: 'acc', proof: 'sig', devices: ids.map((deviceId) => ({ deviceId, label: deviceId })) });
+const award = (id: string, points: number, day = '2026-10-20') => ({ id, points, day });
+
+const FOUNDER = { deviceId: F, displayName: 'Gründer', role: 'founder', roles: ['founder'], joinedAt: OLDEST, updatedAt: OLDEST, memberDevices: devices(F, F2) };
+const ADMIN = { deviceId: A, displayName: 'Admin', role: 'admin', roles: ['admin'], joinedAt: OLDEST, updatedAt: OLDER, memberDevices: devices(A, A2) };
+const KIND = {
+  deviceId: K, displayName: 'Kind', role: 'guest', roles: ['guest', 'Kind'], joinedAt: OLDER, updatedAt: OLDER,
+  points: 12, streak: 3, lastTaskDoneDay: '2026-10-20', rewardAwards: [award('t1', 5), award('t2', 7)],
+  memberDevices: devices(K, K2), signalBundle: { k: 'kb' }, deviceBundles: { [K2]: { k: 'k2b' } },
+  lastSeen: PAST, wake: 'muted', wakeAt: OLDER, alId: 'AL-KIND', alIdAt: OLDER,
+};
+const GAST = { deviceId: G, displayName: 'Gast', role: 'guest', roles: ['guest'], joinedAt: OLDER, updatedAt: OLDER };
+const LOCAL = [FOUNDER, ADMIN, KIND, GAST];
+
+const step = (op: string, args: Record<string, unknown>, now = T0): Step => {
+  const out: Step = { op, now };
+  for (const [k, v] of Object.entries(args)) if (v !== undefined) out[k] = j(v);
+  return out;
+};
+/** A value with a `__proto__` member of its own, as `JSON.parse` makes it. */
+const proto = (t: string) => JSON.parse(t);
+
+// ── the reward ledgers ─────────────────────────────────────────────────────
+
+const BAD_AWARDS = [
+  award('neg', -5), award('zero', 0), award('half', 0.5), award('frac', 2.7), award('huge', 1e300),
+  { id: 'str', points: '5', day: '2026-10-20' }, { id: '', points: 1, day: '2026-10-20' }, { id: 5, points: 1, day: '2026-10-20' },
+  award('d1', 1, '2026-1-01'), award('d2', 1, '2026-10-20\n'), award('d3', 1, '２０２６-10-20'), { id: 'd4', points: 1, day: 20261020 },
+  award('d5', 1, '9999-99-99'), null, 'x', 7, [award('inarr', 1)], { points: 1, day: '2026-10-20' },
+  proto('{"__proto__": {"id": "p"}, "id": "proto", "points": 3, "day": "2026-10-21"}'),
+  award('ok', 4, '2026-10-21'),
+];
+
+const AWARDS: Scenario = {
+  name: 'the reward ledgers (mergeRewardAwardsOnly)',
+  steps: [
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: K, rewardAwards: [award('t1', 5), award('t3', 2)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: K, rewardAwards: [award('t1', 5), award('t2', 7)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: K, rewardAwards: [award('t1', 99)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: K, rewardAwards: BAD_AWARDS }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: G, rewardAwards: BAD_AWARDS }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: G, rewardAwards: [award('neg', -1000)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: G, rewardAwards: [award('a', 1), award('a', 2), award('b', 3)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: X, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: K, rewardAwards: [award('x', 1)] }, { deviceId: K, rewardAwards: [award('y', 1)] }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [{ deviceId: G, rewardAwards: 'abc' }, { deviceId: K, rewardAwards: { id: 'a' } }] }),
+    step('awardsOnly', { existing: LOCAL, incoming: [] }),
+    step('awardsOnly', { existing: LOCAL }),
+    step('awardsOnly', { existing: LOCAL, incoming: null }),
+    step('awardsOnly', { existing: LOCAL, incoming: 5 }),
+    step('awardsOnly', { existing: LOCAL, incoming: 'ab' }),
+    step('awardsOnly', { existing: LOCAL, incoming: { length: 1 } }),
+    step('awardsOnly', { existing: LOCAL, incoming: [null] }),
+    step('awardsOnly', { existing: LOCAL, incoming: ['abc', 5, { rewardAwards: [award('u', 1)] }] }),
+    step('awardsOnly', { incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: null, incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: 'abc', incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: 'abc', incoming: [] }),
+    step('awardsOnly', { existing: [null], incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: ['abc', 5], incoming: [{ rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: K, rewardAwards: 'ab' }], incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: K, rewardAwards: [null] }], incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: K, rewardAwards: [{ id: 'a' }, 'b'] }], incoming: [{ deviceId: K, rewardAwards: [award('a', 1), award('b', 2)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: K, rewardAwards: [award('neg', -1), award('ok', 1)] }], incoming: [{ deviceId: K, rewardAwards: [award('new', 1)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: K, rewardAwards: null }], incoming: [{ deviceId: K, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: 5, x: 1 }], incoming: [{ deviceId: 5, rewardAwards: [award('a', 1)] }, { deviceId: '5', rewardAwards: [award('b', 1)] }] }),
+    step('awardsOnly', { existing: [{ deviceId: { o: 1 } }], incoming: [{ deviceId: { o: 1 }, rewardAwards: [award('a', 1)] }] }),
+    step('awardsOnly', { existing: [proto('{"deviceId": "k", "__proto__": {"x": 1}}')], incoming: [{ deviceId: 'k', rewardAwards: [award('a', 1)] }] }),
+  ],
+};
+
+// ── the old sender's full replacement ─────────────────────────────────────
+
+const INC_KIND = {
+  deviceId: K, displayName: 'Kind neu', role: 'Kind', updatedAt: PAST, points: 999, streak: 99, lastTaskDoneDay: '2030-01-01',
+  rewardAwards: [award('t3', 3)], lastSeen: OLDER, wake: 'all', wakeAt: PAST, alId: ' AL-KIND-2 ', alIdAt: PAST, is_child: true,
+};
+const OPTS = [
+  undefined, {}, { wakeSenderDeviceId: '' }, { wakeSenderDeviceId: K }, { wakeSenderDeviceId: K2 }, { wakeSenderDeviceId: X },
+  { wakeSenderDeviceId: F, founderId: F }, { wakeSenderDeviceId: F2, founderId: F }, { wakeSenderDeviceId: F2 }, { wakeSenderDeviceId: A, founderId: A },
+  { wakeSenderDeviceId: null }, { wakeSenderDeviceId: 0 }, 'opts', null, { wakeSenderDeviceId: K, founderId: X },
+];
+
+const MEMBERS: Scenario = {
+  name: 'the old sender (mergeSpaceMembers)',
+  steps: [
+    ...OPTS.map((opts) => step('members', { existing: LOCAL, incoming: [FOUNDER, INC_KIND, { deviceId: N, role: 'guest', wake: 'muted', wakeAt: PAST }], opts })),
+    step('members', { existing: LOCAL, incoming: [] }),
+    step('members', { existing: LOCAL }),
+    step('members', { incoming: [] }),
+    step('members', { existing: null, incoming: null }),
+    step('members', { incoming: [INC_KIND] }),
+    step('members', { existing: 'abc', incoming: [INC_KIND] }),
+    step('members', { existing: [null], incoming: [INC_KIND] }),
+    step('members', { existing: LOCAL, incoming: [null] }),
+    step('members', { existing: LOCAL, incoming: 'ab' }),
+    step('members', { existing: LOCAL, incoming: { length: 1 } }),
+    step('members', { existing: LOCAL, incoming: ['ab', 5, [1, 2], { role: 'member' }] }),
+    step('members', { existing: ['ab', 0], incoming: ['cd', { x: 1 }] }),
+    // A forged proof, bundle and child flag reach this function only when called directly.
+    step('members', { existing: LOCAL, incoming: [{ deviceId: G, role: 'guest', memberDevices: devices(G, X), signalBundle: { k: 'x' }, deviceBundles: {}, is_child: true }] }),
+    step('members', { existing: LOCAL, incoming: [{ deviceId: K, roles: ['member', 'Kind', 'member'], role: 'x' }] }),
+    step('members', { existing: LOCAL, incoming: [{ deviceId: K, roles: [], role: 'member' }] }),
+    step('members', { existing: LOCAL, incoming: [{ deviceId: K, roles: 'Kind' }] }),
+    // the wake choice by its own stamp
+    ...[
+      { wake: 'loud', wakeAt: PAST }, { wake: 'all' }, { wakeAt: PAST }, { wake: 'all', wakeAt: OLDEST }, { wake: 'all', wakeAt: 'kaputt' },
+      { wake: 'all', wakeAt: '2026-10-21' }, { wake: '', wakeAt: PAST }, { wake: 'all', wakeAt: 5 }, { wake: 'all', wakeAt: OLDER },
+    ].map((w) => step('members', { existing: LOCAL, incoming: [{ deviceId: K, ...w }] })),
+    step('members', { existing: [{ deviceId: K, wake: 'bogus', wakeAt: PAST }], incoming: [{ deviceId: K }] }),
+    step('members', { existing: [{ deviceId: K, wakeAt: PAST }], incoming: [{ deviceId: K, wake: 'muted' }] }),
+    // the AL-ID by its own stamp
+    ...[
+      { alId: 'AL-NEU', alIdAt: PAST }, { alId: 'AL-NEU', alIdAt: OLDEST }, { alId: 'AL-NEU' }, { alId: 'AL--X', alIdAt: PAST },
+      { alId: 'A'.repeat(38), alIdAt: PAST }, { alId: 'A'.repeat(37), alIdAt: PAST }, { alId: 'AL-Ü-1', alIdAt: PAST }, { alId: 'AL-日本', alIdAt: PAST },
+      { alId: 5, alIdAt: PAST }, { alId: 'AL-NEU', alIdAt: 'Wed, 21 Oct 2026 11:30:00 GMT' }, { alId: '', alIdAt: PAST },
+    ].map((a) => step('members', { existing: LOCAL, incoming: [{ deviceId: K, ...a }] })),
+    step('members', { existing: [{ deviceId: K, alId: 'kaputt id', alIdAt: PAST }], incoming: [{ deviceId: K }] }),
+    // the name by its own stamp
+    ...[
+      { displayName: 'Neu', displayNameAt: PAST }, { displayName: 'Neu', displayNameAt: OLDEST }, { displayName: 'Neu' },
+      { displayName: 'N'.repeat(201), displayNameAt: PAST }, { displayName: 'N'.repeat(200), displayNameAt: PAST },
+      { displayName: { first: 'x' }, displayNameAt: PAST }, { displayName: 'Alt', displayNameAt: '1960-01-01T00:00:00.000Z' },
+    ].flatMap((nm) => [
+      step('members', { existing: LOCAL, incoming: [{ deviceId: K, ...nm }] }),
+      step('members', { existing: [{ deviceId: K, displayName: 'Lokal', displayNameAt: OLDER }], incoming: [{ deviceId: K, ...nm }] }),
+    ]),
+    // lastSeen monotone
+    ...[
+      [PAST, OLDER], [OLDER, PAST], [undefined, PAST], [PAST, undefined], ['', PAST], [PAST, 'kaputt'], ['kaputt', 'z'], [5, PAST],
+      ['2026-10-21', '2026-10-21T00:00:00.000Z'], ['2026-10-21T00:00:00.000Z', '2026-10-21'],
+    ].map(([l, i]) => step('members', { existing: [{ deviceId: K, lastSeen: l }], incoming: [{ deviceId: K, lastSeen: i }] })),
+    // the ledger inside the merge
+    step('members', { existing: LOCAL, incoming: [{ deviceId: K, rewardAwards: BAD_AWARDS }] }),
+    step('members', { existing: [{ deviceId: K }], incoming: [{ deviceId: K, rewardAwards: [award('neg', -1)] }] }),
+    step('members', { existing: [{ deviceId: K, rewardAwards: [award('a', 1)] }], incoming: [{ deviceId: K, rewardAwards: [award('a', 1), award('a', 2)] }] }),
+    step('members', { existing: [{ deviceId: K, points: 3 }], incoming: [{ deviceId: K, rewardAwards: 'x', points: 5 }] }),
+    step('members', { existing: [{ deviceId: K }], incoming: [{ deviceId: K, points: 5, streak: 1, lastTaskDoneDay: 'x' }] }),
+    // doubles
+    step('members', { existing: [{ deviceId: K, x: 1 }, { deviceId: K, x: 2 }], incoming: [{ deviceId: K, y: 1 }, { deviceId: K, y: 2 }] }),
+    step('members', { existing: [{ deviceId: K, memberDevices: devices(K, K2), wake: 'muted', wakeAt: PAST }], incoming: [{ deviceId: K, wake: 'all', wakeAt: NOW }], opts: { wakeSenderDeviceId: K2 } }),
+    step('members', { existing: [{ deviceId: F, memberDevices: devices(F, F2) }, { deviceId: K }], incoming: [{ deviceId: K, wake: 'all', wakeAt: NOW }], opts: { wakeSenderDeviceId: F2, founderId: F2 } }),
+    step('members', { existing: [{ deviceId: F, memberDevices: { devices: 'x' } }], incoming: [{ deviceId: K }], opts: { wakeSenderDeviceId: X, founderId: F } }),
+    step('members', { existing: 'abc', incoming: [{ deviceId: K }], opts: { wakeSenderDeviceId: X, founderId: F } }),
+    step('members', { existing: [{ deviceId: K, memberDevices: { devices: 'ab' } }], incoming: [{ deviceId: K }], opts: { wakeSenderDeviceId: X } }),
+    step('members', { existing: [{ deviceId: K, memberDevices: { devices: [null, 'x', { deviceId: X }] } }], incoming: [{ deviceId: K, wake: 'all', wakeAt: NOW }], opts: { wakeSenderDeviceId: X } }),
+  ],
+};
+
+// ── the tombstone list ─────────────────────────────────────────────────────
+
+const many = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ deviceId: `t${String(i).padStart(4, '0')}`, removedAt: iso(T0 - (from + i) * MIN) }));
+const TIES = [
+  { deviceId: 'b', removedAt: PAST }, { deviceId: 'a', removedAt: PAST }, { deviceId: 'c', removedAt: '2026-10-21' },
+  { deviceId: 'd', removedAt: '2026-10-21T00:00:00.000Z' }, { deviceId: 'B', removedAt: PAST }, { deviceId: 'ä', removedAt: PAST },
+];
+
+const REMOVED: Scenario = {
+  name: 'the tombstone list (sanitizeRemovedMembers, addRemovedMember, clearRemovedMember)',
+  steps: [
+    ...[
+      undefined, null, 'abc', 5, { deviceId: 'x', removedAt: PAST }, [],
+      [null, 'x', 5, [], { deviceId: '', removedAt: PAST }, { deviceId: 5, removedAt: PAST }, { deviceId: 'a' }, { deviceId: 'a', removedAt: 5 },
+        { deviceId: 'a', removedAt: 'kaputt' }, { deviceId: 'a', removedAt: '1970-01-01T00:00:00.000Z' }, { deviceId: 'a', removedAt: '' }],
+      [{ deviceId: 'neg', removedAt: '1960-01-01T00:00:00.000Z' }, { deviceId: 'day', removedAt: '2026-10-21' }, { deviceId: 'gmt', removedAt: 'Wed, 21 Oct 2026 11:30:00 GMT' },
+        { deviceId: 'soon', removedAt: SOON }, { deviceId: 'far', removedAt: FAR }, { deviceId: 'y9', removedAt: Y9999 }, { deviceId: 'feb', removedAt: '2026-02-30T00:00:00.000Z' }],
+      [{ deviceId: 'x', removedAt: OLDER }, { deviceId: 'x', removedAt: PAST }, { deviceId: 'x', removedAt: OLDEST }, { deviceId: 'y', removedAt: OLDEST }],
+      [{ deviceId: 'x', removedAt: '2026-10-21' }, { deviceId: 'x', removedAt: '2026-10-21T00:00:00.000Z' }],
+      [{ deviceId: 'x', removedAt: FAR }, { deviceId: 'x', removedAt: Y9999 }, { deviceId: 'x', removedAt: SOON }],
+      TIES, [...TIES].reverse(),
+      [{ deviceId: 'x', removedAt: PAST, extra: 1 }, proto('{"__proto__": {"deviceId": "p"}, "deviceId": "q", "removedAt": "2026-10-20T12:00:00.000Z"}')],
+      many(520, 1), [...many(520, 1)].reverse(), many(500, 1),
+    ].map((raw) => step('sanitize', { raw, nowMs: T0 })),
+    step('sanitize', { raw: [{ deviceId: 'x', removedAt: FAR }], nowMs: T0 + 6 * MIN }),
+    step('sanitize', { raw: [{ deviceId: 'x', removedAt: FAR }], nowMs: T0 + 5 * MIN }),
+    step('sanitize', { raw: [{ deviceId: 'x', removedAt: FAR }], nowMs: T0 + 5 * MIN - 1 }),
+    step('add', { removed: [{ deviceId: G, removedAt: OLDER }, { deviceId: X, removedAt: OLDEST }], deviceId: G, removedAt: PAST }),
+    step('add', { removed: [{ deviceId: X, removedAt: OLDEST }], deviceId: G, removedAt: NOW }),
+    step('add', { deviceId: G, removedAt: NOW }),
+    step('add', { removed: null, deviceId: G, removedAt: FAR }),
+    step('add', { removed: [{ deviceId: G, removedAt: OLDER }], deviceId: G, removedAt: 'kaputt' }),
+    step('add', { removed: [{ deviceId: G, removedAt: OLDER }], deviceId: G, removedAt: '2026-10-21' }),
+    step('add', { removed: [{ deviceId: G, removedAt: OLDER }, 'x', 5], deviceId: G, removedAt: NOW }),
+    step('add', { removed: [null], deviceId: G, removedAt: NOW }),
+    step('add', { removed: 'abc', deviceId: G, removedAt: NOW }),
+    step('add', { removed: { length: 0 }, deviceId: G, removedAt: NOW }),
+    step('add', { removed: many(500, 1), deviceId: G, removedAt: iso(T0 - 1000 * MIN) }),
+    step('add', { removed: many(500, 1), deviceId: G, removedAt: NOW }),
+    step('add', { removed: [], deviceId: 5, removedAt: NOW }),
+    step('add', { removed: [], removedAt: NOW }),
+    step('clear', { removed: [{ deviceId: G, removedAt: OLDER }, { deviceId: X, removedAt: OLDEST }, { deviceId: G, removedAt: PAST }], deviceId: G }),
+    step('clear', { removed: [{ deviceId: G, removedAt: OLDER }, 'x', 5, [], { deviceId: 5 }], deviceId: G }),
+    step('clear', { removed: [{ deviceId: 5 }, { deviceId: '5' }, {}], deviceId: 5 }),
+    step('clear', { removed: [{ deviceId: 'a' }, {}], }),
+    step('clear', { deviceId: G }),
+    step('clear', { removed: null, deviceId: G }),
+    step('clear', { removed: [null], deviceId: G }),
+    step('clear', { removed: 'abc', deviceId: G }),
+    step('clear', { removed: 5, deviceId: G }),
+  ],
+};
+
+// ── narrowing a member's proven devices ────────────────────────────────────
+
+const NARROW: Scenario = {
+  name: 'a removed sibling device (narrowMemberDevices)',
+  steps: [
+    step('narrow', { member: KIND, removedDeviceIds: [K2] }),
+    step('narrow', { member: KIND, removedDeviceIds: [K] }),
+    step('narrow', { member: KIND, removedDeviceIds: [K, K2] }),
+    step('narrow', { member: KIND, removedDeviceIds: [X] }),
+    step('narrow', { member: KIND, removedDeviceIds: [] }),
+    step('narrow', { member: GAST, removedDeviceIds: [G] }),
+    step('narrow', { member: { deviceId: K, memberDevices: { devices: [] } }, removedDeviceIds: [K] }),
+    step('narrow', { member: { deviceId: K, memberDevices: { devices: 'ab' } }, removedDeviceIds: [K] }),
+    step('narrow', { member: { deviceId: K, memberDevices: { devices: 'ab' } }, removedDeviceIds: [] }),
+    step('narrow', { member: { deviceId: K, memberDevices: { devices: { length: 1 } } }, removedDeviceIds: [K] }),
+    step('narrow', { member: { deviceId: K, memberDevices: { devices: [null] } }, removedDeviceIds: [K] }),
+    step('narrow', { member: { deviceId: K, memberDevices: { devices: ['x', 5, {}, { deviceId: 5 }, { deviceId: K2 }] } }, removedDeviceIds: [K2, 5] }),
+    step('narrow', { member: { deviceId: K, memberDevices: 'abc' }, removedDeviceIds: [K] }),
+    step('narrow', { member: { deviceId: K, memberDevices: null }, removedDeviceIds: [K] }),
+    step('narrow', { member: { memberDevices: { devices: [{ deviceId: K2 }], x: 1 }, z: 2 }, removedDeviceIds: [K2] }),
+    step('narrow', { member: 'abc', removedDeviceIds: [K] }),
+    step('narrow', { member: 5, removedDeviceIds: [K] }),
+    step('narrow', { member: null, removedDeviceIds: [K] }),
+    step('narrow', { removedDeviceIds: [K] }),
+    step('narrow', { member: null, removedDeviceIds: [] }),
+  ],
+};
+
+// ── the union merge with tombstones ────────────────────────────────────────
+
+const tomb = (deviceId: string, removedAt: string) => ({ deviceId, removedAt });
+const LOCAL_SPACE = { members: LOCAL, removedMembers: [tomb(X, PAST)] };
+const roster = (local: unknown, incoming: unknown, founderId?: unknown, selfDeviceId?: unknown, opts?: unknown, now = T0) =>
+  step('roster', { local, incoming, founderId, selfDeviceId, opts }, now);
+
+const INC_NEW = [
+  { ...FOUNDER, memberDevices: undefined, displayName: 'Gründer!', updatedAt: OLDER },
+  { deviceId: A, displayName: 'Admin', role: 'Lehrer', roles: ['Lehrer', 'admin'], joinedAt: OLDEST, updatedAt: PAST, lastSeen: PAST },
+  { deviceId: K, displayName: 'Kind alt', role: 'guest', updatedAt: OLDEST, joinedAt: PAST, lastSeen: NOW, wake: 'all', wakeAt: PAST, rewardAwards: [award('t9', 1)] },
+  { deviceId: N, displayName: 'Neu', role: 'guest', joinedAt: PAST, updatedAt: PAST, wake: 'all', wakeAt: PAST },
+];
+const many2 = (n: number) => Array.from({ length: n }, (_, i) => tomb(`z${String(i).padStart(4, '0')}`, iso(T0 - (i + 1) * MIN)));
+
+const ROSTER: Scenario = {
+  name: 'the union merge with tombstones (mergeSpaceRoster)',
+  steps: [
+    // the union, each member's last writer, monotone stamps
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, { wakeSenderDeviceId: N }),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, { wakeSenderDeviceId: K2 }),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, { wakeSenderDeviceId: F2 }),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, { wakeSenderDeviceId: '' }),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, { wakeSenderDeviceId: A, founderId: A }),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, undefined, undefined, { wakeSenderDeviceId: F2 }),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, 'opts'),
+    roster(LOCAL_SPACE, { members: INC_NEW, removedMembers: [] }, F, A, { releasedFounderIds: [] }),
+    // tombstones: a removal, a re-join, a tie, the guarded ones
+    roster(LOCAL_SPACE, { members: [FOUNDER], removedMembers: [tomb(G, PAST)] }, F, A),
+    roster(LOCAL_SPACE, { members: [FOUNDER], removedMembers: [tomb(G, OLDEST)] }, F, A),
+    roster(LOCAL_SPACE, { members: [FOUNDER], removedMembers: [tomb(G, OLDER)] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ ...GAST, joinedAt: PAST, updatedAt: PAST }], removedMembers: [tomb(G, OLDER)] }, F, A),
+    roster({ members: LOCAL, removedMembers: [tomb(G, PAST)] }, { members: [{ ...GAST, joinedAt: NOW, updatedAt: NOW }], removedMembers: [] }, F, A),
+    roster({ members: LOCAL, removedMembers: [tomb(G, PAST)] }, { members: [{ ...GAST, joinedAt: OLDER, updatedAt: NOW }], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(F, NOW), tomb(F2, NOW), tomb(A, NOW), tomb(A2, NOW)] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(F, NOW), tomb(F2, NOW), tomb(A, NOW), tomb(A2, NOW)] }, X, undefined),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(F, NOW), tomb(A, NOW)] }, A, undefined, { releasedFounderIds: [F] }),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(F, NOW), tomb(F2, NOW)] }, F, undefined, { releasedFounderIds: [F] }),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(F, NOW)] }, undefined, F, { releasedFounderIds: [F] }),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(K2, NOW)] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(K, NOW)] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(K, NOW)] }, F, K2),
+    roster({ members: LOCAL, removedMembers: [tomb(F, NOW), tomb(A2, NOW), tomb(K2, PAST)] }, { members: [GAST], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(G, FAR)] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ ...GAST, joinedAt: Y9999 }], removedMembers: [tomb(G, NOW)] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(G, Y9999)] }, F, A, undefined, T0 + 30 * MIN),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: many2(600) }, F, A),
+    roster({ members: LOCAL, removedMembers: many2(450) }, { members: [GAST], removedMembers: many2(600).slice(200) }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [tomb(G, 'kaputt'), tomb(K, '2026-10-21'), null, 'x', tomb('', NOW)] }, F, A),
+    // an empty roster says nothing, its tombstones neither
+    roster(LOCAL_SPACE, { members: [], removedMembers: [tomb(G, NOW), tomb(K, NOW)] }, F, A),
+    roster(LOCAL_SPACE, { removedMembers: [tomb(G, NOW)] }, F, A),
+    roster(LOCAL_SPACE, { members: null, removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: 5, removedMembers: [] }, F, A),
+    roster({ removedMembers: [tomb(G, NOW)] }, { members: [], removedMembers: [] }, F, A),
+    roster({}, { members: [GAST], removedMembers: [] }, F, A),
+    roster({ members: LOCAL, removedMembers: [tomb(F, NOW), tomb(G, NOW)] }, { members: [], removedMembers: [] }, F, A),
+    // forged stamps, proofs, bundles, child flags
+    roster(LOCAL_SPACE, {
+      members: [{ ...GAST, updatedAt: Y9999, joinedAt: FAR, lastSeen: Y9999, wake: 'muted', wakeAt: Y9999, alId: 'AL-G', alIdAt: Y9999, displayName: 'Ewig', displayNameAt: Y9999, memberDevices: devices(G, F), signalBundle: { k: 'x' }, deviceBundles: { [F]: {} }, is_child: true }],
+      removedMembers: [],
+    }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: N, role: 'guest', updatedAt: SOON, joinedAt: SOON, lastSeen: SOON, memberDevices: null, is_child: false }], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: N, role: 'guest', alId: '  AL-N  ', alIdAt: PAST }, { deviceId: 'n2', alId: 'AL-N2', alIdAt: 'kaputt' }, { deviceId: 'n3', alId: 'bad id', alIdAt: PAST }, { deviceId: 'n4', alIdAt: PAST }, { deviceId: 'n5', alId: 'X'.repeat(40), alIdAt: PAST }] , removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, updatedAt: NOW, displayName: 'N'.repeat(300), displayNameAt: NOW, alId: 'A'.repeat(70), alIdAt: NOW }], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, updatedAt: NOW, rewardAwards: BAD_AWARDS }], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, updatedAt: OLDEST, lastSeen: NOW, joinedAt: NOW, wake: 'all', wakeAt: NOW, alId: 'AL-K3', alIdAt: NOW, displayName: 'K3', displayNameAt: NOW }], removedMembers: [] }, F, A, { wakeSenderDeviceId: K }),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, updatedAt: OLDEST, wake: 'all', wakeAt: NOW }], removedMembers: [] }, F, A, { wakeSenderDeviceId: G }),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, updatedAt: OLDER, role: 'admin', points: 1 }, { deviceId: K, updatedAt: PAST, role: 'guest' }], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, updatedAt: 'kaputt' }], removedMembers: [] }, F, A),
+    roster({ members: [{ deviceId: K, updatedAt: 'kaputt', x: 1 }] }, { members: [{ deviceId: K, y: 1 }], removedMembers: [] }, F, A),
+    roster({ members: [{ deviceId: K, updatedAt: '2026-10-21' }] }, { members: [{ deviceId: K, updatedAt: '2026-10-21T00:00:00.000Z', y: 1 }], removedMembers: [] }, F, A),
+    // the old sender: full replacement, founder and me kept, local tombstones still hold
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, role: 'guest', updatedAt: Y9999, lastSeen: Y9999, memberDevices: devices(K, X), is_child: true }, { deviceId: X, role: 'guest' }, { deviceId: N, role: 'guest' }] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, role: 'guest' }] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, role: 'guest' }] }, F, K2),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, role: 'guest' }] }, undefined, undefined),
+    roster(LOCAL_SPACE, { members: [{ deviceId: F2, role: 'guest' }] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: K, role: 'guest' }] }, X, A, { releasedFounderIds: [F] }),
+    roster(LOCAL_SPACE, {}, F, A),
+    roster(LOCAL_SPACE, { members: [] }, F, A),
+    roster({ members: LOCAL }, { members: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: 'x' }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: { length: 0 } }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: null }, F, A),
+    roster({ members: LOCAL, removedMembers: [tomb(K, NOW), tomb(K2, NOW)] }, { members: [{ deviceId: K, role: 'guest', joinedAt: PAST }] }, F, A),
+    roster(LOCAL_SPACE, { members: [{ deviceId: N, wake: 'muted', wakeAt: NOW }] }, F, A, { wakeSenderDeviceId: X }),
+    roster(LOCAL_SPACE, { members: 'ab' }, F, A),
+    roster(LOCAL_SPACE, { members: [null] }, F, A),
+    // shapes the wire does not hold
+    roster(null, { members: [], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, null, F, A),
+    roster({ members: 'ab', removedMembers: [] }, { members: [GAST], removedMembers: [] }, F, A),
+    roster({ members: 'ab', removedMembers: [] }, { members: [GAST] }, F, A),
+    roster({ members: 5 }, { members: [GAST], removedMembers: [] }, F, A),
+    roster({ members: [null] }, { members: [GAST], removedMembers: [] }, F, A),
+    roster({ members: [{ deviceId: K, roles: 'founder' }, { role: 'founder' }, { deviceId: 5, roles: ['founder'] }] }, { members: [GAST], removedMembers: [tomb(K, NOW), tomb('5', NOW)] }, F, A),
+    roster({ members: [{ deviceId: K, memberDevices: { devices: 'ab' } }] }, { members: [GAST], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: 'ab', removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: { length: 1 }, removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [null], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: ['ab', 5], removedMembers: [] }, F, A),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [] }, F, A, { releasedFounderIds: 'x' }),
+    roster(LOCAL_SPACE, { members: [GAST], removedMembers: [] }, F, A, { releasedFounderIds: null }),
+    roster({ members: 'ab' }, { members: [{ deviceId: K }], removedMembers: [] }, F, A, { wakeSenderDeviceId: X, founderId: F }),
+    roster({ members: [{ deviceId: K, memberDevices: devices(K, K2) }, { deviceId: G, memberDevices: devices(G, K2) }] }, { members: [GAST], removedMembers: [tomb(K2, NOW)] }, F, A),
+    roster({ members: [{ deviceId: G, joinedAt: OLDER }, { deviceId: G, joinedAt: NOW }] }, { members: [{ deviceId: N }], removedMembers: [tomb(G, PAST)] }, F, A),
+    roster({ members: [{ deviceId: G, joinedAt: NOW }, { deviceId: G, joinedAt: OLDER }] }, { members: [{ deviceId: N }], removedMembers: [tomb(G, PAST)] }, F, A),
+  ],
+};
+
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, ROSTER];
+
+const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
+
+/** The form `toISOString` writes, which the core reads itself (`sync/ask.rs` `iso_ms`). */
+function coreReadsItself(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{3})Z$/.exec(s);
+  if (!m) return false;
+  const [mo, d, h, mi, se] = [m[2], m[3], m[4], m[5], m[6]].map(Number);
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h <= 23 && mi <= 59 && se <= 59;
+}
+
+async function rigOps() {
+  const D = await import('../../../src/app/lib/spaces-domain');
+  return async (st: Step): Promise<{ ret: unknown; extra?: Record<string, unknown> }> => {
+    const a = st as Record<string, unknown>;
+    const dates: Record<string, number | null> = {};
+    const DateNow = Date as unknown as { parse: (s: unknown) => number };
+    const realParse = DateNow.parse;
+    DateNow.parse = (s: unknown) => {
+      const ms = realParse.call(Date, s);
+      const t = String(s);
+      if (!coreReadsItself(t)) dates[t] = Number.isNaN(ms) ? null : ms;
+      return ms;
+    };
+    const done = (ret: unknown) => ({ ret, extra: Object.keys(dates).length ? { dates } : {} });
+    try {
+      switch (st.op) {
+        case 'awardsOnly': return done(text(D.mergeRewardAwardsOnly(val(a.existing) as never, val(a.incoming) as never)));
+        case 'members': return done(text(D.mergeSpaceMembers(val(a.existing) as never, val(a.incoming) as never, val(a.opts) as never)));
+        case 'sanitize': return done(text(D.sanitizeRemovedMembers(val(a.raw), val(a.nowMs) as number)));
+        case 'add': return done(text(D.addRemovedMember(val(a.removed) as never, val(a.deviceId) as never, val(a.removedAt) as never)));
+        case 'clear': return done(text(D.clearRemovedMember(val(a.removed) as never, val(a.deviceId) as never)));
+        case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
+        case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
+        default: throw new Error(`people vectors: no op ${st.op}`);
+      }
+    } catch (e) {
+      // The dates a throwing call read are recorded too (the core asks them on its way).
+      if (Object.keys(dates).length) (st as Record<string, unknown>).dates = dates;
+      throw e;
+    } finally {
+      DateNow.parse = realParse;
+    }
+  };
+}
+
+export async function build() {
+  return withRig('house-sync-roster-4007a', [], async (rig) => {
+    const op = await rigOps();
+    const played = await play(rig, SCENARIOS, () => false, op);
+    return {
+      note: 'Card 6 house sync roster (4007a): every step is one web function with its arguments as JSON text (absent = undefined) and its answer ret (JSON text, or the error it threw); removedDeviceIds (a set) as a list; dates = Date.parse of every text the call read that is not in the toISOString form (null = NaN).',
+      sources: ['src/app/lib/spaces-domain.ts'],
+      scenarios: played,
+    };
+  });
+}
+
+export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
+  return problemsOf(doc, 'house-sync-roster', [
+    ['no malformed list threw', (s) => throws(s)],
+    ['no tombstone removed a member', (s) => s.op === 'roster' && typeof s.ret === 'string' && !s.ret.includes(`"deviceId":"${G}","displayName"`) && s.ret.includes(`"removedMembers":[{"deviceId":"${G}"`)],
+    ['no award was merged', (s) => s.op === 'awardsOnly' && typeof s.ret === 'string' && s.ret.endsWith('"changed":true}')],
+  ]);
+}

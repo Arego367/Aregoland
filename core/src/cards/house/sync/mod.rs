@@ -1,0 +1,109 @@
+//! The house sync (card 6 part 2b, 4007a; `Doku/6 Spaces Module.md` 6.141):
+//! what a house's full state carries to whom, and how a received state is
+//! taken in — moved into the core from `spaces-domain.ts`.
+//!
+//! * `members` — the member behind a device id, the role list, the sight
+//!   rules for posts and channels.
+//! * `audience` — the recipient filters (roster, posts, channels, rooms with
+//!   the org tree's sight, reports, a child's data) and the authority of a
+//!   received sync's sender.
+//! * `payload` — the full state a sync carries, its guest list and pre-key
+//!   bundles: still on the web, follows as part 2c (a placeholder here).
+//! * `merges` — the posts, reports, channels (and their activity), rooms,
+//!   and which channels and rooms a received sync may delete here.
+//! * `roster` — the reward ledgers, the roster merge with its removal
+//!   tombstones.
+//!
+//! Every op is a question: the sync's rules write nothing themselves, the
+//! web stores what they answer. An op's name is the web function's; its
+//! arguments cross as JSON text (absent = `undefined`), its answer too
+//! (`null` = `undefined`). `Date.now()` is the core's clock. What only the web
+//! knows is asked in the batched way of [`ask`].
+
+pub mod ask;
+pub mod audience;
+pub mod members;
+pub mod merges;
+pub mod payload;
+pub mod roster;
+
+use serde_json::Value;
+
+use super::js::{self, answer, R};
+use crate::jsv::jv::Jv;
+use crate::jsv::wire::Members;
+use crate::viewmodel::Context;
+use ask::{Ask, Run};
+
+/// The JSON-text argument `k` (`None` = `undefined`).
+pub fn arg(m: &mut Members, k: &str) -> R<Option<Jv>> {
+    js::arg(m, k)
+}
+
+/// A plain string argument (`field` of `spaceSyncSenderMay`).
+pub fn word(m: &mut Members, k: &str) -> R<String> {
+    js::string(m, k)
+}
+
+/// A value's answer: its JSON text, `null` for `undefined`.
+pub fn text(v: Jv) -> Value {
+    answer(Some(v))
+}
+
+pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
+    let answers = m.opt_value("answers").map_err(super::bad)?;
+    let mut ask = Ask::new(answers).map_err(super::bad)?;
+    let run = match audience_op(&mut ask, op, m) {
+        Some(r) => r,
+        None => match payload::run(cx, &mut ask, op, m) {
+            Some(r) => r,
+            None => match merges::run(cx, &mut ask, op, m) {
+                Some(r) => r,
+                None => match roster::run(cx, &mut ask, op, m) {
+                    Some(r) => r,
+                    None => return Err(super::unknown("sync", op)),
+                },
+            },
+        },
+    };
+    ask.finish(run)
+}
+
+/// The ops of [`audience`] (`None` = not one of them).
+fn audience_op(ask: &mut Ask, op: &str, m: &mut Members) -> Option<Run<Value>> {
+    let mut go = |f: &mut dyn FnMut(&mut Members) -> Run<Value>| Some(f(m));
+    match op {
+        "filterReportsForRecipient" => go(&mut |m| Ok(text(audience::reports(arg(m, "reports")?.as_ref(), arg(m, "recipientId")?.as_ref(), arg(m, "members")?.as_ref())?))),
+        "filterPostsForRecipient" => go(&mut |m| Ok(text(audience::posts(arg(m, "posts")?.as_ref(), arg(m, "recipientId")?.as_ref(), arg(m, "members")?.as_ref())?))),
+        "filterChannelsForRecipient" => go(&mut |m| Ok(text(audience::channels(arg(m, "channels")?.as_ref(), arg(m, "recipientId")?.as_ref(), arg(m, "members")?.as_ref())?))),
+        "filterMembersForRecipient" => go(&mut |m| Ok(text(audience::members(arg(m, "members")?.as_ref(), arg(m, "recipientId")?.as_ref())?))),
+        "filterRoomsForRecipient" => go(&mut |m| {
+            let (rooms, rec, members, founder) = (arg(m, "rooms")?, arg(m, "recipientId")?, arg(m, "members")?, arg(m, "founderId")?);
+            Ok(text(audience::rooms(rooms.as_ref(), rec.as_ref(), members.as_ref(), founder.as_ref())?))
+        }),
+        "mayReceiveChildData" => {
+            let r = (|| -> Run<Value> {
+                let (child, rec, members, me) = (arg(m, "childId")?, arg(m, "recipientId")?, arg(m, "members")?, arg(m, "myDeviceId")?);
+                Ok(Value::Bool(audience::may_receive_child_data(ask, child.as_ref(), rec.as_ref(), members.as_ref(), me.as_ref())?))
+            })();
+            Some(r)
+        }
+        "filterChildConfigsForRecipient" => {
+            let r = (|| -> Run<Value> {
+                let (configs, rec, members, me) = (arg(m, "configs")?, arg(m, "recipientId")?, arg(m, "members")?, arg(m, "myDeviceId")?);
+                Ok(text(audience::child_configs(ask, configs.as_ref(), rec.as_ref(), members.as_ref(), me.as_ref())?))
+            })();
+            Some(r)
+        }
+        "spaceSyncSenderAuthority" => go(&mut |m| {
+            let input = arg(m, "input")?.unwrap_or(Jv::Null);
+            Ok(text(audience::sender_authority(&input)?))
+        }),
+        "spaceSyncSenderMay" => go(&mut |m| {
+            let auth = arg(m, "auth")?.unwrap_or(Jv::Null);
+            let field = word(m, "field")?;
+            Ok(Value::Bool(audience::sender_may(&auth, &field)))
+        }),
+        _ => None,
+    }
+}

@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/audience.rs b/core/src/cards/house/sync/audience.rs
+--- a/core/src/cards/house/sync/audience.rs
++++ b/core/src/cards/house/sync/audience.rs
+@@ -484,7 +484,8 @@
+             continue;
+         }
+         let child = dot(Some(c), "childId")?;
+-        if matches!(child, Some(Jv::Str(_))) && may_receive_child_data(ask, child.as_ref(), recipient, members, me)? {
++        // mutant 4007a: a child's configs go out without asking who may hold them
++        if matches!(child, Some(Jv::Str(_))) {
+             out.push(c.clone());
+         }
+     }

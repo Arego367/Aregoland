@@ -1,0 +1,258 @@
+//! The member and sight rules the house sync stands on (`spaces-domain.ts`,
+//! 1221/187i/1173b): the member behind a device id (its own id or one of its
+//! proven sibling devices), the role list, and who may see a post or a
+//! channel. The sync's filters and merges read them on records that came
+//! from the line, so each reads any JSON the way the web code did: a member
+//! of `null` throws, a string answers `includes` by searching itself, a value
+//! with no `find`/`some`/`map` throws (TypeError).
+//!
+//! **One line drawn.** JavaScript compares objects by identity; JSON gives
+//! every object and list its own. Where the web code met the SAME object
+//! twice — a member whose `deviceId` is itself an object, found again through
+//! a second set — the core sees two equal-looking values that are never the
+//! same. No device writes such an id (`deviceId` is a string everywhere), and
+//! the outcome is the stricter one (not found, not sent). A room whose `id`
+//! is an object is the one case the core keeps (`audience::RoomKey`).
+
+use super::super::js::R;
+use crate::cards::cooking::jsx;
+use crate::cards::house::store;
+use crate::cards::people::js::{self as pjs, type_err};
+use crate::jsv::jv::{u16s, Jv};
+
+/// `v.k` — `null`/`undefined` throw; a string or a list answers `length` and
+/// its indices.
+pub fn dot(v: Option<&Jv>, k: &str) -> R<Option<Jv>> {
+    pjs::index(v, k)
+}
+
+/// `v?.k`.
+pub fn opt(v: Option<&Jv>, k: &str) -> R<Option<Jv>> {
+    match v {
+        None | Some(Jv::Null) => Ok(None),
+        _ => pjs::index(v, k),
+    }
+}
+
+/// `a === b` (`undefined` is `None`).
+pub fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+    pjs::same(a, b)
+}
+
+/// `!!v`.
+pub fn truthy(v: Option<&Jv>) -> bool {
+    pjs::truthy(v)
+}
+
+/// `v.length` as a number (`v.length > 0`, `!v.length`): `null`/`undefined`
+/// throw, anything without one is `NaN`.
+pub fn length(v: Option<&Jv>) -> R<f64> {
+    Ok(pjs::number(dot(v, "length")?.as_ref()))
+}
+
+/// `v.length === 0`.
+pub fn length_is_zero(v: Option<&Jv>) -> R<bool> {
+    Ok(matches!(dot(v, "length")?, Some(Jv::Num(n)) if n == 0.0))
+}
+
+/// The elements a list method (`find`, `some`, `map`, `filter`, `every`)
+/// walks: a list's; anything else has no such method and throws.
+pub fn elements(v: Option<&Jv>) -> R<&Vec<Jv>> {
+    match v {
+        Some(Jv::Arr(a)) => Ok(a),
+        _ => Err(type_err()),
+    }
+}
+
+/// `for (const x of v)` / `new Set(v)` / `[...v]`: a list's elements, a
+/// string's code points; anything else is not iterable and throws.
+pub fn iterate(v: &Jv) -> R<Vec<Jv>> {
+    v.iterate().map_err(|_| type_err())
+}
+
+/// `list.includes(x)` (a string searches `String(x)` in itself).
+pub fn includes(list: &Jv, x: Option<&Jv>) -> R<bool> {
+    pjs::includes(list, x)
+}
+
+/// `(v ?? [])` for a list method: nullish is none.
+pub fn or_empty(v: Option<&Jv>) -> R<Vec<Jv>> {
+    match v {
+        None | Some(Jv::Null) => Ok(Vec::new()),
+        other => elements(other).cloned(),
+    }
+}
+
+/// `memberHasDevice(member, deviceId)`.
+pub fn has_device(member: &Jv, device: Option<&Jv>) -> R<bool> {
+    if !truthy(device) {
+        return Ok(false);
+    }
+    if same(dot(Some(member), "deviceId")?.as_ref(), device) {
+        return Ok(true);
+    }
+    let devices = opt(dot(Some(member), "memberDevices")?.as_ref(), "devices")?;
+    match devices {
+        None | Some(Jv::Null) => Ok(false),
+        d => {
+            for x in elements(d.as_ref())? {
+                if same(opt(Some(x), "deviceId")?.as_ref(), device) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+    }
+}
+
+/// `findSpaceMember(members, deviceId)`: the member's own id first, then a
+/// member listing it as a proven sibling device.
+pub fn find(members: Option<&Jv>, device: Option<&Jv>) -> R<Option<Jv>> {
+    if !truthy(device) {
+        return Ok(None);
+    }
+    let list = match members {
+        None | Some(Jv::Null) => return Ok(None),
+        other => elements(other)?,
+    };
+    for m in list {
+        if same(dot(Some(m), "deviceId")?.as_ref(), device) {
+            return Ok(Some(m.clone()));
+        }
+    }
+    for m in list {
+        if has_device(m, device)? {
+            return Ok(Some(m.clone()));
+        }
+    }
+    Ok(None)
+}
+
+/// `isSpaceMemberDevice(members, deviceId)`.
+pub fn is_member_device(members: Option<&Jv>, device: Option<&Jv>) -> R<bool> {
+    Ok(find(members, device)?.is_some())
+}
+
+/// `memberDeviceIds(member)`: its member id first, then its proven siblings
+/// (`None` = `undefined`).
+pub fn device_ids(member: &Jv) -> R<Vec<Option<Jv>>> {
+    let own = dot(Some(member), "deviceId")?;
+    let extra = match opt(dot(Some(member), "memberDevices")?.as_ref(), "devices")? {
+        None | Some(Jv::Null) => return Ok(vec![own]),
+        Some(e) => e,
+    };
+    if !truthy(dot(Some(&extra), "length")?.as_ref()) {
+        return Ok(vec![own]);
+    }
+    let mut out = vec![own.clone()];
+    for d in elements(Some(&extra))? {
+        let id = opt(Some(d), "deviceId")?;
+        if truthy(id.as_ref()) && !same(id.as_ref(), own.as_ref()) {
+            out.push(id);
+        }
+    }
+    Ok(out)
+}
+
+/// `memberRoleList(member)`: `roles` when it has a length above 0, else
+/// `[role]` when set, else `[]`.
+pub fn role_list(member: &Jv) -> R<Jv> {
+    let roles = dot(Some(member), "roles")?;
+    if truthy(roles.as_ref()) && length(roles.as_ref())? > 0.0 {
+        return Ok(roles.unwrap());
+    }
+    let role = dot(Some(member), "role")?;
+    Ok(if truthy(role.as_ref()) { Jv::Arr(vec![role.unwrap()]) } else { Jv::Arr(Vec::new()) })
+}
+
+/// `memberHasRole(member, roleId)`.
+pub fn has_role(member: &Jv, role: Option<&Jv>) -> R<bool> {
+    includes(&role_list(member)?, role)
+}
+
+/// `primaryRole(roles)` on what `memberRoleList` gave. Since 3901b the web's
+/// `primaryRole` is card 6's own and takes a list only; anything else is the
+/// adapter's error it has always been (a plain `Error`).
+pub fn primary_role(roles: &Jv) -> R<Jv> {
+    match roles {
+        Jv::Arr(a) => Ok(store::primary_role(a)),
+        _ => Err(crate::cards::house::bad("house store: `roles` is no list".into())),
+    }
+}
+
+/// The `role` argument of `canSeeContent`/`canSeeChannel` as its list:
+/// `null`/`undefined` none, a list itself, anything else alone.
+fn roles_arg(role: Option<&Jv>) -> Vec<Jv> {
+    match role {
+        None | Some(Jv::Null) => Vec::new(),
+        Some(Jv::Arr(a)) => a.clone(),
+        Some(r) => vec![r.clone()],
+    }
+}
+
+fn has(list: &[Jv], s: &str) -> bool {
+    list.iter().any(|r| r.is_str(s))
+}
+
+/// `content.readRoles && content.readRoles.length > 0`, then whether any
+/// of `roles` is in it.
+fn read_roles_hit(content: &Jv, roles: &[Jv]) -> R<Option<bool>> {
+    let read = dot(Some(content), "readRoles")?;
+    if !truthy(read.as_ref()) || !(length(read.as_ref())? > 0.0) {
+        return Ok(None);
+    }
+    let read = read.unwrap();
+    for r in roles {
+        if includes(&read, Some(r))? {
+            return Ok(Some(true));
+        }
+    }
+    Ok(Some(false))
+}
+
+/// `canSeeContent(role, content)` (1171a/187i): founder and admin see all,
+/// `public` is for everyone, a plain guest sees nothing else; other roles
+/// by `readRoles`, open where it is empty.
+pub fn can_see_content(role: Option<&Jv>, content: &Jv) -> R<bool> {
+    let roles = roles_arg(role);
+    if roles.is_empty() {
+        return Ok(false);
+    }
+    if has(&roles, "founder") || has(&roles, "admin") {
+        return Ok(true);
+    }
+    if matches!(dot(Some(content), "public")?, Some(Jv::Bool(true))) {
+        return Ok(true);
+    }
+    let non_guest: Vec<Jv> = roles.into_iter().filter(|r| !r.is_str("guest")).collect();
+    if non_guest.is_empty() {
+        return Ok(false);
+    }
+    Ok(read_roles_hit(content, &non_guest)?.unwrap_or(true))
+}
+
+/// `canSeeChannel(role, channel)` (1173b): global and public channels for
+/// everyone, any other only by `readRoles` — no founder/admin bypass.
+pub fn can_see_channel(role: Option<&Jv>, channel: &Jv) -> R<bool> {
+    let roles = roles_arg(role);
+    if roles.is_empty() {
+        return Ok(false);
+    }
+    if matches!(dot(Some(channel), "isGlobal")?, Some(Jv::Bool(true))) {
+        return Ok(true);
+    }
+    if matches!(dot(Some(channel), "public")?, Some(Jv::Bool(true))) {
+        return Ok(true);
+    }
+    Ok(read_roles_hit(channel, &roles)?.unwrap_or(false))
+}
+
+/// `String(v)`.
+pub fn string_of(v: Option<&Jv>) -> Jv {
+    Jv::Str(jsx::to_js_string(v))
+}
+
+/// The text `"guest"` as the one-role list a non-member gets.
+pub fn guest_roles() -> Jv {
+    Jv::Arr(vec![Jv::Str(u16s("guest"))])
+}

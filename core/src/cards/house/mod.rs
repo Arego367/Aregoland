@@ -51,6 +51,7 @@ pub mod ids;
 pub mod lists;
 pub mod look;
 pub mod store;
+pub mod sync;
 
 #[derive(Debug, Default)]
 pub struct House;
@@ -136,6 +137,7 @@ impl ViewModel for House {
             "ids" => ids::query(&op, &mut m)?,
             "emojis" => emojis::query(cx, &op, &mut m)?,
             "helper" => helper::query(cx, &op, &mut m)?,
+            "sync" => sync::query(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;

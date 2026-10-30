@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/roster.rs b/core/src/cards/house/sync/roster.rs
+--- a/core/src/cards/house/sync/roster.rs
++++ b/core/src/cards/house/sync/roster.rs
+@@ -433,7 +433,8 @@
+     }
+     if cut {
+         let mut o = m.spread();
+-        for k in ["memberDevices", "signalBundle", "deviceBundles", "is_child"] {
++        // mutant 4007a: the proven device list is no longer cut from the line
++        for k in ["signalBundle", "deviceBundles", "is_child"] {
+             o.remove(k);
+         }
+         cur = Jv::Obj(o);

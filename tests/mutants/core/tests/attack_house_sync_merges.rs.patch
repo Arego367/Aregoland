@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/merges.rs b/core/src/cards/house/sync/merges.rs
+--- a/core/src/cards/house/sync/merges.rs
++++ b/core/src/cards/house/sync/merges.rs
+@@ -530,7 +530,8 @@
+     }
+     let Some(t) = ask.date_parse(s) else { return Ok(Later::Local) };
+     let cap = now + SKEW_MS;
+-    let inc = if t > cap { iso(cap)? } else { Jv::Str(s.clone()) };
++    // mutant 4007a: a far-future activity stamp is taken unclamped
++    let inc = if t > cap && false { iso(cap)? } else { Jv::Str(s.clone()) };
+     let l = if truthy(local.as_ref()) { parse(ask, local.as_ref())? } else { None };
+     if let Some(l) = l {
+         if l >= min(t, cap) {
