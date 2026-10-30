@@ -16,10 +16,11 @@
  *
  * The way back to the start waits for the jump to finish (4134b): Chromium
  * learns the length (`durationchange`) while the jump past the end is still
- * running. Putting `currentTime = 0` into that running seek froze the element —
- * it played, but `currentTime` stood at 0 the whole time, so the player's bar
- * stayed empty and its clock at „0:00". Only after `seeked` is it put back, and
- * the promise settles only once that second seek has landed too.
+ * running, and the old probe put `currentTime = 0` into that running seek.
+ * Now it is put back only after `seeked`, and the promise settles once that
+ * second seek has landed too. (4134b first blamed that stacked seek for Aras'
+ * empty bar; desktop Chromium was later measured to play fine with it — the
+ * cause on his device is not proven by this.)
  */
 
 /** The part of `HTMLMediaElement` this needs — lets the smoke test pass a stand-in. */

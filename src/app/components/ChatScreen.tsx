@@ -439,7 +439,7 @@ function GalleryVideoFile({ msg, children }: { msg: Message; children: React.Rea
   return null;
 }
 
-function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestamp?: string; sendingState?: SendingState | null }) {
+export function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestamp?: string; sendingState?: SendingState | null }) {
   const { t } = useTranslation();
   const src = useMediaUrl(msg) ?? '';
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -573,31 +573,43 @@ function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestam
       <button onClick={toggle} aria-label={playing ? t('chat.audio.pause') : t('chat.audio.play')} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full shrink-0 bg-current/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current">
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ms-0.5" aria-hidden="true" />}
       </button>
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label={t('chat.audio.slider')}
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration)}
-        aria-valuenow={Math.round(progress * duration)}
-        aria-valuetext={t('chat.audio.position', { current: fmt(progress * duration), total: fmt(duration) })}
-        onClick={seek}
-        onKeyDown={onSliderKeyDown}
-        className="relative flex-1 self-stretch flex items-center cursor-pointer outline-none rounded-full focus-visible:ring-2 focus-visible:ring-current"
-      >
-        <div className="relative h-1.5 w-full rounded-full bg-current/20">
-          <div className="absolute inset-y-0 start-0 rounded-full bg-current/70 transition-[width]" style={{ width: `${progress * 100}%` }} />
+      {/* 4134 (Aras 4134j): Länge und Uhrzeit stehen getrennt UNTER dem Regler —
+          „0:08 · 16:50" las sich als 16:50 Minuten. Links die Länge, beim
+          Abspielen die Restzeit („−0:05", zählt bis −0:00), rechts Uhrzeit und
+          Zustellzeichen. Die Blase bleibt so hoch wie vorher. */}
+      <div className="flex-1 min-w-0 self-stretch flex flex-col">
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={t('chat.audio.slider')}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(progress * duration)}
+          aria-valuetext={t('chat.audio.position', { current: fmt(progress * duration), total: fmt(duration) })}
+          onClick={seek}
+          onKeyDown={onSliderKeyDown}
+          className="relative flex-1 flex items-center cursor-pointer outline-none rounded-full focus-visible:ring-2 focus-visible:ring-current"
+        >
+          <div className="relative h-1.5 w-full rounded-full bg-current/20">
+            <div className="absolute inset-y-0 start-0 rounded-full bg-current/70 transition-[width]" style={{ width: `${progress * 100}%` }} />
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[10px] tabular-nums opacity-80">
+          <span>
+            {playing && duration
+              ? `\u2212${fmt(Math.max(0, duration - (audioRef.current?.currentTime ?? 0)))}`
+              : fmt(duration)}
+          </span>
+          {timestamp && (
+            <span className="inline-flex items-center gap-1">
+              <span>{timestamp}</span>
+              {/* 1834 (0.1.68): dasselbe Zeichen hinter derselben Uhrzeit wie in jeder
+                  anderen eigenen Blase — hier steht die Uhrzeit unter dem Regler. */}
+              <SendingSign state={sendingState} />
+            </span>
+          )}
         </div>
       </div>
-      <span className="text-[10px] shrink-0 tabular-nums opacity-80 inline-flex items-center gap-1">
-        <span>
-          {playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}
-          {timestamp ? ` · ${timestamp}` : ''}
-        </span>
-        {/* 1834 (0.1.68): dasselbe Zeichen hinter derselben Uhrzeit wie in jeder
-            anderen eigenen Blase — hier steht die Uhrzeit in der Player-Zeile. */}
-        <SendingSign state={sendingState} />
-      </span>
     </div>
   );
 }

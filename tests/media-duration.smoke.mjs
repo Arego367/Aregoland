@@ -18,7 +18,10 @@ function check(name, cond) {
  * A stand-in element: Infinity until seeked past the end, then the real length.
  * Seeks run like Chromium's — `seeking` until a later `seeked`, and the length
  * is told (`durationchange`) while the jump past the end is still running.
- * A seek put into a running seek freezes it (`frozen`), the bug of 4134b.
+ * `frozen` marks a seek put into a running seek — what the old probe did and
+ * what 4134b first took for the empty bar. Desktop Chromium was measured
+ * afterwards NOT to freeze on it; the probe still waits, as no engine needs
+ * a seek stacked into a running one.
  */
 function fakeAudio(realLength, { headerKnown = false, neverTells = false } = {}) {
   const listeners = { durationchange: new Set(), timeupdate: new Set(), seeked: new Set() };
