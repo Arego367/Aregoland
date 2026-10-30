@@ -18,7 +18,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -166,6 +166,28 @@ export async function houseLineAsync<T>(op: string, args: Record<string, string 
     const done = houseAsk<unknown>("line", { q: op, ...args, answers });
     const need = needs(done);
     if (!need) return done as T;
+    for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
+  }
+}
+
+/**
+ * One of the house's own server calls (4009a, `core/src/cards/house/server/`):
+ * its op is the `spaces-api.ts` function's name, its arguments JSON text
+ * (`houseText`) with the moment `at` the call runs at. The core builds each
+ * request and reads each answer; it asks the web one thing at a time —
+ * `sign`, `fetch`, `dead` and the notices other files keep (`rules`) — and is
+ * asked again until it answers. `write`: the op keeps a record, so the last
+ * round runs as an action, which writes it.
+ */
+export async function houseServer<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules, write = false): Promise<T> {
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    const done = houseAsk<unknown>("server", { q: op, ...args, answers });
+    const need = needs(done);
+    if (!need) {
+      const last = write ? houseAct<unknown>("server", { op, ...args, answers }) : done;
+      return houseValue<T>(last as string | null);
+    }
     for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
   }
 }

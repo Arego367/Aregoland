@@ -256,7 +256,7 @@
           ],
           [
             "x-aregoland-pubkey",
-            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}"
+            "{\"crv\":\"P-256\",\"ext\":true,\"kty\":\"EC\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\"}"
           ]
         ],
         "method": "GET",

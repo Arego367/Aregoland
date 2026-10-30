@@ -32,6 +32,7 @@ import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { houseAsk, houseServer, houseText, houseValue, type HouseSyncRules } from "@/app/lib/core/house-core";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -52,6 +53,53 @@ function spaceReadHeaders(spaceId?: string): Record<string, string> {
 }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
+
+/**
+ * 4009a: the house's own server calls run on the core (`house-core.ts`
+ * `houseServer`, card 6 6.141 part 2d). The core builds each request and
+ * reads each answer; the web keeps the keys, the network and the notices of
+ * other files. `who: "old"` signs with the leaving identity of a
+ * continuation.
+ */
+function serverArgs(auth?: SpaceOwnerAuth, token?: string | null): Record<string, string | undefined> {
+  return { at: houseText(Date.now()), key: houseText(auth?.publicKeyJwk), token: houseText(token ?? undefined) };
+}
+
+function serverRules(auth?: SpaceOwnerAuth, old?: SpaceOwnerAuth): HouseSyncRules {
+  return {
+    sign: async (canonical: string, who?: string) => {
+      const by = who === 'old' ? old : auth;
+      try {
+        return by ? await signData(by.signingKey, canonical) : null;
+      } catch {
+        return null;
+      }
+    },
+    fetch: async (text: string) => {
+      const req = JSON.parse(text) as { method: string; path: string; headers: [string, string][]; body: string | null };
+      try {
+        const res = await fetch(`${BASE}${req.path}`, {
+          method: req.method,
+          headers: Object.fromEntries(req.headers),
+          ...(req.body === null ? {} : { body: req.body }),
+        });
+        // A stand-in answer may carry only `json()` (the smokes' fetch).
+        const text = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
+        return { status: res.status, text };
+      } catch {
+        return null;
+      }
+    },
+    dead: (spaceId: unknown) => isSpaceDead(spaceId as string),
+    alIdForced: (spaceId: string, spaceName: string | undefined, raw: unknown, alId: string | null) => {
+      try { noteForcedSpaceAlIdNotice(spaceId, spaceName, raw, alId); } catch { /* the call stands */ }
+    },
+    anchorFailed: (spaceId: string, spaceName: string | undefined, reason: SpaceAnchorFailureReason, status?: number, code?: string) =>
+      noteSpaceAnchorFailure(spaceId, spaceName, reason, status, code),
+    anchorOk: (spaceId: string) => clearSpaceAnchorFailure(spaceId),
+    diag: (probe: 'discover', ev: string, detail: string) => logDiag(probe, ev, detail),
+  };
+}
 
 export interface PublicSpace {
   space_id: string;
@@ -112,68 +160,19 @@ export async function registerPublicSpace(data: {
   gruender_id: string;
   // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe des Hauses (0/6/12/16/18).
   //
-  // 1140: Der Client schickt hier bewusst KEINE Stufen-Menge (`fsk_levels`).
-  // Er hat keine eigene — sie kommt vom Server, und sie zurückzumelden hieße
-  // nur, einen eventuell veralteten Stand gegen die frische Freigabe zu halten.
-  // Der Server nimmt das Feld an (für den Tag, an dem der Gründer im Antrag eine
-  // Teilmenge wählt, Deckblatt 1156), und ohne es gilt schlicht die Freigabe.
+  // 1140: Der Client schickt hier bewusst KEINE Stufen-Menge (`fsk_levels`) —
+  // sie kommt vom Server (4009a: the core reads it from the answer).
   fsk: number;
   // Aufgabe 415: Beitritts-Anforderung ins Listing melden, damit der Anfragende
   // sie in der Suche sieht. Fehlend → der Server setzt 'displayName'.
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
 }, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null; fskLevels: FskLevel[] | null }> {
-  try {
-    // 1097: Ein geschlossenes Haus taucht nicht wieder im Verzeichnis auf.
-    if (isSpaceDead(data.space_id)) return { ok: false, al_id: null, fskLevels: null };
-    const timestamp = Date.now();
-    const canonical = `register-space|${data.space_id}|${data.gruender_id}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return { ok: false, al_id: null, fskLevels: null };
-    // Aufgabe 359: Server liefert die öffentliche AL-H-ID des Hauses zurück.
-    let al_id: string | null = null;
-    // 1140: … und die Stufen-Menge, die er gespeichert hat. Der Kommentar im
-    // Server sagte seit 524c „der Client übernimmt sie" — getan hat er es nie.
-    let fskLevels: FskLevel[] | null = null;
-    try {
-      const json = await res.json();
-      al_id = json?.al_id ?? null;
-      fskLevels = normalizeFskLevels(json?.fsk_levels) ?? normalizeFskLevels(json?.fsk);
-      // 1099d: Wurde die AL-H-ID zwangsgetauscht (2.1.19), reist der Grund in
-      // DIESER Antwort mit — sie ist der einzige Kanal, den der Gründer für sein
-      // Haus ohnehin regelmäßig anfragt, und er hat sie signiert. Hier
-      // entgegengenommen und nicht am Aufrufer, weil beide Aufrufer (Heartbeat und
-      // der Knopf in den Haus-Einstellungen) dieselbe Meldung bekommen sollen —
-      // hinge sie am Aufrufer, fiele einer von beiden still durch.
-      noteForcedSpaceAlIdNotice(data.space_id, data.name, json?.al_id_forced, al_id);
-    } catch { /* ignore */ }
-    return { ok: true, al_id, fskLevels };
-  } catch {
-    return { ok: false, al_id: null, fskLevels: null };
-  }
+  return houseServer('registerPublicSpace', { ...serverArgs(auth), data: houseText(data) }, serverRules(auth));
 }
 
 /** Space aus öffentlicher Liste entfernen */
 export async function unregisterPublicSpace(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `delete-space|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
-      method: 'DELETE',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    // 404: the house is not listed (any more) — the goal "not in the directory"
-    // holds, so that is a success, not a refusal.
-    return res.ok || res.status === 404;
-  } catch {
-    return false;
-  }
+  return houseServer('unregisterPublicSpace', { ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId) }, serverRules(auth));
 }
 
 /**
@@ -202,21 +201,7 @@ export async function unregisterPublicSpace(spaceId: string, gruenderId: string,
 export type SpacePurgeOutcome = 'done' | 'refused' | 'retry';
 
 export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<SpacePurgeOutcome> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-purge|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/purge`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (res.ok || res.status === 404) return 'done';
-    if (res.status === 403) return 'refused';
-    return 'retry';
-  } catch {
-    return 'retry';
-  }
+  return houseServer('purgeSpaceOnServer', { ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId) }, serverRules(auth));
 }
 
 /** Öffentliche Spaces suchen */
@@ -229,41 +214,9 @@ export async function searchPublicSpaces(params?: {
   // mit fsk <= maxFsk. Der Client setzt sie auf min(Konto-FSK, gewählter Filter).
   maxFsk?: number;
 }): Promise<PublicSpace[]> {
-  try {
-    const url = new URL(`${BASE}/spaces`, window.location.origin);
-    if (params?.sprache) url.searchParams.set('sprache', params.sprache);
-    if (params?.sort) url.searchParams.set('sort', params.sort);
-    if (params?.tag) url.searchParams.set('tag', params.tag);
-    if (params?.q) url.searchParams.set('q', params.q);
-    if (params?.maxFsk !== undefined) url.searchParams.set('max_fsk', String(params.maxFsk));
-
-    // 1057c: Der Server entscheidet die Alters-Obergrenze jetzt selbst und liest
-    // sie am Konto-Anker — dafür muss er wissen, wer fragt. Der Session-Token ist
-    // derselbe Ausweis wie bei `/space-sync` (ausgestellt beim signierten
-    // WS-Login). Ohne ihn antwortet der Server 404 (2945ag: das Verzeichnis gibt
-    // es nur in der App) und die Liste bleibt leer; `max_fsk` oben
-    // ist seither nur noch der Filter-Wunsch der Oberfläche und kann die Grenze
-    // ausschließlich verschärfen, nie lockern.
-    const searchHeaders: Record<string, string> = {};
-    const searchToken = getSessionToken();
-    if (searchToken) searchHeaders['x-session-token'] = searchToken;
-
-    const res = await fetch(url.toString(), { headers: searchHeaders });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const spaces = data.spaces ?? [];
-    // 571 discover-Sonde: belegt „der Server beantwortet nur die öffentliche Suche
-    // und speichert sie nicht" — nur Treffer-Zahl + ob ein Filter aktiv war, kein
-    // Suchbegriff (der könnte verraten, wonach jemand sucht).
-    logDiag(
-      "discover",
-      "public house search",
-      `results=${spaces.length} filter=${params?.q ? "text" : params?.tag ? "tag" : "none"}`,
-    );
-    return spaces;
-  } catch {
-    return [];
-  }
+  // 1057c: the server decides the age bound itself and reads it at the
+  // account anchor — so it must know who asks: the session token.
+  return houseServer('searchPublicSpaces', { ...serverArgs(undefined, getSessionToken()), params: houseText(params) }, serverRules());
 }
 
 // ── 1617: Hier standen die Erben-Übergabe und der Server-Anker-Nachzug ──────
@@ -287,27 +240,15 @@ export async function searchPublicSpaces(params?: {
 export async function pushFounderGoneAction(
   spaceId: string, deviceId: string, action: 'transfer' | 'dissolve', auth: SpaceOwnerAuth,
 ): Promise<boolean> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-founder-gone-action|${spaceId}|${deviceId}|${action}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/founder-gone-action`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ device_id: deviceId, action, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
-    });
-    // 404 = der Server kennt das Haus nicht (keine Abo-Zeile) — dann gibt es dort
-    // auch nichts zu entscheiden, das gilt als erledigt.
-    return res.ok || res.status === 404;
-  } catch {
-    return false;
-  }
+  return houseServer('pushFounderGoneAction', { ...serverArgs(auth), spaceId: houseText(spaceId), deviceId: houseText(deviceId), action: houseText(action) }, serverRules(auth));
 }
 
 const GONE_ACTION_MIRROR_KEY = localKey("aregoland_space_gone_action_mirror", {
   stays: "transport",
   why: "Zuletzt an den Server gespiegelter Wert, damit nicht jeder Takt erneut sendet.",
 });
+// 4009a: kept by the core (`core/src/cards/house/server/`); declared here for the door.
+void GONE_ACTION_MIRROR_KEY;
 
 /**
  * Spiegelt nur, wenn der Server-Stand vom lokalen abweicht — gemerkt wird der
@@ -319,15 +260,7 @@ const GONE_ACTION_MIRROR_KEY = localKey("aregoland_space_gone_action_mirror", {
 export async function maybeMirrorFounderGoneAction(
   spaceId: string, deviceId: string, action: 'transfer' | 'dissolve', auth: SpaceOwnerAuth,
 ): Promise<void> {
-  let map: Record<string, string> = {};
-  try { map = JSON.parse(readLocal(GONE_ACTION_MIRROR_KEY) ?? '{}'); } catch { map = {}; }
-  if (map[spaceId] === action) return;
-  if (!await pushFounderGoneAction(spaceId, deviceId, action, auth)) return;
-  // 2912w: re-read after the await — another house's entry written meanwhile stays.
-  let fresh: Record<string, string> = {};
-  try { fresh = JSON.parse(readLocal(GONE_ACTION_MIRROR_KEY) ?? '{}'); } catch { fresh = {}; }
-  fresh[spaceId] = action;
-  writeLocal(GONE_ACTION_MIRROR_KEY, JSON.stringify(fresh));
+  await houseServer('maybeMirrorFounderGoneAction', { ...serverArgs(auth), spaceId: houseText(spaceId), deviceId: houseText(deviceId), action: houseText(action) }, serverRules(auth), true);
 }
 
 /**
@@ -336,14 +269,7 @@ export async function maybeMirrorFounderGoneAction(
  * the server replies 404 like an unknown path, and this returns [].
  */
 export async function fetchPublicTags(): Promise<string[]> {
-  try {
-    const res = await fetch(`${BASE}/spaces/tags`, { headers: spaceReadHeaders() });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.tags ?? [];
-  } catch {
-    return [];
-  }
+  return houseServer('fetchPublicTags', serverArgs(undefined, getSessionToken()), serverRules());
 }
 
 // ── Stiller Heartbeat (alle 3 Tage) ──────────────────────────────────────────
@@ -353,17 +279,11 @@ const HEARTBEAT_KEY = localKey("aregoland_space_heartbeats", {
   stays: "transport",
   why: "Zeitpunkt des letzten Haus-Lebenszeichens an den Server.",
 });
-const HEARTBEAT_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000; // 3 Tage
+// 4009a: kept by the core (`core/src/cards/house/server/`); declared here for the door.
+void HEARTBEAT_KEY;
 
-interface HeartbeatMap { [spaceId: string]: string }
 
-function loadHeartbeats(): HeartbeatMap {
-  try { return JSON.parse(readLocal(HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
-}
 
-function saveHeartbeats(map: HeartbeatMap) {
-  writeLocal(HEARTBEAT_KEY, JSON.stringify(map));
-}
 
 /**
  * 2955fb: what the directory was last told about each house — a digest of the
@@ -376,19 +296,15 @@ const HEARTBEAT_LISTING_KEY = localKey("aregoland_space_heartbeat_listing", {
   stays: "transport",
   why: "Prüfsumme dessen, was das Verzeichnis zuletzt über das eigene Haus erfahren hat.",
 });
+// 4009a: kept by the core (`core/src/cards/house/server/`); declared here for the door.
+void HEARTBEAT_LISTING_KEY;
 
-function loadListingDigests(): HeartbeatMap {
-  try { return JSON.parse(readLocal(HEARTBEAT_LISTING_KEY) ?? '{}'); } catch { return {}; }
-}
 
 /** Short, stable digest of the fields the directory lists (no content leaves the device through it). */
 export function heartbeatListingDigest(data: {
   name: string; beschreibung: string; sprache: string; tags: string[]; fsk: number; join_identity?: string;
 }): string {
-  const text = JSON.stringify([data.name, data.beschreibung, data.sprache, [...data.tags].sort(), data.fsk, data.join_identity ?? '']);
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
-  return h.toString(36) + ':' + text.length.toString(36);
+  return houseValue<string>(houseAsk<string | null>('server', { q: 'heartbeatListingDigest', at: houseText(Date.now()), data: houseText(data) }));
 }
 
 /** Prüft ob ein Heartbeat fällig ist und sendet ihn ggf. */
@@ -403,30 +319,11 @@ export async function maybeHeartbeat(data: {
   // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe — wird beim 3-Tage-
   // Heartbeat mit-aktualisiert, damit eine geänderte FSK im Listing nachzieht.
   fsk: number;
-  // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren, damit
-  // eine geänderte Regel im Listing nachzieht (analog FSK).
+  // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren.
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
 }, auth: SpaceOwnerAuth): Promise<{ alId: string | null; fskLevels: FskLevel[] | null }> {
-  const map = loadHeartbeats();
-  const last = map[data.space_id];
-  const digest = heartbeatListingDigest(data);
-  // 2955fb: a changed listing goes out at once; an unchanged one keeps the 3-day rhythm.
-  const listingUnchanged = loadListingDigests()[data.space_id] === digest;
-  if (listingUnchanged && last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return { alId: null, fskLevels: null };
-
-  const { ok, al_id, fskLevels } = await registerPublicSpace(data, auth);
-  if (ok) {
-    // 2912w: re-read after the await (parallel houses must not undo each other).
-    const fresh = loadHeartbeats();
-    fresh[data.space_id] = new Date().toISOString();
-    saveHeartbeats(fresh);
-    const digests = loadListingDigests();
-    digests[data.space_id] = digest;
-    writeLocal(HEARTBEAT_LISTING_KEY, JSON.stringify(digests));
-  }
-  // Aufgabe 359: AL-H-ID zurückgeben, damit der Aufrufer sie lokal halten kann.
-  // 1140: dazu die Stufen-Menge, die der Server gespeichert hat.
-  return ok ? { alId: al_id, fskLevels } : { alId: null, fskLevels: null };
+  // Aufgabe 359: the AL-H id comes back for the caller to keep; 1140: and the level set.
+  return houseServer('maybeHeartbeat', { ...serverArgs(auth), data: houseText(data) }, serverRules(auth), true);
 }
 
 // ── Beitrittsanfragen ────────────────────────────────────────────────────────
@@ -1979,7 +1876,6 @@ export interface SpaceSubscriptionState {
   fsk_requestable?: FskLevel[];
 }
 
-const PAY_STATUSES: readonly SpaceSubscriptionState['pay_status'][] = ['trial', 'active', 'grace', 'suspended', 'deleted_pending'];
 
 /**
  * Server answer → `SpaceSubscriptionState`, checked instead of cast. `null` =
@@ -1987,30 +1883,9 @@ const PAY_STATUSES: readonly SpaceSubscriptionState['pay_status'][] = ['trial', 
  * Optional fields of the wrong type are dropped, never passed on.
  */
 export function parseSpaceSubscriptionState(raw: unknown, expectedSpaceId?: string): SpaceSubscriptionState | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const o = raw as Record<string, unknown>;
-  if (!PAY_STATUSES.includes(o.pay_status as SpaceSubscriptionState['pay_status'])) return null;
-  if (typeof o.space_id === 'string' && expectedSpaceId && o.space_id !== expectedSpaceId) return null;
-  const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-  const levels = (v: unknown): FskLevel[] | undefined =>
-    (Array.isArray(v) ? (v.filter((x) => typeof x === 'number' && Number.isFinite(x)) as FskLevel[]) : undefined);
-  const out: SpaceSubscriptionState = {
-    space_id: typeof o.space_id === 'string' ? o.space_id : (expectedSpaceId ?? ''),
-    gruender_id: typeof o.gruender_id === 'string' ? o.gruender_id : '',
-    paid_until: strOrNull(o.paid_until),
-    auto_renew: o.auto_renew === true,
-    pay_status: o.pay_status as SpaceSubscriptionState['pay_status'],
-  };
-  if ('founder_gone_at' in o) out.founder_gone_at = strOrNull(o.founder_gone_at);
-  if ('grace_ends_at' in o) out.grace_ends_at = strOrNull(o.grace_ends_at);
-  if ('al_id' in o) out.al_id = strOrNull(o.al_id);
-  const fl = levels(o.fsk_levels);
-  if (fl) out.fsk_levels = fl;
-  if (typeof o.fsk === 'number' && Number.isFinite(o.fsk)) out.fsk = o.fsk;
-  if (typeof o.fsk_approved === 'boolean') out.fsk_approved = o.fsk_approved;
-  const fr = levels(o.fsk_requestable);
-  if (fr) out.fsk_requestable = fr;
-  return out;
+  return houseValue<SpaceSubscriptionState | null>(houseAsk<string | null>('server', {
+    q: 'parseSpaceSubscriptionState', at: houseText(Date.now()), raw: houseText(raw), expectedSpaceId: houseText(expectedSpaceId),
+  }));
 }
 
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,
@@ -2030,42 +1905,6 @@ export type SpaceAnchorResult =
   | { ok: true; state: SpaceSubscriptionState }
   | { ok: false; reason: SpaceAnchorFailureReason; status?: number; code?: string };
 
-/**
- * Aus der Server-Antwort wird der Grund, den der Gründer zu lesen bekommt.
- *
- * Sortiert wird NICHT nach HTTP-Status, sondern nach der Frage aus **P14**: wer
- * kann das auflösen? Ein 403 hat zwei völlig verschiedene Bedeutungen — „du bist
- * zu jung" (der Mensch holt sich seine Stufe) und „der Server führt einen
- * anderen Gründer". Beide als „verboten" zu zeigen wäre ein „geht nicht" ohne
- * Grund.
- *
- * `fremd` heißt dabei ausdrücklich NICHT „gestohlen". Dieselbe Antwort bekommt
- * der rechtmäßige **Erbe**, solange der Server den Anker noch nicht freigegeben
- * hat, und lokal sind die beiden Lagen nicht zu unterscheiden. Der angezeigte
- * Text sagt darum beides und behauptet keins von beiden (Card 6.112).
- *
- * Alles Unbekannte fällt bewusst nach unten — 403 ohne bekanntes Kürzel auf
- * `abgelehnt`, alles andere auf `nicht_erreichbar`. Ein unbekannter Fehler ist
- * kein Beleg dafür, dass das Haus jemand anderem gehört; `fremd` ist der einzige
- * Grund ohne Knopf, ihn zu raten wäre die schlimmere Falschaussage (**A17**:
- * ableiten ja, raten nie).
- */
-function anchorReason(status: number, code: string | null): SpaceAnchorFailureReason {
-  if (status === 403) {
-    if (code === 'fsk_zu_niedrig') return 'zu_jung';
-    // `fremd` wird POSITIV erkannt, nicht als Rest. Der Server sagt genau
-    // diesen einen Satz, wenn er einen anderen Gründer führt
-    // (`server.js`, Anker-Weg). Jedes andere 403 — ein Zwischenserver, ein
-    // künftiger Riegel, eine Antwort ohne lesbaren Körper — fällt auf
-    // `abgelehnt`: es ist eine Absage, aber kein Beleg dafür, dass jemand das
-    // Haus hat. `fremd` behauptet genau das und ist der einzige Grund ohne
-    // Knopf; ihn zu raten wäre die schlimmere Falschaussage (**A17**).
-    return code === 'nicht der Gründer' ? 'fremd' : 'abgelehnt';
-  }
-  if (status === 401) return code === 'timestamp_skew' ? 'uhr_falsch' : 'abgelehnt';
-  if (status === 400) return 'abgelehnt';
-  return 'nicht_erreichbar';
-}
 
 /**
  * Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen).
@@ -2102,123 +1941,26 @@ export async function initSpaceSubscription(
     founderOf?: string;
   } = {},
 ): Promise<SpaceAnchorResult> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-sub-init|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) {
-      // Das Fehler-Kürzel des Servers, wenn es eins gibt. Es ist die einzige
-      // Stelle, an der `zu_jung` von `fremd` zu unterscheiden ist — fehlt es
-      // (Alt-Server, leerer Body), bleibt es beim gröberen Grund.
-      const code = await res.json().then(j => (j && typeof j === 'object' && typeof j.error === 'string' ? j.error : null)).catch(() => null);
-      let reason = anchorReason(res.status, code);
-      // 2942bb: the server renews the founder's own house at any level (only
-      // founding a NEW house needs space:create). A „too young" on a house that
-      // is already anchored can only come from an older server — it is a
-      // refusal, never „your level is not enough for this house" (that text
-      // would tell the founder his registered house was never registered).
-      if (reason === 'zu_jung' && opts.anchoredBefore) reason = 'abgelehnt';
-      noteSpaceAnchorFailure(spaceId, spaceName, reason, res.status, code ?? undefined);
-      return { ok: false, reason, status: res.status, ...(code ? { code } : {}) };
-    }
-    const json = await res.json();
-    // Eine Antwort, die kein Objekt ist, ist kein Anker. Im Zweifel bleibt der
-    // sichere Zustand stehen, nicht der freiere (**P16**) — sonst hätte ein
-    // `null` vom Server denselben Ausgang wie ein gelungener Aufruf, und der
-    // Hinweis verschwände, ohne dass irgendwo eine Zeile steht.
-    if (!json || typeof json !== 'object') {
-      noteSpaceAnchorFailure(spaceId, spaceName, 'nicht_erreichbar', res.status);
-      return { ok: false, reason: 'nicht_erreichbar', status: res.status };
-    }
-    // 1099d: Tausch-Meldung ablegen wie im Verzeichnis-Pfad (`registerPublicSpace`).
-    // Die Antwort NENNT den Gründer, den der Server führt — also wird er
-    // gelesen, statt dem 200 zu glauben.
-    //
-    // Ohne diese Zeile hinge die ganze Zusicherung an EINEM Riegel: dem 403 am
-    // Server, den es erst seit 1273 gibt. Fällt der aus (Rückfall, ein älterer
-    // Server, ein Weg an ihm vorbei), käme ein `ok:true` zurück, der Hinweis
-    // würde weggeräumt, und der Gründer läse „alles in Ordnung", während sein
-    // Haus einem anderen gehört — genau der Befund, den dieser Hinweis
-    // schließen soll. Zwei Wege zu derselben Aussage, und der zweite liegt hier
-    // im Client, wo der Riegel nicht regressieren kann.
-    //
-    // `typeof`-Wache, weil ein Alt-Server das Feld weglassen könnte: fehlt es,
-    // bleibt es beim bisherigen Verhalten statt in einen falschen `fremd`-Alarm
-    // zu laufen (**A17**: ableiten ja, raten nie).
-    if (typeof json.gruender_id === 'string' && json.gruender_id !== gruenderId
-        && !(opts.founderOf && json.gruender_id === opts.founderOf)) {
-      noteSpaceAnchorFailure(spaceId, spaceName, 'fremd', res.status);
-      return { ok: false, reason: 'fremd', status: res.status };
-    }
-    if (json.al_id_forced) {
-      noteForcedSpaceAlIdNotice(spaceId, spaceName, json.al_id_forced, json.al_id ?? null);
-    }
-    // Der Anker steht — ein etwaiger alter Hinweis hat sich damit erledigt.
-    clearSpaceAnchorFailure(spaceId);
-    const state = parseSpaceSubscriptionState(json, spaceId);
-    if (!state) {
-      noteSpaceAnchorFailure(spaceId, spaceName, 'nicht_erreichbar', res.status);
-      return { ok: false, reason: 'nicht_erreichbar', status: res.status };
-    }
-    return { ok: true, state };
-  } catch {
-    // Netz weg, abgebrochene Verbindung, unlesbare Antwort. Kein Schlucken mehr:
-    // der Fehlschlag bleibt liegen und wird weiter versucht (**P16**).
-    noteSpaceAnchorFailure(spaceId, spaceName, 'nicht_erreichbar');
-    return { ok: false, reason: 'nicht_erreichbar' };
-  }
+  return houseServer('initSpaceSubscription', {
+    ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId), spaceName: houseText(spaceName), opts: houseText(opts),
+  }, serverRules(auth));
 }
 
 /** Aktuelle Pay-Daten eines Raums lesen (für Mitglieder + Gründer). */
 export async function fetchSpaceSubscription(spaceId: string): Promise<SpaceSubscriptionState | null> {
-  try {
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, { headers: spaceReadHeaders(spaceId) });
-    if (!res.ok) return null;
-    return parseSpaceSubscriptionState(await res.json(), spaceId);
-  } catch {
-    return null;
-  }
+  return houseServer('fetchSpaceSubscription', { ...serverArgs(undefined, hausSessionToken(spaceId)), spaceId: houseText(spaceId) }, serverRules());
 }
 
 /** Top-Up: 1 € auf das Raum-Abo. Gibt den neuen Stand zurück. */
 export async function paySpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<SpaceSubscriptionState | null> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-pay|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/pay`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return null;
-    return parseSpaceSubscriptionState(await res.json(), spaceId);
-  } catch {
-    return null;
-  }
+  return houseServer('paySpaceSubscription', { ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId) }, serverRules(auth));
 }
 
 /** Regler an/aus für das Raum-Abo. */
 export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, autoRenew: boolean, auth: SpaceOwnerAuth): Promise<SpaceSubscriptionState | null> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-autorenew|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/auto-renew`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, auto_renew: autoRenew, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return null;
-    return parseSpaceSubscriptionState(await res.json(), spaceId);
-  } catch {
-    return null;
-  }
+  return houseServer('setSpaceAutoRenew', {
+    ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId), autoRenew: houseText(autoRenew),
+  }, serverRules(auth));
 }
 
 // ── 182k (Weg C, Teil 1): Server-seitige Kanal-Zustell-Trennung ──────────────
@@ -2316,26 +2058,9 @@ export async function publishSpaceChannelAcl(
 
 /** FSK-Heartbeat senden (Client prüft alle 7 Tage; Server-Ablauffrist sind 30 Tage). */
 export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
-  return (await postFskHeartbeat(spaceId, gruenderId, auth)) === 'ok';
+  return houseServer('sendFskHeartbeat', { ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId) }, serverRules(auth));
 }
 
-/** 2955ea: `refused` = the server answered for good (no hand approval, revoked, not the founder). */
-async function postFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<'ok' | 'refused' | 'failed'> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `fsk-heartbeat|${spaceId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/fsk/heartbeat`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ space_id: spaceId, gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (res.ok) return 'ok';
-    return res.status === 403 || res.status === 404 || res.status === 410 ? 'refused' : 'failed';
-  } catch {
-    return 'failed';
-  }
-}
 
 /** Antwort von `GET /fsk/status/:id` (6.49). */
 /**
@@ -2355,19 +2080,6 @@ export interface FskFloor {
   byReport: boolean;
 }
 
-function readFskFloor(raw: unknown): FskFloor | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const f = raw as Record<string, unknown>;
-  const level = normalizeFskLevels(f.level)?.[0];
-  const from = normalizeFskLevels(f.from)?.[0];
-  if (level === undefined || from === undefined || typeof f.set_at !== 'string') return null;
-  return {
-    level, from, setAt: f.set_at,
-    category: typeof f.category === 'string' ? f.category : 'other',
-    reason: typeof f.reason === 'string' ? f.reason.slice(0, 2000) : '',
-    byReport: f.by_report === true,
-  };
-}
 
 export interface FskApprovalStatus {
   /** true = das Haus darf unter FSK 18 (Hand-Freigabe + frisches Lebenszeichen). */
@@ -2415,69 +2127,41 @@ export interface FskApprovalStatus {
 export async function fetchFskStatus(
   spaceId: string, gruenderId: string, auth: SpaceOwnerAuth,
 ): Promise<FskApprovalStatus | null> {
-  if (!spaceId || !gruenderId) return null;
-  try {
-    const ts = Date.now();
-    const canonical = `fsk-status|${spaceId}|${gruenderId}|${ts}`;
-    const sig = await signData(auth.signingKey, canonical);
-    // 3642at: the proof in headers, not in the address (2955cq); the id stays
-    // in the query, it is no secret.
-    const params = new URLSearchParams({ gruender_id: gruenderId });
-    const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`, {
-      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data || typeof data !== 'object') return null;
-    const fsk_stufe = typeof data.fsk_stufe === 'number' ? data.fsk_stufe : 18;
-    return {
-      approved: !!data.approved,
-      fsk_stufe,
-      fsk_stufen: normalizeFskLevels(data.fsk_stufen) ?? normalizeFskLevels(fsk_stufe) ?? [18],
-      letzter_heartbeat: typeof data.letzter_heartbeat === 'string' ? data.letzter_heartbeat : null,
-      revoked: !!data.revoked,
-      floor: readFskFloor(data.aregoland_floor),
-    };
-  } catch {
-    return null;
-  }
+  return houseServer('fetchFskStatus', { ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId) }, serverRules(auth));
 }
 
 const FSK_HEARTBEAT_KEY = localKey("aregoland_fsk_heartbeats", {
   stays: "transport",
   why: "Zeitpunkt des letzten Stufen-Lebenszeichens je Haus.",
 });
-const FSK_HEARTBEAT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // alle 7 Tage prüfen
+// 4009a: kept by the core (`core/src/cards/house/server/`); declared here for the door.
+void FSK_HEARTBEAT_KEY;
 // 2955ea: after a refusal (no approval row, revoked, not the founder) ask again
 // only after this pause — an approval set by hand later is picked up within it.
-const FSK_HEARTBEAT_REFUSED_RETRY_MS = 60 * 60 * 1000;
 const fskHeartbeatRefusedAt = new Map<string, number>();
 const fskHeartbeatInFlight = new Set<string>();
 
 /** Prüft ob ein FSK-Heartbeat fällig ist und sendet ihn ggf. */
 export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<void> {
-  const map: Record<string, string> = (() => {
-    try { return JSON.parse(readLocal(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
-  })();
-  const last = map[spaceId];
-  if (last && Date.now() - new Date(last).getTime() < FSK_HEARTBEAT_INTERVAL_MS) return;
-  // 2955ea: a house without a hand approval answers 404 for good. Only a success
-  // was remembered, so every render of the house asked again (measured: every
-  // ~5 s, 28 times in one run). A refusal now holds the next try back too.
-  const refusedAt = fskHeartbeatRefusedAt.get(spaceId);
-  if (refusedAt && Date.now() - refusedAt < FSK_HEARTBEAT_REFUSED_RETRY_MS) return;
-  if (fskHeartbeatInFlight.has(spaceId)) return;
-  fskHeartbeatInFlight.add(spaceId);
-  let result: 'ok' | 'refused' | 'failed';
-  try { result = await postFskHeartbeat(spaceId, gruenderId, auth); } finally { fskHeartbeatInFlight.delete(spaceId); }
-  if (result === 'refused') fskHeartbeatRefusedAt.set(spaceId, Date.now());
-  if (result === 'ok') {
-    // 2912w: re-read after the await (parallel houses must not undo each other).
-    let fresh: Record<string, string> = {};
-    try { fresh = JSON.parse(readLocal(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { fresh = {}; }
-    fresh[spaceId] = new Date().toISOString();
-    writeLocal(FSK_HEARTBEAT_KEY, JSON.stringify(fresh));
+  // The hour a refused house rests and the call in flight are this run's memory.
+  let mine = false;
+  const rules = serverRules(auth);
+  const sign = rules.sign as (canonical: string) => Promise<string | null>;
+  rules.sign = (canonical: string) => {
+    mine = true;
+    fskHeartbeatInFlight.add(spaceId);
+    return sign(canonical);
+  };
+  let result: 'ok' | 'refused' | 'failed' | undefined;
+  try {
+    result = await houseServer('maybeFskHeartbeat', {
+      ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId),
+      refusedAt: houseText(fskHeartbeatRefusedAt.get(spaceId)), inFlight: houseText(fskHeartbeatInFlight.has(spaceId)),
+    }, rules, true);
+  } finally {
+    if (mine) fskHeartbeatInFlight.delete(spaceId);
   }
+  if (result === 'refused') fskHeartbeatRefusedAt.set(spaceId, Date.now());
 }
 
 /**
@@ -2492,7 +2176,7 @@ export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, aut
  * Gründer bekommt eine Absage, die er sich nicht erklären kann (1103p).
  */
 export function isEmailShaped(value: string): boolean {
-  return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(value.trim());
+  return houseValue<boolean>(houseAsk<string | null>('server', { q: 'isEmailShaped', at: houseText(Date.now()), value: houseText(value) }));
 }
 
 /**
@@ -2516,26 +2200,9 @@ export async function setSpaceFskLevels(
   levels: FskLevel[],
   auth: SpaceOwnerAuth,
 ): Promise<{ ok: true; fsk_stufen: FskLevel[] } | { ok: false; error: string }> {
-  try {
-    const menge = normalizeFskLevels(levels);
-    if (!menge) return { ok: false, error: 'fsk_levels_invalid' };
-    const timestamp = Date.now();
-    const canonical = `space-fsk-set|${spaceId}|${gruenderId}|${timestamp}|${JSON.stringify(menge)}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/fsk/space-set`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        space_id: spaceId, gruender_id: gruenderId, fsk_stufen: menge,
-        signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
-    return { ok: true, fsk_stufen: normalizeFskLevels(json.fsk_stufen) ?? menge };
-  } catch {
-    return { ok: false, error: 'offline' };
-  }
+  return houseServer('setSpaceFskLevels', {
+    ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId), levels: houseText(levels),
+  }, serverRules(auth));
 }
 
 // 3404 (Aras 3404f): `lookupIsChild`/`enrichSpaceIsChild` are gone. No device
@@ -2591,16 +2258,7 @@ export interface FounderTransferRequest {
  * mehr Gründer und muss den Ausgang trotzdem lesen können (**S11**).
  */
 export async function fetchFounderTransfer(spaceId: string): Promise<FounderTransferRequest | null> {
-  try {
-    const res = await fetch(`${BASE}/space-founder-transfer?space_id=${encodeURIComponent(spaceId)}`, {
-      headers: spaceReadHeaders(spaceId),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.request ?? null;
-  } catch {
-    return null;
-  }
+  return houseServer('fetchFounderTransfer', { ...serverArgs(undefined, hausSessionToken(spaceId)), spaceId: houseText(spaceId) }, serverRules());
 }
 
 /**
@@ -2626,22 +2284,7 @@ export async function submitFounderTransferRequest(data: {
   | { ok: true; request_id: number }
   | { ok: false; error: string; fields?: string[]; field?: string }
 > {
-  try {
-    const timestamp = Date.now();
-    const canonical =
-      `space-founder-transfer-request|${data.space_id}|${data.gruender_id}|${data.neuer_gruender_id}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/space-founder-transfer-request`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}`, fields: json.fields, field: json.field };
-    return { ok: true, request_id: json.request_id };
-  } catch {
-    return { ok: false, error: 'network_error' };
-  }
+  return houseServer('submitFounderTransferRequest', { ...serverArgs(auth), data: houseText(data) }, serverRules(auth));
 }
 
 /** 3301 (U1b): what the server answers a founder's continuation. */
@@ -2668,30 +2311,11 @@ export async function continueFounderOnServer(
   from: ({ deviceId: string } & SpaceOwnerAuth) | { deviceId: string; signingKey?: undefined },
   to: { deviceId: string } & SpaceOwnerAuth,
 ): Promise<FounderContinueAnswer> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-founder-continue|${spaceId}|${from.deviceId}|${to.deviceId}|${timestamp}`;
-    const [old_signature, new_signature] = await Promise.all([
-      from.signingKey ? signData(from.signingKey, canonical) : Promise.resolve(null),
-      signData(to.signingKey, canonical),
-    ]);
-    const res = await fetch(`${BASE}/space-founder-continue`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        space_id: spaceId, old_id: from.deviceId, new_id: to.deviceId, timestamp,
-        ...(old_signature ? { old_signature, old_public_key_jwk: (from as SpaceOwnerAuth).publicKeyJwk } : {}),
-        new_signature, new_public_key_jwk: to.publicKeyJwk,
-      }),
-    });
-    const data = await res.json().catch(() => ({})) as { ok?: boolean; approval?: unknown; error?: unknown };
-    if (res.ok && data?.ok && data.approval && typeof data.approval === 'object') {
-      return { ok: true, approval: data.approval as import('@/app/lib/founder-transfer-approval').FounderTransferApproval };
-    }
-    return { ok: false, error: typeof data?.error === 'string' ? data.error : `http_${res.status}` };
-  } catch {
-    return { ok: false, error: 'network_error' };
-  }
+  const old = from.signingKey ? (from as SpaceOwnerAuth) : undefined;
+  return houseServer('continueFounderOnServer', {
+    ...serverArgs(to), spaceId: houseText(spaceId), oldKey: houseText(old?.publicKeyJwk),
+    from: houseText({ deviceId: from.deviceId, signs: !!old }), to: houseText({ deviceId: to.deviceId }),
+  }, serverRules(to, old));
 }
 
 /**
@@ -2705,24 +2329,9 @@ export async function continueFounderOnServer(
 export async function withdrawFounderTransfer(
   spaceId: string, requestId: number, gruenderId: string, auth: SpaceOwnerAuth,
 ): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-founder-transfer-withdraw|${spaceId}|${requestId}|${gruenderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/space-founder-transfer-withdraw`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        space_id: spaceId, request_id: requestId, gruender_id: gruenderId,
-        signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
-    return { ok: true };
-  } catch {
-    return { ok: false, error: 'network_error' };
-  }
+  return houseServer('withdrawFounderTransfer', {
+    ...serverArgs(auth), spaceId: houseText(spaceId), requestId: houseText(requestId), gruenderId: houseText(gruenderId),
+  }, serverRules(auth));
 }
 
 /**
@@ -2740,22 +2349,7 @@ export async function withdrawFounderTransfer(
 export async function acceptFounderTransfer(
   spaceId: string, requestId: number, deviceId: string, auth: SpaceOwnerAuth,
 ): Promise<{ ok: true; uebergabe: import('./space-role-signature').FounderTransfer | null } | { ok: false; error: string }> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-founder-transfer-accept|${spaceId}|${requestId}|${deviceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/space-founder-transfer-accept`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        space_id: spaceId, request_id: requestId, device_id: deviceId,
-        signature, timestamp, public_key_jwk: auth.publicKeyJwk,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
-    return { ok: true, uebergabe: json.uebergabe ?? null };
-  } catch {
-    return { ok: false, error: 'network_error' };
-  }
+  return houseServer('acceptFounderTransfer', {
+    ...serverArgs(auth), spaceId: houseText(spaceId), requestId: houseText(requestId), deviceId: houseText(deviceId),
+  }, serverRules(auth));
 }
