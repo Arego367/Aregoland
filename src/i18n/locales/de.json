@@ -8992,6 +8992,14 @@
             "queues": "Wartende Kreis-Räume stimmen"
           }
         },
+        "house-sync-core": {
+          "title": "Haus: Abgleich-Regeln im Kern",
+          "steps": {
+            "audience": "Chats gehen nur an ihre Leser",
+            "merge": "Chat-Liste wird vereinigt, ohne Vorschau und Zukunftszeit",
+            "roster": "Entfernte bleiben draußen, der Gründer bleibt"
+          }
+        },
         "discover-categories": {
           "title": "Entdecken: Kategorien-Wahl",
           "steps": {

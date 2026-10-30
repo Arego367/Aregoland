@@ -85,6 +85,10 @@ pub const SCENARIOS: &[Row] = &[
     // 3749e: also '11.*' — a sheet touching card 11 as a whole is covered only by a
     // scenario that names the whole card (3461dk); this one runs the card's core part.
     row("connection.circle-core", "connection", &[], &["11.1", "11.51", "11.53", "11.*"], &["tile", "news", "queues"], None),
+    // 4007i: '6.*' — a sheet touching card 6 as a whole is covered only by a
+    // scenario that names the whole card (3461dk); this one runs the house
+    // sync's rules on the core (6.141, part 2b).
+    row("connection.house-sync-core", "connection", &[], &["6.141", "6.*"], &["audience", "merge", "roster"], None),
     // '10.*': a sheet touching card 10 as a whole is covered only by a scenario
     // that names the whole card (3461dk); this one runs the card's core parts.
     row("connection.cloud-core", "connection", &[], &["10.*", "10.41", "10.42", "10.43", "10.44", "10.45", "10.47", "10.48"], &["restore", "listing", "parts", "offload", "answer", "cut"], None),

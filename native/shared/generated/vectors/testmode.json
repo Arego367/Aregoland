@@ -26137,6 +26137,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-sync-core",
+            "st": "reihe"
+          },
+          {
             "id": "connection.cloud-core",
             "st": "reihe"
           },
@@ -26537,6 +26541,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-sync-core",
+            "st": "reihe"
+          },
+          {
             "id": "connection.cloud-core",
             "st": "reihe"
           },
@@ -26962,6 +26970,10 @@
           },
           {
             "id": "connection.circle-core",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.house-sync-core",
             "st": "reihe"
           },
           {
@@ -27362,6 +27374,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-sync-core",
+            "st": "reihe"
+          },
+          {
             "id": "connection.cloud-core",
             "st": "reihe"
           },
@@ -27748,6 +27764,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-sync-core",
+            "st": "reihe"
+          },
+          {
             "id": "connection.cloud-core",
             "st": "reihe"
           },
@@ -27923,6 +27943,7 @@
           "connection.pairing-guards",
           "connection.cooking",
           "connection.circle-core",
+          "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
           "connection.device-back",
@@ -27993,6 +28014,7 @@
           "connection.pairing-guards",
           "connection.cooking",
           "connection.circle-core",
+          "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
           "connection.device-back",
@@ -28063,6 +28085,7 @@
           "connection.pairing-guards",
           "connection.cooking",
           "connection.circle-core",
+          "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
           "connection.device-back",
@@ -28144,6 +28167,7 @@
           "connection.pairing-guards",
           "connection.cooking",
           "connection.circle-core",
+          "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
           "connection.device-back",
@@ -28236,6 +28260,7 @@
           "connection.pairing-guards",
           "connection.cooking",
           "connection.circle-core",
+          "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
           "connection.device-back",
@@ -30135,6 +30160,20 @@
         "tile",
         "news",
         "queues"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.house-sync-core",
+      "needs": [],
+      "sections": [
+        "6.141",
+        "6.*"
+      ],
+      "steps": [
+        "audience",
+        "merge",
+        "roster"
       ]
     },
     {

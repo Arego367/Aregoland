@@ -125,7 +125,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { getTemplate, loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
+import { filterChannelsForRecipient, getTemplate, loadSpaces, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel } from '@/app/lib/spaces-domain';
 import { fetchJoinRequests, initSpaceSubscription, type JoinRequest } from '@/app/lib/spaces-api';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular } from '@/app/lib/moment-media-receive';
@@ -2551,6 +2551,72 @@ const circleCore = scenarioOf({
 });
 
 /**
+ * 4007i (card 6): the house sync's rules on this device's core (start module,
+ * 6.141 part 2b). A chat goes only to a reader of it — a guest gets no chat
+ * of a role, and the founder none he is not a reader of (no founder bypass,
+ * 1173b); a guest may not change the chat list, a role with „Chats verwalten"
+ * may; a received chat list is a union, never carries a preview and never a
+ * time from the future; a removed member stays out, the founder never, and a
+ * child flag never comes from the wire. Pure: made-up houses, nothing of the
+ * person's is read or written.
+ */
+const houseSyncCore = scenarioOf({
+  id: 'connection.house-sync-core',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    if (!appCoreStarted()) throw new Error('the start module of the core is not running');
+    const nonce = newNonce();
+    const [A, B, C] = ['a', 'b', 'c'].map((x) => `testlauf-${nonce}-${x}`);
+    const now = Date.now();
+    const at = new Date(now).toISOString();
+    const far = '9999-01-01T00:00:00.000Z';
+    const members = [
+      { deviceId: A, role: 'founder', roles: ['founder'] },
+      { deviceId: B, role: 'Helfer', roles: ['Helfer'] },
+      { deviceId: C, role: 'guest', roles: ['guest'] },
+    ];
+    const chat = (id: string, readRoles: string[], extra: Partial<SpaceChannel> = {}): SpaceChannel =>
+      ({ id, spaceId: `testlauf-${nonce}`, name: id, isGlobal: id === 'global', readRoles, writeRoles: [], createdAt: at, unreadCount: 0, ...extra });
+    await ctx.step('audience', async () => {
+      const chats = [chat('global', []), chat('helfer', ['Helfer']), chat('beide', ['founder', 'Helfer'])];
+      const ids = (to: string) => filterChannelsForRecipient(chats, to, members as never).map((c) => c.id).join(',');
+      if (ids(C) !== 'global') throw new Error(`a guest gets ${ids(C)}`);
+      if (ids(A) !== 'global,beide') throw new Error(`the founder gets ${ids(A)}`);
+      const may = (from: string) => spaceSyncSenderMay(spaceSyncSenderAuthority({
+        members: members as never,
+        customRoles: [{ id: 'helfer', name: 'Helfer', color: '#888888', permissions: { manageChats: true } }] as never,
+        founderId: A, senderDeviceId: from, myDeviceId: A,
+      }), 'channels');
+      if (!may(B)) throw new Error('a role with „Chats verwalten" may not change the chat list');
+      if (may(C)) throw new Error('a guest may change the chat list');
+    });
+    await ctx.step('merge', async () => {
+      const merged = mergeSpaceChannels([chat('global', [])], [chat('global', []), chat('neu', ['Helfer'], { lastMessage: 'geschmuggelt', lastMessageTime: far })], now);
+      if (merged.map((c) => c.id).join(',') !== 'global,neu') throw new Error(`the union holds ${merged.map((c) => c.id).join(',')}`);
+      const neu = merged[1];
+      if (neu.lastMessage !== undefined) throw new Error('a preview came from the wire');
+      const t = Date.parse(neu.lastMessageTime ?? '');
+      if (!(t <= now + 60 * 60_000)) throw new Error(`a time from the future was taken: ${neu.lastMessageTime}`);
+    });
+    await ctx.step('roster', async () => {
+      const r = mergeSpaceRoster(
+        { members: [{ deviceId: A, role: 'founder', roles: ['founder'] }, { deviceId: B, role: 'guest', roles: ['guest'] }] as never },
+        {
+          members: [{ deviceId: A, role: 'founder', roles: ['founder'] }, { deviceId: C, role: 'guest', roles: ['guest'], is_child: true }] as never,
+          removedMembers: [{ deviceId: B, removedAt: at }, { deviceId: A, removedAt: at }],
+        },
+        A, A,
+      );
+      const ids = r.members.map((m) => m.deviceId);
+      if (ids.includes(B)) throw new Error('a removed member stays');
+      if (!ids.includes(A)) throw new Error('the founder was removed');
+      if (!r.removedMembers.some((m) => m.deviceId === B)) throw new Error('the removal left no mark');
+      if (r.members.some((m) => (m as { is_child?: unknown }).is_child !== undefined)) throw new Error('a child flag came from the wire');
+    });
+  },
+});
+
+/**
  * 3835 (card 10): the cloud's rules on this device's core (cards module,
  * 10.39–10.48) — in this device's own bundle, on its own platform. A restore
  * never writes back the account secret, the age level or another device's
@@ -4572,6 +4638,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   pairingGuards,
   cooking,
   circleCore,
+  houseSyncCore,
   cloudCore,
   cloudIndex,
   deviceBack,
