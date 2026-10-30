@@ -283,7 +283,8 @@ fn copy(o: &JsObject<Jv>, k: &str) -> Jv {
 }
 
 /// `parseCalendarInvite`: an appointment invitation (a shielded one,
-/// `blocked`, keeps no title, note or place).
+/// `blocked`, keeps no title, note or place; a `viewer` one is shown without
+/// an answer — 4115r).
 pub fn invite(raw: Option<&Jv>) -> Option<Jv> {
     let o = obj(raw)?;
     let g = |k: &str| def(o.get(k));
@@ -294,6 +295,10 @@ pub fn invite(raw: Option<&Jv>) -> Option<Jv> {
         return None;
     }
     if g("blocked").is_some_and(|b| !matches!(b, Jv::Bool(_))) {
+        return None;
+    }
+    // 4115r: a group member who may only look at the entry (not invited).
+    if g("viewer").is_some_and(|b| !matches!(b, Jv::Bool(_))) {
         return None;
     }
     if given(g("title")).is_some_and(|t| !matches!(t, Jv::Str(_))) {
@@ -318,6 +323,11 @@ pub fn invite(raw: Option<&Jv>) -> Option<Jv> {
         put(&mut out, "address", text(g("address"), ADDRESS_MAX));
     } else {
         out.set("blocked", Jv::Bool(true));
+    }
+    // A viewer sees the whole entry (Aras 4115m) — never together with the
+    // old busy-only variant, which shows nothing to look at.
+    if !blocked && matches!(g("viewer"), Some(Jv::Bool(true))) {
+        out.set("viewer", Jv::Bool(true));
     }
     spread(&mut out, rec);
     if is_wire_id(g("splitFrom")) {

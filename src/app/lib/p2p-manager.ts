@@ -955,6 +955,12 @@ export interface CalendarInviteMessage extends AckablePacket {
   /** Privacy-Shield Voll (1179) — Markiert „Geblockt"-Variante (kein Title/Ort/Note, nur Zeitfenster). */
   blocked?: boolean;
   /**
+   * 4115r: the recipient is a group member who may only LOOK at the entry —
+   * not invited, so no answer is asked of them (Aras 4115m). Never together
+   * with `blocked`.
+   */
+  viewer?: boolean;
+  /**
    * 2944c #9: das Zeitfenster vollständig — Wiederholung, Spanne und
    * freie Dauer. Ohne sie sah der Eingeladene einer Serie nur den ersten Tag,
    * einer Spanne nur den ersten Tag und eine freie Dauer als 60 Minuten. Sie

@@ -177,7 +177,7 @@ export async function build() {
     };
     const inviteFields: Rec = {
       eventId: ['ev-2', rep('e', 200), '😀'], organizerDeviceId: ['o2'], date: ['2024-02-29', '2026-02-29', '0050-01-01'], startTime: ['00:00', '24:00'],
-      duration: ['15min', '30min', '1h', '2h', 'allday', '3h'], blocked: [true, 'true', 0, 1],
+      duration: ['15min', '30min', '1h', '2h', 'allday', '3h'], blocked: [true, 'true', 0, 1], viewer: [true, false, 'true', 1],
       title: [rep('t', 300), rep('t', 301), 'a' + rep('😀', 200), '  '], note: ['n', rep('n', 2001), ''], address: ['Hauptstr. 5', rep('a', 301)],
       organizerName: [rep('o', 201), 'Ölа'], splitFrom: ['ev-0', rep('s', 201), 'a\nb'], rrule: ['FREQ=DAILY', rep('A', 501)],
       exdates: [['2026-10-12'], Array.from({ length: 401 }, () => D)], skipDays: [['2026-10-06']], endDate: ['2026-10-07', shift(D, 62), shift(D, 3660)],
@@ -185,7 +185,7 @@ export async function build() {
     };
     packets.push(['invite', (r) => G.parseCalendarInvite(r), invite, inviteFields]);
     packets.push(['invite', (r) => G.parseCalendarInvite(r), { ...invite, blocked: true, note: 'secret', address: 'there', title: 'hidden' }, {
-      blocked: [false], title: [5, null], note: [5], splitFrom: ['ev-0'],
+      blocked: [false], title: [5, null], note: [5], splitFrom: ['ev-0'], viewer: [true],
     }]);
     packets.push(['invite', (r) => G.parseCalendarInvite(r), { eventId: 'e', date: D, startTime: '10:00', duration: '1h', organizerDeviceId: 'o' }, {
       rrule: [''], exdates: [[]], skipDays: [[]], endDate: [D, ''], spanMode: [null], customDurationMinutes: [null, 0], title: [undefined], organizerName: [undefined],

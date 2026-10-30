@@ -2611,6 +2611,131 @@
       "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
     },
     {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{\"\\u0000u\":1}}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":null}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":5}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{\"\\u0000n\":\"NaN\"}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{\"\\u0000n\":\"Infinity\"}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":true}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"viewer\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":false}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":[]}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":[\"x\"]}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{\"\\u0000\\u0000u\":1}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{\"\\u0000\\u0000n\":\"NaN\"}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":[[]]}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":{\"a\":{}}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"\\ud800\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"a\\u0000b\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"x\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":true}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"viewer\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":false}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":\"true\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"viewer\":1}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"]}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
       "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":{\"\\u0000u\":1},\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"]}}",
       "q": "invite",
       "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
@@ -4669,6 +4794,116 @@
       "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"splitFrom\":\"ev-0\"}}",
       "q": "invite",
       "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"blocked\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45,\"splitFrom\":\"ev-0\"}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\"}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"blocked\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{\"\\u0000u\":1}}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"blocked\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":null}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":\"\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":5}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{\"\\u0000n\":\"NaN\"}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{\"\\u0000n\":\"Infinity\"}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":true}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"blocked\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":false}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"blocked\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":[]}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":[\"x\"]}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{\"\\u0000\\u0000u\":1}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{\"\\u0000\\u0000n\":\"NaN\"}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":[[]]}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":{\"a\":{}}}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":\"\\ud800\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":\"a\\u0000b\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":\"x\"}}",
+      "q": "invite",
+      "ret": "{\"v\":null}"
+    },
+    {
+      "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\",\"viewer\":true}}",
+      "q": "invite",
+      "ret": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"blocked\":true,\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"customDurationMinutes\":45}}"
     },
     {
       "a": "{\"raw\":{\"_t\":\"calendar_invite\",\"eventId\":\"ev-1\",\"title\":\"hidden\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"custom\",\"customDurationMinutes\":45,\"organizerDeviceId\":\"org-dev\",\"organizerName\":\"Ola\",\"rrule\":\"FREQ=WEEKLY;BYDAY=MO\",\"exdates\":[\"2026-10-12\"],\"blocked\":true,\"note\":\"secret\",\"address\":\"there\"}}",
