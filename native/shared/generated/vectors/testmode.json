@@ -26229,6 +26229,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.room-tasks",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.series",
             "st": "reihe"
           },
@@ -26633,6 +26637,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.room-tasks",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.series",
             "st": "reihe"
           },
@@ -27070,6 +27078,10 @@
           },
           {
             "id": "calendar.task-form-cards",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.room-tasks",
             "st": "reihe"
           },
           {
@@ -27474,6 +27486,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.room-tasks",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.series",
             "st": "reihe"
           },
@@ -27864,6 +27880,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.room-tasks",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.series",
             "st": "reihe"
           },
@@ -27971,6 +27991,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
@@ -28042,6 +28063,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
@@ -28121,6 +28143,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
@@ -28203,6 +28226,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
@@ -28296,6 +28320,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
@@ -30787,6 +30812,21 @@
         "choice",
         "editing",
         "names"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.room-tasks",
+      "needs": [],
+      "sections": [
+        "5.53",
+        "5.79"
+      ],
+      "steps": [
+        "entry",
+        "ids",
+        "child",
+        "colour"
       ]
     },
     {

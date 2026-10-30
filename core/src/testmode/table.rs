@@ -141,6 +141,8 @@ pub const SCENARIOS: &[Row] = &[
     // 3770: card 5's occurrence model in the cards module — series, the
     // „Diesen und alle zukünftigen" cut, day pieces and their cap; the whole
     // card (5.*) moved its first part with it.
+    // 4024e: room tasks in the calendar on the core (5.53, part `rooms` 5.79).
+    row("calendar.room-tasks", "calendar", &[], &["5.53", "5.79"], &["entry", "ids", "child", "colour"], None),
     row("calendar.series", "calendar", &[], &["5", "5.*", "5.5", "5.5.1", "5.25", "5.26"], &["expand", "split", "span", "cap"], None),
     // 4020: card 5's shopping household on the core (5.62, 5.75), local only.
     row("calendar.shopping-household", "calendar", &[], &["5.62", "5.75"], &["roster", "ticks", "stranger", "refused"], None),

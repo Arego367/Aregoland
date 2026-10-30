@@ -110,6 +110,10 @@ import { dropLocal, lastLocalWriteRejection, localKey, measureLocalStore, readLo
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, whenCards } from '@/app/lib/core/app-core';
+import {
+  childRoomTaskToCalendarEvent, isRoomTaskChildEventId, isRoomTaskEventId, makeRoomTaskChildEventId, makeRoomTaskEventId,
+  mapRoomGradientToCalendarColor, parseRoomTaskChildEventId, parseRoomTaskEventId, roomTaskToCalendarEvent,
+} from '@/app/lib/calendar-room-tasks-bridge';
 import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending } from '@/app/lib/group-attachments';
 import { parseAttachmentStart } from '@/app/lib/day-wire-guard';
 import { askDay } from '@/app/lib/day-core';
@@ -925,6 +929,46 @@ const taskFormCards = scenarioOf({
     await ctx.step('names', async () => {
       const missing = TASK_FORM_CARD_KEYS.filter((k) => i18n.t(TASK_FORM_CARDS[k].nameKey).startsWith('day.'));
       if (missing.length) throw new Error(`cards without a name: ${missing.join()}`);
+    });
+  },
+});
+
+/**
+ * 4024e (card 5, 5.53/5.79): a room task with a due date as a read-only entry
+ * of the own and of a guardian's calendar, on this device's core (cards
+ * module, part `rooms`). The entry stands all day on the due date in the
+ * house's colour, a task without a due date makes none; the ids of both kinds
+ * go there and back (a task id may hold `:`), a child's id is never an own
+ * one; a house colour that only names a prototype is `teal`. Pure: made-up
+ * tasks and houses, nothing of the person's is read or written.
+ */
+const roomTasksCalendar = scenarioOf({
+  id: 'calendar.room-tasks',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const nonce = newNonce();
+    const task = { id: `testlauf-${nonce}:t`, title: 'Testlauf: Müll rausbringen', dueDate: '2026-11-03', status: 'open', assignedTo: ['ich'] };
+    const space = { id: `testlauf-${nonce}`, name: 'Testlauf-Haus', color: 'from-emerald-600 to-teal-500' };
+    await ctx.step('entry', async () => {
+      const ev = roomTaskToCalendarEvent({ task, space } as never);
+      if (!ev || ev.date !== '2026-11-03' || ev.duration !== 'allday' || ev.color !== 'green') throw new Error(`the entry is ${JSON.stringify(ev)}`);
+      if (roomTaskToCalendarEvent({ task: { ...task, dueDate: '' }, space } as never) !== null) throw new Error('a task without a due date shows');
+    });
+    await ctx.step('ids', async () => {
+      const id = makeRoomTaskEventId(space.id, task.id);
+      const p = parseRoomTaskEventId(id);
+      if (p?.spaceId !== space.id || p?.taskId !== task.id) throw new Error(`the id came back as ${JSON.stringify(p)}`);
+      const cid = makeRoomTaskChildEventId('kind', space.id, task.id);
+      if (isRoomTaskEventId(cid) || parseRoomTaskChildEventId(cid)?.childId !== 'kind') throw new Error('a child’s id is read as an own one');
+    });
+    await ctx.step('child', async () => {
+      const ev = childRoomTaskToCalendarEvent({ task, space, child: { childId: 'kind' } } as never);
+      if (!ev || !isRoomTaskChildEventId(ev.id)) throw new Error(`the child’s entry is ${JSON.stringify(ev)}`);
+    });
+    await ctx.step('colour', async () => {
+      if (mapRoomGradientToCalendarColor('from-constructor-500') !== 'teal') throw new Error('a prototype name became a colour');
+      if (mapRoomGradientToCalendarColor('#123456') !== '#123456') throw new Error('a hex colour was changed');
     });
   },
 });
@@ -4687,6 +4731,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   labelRemove,
   taskBehindCap,
   taskFormCards,
+  roomTasksCalendar,
   series,
   shoppingHousehold,
   taskNudge,

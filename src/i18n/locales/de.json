@@ -9396,6 +9396,15 @@
             "reveal": "Neue Aufgabe wird hinter der Zeile gefunden"
           }
         },
+        "room-tasks": {
+          "title": "Alltag: Raum-Aufgaben im Kalender",
+          "steps": {
+            "entry": "Aufgabe mit Fälligkeit steht ganztägig im Kalender",
+            "ids": "Eintrag führt zurück in Haus und Aufgabe",
+            "child": "Aufgabe des Kindes erscheint beim Verwalter",
+            "colour": "Hausfarbe wird zur Kalenderfarbe"
+          }
+        },
         "series": {
           "title": "Serien und Tagesstücke",
           "steps": {

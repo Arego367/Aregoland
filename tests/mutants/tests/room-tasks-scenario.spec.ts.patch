@@ -1,0 +1,11 @@
+--- a/src/app/lib/calendar-room-tasks-bridge.ts
++++ b/src/app/lib/calendar-room-tasks-bridge.ts
+@@ -125,7 +125,7 @@
+ 
+ /** An entry id as `{ spaceId, taskId }`, or `null`. */
+ export function parseRoomTaskEventId(id: string): { spaceId: string; taskId: string } | null {
+-  return askDay<{ spaceId: string; taskId: string } | null>('rooms', 'parse', { id: foreign(id, 1) });
++  return null; // mutant 4024e: an entry no longer leads back to its house and task
+ }
+ 
+ /**
