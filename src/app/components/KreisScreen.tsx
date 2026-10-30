@@ -1,6 +1,6 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Archive,
@@ -40,6 +40,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
+  Smile,
   Trash2,
   Unlink,
   UserCog,
@@ -108,8 +109,11 @@ import {
   loadKreisNews, takeKreisNews, pruneKreisNews, setKreisNewsViewing, KREIS_NEWS_KIDS,
   KREIS_NEWS_CHANGED_EVENT, KREIS_NEWS_LIVE_EVENT, KREIS_NEWS_AREA_LABEL, type KreisNewsArea, type KreisNewsLiveDetail,
 } from "@/app/lib/kreis-news";
-import TextField from "./TextField";
+import TextField, { type TextFieldElement } from "./TextField";
 import NumberField from "./NumberField";
+// Derselbe Emoji-Wähler wie im Chat, nachgeladen erst beim ersten Antippen
+// (4118) — siehe EmojiPicker.tsx, warum er nicht im Start-Bündel liegen darf.
+const EmojiPicker = lazy(() => import("./EmojiPicker"));
 import ProgressBar from "./ProgressBar";
 import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MediaLabel, MediaScrim } from "./MediaOverlay";
 import {
@@ -7393,10 +7397,26 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
   );
 }
 
-/** Kommentar-Eingabe der Vollansicht (Enter oder Knopf sendet). */
+/** Kommentar-Eingabe der Vollansicht (Enter oder Knopf sendet; Smiley-Knopf wie im Chat, 4118). */
 function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean | Promise<boolean> }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const inputRef = useRef<TextFieldElement>(null);
+  const insertEmoji = (emoji: { native: string }) => {
+    const native = emoji.native;
+    const el = inputRef.current;
+    // An der Schreibmarke einsetzen; ohne Feld (oder ohne Marke) ans Ende.
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const next = (text.slice(0, start) + native + text.slice(end)).slice(0, 500);
+    setText(next);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.selectionStart = el.selectionEnd = Math.min(start + native.length, next.length);
+      el.focus();
+    });
+  };
   const send = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -7405,19 +7425,40 @@ function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean | Pr
     void Promise.resolve(onSend(trimmed)).then((ok) => { if (ok) setText(""); });
   };
   return (
-    <div className="flex items-center gap-2">
-      <TextField
-        value={text}
-        onChange={setText}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); send(); } }}
-        placeholder={t("kreis.commentPlaceholder")}
-        ariaLabel={t("kreis.commentPlaceholder")}
-        maxLength={500}
-        className="flex-1 min-w-0"
-      />
-      <Button size="sm" disabled={!text.trim()} onClick={send} aria-label={t("kreis.commentSendAria")}>
-        {t("kreis.commentSend")}
-      </Button>
+    <div className="space-y-2">
+      {showEmojiPicker && (
+        <div className="flex justify-center">
+          <Suspense fallback={<div className="h-80 w-full max-w-sm rounded-2xl bg-surface" aria-hidden="true" />}>
+            <EmojiPicker onEmojiSelect={insertEmoji} />
+          </Suspense>
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <TextField
+          ref={inputRef}
+          value={text}
+          onChange={setText}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); send(); }
+            if (e.key === "Escape") setShowEmojiPicker(false);
+          }}
+          onFocus={() => setShowEmojiPicker(false)}
+          placeholder={t("kreis.commentPlaceholder")}
+          ariaLabel={t("kreis.commentPlaceholder")}
+          maxLength={500}
+          buttons={[{
+            icon: Smile,
+            label: t("chat.emoji.insert"),
+            onClick: () => setShowEmojiPicker((v) => !v),
+            pressed: showEmojiPicker,
+            side: "start",
+          }]}
+          className="flex-1 min-w-0"
+        />
+        <Button size="sm" disabled={!text.trim()} onClick={send} aria-label={t("kreis.commentSendAria")}>
+          {t("kreis.commentSend")}
+        </Button>
+      </div>
     </div>
   );
 }

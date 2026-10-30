@@ -434,6 +434,28 @@ const momentVideoCellular = scenarioOf({
 });
 
 /**
+ * 4118: the smiley button of the moment comment line opens the chat's emoji
+ * picker — the lazily loaded module has to load on this device, and the
+ * button and the line need their words. Nothing is written.
+ */
+const momentCommentEmoji = scenarioOf({
+  id: 'media.moment-comment-emoji',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await ctx.step('picker', async () => {
+      const picker = await import('@/app/components/EmojiPicker');
+      if (typeof picker.default !== 'function') throw new Error('the emoji picker did not load');
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['chat.emoji.insert', 'kreis.commentPlaceholder', 'kreis.commentSend']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+    });
+  },
+});
+
+/**
  * 4006 (card 11 11.20): the group attachments' record half runs in the core —
  * the head of an attachment on the line is read in its form only (a head of
  * four billion pieces or a foreign id lays no buffer), the sender is bound to
@@ -4725,6 +4747,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   picture,
   pictures,
   momentVideoCellular,
+  momentCommentEmoji,
   groupAttachment,
   calendarInvite,
   reminder,

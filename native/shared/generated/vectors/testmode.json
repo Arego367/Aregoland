@@ -26209,6 +26209,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -26617,6 +26621,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -27054,6 +27062,10 @@
           },
           {
             "id": "media.moment-video-cellular",
+            "st": "reihe"
+          },
+          {
+            "id": "media.moment-comment-emoji",
             "st": "reihe"
           },
           {
@@ -27462,6 +27474,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -27856,6 +27872,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -27986,6 +28006,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "media.moment-video-cellular",
+          "media.moment-comment-emoji",
           "media.group-attachment",
           "calendar.reminder",
           "calendar.label-remove",
@@ -28058,6 +28079,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "media.moment-video-cellular",
+          "media.moment-comment-emoji",
           "media.group-attachment",
           "calendar.reminder",
           "calendar.label-remove",
@@ -28137,6 +28159,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.moment-comment-emoji",
           "media.group-attachment",
           "calendar.invite",
           "calendar.reminder",
@@ -28220,6 +28243,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.moment-comment-emoji",
           "media.group-attachment",
           "calendar.invite",
           "calendar.reminder",
@@ -28314,6 +28338,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.moment-comment-emoji",
           "media.group-attachment",
           "calendar.invite",
           "calendar.reminder",
@@ -30726,6 +30751,18 @@
       ],
       "steps": [
         "rule",
+        "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.moment-comment-emoji",
+      "needs": [],
+      "sections": [
+        "11.9"
+      ],
+      "steps": [
+        "picker",
         "words"
       ]
     },

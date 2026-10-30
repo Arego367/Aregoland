@@ -1,0 +1,11 @@
+--- a/src/app/components/KreisScreen.tsx
++++ b/src/app/components/KreisScreen.tsx
+@@ -7449,7 +7449,7 @@
+           buttons={[{
+             icon: Smile,
+             label: t("chat.emoji.insert"),
+-            onClick: () => setShowEmojiPicker((v) => !v),
++            onClick: () => {}, // mutant 4118: the smiley opens nothing
+             pressed: showEmojiPicker,
+             side: "start",
+           }]}
