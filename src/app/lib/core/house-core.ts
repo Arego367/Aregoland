@@ -18,7 +18,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -112,4 +112,60 @@ export function houseSync<T>(op: string, args: Record<string, string | undefined
 /** A house sync answer that is JSON text, as a value (`null` = `undefined`). */
 export function houseSyncValue<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
   return houseValue<T>(houseSync<string | null>(op, args, rules));
+}
+
+/** One round of a part's batched questions: the answer, or what it needs. */
+type NeedRound = (answers: Record<string, unknown>) => unknown;
+
+function needs(done: unknown): HouseNeed[] | null {
+  return done && typeof done === "object" && "need" in done ? (done as { need: HouseNeed[] }).need : null;
+}
+
+function ruleOf(n: HouseNeed, rules: HouseSyncRules): (...a: unknown[]) => unknown {
+  const rule = (rules[n.fn] ?? SYNC_RULES[n.fn]) as ((...a: unknown[]) => unknown) | undefined;
+  if (!rule) throw new Error(`house line: no answer for ${n.fn}`);
+  return rule;
+}
+
+const argsOf = (n: HouseNeed) => n.args.map((a) => (a === null ? undefined : JSON.parse(a)));
+
+function answeredSync<T>(round: NeedRound, rules: HouseSyncRules): T {
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    const done = round(answers);
+    const need = needs(done);
+    if (!need) return done as T;
+    // `undefined` does not cross as JSON: `null`.
+    for (const n of need) answers[n.key] = ruleOf(n, rules)(...argsOf(n)) ?? null;
+  }
+}
+
+/**
+ * One question of the house sync's line (4008a, `core/src/cards/house/line/`):
+ * its op is the web function's name, its arguments JSON text (`houseText`).
+ * What only the web answers (`rules`: a caller's own rule, this device's id
+ * in a house, `Date.parse` beyond ISO) is given and it is asked again.
+ */
+export function houseLine<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
+  return answeredSync<T>((answers) => houseAsk<unknown>("line", { q: op, ...args, answers }), rules);
+}
+
+/** The same for an action of the line: it writes only once nothing is missing. */
+export function houseLineAct<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
+  return answeredSync<T>((answers) => houseAct<unknown>("line", { op, ...args, answers }), rules);
+}
+
+/**
+ * A question of the line whose answers the web gives asynchronously (the
+ * signature checks of `admitSpaceSync`). The core asks one at a time — each
+ * costs signature work — so the rounds follow the web's own order.
+ */
+export async function houseLineAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): Promise<T> {
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    const done = houseAsk<unknown>("line", { q: op, ...args, answers });
+    const need = needs(done);
+    if (!need) return done as T;
+    for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
+  }
 }

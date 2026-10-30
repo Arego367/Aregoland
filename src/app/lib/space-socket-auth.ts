@@ -35,6 +35,7 @@
 import type { UserIdentity } from '@/app/auth/identity';
 import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
+import { houseLine, houseText, houseValue } from '@/app/lib/core/house-core';
 
 // Der zwischengespeicherte Eigentums-Nachweis liegt seit 1378 in
 // `@/app/auth/ownership-proof` — einmal für die ganze App statt einmal je
@@ -53,28 +54,31 @@ import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 const AUTH_TIMEOUT_MS = 20_000;
 
 // 2955bq: the proof is bound to THIS line (its nonce, `getLineProof`).
+// 4008a: the frame is the core's (`core/src/cards/house/line/socket.rs`).
+// Die Haus-Leitung beobachtet niemanden und meldet keine Anwesenheit — sie
+// will nur in ihren Raum. `hideOnlineStatus` bleibt darum aus dem Rahmen: es
+// ist eine Einstellung des Menschen, die die Inbox-Verbindung trägt, und zwei
+// Leitungen dürfen sie nicht gegeneinander umlegen (1659: getragen wird das
+// vom Server, `nenntVersteckZustand` in `signaling-server/server.js`).
 async function buildAuthFrame(ws: WebSocket, identity: UserIdentity): Promise<Record<string, unknown> | null> {
   const proof = await getLineProof(ws, identity, 'auth');
   if (!proof) return null;
-  return {
-    type: 'auth',
-    ...proof,
-    // Die Haus-Leitung beobachtet niemanden und meldet keine Anwesenheit —
-    // sie will nur in ihren Raum. `hideOnlineStatus` bleibt darum aus dem
-    // Rahmen: es ist eine Einstellung des Menschen, die die Inbox-Verbindung
-    // trägt, und zwei Leitungen dürfen sie nicht gegeneinander umlegen.
-    //
-    // 1659: Bis dahin war das eine Annahme, und der Server hielt sie nicht.
-    // Sein `auth`-Zweig las das fehlende Feld als `false` und LÖSCHTE den
-    // Menschen damit aus `hiddenPresenceUsers` — wer ein Haus öffnete, war für
-    // Beobachter sichtbar, bis die nächste Inbox-Anmeldung ihn wieder versteckte
-    // (gemessen, 1659 Schritt A). Getragen wird die Annahme jetzt vom Server:
-    // nur eine ausdrückliche Aussage legt den Zustand um, Schweigen ändert
-    // nichts (`nenntVersteckZustand` in `signaling-server/server.js`,
-    // nachgehalten von `signaling-server/versteck-zweite-leitung.smoke.mjs`).
-    // Diese Leitung schweigt darum weiterhin bewusst — und darf es auch.
-    watchIds: [],
-  };
+  return houseValue<Record<string, unknown> | undefined>(houseLine<string | null>('spaceLineAuthFrame', { proof: houseText(proof) })) ?? null;
+}
+
+/** What one frame of the server means for the login (the core's answer). */
+interface AuthReply {
+  kind: 'none' | 'challenge' | 'refused' | 'ready' | 'error';
+  /** With `ready`: the session token and its lifetime as sent (JSON text, `null` = absent). */
+  token?: string;
+  ttl?: string | null;
+}
+
+/** Only the members the login reads cross into the core, not a whole chat frame. */
+function loginView(data: unknown): unknown {
+  if (!data || typeof data !== 'object') return data;
+  const m = data as Record<string, unknown>;
+  return { type: m.type, proven: m.proven, session_token: m.session_token, session_token_ttl_ms: m.session_token_ttl_ms };
 }
 
 /**
@@ -121,43 +125,33 @@ export function attachSpaceSocketAuth(
   else ws.addEventListener('open', sendAuth, { once: true });
 
   return (data: unknown): boolean => {
-    const msg = data as { type?: string; proven?: unknown; session_token?: unknown; session_token_ttl_ms?: unknown } | null;
-    if (!msg || typeof msg.type !== 'string') return false;
+    const reply = houseLine<AuthReply>('spaceLineAuthReply', { data: houseText(loginView(data)) });
     // 2955bq: the line's nonce — read by `getLineProof`, nothing for the caller.
-    if (msg.type === 'auth_challenge') return true;
-    if (msg.type === 'auth_ok') {
+    if (reply.kind === 'challenge') return true;
+    if (reply.kind === 'refused') {
       clearTimeout(frist);
-      // `auth_ok` heißt NICHT „Nachweis angenommen".
-      //
-      // Der Server antwortet auch einer Sitzung mit `auth_ok`, deren Kennung nur
-      // BEHAUPTET ist — er sagt das dann im Feld `proven` (1247, „der Zustand
-      // dieser Sitzung, ausgesprochen statt erraten"). Ein abgelehnter Nachweis
-      // schickt also keinen Fehler: ein Gerät, dessen Uhr um mehr als fünf
-      // Minuten falsch geht, bekäme ein fröhliches `auth_ok`, träte bei, und der
-      // Server machte die Leitung mit 4001 zu — ohne dass irgendwo etwas stünde
-      // und ohne dass jemand es erneut versucht (diese Leitungen verbinden sich
-      // nicht von selbst neu). Darum wird hier das Feld gelesen und nicht der
-      // Rahmen-Typ.
-      if (msg.proven !== true) {
-        // Ein abgelehnter Nachweis kann ein abgelaufener sein — den gemerkten
-        // wegwerfen, damit der nächste Anlauf frisch unterschreibt statt
-        // denselben alten Stempel erneut vorzulegen.
-        resetOwnershipProof();
-        console.warn('[space-socket-auth] Der Server hat den Eigentums-Nachweis nicht anerkannt (proven=false) — Haus-Leitung wird geschlossen. Häufigste Ursache: die Uhr des Geräts geht mehr als fünf Minuten falsch.');
-        zumachen();
-        return true;
-      }
-      // Den mitgelieferten Sitzungs-Nachweis ablegen (gleiche Begründung wie im
-      // Anruf-Weg, 1171e): ein Gerät hält mehrere Leitungen, und der Server gibt
-      // allen denselben Token. Wer als Erster nach dem Ablauf des alten anmeldet,
-      // bringt den neuen mit.
+      // `auth_ok` heißt NICHT „Nachweis angenommen": der Server antwortet auch
+      // einer Sitzung mit `auth_ok`, deren Kennung nur BEHAUPTET ist (1247,
+      // Feld `proven`). Ein Gerät, dessen Uhr mehr als fünf Minuten falsch
+      // geht, träte sonst bei und die Leitung ginge wortlos mit 4001 zu. Ein
+      // abgelehnter Nachweis kann ein abgelaufener sein — den gemerkten
+      // wegwerfen, damit der nächste Anlauf frisch unterschreibt.
+      resetOwnershipProof();
+      console.warn('[space-socket-auth] Der Server hat den Eigentums-Nachweis nicht anerkannt (proven=false) — Haus-Leitung wird geschlossen. Häufigste Ursache: die Uhr des Geräts geht mehr als fünf Minuten falsch.');
+      zumachen();
+      return true;
+    }
+    if (reply.kind === 'ready') {
+      clearTimeout(frist);
+      // Den mitgelieferten Sitzungs-Nachweis ablegen (1171e): ein Gerät hält
+      // mehrere Leitungen, und der Server gibt allen denselben Token.
       // 3301 (H2): the line is logged in as the identity this device is in the
       // Haus — a profile's token goes to its own slot, never the page's.
-      if (typeof msg.session_token === 'string' && msg.session_token) keepSessionTokenOf(identity.deviceId, msg.session_token, msg.session_token_ttl_ms);
+      if (typeof reply.token === 'string') keepSessionTokenOf(identity.deviceId, houseValue<string>(reply.token), houseValue<unknown>(reply.ttl ?? null));
       if (!ready) { ready = true; onReady(); }
       return true;
     }
-    if (msg.type === 'auth_error') {
+    if (reply.kind === 'error') {
       clearTimeout(frist);
       resetOwnershipProof();
       zumachen();

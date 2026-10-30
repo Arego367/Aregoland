@@ -19,33 +19,29 @@
  * (guest payload) says nothing.
  */
 
-import { ALL_FEATURES_ON, normalizeFeatures, type SpaceSyncGatedField } from "@/app/lib/spaces-domain";
-import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
+import type { SpaceSyncGatedField } from "@/app/lib/spaces-domain";
+import { houseLine, houseText } from "@/app/lib/core/house-core";
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The fields the rule reads — only they cross into the core (4008a). */
+const GATED_FIELDS = [
+  "name", "description", "template", "color", "tags", "visibility", "features",
+  "restrictReactions", "joinIdentityRequirement", "founderGoneAction",
+] as const;
 
+const fieldsOf = (v: unknown) => (v && typeof v === "object"
+  ? Object.fromEntries(GATED_FIELDS.map(k => [k, (v as Record<string, unknown>)[k]]))
+  : v);
+
+// 4008a: the rule is the core's (`core/src/cards/house/line/gated.rs`); the
+// caller's `may` is asked field by field, as before.
 export function syncLeavesGatedFieldsOpen(args: {
   local: Record<string, unknown> | undefined;
   incoming: Record<string, unknown>;
   may: (field: SpaceSyncGatedField) => boolean;
   strictlyNewer: boolean;
 }): boolean {
-  const { local, incoming, may } = args;
-  if (!args.strictlyNewer || !local) return false;
-  const has = (k: string) => incoming[k] !== undefined && incoming[k] !== null;
-  const differs = (k: string, norm: (v: unknown) => unknown) => has(k) && !same(norm(incoming[k]), norm(local[k]));
-  const str = (fallback: string) => (v: unknown) => (typeof v === "string" ? v : fallback);
-  if (!may("identity") && (
-    differs("name", str(""))
-    || differs("description", str(""))
-    || differs("template", str("community"))
-    || differs("color", str(""))
-  )) return true;
-  if (!may("tags") && differs("tags", v => (Array.isArray(v) ? v : []))) return true;
-  if (!may("visibility") && differs("visibility", str("private"))) return true;
-  if (!may("features") && differs("features", v => normalizeFeatures(v, ALL_FEATURES_ON))) return true;
-  if (!may("restrictReactions") && differs("restrictReactions", v => v === true)) return true;
-  if (!may("joinIdentity") && differs("joinIdentityRequirement", str("displayName"))) return true;
-  if (!may("founderGoneAction") && differs("founderGoneAction", normalizeFounderGoneAction)) return true;
-  return false;
+  const view = { local: fieldsOf(args.local), incoming: fieldsOf(args.incoming), strictlyNewer: args.strictlyNewer };
+  return houseLine<boolean>("syncLeavesGatedFieldsOpen", { args: houseText(view) }, {
+    may: (field: SpaceSyncGatedField) => args.may(field),
+  });
 }

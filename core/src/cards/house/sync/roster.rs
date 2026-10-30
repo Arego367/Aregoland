@@ -637,7 +637,7 @@ fn add_removed(ask: &mut Ask, now: f64, removed: Option<&Jv>, device: Option<Jv>
 
 /// `narrowMemberDevices(member, removedDeviceIds)`: `None` = the member
 /// unchanged.
-fn narrow(member: Option<&Jv>, removed: &[Option<Jv>]) -> R<Option<Jv>> {
+pub(crate) fn narrow(member: Option<&Jv>, removed: &[Option<Jv>]) -> R<Option<Jv>> {
     let proof = dot(member, "memberDevices")?;
     let devices = opt(proof.as_ref(), "devices")?;
     if !truthy(opt(devices.as_ref(), "length")?.as_ref()) || removed.is_empty() {

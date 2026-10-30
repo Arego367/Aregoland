@@ -157,6 +157,11 @@ impl Ask {
         }
     }
 
+    /// Whether an answer is still missing (an action writes only without).
+    pub fn needs(&self) -> bool {
+        !self.need.is_empty()
+    }
+
     /// The end of a run: its value, or `{need}` when an answer was missing
     /// (also when the run failed — it may have failed on a stand-in).
     pub fn finish(self, r: Run<Value>) -> Result<Value, CoreError> {

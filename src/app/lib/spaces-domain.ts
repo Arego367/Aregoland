@@ -57,7 +57,7 @@ import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
 import type { SignedFolderSharePolicy } from "@/app/lib/space-cloud-folder-share-policy";
 import type { NodeGrant } from "@/app/lib/node-grant";
 import { localKey } from "@/app/lib/local-store";
-import { houseAct, houseAsk, houseSync, houseSyncValue, houseText, houseValue, HOUSE_UNDEFINED, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { houseAct, houseAsk, houseLine, houseSync, houseSyncValue, houseText, houseValue, HOUSE_UNDEFINED, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // ── Types ──
 
@@ -85,9 +85,8 @@ export const DEFAULT_SPACE_WAKE_PREF: SpaceWakePref = "mentions";
 
 /** Ein unbekannter/fehlender Wert fällt auf den Standard — nie auf `all`. */
 export function normalizeSpaceWakePref(value: unknown): SpaceWakePref {
-  return value === "all" || value === "mentions" || value === "muted"
-    ? value
-    : DEFAULT_SPACE_WAKE_PREF;
+  // 4008a: the rule is the core's (`core/src/cards/house/line/wake.rs`).
+  return houseLine<SpaceWakePref>("normalizeSpaceWakePref", { value: houseText(value) });
 }
 
 /**
@@ -113,9 +112,7 @@ export type SpaceWakeClass = "important" | "chat";
  * ohnehin laden — anderswo entstünde ein Import-Ring.
  */
 export function mayWake(pref: SpaceWakePref, cls: SpaceWakeClass): boolean {
-  if (pref === "muted") return false;
-  if (pref === "mentions") return cls === "important";
-  return true;
+  return houseLine<boolean>("mayWake", { pref: houseText(pref), cls: houseText(cls) });
 }
 
 /**

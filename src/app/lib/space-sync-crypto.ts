@@ -30,6 +30,7 @@
 // offen (und ein Ziel könnte das durch Weglassen seines Bundles erzwingen).
 
 import type { SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { houseLine, houseText, houseValue } from "@/app/lib/core/house-core";
 
 // 418f: Über denselben opaken Envelope reist nicht nur der Voll-Sync, sondern
 // auch der gewrappte Ordner-Schlüssel (`CloudFolderKeyMessage`,
@@ -73,12 +74,14 @@ export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
   targetUserId: string,
   payload: T,
 ): Promise<SpaceSyncEnvelope | null> {
-  if (!myDeviceId || !targetUserId || targetUserId === myDeviceId) return null;
+  // 4008a: what is decided around the seal is the core's
+  // (`core/src/cards/house/line/envelope.rs`); the seal is the 1:1 session.
+  if (!houseLine<boolean>("maySealSpaceSync", { myDeviceId: houseText(myDeviceId), targetUserId: houseText(targetUserId) })) return null;
   try {
     const { sealOneToOne } = await import("@/app/lib/olm/one-to-one");
     const sealed = await sealOneToOne(await storeScopeOf(myDeviceId), targetUserId, JSON.stringify(payload), "space-sync");
-    if (!sealed) return null;
-    return { v: 1, sender_device_id: myDeviceId, ...sealed };
+    const envelope = houseValue<SpaceSyncEnvelope | undefined>(houseLine<string | null>("spaceSyncEnvelope", { myDeviceId: houseText(myDeviceId), sealed: houseText(sealed) }));
+    return envelope ?? null;
   } catch (err) {
     console.warn("[space-sync] Verschlüsselung fehlgeschlagen für", targetUserId, err);
     return null;
@@ -98,14 +101,15 @@ export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
   raw: { sender_device_id?: unknown; signal_message?: unknown; olm_message?: unknown } | null | undefined,
   myDeviceId: string,
 ): Promise<T | null> {
-  const senderId = raw?.sender_device_id;
-  if (typeof senderId !== "string" || senderId === myDeviceId) return null;
+  // Only the sender crosses into the core, not the ciphertext beside it.
+  const senderId = houseValue<string | undefined>(houseLine<string | null>("spaceSyncEnvelopeSender", { senderDeviceId: houseText(raw?.sender_device_id), myDeviceId: houseText(myDeviceId) }));
+  if (senderId === undefined) return null;
   try {
     const { openOneToOne } = await import("@/app/lib/olm/one-to-one");
     const json = await openOneToOne(raw, senderId, await storeScopeOf(myDeviceId), "space-sync", { bindSignalPreKey: true });
     if (json === null) return null;
     const parsed = JSON.parse(json) as T;
-    if (!parsed || typeof (parsed as { space_id?: unknown }).space_id !== "string") return null;
+    if (!houseLine<boolean>("spaceSyncOpened", { spaceId: houseText((parsed as { space_id?: unknown } | null)?.space_id) })) return null;
     return parsed;
   } catch (err) {
     console.warn("[space-sync] Entschlüsselung fehlgeschlagen von", senderId, err);

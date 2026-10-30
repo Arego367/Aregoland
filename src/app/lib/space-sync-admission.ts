@@ -82,10 +82,11 @@
  * etwas über dieses Haus zu sagen hat.
  */
 
-import { isSpaceMemberDevice, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
+import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
 import { verifyMemberDevices } from "@/app/lib/space-member-devices";
 import { resolveIncomingFounderId, type FounderTransfer } from "@/app/lib/space-role-signature";
-import { activeNodeGrant, isNodeId, verifyIncomingNodeGrants, type NodeGrant } from "@/app/lib/node-grant";
+import { activeNodeGrant, verifyIncomingNodeGrants, type NodeGrant } from "@/app/lib/node-grant";
+import { houseLineAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 /** Warum ein Sync durchgelassen bzw. abgewiesen wurde — für Prüfläufe und Diagnose. */
 export type SpaceSyncAdmissionReason =
@@ -186,111 +187,20 @@ export interface SpaceSyncAdmissionInput {
  */
 export const MAX_OWN_DEVICE_PROOF_CHECKS = 8;
 
-/** Kanonische Form eines öffentlichen Schlüssels — nur die Felder, die ihn ausmachen. */
-function canonicalPublicKey(jwk: JsonWebKey | null | undefined): string {
-  if (!jwk) return "";
-  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: (jwk as { x?: string }).x, y: (jwk as { y?: string }).y });
-}
+/**
+ * 4008a: the rule is the core's (`core/src/cards/house/line/admission.rs`).
+ * The signature checks stay with their records; the core asks them one at a
+ * time, in this order, and only what can still change the answer.
+ */
+const ADMISSION_CHECKS: HouseSyncRules = {
+  activeNodeGrant: (space: Parameters<typeof activeNodeGrant>[0], nodeId: string) => !!activeNodeGrant(space, nodeId),
+  verifyIncomingNodeGrants: (args: Parameters<typeof verifyIncomingNodeGrants>[0]) => verifyIncomingNodeGrants(args),
+  resolveIncomingFounderId: (args: Parameters<typeof resolveIncomingFounderId>[0]) => resolveIncomingFounderId(args),
+  verifyMemberDevices: (spaceId: string, memberId: string, proof: SpaceMemberDevices, now?: number) => verifyMemberDevices(spaceId, memberId, proof, now),
+};
 
 export async function admitSpaceSync(input: SpaceSyncAdmissionInput): Promise<SpaceSyncAdmission> {
-  const sender = input.senderDeviceId;
-  // Kein beglaubigter Absender → nichts ändert sich. Das ist der Klartext-Pfad
-  // und der Umschlag ohne Sitzung; beides bedient keinen ehrlichen Sender.
-  if (!sender) return { ok: false, reason: "no-sender" };
-
-  const local = input.localSpace;
-  if (local) {
-    // Der Regelfall: das Haus ist bekannt, also gibt es einen Roster, gegen den
-    // geprüft werden kann. `isSpaceMemberDevice` zählt ein Geschwister-Gerät als
-    // sein Mitglied (1221) — ein Absender vom PC statt vom Handy prallt nicht ab.
-    if (isSpaceMemberDevice(local.members, sender)) return { ok: true, reason: "member" };
-    // Der Gründer-Anker daneben: er ist lokal und wird beim Empfang bewusst
-    // NICHT roh aus dem Paket übernommen (863). Führt der Roster den Gründer
-    // gerade nicht — etwa weil ein Alt-Payload ihn herausersetzt hat —, ist er
-    // trotzdem der Letzte, dem dieses Gerät zuhören muss.
-    if (local.founderId && local.founderId === sender) return { ok: true, reason: "founder-anchor" };
-    // 3510dm: the house's own node with an active grant of the founder this
-    // device knows — it writes as the founder's side (its sync over its Olm
-    // line, `node-member-line.ts` → `house_sync`).
-    if (isNodeId(sender) && local.founderId && activeNodeGrant({ id: input.spaceId, founderId: local.founderId, nodeGrants: local.nodeGrants }, sender)) {
-      return { ok: true, reason: "house-node" };
-    }
-    // 3510gg: … or with a newer grant in the packet, signed by that same
-    // founder — the founder paired the node while this device was away, or
-    // this device laid the house before the node's grant reached it. Newest
-    // per node wins over local and incoming together, so a withdrawal in the
-    // packet takes the node's word away as well.
-    if (isNodeId(sender) && local.founderId && input.incomingNodeGrants) {
-      const fresh = await verifyIncomingNodeGrants({ spaceId: input.spaceId, founderId: local.founderId, local: local.nodeGrants ?? [], incoming: input.incomingNodeGrants, now: input.now });
-      const known = Array.isArray(local.nodeGrants) ? local.nodeGrants : [];
-      if (fresh.length && activeNodeGrant({ id: input.spaceId, founderId: local.founderId, nodeGrants: [...known, ...fresh] }, sender)) {
-        return { ok: true, reason: "house-node" };
-      }
-    }
-    if (local.founderId && (input.incomingTransfer || Array.isArray(input.incomingChain))) {
-      const r = await resolveIncomingFounderId({
-        spaceId: input.spaceId,
-        localFounderId: local.founderId,
-        incomingFounderId: sender,
-        incomingTransfer: input.incomingTransfer,
-        incomingChain: input.incomingChain,
-        localTransfer: input.localTransfer,
-        localChain: input.localChain,
-        now: input.now ?? Date.now(),
-      });
-      if (r.changed && r.founderId === sender) return { ok: true, reason: "founder-transfer" };
-    }
-    return { ok: false, reason: "not-a-member" };
-  }
-
-  // ── Erstbezug: kein lokaler Stand, also kein Roster zum Prüfen ────────────
-  // Zugemacht statt aufgemacht — es zählt nur, was ICH in der Hand habe.
-  // The intent only carries a sync from the founder this device asked (or a
-  // sibling device the founder's own account key vouches for). Without that
-  // binding any stranger who knows the space id could deliver the first sync
-  // and plant himself as the founder of this device's copy.
-  const askedFounder = input.hasOwnJoinIntent ? (input.ownJoinFounderId ?? "") : "";
-  if (askedFounder) {
-    if (sender === askedFounder) {
-      return { ok: true, reason: "own-join-intent", anchoredFounderId: askedFounder };
-    }
-    // 3510dm: the first sync from the house's node — its grant, active and
-    // signed by the founder this device asked, travels in the packet.
-    if (isNodeId(sender)) {
-      const grants = await verifyIncomingNodeGrants({ spaceId: input.spaceId, founderId: askedFounder, local: [], incoming: input.incomingNodeGrants, now: input.now });
-      if (activeNodeGrant({ id: input.spaceId, founderId: askedFounder, nodeGrants: grants }, sender)) {
-        return { ok: true, reason: "house-node", anchoredFounderId: askedFounder };
-      }
-      return { ok: false, reason: "not-a-member" };
-    }
-    const founderEntry = (input.incomingMembers ?? []).find(m => m?.deviceId === askedFounder);
-    const proof = founderEntry?.memberDevices;
-    if (proof && Array.isArray(proof.devices) && proof.devices.some(d => d?.deviceId === sender)
-      && await verifyMemberDevices(input.spaceId, askedFounder, proof, input.now)) {
-      return { ok: true, reason: "own-join-intent", anchoredFounderId: askedFounder };
-    }
-  }
-
-  const myAccountKey = canonicalPublicKey(input.myAccountKeyJwk);
-  if (input.myDeviceId && myAccountKey) {
-    let checks = 0;
-    for (const member of input.incomingMembers ?? []) {
-      if (checks >= MAX_OWN_DEVICE_PROOF_CHECKS) break;
-      const proof = member?.memberDevices;
-      if (!proof || !Array.isArray(proof.devices)) continue;
-      // Billig vorsortieren: nur ein Beweis, der MEIN Gerät nennt und MEINEN
-      // Konto-Schlüssel trägt, kann überhaupt aufgehen. Alles andere kostet
-      // keine Krypto.
-      if (!proof.devices.some(d => d?.deviceId === input.myDeviceId)) continue;
-      if (canonicalPublicKey(proof.accountKeyJwk) !== myAccountKey) continue;
-      checks += 1;
-      // Und jetzt die volle Kette: die Unterschrift über die Liste muss von
-      // meinem Konto-Schlüssel stammen. Die kann ein Fremder nicht leisten.
-      if (await verifyMemberDevices(input.spaceId, member.deviceId, proof, input.now)) {
-        return { ok: true, reason: "own-account-device" };
-      }
-    }
-  }
-
-  return { ok: false, reason: "unknown-space" };
+  // `at`: the moment of this call, the same in every round of asking
+  // (`input.now ?? Date.now()` for the hand-over).
+  return JSON.parse(await houseLineAsync<string>("admitSpaceSync", { input: houseText(input), at: houseText(Date.now()) }, ADMISSION_CHECKS)) as SpaceSyncAdmission;
 }
