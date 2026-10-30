@@ -24,7 +24,8 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadFskLevel } from "@/app/lib/child-lock";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
 import { setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
@@ -108,7 +109,11 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
   // request goes to the guardian; blocking it here would make the server refuse
   // every request (`requests_disabled`) before the guardian ever sees one, and
   // the child could not undo it (the switch is hidden and locked below 12).
-  if (loadFskLevel() >= SELF_DETERMINATION_FSK) {
+  // 3900f: the age rule is the core's (card 2, part `guardianApply`).
+  const { blockRequests } = queryCard<{ blockRequests: boolean }>(CoreCard.Account, {
+    guardianApply: { q: "safeDefaults", level: loadFskLevel() },
+  });
+  if (blockRequests) {
     try {
       const ok = await setContactRequestPolicy("block", identity);
       if (!ok) serverSynced = false;

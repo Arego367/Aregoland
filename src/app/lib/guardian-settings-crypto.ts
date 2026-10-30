@@ -21,11 +21,8 @@
  * beim Empfang erkannt (kein PWCv1-Magic) und unverändert durchgereicht.
  */
 
-import {
-  encryptForRecipient,
-  decryptFromSender,
-  isPwcv1Blob,
-} from "@/app/lib/cross-owner-crypto";
+import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -39,16 +36,14 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
 /**
  * Verwalter-Pfad: Klartext-Payload mit dem Public-Key des Kindes zu einem
  * PWCv1-Ciphertext (Base64) verschlüsseln, der in `payload_encrypted` läuft.
+ *
+ * 3900f: sealing stays with card 10's sealing (`encryptForRecipient`, on the
+ * core's `cross_owner` part since 3835): it picks the device's certified seal
+ * key (2952), checks the recipient and draws the ephemeral key and IV on the
+ * web — the same PWv1 bytes `formats::guardian` reads.
  */
 export async function encryptGuardianSettingPayload(
   childDeviceId: string,
@@ -68,25 +63,18 @@ export async function encryptGuardianSettingPayload(
 /**
  * Kind-Pfad: `payload_encrypted` zurück in den Klartext bringen. Erkennt am
  * PWCv1-Magic, ob echt verschlüsselt; ältere Klartext-Payloads (Übergang)
- * werden unverändert zurückgegeben.
+ * werden unverändert zurückgegeben. Ein Umschlag, der mit diesem Schlüssel
+ * nicht aufgeht, wirft.
+ *
+ * 3900f: opened by the core's account card (card 2, part `guardianApply`,
+ * start module, over `formats::guardian`) — no wait for the cards module.
  */
 export async function decryptGuardianSettingPayload(
   myPrivateKeyJwk: JsonWebKey,
   myDeviceId: string,
   payloadEncrypted: string,
 ): Promise<string> {
-  let bytes: Uint8Array<ArrayBuffer>;
-  try {
-    bytes = base64ToBytes(payloadEncrypted);
-  } catch {
-    // Kein gültiges Base64 → Alt-Klartext (z.B. JSON-Array), unverändert lassen.
-    return payloadEncrypted;
-  }
-  if (!isPwcv1Blob(bytes)) return payloadEncrypted;
-  const plainBuf = await decryptFromSender(
-    myPrivateKeyJwk,
-    myDeviceId,
-    new Blob([bytes]),
-  );
-  return new TextDecoder().decode(plainBuf);
+  return actCard<string>(CoreCard.Account, {
+    guardianApply: { op: "open", deviceId: String(myDeviceId), jwk: JSON.stringify(myPrivateKeyJwk ?? {}), payload: String(payloadEncrypted) },
+  });
 }

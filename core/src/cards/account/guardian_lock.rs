@@ -203,24 +203,24 @@ impl Action {
 
 // ── the store door ──────────────────────────────────────────────────────────
 
-struct Io<'a> {
+pub(super) struct Io<'a> {
     cx: &'a Context,
     wrote: Cell<bool>,
     notices: Cell<u32>,
 }
 
 impl<'a> Io<'a> {
-    fn new(cx: &'a Context) -> Io<'a> {
+    pub(super) fn new(cx: &'a Context) -> Io<'a> {
         Io { cx, wrote: Cell::new(false), notices: Cell::new(0) }
     }
 
     /// `readLocal(key)`.
-    fn get(&self, key: &LocalKey) -> Option<String> {
+    pub(super) fn get(&self, key: &LocalKey) -> Option<String> {
         self.cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
     }
 
     /// `writeLocal(key, value)`.
-    fn put(&self, key: &LocalKey, value: &str) {
+    pub(super) fn put(&self, key: &LocalKey, value: &str) {
         self.wrote.set(true);
         let _ = self.cx.store.put(key, value.as_bytes());
     }
@@ -229,6 +229,11 @@ impl<'a> Io<'a> {
     fn drop(&self, key: &LocalKey) {
         self.wrote.set(true);
         let _ = self.cx.store.remove(key);
+    }
+
+    /// Whether this action wrote.
+    pub(super) fn wrote(&self) -> bool {
+        self.wrote.get()
     }
 
     fn notice(&self) {
@@ -257,7 +262,7 @@ fn stored_is(io: &Io, key: &LocalKey, value: &str) -> bool {
 // ── child-lock.ts ───────────────────────────────────────────────────────────
 
 /// TS `loadChildCallsEnabled`: a boolean `calls_enabled`, else `undefined`.
-fn calls_enabled(io: &Io) -> Option<bool> {
+pub(super) fn calls_enabled(io: &Io) -> Option<bool> {
     match parsed_or_empty_object(io.get(&keys::AREGOLAND_CHILD_SETTINGS))?.get("calls_enabled") {
         Some(Jv::Bool(b)) => Some(*b),
         _ => None,
@@ -303,9 +308,10 @@ fn max_call(io: &Io, child_loose: bool) -> Value {
     }
 }
 
-/// TS `saveChildCallsEnabled`: read-modify-write beside the calendar's field.
-fn save_calls(io: &Io, enabled: bool) {
-    let Some(raw) = parsed_or_empty_object(io.get(&keys::AREGOLAND_CHILD_SETTINGS)) else { return };
+/// TS `saveChildCallsEnabled`: read-modify-write beside the calendar's field;
+/// `false` when nothing was written (a stored text that is no JSON).
+pub(super) fn save_calls(io: &Io, enabled: bool) -> bool {
+    let Some(raw) = parsed_or_empty_object(io.get(&keys::AREGOLAND_CHILD_SETTINGS)) else { return false };
     let text = match raw {
         // An array takes the member, and JSON.stringify leaves it out.
         Jv::Arr(a) => Jv::Arr(a).text(),
@@ -321,6 +327,7 @@ fn save_calls(io: &Io, enabled: bool) {
     };
     io.put(&keys::AREGOLAND_CHILD_SETTINGS, &text);
     io.notice();
+    true
 }
 
 /// TS `loadVerwalterApproved`: the texts of a stored list.
@@ -559,7 +566,9 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
     let now = cx.clock.now();
     let mut answer = Value::Null;
     match a {
-        Action::SaveCalls { enabled } => save_calls(&io, enabled),
+        Action::SaveCalls { enabled } => {
+            save_calls(&io, enabled);
+        }
         Action::Approve { id } => {
             if !id.is_empty() {
                 let id: U16 = id.encode_utf16().collect();

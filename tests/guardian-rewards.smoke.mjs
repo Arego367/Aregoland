@@ -45,7 +45,7 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail 
 globalThis.Event = globalThis.Event || class { constructor(t) { this.type = t; } };
 globalThis.dispatchEvent = () => true;
 
-const { applyGuardianSetting, GUARDIAN_SETTING_CATEGORIES, GUARDIAN_SAFE_STATE } = await import("../src/app/lib/guardian-settings.ts");
+const { applyGuardianSetting, applyGuardianSafeState, GUARDIAN_SETTING_CATEGORIES } = await import("../src/app/lib/guardian-settings.ts");
 const { isGuardianLocked, guardianLockSetterId, isGuardianCategorySelfDetermined, GUARDIAN_LOCKS_KEY } =
   await import("../src/app/lib/guardian-locks.ts");
 const { parseGuardianRewardSetting, guardianRewardPayload, loadRewardConfig, saveRewardConfig, REWARD_PRESETS } =
@@ -103,7 +103,7 @@ console.log("\n── Strenges Lesen ──");
   ok(parseGuardianRewardSetting("kein json") === null, "abgelehnt: kein JSON");
   ok(parseGuardianRewardSetting(JSON.stringify({ ...CUSTOM, pad: "x".repeat(600) })) === null, "abgelehnt: übergroß");
   ok(GUARDIAN_SETTING_CATEGORIES.includes("rewards"), "rewards ist eine Verwalter-Kategorie");
-  ok(!Object.prototype.hasOwnProperty.call(GUARDIAN_SAFE_STATE, "rewards"), "kein „strengeres Ende“ — kein sicherer Zustand erfunden");
+  ok(applyGuardianSafeState("rewards", "g") === null, "kein „strengeres Ende“ — kein sicherer Zustand erfunden");
 }
 
 // ── 2. Übernahme unter 12 ───────────────────────────────────────────────────
