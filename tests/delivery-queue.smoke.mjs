@@ -46,6 +46,8 @@ const alsGeraet = (id) =>
   localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: id, keyType: "jwk" }));
 
 alsGeraet(HANDY);
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const q = await import("../src/app/lib/delivery-queue.ts");
 const chats = await import("../src/app/lib/chats.ts");
 // Die Toepfe wirklich anmelden — sonst schreibt `syncRemove` keine Loesch-Notiz

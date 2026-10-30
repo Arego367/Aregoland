@@ -1,14 +1,14 @@
---- a/src/app/lib/calendar-invitations.ts
-+++ b/src/app/lib/calendar-invitations.ts
-@@ -283,10 +283,7 @@
-   // take over — the question would only leave the bare „Geblockt" window
-   // standing in the calendar and in the conflicts. The cancel removes it, with
-   // the tombstone against a late invite.
--  if (invitations[idx].blocked) {
--    removeInvitation(eventId);
--    return true;
--  }
-+  if (invitations[idx].blocked) { /* mutant 3785: a blocked invitation keeps waiting for Behalten/Löschen */ }
-   if (invitations[idx].revoked && invitations[idx].revoked.origin === origin) return true;
-   const next: ReceivedInvitation = {
-     ...invitations[idx],
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -180,10 +180,7 @@
+     let mut list = load(cx);
+     let Some(i) = position(&list, event_id)? else { return Ok(Jv::s("none")) };
+     let inv = list[i].clone();
+-    if truthy(get(Some(&inv), "blocked")?) {
+-        remove(cx, event_id)?;
+-        return Ok(Jv::s("removed"));
+-    }
++    if truthy(get(Some(&inv), "blocked")?) { /* mutant 3785: a blocked invitation keeps waiting for Behalten/Löschen */ }
+     let revoked = get(Some(&inv), "revoked")?;
+     if truthy(revoked) && same(get(revoked, "origin")?, origin) {
+         return Ok(Jv::s("same"));

@@ -1,11 +1,11 @@
---- a/src/app/lib/calendar-invitations.ts
-+++ b/src/app/lib/calendar-invitations.ts
-@@ -982,7 +982,7 @@
-     ...(ev.rrule ? { rrule: ev.rrule } : {}),
-     ...(ev.rrule && ev.exdates?.length ? { exdates: ev.exdates } : {}),
-     // 3196: ausgefallene Tage einer Spanne reisen mit — mit oder ohne Serie.
--    ...(ev.endDate && ev.endDate > ev.date && ev.skipDays?.length ? { skipDays: ev.skipDays } : {}),
-+    ...(false && ev.endDate && ev.endDate > ev.date && ev.skipDays?.length ? { skipDays: ev.skipDays } : {}),
-     ...(ev.endDate && ev.endDate > ev.date ? { endDate: ev.endDate } : {}),
-     ...(ev.endDate && ev.endDate > ev.date && ev.spanMode ? { spanMode: ev.spanMode } : {}),
-     ...(ev.duration === "custom" && ev.customDurationMinutes ? { customDurationMinutes: ev.customDurationMinutes } : {}),
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -894,7 +894,7 @@
+     if truthy(g("rrule")?.as_ref()) && has_length(g("exdates")?.as_ref()) {
+         m.set("exdates", g("exdates")?.unwrap());
+     }
+-    if spans && has_length(g("skipDays")?.as_ref()) {
++    if false && spans && has_length(g("skipDays")?.as_ref()) { // mutant 3196: skipped days stay home
+         m.set("skipDays", g("skipDays")?.unwrap());
+     }
+     if spans {

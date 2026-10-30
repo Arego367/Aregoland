@@ -13,7 +13,8 @@
  * on the web). Since 4022 the .ics reader, import and export (part `ics`).
  * Since 4023 the receive check of the day packets (part `wire`). Since 4024
  * a room task's entry in the own calendar, its colour and its ids (part
- * `rooms`).
+ * `rooms`). Since 4098 the received invitations, the calendar send queue's
+ * rules and the shield (part `invitations`).
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -76,7 +77,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations';
 
 function answered<T>(call: () => string): T {
   let text: string;

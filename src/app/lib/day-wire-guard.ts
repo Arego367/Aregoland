@@ -29,11 +29,11 @@
  * module (`core/src/cards/day/wire.rs`, part `wire`) — this file asks it; a
  * foreign packet crosses through {@link foreign}. Before the cards module
  * stands a packet reader throws `CoreNotReady` (card 0.134.5); the receive
- * handlers wait for `whenCards()` first. The small field checks (`isYmd` …
- * `parseRecurrenceFields`) stay here as the web's twin of the core's
- * `wire::is_*` — `loadInvitations` reads stored invitations with them and
- * must not lose the list before the core stands; the vectors
- * (`day-wire.json`) pin both to one answer.
+ * handlers wait for `whenCards()` first. Since 4098 the small field checks
+ * (`isYmd` … `parseRecurrenceFields`) are asked of the core too — their web
+ * twin is gone: `loadInvitations` reads the stored invitations in the core
+ * (part `invitations`, with `wire::is_*`), and no other caller had them. The
+ * vectors (`day-wire.json`) are written through these askers.
  */
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { MAX_SPAN_DAYS } from "@/app/lib/event-span";
@@ -79,13 +79,6 @@ export const SPAN_DAYS_MAX = MAX_SPAN_DAYS;
  */
 export const RECURRING_SPAN_DAYS_MAX = 62;
 
-const YMD_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-// Keine Steuerzeichen in Kennungen — sie landen in Schlüsseln und Selektoren.
-// eslint-disable-next-line no-control-regex
-const ID_RE = /^[^\u0000-\u001f\u007f]+$/;
-const RRULE_RE = /^[A-Z0-9=;,:+\-]+$/i;
-
 const DURATIONS = ["15min", "30min", "1h", "2h", "allday", "custom"] as const;
 export type WireDuration = (typeof DURATIONS)[number];
 
@@ -116,46 +109,38 @@ function packet<T>(q: string, raw: unknown): T | null {
   return askDay<T | null>("wire", q, { raw: foreign(raw, 3) });
 }
 
+/** One field check of the core (part `wire`); a foreign value crosses through {@link foreign}. */
+function field<T>(q: string, args: Record<string, unknown>): T {
+  return askDay<T>("wire", q, args);
+}
+
 /** `YYYY-MM-DD` mit gültigem Monat und Tag (auch 31.02. fällt durch). */
 export function isYmd(v: unknown): v is string {
-  if (typeof v !== "string" || !YMD_RE.test(v)) return false;
-  const [y, m, d] = v.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  return field<boolean>("isYmd", { v: foreign(v, 1) });
 }
 
 /** `HH:mm`, 00:00–23:59. */
 export function isHm(v: unknown): v is string {
-  return typeof v === "string" && HM_RE.test(v);
+  return field<boolean>("isHm", { v: foreign(v, 1) });
 }
 
 /** Eine Kennung (Termin, Gerät, Anfrage): Text, 1–200 Zeichen, keine Steuerzeichen. */
 export function isWireId(v: unknown): v is string {
-  return typeof v === "string" && v.length > 0 && v.length <= WIRE_ID_MAX && ID_RE.test(v);
+  return field<boolean>("isWireId", { v: foreign(v, 1) });
 }
 
 export function isWireDuration(v: unknown): v is WireDuration {
-  return typeof v === "string" && (DURATIONS as readonly string[]).includes(v);
+  return field<boolean>("isWireDuration", { v: foreign(v, 1) });
 }
 
 /** Ein empfangener Name — Marke über {@link wireName}, gekürzt. */
 export function wireNameCapped(v: unknown): ShareableName {
-  return wireName(typeof v === "string" ? v.slice(0, NAME_MAX) : "");
-}
-
-function customMinutes(v: unknown): number | undefined | null {
-  if (v === undefined || v === null) return undefined;
-  if (typeof v !== "number" || !Number.isInteger(v) || v <= 0 || v > CUSTOM_MINUTES_MAX) return null;
-  return v;
+  return wireName(field<string>("nameCapped", { v: foreign(v, 1) }));
 }
 
 /** Kalendertage von `date` bis `endDate`, beide inklusiv (`YYYY-MM-DD`). */
 export function spanDayCount(date: string, endDate: string): number {
-  const at = (v: string) => {
-    const [y, m, d] = v.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
-  };
-  return Math.round((at(endDate) - at(date)) / 86_400_000) + 1;
+  return field<number>("spanDayCount", { date: foreign(date, 1), endDate: foreign(endDate, 1) });
 }
 
 /**
@@ -164,9 +149,7 @@ export function spanDayCount(date: string, endDate: string): number {
  * `date`) gibt es keine Spanne — dann immer ja.
  */
 export function isSpanWithinLimit(date: unknown, endDate: unknown, rrule?: unknown): boolean {
-  if (!isYmd(date) || !isYmd(endDate) || endDate <= date) return true;
-  const max = typeof rrule === "string" && rrule ? RECURRING_SPAN_DAYS_MAX : SPAN_DAYS_MAX;
-  return spanDayCount(date, endDate) <= max;
+  return field<boolean>("spanWithin", { date: foreign(date, 1), endDate: foreign(endDate, 1), rrule: foreign(rrule, 1) });
 }
 
 /**
@@ -182,38 +165,7 @@ export function parseRecurrenceFields(o: Record<string, unknown>, date: string):
   spanMode?: "daily" | "continuous";
   customDurationMinutes?: number;
 } | null {
-  const out: {
-    rrule?: string; exdates?: string[]; skipDays?: string[]; endDate?: string;
-    spanMode?: "daily" | "continuous"; customDurationMinutes?: number;
-  } = {};
-  if (o.rrule !== undefined && o.rrule !== null && o.rrule !== "") {
-    if (typeof o.rrule !== "string" || o.rrule.length > RRULE_MAX || !RRULE_RE.test(o.rrule)) return null;
-    out.rrule = o.rrule;
-  }
-  if (o.exdates !== undefined && o.exdates !== null) {
-    if (!Array.isArray(o.exdates) || o.exdates.length > EXDATES_MAX || !o.exdates.every(isYmd)) return null;
-    if (o.exdates.length > 0) out.exdates = [...(o.exdates as string[])];
-  }
-  // 3196: ausgefallene Tage einer Spanne, getrennt von `exdates` — derselbe Rahmen.
-  if (o.skipDays !== undefined && o.skipDays !== null) {
-    if (!Array.isArray(o.skipDays) || o.skipDays.length > EXDATES_MAX || !o.skipDays.every(isYmd)) return null;
-    if (o.skipDays.length > 0) out.skipDays = [...(o.skipDays as string[])];
-  }
-  if (o.endDate !== undefined && o.endDate !== null && o.endDate !== "") {
-    if (!isYmd(o.endDate) || o.endDate < date) return null;
-    // 3005: eine Spanne über ihre Grenze ist abgewiesen, nicht gekürzt — ein
-    // still um Jahre kürzerer Termin wäre ein anderer Termin.
-    if (!isSpanWithinLimit(date, o.endDate, out.rrule)) return null;
-    if (o.endDate > date) out.endDate = o.endDate;
-  }
-  if (o.spanMode !== undefined && o.spanMode !== null) {
-    if (o.spanMode !== "daily" && o.spanMode !== "continuous") return null;
-    out.spanMode = o.spanMode;
-  }
-  const cm = customMinutes(o.customDurationMinutes);
-  if (cm === null) return null;
-  if (cm !== undefined) out.customDurationMinutes = cm;
-  return out;
+  return field("recurrence", { o: foreign(o, 3), date: foreign(date, 1) });
 }
 
 // ── Termin-Einladung ─────────────────────────────────────────────────────────

@@ -30,6 +30,10 @@
 //! appointment, the block types and the do-not-disturb of the running block
 //! (5.10).
 //!
+//! Since 4098 part `invitations` ([`invitations`]): the received
+//! appointment invitations, the calendar's send queue rules and the shield
+//! (5.6, 5.32).
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -58,6 +62,7 @@ pub mod bookings;
 pub mod events;
 pub mod frame;
 pub mod ics;
+pub mod invitations;
 pub mod layout;
 pub mod members;
 pub mod received;
@@ -94,6 +99,7 @@ pub enum Part {
     Rooms,
     Bookings,
     Blocks,
+    Invitations,
 }
 
 impl Part {
@@ -116,6 +122,7 @@ impl Part {
             "rooms" => Part::Rooms,
             "bookings" => Part::Bookings,
             "blocks" => Part::Blocks,
+            "invitations" => Part::Invitations,
             _ => return None,
         })
     }
@@ -139,6 +146,7 @@ impl Part {
             Part::Rooms => "rooms",
             Part::Bookings => "bookings",
             Part::Blocks => "blocks",
+            Part::Invitations => "invitations",
         }
     }
 }
@@ -300,6 +308,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     if part == Part::Blocks {
         return blocks::query(cx, q, a);
     }
+    if part == Part::Invitations {
+        return invitations::query(cx, q, a);
+    }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
         (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
@@ -337,6 +348,9 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Blocks {
         return blocks::act(cx, q, a);
+    }
+    if part == Part::Invitations {
+        return invitations::act(cx, q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "save") => {

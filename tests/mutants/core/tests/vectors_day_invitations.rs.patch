@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -140,7 +140,7 @@
+             let keep = |k: &str| or_undef(get(Some(&old), k).ok().flatten().cloned());
+             rec.set("myStatus", keep("myStatus"));
+             rec.set("revoked", keep("revoked"));
+-            rec.set("organizerDeviceId", keep("organizerDeviceId"));
++            // mutant 4098: a merge takes the sender's organizer
+             list[i] = Jv::Obj(rec.clone());
+         }
+         None => list.push(Jv::Obj(rec.clone())),

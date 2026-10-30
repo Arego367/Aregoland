@@ -251,6 +251,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
       if (!detail?.event || !detail?.inviteeDeviceIds) return;
+      // 4098: the calendar queue's rules (and the invitations) are card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       const ev = detail.event;
       const side = selfSide(ev.organizerDeviceId); // 3301 (H5c)
       if (!side) return;
@@ -309,6 +311,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendInviteCancel = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[]; origin?: 'deleted' | 'removed'; senderDeviceId?: string; deletedAt?: string }>).detail;
       if (!detail?.eventId || !detail?.inviteeDeviceIds) return;
+      // 4098: the calendar queue's rules (and the invitations) are card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       const side = selfSide(detail.senderDeviceId); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, waker } = side;
@@ -353,6 +357,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendRsvp = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; organizerDeviceId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
       if (!detail?.eventId || !detail?.organizerDeviceId) return;
+      // 4098: the calendar queue's rules (and the invitations) are card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       const side = selfSide(invitationReceiverOf(detail.eventId)); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, wakePeer, myName } = side;
@@ -387,6 +393,8 @@ export function useCalendarSyncOutbox(opts: {
       const p = detail?.proposal;
       if (!p) return;
       if (p.parentDeviceId === myDeviceId) return;
+      // 4098: the calendar queue's rules (and the invitations) are card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       const roomId = deriveRoomId(myDeviceId, p.parentDeviceId);
       // 1975: mit Quittungs-Kennung — wie die Termin-Antwort (1740). Geräumt
       // wird der Eintrag erst, wenn der Verwalter den Wunsch wirklich abgelegt
@@ -418,6 +426,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendProposalResponse = async (e: Event) => {
       const detail = (e as CustomEvent<{ proposalId: string; childDeviceId: string; approved: boolean; declineNote?: string; eventId?: string }>).detail;
       if (!detail?.proposalId || !detail?.childDeviceId) return;
+      // 4098: the calendar queue's rules (and the invitations) are card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       if (detail.childDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.childDeviceId);
       // 1975: mit Quittungs-Kennung (wie der Wunsch darüber).
@@ -456,6 +466,8 @@ export function useCalendarSyncOutbox(opts: {
         note?: string;
       }>).detail;
       if (!detail?.targetDeviceId || !detail?.eventId || !detail?.proposalId) return;
+      // 4098: the calendar queue's rules (and the invitations) are card 5's, in the core's cards module.
+      if (!cardsReady()) await whenCards();
       const side = selfSide(invitationReceiverOf(detail.eventId)); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, wakePeer, myName } = side;

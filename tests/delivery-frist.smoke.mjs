@@ -154,6 +154,8 @@ const DU = "bbbbbbbbbbbbbbbbbbbbbbbb";
 const RAUM = [ICH, DU].sort().join(":");
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
 
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const pipeline = await import("../src/app/lib/delivery-pipeline.ts");
 const chats = await import("../src/app/lib/chats.ts");
 const kalender = await import("../src/app/lib/calendar-invitations.ts");

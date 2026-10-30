@@ -61,10 +61,14 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  * `sendCalendarProposal`, `sendCalendarProposalResponse`,
  * `sendEventAlternativeProposal`, `sendFamilyReward`,
  * `sendTaskStatusUpdate`, `sendTaskListItemStatus`, `sendTaskInviteDecline`,
- * `sendTaskApprovalReport`, `sendTaskApprovalDecision`. Was das kostet, steht
- * hier und nicht in einer Fußnote: ihr Nachsenden meldet der Sonde nichts — es
- * fehlt in der Welle, so wie vor 1874 auch. Das ist die benannte Restfläche
- * dieses Umbaus und keine stille.
+ * `sendTaskApprovalReport`, `sendTaskApprovalDecision`. Their ways still take
+ * a plain `string`, so none of them presents an Ausweis. Since 4098 (3642au
+ * item 3) the calendar flush sends its four through this door anyway — the
+ * callback ignores the room it gets: their resend is spaced here, noted here
+ * and reported to the probe; only the Ausweis check does not hold them. The
+ * six task and reward kinds still resend past the door (`task-invitations.ts`,
+ * cover 4099): their resend reports nothing to the probe yet, the named
+ * remainder of this rebuild.
  *
  * **Die Liste wird nicht von Hand gepflegt.** `tests/send-room-ausweis.smoke.mjs`
  * leitet sie aus den Nachsende-Blöcken der vier Module ab (Flush-Ketten und

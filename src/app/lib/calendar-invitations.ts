@@ -1,6 +1,21 @@
 /**
  * Calendar Invitations — localStorage-based storage for received invitations.
  * Integrates with CalendarScreen to show invited events and manage RSVP.
+ *
+ * N2 (cover 4098, card 5 part `invitations`): the rules run in the core's
+ * cards module (`core/src/cards/day/invitations.rs`) — the store and its
+ * loader (an entry the calendar cannot draw is not shown), the merge of a
+ * received invitation, the answer, the series of a split piece, a received
+ * cancellation, „Behalten", the calendar entries, the queue's rules over the
+ * stored orders, what the flush does with an entry, and the shield. This file
+ * is the adapter: the change event, the distribution to the own devices, the
+ * tombstones, the delivery queue's store and brake, the sending ledger, the
+ * resend door, the P2P line, the own name gate and the ids stay here, and so
+ * does what only the web can answer (`need`: the line's proof, a peer's
+ * label, a declined answer still travelling, two devices one person).
+ * Before the cards module stands every call throws `CoreNotReady`
+ * (card 0.134.5) — never an empty list a writer could save over the stored
+ * one; the background callers wait for `whenCards()`.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -13,7 +28,8 @@ import {
   POT_INVITATION,
 } from "@/app/lib/calendar-sync";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
-import { whenCards } from "@/app/lib/core/app-core";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { actDay, askDay } from "@/app/lib/day-core";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -22,8 +38,8 @@ import { ownNameTo } from "@/app/lib/own-name-gate";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import {
-  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, roomsWithOrdersOf,
-  setOrderDeadlines, targetOfRoom,
+  enqueueOrder, loadOrdersOf, mayIDeliver, noteAttempt, removeOrders, roomsWithOrdersOf,
+  setOrderDeadlines, takeBrakeTurn, targetOfRoom,
 } from "@/app/lib/delivery-queue";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import {
@@ -34,7 +50,6 @@ import {
   wasRecentlySent,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
-import { noteDoorSend, resendNotDue } from "@/app/lib/resend-spacing";
 import type {
   P2PManager,
   CalendarInviteMessage,
@@ -45,12 +60,27 @@ import type {
   EventAlternativeProposalMessage,
 } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
-import { answerSending, firstInvitationSending, invitationSending, noteSendingParked, readSending, withdrawalSending } from "@/app/lib/sending-ledger";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { firstInvitationSending, noteSendingParked, readSending } from "@/app/lib/sending-ledger";
 import { withdrawHeldShare } from "@/app/lib/share-consent";
-import { isHm, isSpanWithinLimit, isWireId, isYmd } from "@/app/lib/day-wire-guard";
 
-const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
+// Declared here — the core reads and writes it (`invitations.rs`).
+localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
+
+/** What only the web can answer when the core asks (`need`). */
+type InvitationNeed = { k: "proven" | "keep" | "label" | "same"; t: unknown };
+
+/**
+ * One question of part `invitations`; a `{need}` answer is answered by
+ * `answer`, one value per need in its order, and asked again.
+ */
+function invAsk<T>(q: string, args: Record<string, unknown>, answer?: (n: InvitationNeed) => unknown): T {
+  const first = askDay<T | { need: InvitationNeed[] }>("invitations", q, args);
+  if (answer && first && typeof first === "object" && Object.keys(first).length === 1 && Array.isArray((first as { need?: unknown }).need)) {
+    return askDay<T>("invitations", q, { ...args, ans: (first as { need: InvitationNeed[] }).need.map(answer) });
+  }
+  return first as T;
+}
 
 // Notify other components (e.g. CalendarScreen) that the invitations store changed.
 function notifyChange() {
@@ -106,91 +136,48 @@ export interface ReceivedInvitation {
 
 /** 3301 (H5c): the own device an invitation came to (a profile's), or null for the page's. */
 export function invitationReceiverOf(eventId: string): string | null {
-  return loadInvitations().find((i) => i.eventId === eventId)?.toDeviceId ?? null;
+  return askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId })?.toDeviceId ?? null;
 }
 
+/**
+ * 2944c #2, 3005: an entry already broken in the store (received before the
+ * receive check, or so from the own-devices sync) is not shown — without a
+ * date or a time it crashed the calendar, a span over its limit froze it. It
+ * stays stored; the next write takes only the whole ones, and the sync reads
+ * from here, so it travels no further. The check is the core's (`wire`'s
+ * field checks); read past the shelf, as the web read it.
+ */
 export function loadInvitations(): ReceivedInvitation[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(INVITATIONS_KEY) ?? "[]");
-    // 2944c #2: ein Eintrag, der schon kaputt im Speicher liegt (vor der
-    // Eingangs-Prüfung empfangen oder so vom Geräte-Sync gekommen), wird nicht
-    // gezeigt — ohne Datum oder Uhrzeit brachte er den Kalender zum Absturz.
-    // Liegen bleibt er; der nächste Schreib-Lauf nimmt nur die heilen mit.
-    return Array.isArray(raw) ? raw.filter(isRenderableInvitation) : [];
-  } catch { return []; }
-}
-
-function isRenderableInvitation(i: unknown): i is ReceivedInvitation {
-  const r = i as Partial<ReceivedInvitation> | null;
-  return !!r && typeof r === "object"
-    && isWireId(r.eventId) && isWireId(r.organizerDeviceId)
-    && isYmd(r.date) && isHm(r.startTime)
-    && (r.title === undefined || typeof r.title === "string")
-    && (r.organizerName === undefined || typeof r.organizerName === "string")
-    // 3005: der Geräte-Sync legt eine Einladung ohne die Eingangs-Prüfung ab
-    // (`internalSaveInvitation`) — eine Spanne über ihre Grenze (Bestand von
-    // vor der Prüfung) legte sonst auch hier den Kalender still. Weil der Sync
-    // aus `loadInvitations` liest, reist sie auch nicht weiter.
-    && isSpanWithinLimit(r.date, r.endDate, r.rrule);
+  return askDay<ReceivedInvitation[]>("invitations", "load", {});
 }
 
 export function saveInvitations(invitations: ReceivedInvitation[]) {
-  writeLocal(INVITATIONS_KEY, JSON.stringify(invitations));
+  actDay("invitations", "save", { list: invitations });
   notifyChange();
 }
 
+/**
+ * The merge (1079) keeps the own answer and the banner state (817h), and the
+ * organizer of a stored invitation never changes (2944c #1). After „Löschen"
+ * or „Behalten" a late invite must not bring the invitation back (817h): a
+ * tombstone blocks a NEW entry until it is collected.
+ */
 export function addInvitation(inv: Omit<ReceivedInvitation, "myStatus" | "receivedAt">): ReceivedInvitation {
-  const invitations = loadInvitations();
-  const existing = invitations.findIndex((i) => i.eventId === inv.eventId);
-  const now = new Date().toISOString();
-  const record: ReceivedInvitation = {
-    ...inv,
-    myStatus: "pending",
-    receivedAt: now,
-    updatedAt: now,
-  };
-  // 817h: nach „Löschen"/„Behalten" (Tombstone via removeInvitation) darf ein
-  // nachzügelnder Invite die Einladung nicht wiederbeleben. Der Invite trägt
-  // keinen Inhalts-Zeitstempel, daher blockiert jeder Tombstone-Treffer einen
-  // NEUEN Eintrag (bis der Tombstone GC-läuft — ein viel späterer Neu-Invite
-  // kommt wieder durch). Eine bestehende Einladung (existing >= 0) ist ein
-  // legitimes Update und läuft normal.
-  if (existing < 0 && tombstonedAt(POT_INVITATION, inv.eventId) > 0) {
-    return record;
+  const tombstoned = tombstonedAt(POT_INVITATION, inv.eventId) > 0;
+  const { record, saved } = actDay<{ record: ReceivedInvitation; saved: boolean }>("invitations", "add", { inv, tombstoned });
+  if (saved) {
+    notifyChange();
+    // An verknüpfte Geräte verteilen — beide Seiten sollen die Einladung sehen.
+    broadcastInvitationAdd(record);
   }
-  if (existing >= 0) {
-    // Outbox-Dedup (1079): doppelter Invite (z.B. parallel von einem anderen
-    // verknüpften Gerät via P2P plus device-sync) wird auf eventId-Ebene
-    // zusammengeführt; aktueller `myStatus` bleibt erhalten.
-    record.myStatus = invitations[existing].myStatus;
-    // Banner-Zustand (entscheidungs-offen) nicht durch ein Inhalts-Update verlieren.
-    record.revoked = invitations[existing].revoked;
-    // 2944c #1: der Organisator einer schon liegenden Einladung wechselt nie.
-    // Ein Mit-Eingeladener konnte sonst mit derselben Kennung die Einladung
-    // umschreiben und die Antwort an ein Gerät seiner Wahl lenken. Der
-    // Empfangs-Weg prüft das schon an der Leitung; hier steht es ein zweites Mal,
-    // damit kein anderer Aufrufer es aufmacht.
-    record.organizerDeviceId = invitations[existing].organizerDeviceId;
-    invitations[existing] = record;
-  } else {
-    invitations.push(record);
-  }
-  saveInvitations(invitations);
-  // An verknüpfte Geräte verteilen — beide Seiten sollen die Einladung sehen.
-  broadcastInvitationAdd(record);
   return record;
 }
 
 export function updateRsvp(eventId: string, status: InviteStatus) {
-  const invitations = loadInvitations();
-  const idx = invitations.findIndex((i) => i.eventId === eventId);
-  if (idx >= 0) {
-    const now = new Date().toISOString();
-    invitations[idx].myStatus = status;
-    invitations[idx].updatedAt = now;
-    saveInvitations(invitations);
-    broadcastInvitationStatus(eventId, status, now);
-  }
+  const now = actDay<string | undefined>("invitations", "rsvp", { eventId, status });
+  if (now === undefined) return;
+  notifyChange();
+  broadcastInvitationStatus(eventId, status, now);
 }
 
 /**
@@ -202,20 +189,12 @@ export function updateRsvp(eventId: string, status: InviteStatus) {
  * Serien-Kennung in `splitFrom` schreibt, trifft hier nichts.
  */
 export function seriesInvitationOf(splitFrom: string | undefined, peerId: string | null): ReceivedInvitation | undefined {
-  if (!splitFrom || !peerId) return undefined;
-  const all = loadInvitations();
-  const series = all.find(
-    (i) => i.eventId === splitFrom && isSenderAccountProven(i.organizerDeviceId, peerId),
-  );
   // 3005t: `splitFrom` is the sender's word. Only a series this person really
   // took up counts — answered „zugesagt"/„vielleicht", not pulled back by the
   // organizer — and only for a bounded number of pieces: past that, a piece
   // asks like any invitation. (The consent gate keeps the decline note and the
   // child lock in front of it, `gateIncomingShare` `seriesPiece`.)
-  if (!series || series.revoked) return undefined;
-  if (series.myStatus !== "accepted" && series.myStatus !== "maybe") return undefined;
-  const pieces = all.filter((i) => i.splitFrom === series.eventId).length;
-  return pieces < MAX_SERIES_PIECES ? series : undefined;
+  return invAsk<ReceivedInvitation | undefined>("series", { splitFrom, peerId }, (n) => isSenderAccountProven(n.t as string, peerId));
 }
 
 /** 3005t: pieces of one series that go in without asking (see {@link seriesInvitationOf}). */
@@ -230,7 +209,7 @@ export const MAX_SERIES_PIECES = 30;
  * nothing is stored and nothing is sent.
  */
 export function answerInvitation(eventId: string, status: CalendarRsvpMessage["status"]): boolean {
-  const inv = loadInvitations().find((i) => i.eventId === eventId);
+  const inv = askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId });
   if (!inv) return false;
   updateRsvp(eventId, status);
   // The outbox (`onSendRsvp`, use-calendar-sync-outbox) parks it and sends it.
@@ -243,8 +222,8 @@ export function answerInvitation(eventId: string, status: CalendarRsvpMessage["s
 }
 
 export function removeInvitation(eventId: string) {
-  const invitations = loadInvitations().filter((i) => i.eventId !== eventId);
-  saveInvitations(invitations);
+  actDay("invitations", "remove", { eventId });
+  notifyChange();
   broadcastInvitationRemove(eventId);
 }
 
@@ -262,7 +241,7 @@ export function handleCalendarInviteCancel(
   msg: { eventId: string; senderDeviceId?: string; origin?: RevokeOrigin; deletedAt?: string },
   transportPeerId: string | null,
 ): boolean {
-  const inv = loadInvitations().find((i) => i.eventId === msg.eventId);
+  const inv = askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId: msg.eventId });
   // 2076bf: no invitation here may mean it still waits in the consent queue for
   // „Annehmen" — then the cancellation withdraws it there, and is filed.
   if (!inv) return withdrawHeldShare("calendar", msg.eventId, transportPeerId);
@@ -277,26 +256,15 @@ export function handleCalendarInviteCancel(
  * `broadcastInvitationAdd` (LWW) auf die eigenen Geräte.
  */
 export function applyRemoteCalendarCancel(eventId: string, origin: RevokeOrigin, atMs: number): boolean {
-  const invitations = loadInvitations();
-  const idx = invitations.findIndex((i) => i.eventId === eventId);
-  if (idx < 0) return false;
   // 3785: a blocked invitation (privacy shield) has nothing „Behalten" could
-  // take over — the question would only leave the bare „Geblockt" window
-  // standing in the calendar and in the conflicts. The cancel removes it, with
-  // the tombstone against a late invite.
-  if (invitations[idx].blocked) {
-    removeInvitation(eventId);
-    return true;
-  }
-  if (invitations[idx].revoked && invitations[idx].revoked.origin === origin) return true;
-  const next: ReceivedInvitation = {
-    ...invitations[idx],
-    revoked: { origin, at: atMs },
-    updatedAt: new Date().toISOString(),
-  };
-  invitations[idx] = next;
-  saveInvitations(invitations);
-  broadcastInvitationAdd(next);
+  // take over — the cancel removes it (`removed`), with the tombstone against
+  // a late invite. Otherwise the banner state, unless it already stands.
+  const done = actDay<"none" | "removed" | "same" | { rec: ReceivedInvitation }>("invitations", "cancel", { eventId, origin, at: atMs });
+  if (done === "none") return false;
+  if (done === "same") return true;
+  notifyChange();
+  if (done === "removed") broadcastInvitationRemove(eventId);
+  else broadcastInvitationAdd(done.rec);
   return true;
 }
 
@@ -309,25 +277,13 @@ export function applyRemoteCalendarCancel(eventId: string, origin: RevokeOrigin,
  * die (obsolete) Einladung neben dem eigenen Termin wieder anlegt.
  */
 export function keepRevokedInvitation(eventId: string): void {
-  const inv = loadInvitations().find((i) => i.eventId === eventId);
-  if (!inv?.revoked) return;
-  if (!inv.blocked) {
-    const own: CalendarEvent = {
-      id: crypto.randomUUID(),
-      title: inv.title,
-      date: inv.date,
-      startTime: inv.startTime,
-      duration: inv.duration,
-      reminder: "none",
-      color: "purple",
-      address: inv.address,
-      note: inv.note,
-      updatedAt: new Date().toISOString(),
-    };
+  const kept = askDay<{ own?: CalendarEvent } | undefined>("invitations", "keep", { eventId, id: crypto.randomUUID() });
+  if (!kept) return;
+  if (kept.own) {
     const events = loadCalendarEvents();
-    events.push(own);
+    events.push(kept.own);
     saveCalendarEvents(events);
-    broadcastEventUpsert(own, "add");
+    broadcastEventUpsert(kept.own, "add");
   }
   removeInvitation(eventId);
 }
@@ -338,8 +294,7 @@ export function keepRevokedInvitation(eventId: string): void {
  * gegen einen nachzügelnden Invite. Eigene Geräte ziehen still mit.
  */
 export function deleteRevokedInvitation(eventId: string): void {
-  const inv = loadInvitations().find((i) => i.eventId === eventId);
-  if (!inv?.revoked) return;
+  if (!askDay<boolean>("invitations", "revoked", { eventId })) return;
   removeInvitation(eventId);
 }
 
@@ -354,78 +309,12 @@ export function invitationsToEvents(
    */
   keepDeclined: (eventId: string) => boolean = () => false,
 ): CalendarEvent[] {
-  return invitations
-    .filter((inv) => inv.myStatus !== "declined" || keepDeclined(inv.eventId))
-    .map((inv) => {
-      // Privacy-Shield Voll (1179) — blocked-only Variante: kein Title/Ort/Note,
-      // nur Zeitfenster sichtbar. Label „Geblockt HH:MM–HH:MM" wird hier zusammen-
-      // gebaut, damit MonthView/DaysView/Detail-View denselben Render-Pfad nutzen.
-      // 2944c #9: Serie, Spanne und freie Dauer laufen mit — der Kalender
-      // entfaltet die Einladung damit wie einen eigenen Termin.
-      const span = {
-        ...(inv.rrule ? { rrule: inv.rrule } : {}),
-        ...(inv.exdates?.length ? { exdates: inv.exdates } : {}),
-        ...(inv.skipDays?.length ? { skipDays: inv.skipDays } : {}),
-        ...(inv.endDate ? { endDate: inv.endDate } : {}),
-        ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
-        ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
-      };
-      if (inv.blocked) {
-        return {
-          ...span,
-          id: `invite-${inv.eventId}`,
-          title: buildBlockedLabel(inv.startTime, inv.duration, inv.customDurationMinutes),
-          date: inv.date,
-          startTime: inv.startTime,
-          duration: inv.duration,
-          reminder: "none" as const,
-          color: "gray",
-          organizerDeviceId: inv.organizerDeviceId,
-          shielded: true,
-          revoked: inv.revoked,
-        };
-      }
-      return {
-        ...span,
-        id: `invite-${inv.eventId}`,
-        title: `📩 ${inv.title}`,
-        date: inv.date,
-        startTime: inv.startTime,
-        duration: inv.duration,
-        reminder: "none" as const,
-        color: "purple",
-        address: inv.address,
-        // 3005e: an organizer who held his name back is resolved here.
-        note: `${inv.organizerName || resolvePeerLabel(inv.organizerDeviceId)}${inv.note ? ` — ${inv.note}` : ""}`,
-        organizerDeviceId: inv.organizerDeviceId,
-        revoked: inv.revoked,
-      };
-    });
-}
-
-/**
- * Privacy-Shield Voll (1179) — Label „Geblockt HH:MM–HH:MM" für blocked-only
- * Invitations. Bei `allday` ohne Zeitfenster. Bei `custom` die mitgereiste
- * `customDurationMinutes` (2944c #9 — sie IST das Zeitfenster, das die
- * Geblockt-Variante zeigt); fehlt sie (Absender von vor 2944), 60 min.
- */
-function buildBlockedLabel(startTime: string, duration: CalendarEvent["duration"], customMinutes?: number): string {
-  if (duration === "allday") return "Geblockt";
-  const minutes =
-    duration === "15min" ? 15 :
-    duration === "30min" ? 30 :
-    duration === "1h" ? 60 :
-    duration === "2h" ? 120 :
-    (customMinutes && customMinutes > 0 ? customMinutes : 60);
-  const [hStr, mStr] = startTime.split(":");
-  const h = parseInt(hStr, 10);
-  const m = parseInt(mStr, 10);
-  if (Number.isNaN(h) || Number.isNaN(m)) return "Geblockt";
-  const totalEnd = h * 60 + m + minutes;
-  const endH = Math.floor((totalEnd / 60) % 24);
-  const endM = totalEnd % 60;
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `Geblockt ${pad(h)}:${pad(m)}–${pad(endH)}:${pad(endM)}`;
+  // Privacy-Shield Voll (1179): a blocked invitation shows only its time
+  // window, „Geblockt HH:MM–HH:MM" (the core builds it, so month, days and
+  // detail view share one path). 2944c #9: series, span and free duration run
+  // along. 3005e: an organizer who held his name back is resolved here.
+  return invAsk<CalendarEvent[]>("toEvents", { list: invitations }, (n) =>
+    n.k === "keep" ? keepDeclined(n.t as string) : resolvePeerLabel(n.t as string));
 }
 
 // ── Pending Outbox per Room (offline-tolerantes Senden) ──────────────────────
@@ -482,13 +371,6 @@ export interface PendingProposalResponse {
   response: CalendarProposalResponseMessage;
 }
 
-/**
- * The kinds the appointment requests parked here until 3300g (5.33). None is
- * written any more; an entry an older version left in the queue is cleared by
- * the flush, never sent.
- */
-const FORMER_SLOT_KINDS: ReadonlySet<string> = new Set(["slot_request", "slot_response", "slot_withdraw"]);
-
 // Welle D / 1080b — Konflikt-Gegenvorschlag
 export interface PendingEventAlternativeProposal {
   kind: "event_alternative_proposal";
@@ -530,9 +412,7 @@ export type PendingCalendarItem = (
 ) & PendingCalendarMeta;
 
 function pendingItemKey(item: PendingCalendarItem): string {
-  if (item.kind === "invite" || item.kind === "rsvp" || item.kind === "invite_cancel") return item.eventId;
-  if (item.kind === "proposal" || item.kind === "proposal_response") return item.proposalId;
-  return item.proposalId;
+  return askDay<string>("invitations", "key", { item });
 }
 
 /**
@@ -549,18 +429,19 @@ function calendarOrders(target: string) {
   return loadOrdersOf(target, "calendar");
 }
 
-function asPendingCalendar(o: { order: Record<string, unknown>; triesUntil?: number; attemptsBy: Record<string, number> }): PendingCalendarItem {
-  const item = { ...(o.order as unknown as PendingCalendarItem) };
-  const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
-  if (n > 0) item.attempts = n; else delete item.attempts;
-  if (o.triesUntil !== undefined) item.triesUntil = o.triesUntil; else delete item.triesUntil;
-  return item;
+/** The entry an order is, with the account-wide attempts and its deadline. */
+function asPendingCalendar(o: object): PendingCalendarItem {
+  return askDay<PendingCalendarItem>("invitations", "item", { order: o });
 }
 
-/** Die Quittungs-Kennung eines Eintrags — oder eine frische, die sich nie wiederholt. */
-function receiptOf(item: PendingCalendarItem): string {
-  if (typeof item.ackId === "string" && item.ackId) return item.ackId;
+/** A fresh receipt id that never repeats — for an entry that brings none. */
+function freshReceipt(): string {
   return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** The receipts of the stored orders of one entry (`kind` + key). */
+function receiptsOf(target: string, kind: PendingCalendarItem["kind"], key: string): string[] {
+  return askDay<string[]>("invitations", "match", { orders: calendarOrders(target), kind, key });
 }
 
 export function loadCalendarPending(roomId: string): PendingCalendarItem[] {
@@ -575,35 +456,27 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
     console.error(`[1817] addCalendarPending: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
     return;
   }
-  const key = pendingItemKey(item);
-  const alt = calendarOrders(target).filter((o) => {
-    const q = o.order as unknown as PendingCalendarItem;
-    if (q?.kind === item.kind && pendingItemKey(q) === key) return true;
-    // 1834ac Q4: an un-invitation drops that target's still waiting invitation
-    // of the same appointment. Before, both lay side by side, the flush kept
-    // resending the invitation from its stored payload — and the appointment
-    // would show „nicht zugestellt" because of somebody who is no longer
-    // invited (a false No, **P16**).
-    return item.kind === "invite_cancel" && q?.kind === "invite" && q.eventId === item.eventId;
-  });
-  if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
-  const { attempts: schon, triesUntil: _t, ...auftrag } = item;
-  const receipt = receiptOf(item);
+  // 1834ac Q4: an un-invitation drops that target's still waiting invitation
+  // of the same appointment, beside the same entry parked before — else the
+  // flush kept resending the invitation and the appointment showed „nicht
+  // zugestellt" because of somebody no longer invited (**P16**).
+  const park = askDay<{
+    drops: string[]; order: Record<string, unknown>; attempts: number; row: DeliveryKind | null;
+    receipt: string | null; sending: string | null; first: string | null;
+  }>("invitations", "park", { orders: calendarOrders(target), item });
+  if (park.drops.length) removeOrders(target, park.drops);
+  const receipt = park.receipt ?? freshReceipt();
   // `attempts` am Eintrag bleibt ein gueltiger Weg: der Topf fuehrt den Zaehler,
   // aber wer ihn mitgibt (Umzug, Wiederaufnahme), bekommt ihn auch gezaehlt —
   // sonst faenge ein uebernommener Eintrag beim Deckel von vorn an.
-  const parked = enqueueOrder("calendar", deliveryKindOfPendingCalendar(item.kind) ?? null, target, receipt, auftrag as unknown as Record<string, unknown>, schon ?? 0);
+  const parked = enqueueOrder("calendar", park.row, target, receipt, park.order, park.attempts);
   // 1834 (Card 0.89): the sending ledger learns the target and the receipt now
   // on its way — the state of an invitation or an answer is the state of the
   // version that is parked, never of an older one.
-  const sending = sendingOfCalendarItem(item);
-  if (parked && sending) noteSendingParked(sending, target, receipt);
+  if (parked && park.sending) noteSendingParked(park.sending, target, receipt);
   // 2076: the first invitation to this target is parked once and never again —
   // a change must not overwrite what it remembers (see `firstInvitationSending`).
-  if (parked && item.kind === "invite") {
-    const first = firstInvitationSending(item.eventId);
-    if (readSending(first)?.parked[target] === undefined) noteSendingParked(first, target, receipt);
-  }
+  if (parked && park.first && readSending(park.first)?.parked[target] === undefined) noteSendingParked(park.first, target, receipt);
 }
 
 /**
@@ -614,10 +487,8 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
  */
 export function firstInvitationReachedBy(eventId: string, target: string): { sending: string; receipt: string } | null {
   const sending = firstInvitationSending(eventId);
-  const record = readSending(sending);
-  const receipt = record?.parked[target];
-  if (!receipt || record?.reached[target] === receipt) return null;
-  return { sending, receipt };
+  const receipt = askDay<string | null>("invitations", "firstReached", { record: readSending(sending), target });
+  return receipt ? { sending, receipt } : null;
 }
 
 /**
@@ -625,13 +496,9 @@ export function firstInvitationReachedBy(eventId: string, target: string): { sen
  * sorts that have no surface for their state.
  */
 export function sendingOfCalendarItem(item: Pick<PendingCalendarItem, "kind"> & { eventId?: string }): string | null {
-  if (!item.eventId) return null;
-  if (item.kind === "invite") return invitationSending(item.eventId);
-  if (item.kind === "rsvp") return answerSending(item.eventId);
   // 2076: an un-invitation and a cancellation share one record — both withdraw
   // this appointment from somebody.
-  if (item.kind === "invite_cancel") return withdrawalSending("event", item.eventId);
-  return null;
+  return askDay<string | null>("invitations", "sending", { item });
 }
 
 /**
@@ -664,19 +531,15 @@ export function endCalendarPendingTrying(
 ): void {
   const target = targetOfRoom(roomId);
   if (!target) return;
-  for (const o of calendarOrders(target)) {
-    const q = o.order as unknown as PendingCalendarItem;
-    if (q?.kind === kind && pendingItemKey(q) === key) setOrderDeadlines(target, until, o.receipt);
-  }
+  for (const receipt of receiptsOf(target, kind, key)) setOrderDeadlines(target, until, receipt);
 }
 
 /** Clear the queue entries of kinds that no longer exist (3300g) for this room's target. */
 function dropFormerSlotEntries(roomId: string): void {
   const target = targetOfRoom(roomId);
   if (!target) return;
-  const weg = calendarOrders(target).filter((o) =>
-    FORMER_SLOT_KINDS.has(String((o.order as unknown as { kind?: unknown })?.kind)));
-  if (weg.length) removeOrders(target, weg.map((o) => o.receipt));
+  const weg = askDay<string[]>("invitations", "former", { orders: calendarOrders(target) });
+  if (weg.length) removeOrders(target, weg);
 }
 
 export function removeCalendarPending(
@@ -686,11 +549,8 @@ export function removeCalendarPending(
 ) {
   const target = targetOfRoom(roomId);
   if (!target) return;
-  const weg = calendarOrders(target).filter((o) => {
-    const q = o.order as unknown as PendingCalendarItem;
-    return q?.kind === kind && pendingItemKey(q) === key;
-  });
-  if (weg.length) removeOrders(target, weg.map((o) => o.receipt));
+  const weg = receiptsOf(target, kind, key);
+  if (weg.length) removeOrders(target, weg);
 }
 
 /**
@@ -698,6 +558,12 @@ export function removeCalendarPending(
  * Start. Was sich nicht zuordnen laesst, bleibt liegen statt still verworfen.
  */
 export function migrateLegacyCalendarQueue(): number {
+  // The queue's rules are the core's: before the cards module stands the
+  // move waits for it (and counts nothing now).
+  if (!cardsReady()) {
+    void whenCards().then(() => migrateLegacyCalendarQueue()).catch((err: unknown) => console.warn("[1817] calendar queue move failed", err));
+    return 0;
+  }
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
@@ -722,17 +588,14 @@ export function migrateLegacyCalendarQueue(): number {
       // Umbau" (**R6**, **P16**), und der Eintrag verlöre seinen ehrlichen
       // Anfang, den er kennt, an eine frische Annahme.
       if (versuche > 0 || typeof alteFrist === "number") {
-        const neu = calendarOrders(target).find((o) => {
-          const q = o.order as unknown as PendingCalendarItem;
-          return q?.kind === item.kind && pendingItemKey(q) === pendingItemKey(item);
-        });
+        const neu = receiptsOf(target, item.kind, pendingItemKey(item))[0];
         if (neu) {
-          for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+          for (let n = 0; n < versuche; n++) noteAttempt(target, neu);
           // Derselbe Setzer wie überall, und er zieht nur HERUNTER, nie darüber
           // hinaus (`Math.min`): ein mitgezogener Eintrag wartet nie länger als
           // vorher. Ein Bestands-Eintrag ohne Frist bekommt seine ab jetzt —
           // dort gibt es nichts mitzunehmen (**S15**).
-          if (typeof alteFrist === "number") setOrderDeadlines(target, alteFrist, neu.receipt);
+          if (typeof alteFrist === "number") setOrderDeadlines(target, alteFrist, neu);
         }
       }
       moved++;
@@ -756,10 +619,6 @@ export function listPendingRooms(): string[] {
 // hat — nicht, wenn die Gegenseite sie hat. Zuckte die Leitung danach, war der
 // Termin weg, und der Absender sah ein Ja (**P16**).
 
-/** Welche Sorte des Termin-Zweigs unter welchem Namen in der Sende-Historie steht. */
-function histKindOf(item: PendingCalendarItem): string | null {
-  return item.kind === "invite" ? "calendar_invite" : null;
-}
 
 /**
  * Entfernt die per `pkt_ack` quittierten Einträge (Abgleich über die
@@ -772,20 +631,12 @@ export function removeCalendarPendingByAckIds(
 ): Array<{ target: string; receipt: string; item: PendingCalendarItem }> {
   const target = targetOfRoom(roomId);
   if (!target) return [];
-  const set = new Set(ackIds);
-  const weg = calendarOrders(target).filter((o) => {
-    const q = o.order as unknown as PendingCalendarItem;
-    return typeof q?.ackId === "string" && set.has(q.ackId);
-  });
-  if (weg.length === 0) return [];
-  for (const o of weg) {
-    const q = o.order as unknown as PendingCalendarItem;
-    const hist = histKindOf(q);
-    if (hist) forgetContactSend(roomId, hist, pendingItemKey(q));
-  }
+  const weg = askDay<{ receipts: string[]; forget: Array<[string, string]> }>("invitations", "byAck", { orders: calendarOrders(target), ackIds });
+  if (weg.receipts.length === 0) return [];
+  for (const [hist, key] of weg.forget) forgetContactSend(roomId, hist, key);
   // What was REALLY removed — the receipt handler notes exactly these as
   // reached (Card 0.89), not what the acknowledgement merely named.
-  return removeOrders(target, weg.map((o) => o.receipt)).map((o) => ({
+  return removeOrders(target, weg.receipts).map((o) => ({
     target: o.target,
     receipt: o.receipt,
     item: o.order as unknown as PendingCalendarItem,
@@ -810,29 +661,18 @@ export function removeCalendarPendingByAckIds(
  * neue Art hier durchaus wieder ohne Zeile beginnen kann (**A17**).
  */
 export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"]): DeliveryKind | null {
-  switch (kind) {
-    case "invite":
-      return "calendar";
-    case "invite_cancel":
-      return "calendar-revoke";
-    case "rsvp":
-      return "calendar-rsvp";
-    case "proposal":
-      return "calendar-proposal";
-    case "proposal_response":
-      return "calendar-proposal-response";
-    case "event_alternative_proposal":
-      return "calendar-counter";
-  }
+  return askDay<DeliveryKind | null>("invitations", "row", { kind });
 }
 
 // Die Termin-Warteschlange als Quelle der Nachfrage — nur Einträge mit
 // Quittungs-Kennung, wie bei den Aufgaben.
-registerAskSource("calendar", (roomId) =>
-  loadCalendarPending(roomId)
-    .filter((item) => typeof item.ackId === "string" && item.ackId.length > 0)
-    .map((item) => ({ kind: deliveryKindOfPendingCalendar(item.kind), id: item.ackId! })),
-);
+// Before the cards module stands it names nothing (the ask comes again with
+// the next resend).
+registerAskSource("calendar", (roomId) => {
+  const target = cardsReady() ? targetOfRoom(roomId) : null;
+  if (!target) return [];
+  return askDay<Array<{ kind: DeliveryKind | null; id: string }>>("invitations", "askItems", { orders: calendarOrders(target) });
+});
 
 /**
  * Zählt einen ERFOLGREICHEN Sende-Durchlauf OHNE Quittung für einen
@@ -851,28 +691,8 @@ export function bumpCalendarPendingAttempts(
   if (!target) return 0;
   // 1817: kontoweit — jedes Geraet schreibt nur sein eigenes Fach, gezaehlt wird
   // die Summe. So geht beim gleichzeitigen Zustellen kein Versuch verloren.
-  for (const o of calendarOrders(target)) {
-    const q = o.order as unknown as PendingCalendarItem;
-    if (q?.kind === kind && pendingItemKey(q) === key) return noteAttempt(target, o.receipt);
-  }
-  return 0;
-}
-
-/**
- * Whether the Privacy-Shield whitelist withholds the content from this device.
- *
- * The whitelist names PEOPLE by one of their devices — the one picked in the
- * form. Since the invitation reaches every proven device of an invitee (row
- * `calendar`, `person-devices`), a sibling device of a whitelisted person gets
- * the full invitation too; checked device-exact, the same person would see
- * title and place on one device and „Geblockt" on the other. Proof mode only
- * (**S13**): a claimed device list does not open the content.
- */
-function shieldBlocks(ev: CalendarEvent, recipientDeviceId: string): boolean {
-  if (!ev.shielded || ev.shieldedRecipients === undefined) return false;
-  if (ev.shieldedRecipients.includes(recipientDeviceId)) return false;
-  const index = buildDeliveryIndex();
-  return !ev.shieldedRecipients.some((id) => index.sameAccount(id, recipientDeviceId));
+  const receipt = receiptsOf(target, kind, key)[0];
+  return receipt ? noteAttempt(target, receipt) : 0;
 }
 
 type ShieldFields = Pick<CalendarEvent, "shielded" | "shieldedRecipients">;
@@ -890,7 +710,7 @@ type ShieldFields = Pick<CalendarEvent, "shielded" | "shieldedRecipients">;
  * the detail view puts where „Ausstehend" stood (**P14**).
  */
 export function shieldWithheldDelivery(ev: ShieldFields): boolean {
-  return ev.shielded === true && ev.shieldedRecipients === undefined;
+  return askDay<boolean>("invitations", "withheld", { ev: { shielded: ev.shielded, shieldedRecipients: ev.shieldedRecipients } });
 }
 
 /**
@@ -906,10 +726,7 @@ export function shieldWithheldDelivery(ev: ShieldFields): boolean {
  * reached nobody (1389).
  */
 export function inviteTargets(ev: ShieldFields & Pick<CalendarEvent, "invitees">, myDeviceId: string): string[] {
-  if (shieldWithheldDelivery(ev)) return [];
-  return (ev.invitees ?? [])
-    .map((i) => i.deviceId)
-    .filter((id) => !!id && id !== myDeviceId);
+  return askDay<string[]>("invitations", "targets", { ev, me: myDeviceId });
 }
 
 /**
@@ -922,10 +739,20 @@ export function inviteTargets(ev: ShieldFields & Pick<CalendarEvent, "invitees">
  * the invitation just reached.
  */
 export function uninvitedPersons(before: readonly string[], after: readonly string[], myDeviceId?: string): string[] {
-  const index = buildDeliveryIndex();
-  return before.filter((id) =>
-    id !== myDeviceId && !after.some((keep) => index.sameAccount(keep, id)),
-  );
+  return invAsk<string[]>("uninvited", { before, after, me: myDeviceId }, sameAccountAnswer());
+}
+
+/**
+ * Card 4's delivery index answers `same` — whether two device ids are one
+ * person (proof mode only, **S13**). Built once per question.
+ */
+function sameAccountAnswer(): (n: InvitationNeed) => boolean {
+  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
+  return (n) => {
+    index ??= buildDeliveryIndex();
+    const [a, b] = n.t as [string, string];
+    return index.sameAccount(a, b);
+  };
 }
 
 /**
@@ -950,30 +777,14 @@ export function buildCalendarInviteMessage(
   organizerName: ShareableName,
   myDeviceId: string,
 ): CalendarInviteMessage {
-  const blocked = shieldBlocks(ev, recipientDeviceId);
-  const base = {
-    _t: "calendar_invite" as const,
-    eventId: ev.id,
-    date: ev.date,
-    startTime: ev.startTime,
-    duration: ev.duration,
-    organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-    // 3005e: my name only to an invitee who may see my „Persönliche Daten".
-    organizerName: ownNameTo(organizerName, [recipientDeviceId], ev.organizerDeviceId ?? myDeviceId),
-    // 2944c #9: das ganze Zeitfenster — Serie, Spanne, freie Dauer. Es gehört
-    // auch zur Geblockt-Variante: sie zeigt ja genau das Zeitfenster.
-    ...(ev.rrule ? { rrule: ev.rrule } : {}),
-    ...(ev.rrule && ev.exdates?.length ? { exdates: ev.exdates } : {}),
-    // 3196: ausgefallene Tage einer Spanne reisen mit — mit oder ohne Serie.
-    ...(ev.endDate && ev.endDate > ev.date && ev.skipDays?.length ? { skipDays: ev.skipDays } : {}),
-    ...(ev.endDate && ev.endDate > ev.date ? { endDate: ev.endDate } : {}),
-    ...(ev.endDate && ev.endDate > ev.date && ev.spanMode ? { spanMode: ev.spanMode } : {}),
-    ...(ev.duration === "custom" && ev.customDurationMinutes ? { customDurationMinutes: ev.customDurationMinutes } : {}),
-    // 3195f: abgetrennt von einer Serie, der der Empfänger schon zugestimmt hat.
-    ...(ev.splitFrom ? { splitFrom: ev.splitFrom } : {}),
-  };
-  if (blocked) return { ...base, title: "", blocked: true };
-  return { ...base, title: ev.title, note: ev.note, address: ev.address };
+  // Privacy-Shield Voll (1179): the release list names PEOPLE by one of their
+  // devices; a sibling device of a listed person gets the full invitation too
+  // (proof mode only, **S13**). Outside it: the bare time window. The whole
+  // time window travels in both forms (2944c #9, 3196), and the series a
+  // piece was split from (3195f).
+  // 3005e: my name only to an invitee who may see my „Persönliche Daten".
+  const name = ownNameTo(organizerName, [recipientDeviceId], ev.organizerDeviceId ?? myDeviceId);
+  return invAsk<CalendarInviteMessage>("message", { ev, to: recipientDeviceId, me: myDeviceId, name }, sameAccountAnswer());
 }
 
 /**
@@ -1010,23 +821,37 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
 /** Räume, deren Termin-Warteschlange gerade abgearbeitet wird (2944c #12). */
 const flushingCalendarRooms = new Set<string>();
 
+/** What the flush does with one entry (the core's `step`). */
+type FlushStep =
+  | { do: "former" }
+  | { do: "ended"; hist: string | null; key: string }
+  | { do: "stop" }
+  | { do: "send"; way: "invite" | "cancel" | "rsvp" | "proposal" | "response" | "alternative"; row: DeliveryKind; key: string; msg: unknown; receipt: string | null };
+
 async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string): Promise<void> {
   // 1816: erst fragen, dann nachsenden (Card 0.69) — dieselbe Stelle wie im
   // Aufgaben-Flush, aus demselben Grund: zwei Aufrufer, EINE Frage darin.
   await askBeforeResend(manager, roomId);
-  // WIEDERHOLUNG, keine neue Ziel-Entscheidung: was hier liegt, hat die
-  // Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. Die Sorten
-  // MIT Zeile gehen durch die Nachsende-Tür (`resendFromQueue`) — nur dort gibt
-  // es den markierten Raum, und sie meldet an die Diagnose (1825d). Die übrigen
-  // haben keine Zeile und nehmen den Raum als gewöhnlichen String.
+  // The queue's rules are the core's; a flush started before the cards
+  // module stands waits for it.
+  if (!cardsReady()) await whenCards();
+  const target = targetOfRoom(roomId);
+  if (!target) return;
   // 1831: Bestands-Einträge bekommen ihre Frist, bevor der Lauf sie ansieht
   // (**S15**) — danach trägt jeder Eintrag mit Zeile eine.
   setCalendarPendingDeadlines(roomId);
-  const items = loadCalendarPending(roomId);
-  for (const item of items) {
+  const acks = manager.peerSupportsPlanAck(roomId);
+  for (const order of calendarOrders(target)) {
+    const item = asPendingCalendar(order);
+    // WIEDERHOLUNG, keine neue Ziel-Entscheidung: was hier liegt, hat die
+    // Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. The
+    // order is the resend door's (core `transport/delivery/resend.rs`
+    // `Resender::gate`): trying ended → may I deliver → the brake → the
+    // spacing → send.
+    const step = askDay<FlushStep>("invitations", "step", { item, acks });
     // 3300g: an appointment request an older version parked goes without a
     // send — the feature is gone, and a stuck first entry would block the room.
-    if (FORMER_SLOT_KINDS.has((item as { kind: string }).kind)) {
+    if (step.do === "former") {
       dropFormerSlotEntries(roomId);
       continue;
     }
@@ -1034,96 +859,78 @@ async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string
     // Eintrag bleibt trotzdem liegen: er steht beim Absender als „nicht
     // zugestellt" und kann erneut gesendet werden (**P16**). `continue` statt
     // `break`, weil ein abgelaufener Eintrag die FIFO-Kette sonst für immer
-    // verstopfte; was nie ankam, kann auch nichts überholen.
-    if (tryingEnded(item.triesUntil)) {
-      // Der Delta-Nachlieferer liest aus der Sende-Historie, nicht aus dieser
-      // Warteschlange — ohne diese Zeile schickte er weiter (1801t §6).
-      const histKind = histKindOf(item);
-      if (histKind) forgetContactSend(roomId, histKind, pendingItemKey(item));
+    // verstopfte; was nie ankam, kann auch nichts überholen. Der
+    // Delta-Nachlieferer liest aus der Sende-Historie, nicht aus dieser
+    // Warteschlange — ohne die Zeile darunter schickte er weiter (1801t §6).
+    if (step.do === "ended") {
+      if (step.hist) forgetContactSend(roomId, step.hist, step.key);
       continue;
     }
-    // 2148b: THE SPACING OF THE DOOR (`resend-spacing.ts`). An entry that was
-    // sent a moment ago and waits for its receipt is not sent again before 15 s,
-    // doubling per run the line took without a receipt, at most 5 min — read
-    // off the same counter as the cap. `continue`, not `break`: it already
-    // went out once, so nothing behind it overtakes it. Checked here and not
-    // only in the resend door because the twelve kinds with their transport
-    // at the feature (1874) do not pass the door; for the others the door
-    // asks the same question again and gets the same answer.
-    // Only an entry that waits for a receipt FROM THIS PEER is spaced; one its
-    // own send success clears (an older peer, **S15**) has nothing to space.
-    const zeileDerSorte = deliveryKindOfPendingCalendar(item.kind);
-    const quittungVon = zeileDerSorte
-      ? receiptIdToward(zeileDerSorte, item.ackId, manager.peerSupportsPlanAck(roomId))
-      : null;
-    if (zeileDerSorte && resendNotDue(zeileDerSorte, roomId, quittungVon, item.attempts ?? 0)) continue;
-    const startedAt = Date.now();
-    let ok: boolean | "not-due" = false;
-    let key = "";
-    const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
-    if (item.kind === "invite") {
-      ok = await resendFromQueue({ kind: "calendar", ...nachsenden }, (raum) => manager.sendCalendarInvite(raum, item.invite));
-      key = item.eventId;
-    } else if (item.kind === "invite_cancel") {
-      ok = await resendFromQueue({ kind: "calendar-revoke", ...nachsenden }, (raum) => manager.sendCalendarInviteCancel(raum, item.cancel));
-      key = item.eventId;
-    } else if (item.kind === "rsvp") {
-      ok = await manager.sendCalendarRsvp(roomId, item.rsvp);
-      key = item.eventId;
-    } else if (item.kind === "proposal") {
-      ok = await manager.sendCalendarProposal(roomId, item.proposal);
-      key = item.proposalId;
-    } else if (item.kind === "proposal_response") {
-      ok = await manager.sendCalendarProposalResponse(roomId, item.response);
-      key = item.proposalId;
-    } else if (item.kind === "event_alternative_proposal") {
-      ok = await manager.sendEventAlternativeProposal(roomId, item.message);
-      key = item.proposalId;
-    } else {
-      // Übersetzungs-Wächter: eine neue Sorte MUSS hier verdrahtet werden.
-      const _exhaustive: never = item;
-      void _exhaustive;
+    // A kind this version does not know: the room's chain stops here (FIFO).
+    if (step.do === "stop") break;
+    // 3642au item 1: RECOGNITION BEFORE DELIVERY (1817k) and THE BRAKE (1817f),
+    // as every queue of the pot asks them. An order another own device made
+    // is delivered here only to a target that can attribute this device —
+    // else the recipient sees a stranger; „no" means it stays with its
+    // creator. And when another own device just tried, this one sits the
+    // round out. Skipped is not lost: the next run takes it again.
+    if (!mayIDeliver(order, acks)) continue;
+    if (!takeBrakeTurn(order)) continue;
+    // 3642au item 3: every kind goes through the resend door, which holds the
+    // spacing (2148b — 15 s, doubling per unacknowledged run, at most 5 min),
+    // notes the send and reports it to the probe (1825d). The four kinds with
+    // their transport at the feature (1874) have no Ausweis way: their
+    // callback ignores the room it gets (`RESEND_WAYS_WITHOUT_ROW`). The spacing
+    // waits only for a receipt FROM THIS PEER (`receiptIdToward`); one its own
+    // send success clears (an older peer, **S15**) has nothing to space.
+    const resend = { kind: step.row, roomId, receipt: step.receipt, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
+    let ok: boolean | "not-due";
+    switch (step.way) {
+      case "invite":
+        ok = await resendFromQueue(resend, (raum) => manager.sendCalendarInvite(raum, step.msg as CalendarInviteMessage));
+        break;
+      case "cancel":
+        ok = await resendFromQueue(resend, (raum) => manager.sendCalendarInviteCancel(raum, step.msg as CalendarInviteCancelMessage));
+        break;
+      case "rsvp":
+        ok = await resendFromQueue(resend, () => manager.sendCalendarRsvp(roomId, step.msg as CalendarRsvpMessage));
+        break;
+      case "proposal":
+        ok = await resendFromQueue(resend, () => manager.sendCalendarProposal(roomId, step.msg as CalendarProposalMessage));
+        break;
+      case "response":
+        ok = await resendFromQueue(resend, () => manager.sendCalendarProposalResponse(roomId, step.msg as CalendarProposalResponseMessage));
+        break;
+      case "alternative":
+        ok = await resendFromQueue(resend, () => manager.sendEventAlternativeProposal(roomId, step.msg as EventAlternativeProposalMessage));
+        break;
+      default: {
+        // Übersetzungs-Wächter: eine neue Sorte MUSS hier verdrahtet werden.
+        const _exhaustive: never = step.way;
+        void _exhaustive;
+        ok = false;
+      }
     }
-    // The door asked the same question a moment ago and let it through; a
-    // "not-due" here would mean the record moved in between. Skip, as above.
+    // Sent a moment ago and waiting for its receipt: not again yet. It already
+    // went out once, so nothing behind it overtakes it — `continue`.
     if (ok === "not-due") continue;
     if (!ok) break;
-    // The twelve kinds past the door record their send here (2148b).
-    if (zeileDerSorte) noteDoorSend(zeileDerSorte, roomId, quittungVon, startedAt);
     // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
-    // GELESEN (`ack-if-acknowledged`). Vorher entschied das allein, OB der
-    // Eintrag eine Kennung trägt — und die bekam er beim Vormerken, als die
-    // Leitung womöglich gar nicht stand und niemand sagen konnte, ob die
-    // Gegenseite quittiert. Jetzt trägt jeder Eintrag seine Kennung, und ob
-    // auf eine Quittung gewartet wird, entscheidet sich hier: gegen eine
-    // Gegenseite von vor 1975 räumt der eigene Sende-Erfolg wie bisher.
-    const zeile = deliveryKindOfPendingCalendar(item.kind);
-    const wartet = zeile
-      ? receiptIdToward(zeile, item.ackId, manager.peerSupportsPlanAck(roomId))
-      : null;
-    if (wartet) {
-      // Outbox-first (1645a): NICHT der Sende-Erfolg räumt den Eintrag, sondern
-      // die Empfangs-Quittung (`pkt_ack` → removeCalendarPendingByAckIds). Hier
-      // nur den Zähler der unquittierten Durchläufe hochsetzen.
-      //
-      // 1831: AM DECKEL FLIEGT NICHTS MEHR RAUS. Er beendet das Versuchen, wie
-      // die Frist es tut, und schreibt dasselbe Feld — der Eintrag bleibt beim
-      // Absender liegen. Bis dahin warf er den Termin still weg, und niemand
-      // erfuhr davon (**P16**).
-      const n = bumpCalendarPendingAttempts(roomId, item.kind, key);
-      const kind = deliveryKindOfPendingCalendar(item.kind);
-      const cap = kind ? quietAfterFor(kind) : null;
-      if (cap !== null && n >= cap) {
-        endCalendarPendingTrying(roomId, item.kind, key);
-        const hist = histKindOf(item);
-        if (hist) forgetContactSend(roomId, hist, key);
-      }
-    } else {
-      // Ohne Quittungs-Deckung: ein Bestands-Eintrag ohne Kennung (**S15**) oder
-      // eine Gegenseite, die diese Sorte nicht quittiert. Beide gelten wie
-      // bisher „gesendet = raus" — das ist der Rückfall, der eine alte
-      // Gegenseite ganz lässt, keine vergessene Stelle.
-      removeCalendarPending(roomId, item.kind, key);
+    // GELESEN (`ack-if-acknowledged`): gegen eine Gegenseite von vor 1975 räumt
+    // der eigene Sende-Erfolg wie bisher (`remove`) — der Rückfall, der eine
+    // alte Gegenseite ganz lässt, keine vergessene Stelle. Sonst räumt die
+    // Empfangs-Quittung (Outbox-first, 1645a), und hier zählt nur der Lauf.
+    if (askDay<"bump" | "remove">("invitations", "after", { item, acks }) === "remove") {
+      removeCalendarPending(roomId, item.kind, step.key);
+      continue;
+    }
+    // 1831: AM DECKEL FLIEGT NICHTS MEHR RAUS. Er beendet das Versuchen, wie
+    // die Frist es tut, und der Eintrag bleibt beim Absender liegen (**P16**).
+    const n = bumpCalendarPendingAttempts(roomId, item.kind, step.key);
+    const cap = askDay<{ end: boolean; hist?: string | null }>("invitations", "capped", { item, n });
+    if (cap.end) {
+      endCalendarPendingTrying(roomId, item.kind, step.key);
+      if (cap.hist) forgetContactSend(roomId, cap.hist, step.key);
     }
   }
 }

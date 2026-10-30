@@ -37,6 +37,8 @@ globalThis.fetch = async (url) => {
   return new Response('{}', { status: 404 });
 };
 
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { setSessionToken } = await import('../src/app/auth/session-token.ts');
 const { gateIncomingShare, loadPendingShares } = await import('../src/app/lib/share-consent.ts');
 await import('../src/app/lib/calendar-share.ts');

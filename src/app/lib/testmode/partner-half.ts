@@ -26,6 +26,7 @@ import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-re
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
 import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
@@ -593,6 +594,8 @@ async function answerTexts(): Promise<void> {
 
 async function answerInvitations(): Promise<void> {
   const ids = await partnerIds();
+  // 4098: the invitations are card 5's, in the core's cards module.
+  if (!cardsReady()) await whenCards();
   for (const share of loadPendingShares()) {
     if (share.kind !== 'calendar' || !ids.has(share.fromDeviceId)) continue;
     const t = readTestText(share.title);

@@ -46,6 +46,8 @@ Object.defineProperty(globalThis, "navigator", {
 });
 globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { resendNotDue, noteDoorSend, resendSpacingMs, RESEND_THROTTLE_MS, RESEND_SPACING_MAX_MS } =
   await import("../src/app/lib/resend-spacing.ts");
 const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");

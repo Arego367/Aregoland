@@ -2604,9 +2604,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // entscheidungs-offen markieren (Behalten/Löschen-Banner). Konto-gebunden
     // gegen den gespeicherten Organizer geprüft (schließt zugleich die alte
     // fehlende Absender-Prüfung des Kalender-Cancels).
-    manager.onCalendarInviteCancel((roomId, msg) => {
+    manager.onCalendarInviteCancel(async (roomId, msg) => {
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // 4098: the invitations are the core's cards module.
+      await whenCards();
       // 1844: `false` heisst — keine hiesige Einladung zu dieser Kennung, oder
       // der Organisator ist an dieser Leitung nicht belegt. Beides kann sich
       // ändern (die Einladung wartet noch auf „Annehmen", die beglaubigte
@@ -5067,14 +5069,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       for (const hit of taskReceiptsReached(roomId, ackIds)) noteSendingReached(hit.sending, hit.target, hit.receipt);
       // 1834 (Card 0.89): an invitation or an answer the receipt really removed
       // is reached — the one other place that writes this fact.
-      for (const weg of removeCalendarPendingByAckIds(roomId, ackIds)) {
-        const sending = sendingOfCalendarItem(weg.item);
-        if (sending) noteSendingReached(sending, weg.target, weg.receipt);
-        // 2076: any version of the invitation reaching this target means the
-        // first one arrived — that decides „Einladung" or „Änderung".
-        const first = weg.item.kind === "invite" ? firstInvitationReachedBy(weg.item.eventId, weg.target) : null;
-        if (first) noteSendingReached(first.sending, weg.target, first.receipt);
-      }
+      // 4098: the calendar queue's rules are the core's cards module — before
+      // it stands the receipt waits for it (the entries stay until then).
+      const calendarReached = () => {
+        for (const weg of removeCalendarPendingByAckIds(roomId, ackIds)) {
+          const sending = sendingOfCalendarItem(weg.item);
+          if (sending) noteSendingReached(sending, weg.target, weg.receipt);
+          // 2076: any version of the invitation reaching this target means the
+          // first one arrived — that decides „Einladung" or „Änderung".
+          const first = weg.item.kind === "invite" ? firstInvitationReachedBy(weg.item.eventId, weg.target) : null;
+          if (first) noteSendingReached(first.sending, weg.target, first.receipt);
+        }
+      };
+      if (cardsReady()) calendarReached();
+      else void whenCards().then(calendarReached).catch((err: unknown) => console.warn("[p2p] calendar receipt failed", err));
       // 2754 (0.1.68): a moment or an area object this receipt answers is
       // reached — read before the queues below clear their entries.
       for (const weg of circleSendingsAnsweredBy(roomId, ackIds)) noteSendingReached(weg.sending, weg.target, weg.receipt);

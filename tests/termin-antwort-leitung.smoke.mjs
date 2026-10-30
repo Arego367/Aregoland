@@ -260,6 +260,9 @@ console.log("\n── Z8 ──");
     sendFirst: spy("sendFirst", (_kind, _room, _ack, send) => send(), log),
     // 3301 (H5c): the answer goes as the identity the invitation came to — here the page.
     invitationReceiverOf: () => null,
+    // 4098: the handler waits for the cards module (the queue's rules are the core's).
+    cardsReady: () => true,
+    whenCards: async () => {},
   };
   scope.selfSide = () => ({ myDeviceId: scope.myDeviceId, myName: scope.myName, wakePeer: scope.wakePeer });
   const run = sender.node ? drive(sender.text, scope, { log, name: OUTBOX }) : null;
@@ -280,7 +283,7 @@ console.log("\n── Z8 ──");
      "…parked BEFORE it is sent");
   // 3005e: `ownNameTo` gates my name for the organizer — it clears nothing.
   // 4023: `sendFirst` notes the first send at the door (spacing), it clears nothing.
-  const allowed = new Set(["deriveRoomId", "makeAckId", "ownNameTo", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf", "sendFirst"]);
+  const allowed = new Set(["deriveRoomId", "makeAckId", "ownNameTo", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf", "sendFirst", "cardsReady", "whenCards"]);
   const extra = run ? run.touched().filter((n) => !allowed.has(n)) : ["no run"];
   ok(extra.length === 0, `the own send success clears nothing (touched besides park/send: ${extra.join(", ") || "none"})`);
   sendResult = false;

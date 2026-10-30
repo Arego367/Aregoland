@@ -49,6 +49,8 @@ const WORK = "112233445566";   // may not (category work)
 const G = "group-namensprobe";
 const now = "2026-10-07T10:00:00.000Z";
 
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { sendGroupEventToMembers } = await import("../src/app/lib/group-fanout.ts");
 const { saveGroupMeta, saveGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
 const { savePrivacyVisibility, loadPrivacyVisibility } = await import("../src/app/lib/privacy-visibility.ts");

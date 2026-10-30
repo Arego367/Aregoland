@@ -264,6 +264,8 @@ globalThis.fetch = async (url, init) => {
   return { ok: status >= 200 && status < 300, status, json: async () => ({}) , url: String(url) };
 };
 
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { generateIdentityKeyPair, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
 const tuer = await import("../src/app/lib/delivery-pipeline.ts");
 const { DELIVERY_RULES, deliveryTargetsFor, deliver } = tuer;
@@ -1097,7 +1099,10 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   await flushTaskPendingQueue(manager, raum);
   await flushCalendarPendingQueue(manager, raum);
   const z = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
-  ok(z.length === 3, `drei Eintraege mit Zeile, drei Nachsende-Zeilen — Status und Antwort ohne (${z.length})`);
+  // 4098 (3642au item 3): the calendar answer resends through the door too —
+  // the task status still goes past it (cover 4099).
+  ok(z.length === 4, `vier Nachsende-Zeilen — die Termin-Antwort meldet seit 4098 mit, der Aufgaben-Status nicht (${z.length})`);
+  ok(z.some((l) => l.includes("(calendar-rsvp)")), "Termin-Antwort: ihr Nachsenden steht in der Sonde (3642au item 3)");
   ok(z.some((l) => l.includes("(task)") && l.includes(`${T.resendAttempt} 3`)), "Aufgabe: Versuch 3 aus dem Zaehler der Warteschlange (1 unquittiert)");
   ok(z.some((l) => l.includes("(task-list)") && l.includes(`${T.resendAttempt} 2`)), "Liste: Versuch 2");
   ok(z.some((l) => l.includes("(calendar)") && l.includes(T.receiptExpected)), "Termin: Quittung erwartet");

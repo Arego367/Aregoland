@@ -66,6 +66,8 @@ globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(
 globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
 
+// 4098: the calendar invitations and their queue rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
   await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
