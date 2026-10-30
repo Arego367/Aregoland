@@ -1,24 +1,24 @@
 /**
- * Räume-Aufgaben → Kalender-Bridge (1158d).
+ * Room tasks → calendar bridge (1158d; card 5 5.53, the child variant 6.34d).
  *
- * Erzeugt virtuelle, read-only `CalendarEvent`-Records aus den
- * {@link RoomTask}s, die mir (`myId`) in irgendeinem meiner Räume zugewiesen
- * sind, ein `dueDate` tragen und noch nicht `done` sind. Die Bridge schreibt
- * **nichts** in den `aregoland_calendar_events`-Topf — die virtuellen Events
- * werden in `CalendarScreen` nur in den `eventsMap`-Aggregator gemischt und
- * verschwinden mit einem Status-Wechsel auf `done` automatisch.
+ * Builds virtual, read-only `CalendarEvent` records from the {@link RoomTask}s
+ * assigned to me (`myId`) in any of my houses that carry a `dueDate` and are
+ * not `done`. The bridge writes **nothing** into `aregoland_calendar_events` —
+ * `CalendarScreen` only mixes the virtual events into its `eventsMap`, and a
+ * status change to `done` takes them away again.
  *
- * Quelle ist der bestehende Cross-Raum-Aggregator aus 1158c
- * ({@link loadMyAssignedRoomTasks}) — der filtert bereits auf Mitgliedschaft
- * + `assignedTo.includes(myId)` + `status !== 'done'` und liefert den
- * Raum-Kontext (Name, Gradient-`color`, `template`) mit.
+ * Which room tasks are mine (or my linked children's) is card 6's
+ * cross-house reader ({@link loadMyAssignedRoomTasks}, 1158c). The rules of
+ * the entry — the house gradient's colour, the entry itself, the ids
+ * `room-task:<house>:<task>` and `room-task-child:<child>:<house>:<task>` —
+ * run in the core since 4024 (`core/src/cards/day/rooms.rs`, part `rooms`);
+ * this file is their adapter. A record comes from the house sync, so it
+ * crosses as foreign input ({@link crossed}); the core's entry gets the
+ * record's own title and due date put back.
  *
- * Die Render-Variante in `MonthView`/`DaysView` erkennt die Bridge-Events am
- * stabilen ID-Präfix {@link ROOM_TASK_EVENT_PREFIX} und blendet ein
- * `ClipboardCheck`-Icon ein. Tap-Pfad: `CalendarScreen.openDetail` parst die
- * ID via {@link parseRoomTaskEventId} und ruft `onOpenSpaceTasks(spaceId)`
- * auf — Spec-Vorgabe „Tap öffnet die Detail-Sicht aus Sub c (oder springt
- * in den Raum)".
+ * `MonthView`/`DaysView` recognise the entries by their id marker and show a
+ * `ClipboardCheck` icon; `CalendarScreen.openDetail` takes the id apart via
+ * {@link parseRoomTaskEventId} and calls `onOpenSpaceTasks(spaceId)`.
  */
 
 import type { CalendarEvent } from '@/app/types';
@@ -28,93 +28,81 @@ import {
   type AggregatedChildRoomTask,
   type AggregatedRoomTask,
 } from '@/app/lib/room-tasks-aggregator';
+import { askDay } from '@/app/lib/day-core';
+import { foreign } from '@/app/lib/day-wire-guard';
 
-/** Stabiles ID-Präfix für Bridge-Events; muss `:` enthalten, damit Parser eindeutig ist. */
+/** Stable id marker of the entries; the core holds the same text. */
 export const ROOM_TASK_EVENT_PREFIX = 'room-task:';
 
 /**
- * 1158f — ID-Präfix für Kind-RoomTask-Bridge-Events im Eltern-Kalender.
- * Eigene Marke, damit `MonthView`/`DaysView` einen anderen Marker (Kind-
- * Avatar) zeigen können und `CalendarScreen.openDetail` weiß, dass der
- * Tap zum Raum des Kindes springen soll. **Muss vor** {@link ROOM_TASK_EVENT_PREFIX}
- * geprüft werden, weil das Präfix mit `room-task` beginnt.
+ * 1158f — id marker of a child's room task in the guardian's calendar. Its
+ * own marker so the views can show the child marker and the tap opens the
+ * child's house; checked BEFORE {@link ROOM_TASK_EVENT_PREFIX}, which it
+ * starts like.
  */
 export const ROOM_TASK_CHILD_EVENT_PREFIX = 'room-task-child:';
 
+type Rec = Record<string, unknown>;
+
+/** How deep an id is read: `String()` of an array joins its elements. */
+const ID_LEVELS = 16;
+
+/** Only the named members of a record, each crossed at its depth. */
+function slim(o: unknown, members: Record<string, number>): unknown {
+  if (o === null || typeof o !== 'object') return o;
+  const out: Rec = {};
+  for (const k of Object.keys(members)) out[k] = foreign((o as Rec)[k], members[k]);
+  return out;
+}
+
 /**
- * Tailwind-Gradient-Strings aus dem Raum-Storage (z.B. `from-blue-600 to-cyan-500`)
- * auf eine der sechs Kalender-Paletten-Farben (siehe `COLORS` in `CalendarScreen`)
- * abbilden. Hex-Strings werden 1:1 durchgereicht.
- *
- * Fällt auf `teal` zurück, wenn nichts greift — das ist die Farbe, die in
- * 1158c bereits für den Raum-Marker („Aus Räumen") verwendet wird, damit die
- * Welten optisch zusammenpassen.
+ * A room task entry as it crosses to the core: only the members the rules
+ * read, foreign keys escaped (`foreign`), the title and due date emptied
+ * below their own type (only their truthiness is read; they come back from
+ * the record).
+ */
+function crossed(entry: unknown, withChild: boolean): unknown {
+  if (entry === null || typeof entry !== 'object') return entry;
+  const e = entry as Rec;
+  const out: Rec = {
+    task: slim(e.task, { id: ID_LEVELS, title: 1, dueDate: 1 }),
+    space: slim(e.space, { id: ID_LEVELS, color: 1 }),
+  };
+  if (withChild) out.child = slim(e.child, { childId: ID_LEVELS });
+  return out;
+}
+
+/** The core's entry with the record's own title and due date. */
+function entryOf(entry: unknown, q: 'event' | 'childEvent'): CalendarEvent | null {
+  const ev = askDay<CalendarEvent | null>('rooms', q, { entry: crossed(entry, q === 'childEvent') });
+  if (!ev) return null;
+  const task = (entry as { task: Rec }).task;
+  ev.title = task.title as string;
+  ev.date = task.dueDate as string;
+  return ev;
+}
+
+/**
+ * The house gradient (`from-blue-600 to-cyan-500`) as one of the six
+ * calendar colours (`COLORS` in `CalendarScreen`); a hex colour as it is,
+ * `teal` when nothing matches (the „Aus Räumen" marker's colour, 1158c).
  */
 export function mapRoomGradientToCalendarColor(gradient: string | undefined): string {
-  if (!gradient) return 'teal';
-  if (gradient.startsWith('#')) return gradient;
-  const fromMatch = gradient.match(/from-([a-z]+)-\d+/);
-  const base = fromMatch?.[1];
-  if (!base) return 'teal';
-  const map: Record<string, string> = {
-    blue: 'blue',
-    sky: 'blue',
-    cyan: 'teal',
-    teal: 'teal',
-    emerald: 'green',
-    green: 'green',
-    lime: 'green',
-    yellow: 'orange',
-    amber: 'orange',
-    orange: 'orange',
-    red: 'pink',
-    rose: 'pink',
-    pink: 'pink',
-    fuchsia: 'purple',
-    purple: 'purple',
-    violet: 'purple',
-    indigo: 'purple',
-    gray: 'teal',
-    slate: 'teal',
-    zinc: 'teal',
-    neutral: 'teal',
-    stone: 'teal',
-  };
-  return map[base] ?? 'teal';
+  return askDay<string>('rooms', 'color', { gradient: foreign(gradient, 1) });
 }
 
 /**
- * Einen einzelnen `AggregatedRoomTask` in einen virtuellen `CalendarEvent`
- * umsetzen. Voraussetzung: `task.dueDate` ist gesetzt. Wenn nicht, gibt die
- * Funktion `null` zurück — RoomTasks ohne Fälligkeit sind laut Spec
- * absichtlich nicht im Kalender (nur in der „Aus Räumen"-Sektion).
- *
- * 1172b — wiederkehrende RoomTasks materialisieren immer nur ihr *nächstes*
- * Vorkommen: `completeRoomTaskOccurrence` rückt `dueDate` erst beim Erledigen
- * auf das nächste Datum vor (siehe `room-tasks.ts`). Es gibt also fachlich nie
- * mehr als ein Vorkommen, deshalb wird `recurrence` bewusst NICHT als `rrule`
- * durchgereicht — der Kalender zeigt die Task an genau ihrem aktuellen
- * `dueDate`, nicht aufgefächert.
+ * One room task as a virtual calendar entry; `null` without a `dueDate`
+ * (room tasks without one stay in the „Aus Räumen" section only). 1172b: a
+ * recurring room task only ever has its next occurrence (`dueDate` moves on
+ * when it is done, `room-tasks.ts`), so `recurrence` is NOT handed on as an
+ * `rrule` — the calendar shows it on its current due date only.
  */
 export function roomTaskToCalendarEvent(entry: AggregatedRoomTask): CalendarEvent | null {
-  const { task, space } = entry;
-  if (!task.dueDate) return null;
-  return {
-    id: makeRoomTaskEventId(space.id, task.id),
-    title: task.title,
-    date: task.dueDate,
-    startTime: '00:00',
-    duration: 'allday',
-    reminder: 'none',
-    color: mapRoomGradientToCalendarColor(space.color),
-  };
+  return entryOf(entry, 'event');
 }
 
-/**
- * Alle mir zugewiesenen, offenen RoomTasks mit Fälligkeit als virtuelle
- * `CalendarEvent`-Liste. Read-only Source für den `eventsMap`-Aggregator
- * in `CalendarScreen`.
- */
+/** All open room tasks assigned to me with a due date, as calendar entries. */
 export function buildRoomTaskCalendarEvents(myId: string): CalendarEvent[] {
   if (!myId) return [];
   const out: CalendarEvent[] = [];
@@ -125,64 +113,33 @@ export function buildRoomTaskCalendarEvents(myId: string): CalendarEvent[] {
   return out;
 }
 
-/** Stabile, parsbare Event-ID für Bridge-Events. */
+/** Stable, parsable entry id. */
 export function makeRoomTaskEventId(spaceId: string, taskId: string): string {
-  return `${ROOM_TASK_EVENT_PREFIX}${spaceId}:${taskId}`;
+  return askDay<string>('rooms', 'id', { spaceId: foreign(spaceId, ID_LEVELS), taskId: foreign(taskId, ID_LEVELS) });
 }
 
-/** True wenn die ID von einem (eigenen) Bridge-Event stammt. */
+/** True for an own entry's id (never a child's). */
 export function isRoomTaskEventId(id: string): boolean {
-  // Disjunkt mit der Kind-Variante halten, damit Aufrufer die beiden Pfade
-  // (Eigenes vs. Kind) sicher unterscheiden können.
-  return id.startsWith(ROOM_TASK_EVENT_PREFIX) && !id.startsWith(ROOM_TASK_CHILD_EVENT_PREFIX);
+  return askDay<boolean>('rooms', 'isId', { id: foreign(id, 1) });
 }
 
-/**
- * Bridge-Event-ID in `{ spaceId, taskId }` zerlegen. Liefert `null`, wenn
- * die ID nicht das erwartete Format hat.
- */
+/** An entry id as `{ spaceId, taskId }`, or `null`. */
 export function parseRoomTaskEventId(id: string): { spaceId: string; taskId: string } | null {
-  if (!isRoomTaskEventId(id)) return null;
-  const rest = id.slice(ROOM_TASK_EVENT_PREFIX.length);
-  const sep = rest.indexOf(':');
-  if (sep < 0) return null;
-  const spaceId = rest.slice(0, sep);
-  const taskId = rest.slice(sep + 1);
-  if (!spaceId || !taskId) return null;
-  return { spaceId, taskId };
+  return askDay<{ spaceId: string; taskId: string } | null>('rooms', 'parse', { id: foreign(id, 1) });
 }
 
 /**
- * 1158f — Kind-RoomTask in einen virtuellen Eltern-Kalender-Event umsetzen.
- * Liefert `null` ohne `dueDate` (Spec-Vorgabe wie bei Eigenen). 1172b: wie bei
- * den eigenen RoomTasks existiert fachlich immer nur das nächste Vorkommen
- * (`dueDate` rückt erst beim Erledigen vor), daher wird `recurrence` bewusst
- * nicht als `rrule` durchgereicht — keine Auffächerung.
+ * 1158f — a child's room task as a virtual entry of the guardian's
+ * calendar; `null` without a `dueDate`, no `rrule` (as above).
  */
-export function childRoomTaskToCalendarEvent(
-  entry: AggregatedChildRoomTask,
-): CalendarEvent | null {
-  const { task, space, child } = entry;
-  if (!task.dueDate) return null;
-  return {
-    id: makeRoomTaskChildEventId(child.childId, space.id, task.id),
-    title: task.title,
-    date: task.dueDate,
-    startTime: '00:00',
-    duration: 'allday',
-    reminder: 'none',
-    color: mapRoomGradientToCalendarColor(space.color),
-  };
+export function childRoomTaskToCalendarEvent(entry: AggregatedChildRoomTask): CalendarEvent | null {
+  return entryOf(entry, 'childEvent');
 }
 
 /**
- * 1158f — Eltern-Sicht: virtuelle Kalender-Events aus offenen RoomTasks der
- * verknüpften Kinder. Filterung (Raum-Mitgliedschaft von Eltern UND Kind,
- * `dueDate` gesetzt, `status !== 'done'`) wird vom Aggregator vorgenommen.
- *
- * Render-Variante zeigt eine Kind-Markierung neben dem `ClipboardCheck`-Icon
- * (siehe `MonthView`/`DaysView` — Kind-Avatar wird über die ID-Parse-
- * Information rausgereicht).
+ * 1158f — guardian's view: the open room tasks of the linked children as
+ * calendar entries. Card 6's reader filters (houses of guardian AND child,
+ * `dueDate` set, not `done`).
  */
 export function buildChildRoomTaskCalendarEvents(myId: string): CalendarEvent[] {
   if (!myId) return [];
@@ -194,37 +151,21 @@ export function buildChildRoomTaskCalendarEvents(myId: string): CalendarEvent[] 
   return out;
 }
 
-/** Stabile, parsbare Event-ID für Kind-Bridge-Events. */
-export function makeRoomTaskChildEventId(
-  childId: string,
-  spaceId: string,
-  taskId: string,
-): string {
-  return `${ROOM_TASK_CHILD_EVENT_PREFIX}${childId}:${spaceId}:${taskId}`;
+/** Stable, parsable id of a child's entry. */
+export function makeRoomTaskChildEventId(childId: string, spaceId: string, taskId: string): string {
+  return askDay<string>('rooms', 'childId', {
+    childId: foreign(childId, ID_LEVELS),
+    spaceId: foreign(spaceId, ID_LEVELS),
+    taskId: foreign(taskId, ID_LEVELS),
+  });
 }
 
-/** True wenn die ID von einem Kind-Bridge-Event stammt. */
+/** True for a child's entry id. */
 export function isRoomTaskChildEventId(id: string): boolean {
-  return id.startsWith(ROOM_TASK_CHILD_EVENT_PREFIX);
+  return askDay<boolean>('rooms', 'isChildId', { id: foreign(id, 1) });
 }
 
-/**
- * Kind-Bridge-Event-ID in `{ childId, spaceId, taskId }` zerlegen. Liefert
- * `null`, wenn die ID nicht das erwartete Format hat.
- */
-export function parseRoomTaskChildEventId(
-  id: string,
-): { childId: string; spaceId: string; taskId: string } | null {
-  if (!isRoomTaskChildEventId(id)) return null;
-  const rest = id.slice(ROOM_TASK_CHILD_EVENT_PREFIX.length);
-  const firstSep = rest.indexOf(':');
-  if (firstSep < 0) return null;
-  const childId = rest.slice(0, firstSep);
-  const remainder = rest.slice(firstSep + 1);
-  const secondSep = remainder.indexOf(':');
-  if (secondSep < 0) return null;
-  const spaceId = remainder.slice(0, secondSep);
-  const taskId = remainder.slice(secondSep + 1);
-  if (!childId || !spaceId || !taskId) return null;
-  return { childId, spaceId, taskId };
+/** A child's entry id as `{ childId, spaceId, taskId }`, or `null`. */
+export function parseRoomTaskChildEventId(id: string): { childId: string; spaceId: string; taskId: string } | null {
+  return askDay<{ childId: string; spaceId: string; taskId: string } | null>('rooms', 'parseChild', { id: foreign(id, 1) });
 }

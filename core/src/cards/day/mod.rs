@@ -21,6 +21,9 @@
 //! probe's count lines, the weekday summary) — [`frame`] — and `layout` (Settings → Alltag,
 //! [`layout`]).
 //!
+//! Since 4024 part `rooms` ([`rooms`]): a room task with a due date as a
+//! read-only entry of the own calendar, its colour and its ids (5.53, 6.34d).
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -52,6 +55,7 @@ pub mod members;
 pub mod received;
 pub mod reminders;
 pub mod rewards;
+pub mod rooms;
 pub mod shopping;
 pub mod household;
 pub mod store;
@@ -79,6 +83,7 @@ pub enum Part {
     Reminders,
     Ics,
     Wire,
+    Rooms,
 }
 
 impl Part {
@@ -98,6 +103,7 @@ impl Part {
             "reminders" => Part::Reminders,
             "ics" => Part::Ics,
             "wire" => Part::Wire,
+            "rooms" => Part::Rooms,
             _ => return None,
         })
     }
@@ -118,6 +124,7 @@ impl Part {
             Part::Reminders => "reminders",
             Part::Ics => "ics",
             Part::Wire => "wire",
+            Part::Rooms => "rooms",
         }
     }
 }
@@ -269,6 +276,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Wire {
         return wire::query(q, a);
+    }
+    if part == Part::Rooms {
+        return rooms::query(q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
