@@ -141,6 +141,10 @@ pub const SCENARIOS: &[Row] = &[
     // 4006 (card 11 11.20): the group attachments' head, sender binding and
     // queue on the core, local only.
     row("media.group-attachment", "media", &[], &["11.20"], &["head", "binding", "queue"], None),
+    // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
+    // plan and lesson, the merge per row, the creator's removal right, the
+    // ticks; local only.
+    row("family.group-timetable", "family", &[], &["11.31", "11.59"], &["plan", "merge", "removal", "ticks", "gone"], None),
     row("calendar.invite", "calendar", &["partner"], &["5.6"], &["partner", "invite", "accepted", "cancel", "cancelSeen"], None),
     row("calendar.reminder", "calendar", &[], &["5.7"], &["plan", "stored", "cancel", "gone"], None),
     row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),

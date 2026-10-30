@@ -9535,6 +9535,16 @@
             "reimport": "Erneutes Einlesen behält Farbe und Erinnerungen",
             "export": "Die Ausgabe verrät nichts Abgeschirmtes"
           }
+        },
+        "group-timetable": {
+          "title": "Stundenplan in Gruppen",
+          "steps": {
+            "plan": "Ein Plan mit einer Stunde und was mitzunehmen ist wird gespeichert",
+            "merge": "Eine ältere Rasterzeile von woanders überschreibt die neuere hier nicht",
+            "removal": "Ein Mitglied, das den Plan nicht angelegt hat, kann ihn nicht löschen",
+            "ticks": "Abgehakte Sachen bleiben für heute stehen",
+            "gone": "Der Testplan und seine Häkchen sind danach wieder weg"
+          }
         }
       },
       "house": {
