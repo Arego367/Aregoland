@@ -12302,6 +12302,21 @@ function isOpaquePairRoom(roomId) {
  * A captured frame carries its own line's nonce and proves nothing elsewhere;
  * the purpose keeps an `auth` binding from passing as a `join` and back.
  */
+// 4117: how old the identity's signature over a session key may be. What
+// proves the line is the binding — the session key over THIS line's nonce, and
+// that key never leaves the device — so the certificate's age names only how
+// long a device may keep one session key. A phone woken by a push while locked
+// cannot sign with its keystore key (3712); it proves with the certificate it
+// made at its last unlock, kept with its session key (`ownership-proof.ts`).
+// Before, a five-minute window refused every room join of such a phone, and
+// nothing reached it until a person happened to have both phones open at once.
+const WS_SESSION_CERT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const WS_SESSION_CERT_MAX_AHEAD_MS = 5 * 60 * 1000;
+function wsSessionCertInWindow(tsNum) {
+  const age = Date.now() - tsNum;
+  return Number.isFinite(tsNum) && age <= WS_SESSION_CERT_MAX_AGE_MS && age >= -WS_SESSION_CERT_MAX_AHEAD_MS;
+}
+
 async function verifyLineSessionProof(ws, msg, deviceId, purpose, frameKey) {
   const nonce = ws._lineNonce;
   if (!nonce || !deviceId) return false;
@@ -12311,7 +12326,7 @@ async function verifyLineSessionProof(ws, msg, deviceId, purpose, frameKey) {
   const tsNum = ts != null ? Number(ts) : NaN;
   const sj = msg.session_jwk;
   if (!sig || !binding || binding.length > 200 || !ts || !Number.isFinite(tsNum)) return false;
-  if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return false;
+  if (!wsSessionCertInWindow(tsNum)) return false;
   if (!sj || typeof sj !== 'object' || sj.kty !== 'EC' || sj.crv !== 'P-256'
     || typeof sj.x !== 'string' || typeof sj.y !== 'string' || sj.x.length > 64 || sj.y.length > 64) return false;
   if (!msg.publicKeyJwk || typeof msg.publicKeyJwk !== 'object') return false;
@@ -12381,11 +12396,11 @@ async function provenJoinDeviceId(ws, msg) {
   const sig = typeof msg.signature === 'string' ? msg.signature : null;
   const ts = msg.timestamp != null ? String(msg.timestamp) : null;
   const tsNum = ts != null ? Number(ts) : NaN;
-  // Dasselbe Replay-Fenster wie der `auth`-Handshake (287/288): +-5 Minuten,
-  // als BETRAG gerechnet — eine zurueckgesprungene Uhr soll den Stempel nicht
-  // fuer immer frisch machen.
+  // Dasselbe Fenster wie der `auth`-Handshake: der Stempel der Sitzungs-
+  // Unterschrift (4117, `wsSessionCertInWindow`); frisch ist die Bindung an
+  // die Nonce dieser Leitung.
   if (!claimed || !sig || !ts || !Number.isFinite(tsNum)) return null;
-  if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return null;
+  if (!wsSessionCertInWindow(tsNum)) return null;
   if (!msg.publicKeyJwk) return null;
   const lauf = (async () => {
     try {

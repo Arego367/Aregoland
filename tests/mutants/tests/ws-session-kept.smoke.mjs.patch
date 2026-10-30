@@ -1,0 +1,11 @@
+--- a/src/app/auth/ownership-proof.ts
++++ b/src/app/auth/ownership-proof.ts
+@@ -157,8 +157,6 @@
+       // proof kept at the last signature proves the line, as long as the
+       // server still takes it.
+       signRefusedAt.set(deviceId, Date.now());
+-      const kept = await keptSessionProof(identity);
+-      if (kept) return kept;
+       console.warn('[ownership-proof] session key could not be signed', err);
+       return null;
+     } finally {

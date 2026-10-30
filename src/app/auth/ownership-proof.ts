@@ -45,6 +45,7 @@ const PROOF_MAX_AGE_MS = 4 * 60 * 1000;
 export function resetOwnershipProof(): void {
   sessionCached.clear();
   sessionInFlight.clear();
+  signRefusedAt.clear();
   sessionGeneration++;
 }
 
@@ -126,6 +127,13 @@ async function getSessionProof(identity: UserIdentity): Promise<SessionProof | n
   if (cached && Math.abs(Date.now() - Number(cached.timestamp)) <= PROOF_MAX_AGE_MS) return cached;
   const flying = sessionInFlight.get(identity.deviceId);
   if (flying) return flying.run;
+  // 4117: the signature failed a moment ago (a locked phone) — the kept proof
+  // serves the rest of the join wave without asking the key again per room.
+  const refusedAt = signRefusedAt.get(identity.deviceId);
+  if (refusedAt !== undefined && Date.now() - refusedAt < SIGN_RETRY_AFTER_REFUSAL_MS) {
+    const kept = await keptSessionProof(identity);
+    if (kept) return kept;
+  }
   const myGeneration = sessionGeneration;
   const deviceId = identity.deviceId;
   const entry: { deviceId: string; run: Promise<SessionProof | null> } = { deviceId, run: Promise.resolve(null) };
@@ -140,8 +148,17 @@ async function getSessionProof(identity: UserIdentity): Promise<SessionProof | n
         sessionJwk: session.jwk, sessionKey: session.key,
       };
       if (myGeneration === sessionGeneration) sessionCached.set(deviceId, proof);
+      signRefusedAt.delete(deviceId);
+      void keepSessionProof(proof);
       return proof;
     } catch (err) {
+      // 4117: a phone woken by a push while locked cannot sign with its
+      // keystore key (3712), a passkey account not without a touch. Then the
+      // proof kept at the last signature proves the line, as long as the
+      // server still takes it.
+      signRefusedAt.set(deviceId, Date.now());
+      const kept = await keptSessionProof(identity);
+      if (kept) return kept;
       console.warn('[ownership-proof] session key could not be signed', err);
       return null;
     } finally {
@@ -152,6 +169,105 @@ async function getSessionProof(identity: UserIdentity): Promise<SessionProof | n
   sessionInFlight.set(deviceId, entry);
   void entry.run.then(() => { if (sessionInFlight.get(deviceId) === entry) sessionInFlight.delete(deviceId); });
   return entry.run;
+}
+
+// ── 4117: the session proof kept across a locked phone ───────────────────────
+//
+// A push wakes a locked phone to take what waits for it. The keystore key signs
+// only on an unlocked phone (3712), so the woken app could not make a session
+// proof: the server refused every room join, the sender's queue found nobody on
+// the line, and a contact on a single phone got nothing until both people had
+// the app open at the same moment (4117: photos in a group never reached Mia,
+// while hers reached the sender's second device at once).
+//
+// So the last session proof is kept WITH its session key in its own IndexedDB
+// database. The key is non-extractable: IndexedDB keeps a `CryptoKey` by
+// structured clone with that flag, so this origin can use it and nobody can
+// read it out (`media-at-rest.ts`, the same reasoning). It is used only when a
+// fresh signature fails. What proves the line stays fresh: the kept key signs
+// this line's nonce. The server takes a session signature up to
+// `WS_SESSION_CERT_MAX_AGE_MS` (7 days) old (server.js); here it is used up to
+// an hour short of that. One record per own identity; it goes with the account
+// (`deleteDatabasesExcept`) and is never handed over (`HANDOVER_SKIPPED_DBS`).
+
+const KEPT_DB = 'aregoland-ws-session';
+const KEPT_DB_VERSION = 1;
+const KEPT_STORE = 'proofs';
+const KEPT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000 - 60 * 60 * 1000;
+/** The server's tolerance for a clock ahead (server.js `WS_SESSION_CERT_MAX_AHEAD_MS`). */
+const KEPT_MAX_AHEAD_MS = 5 * 60 * 1000;
+/** After a refused signature, the kept proof serves this long before the key is asked again. */
+const SIGN_RETRY_AFTER_REFUSAL_MS = 30_000;
+
+const signRefusedAt = new Map<string, number>();
+
+interface KeptSessionRecord {
+  deviceId: string;
+  publicKeyJwk: unknown;
+  signature: string;
+  timestamp: string;
+  sessionJwk: JsonWebKey;
+  sessionKey: CryptoKey;
+}
+
+function openKeptDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(KEPT_DB, KEPT_DB_VERSION);
+    req.onblocked = () => reject(new Error('ws_session_db_blocked'));
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(KEPT_STORE)) db.createObjectStore(KEPT_STORE, { keyPath: 'deviceId' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function keepSessionProof(proof: SessionProof): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const db = await openKeptDb();
+    const record: KeptSessionRecord = {
+      deviceId: proof.deviceId, publicKeyJwk: proof.publicKeyJwk, signature: proof.signature,
+      timestamp: proof.timestamp, sessionJwk: proof.sessionJwk, sessionKey: proof.sessionKey,
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(KEPT_STORE, 'readwrite');
+      tx.objectStore(KEPT_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  } catch (err) {
+    // Not kept: the next locked wake proves nothing, as before.
+    console.warn('[ownership-proof] session proof could not be kept', err);
+  }
+}
+
+/** The kept proof of this identity, if the server still takes it. */
+async function keptSessionProof(identity: UserIdentity): Promise<SessionProof | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const db = await openKeptDb();
+    const record = await new Promise<KeptSessionRecord | undefined>((resolve, reject) => {
+      const req = db.transaction(KEPT_STORE, 'readonly').objectStore(KEPT_STORE).get(identity.deviceId);
+      req.onsuccess = () => resolve(req.result as KeptSessionRecord | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    if (!record || !(record.sessionKey instanceof CryptoKey)) return null;
+    // The key the identity holds now: a proof kept for another key proves nothing.
+    if (JSON.stringify(record.publicKeyJwk) !== JSON.stringify(identity.publicKeyJwk)) return null;
+    const age = Date.now() - Number(record.timestamp);
+    if (!Number.isFinite(age) || age > KEPT_MAX_AGE_MS || age < -KEPT_MAX_AHEAD_MS) return null;
+    return {
+      deviceId: record.deviceId, publicKeyJwk: record.publicKeyJwk, signature: record.signature,
+      timestamp: record.timestamp, sessionJwk: record.sessionJwk, sessionKey: record.sessionKey,
+    };
+  } catch {
+    return null;
+  }
 }
 
 const lineNonces = new WeakMap<WebSocket, Promise<string | null>>();

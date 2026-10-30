@@ -89,6 +89,8 @@ const LOCAL_STORAGE = '\u0000localStorage';
 export const HANDOVER_SKIPPED_DBS: Readonly<Record<string, string>> = {
   'aregoland-at-rest-key':
     'The non-extractable at-rest key; it can never leave WebKit/Chromium. The stores it seals are handed over opened.',
+  'aregoland-ws-session':
+    'The kept session proof with its non-extractable session key (4117); it can never leave WebKit/Chromium. The new app signs its own.',
   'aregoland-local-shelf':
     'Values the full localStorage refused (2943); the localStorage dump already holds them.',
   'aregoland-vault-transit':

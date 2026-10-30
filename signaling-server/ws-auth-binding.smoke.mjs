@@ -26,6 +26,9 @@
 //      nonce) sits in its room; replayed on another line → inbox_listen_refused.
 //  12. An `auth` binding sent as a `join` → refused (the purpose is signed).
 //  13. The old `<id>auth<ts>` in a proving `join`, fresh → refused (2955iq).
+//  14. 4117: a session signature three days old (kept across a locked phone,
+//      `ownership-proof.ts`) still proves, at `auth` and at a pair-room join;
+//      eight days old, or ten minutes ahead → not proven / proof_required.
 //
 // Lauf: node signaling-server/ws-auth-binding.smoke.mjs
 
@@ -126,11 +129,11 @@ async function proven(ws, frame) {
 }
 
 /** A session proof as the app makes it (`getSessionProof` in ownership-proof.ts). */
-async function sessionOf(ident) {
+async function sessionOf(ident, at = Date.now()) {
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const full = await subtle.exportKey('jwk', pair.publicKey);
   const jwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
-  const timestamp = Date.now().toString();
+  const timestamp = String(at);
   const signature = await sign(ident, `aregoland/ws-session/v1|${ident.id}|${jwk.x}|${jwk.y}|${timestamp}`);
   return { ident, key: pair.privateKey, jwk, timestamp, signature };
 }
@@ -276,6 +279,40 @@ try {
     const refusal = nextFrame(jl, 'inbox_listen_refused', 3000);
     jl.send(JSON.stringify({ type: 'join', roomId: room, deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }));
     assertEq((await refusal)?.room, room, '13 2955iq: fresh legacy join proof → refused');
+  }
+
+  // 14) 4117: the session signature may be days old — the binding is fresh.
+  {
+    const DAY = 24 * 60 * 60 * 1000;
+    const kept = await sessionOf(me, Date.now() - 3 * DAY);
+    const a = await openLine();
+    assertEq(await proven(a, { type: 'auth', ...(await v3Fields(kept, await askNonce(a), 'auth')) }), true, '14a 4117: three-day-old session signature → proven');
+    const other = await makeIdentity();
+    const room = [me.id, other.id].sort().join(':');
+    const pairJoin = async (session) => {
+      const jl = await openLine();
+      const f = await v3Fields(session, await askNonce(jl), 'join');
+      const answer = new Promise((res) => {
+        const t = setTimeout(() => { jl.off('message', on); res('silent'); }, 3000);
+        const on = (m) => {
+          let msg; try { msg = JSON.parse(m.toString()); } catch { return; }
+          if (msg.room !== room) return;
+          if (msg.type === 'joined') { clearTimeout(t); jl.off('message', on); res('joined'); }
+          if (msg.type === 'join_rejected') { clearTimeout(t); jl.off('message', on); res(msg.reason); }
+        };
+        jl.on('message', on);
+      });
+      jl.send(JSON.stringify({ type: 'join', roomId: room, selfId: me.id, mux: true, ...f }));
+      return answer;
+    };
+    assertEq(await pairJoin(kept), 'joined', '14b 4117: three-day-old session signature → pair room joined');
+    const stale = await sessionOf(me, Date.now() - 8 * DAY);
+    const b = await openLine();
+    assertEq(await proven(b, { type: 'auth', ...(await v3Fields(stale, await askNonce(b), 'auth')) }), false, '14c eight days old → not proven');
+    assertEq(await pairJoin(stale), 'proof_required', '14d eight days old → pair join refused');
+    const ahead = await sessionOf(me, Date.now() + 10 * 60 * 1000);
+    const c = await openLine();
+    assertEq(await proven(c, { type: 'auth', ...(await v3Fields(ahead, await askNonce(c), 'auth')) }), false, '14e ten minutes ahead → not proven');
   }
 
   console.log('\nALL PASS');
