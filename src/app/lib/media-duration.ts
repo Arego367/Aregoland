@@ -13,15 +13,25 @@
  * on a paused element before the user pressed play.
  *
  * Works on any element with a finite length too: there it simply returns it.
+ *
+ * The way back to the start waits for the jump to finish (4134b): Chromium
+ * learns the length (`durationchange`) while the jump past the end is still
+ * running. Putting `currentTime = 0` into that running seek froze the element —
+ * it played, but `currentTime` stood at 0 the whole time, so the player's bar
+ * stayed empty and its clock at „0:00". Only after `seeked` is it put back, and
+ * the promise settles only once that second seek has landed too.
  */
 
 /** The part of `HTMLMediaElement` this needs — lets the smoke test pass a stand-in. */
 export interface DurationProbeTarget {
   duration: number;
   currentTime: number;
-  addEventListener(type: "durationchange" | "timeupdate", fn: () => void): void;
-  removeEventListener(type: "durationchange" | "timeupdate", fn: () => void): void;
+  seeking: boolean;
+  addEventListener(type: ProbeEvent, fn: () => void): void;
+  removeEventListener(type: ProbeEvent, fn: () => void): void;
 }
+
+type ProbeEvent = "durationchange" | "timeupdate" | "seeked";
 
 /** Far past any recording's end (the value the trick is known by). */
 const SEEK_PAST_END = 1e101;
@@ -41,21 +51,37 @@ export function resolveMediaDuration(el: DurationProbeTarget, timeoutMs: number 
   if (isUsableDuration(el.duration)) return Promise.resolve(el.duration);
   return new Promise<number>((resolve) => {
     let done = false;
+    let length = 0;
+    let rewinding = false;
+    const events: ProbeEvent[] = ["durationchange", "timeupdate", "seeked"];
     const finish = (value: number) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      el.removeEventListener("durationchange", check);
-      el.removeEventListener("timeupdate", check);
-      try { el.currentTime = 0; } catch { /* element gone */ }
+      for (const ev of events) el.removeEventListener(ev, check);
       resolve(value);
     };
-    const check = () => {
-      if (isUsableDuration(el.duration)) finish(el.duration);
+    // Back to the start — only once the jump past the end has landed.
+    const rewind = () => {
+      rewinding = true;
+      try { el.currentTime = 0; } catch { finish(length); return; }
+      if (!el.seeking) finish(length);
     };
-    const timer = setTimeout(() => finish(0), timeoutMs);
-    el.addEventListener("durationchange", check);
-    el.addEventListener("timeupdate", check);
+    const check = () => {
+      if (rewinding) {
+        if (!el.seeking) finish(length);
+        return;
+      }
+      if (!length && isUsableDuration(el.duration)) length = el.duration;
+      if (length && !el.seeking) rewind();
+    };
+    const timer = setTimeout(() => {
+      if (!rewinding) {
+        try { el.currentTime = 0; } catch { /* element gone */ }
+      }
+      finish(length);
+    }, timeoutMs);
+    for (const ev of events) el.addEventListener(ev, check);
     try {
       el.currentTime = SEEK_PAST_END;
     } catch {

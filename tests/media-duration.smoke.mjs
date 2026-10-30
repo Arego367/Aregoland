@@ -14,24 +14,36 @@ function check(name, cond) {
   else { failed++; console.error(`  FAIL ${name}`); }
 }
 
-/** A stand-in element: Infinity until seeked past the end, then the real length. */
+/**
+ * A stand-in element: Infinity until seeked past the end, then the real length.
+ * Seeks run like Chromium's — `seeking` until a later `seeked`, and the length
+ * is told (`durationchange`) while the jump past the end is still running.
+ * A seek put into a running seek freezes it (`frozen`), the bug of 4134b.
+ */
 function fakeAudio(realLength, { headerKnown = false, neverTells = false } = {}) {
-  const listeners = { durationchange: new Set(), timeupdate: new Set() };
+  const listeners = { durationchange: new Set(), timeupdate: new Set(), seeked: new Set() };
   let current = 0;
+  const fire = (t) => listeners[t].forEach((f) => f());
   const el = {
     duration: headerKnown ? realLength : Infinity,
     seeks: [],
+    seeking: false,
+    frozen: false,
     get currentTime() { return current; },
     set currentTime(v) {
+      if (el.seeking) el.frozen = true;
       el.seeks.push(v);
+      el.seeking = true;
       current = Math.min(v, realLength);
-      if (!neverTells && v > realLength && !Number.isFinite(el.duration)) {
-        queueMicrotask(() => { el.duration = realLength; listeners.durationchange.forEach((f) => f()); });
-      }
+      const pastEnd = !neverTells && v > realLength && !Number.isFinite(el.duration);
+      queueMicrotask(() => {
+        if (pastEnd) { el.duration = realLength; fire("durationchange"); }
+        setTimeout(() => { el.seeking = false; fire("seeked"); }, 5);
+      });
     },
     addEventListener(t, f) { listeners[t].add(f); },
     removeEventListener(t, f) { listeners[t].delete(f); },
-    listenerCount: () => listeners.durationchange.size + listeners.timeupdate.size,
+    listenerCount: () => listeners.durationchange.size + listeners.timeupdate.size + listeners.seeked.size,
   };
   return el;
 }
@@ -45,9 +57,12 @@ const d = await resolveMediaDuration(webm);
 check("Infinity duration resolves to the real length", d === 7.3);
 check("element is put back to the start", webm.currentTime === 0);
 check("listeners are removed", webm.listenerCount() === 0);
+check("put back only after the jump landed (no frozen element, 4134b)", !webm.frozen);
+check("…and settled only once the way back landed too", !webm.seeking);
 
 const mute = fakeAudio(4, { neverTells: true });
 check("an element that never tells gives 0 after the timeout", (await resolveMediaDuration(mute, 50)) === 0);
+await new Promise((r) => setTimeout(r, 20));
 check("…and is reset too", mute.currentTime === 0 && mute.listenerCount() === 0);
 
 check("isUsableDuration: Infinity no", !isUsableDuration(Infinity));
