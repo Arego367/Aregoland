@@ -457,8 +457,8 @@ export function readAnswerState(eventId: string, now: number = Date.now()): { st
 
 /**
  * The 1:1 chats in which a sending of mine is not delivered — the people list
- * shows „Nicht zugestellt" there (0.1.68). Not for a chat in which the other
- * person has written since: their message goes first in the line.
+ * shows „Nicht zugestellt" there (0.1.68). Only while that sending is the
+ * newest thing in the chat: any message since, theirs or mine, goes first (4112).
  *
  * Only an ENDED order can make a sending not delivered, so only chats with an
  * ended order are folded at all — the list stays cheap for everybody else.
@@ -481,9 +481,9 @@ const TASK_INVITATION_KINDS: Record<string, { object: TaskObject; key: "taskId" 
 /**
  * 2754 (0.1.68): the 1:1 chats with somebody my task or task-list invitation
  * did not reach. Only an ENDED order can make it so, so only those are folded.
- * Not for a chat in which the other one has written since: their message goes
- * first. An order has no place in the history, so „since" is read off the chat
- * itself — its last message is theirs and came after the order was queued.
+ * Not for a chat with any message since, theirs or mine (4112): it goes first.
+ * An order has no place in the history, so „since" is read off the chat
+ * itself — its last message came after the order was queued.
  */
 function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>; nextChangeAt: number | null } {
   const chatIds = new Set<string>();
@@ -515,7 +515,10 @@ function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>
       orders: [], samePerson, now,
     });
     if (fold.state !== "not-delivered") continue;
-    if (loadHistory(chat.roomId).at(-1)?.sender === "them") continue;
+    // 4112: a message after the mark was written — either direction — goes first.
+    const last = loadHistory(chat.roomId).at(-1);
+    const markedAt = Date.parse(record.updatedAt);
+    if (last && (last.sender === "them" || (Number.isFinite(markedAt) && (last.at ?? 0) > markedAt))) continue;
     chatIds.add(chat.id);
   }
   for (const o of ended) {
@@ -543,7 +546,8 @@ function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>
     if (fold.state !== "not-delivered") continue;
     const last = loadHistory(chat.roomId).at(-1);
     const queuedAt = Date.parse(o.queuedAt);
-    if (last?.sender === "them" && Number.isFinite(queuedAt) && chat.sortKey > queuedAt) continue;
+    // 4112: any message since the order was queued — theirs or mine — goes first.
+    if (last && Number.isFinite(queuedAt) && (last.at ?? chat.sortKey) > queuedAt) continue;
     chatIds.add(chat.id);
   }
   return { chatIds, nextChangeAt };
@@ -596,9 +600,12 @@ async function readUndeliveredMessageChats(now: number): Promise<{ chatIds: Set<
     if (!chat || chatIds.has(chat.id)) continue;
     const history = loadHistory(chat.roomId);
     const at = history.findIndex((m) => m.id === msgId);
-    // Written since by the other one? Their message goes first (0.1.68). The
-    // history is in arrival order, so „since" is „after it in the list".
-    if (at >= 0 && history.slice(at + 1).some((m) => m.sender === "them")) continue;
+    // 4112: the mark stands only while the failed message is the chat's newest.
+    // Anything after it — theirs, or a later one of mine — goes first in the
+    // line (0.1.68); a later failed one of mine marks the chat by itself. Not
+    // in the history (deleted, chat emptied) = not the newest either: the
+    // ledger keeps its mark for good, and it stood in the row for ever.
+    if (at < 0 || at < history.length - 1) continue;
     chatIds.add(chat.id);
   }
   return { chatIds, nextChangeAt };

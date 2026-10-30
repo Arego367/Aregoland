@@ -10,7 +10,8 @@
 //   1. the keep time is one parameter: 7 days, 24 h in the test world
 //   2. inside the keep time nothing leaves
 //   3. after it the order leaves, and the message still reads „nicht zugestellt“ [core]
-//   4. the chat stays in the list of undelivered chats
+//   4. the chat stays in the list of undelivered chats — only while the failed
+//      message is its newest (4112: anything since, either direction, goes first)
 //   5. „Erneut senden“ parks it anew from the message: in delivery again, the mark gone
 //   6. the mark travels: a sister copy merges it; a newer re-park without it wins
 //
@@ -76,6 +77,16 @@ ok(ledger.endedTargetsOf(ledger.readSending(ledger.chatSending("m-1"))).join() =
 
 // 4
 ok((await read.readUndeliveredChats(later)).chatIds.has(PEER), "4: the chat stays among the undelivered chats");
+// 4112: the mark stands only while the failed message is the chat's newest.
+const failedOnly = [{ id: "m-1", text: "Hallo", sender: "me", timestamp: "", at: now - 10_000, status: "pending", type: "text" }];
+chats.saveHistory(room, [...failedOnly, { id: "m-2", text: "Und?", sender: "me", timestamp: "", at: now - 5000, status: "delivered", type: "text" }]);
+ok(!(await read.readUndeliveredChats(later)).chatIds.has(PEER), "4b: a later message of mine that arrived goes first in the row");
+chats.saveHistory(room, [...failedOnly, { id: "t-1", text: "Ja", sender: "them", timestamp: "", at: now - 4000, status: "delivered", type: "text" }]);
+ok(!(await read.readUndeliveredChats(later)).chatIds.has(PEER), "4c: a later message of theirs goes first in the row");
+chats.saveHistory(room, [{ id: "t-0", text: "Hi", sender: "them", timestamp: "", at: now - 20_000, status: "delivered", type: "text" }]);
+ok(!(await read.readUndeliveredChats(later)).chatIds.has(PEER), "4d: the failed message is gone from the chat — no mark for ever");
+chats.saveHistory(room, failedOnly);
+ok((await read.readUndeliveredChats(later)).chatIds.has(PEER), "4e: newest again — the mark is back");
 
 // 5
 const rooms = await resend.resendChatSending("m-1", later);

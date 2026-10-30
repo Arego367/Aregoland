@@ -174,7 +174,8 @@ function ActivityLine({ activity, t, undelivered = false }: {
   /**
    * 1834 (0.1.68): a sending of mine in this chat is not delivered. It stands
    * in place of the preview for as long as it is so — otherwise not arriving
-   * vanishes the moment nobody opens the chat again (**P16**). No reason, no
+   * vanishes the moment nobody opens the chat again (**P16**). Only while it is
+   * the chat's newest message: anything since goes first (4112). No reason, no
    * row marking, no counter: those say „the other one sent something".
    */
   undelivered?: boolean;
