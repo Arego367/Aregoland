@@ -1837,8 +1837,7 @@
     "title": "Diena",
     "today": "Šiandien",
     "month": "Mėnuo",
-    "viewDay": "Diena",
-    "viewWeek": "Savaitė",
+    "alltag": "Diena",
     "proposal": {
       "suggest": "Pasiūlyti",
       "title": "Pasiūlyti susitikimą",

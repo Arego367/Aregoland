@@ -2282,8 +2282,7 @@
     "title": "Cotidian",
     "today": "Astăzi",
     "month": "Lună",
-    "viewDay": "Zi",
-    "viewWeek": "Săptămână",
+    "alltag": "Zi",
     "proposal": {
       "suggest": "Propune",
       "title": "Propune un eveniment",

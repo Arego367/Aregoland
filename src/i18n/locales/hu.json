@@ -1838,8 +1838,7 @@
     "title": "Nap",
     "today": "Ma",
     "month": "Hónap",
-    "viewDay": "Nap",
-    "viewWeek": "Hét",
+    "alltag": "Nap",
     "proposal": {
       "suggest": "Javaslás",
       "title": "Találkozó javaslása",
