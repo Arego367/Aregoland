@@ -121,6 +121,11 @@ impl Zone {
         t + self.offset_at(t)
     }
 
+    /// LocalTime(t) for the other parts (the .ics reader's UTC times).
+    pub(super) fn local_ms(&self, t: f64) -> f64 {
+        self.local(t)
+    }
+
     /// UTC(l): a local time back to an instant; a skipped or repeated local
     /// time takes the offset from before the change.
     fn utc(&self, l: f64) -> f64 {

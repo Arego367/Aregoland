@@ -14,21 +14,34 @@
 
 const HOUR_MS = 3_600_000;
 
-/** Minutes east of UTC at the instant `t` (`getTimezoneOffset` counts west). */
+/**
+ * Minutes east of UTC at the instant `t`, as the local getters read it — from
+ * the local fields, not `getTimezoneOffset`, which cuts an old local mean
+ * time (Berlin before 1893: +0:53:28) to whole minutes while the getters keep
+ * its seconds.
+ */
 function offsetAt(t: number): number {
-  return -new Date(t).getTimezoneOffset();
+  const d = new Date(t);
+  const u = new Date(0);
+  u.setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+  u.setUTCHours(d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+  return (u.getTime() - t) / 60_000;
 }
 
 export type ZoneTable = Array<[number, number]>;
 
-/** The offsets that hold between `from` and `to` (both instants, ms). */
-export function localZoneTable(from: number, to: number): ZoneTable {
+/**
+ * The offsets that hold between `from` and `to` (both instants, ms), probed
+ * every `step` (an hour; a day where years are measured — two changes within
+ * one step would be missed, no zone has them).
+ */
+export function localZoneTable(from: number, to: number, step = HOUR_MS): ZoneTable {
   let prev = offsetAt(from);
   const out: ZoneTable = [[from, prev]];
-  for (let t = from + HOUR_MS; t <= to + HOUR_MS; t += HOUR_MS) {
+  for (let t = from + step; t <= to + step; t += step) {
     const o = offsetAt(t);
     if (o === prev) continue;
-    let lo = t - HOUR_MS;
+    let lo = t - step;
     let hi = t;
     while (hi - lo > 1) {
       const mid = Math.floor((lo + hi) / 2);
@@ -62,4 +75,18 @@ export function reminderZoneTable(now: number): ZoneTable {
   const table = localZoneTable(from, from + BACK_MS + AHEAD_MS);
   cached = { key, table };
   return table;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The table for the .ics reader (4022): the UTC times a file names lie
+ * between `lo` and `hi` (any year — an old export reaches back decades);
+ * measured per day, coarser for a span of centuries (at most 200 000
+ * probes, a step stays far below the half year between two changes).
+ */
+export function icsZoneTable(lo: number, hi: number): ZoneTable {
+  const from = lo - 2 * DAY_MS;
+  const to = hi + 2 * DAY_MS;
+  return localZoneTable(from, to, Math.max(DAY_MS, Math.ceil((to - from) / 200_000)));
 }

@@ -1407,8 +1407,10 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     let name_newer = stamp::newer(ask, cf("nameUpdatedAt"), lf("nameUpdatedAt"), now);
     let settings_newer = stamp::newer(ask, cf("settingsUpdatedAt"), lf("settingsUpdatedAt"), now);
     // Removal only from the creator's account (2950c).
-    // mutant (4003a): any member removes any plan
-    let may_remove = true;
+    let may_remove = match sender {
+        None => true,
+        Some(sender) => ask.same_account(lf("createdBy"), Some(sender)),
+    };
     let del_newer = may_remove && stamp::newer(ask, cf("deletedAt"), lf("deletedAt"), now);
     // The picture has its own stamp: a picture TAKEN AWAY is `undefined` and
     // would have nothing else to win against the old one with.
@@ -1431,8 +1433,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
             for x in xs {
                 let k = jsx::get(Some(x), key);
                 let cur = m.get(k);
-                // mutant (4003a): the last piece to arrive wins, not the newest
-                if !jsx::truthy(cur) || true {
+                if !jsx::truthy(cur) || stamp::newer(ask, jsx::get(Some(x), "updatedAt"), jsx::get(cur, "updatedAt"), now) {
                     m.set(k, x.clone());
                 }
             }

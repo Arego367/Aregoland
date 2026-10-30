@@ -46,6 +46,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 // `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
 pub mod events;
 pub mod frame;
+pub mod ics;
 pub mod layout;
 pub mod members;
 pub mod received;
@@ -75,6 +76,7 @@ pub enum Part {
     Frame,
     Tasks,
     Reminders,
+    Ics,
 }
 
 impl Part {
@@ -92,6 +94,7 @@ impl Part {
             "frame" => Part::Frame,
             "tasks" => Part::Tasks,
             "reminders" => Part::Reminders,
+            "ics" => Part::Ics,
             _ => return None,
         })
     }
@@ -110,6 +113,7 @@ impl Part {
             Part::Frame => "frame",
             Part::Tasks => "tasks",
             Part::Reminders => "reminders",
+            Part::Ics => "ics",
         }
     }
 }
@@ -255,6 +259,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Reminders {
         return reminders::query(cx, q, a);
+    }
+    if part == Part::Ics {
+        return ics::query(q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),

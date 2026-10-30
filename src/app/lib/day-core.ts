@@ -10,7 +10,7 @@
  * appointment's entry and the probe's count lines — questions through
  * {@link askDay}, writes through {@link actDay}. Since 4021 the reminder
  * plan's rules (part `reminders`, questions only — the plan's database stays
- * on the web).
+ * on the web). Since 4022 the .ics reader, import and export (part `ics`).
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -73,7 +73,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics';
 
 function answered<T>(call: () => string): T {
   let text: string;

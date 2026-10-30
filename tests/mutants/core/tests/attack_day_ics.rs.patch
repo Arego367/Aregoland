@@ -1,0 +1,15 @@
+diff --git a/core/src/cards/day/ics.rs b/core/src/cards/day/ics.rs
+--- a/core/src/cards/day/ics.rs
++++ b/core/src/cards/day/ics.rs
+@@ -444,9 +444,8 @@
+             continue;
+         }
+         let Some(ev) = current.as_mut() else { continue };
+-        if nested > 0 {
+-            continue;
+-        }
++        // mutant 4022: a nested block's fields are read as the event's
++        let _ = nested;
+         let name = String::from_utf16_lossy(&l.name);
+         match name.as_str() {
+             "UID" => {

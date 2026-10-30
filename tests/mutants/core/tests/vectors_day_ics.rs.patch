@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/day/ics.rs b/core/src/cards/day/ics.rs
+--- a/core/src/cards/day/ics.rs
++++ b/core/src/cards/day/ics.rs
+@@ -818,7 +818,8 @@
+                 out.extend_from_slice(&u16s("\\n"));
+             }
+             0x3B => out.extend_from_slice(&u16s("\\;")),
+-            0x2C => out.extend_from_slice(&u16s("\\,")),
++            // mutant 4022: a comma in TEXT goes out unescaped
++            0x2C => out.push(u),
+             0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F | 0x7F => {}
+             _ => out.push(u),
+         }
