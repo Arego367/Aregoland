@@ -3,8 +3,9 @@
  * 3534c: `pnpm build` checks the committed WebAssembly core against its
  * MANIFEST.json — a hand edit of the glue or a .wasm from elsewhere stops the
  * build. It needs no Rust; that the files are what `core/` builds is proven by
- * `scripts/core-wasm.sh --check` (seat build kind `wasm`), which also rewrites
- * the manifest. Exit 1 with the file named.
+ * `scripts/core-wasm.sh --check` (scripts/core-check.sh: seat build kind `wasm`,
+ * and the land gate for a change that touches the core, 4094); `core-wasm.sh`
+ * without --check rewrites the manifest. Exit 1 with the file named.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -19,9 +20,9 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
  * scripts/core-wasm.sh, which writes it into MANIFEST.json as `sources`. A
  * wasm that matches its manifest but was built from other Rust (a change to
  * core/ without `pnpm core:wasm`, or a build on another state) used to pass
- * here; the land gate builds without Rust and cannot rebuild it. This hash
- * catches it in milliseconds; `core-wasm.sh --check` (seat build kind `wasm`)
- * stays the byte-for-byte proof. Builds are byte-reproducible (measured
+ * here; `pnpm build` runs without Rust and cannot rebuild it. This hash
+ * catches it in milliseconds; `core-wasm.sh --check` (scripts/core-check.sh,
+ * seat build and land gate, 4094) stays the byte-for-byte proof. Builds are byte-reproducible (measured
  * 30.10.2026: two clean builds of main, all four modules identical, ~9 min
  * each), so the hash of the inputs stands for the bytes.
  */

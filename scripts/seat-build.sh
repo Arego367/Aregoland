@@ -24,8 +24,9 @@
 #             linux    the AppImage
 #             wasm     the core (core/): its cargo tests with the attack tests
 #                      (3640a), then rebuilt as WebAssembly and compared byte
-#                      for byte with the copy the web app commits (3534c,
-#                      scripts/core-wasm.sh --check); no web bundle needed
+#                      for byte with the copy the web app commits (3534c) —
+#                      scripts/core-check.sh, the land gate's core step too
+#                      (4094); no web bundle needed
 #             android-test, windows-test, linux-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
@@ -112,21 +113,9 @@ web() {
 }
 
 kind_wasm() {
-	# wasm-bindgen-cli must be the crate's version; it goes into this
-	# account's own cargo home, never into the shared toolchain.
-	export PATH="$CARGO_HOME/bin:$PATH"
-	local want
-	want="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$REPO_ROOT/core/Cargo.toml")"
-	if [ "$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')" != "$want" ]; then
-		# from inside core/, so core/rust-toolchain.toml picks the Rust
-		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
-	fi
-	# The core's own tests first: its unit tests and the attack tests of
-	# Native-Umbau.md §6 (core/tests/attack_*.rs, 3640a), on the host target.
-	( cd "$REPO_ROOT/core" && cargo test --locked ) || return 1
-	# The headless core CLI (3640i, a test tool with its own lock): its tests.
-	( cd "$REPO_ROOT/core/cli" && cargo test --locked ) || return 1
-	"$REPO_ROOT/scripts/core-wasm.sh" --check
+	# The core's tests and its byte proof — the same script the land gate
+	# runs on a candidate that touches the core (4094).
+	"$REPO_ROOT/scripts/core-check.sh"
 }
 
 kind_rust() {
