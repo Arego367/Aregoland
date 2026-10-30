@@ -13,7 +13,7 @@ import { isScriptRole } from '@/app/lib/testmode/script-roles';
 import { loadContacts } from '@/app/auth/contacts';
 import { getSigningKey } from '@/app/auth/identity';
 import { deriveRoomId } from '@/app/auth/share';
-import { CHATS_CHANGED_EVENT, loadHistory, saveHistory } from '@/app/lib/chats';
+import { CHATS_CHANGED_EVENT, loadHistory, loadPendingFiles, saveHistory } from '@/app/lib/chats';
 import { clockStamp } from '@/app/lib/clock-format';
 import { fanOutFile, fanOutText } from '@/app/lib/message-fanout';
 
@@ -150,6 +150,26 @@ export async function sendTestPicture(peerId: string, fileName: string): Promise
     publicKeyJwk: identity.publicKeyJwk,
     signingKey: getSigningKey(identity),
   });
+}
+
+/**
+ * 4108: what a missing picture receipt leaves to read — did the picture itself
+ * arrive? A sent file lies in the resend queue until the partner's device
+ * acknowledges it; still lying there, it never came over, gone, it arrived and
+ * only the partner's answer is missing. 30.10 kind2's picture went to kind
+ * seconds after kind started for a new build, and the red could not say which.
+ * An empty text when the queue does not read.
+ */
+export async function pictureArrivalNote(peerId: string, fileNames: readonly string[]): Promise<string> {
+  try {
+    const { identity } = getTestBridge();
+    const parked = new Set((await loadPendingFiles(deriveRoomId(identity.deviceId, peerId))).map((f) => f.fileName));
+    const waiting = fileNames.filter((n) => parked.has(n)).length;
+    if (waiting === 0) return fileNames.length === 1 ? '; das Bild kam dort an, nur die Antwort fehlt' : '; die Bilder kamen dort an, nur die Antworten fehlen';
+    return fileNames.length === 1 ? '; das Bild kam dort nicht an, es liegt hier noch zum Nachsenden' : `; ${waiting} von ${fileNames.length} Bildern kamen dort nicht an, sie liegen hier noch zum Nachsenden`;
+  } catch {
+    return '';
+  }
 }
 
 /** Waits until `test()` holds — checked at once, on each of `events` and every 2 s. */

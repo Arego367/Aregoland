@@ -11,6 +11,8 @@
 //
 // WHAT THIS RUN PINS. `sendTestPicture` towards a peer whose line is down:
 // the picture lies in the file resend queue, with its bytes and its name.
+// 4108: a red receipt says whether the picture itself arrived — still in that
+// queue it did not, gone from it (the partner acknowledged it) it did.
 //
 // Run: npx tsx tests/testmode-picture-parked.smoke.mjs
 
@@ -35,9 +37,9 @@ globalThis.indexedDB = makeIndexedDB({ fail: () => false }).indexedDB;
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
-const { loadPendingFiles } = await import("../src/app/lib/chats.ts");
+const { loadPendingFiles, removePendingFiles } = await import("../src/app/lib/chats.ts");
 const { offerTestBridge } = await import("../src/app/lib/test-app.ts");
-const { sendTestPicture } = await import("../src/app/lib/testmode/peer.ts");
+const { pictureArrivalNote, sendTestPicture } = await import("../src/app/lib/testmode/peer.ts");
 const { testFileName, TEST_PNG_B64 } = await import("../src/app/lib/testmode/test-text.ts");
 
 let failed = 0;
@@ -82,6 +84,16 @@ const parked = await loadPendingFiles(roomId);
 const entry = parked.find((p) => p.fileName === name);
 ok(!!entry, `the picture lies in the resend queue (${parked.length} entries) [core]`);
 ok(entry?.fileData === TEST_PNG_B64 || !!entry?.mediaId, "the entry carries what a resend needs — the bytes or their media reference");
+
+console.log("── 4108: what a red receipt says about the picture ──");
+const lying = await pictureArrivalNote(peer.deviceId, [name]);
+ok(/nicht an/.test(lying), `still parked: it did not arrive („${lying}") [core]`);
+const other = testFileName("media.pictures", "zzz999");
+const some = await pictureArrivalNote(peer.deviceId, [name, other]);
+ok(/^; 1 von 2 Bildern kamen dort nicht an/.test(some), `of two, the parked one is counted („${some}")`);
+await removePendingFiles(roomId, [entry.msgId]);
+const gone = await pictureArrivalNote(peer.deviceId, [name]);
+ok(/kam dort an, nur die Antwort fehlt/.test(gone), `acknowledged: it arrived, only the answer is missing („${gone}") [core]`);
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log("\nall green");

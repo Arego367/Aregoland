@@ -135,7 +135,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
-import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
 import { createElement, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -389,8 +389,16 @@ const picture = scenarioOf({
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
     const nonce = newNonce();
-    await ctx.step('send', () => sendTestPicture(p.deviceId, testFileName('media.picture', nonce)));
-    await ctx.step('receipt', () => waitForReceipt(p, nonce, ctx.signal, `${p.role} hat das Bild nicht bestätigt`));
+    const name = testFileName('media.picture', nonce);
+    await ctx.step('send', () => sendTestPicture(p.deviceId, name));
+    await ctx.step('receipt', async () => {
+      try {
+        await waitForReceipt(p, nonce, ctx.signal, `${p.role} hat das Bild nicht bestätigt`);
+      } catch (err) {
+        if (ctx.signal.aborted) throw err;
+        throw new Error(`${err instanceof Error ? err.message : String(err)}${await pictureArrivalNote(p.deviceId, [name])}`);
+      }
+    });
   },
 });
 
@@ -477,8 +485,8 @@ const pictures = scenarioOf({
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
     const nonces = [newNonce(), newNonce(), newNonce()];
-    await ctx.step('send', () =>
-      Promise.all(nonces.map((n) => sendTestPicture(p.deviceId, testFileName('media.pictures', n)))));
+    const names = nonces.map((n) => testFileName('media.pictures', n));
+    await ctx.step('send', () => Promise.all(names.map((name) => sendTestPicture(p.deviceId, name))));
     await ctx.step('receipt', async () => {
       try {
         await waitForReceipt(p, nonces, ctx.signal, PICTURES_WHAT, PICTURES_WAIT_MS);
@@ -487,7 +495,7 @@ const pictures = scenarioOf({
         const got = nonces.filter((n) => hasReceipt(p.deviceId, n)).length;
         const text = err instanceof Error ? err.message : String(err);
         const tail = text.startsWith(PICTURES_WHAT) ? text.slice(PICTURES_WHAT.length) : ` (${text})`;
-        throw new Error(`${p.role} hat ${got} von ${nonces.length} Bildern bestätigt${tail}`);
+        throw new Error(`${p.role} hat ${got} von ${nonces.length} Bildern bestätigt${tail}${await pictureArrivalNote(p.deviceId, names)}`);
       }
     });
   },
