@@ -490,6 +490,8 @@ interface SpacesScreenProps {
    */
   initialInvite?: string | null;
   onInviteConsumed?: () => void;
+  /** 4114: which house and tab stand open — back from a screen opened here opens them again. */
+  onOpenSpaceChange?: (open: { spaceId: string; tab: string } | null) => void;
 }
 
 // Status-Ton + Textfarbe + Label-Schlüssel je Anfrage-Status (Moderator-Inbox,
@@ -886,7 +888,7 @@ const CHANNEL_RECONNECT_CAP_MS = 60_000;
 /** 3382bl: the „Für mich selbst" card in the guardian's absence picker — never a device id. */
 const ABSENCE_FOR_MYSELF = "__self__";
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed, onOpenSpaceChange }: SpacesScreenProps) {
   const { t } = useTranslation();
   // 3301 (H1): the page's own identity — and „me in a Haus" per Haus. A Haus
   // bound to a profile knows this person under that profile (its key, id and
@@ -1121,6 +1123,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Detail
   const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes">("overview");
+  const openSpaceId = selectedSpace?.id ?? null;
+  useEffect(() => {
+    onOpenSpaceChange?.(openSpaceId ? { spaceId: openSpaceId, tab: activeTab } : null);
+  }, [openSpaceId, activeTab, onOpenSpaceChange]);
   // 2702: a wish to open in the Wünsche tab (deep link from an answer notice).
   const [pendingWishOpenId, setPendingWishOpenId] = useState<string | null>(null);
 

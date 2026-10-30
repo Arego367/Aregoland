@@ -155,6 +155,9 @@ import { applyTheme, loadTheme } from "@/app/lib/theme";
 import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
 import { chatBackTarget, chatOriginOnOpen, type ChatOrigin } from "@/app/lib/chat-back";
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
+import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
+import { isDemoRun } from "@/app/lib/demo-run";
+import { trailAfterMove, trailBackTarget, trailWithSpot, type TrailStop } from "@/app/lib/screen-trail";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -616,11 +619,35 @@ export default function App() {
     installDeviceBack();
     setDeviceBackFallback(() => {
       if (currentScreenRef.current === "dashboard") return false;
-      setCurrentScreen("dashboard");
+      goBackRef.current("dashboard");
       return true;
     });
-    return () => setDeviceBackFallback(null);
+    // 4114: the browser's back takes the same way (browser-back.ts).
+    const stopBrowserBack = isDemoRun() ? () => {} : installBrowserBack(() => currentScreenRef.current !== "dashboard");
+    return () => { setDeviceBackFallback(null); stopBrowserBack(); };
   }, []);
+
+  // 4114: the way back between screens (screen-trail.ts). Every screen change
+  // lands on the trail; the screen that is left notes what it had open (the
+  // circle's group card, the open house) so back can open it again.
+  type AppScreen = typeof currentScreen;
+  const trailRef = useRef<TrailStop<AppScreen>[]>([]);
+  const kreisOpenGroupRef = useRef<string | null>(null);
+  const spacesOpenRef = useRef<{ spaceId: string; tab: string } | null>(null);
+  const trailScreenRef = useRef<AppScreen | null>(null);
+  const goBackRef = useRef<(fallback: AppScreen) => void>(() => {});
+  const noteKreisOpenGroup = useCallback((groupId: string | null) => { kreisOpenGroupRef.current = groupId; }, []);
+  const noteSpacesOpen = useCallback((open: { spaceId: string; tab: string } | null) => { spacesOpenRef.current = open; }, []);
+  useEffect(() => {
+    const left = trailScreenRef.current;
+    trailScreenRef.current = currentScreen;
+    if (left === currentScreen) return;
+    let trail = trailRef.current;
+    if (left === "kreis") trail = trailWithSpot(trail, left, { groupId: kreisOpenGroupRef.current });
+    else if (left === "spaces") trail = trailWithSpot(trail, left, { space: spacesOpenRef.current });
+    trailRef.current = trailAfterMove(trail, currentScreen, "dashboard");
+    syncBrowserBack();
+  }, [currentScreen]);
 
   // 1703z: Die App schreibt ihren Ort an die Wurzel des Dokuments. Ein
   // Attribut, kein Element — ein zusätzlicher Knoten säße im Layout und wäre
@@ -1860,13 +1887,28 @@ export default function App() {
    * ohne diesen Umweg blieben Nachrichten, die während des Ausflugs ankamen, in
    * der Menschen-Liste als ungelesen markiert, obwohl der Chat sie anzeigt.
    */
-  const goBackToReturnTo = () => {
-    if (returnTo === "chatConversation" && activeChatData) {
+  const goBackToReturnTo = () => goBack(returnTo);
+
+  /**
+   * 4114: back from the open screen to the screen it was opened from (the
+   * trail, screen-trail.ts); `fallback` when it was opened from the start page
+   * or its origin is gone. The origin opens as it was left: the circle on the
+   * group card, the house on its tab.
+   */
+  const goBack = (fallback: AppScreen) => {
+    const reachable = (screen: AppScreen) => isTileReachable(screen) && !isScreenFskBlocked(screen)
+      && (screen !== "chatConversation" || !!activeChatData)
+      && (screen !== "groupProfile" || !!groupProfileData);
+    const stop = trailBackTarget(trailRef.current, currentScreen, fallback, reachable);
+    if (stop.screen === "chatConversation" && activeChatData) {
       openChat(activeChatData.id, activeChatData);
       return;
     }
-    setCurrentScreen(returnTo);
+    if (stop.screen === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
+    if (stop.screen === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
+    setCurrentScreen(stop.screen);
   };
+  goBackRef.current = goBack;
 
   /** 3523: back out of the chat — to where it was opened from (chat-back.ts). */
   const leaveChat = () => {
@@ -4946,7 +4988,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "menschen" && (
           <MenschenScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onScanQRCode={navigateToQrScan}
@@ -4972,7 +5014,7 @@ export default function App() {
           <GroupProfileScreen
             groupId={groupProfileData.groupId}
             myDeviceId={kreisDeviceId(groupProfileData.groupId) ?? identity.deviceId}
-            onBack={() => setCurrentScreen(groupProfileData.from ?? "menschen")}
+            onBack={() => goBack(groupProfileData.from ?? "menschen")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5084,7 +5126,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "family" && (
           <FamilyTab
-            onBack={() => setCurrentScreen("kreis")}
+            onBack={() => goBack("kreis")}
             t={i18n.t.bind(i18n)}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
@@ -5096,7 +5138,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "calendar" && (
           <CalendarScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5173,7 +5215,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "spaces" && (
           <SpacesScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5182,6 +5224,7 @@ export default function App() {
             onDeepLinkConsumed={() => setSpaceDeepLink(null)}
             initialInvite={pendingSpaceInvite}
             onInviteConsumed={() => setPendingSpaceInvite(null)}
+            onOpenSpaceChange={noteSpacesOpen}
             onOpenTaskDiscussion={(containerId, messageId) => {
               // 1160b — Klick auf eine task_discussion_marker-Pille im Raum-Chat.
               // Springt in den Alltag-Tab und hebt den Kommentar in der
@@ -5193,7 +5236,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "discover" && !isScreenFskBlocked("discover") && (
           <DiscoverScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5208,7 +5251,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "world" && (
           <WorldScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5226,6 +5269,7 @@ export default function App() {
             onInitialRecipeShareConsumed={() => setKreisRecipeShare(null)}
             initialBringList={kreisBringList}
             onInitialBringListConsumed={() => setKreisBringList(null)}
+            onOpenGroupChange={noteKreisOpenGroup}
             initialOpenKids={kreisInitialOpenKids}
             onInitialOpenKidsConsumed={() => setKreisInitialOpenKids(false)}
             onStartGroupCall={startGroupCall}
@@ -5258,7 +5302,7 @@ export default function App() {
                 setChatListVersion((v) => v + 1);
               })();
             }}
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5367,7 +5411,7 @@ export default function App() {
         {/* Tresor — Passwörter und 2FA-Codes, nur auf den eigenen Geräten (Karte 13). */}
         {screenOpen && currentScreen === "passwords" && (
           <PasswordsScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5380,7 +5424,7 @@ export default function App() {
             key={cookingStart?.nonce ?? "cooking"}
             initialView={cookingStart?.view}
             initialRecipeId={cookingStart?.recipeId}
-            onBack={() => { setCookingStart(null); setCurrentScreen("dashboard"); }}
+            onBack={() => { setCookingStart(null); goBack("dashboard"); }}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5389,7 +5433,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "diary" && (
           <DiaryScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5398,7 +5442,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "cloud" && (
           <CloudScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5409,7 +5453,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "weather" && (
           <WeatherScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5418,7 +5462,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "money" && !isScreenFskBlocked("money") && (
           <MoneyScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}

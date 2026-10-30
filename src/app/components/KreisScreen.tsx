@@ -448,6 +448,8 @@ interface KreisScreenProps {
   /** 0.1.106: the invitation to eat is saved — its „Wer bringt was" list goes into the group now. */
   initialBringList?: { groupId: string; title: string; items: string[] } | null;
   onInitialBringListConsumed?: () => void;
+  /** 4114: which group card stands open — back from a screen opened here opens it again. */
+  onOpenGroupChange?: (groupId: string | null) => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
@@ -507,7 +509,7 @@ function dayOfMonthLabel(day: string): string {
 
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
   const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
@@ -1248,6 +1250,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // angelegt hat, steht ihr Fenster darum wieder offen: er sieht dasselbe wie
   // vor dem Anlegen, nicht die Liste.
   const [openGroupId, setOpenGroupId] = useState<string | null>(initialOpenGroupId);
+  useEffect(() => { onOpenGroupChange?.(openGroupId); }, [openGroupId, onOpenGroupChange]);
   // Die Vorbelegung gilt für genau diese eine Rückkehr. 3454: also while the
   // Kreis already stands — a notification tap names the group to open.
   useEffect(() => {
