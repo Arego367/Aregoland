@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} dag",
     "softBlockDurationDays_other": "{{count}} dagen",
     "softBlockDurationHint": "1–2 dagen is het standaardniveau. Langere blokkades ontstaan automatisch bij herhaalde overtredingen.",
-    "softBlockReasonLabel": "Reden (intern, optioneel)",
-    "softBlockReasonPlaceholder": "Korte notitie — wordt alleen getoond aan degene die instelt en aan co-mods.",
     "softBlockConfirm": "Tijdelijke blokkade activeren",
     "softBlockStageLabel": "Niveau {{stage}} voorgesteld",
     "softBlockStage2Hint": "Dit lid heeft de afgelopen maand al {{count}} tijdelijke blokkade(s) gekregen — niveau 2 (7 dagen) aanbevolen.",

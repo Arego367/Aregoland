@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} ден",
     "softBlockDurationDays_other": "{{count}} дни",
     "softBlockDurationHint": "1–2 дни са стандартното ниво. По-дълги блокировки възникват автоматично при повторни нарушения.",
-    "softBlockReasonLabel": "Обосновка (вътрешна, по избор)",
-    "softBlockReasonPlaceholder": "Кратка бележка — показва се само на задаващия и съ-модераторите.",
     "softBlockConfirm": "Активиране на временното блокиране",
     "softBlockStageLabel": "Предложено ниво {{stage}}",
     "softBlockStage2Hint": "Този член вече е получил временно блокиране {{count}} пъти през последния месец — препоръчва се ниво 2 (7 дни).",

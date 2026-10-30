@@ -3340,8 +3340,6 @@
     "softBlockDurationDays_one": "{{count}} день",
     "softBlockDurationDays_other": "{{count}} днів",
     "softBlockDurationHint": "1–2 дні — стандартний рівень. Довші блокування виникають автоматично при повторних порушеннях.",
-    "softBlockReasonLabel": "Обґрунтування (внутрішнє, необов'язково)",
-    "softBlockReasonPlaceholder": "Коротка примітка — видима лише тому, хто встановив, та спів-модераторам.",
     "softBlockConfirm": "Активувати тимчасове блокування",
     "softBlockStageLabel": "Запропоновано рівень {{stage}}",
     "softBlockStage2Hint": "Цей учасник уже отримав {{count}} тимчасове(их) блокування за останній місяць — рекомендовано рівень 2 (7 днів).",

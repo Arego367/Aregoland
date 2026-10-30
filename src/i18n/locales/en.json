@@ -3471,8 +3471,6 @@
     "softBlockDurationDays_one": "{{count}} day",
     "softBlockDurationDays_other": "{{count}} days",
     "softBlockDurationHint": "1–2 days is the standard level. Longer blocks happen automatically for repeated violations.",
-    "softBlockReasonLabel": "Reason (internal, optional)",
-    "softBlockReasonPlaceholder": "Short note — only shown to you and the co-mods.",
     "softBlockConfirm": "Activate soft block",
     "softBlockStageLabel": "Level {{stage}} suggested",
     "softBlockStage2Hint": "This member has already had {{count}} soft block(s) in the last month — level 2 (7 days) recommended.",

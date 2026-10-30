@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} giorno",
     "softBlockDurationDays_other": "{{count}} giorni",
     "softBlockDurationHint": "1–2 giorni sono il livello predefinito. Blocchi più lunghi si creano automaticamente in caso di violazioni ripetute.",
-    "softBlockReasonLabel": "Motivazione (interna, facoltativa)",
-    "softBlockReasonPlaceholder": "Breve nota — mostrata solo a chi la imposta e ai co-moderatori.",
     "softBlockConfirm": "Attiva il blocco temporaneo",
     "softBlockStageLabel": "Livello {{stage}} suggerito",
     "softBlockStage2Hint": "Questo membro ha già ricevuto {{count}} blocco/i temporaneo/i nell'ultimo mese — consigliato il livello 2 (7 giorni).",

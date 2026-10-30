@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} den",
     "softBlockDurationDays_other": "{{count}} dní",
     "softBlockDurationHint": "1–2 dny jsou výchozí úroveň. Delší blokace vznikají automaticky při opakovaných porušeních.",
-    "softBlockReasonLabel": "Zdůvodnění (interní, volitelné)",
-    "softBlockReasonPlaceholder": "Krátká poznámka — zobrazí se jen tomu, kdo zablokování nastavil, a spolumoderátorům.",
     "softBlockConfirm": "Aktivovat dočasné zablokování",
     "softBlockStageLabel": "Navržena úroveň {{stage}}",
     "softBlockStage2Hint": "Tento člen dostal za poslední měsíc už {{count}}× dočasné zablokování — doporučena úroveň 2 (7 dní).",

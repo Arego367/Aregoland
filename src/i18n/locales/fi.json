@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} päivä",
     "softBlockDurationDays_other": "{{count}} päivää",
     "softBlockDurationHint": "1–2 päivää on vakiotaso. Pidemmät estot syntyvät automaattisesti toistuvien rikkomusten seurauksena.",
-    "softBlockReasonLabel": "Perustelu (sisäinen, valinnainen)",
-    "softBlockReasonPlaceholder": "Lyhyt muistiinpano — näytetään vain asettajalle ja co-modeille.",
     "softBlockConfirm": "Ota väliaikainen esto käyttöön",
     "softBlockStageLabel": "Taso {{stage}} ehdotettu",
     "softBlockStage2Hint": "Tämä jäsen on jo saanut {{count}} väliaikaista estoa viime kuukauden aikana — suositellaan tasoa 2 (7 päivää).",

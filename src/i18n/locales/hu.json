@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} nap",
     "softBlockDurationDays_other": "{{count}} nap",
     "softBlockDurationHint": "1–2 nap az alapszint. Hosszabb tiltások ismételt szabálysértések esetén automatikusan keletkeznek.",
-    "softBlockReasonLabel": "Indoklás (belső, opcionális)",
-    "softBlockReasonPlaceholder": "Rövid megjegyzés — csak a beállítója és a moderátortársak látják.",
     "softBlockConfirm": "Ideiglenes tiltás bekapcsolása",
     "softBlockStageLabel": "Javasolt szint: {{stage}}",
     "softBlockStage2Hint": "Ez a tag az elmúlt hónapban már {{count}} ideiglenes tiltást kapott — a 2. szint (7 nap) ajánlott.",

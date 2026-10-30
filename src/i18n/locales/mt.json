@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} jum",
     "softBlockDurationDays_other": "{{count}} ijiem",
     "softBlockDurationHint": "Jum jew jumejn huma l-livell standard. Imblukkar itwal jiġi awtomatikament ma’ ksur ripetut.",
-    "softBlockReasonLabel": "Raġuni (interna, mhux obbligatorja)",
-    "softBlockReasonPlaceholder": "Nota qasira — tidher biss lilek u lill-ko-moderaturi.",
     "softBlockConfirm": "Attiva l-imblukkar temporanju",
     "softBlockStageLabel": "Livell {{stage}} issuġġerit",
     "softBlockStage2Hint": "Dan il-membru diġà rċieva {{count}} imblukkar temporanju fl-aħħar xahar — livell 2 (7 ijiem) irrakkomandat.",

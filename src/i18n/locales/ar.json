@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} يوم",
     "softBlockDurationDays_other": "{{count}} من الأيام",
     "softBlockDurationHint": "المدة الافتراضية هي 1–2 يوم. وتنشأ فترات الحظر الأطول تلقائياً عند تكرار الانتهاكات.",
-    "softBlockReasonLabel": "المبرر (داخلي، اختياري)",
-    "softBlockReasonPlaceholder": "ملاحظة قصيرة — تظهر لك وللمشرفين المشاركين فقط.",
     "softBlockConfirm": "تنشيط الحظر المؤقت",
     "softBlockStageLabel": "المستوى المقترح: {{stage}}",
     "softBlockStage2Hint": "تلقى هذا العضو {{count}} من مرات الحظر المؤقت خلال الشهر الماضي — يُنصح بالمستوى 2 (7 أيام).",

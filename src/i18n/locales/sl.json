@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} dan",
     "softBlockDurationDays_other": "{{count}} dni",
     "softBlockDurationHint": "1–2 dni sta standardna stopnja. Daljše blokade nastanejo samodejno ob ponovljenih kršitvah.",
-    "softBlockReasonLabel": "Utemeljitev (interno, neobvezno)",
-    "softBlockReasonPlaceholder": "Kratka opomba — prikazana samo tistemu, ki jo je nastavil, in somoderatorjem.",
     "softBlockConfirm": "Aktiviraj začasno blokado",
     "softBlockStageLabel": "Predlagana stopnja {{stage}}",
     "softBlockStage2Hint": "Ta član je v zadnjem mesecu že {{count}}-krat prejel začasno blokado — priporočena je stopnja 2 (7 dni).",

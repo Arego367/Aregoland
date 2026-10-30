@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} ημέρα",
     "softBlockDurationDays_other": "{{count}} ημέρες",
     "softBlockDurationHint": "Το τυπικό επίπεδο είναι 1–2 ημέρες. Μεγαλύτεροι αποκλεισμοί προκύπτουν αυτόματα σε επαναλαμβανόμενες παραβάσεις.",
-    "softBlockReasonLabel": "Αιτιολογία (εσωτερική, προαιρετική)",
-    "softBlockReasonPlaceholder": "Σύντομη σημείωση — εμφανίζεται μόνο σε εσένα και στους συν-συντονιστές.",
     "softBlockConfirm": "Ενεργοποίηση προσωρινού αποκλεισμού",
     "softBlockStageLabel": "Προτείνεται το επίπεδο {{stage}}",
     "softBlockStage2Hint": "Αυτό το μέλος έχει ήδη λάβει {{count}} προσωρινούς αποκλεισμούς τον τελευταίο μήνα — προτείνεται το επίπεδο 2 (7 ημέρες).",

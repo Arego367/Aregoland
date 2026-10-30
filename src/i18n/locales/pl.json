@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} dzień",
     "softBlockDurationDays_other": "{{count}} dni",
     "softBlockDurationHint": "1–2 dni to poziom standardowy. Dłuższe blokady powstają automatycznie przy powtarzających się naruszeniach.",
-    "softBlockReasonLabel": "Uzasadnienie (wewnętrzne, opcjonalne)",
-    "softBlockReasonPlaceholder": "Krótka notatka — widoczna tylko dla ustawiającego i współmoderatorów.",
     "softBlockConfirm": "Aktywuj tymczasową blokadę",
     "softBlockStageLabel": "Proponowany poziom {{stage}}",
     "softBlockStage2Hint": "Ten członek otrzymał już {{count}} tymczasowych blokad w ostatnim miesiącu — zalecany poziom 2 (7 dni).",

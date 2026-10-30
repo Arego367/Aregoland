@@ -3340,8 +3340,6 @@
     "softBlockDurationDays_one": "{{count}} день",
     "softBlockDurationDays_other": "{{count}} дней",
     "softBlockDurationHint": "1–2 дня — стандартный уровень. Более длительные блокировки возникают автоматически при повторных нарушениях.",
-    "softBlockReasonLabel": "Обоснование (внутреннее, необязательно)",
-    "softBlockReasonPlaceholder": "Краткая заметка — видна только тому, кто установил блокировку, и со-модераторам.",
     "softBlockConfirm": "Активировать временную блокировку",
     "softBlockStageLabel": "Предложен уровень {{stage}}",
     "softBlockStage2Hint": "Этот участник уже получал временную блокировку {{count}} раз(а) за последний месяц — рекомендуется уровень 2 (7 дней).",

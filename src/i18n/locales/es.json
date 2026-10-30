@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} día",
     "softBlockDurationDays_other": "{{count}} días",
     "softBlockDurationHint": "1–2 días es el nivel estándar. Los bloqueos más largos surgen automáticamente con infracciones repetidas.",
-    "softBlockReasonLabel": "Justificación (interna, opcional)",
-    "softBlockReasonPlaceholder": "Nota breve — solo se muestra a quien lo pone y a los comoderadores.",
     "softBlockConfirm": "Activar el bloqueo suave",
     "softBlockStageLabel": "Nivel {{stage}} propuesto",
     "softBlockStage2Hint": "Este miembro ya ha recibido {{count}} bloqueo(s) suave(s) el último mes — se recomienda el nivel 2 (7 días).",

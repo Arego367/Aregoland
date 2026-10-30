@@ -3341,8 +3341,6 @@
     "softBlockDurationDays_one": "{{count}} päev",
     "softBlockDurationDays_other": "{{count}} päeva",
     "softBlockDurationHint": "1–2 päeva on vaiketase. Pikemad blokeeringud tekivad korduvate rikkumiste korral automaatselt.",
-    "softBlockReasonLabel": "Põhjendus (sisemine, valikuline)",
-    "softBlockReasonPlaceholder": "Lühike märkus — kuvatakse ainult määrajale ja kaasmoderaatoritele.",
     "softBlockConfirm": "Aktiveeri ajutine blokeering",
     "softBlockStageLabel": "Soovitatud tase {{stage}}",
     "softBlockStage2Hint": "See liige on viimase kuu jooksul juba saanud {{count}} ajutist blokeeringut — soovitatav on tase 2 (7 päeva).",

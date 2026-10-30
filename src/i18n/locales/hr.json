@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} dan",
     "softBlockDurationDays_other": "{{count}} dana",
     "softBlockDurationHint": "1–2 dana standardna su razina. Dulje blokade nastaju automatski kod ponovljenih prekršaja.",
-    "softBlockReasonLabel": "Obrazloženje (interno, neobavezno)",
-    "softBlockReasonPlaceholder": "Kratka bilješka — prikazuje se samo osobi koja postavlja i su-moderatorima.",
     "softBlockConfirm": "Aktiviraj privremenu blokadu",
     "softBlockStageLabel": "Predložena razina {{stage}}",
     "softBlockStage2Hint": "Ovaj član je u posljednjem mjesecu već dobio {{count}} privremenih blokada — preporučena razina 2 (7 dana).",

@@ -13,7 +13,7 @@ import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
-import { loadIdentity } from '@/app/auth/identity';
+import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -113,9 +113,14 @@ export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth
   }
 }
 
-/** 3398c: open the sealed reasons of MY blocks (the blocked person is the recipient). */
-async function openReasons(blocks: SoftBlock[], myDeviceId: string): Promise<SoftBlock[]> {
-  const identity = loadIdentity();
+/**
+ * 3398c: open the sealed reasons of MY blocks (the blocked person is the recipient).
+ * 4007v: with the key of the identity that asked — in a house joined under a
+ * house profile (3301, the default) that is the profile, not the page's main
+ * identity; asking only the main one left every such reason blank.
+ */
+async function openReasons(blocks: SoftBlock[], myDeviceId: string, opener?: Pick<UserIdentity, 'deviceId' | 'privateKeyJwk'> | null): Promise<SoftBlock[]> {
+  const identity = opener?.deviceId === myDeviceId ? opener : loadIdentity();
   const openingKey = identity && identity.deviceId === myDeviceId ? getOpeningKey(identity) : null;
   return Promise.all(blocks.map(async (b) => {
     const sealed = b.reason_sealed;
@@ -135,7 +140,7 @@ async function openReasons(blocks: SoftBlock[], myDeviceId: string): Promise<Sof
 export async function listSoftBlocks(
   deviceId: string,
   auth: SoftBlockAuth,
-  opts: { includeInactive?: boolean; spaceId?: string } = {},
+  opts: { includeInactive?: boolean; spaceId?: string; opener?: Pick<UserIdentity, 'deviceId' | 'privateKeyJwk'> | null } = {},
 ): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion; failed?: true }> {
   // `failed` tells "could not ask" apart from "no blocks": a caller that shows
   // the user's own block keeps what it has instead of clearing it.
@@ -159,7 +164,7 @@ export async function listSoftBlocks(
     if (!res.ok) return empty;
     const data = await res.json() as { blocks?: SoftBlock[]; suggestion: SoftBlockSuggestion };
     const blocks = Array.isArray(data.blocks) && deviceId === auth.callerId
-      ? await openReasons(data.blocks, deviceId)
+      ? await openReasons(data.blocks, deviceId, opts.opener)
       : (data.blocks ?? []);
     return { ...data, blocks };
   } catch {

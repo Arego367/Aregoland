@@ -2942,7 +2942,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         callerId: identity.deviceId,
         signingKey: getSigningKey(identity),
         publicKeyJwk: identity.publicKeyJwk,
-      });
+      }, { opener: identity });
       // Offline or refused: keep the notice that stands; the next house switch asks again.
       if (!failed) setMySoftBlocks(blocks);
     } catch { /* offline — der nächste Haus-Wechsel holt es nach */ }

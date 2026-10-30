@@ -3340,8 +3340,6 @@
     "softBlockDurationDays_one": "{{count}} diena",
     "softBlockDurationDays_other": "{{count}} dienos",
     "softBlockDurationHint": "1–2 dienos yra standartinis lygis. Ilgesni blokavimai atsiranda automatiškai pakartotinių pažeidimų atveju.",
-    "softBlockReasonLabel": "Paaiškinimas (vidinis, neprivalomas)",
-    "softBlockReasonPlaceholder": "Trumpa pastaba — rodoma tik nustačiusiam asmeniui ir bendrai moderuojantiems.",
     "softBlockConfirm": "Aktyvuoti laikiną blokavimą",
     "softBlockStageLabel": "Siūlomas {{stage}} lygis",
     "softBlockStage2Hint": "Šis narys per pastarąjį mėnesį jau gavo {{count}} laikiną(-us) blokavimą(-us) — rekomenduojamas 2 lygis (7 dienos).",

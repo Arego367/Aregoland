@@ -3340,8 +3340,6 @@
     "softBlockDurationDays_one": "{{count}} diena",
     "softBlockDurationDays_other": "{{count}} dienas",
     "softBlockDurationHint": "1–2 dienas ir standarta pakāpe. Ilgāki bloķējumi rodas automātiski atkārtotu pārkāpumu gadījumā.",
-    "softBlockReasonLabel": "Pamatojums (iekšējs, neobligāts)",
-    "softBlockReasonPlaceholder": "Īsa piezīme — redzama tikai tam, kas to iestatīja, un līdzmoderatoriem.",
     "softBlockConfirm": "Aktivizēt pagaidu bloķēšanu",
     "softBlockStageLabel": "Ieteikta {{stage}}. pakāpe",
     "softBlockStage2Hint": "Šis dalībnieks pēdējā mēnesī jau saņēmis {{count}} pagaidu bloķēšanu(-as) — ieteicama 2. pakāpe (7 dienas).",

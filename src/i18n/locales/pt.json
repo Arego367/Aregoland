@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} dia",
     "softBlockDurationDays_other": "{{count}} dias",
     "softBlockDurationHint": "1–2 dias são o nível padrão. Bloqueios mais longos surgem automaticamente em infrações repetidas.",
-    "softBlockReasonLabel": "Justificação (interna, opcional)",
-    "softBlockReasonPlaceholder": "Nota curta — mostrada apenas a quem aplica e aos co-moderadores.",
     "softBlockConfirm": "Ativar bloqueio temporário",
     "softBlockStageLabel": "Nível {{stage}} sugerido",
     "softBlockStage2Hint": "Este membro já recebeu {{count}} bloqueio(s) temporário(s) no último mês — recomendado o nível 2 (7 dias).",

@@ -1,0 +1,11 @@
+--- a/src/app/lib/soft-blocks.ts
++++ b/src/app/lib/soft-blocks.ts
+@@ -120,7 +120,7 @@
+  * identity; asking only the main one left every such reason blank.
+  */
+ async function openReasons(blocks: SoftBlock[], myDeviceId: string, opener?: Pick<UserIdentity, 'deviceId' | 'privateKeyJwk'> | null): Promise<SoftBlock[]> {
+-  const identity = opener?.deviceId === myDeviceId ? opener : loadIdentity();
++  const identity = loadIdentity(); void opener; // mutant 4007v: the asking identity is ignored
+   const openingKey = identity && identity.deviceId === myDeviceId ? getOpeningKey(identity) : null;
+   return Promise.all(blocks.map(async (b) => {
+     const sealed = b.reason_sealed;

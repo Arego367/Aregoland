@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} dag",
     "softBlockDurationDays_other": "{{count}} dagar",
     "softBlockDurationHint": "1–2 dagar är standardnivån. Längre spärrar uppstår automatiskt vid upprepade överträdelser.",
-    "softBlockReasonLabel": "Motivering (intern, valfritt)",
-    "softBlockReasonPlaceholder": "Kort anteckning — visas endast för den som satte blockeringen och co-moderatorer.",
     "softBlockConfirm": "Aktivera tillfällig blockering",
     "softBlockStageLabel": "Nivå {{stage}} föreslagen",
     "softBlockStage2Hint": "Den här medlemmen har redan fått {{count}} tillfällig(a) blockering(ar) den senaste månaden — nivå 2 (7 dagar) rekommenderas.",

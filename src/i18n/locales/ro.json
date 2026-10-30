@@ -3866,8 +3866,6 @@
     "softBlockDurationDays_one": "{{count}} zi",
     "softBlockDurationDays_other": "{{count}} zile",
     "softBlockDurationHint": "1–2 zile este nivelul standard. Blocările mai lungi apar automat la încălcări repetate.",
-    "softBlockReasonLabel": "Motivare (internă, opțională)",
-    "softBlockReasonPlaceholder": "Notă scurtă — este afișată doar celui care o aplică și co-moderatorilor.",
     "softBlockConfirm": "Activează blocarea temporară",
     "softBlockStageLabel": "Nivelul {{stage}} recomandat",
     "softBlockStage2Hint": "Acest membru a primit deja {{count}} blocare(-ări) temporară(e) în ultima lună — se recomandă nivelul 2 (7 zile).",

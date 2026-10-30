@@ -3342,8 +3342,6 @@
     "softBlockDurationDays_one": "{{count}} jour",
     "softBlockDurationDays_other": "{{count}} jours",
     "softBlockDurationHint": "1–2 jours est le niveau standard. Les blocages plus longs surviennent automatiquement en cas d'infractions répétées.",
-    "softBlockReasonLabel": "Justification (interne, facultatif)",
-    "softBlockReasonPlaceholder": "Note brève — affichée seulement à celui qui la met et aux comodérateurs.",
     "softBlockConfirm": "Activer le blocage souple",
     "softBlockStageLabel": "Niveau {{stage}} proposé",
     "softBlockStage2Hint": "Ce membre a déjà reçu {{count}} blocage(s) souple(s) le mois dernier — niveau 2 (7 jours) recommandé.",

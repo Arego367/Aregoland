@@ -3337,8 +3337,6 @@
     "softBlockDurationDays_one": "{{count}} dag",
     "softBlockDurationDays_other": "{{count}} dager",
     "softBlockDurationHint": "1–2 dager er standardnivået. Lengre sperrer oppstår automatisk ved gjentatte brudd.",
-    "softBlockReasonLabel": "Begrunnelse (intern, valgfritt)",
-    "softBlockReasonPlaceholder": "Kort notat — vises bare til den som setter sperren og med-moderatorer.",
     "softBlockConfirm": "Aktiver midlertidig blokkering",
     "softBlockStageLabel": "Nivå {{stage}} foreslått",
     "softBlockStage2Hint": "Dette medlemmet har allerede fått {{count}} midlertidig(e) blokkering(er) den siste måneden — nivå 2 (7 dager) anbefales.",
