@@ -599,13 +599,35 @@ const GROUP_RECEIPT_FRAMES: ReadonlySet<unknown> = new Set(['msg_ack', 'pkt_ack'
 const GROUP_MEMBER_CALENDAR_FRAMES: ReadonlySet<unknown> = new Set(['calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp']);
 
 /**
+ * 4136: the group areas' own packets (card 11) — the area switch (11.17),
+ * Pinnwand (11.18), „Wer bringt was" (11.19), the attachment of a group
+ * object (11.20), polls (11.21), costs (11.22), budget (11.23), timetable
+ * (11.31) and „Essen" (11.52). The sender fans them out to every member
+ * device, contact or not; before, the filter dropped them from a co-member
+ * who is no contact without a receipt — nothing arrived, the sender stood at
+ * „in Zustellung" for good. Passing decides nothing: each handler binds the
+ * sender to the line and checks its membership of the named group (the
+ * area switch: its owner; an attachment: its container, at the head).
+ * The shopping list (household, contact-bound) and „Mahlzeiten teilen"
+ * (1:1) are not group areas and stay out.
+ */
+const GROUP_AREA_FRAMES: ReadonlySet<unknown> = new Set([
+  'group_areas', 'pinboard_post', 'bring_list_post', 'attachment_start', 'attachment_chunk',
+  'poll_post', 'cost_item', 'budget_item', 'timetable_plan', 'food_offer_post',
+]);
+
+/** 4136: the group-area envelope types, for the test mode's `group.areas-noncontact`. */
+export const GROUP_AREA_FRAME_TYPES: readonly string[] = [...GROUP_AREA_FRAMES] as string[];
+
+/**
  * What the frame filter lets through from a co-member who is no contact
- * (`dropUnknownNonGroup`): group traffic, its receipts, and since 4113j the
- * Termin frames between members. One function, so the test mode's
- * `calendar.group-invite` asks exactly the filter's rule.
+ * (`dropUnknownNonGroup`): group traffic, its receipts, since 4113j the
+ * Termin frames between members, and since 4136 the group areas' packets.
+ * One function, so the test mode asks exactly the filter's rule.
  */
 export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
-  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType) || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType);
+  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
+    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType);
 }
 
 /**

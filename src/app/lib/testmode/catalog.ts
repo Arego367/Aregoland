@@ -12,7 +12,7 @@
  */
 
 import { isSenderInMyGroups } from '@/app/lib/share-consent';
-import { coMemberFramePasses } from '@/app/lib/p2p-manager';
+import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES } from '@/app/lib/p2p-manager';
 import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { COMPACT_WIRE_VERSION, OLM_FRAME_TYPE_NORMAL, OLM_FRAME_TYPE_PRE_KEY, binaryStringToBytes, bytesToBase64, decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, packPlaintextChecked, unpackPlaintext } from '@/app/lib/wire-frame';
 import { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, generateEphemeralKeyPair, importECDHPublicKey, sealEcdhFrame } from '@/app/lib/p2p-crypto';
@@ -1293,7 +1293,8 @@ const icsCore = scenarioOf({
  * (`isSenderInMyGroups`), driven with example rosters: a member counts, a
  * stranger does not, a group my membership ended in vouches nothing; and
  * (4113j) the frame filter lets a co-member's Termin frames through even when
- * the member is no contact (`coMemberFramePasses`). Nothing is saved, nothing
+ * the member is no contact (`coMemberFramePasses`), and since 4136 the group
+ * areas' own packets as well (card 4.12). Nothing is saved, nothing
  * leaves the device.
  */
 const groupInvite = scenarioOf({
@@ -1319,6 +1320,14 @@ const groupInvite = scenarioOf({
         if (!coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
       }
       if (coMemberFramePasses('msg', JSON.stringify({ _t: 'msg' }))) throw new Error('eine Einzel-Nachricht eines Fremden kommt durch');
+      // 4136: the group areas' own packets reach such a member too — and the
+      // household shopping list and the 1:1 meal suggestion stay out.
+      for (const t of GROUP_AREA_FRAME_TYPES) {
+        if (!coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
+      }
+      for (const t of ['shopping_list_post', 'meal_suggestion_post']) {
+        if (coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines Fremden kommt durch`);
+      }
     });
   },
 });

@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -627,7 +627,7 @@
+  */
+ export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
+   return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
+-    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType);
++    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType); // mutant 4136: a co-member's group-area frames are dropped again
+ }
+ 
+ /**
