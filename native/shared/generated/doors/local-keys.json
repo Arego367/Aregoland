@@ -394,6 +394,14 @@
       "declaredIn": "src/app/auth/app-lock.ts"
     },
     {
+      "name": "aregoland_app_setting_at_calendar_colors",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/event-colors.ts"
+    },
+    {
       "name": "aregoland_app_setting_at_contact_request_policy",
       "family": false,
       "reach": {
@@ -640,6 +648,15 @@
         "pot": "cal_block_type"
       },
       "declaredIn": "src/app/lib/block-types.ts"
+    },
+    {
+      "name": "aregoland_calendar_color_row",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "setting_calendar_colors"
+      },
+      "declaredIn": "src/app/lib/event-colors.ts"
     },
     {
       "name": "aregoland_calendar_conflict_dismissals",
