@@ -4058,6 +4058,14 @@
       "declaredIn": "src/app/lib/group-timetable.ts"
     },
     {
+      "name": "aregoland_timetable_view",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/group-timetable.ts"
+    },
+    {
       "name": "aregoland_timetable_week",
       "family": false,
       "reach": {

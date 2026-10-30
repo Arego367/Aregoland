@@ -1,0 +1,115 @@
+/**
+ * 4123 (card 11 11.31): the timetable area of a group, mounted alone on the
+ * app's cards module — Fassung 2: three views per device, subjects as their
+ * own thing, the time grid as a compact list, the week switching by itself.
+ * The plan lies in a test group; the spec fixes the clock.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
+import GroupTimetableSection from '@/app/components/GroupTimetableSection';
+import {
+  TIMETABLE_EVENT,
+  anchoredWeek,
+  createTimetablePlan,
+  heutigerTag,
+  loadTimetablePlans,
+  mondayOf,
+  setTimetableLesson,
+  setTimetableSubject,
+  timetableView,
+  type TimetablePlan,
+} from '@/app/lib/group-timetable';
+
+await whenCards();
+// The stylesheet before the first render (layout is measured, see 2789).
+await import('@/styles/index.css');
+await document.fonts.ready;
+
+export const GROUP = 'testlauf-4123';
+const HOST = 'timetable-4123-host';
+let root: Root | null = null;
+
+function Harness({ canEdit }: { canEdit: boolean }) {
+  const [plans, setPlans] = React.useState<TimetablePlan[]>(() => loadTimetablePlans(GROUP));
+  React.useEffect(() => {
+    const reload = () => setPlans(loadTimetablePlans(GROUP));
+    window.addEventListener(TIMETABLE_EVENT, reload);
+    return () => window.removeEventListener(TIMETABLE_EVENT, reload);
+  }, []);
+  return React.createElement(GroupTimetableSection, {
+    groupId: GROUP,
+    groupName: 'Testfamilie',
+    myDeviceId: 'testlauf-a',
+    memberDeviceIds: [],
+    plans,
+    canEdit,
+    onAnnounce: () => {},
+    onHide: () => {},
+  });
+}
+
+/**
+ * A plan for today's weekday: Mathe as a double lesson (08:00–09:30), a
+ * break, Sport with the subject's Turnbeutel, Englisch; `legacy` adds a lesson
+ * from before 4123 (its bring on the lesson, no subject record).
+ */
+export async function seed(opts: { legacy?: boolean; alternating?: boolean } = {}): Promise<string> {
+  await i18n.changeLanguage('de');
+  const day = heutigerTag();
+  const [y, m, d] = day.split('-').map(Number);
+  const weekday = (new Date(y, m - 1, d).getDay() + 6) % 7;
+  const at = (from: string, to: string, isBreak?: boolean) => ({ id: `s-${from}`, label: '', from, to, isBreak, updatedAt: new Date().toISOString() });
+  const slots = [
+    at('08:00', '09:30'),
+    at('09:30', '09:50', true),
+    at('09:50', '10:35'),
+    at('10:35', '11:20'),
+    at('11:20', '11:40', true),
+    at('11:40', '12:25'),
+  ];
+  let plan = createTimetablePlan(GROUP, 'Emma', { deviceId: 'testlauf-a' }, {
+    slots,
+    alternating: opts.alternating,
+    weekAnchor: opts.alternating ? { monday: mondayOf(day), week: 'B' } : undefined,
+  });
+  if (!plan) throw new Error('plan not stored');
+  plan = setTimetableSubject(plan.id, { id: 'tf-sport', name: 'Sport', symbol: '⚽', color: 'green', bring: ['Turnbeutel'] });
+  const lesson = (slotId: string, subject: string, extra: Record<string, unknown> = {}) =>
+    setTimetableLesson(plan!.id, { weekday, slotId, subject, ...extra, ...(opts.alternating ? { week: 'B' as const } : {}) });
+  lesson('s-08:00', 'Mathe', { room: 'Raum 112' });
+  lesson('s-09:50', 'Sport', { bring: ['Turnbeutel'] });
+  lesson('s-10:35', 'Englisch');
+  if (opts.legacy) lesson('s-11:40', 'Kunst', { bring: ['Malkittel'] });
+  return plan.id;
+}
+
+export function mount(canEdit = true): void {
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+  root?.unmount();
+  document.getElementById(HOST)?.remove();
+  const h = document.createElement('div');
+  h.id = HOST;
+  h.style.cssText = 'position:fixed;inset:0;z-index:9999;overflow:auto;max-width:420px;';
+  h.className = 'bg-surface';
+  document.body.appendChild(h);
+  root = createRoot(h);
+  root.render(React.createElement(Harness, { canEdit }));
+}
+
+export function plan(): TimetablePlan | null {
+  return loadTimetablePlans(GROUP)[0] ?? null;
+}
+
+export function viewOf(id: string): string {
+  return timetableView(id);
+}
+
+export function weekOn(id: string, day: string): string | null {
+  const p = loadTimetablePlans(GROUP).find((x) => x.id === id);
+  return p ? anchoredWeek(p, day) : null;
+}

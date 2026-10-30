@@ -26279,6 +26279,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-subjects",
+            "st": "reihe"
+          },
+          {
             "id": "connection.wake-self",
             "needs": [
               "push"
@@ -26702,6 +26706,10 @@
           },
           {
             "id": "location.gps-place-name",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-subjects",
             "st": "reihe"
           },
           {
@@ -27168,6 +27176,10 @@
           },
           {
             "id": "location.gps-place-name",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-subjects",
             "st": "reihe"
           },
           {
@@ -27598,6 +27610,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-subjects",
+            "st": "reihe"
+          },
+          {
             "id": "family.child-setup",
             "st": "reihe"
           },
@@ -28010,6 +28026,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-subjects",
+            "st": "reihe"
+          },
+          {
             "id": "family.child-setup",
             "st": "reihe"
           },
@@ -28092,7 +28112,8 @@
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
-          "location.gps-place-name"
+          "location.gps-place-name",
+          "family.timetable-subjects"
         ]
       },
       {
@@ -28169,7 +28190,8 @@
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
-          "location.gps-place-name"
+          "location.gps-place-name",
+          "family.timetable-subjects"
         ]
       },
       {
@@ -28254,6 +28276,7 @@
           "house.mls-remove",
           "calls.notif-permission",
           "location.gps-place-name",
+          "family.timetable-subjects",
           "family.child-setup"
         ]
       },
@@ -28346,6 +28369,7 @@
           "calls.reject",
           "calls.video-accept",
           "location.gps-place-name",
+          "family.timetable-subjects",
           "family.child-setup"
         ]
       },
@@ -28444,6 +28468,7 @@
           "calls.reject",
           "calls.video-accept",
           "location.gps-place-name",
+          "family.timetable-subjects",
           "family.child-setup"
         ]
       }
@@ -30279,6 +30304,24 @@
         "settings",
         "share",
         "delete"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-subjects",
+      "needs": [],
+      "sections": [
+        "11.31",
+        "11.59",
+        "0.1.37"
+      ],
+      "steps": [
+        "subject",
+        "legacy",
+        "week",
+        "view",
+        "time",
+        "gone"
       ]
     },
     {

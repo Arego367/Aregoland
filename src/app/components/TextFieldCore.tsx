@@ -24,7 +24,13 @@ import {
   formatIsoDate,
   formatIsoTime,
   maskDateInput,
-  maskTimeInput,
+  TIME_BLANK,
+  eraseTimePlace,
+  settleTimeText,
+  timeTextEmpty,
+  timeTextValue,
+  typeTimeDigits,
+  type TimeEdit,
   parseLocalDate,
   parseTimeText,
 } from "@/app/lib/date-field-format";
@@ -729,7 +735,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
     [isDate, isTime, mask],
   );
   const fromText = useCallback(
-    (text: string) => (isDate ? parseLocalDate(text, mask) : parseTimeText(text)),
+    (text: string) => (isDate ? parseLocalDate(text, mask) : timeTextValue(text)),
     [isDate, mask],
   );
   const [typed, setTyped] = useState(() => asText(value));
@@ -743,8 +749,69 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, isDate, isTime, mask]);
 
-  const handleTypedDateTime = (raw: string) => {
-    const masked = isDate ? maskDateInput(raw, mask) : maskTimeInput(raw);
+  // Uhrzeit (0.1.37, 4123): jede Ziffer behält ihren Platz, der Doppelpunkt
+  // steht fest. Die Marke wird nach dem Neuzeichnen gesetzt — der Zähler
+  // sorgt dafür, dass das auch geschieht, wenn der Text gleich blieb.
+  const timeCaret = useRef<number | null>(null);
+  const [timeTick, setTimeTick] = useState(0);
+  useLayoutEffect(() => {
+    const el = innerRef.current as HTMLInputElement | null;
+    const at = timeCaret.current;
+    timeCaret.current = null;
+    if (el && at !== null && document.activeElement === el) el.setSelectionRange(at, at);
+  }, [timeTick]);
+
+  const applyTimeEdit = (edit: TimeEdit) => {
+    setTyped(edit.text);
+    timeCaret.current = edit.caret;
+    setTimeTick((n) => n + 1);
+    // Nach außen geht nur eine ganze, gültige Uhrzeit — oder das leere Feld.
+    const parsed = timeTextValue(edit.text);
+    if (parsed) onChange(parsed);
+    else if (timeTextEmpty(edit.text)) onChange("");
+  };
+
+  // Vor der Eingabe abfangen, wo der Browser es erlaubt: so weiß das Feld, ob
+  // getippt, zurück- oder vorwärts gelöscht wurde, und an welcher Stelle.
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
+  const applyTimeEditRef = useRef(applyTimeEdit);
+  applyTimeEditRef.current = applyTimeEdit;
+  useEffect(() => {
+    if (!isTime) return;
+    const el = innerRef.current as HTMLInputElement | null;
+    if (!el || el.tagName !== "INPUT") return;
+    const before = (e: InputEvent) => {
+      const cur = typedRef.current || TIME_BLANK;
+      const start = el.selectionStart ?? 0;
+      const end = el.selectionEnd ?? start;
+      const type = e.inputType;
+      let edit: TimeEdit | null = null;
+      if (type.startsWith("insert") && type !== "insertCompositionText") {
+        const data = e.data ?? e.dataTransfer?.getData("text") ?? "";
+        const whole = parseTimeText(data);
+        edit = (type === "insertFromPaste" || type === "insertFromDrop") && whole
+          ? { text: whole, caret: 5 }
+          : typeTimeDigits(cur, start, end, data);
+      } else if (type.startsWith("delete")) {
+        edit = eraseTimePlace(cur, start, end, type !== "deleteContentForward");
+      }
+      if (!edit) return;
+      e.preventDefault();
+      applyTimeEditRef.current(edit);
+    };
+    el.addEventListener("beforeinput", before);
+    return () => el.removeEventListener("beforeinput", before);
+  }, [isTime]);
+
+  const handleTypedDateTime = (raw: string, caret: number) => {
+    if (isTime) {
+      // Nur noch, wo die Eingabe nicht vorher abzufangen war (Wortvorschläge
+      // mancher Tastaturen): aus Länge und Marke ableiten, was geschah.
+      applyTimeEdit(settleTimeText(typed || TIME_BLANK, raw, caret));
+      return;
+    }
+    const masked = maskDateInput(raw, mask);
     setTyped(masked);
     const parsed = fromText(masked);
     if (parsed) onChange(parsed);
@@ -753,9 +820,11 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
 
   // Beim Verlassen auf den echten Wert zurückstellen: was der Nutzer stehen
   // lässt, muss auch das sein, was gespeichert ist — ein halbes „13.0" darf
-  // nicht wie ein gültiges Datum aussehen.
+  // nicht wie ein gültiges Datum aussehen. Ein ganz geleertes Uhrzeit-Feld
+  // zeigt wieder seinen Platzhalter.
   const handleDateTimeBlur: FocusEventHandler<TextFieldElement> = (e) => {
-    if (typed !== "" && !fromText(typed)) setTyped(asText(value));
+    if (isTime && timeTextEmpty(typed)) setTyped("");
+    else if (typed !== "" && !fromText(typed)) setTyped(asText(value));
     onBlur?.(e);
   };
 
@@ -944,7 +1013,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
             enterKeyHint={isSearch ? "search" : undefined}
             onChange={(e) => {
               if (isDateTime) {
-                handleTypedDateTime(e.target.value);
+                handleTypedDateTime(e.target.value, e.target.selectionStart ?? e.target.value.length);
                 return;
               }
               onChange(e.target.value);

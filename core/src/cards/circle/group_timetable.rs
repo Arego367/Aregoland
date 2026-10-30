@@ -89,6 +89,16 @@ const LESSONS_RAW_MAX: usize = 4 * LESSONS_MAX;
 /// Things to bring per lesson or weekday, and the length of each.
 const BRING_MAX: usize = 30;
 const BRING_ITEM_MAX: usize = 100;
+/// Subjects of a plan that are not removed (4123), and what a received plan
+/// may carry at all.
+const SUBJECTS_MAX: usize = 60;
+const SUBJECTS_RAW_MAX: usize = 4 * SUBJECTS_MAX;
+/// A subject's symbol: one emoji, with its joiners and variation marks.
+const SYMBOL_MAX: usize = 16;
+/// A subject's colour: one of the palette's eight tones (0.1.42).
+const TONES: [&str; 8] = ["amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink"];
+/// The Monday of a week anchor, `YYYY-MM-DD`.
+const DAY_LEN: usize = 10;
 
 fn store() -> AreaStore {
     AreaStore { key: keys::AREGOLAND_GROUP_TIMETABLE, cap: CAP, mark_stamp: "deletedAt" }
@@ -123,13 +133,17 @@ pub enum TimetableAction {
     /// `createTimetablePlan` with the adapter's values: the plan's id (drawn
     /// first), `opts?.slots ?? defaultTimetableSlots()` (JSON text, drawn
     /// after), `opts?.alternating === true`, `me.deviceId` (JSON text).
-    Create { group_id: String, name: String, device_id: Option<String>, alternating: bool, slots: Option<String>, id: String, answers: Option<Value> },
+    /// `weekAnchor` (4123, JSON text): which week the creation week is.
+    Create { group_id: String, name: String, device_id: Option<String>, alternating: bool, slots: Option<String>, week_anchor: Option<String>, id: String, answers: Option<Value> },
     /// `renameTimetablePlan(planId, name)`.
     Rename { plan_id: String, name: String, answers: Option<Value> },
     /// `setTimetableSettings(planId, patch)` (patch JSON text).
     Settings { plan_id: String, patch: Option<String>, answers: Option<Value> },
     /// `setTimetableSlots(planId, slots)` (slots JSON text).
     Slots { plan_id: String, slots: Option<String>, answers: Option<Value> },
+    /// `setTimetableSubject(planId, subject, renameFrom)` (4123; subject JSON
+    /// text with the id the web drew, `renameFrom` the name it had).
+    Subject { plan_id: String, subject: Option<String>, rename_from: Option<String>, answers: Option<Value> },
     /// `setTimetableLesson(planId, lesson, opts)` (lesson JSON text,
     /// `!!opts?.applyToSubject`). A new lesson's id is asked (`rid`, `tl`).
     Lesson { plan_id: String, lesson: Option<String>, apply_to_subject: bool, answers: Option<Value> },
@@ -191,12 +205,19 @@ impl TimetableAction {
                 device_id: m.opt_string("deviceId")?,
                 alternating: m.bool("alternating")?,
                 slots: m.opt_string("slots")?,
+                week_anchor: m.opt_string("weekAnchor")?,
                 id: m.string("id")?,
                 answers: m.value("answers"),
             },
             "rename" => TimetableAction::Rename { plan_id: m.string("planId")?, name: m.string("name")?, answers: m.value("answers") },
             "settings" => TimetableAction::Settings { plan_id: m.string("planId")?, patch: m.opt_string("patch")?, answers: m.value("answers") },
             "slots" => TimetableAction::Slots { plan_id: m.string("planId")?, slots: m.opt_string("slots")?, answers: m.value("answers") },
+            "subject" => TimetableAction::Subject {
+                plan_id: m.string("planId")?,
+                subject: m.opt_string("subject")?,
+                rename_from: m.opt_string("renameFrom")?,
+                answers: m.value("answers"),
+            },
             "lesson" => TimetableAction::Lesson {
                 plan_id: m.string("planId")?,
                 lesson: m.opt_string("lesson")?,
@@ -373,6 +394,8 @@ fn out_of_bounds(inc: Option<&Jv>) -> bool {
         || live_of(f("lessons")) > LESSONS_MAX
         || arr_len(f("slots")) > SLOTS_RAW_MAX
         || arr_len(f("lessons")) > LESSONS_RAW_MAX
+        || live_of(f("subjects")) > SUBJECTS_MAX
+        || arr_len(f("subjects")) > SUBJECTS_RAW_MAX
 }
 
 /// The visible (not removed) plans fill the store: a NEW plan is not taken,
@@ -520,6 +543,7 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
         | TimetableAction::Settings { answers, .. }
         | TimetableAction::Slots { answers, .. }
         | TimetableAction::Lesson { answers, .. }
+        | TimetableAction::Subject { answers, .. }
         | TimetableAction::Image { answers, .. }
         | TimetableAction::Day { answers, .. }
         | TimetableAction::Space { answers, .. }
@@ -535,8 +559,9 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
     let ask = &mut ask;
     let r = (|| -> Run<Value> {
         match a {
-            TimetableAction::Create { group_id, name, device_id, alternating, slots, id, .. } => {
-                create(cx, ask, &group_id, &name, area::value(device_id)?, alternating, area::value(slots)?, id, now)
+            TimetableAction::Create { group_id, name, device_id, alternating, slots, week_anchor, id, .. } => {
+                let anchor = sanitize_anchor(area::value(week_anchor)?.as_ref());
+                create(cx, ask, &group_id, &name, area::value(device_id)?, alternating, area::value(slots)?, anchor, id, now)
             }
             TimetableAction::Rename { plan_id, name, .. } => {
                 let trimmed = text::trim(&u16s(&name)).to_vec();
@@ -557,10 +582,13 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
                 mutate(cx, ask, &plan_id, now, |_, p| {
                     let source = jsx::prop(patch.as_ref(), "source")?;
                     let alternating = jsx::prop(patch.as_ref(), "alternating")?;
+                    // 4123: which week this week is — kept unless the patch names one.
+                    let anchor = sanitize_anchor(jsx::get(patch.as_ref(), "weekAnchor"));
                     let mut o = Lit::new();
                     o.spread(Some(p));
                     o.set("source", or(source, jsx::get(Some(p), "source")).cloned());
                     o.set("alternating", or(alternating, jsx::get(Some(p), "alternating")).cloned());
+                    o.set("weekAnchor", anchor.or_else(|| jsx::get(Some(p), "weekAnchor").cloned()));
                     o.set("settingsUpdatedAt", Some(iso_now(now)));
                     Ok(o.done())
                 })
@@ -568,6 +596,9 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
             TimetableAction::Slots { plan_id, slots, .. } => {
                 let slots = area::value(slots)?;
                 mutate_or(cx, ask, &plan_id, now, |_, p| Ok(set_slots(p, slots.as_ref(), &iso_now(now))?))
+            }
+            TimetableAction::Subject { plan_id, subject, rename_from, .. } => {
+                set_subject(cx, ask, &plan_id, area::value(subject)?, rename_from, now)
             }
             TimetableAction::Lesson { plan_id, lesson, apply_to_subject, .. } => {
                 set_lesson(cx, ask, &plan_id, area::value(lesson)?, apply_to_subject, now)
@@ -706,7 +737,7 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
 /// `createTimetablePlan` — the wire form for the fan-out, `null` when not
 /// stored (above the cap nothing is pushed out silently, 2950c).
 #[allow(clippy::too_many_arguments)]
-fn create(cx: &Context, ask: &mut Ask, group_id: &str, name: &str, device_id: Option<Jv>, alternating: bool, slots: Option<Jv>, id: String, now: f64) -> Run<Value> {
+fn create(cx: &Context, ask: &mut Ask, group_id: &str, name: &str, device_id: Option<Jv>, alternating: bool, slots: Option<Jv>, anchor: Option<Jv>, id: String, now: f64) -> Run<Value> {
     let s = store();
     let at = iso_now(now);
     let name = text::trim(&u16s(name)).to_vec();
@@ -718,6 +749,7 @@ fn create(cx: &Context, ask: &mut Ask, group_id: &str, name: &str, device_id: Op
     p.set("nameUpdatedAt", Some(at.clone()));
     p.set("source", Some(Jv::s("own")));
     p.set("alternating", Some(Jv::Bool(alternating)));
+    p.set("weekAnchor", anchor);
     p.set("settingsUpdatedAt", Some(at.clone()));
     p.set("slots", slots);
     p.set("lessons", Some(Jv::Arr(Vec::new())));
@@ -851,6 +883,134 @@ fn set_slots(p: &Jv, slots: Option<&Jv>, at: &Jv) -> Result<Option<Jv>, CoreErro
     o.spread(Some(p));
     o.set("slots", Some(Jv::Arr(slots)));
     Ok(Some(o.done()))
+}
+
+/// `setTimetableSubject(planId, subject, renameFrom)` (4123) — a subject
+/// set, new or changed: its name, symbol, colour and what to bring every
+/// time it is on. The OWN lessons of that subject (by its name; by
+/// `renameFrom` when it was renamed) take the new name and the things to
+/// bring, so a device from before 4123, which reads them off the lesson,
+/// packs the same. A lesson that already says so keeps its stamp. A new
+/// subject past the cap is not set (`null`).
+fn set_subject(cx: &Context, ask: &mut Ask, plan_id: &str, subject: Option<Jv>, rename_from: Option<String>, now: f64) -> Run<Value> {
+    let name = trim_req(jsx::prop(subject.as_ref(), "name")?)?;
+    if name.is_empty() {
+        return Ok(Value::Null);
+    }
+    let name = Jv::Str(name[..name.len().min(TEXT_MAX)].to_vec());
+    let sf = |k: &str| jsx::get(subject.as_ref(), k);
+    let Some(id @ Jv::Str(raw_id)) = sf("id") else { return Ok(Value::Null) };
+    if raw_id.is_empty() || raw_id.len() > ID_MAX {
+        return Ok(Value::Null);
+    }
+    let bring = bring_list(sf("bring"))?;
+    let bring_v = (!bring.is_empty()).then(|| Jv::Arr(bring.clone()));
+    let at = iso_now(now);
+    let mut x = Lit::new();
+    x.set("id", Some(id.clone()));
+    x.set("name", Some(name.clone()));
+    x.set("symbol", sf("symbol").filter(|v| short(Some(v), SYMBOL_MAX)).cloned());
+    x.set("color", tone(sf("color")));
+    x.set("bring", bring_v.clone());
+    x.set("updatedAt", Some(at.clone()));
+    let set = x.done();
+    let old_name = match rename_from {
+        Some(n) => Jv::Str(text::trim(&u16s(&n)).to_vec()),
+        None => name.clone(),
+    };
+    mutate_or(cx, ask, plan_id, now, |_, p| {
+        let held: Vec<Jv> = match jsx::get(Some(p), "subjects") {
+            Some(Jv::Arr(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        let mut found = false;
+        let mut subjects = Vec::with_capacity(held.len() + 1);
+        for sj in held.iter() {
+            if jsx::same(jsx::get(Some(sj), "id"), Some(&id)) {
+                found = true;
+                subjects.push(set.clone());
+            } else {
+                subjects.push(sj.clone());
+            }
+        }
+        if !found {
+            if live(&held) >= SUBJECTS_MAX || held.len() >= SUBJECTS_RAW_MAX {
+                return Ok(None);
+            }
+            subjects.push(set.clone());
+        }
+        let mut lessons = Vec::new();
+        for l in arr(Some(p), "lessons")? {
+            let mine = !jsx::truthy(jsx::get(Some(l), "removed"))
+                && own(l)?
+                && jsx::same(jsx::get(Some(l), "subject"), Some(&old_name));
+            let same = jsx::same(jsx::get(Some(l), "subject"), Some(&name))
+                && jsx::get(Some(l), "bring").map(|b| b.text()) == bring_v.as_ref().map(|b| b.text());
+            if mine && !same {
+                let mut o = Lit::new();
+                o.spread(Some(l));
+                o.set("subject", Some(name.clone()));
+                o.set("bring", bring_v.clone());
+                o.set("updatedAt", Some(at.clone()));
+                lessons.push(o.done());
+            } else {
+                lessons.push(l.clone());
+            }
+        }
+        let mut o = Lit::new();
+        o.spread(Some(p));
+        o.set("subjects", Some(Jv::Arr(subjects)));
+        o.set("lessons", Some(Jv::Arr(lessons)));
+        Ok(Some(o.done()))
+    })
+}
+
+/// One of the palette's tones (0.1.42), else none.
+fn tone(v: Option<&Jv>) -> Option<Jv> {
+    v.filter(|v| TONES.iter().any(|t| v.is_str(t))).cloned()
+}
+
+/// A week anchor (4123): `{ monday: "YYYY-MM-DD", week: "A" | "B" }` — the
+/// week a plan's creator named as this week; from it the week switches by
+/// itself every Monday. Anything else is none.
+fn sanitize_anchor(raw: Option<&Jv>) -> Option<Jv> {
+    let a = raw.filter(|a| matches!(a, Jv::Obj(_)))?;
+    let f = |k: &str| jsx::get(Some(a), k);
+    let monday = f("monday").filter(|m| matches!(m, Jv::Str(t) if t.len() == DAY_LEN && t.iter().enumerate().all(|(i, &u)| if i == 4 || i == 7 { u == u16::from(b'-') } else { (u16::from(b'0')..=u16::from(b'9')).contains(&u) })))?;
+    let week = f("week").filter(|w| w.is_str("A") || w.is_str("B"))?;
+    let mut x = Lit::new();
+    x.set("monday", Some(monday.clone()));
+    x.set("week", Some(week.clone()));
+    Some(x.done())
+}
+
+/// `sanitizeSubjects(raw)` (4123) — a subject with an over-long id, name,
+/// symbol or thing to bring is dropped or cut as the lessons' are; a colour
+/// that is no palette tone is none. Not an array = none (no member then).
+fn sanitize_subjects(ask: &mut Ask, raw: Option<&Jv>, now: f64) -> Option<Vec<Jv>> {
+    let Some(Jv::Arr(items)) = raw else { return None };
+    let mut out = Vec::new();
+    for sj in items {
+        let f = |k: &str| jsx::get(Some(sj), k);
+        let ok = sj.truthy()
+            && short(f("id"), ID_MAX)
+            && matches!(f("name"), Some(Jv::Str(n)) if !n.is_empty() && n.len() <= TEXT_MAX)
+            && fits(f("symbol"), SYMBOL_MAX)
+            && stamp::acceptable(ask, f("updatedAt"), now);
+        if !ok {
+            continue;
+        }
+        let mut x = Lit::new();
+        x.set("id", f("id").cloned());
+        x.set("name", f("name").cloned());
+        x.set("symbol", str_or_none(f("symbol")));
+        x.set("color", tone(f("color")));
+        x.set("bring", strings_or_none(f("bring")));
+        x.set("updatedAt", f("updatedAt").cloned());
+        x.set("removed", matches!(f("removed"), Some(Jv::Bool(true))).then_some(Jv::Bool(true)));
+        out.push(x.done());
+    }
+    Some(out)
 }
 
 /// `setTimetableLesson(planId, lesson, opts)` — a lesson set, new or
@@ -1349,9 +1509,11 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     let source = f("source").filter(|v| v.is_str("image") || v.is_str("space") || v.is_str("own")).cloned().unwrap_or_else(|| Jv::s("own"));
     clean.set("source", Some(source));
     clean.set("alternating", Some(Jv::Bool(matches!(f("alternating"), Some(Jv::Bool(true))))));
+    clean.set("weekAnchor", sanitize_anchor(f("weekAnchor")));
     clean.set("settingsUpdatedAt", stamp_or_empty(ask, "settingsUpdatedAt"));
     clean.set("slots", Some(Jv::Arr(sanitize_slots(ask, f("slots"), now))));
     clean.set("lessons", Some(Jv::Arr(sanitize_lessons(ask, f("lessons"), now))));
+    clean.set("subjects", sanitize_subjects(ask, f("subjects"), now).map(Jv::Arr));
     clean.set("image", sanitize_image(f("image")));
     clean.set("imageUpdatedAt", if stamp::acceptable(ask, f("imageUpdatedAt"), now) { f("imageUpdatedAt").cloned() } else { None });
     clean.set("days", Some(Jv::Arr(sanitize_days(ask, f("days"), now))));
@@ -1444,6 +1606,13 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     let lessons = union(ask, lf("lessons"), cf("lessons"), "id")?;
     // The weekdays of a picture plan: each its own stamp.
     let days = union(ask, lf("days"), cf("days"), "weekday")?;
+    // The subjects (4123): union by id like the rows — only where one side
+    // has them, so a plan from before 4123 stays as it was.
+    let subjects = if lf("subjects").is_some() || cf("subjects").is_some() {
+        Some(Jv::Arr(union(ask, lf("subjects"), cf("subjects"), "id")?))
+    } else {
+        None
+    };
     let pick = |newer: bool, k: &str| if newer { cf(k).cloned() } else { lf(k).cloned() };
     let mut o = Lit::new();
     o.spread(Some(&local));
@@ -1451,6 +1620,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     o.set("nameUpdatedAt", pick(name_newer, "nameUpdatedAt"));
     o.set("source", pick(settings_newer, "source"));
     o.set("alternating", pick(settings_newer, "alternating"));
+    o.set("weekAnchor", pick(settings_newer, "weekAnchor"));
     o.set("settingsUpdatedAt", pick(settings_newer, "settingsUpdatedAt"));
     o.set("deleted", pick(del_newer, "deleted"));
     o.set("deletedAt", pick(del_newer, "deletedAt"));
@@ -1460,6 +1630,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     o.set("slots", Some(Jv::Arr(slots)));
     o.set("lessons", Some(Jv::Arr(lessons)));
     o.set("days", Some(Jv::Arr(days)));
+    o.set("subjects", subjects);
     all[idx] = o.done();
     s.write(cx, ask, all, now)
 }

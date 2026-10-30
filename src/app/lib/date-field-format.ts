@@ -113,11 +113,117 @@ export function parseLocalDate(text: string, mask: DateMask): string | null {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** Wie `maskDateInput`, nur für `HH:MM`. */
-export function maskTimeInput(raw: string): string {
-  const ds = digits(raw, 4);
-  if (ds.length <= 2) return ds;
-  return `${ds.slice(0, 2)}:${ds.slice(2)}`;
+// --- Uhrzeit: jede Ziffer behält ihren Platz (0.1.37, 4123) ---------------
+//
+// Das Uhrzeit-Feld schiebt nichts nach. Bis 4123 lief es wie das Datum: alle
+// Ziffern hintereinander, der Doppelpunkt danach eingesetzt — wer in „10:35"
+// die 0 löschte, bekam „13:5". Jetzt steht der Doppelpunkt fest, jede der vier
+// Stellen ist ein Platz: Löschen leert EINEN Platz („1_:35"), eine getippte
+// Ziffer überschreibt den Platz an der Marke und springt über den Doppelpunkt.
+
+/** Ein leerer Platz. */
+export const TIME_GAP = "_";
+/** Das Feld ohne eine Ziffer. */
+export const TIME_BLANK = "__:__";
+/** Die vier Plätze im Text `hh:mm` (Index 2 ist der Doppelpunkt). */
+const TIME_PLACES = [0, 1, 3, 4] as const;
+
+/** Text und Marke nach einer Bearbeitung. */
+export interface TimeEdit {
+  text: string;
+  caret: number;
+}
+
+/** Der Text als fünf Zeichen mit festem Doppelpunkt; „" und Fremdes werden leere Plätze. */
+export function timeSlotsText(text: string): string {
+  const chars = TIME_BLANK.split("");
+  for (const i of TIME_PLACES) {
+    const c = text[i];
+    if (c && c >= "0" && c <= "9") chars[i] = c;
+  }
+  return chars.join("");
+}
+
+/** Die nächste Stelle ab `pos`, die ein Platz ist (der Doppelpunkt wird übersprungen). */
+function placeAt(pos: number): number {
+  return pos === 2 ? 3 : pos;
+}
+
+/** Die Plätze im Bereich `[from, to)` leeren. */
+function clearPlaces(chars: string[], from: number, to: number): void {
+  for (const i of TIME_PLACES) if (i >= from && i < to) chars[i] = TIME_GAP;
+}
+
+/**
+ * Ziffern an der Marke tippen: eine Markierung wird erst geleert, dann
+ * überschreibt jede Ziffer den Platz an der Marke. Hinter dem letzten Platz
+ * geht nichts mehr hinein.
+ */
+export function typeTimeDigits(text: string, start: number, end: number, typed: string): TimeEdit {
+  const chars = timeSlotsText(text).split("");
+  if (end > start) clearPlaces(chars, start, end);
+  let pos = placeAt(start);
+  for (const d of typed) {
+    if (d < "0" || d > "9") continue;
+    if (pos > 4) break;
+    chars[pos] = d;
+    pos = placeAt(pos + 1);
+  }
+  return { text: chars.join(""), caret: Math.min(pos, 5) };
+}
+
+/**
+ * Löschen: eine Markierung leert ihre Plätze; sonst leert Rücktaste den Platz
+ * VOR der Marke und Entfernen den Platz HINTER ihr. Nichts rückt nach.
+ */
+export function eraseTimePlace(text: string, start: number, end: number, back: boolean): TimeEdit {
+  const chars = timeSlotsText(text).split("");
+  if (end > start) {
+    clearPlaces(chars, start, end);
+    return { text: chars.join(""), caret: start };
+  }
+  if (back) {
+    let pos = start - 1;
+    if (pos === 2) pos = 1;
+    if (pos < 0) return { text: chars.join(""), caret: 0 };
+    chars[pos] = TIME_GAP;
+    return { text: chars.join(""), caret: pos };
+  }
+  const pos = placeAt(start);
+  if (pos > 4) return { text: chars.join(""), caret: 5 };
+  chars[pos] = TIME_GAP;
+  return { text: chars.join(""), caret: pos };
+}
+
+/**
+ * Was ein Eingabe-Ereignis übrig ließ, auf die Plätze zurückführen — für
+ * Tastaturen, deren Eingabe sich vorher nicht abfangen lässt. `raw` ist der
+ * neue Feldinhalt, `caret` die Marke danach, `before` der Text davor.
+ */
+export function settleTimeText(before: string, raw: string, caret: number): TimeEdit {
+  const prev = timeSlotsText(before);
+  if (raw.length > prev.length) {
+    // Eingefügt: die neuen Zeichen stehen vor der Marke.
+    const n = raw.length - prev.length;
+    return typeTimeDigits(prev, caret - n, caret - n, raw.slice(caret - n, caret));
+  }
+  if (raw.length < prev.length) {
+    // Gelöscht: ab der Marke fehlen so viele Zeichen.
+    const n = prev.length - raw.length;
+    return eraseTimePlace(prev, caret, caret + n, true);
+  }
+  return { text: prev, caret: Math.min(caret, 5) };
+}
+
+/** Der Text als Wert: `HH:MM`, wenn alle Plätze gefüllt und gültig sind, sonst `null`. */
+export function timeTextValue(text: string): string | null {
+  if (text.includes(TIME_GAP) || text.length !== 5) return null;
+  return parseTimeText(text);
+}
+
+/** Steht keine einzige Ziffer mehr im Feld? */
+export function timeTextEmpty(text: string): boolean {
+  return !/[0-9]/.test(text);
 }
 
 /** `HH:MM` prüfen (24 Stunden). Ungültig oder unvollständig → `null`. */

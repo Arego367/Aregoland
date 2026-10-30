@@ -289,6 +289,39 @@ test.describe('Eingabefeld (0.1.37)', () => {
     expect(await fired(page)).toContain('time:09:45');
   });
 
+  test('Uhrzeit: jede Ziffer behält ihren Platz (4123)', async ({ page }) => {
+    const field = page.getByLabel('Startzeit');
+    await field.fill('');
+    await field.pressSequentially('1035');
+    await expect(field).toHaveValue('10:35');
+    expect(await fired(page)).toContain('time:10:35');
+
+    // Die 0 löschen: nur ihr Platz wird leer, nichts rückt nach (vorher „13:5").
+    await field.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2));
+    await page.keyboard.press('Backspace');
+    await expect(field).toHaveValue('1_:35');
+    expect(await fired(page)).not.toContain('time:13:5');
+
+    // Die getippte Ziffer füllt den Platz an der Marke und springt über den Doppelpunkt.
+    await page.keyboard.type('3');
+    await expect(field).toHaveValue('13:35');
+    expect(await fired(page)).toContain('time:13:35');
+    expect(await field.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(3);
+
+    // Entfernen leert den Platz hinter der Marke; überschreiben statt einschieben.
+    await page.keyboard.press('Delete');
+    await expect(field).toHaveValue('13:_5');
+    await page.keyboard.type('4');
+    await expect(field).toHaveValue('13:45');
+    expect(await fired(page)).toContain('time:13:45');
+
+    // Eine halbe Uhrzeit wird beim Verlassen auf den letzten Wert zurückgestellt.
+    await page.keyboard.press('Backspace');
+    await expect(field).toHaveValue('13:_5');
+    await field.blur();
+    await expect(field).toHaveValue('13:45');
+  });
+
   test('Vorschläge: keine native Vorschlagsliste, und sie geht erst ab dem ersten Zeichen auf', async ({ page }) => {
     await mount(page);
     const field = page.locator(HOST).getByLabel('Mahlzeit');

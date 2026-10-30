@@ -1,0 +1,11 @@
+--- a/src/app/components/GroupTimetableSection.tsx
++++ b/src/app/components/GroupTimetableSection.tsx
+@@ -1510,7 +1510,7 @@
+   }, []);
+   void tick;
+ 
+-  if (posten.length === 0) return null;
++  // mutant 4123: the box stands also when nothing has to go along
+   return (
+     <div className="rounded-xl bg-surface-2 border border-line px-3 py-2">
+       <p className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">{t("kreis.timetableBring")}</p>

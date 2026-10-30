@@ -49,7 +49,8 @@ import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { listLocalKeys, readLocal, readLocalList, placeLocalList, localKey, localKeyFamily, writeLocal, type LocalPlacement } from "@/app/lib/local-store";
+import { PALETTE_TONES, type PaletteTone } from "@/app/lib/palette-color";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -173,6 +174,32 @@ export interface TimetableSpaceLink {
   updatedAt: string;
 }
 
+/**
+ * Ein Fach (4123) — ein eigenes Ding am Plan: Name, Symbol (ein Emoji aus der
+ * Symbol-Auswahl, 0.1.47), Farbe (ein Ton der Farb-Auswahl, 0.1.42) und was
+ * JEDES MAL mitmuss, wenn das Fach dran ist. Die Stunden zeigen über ihren
+ * Fach-NAMEN darauf; so lesen auch Geräte von vor 4123 den Plan weiter.
+ */
+export interface TimetableSubject {
+  id: string;
+  name: string;
+  symbol?: string;
+  color?: PaletteTone;
+  bring?: string[];
+  updatedAt: string;
+  removed?: boolean;
+}
+
+/**
+ * Welche Woche die Woche des Anlegens war (4123): `monday` ist ihr Montag
+ * (`YYYY-MM-DD`), `week` ihre Wechselwoche. Von da an wechselt der Plan jeden
+ * Montag von selbst.
+ */
+export interface TimetableWeekAnchor {
+  monday: string;
+  week: TimetableWeek;
+}
+
 /** Ein Plan — je Kind einer, mehrere je Gruppe. */
 export interface TimetablePlan {
   id: string;
@@ -185,10 +212,14 @@ export interface TimetablePlan {
   source: TimetableSource;
   /** Hat der Plan Wechselwochen A/B? */
   alternating: boolean;
+  /** Ab wann welche Woche gilt (4123) — reist mit den Plan-Einstellungen. */
+  weekAnchor?: TimetableWeekAnchor;
   /** LWW-Stempel für Quelle + Wechselwochen (die Plan-Einstellungen). */
   settingsUpdatedAt: string;
   slots: TimetableSlot[];
   lessons: TimetableLesson[];
+  /** Die Fächer (4123); fehlt bei Plänen von vorher — dann aus den Stunden abgeleitet. */
+  subjects?: TimetableSubject[];
   /** Das Foto — nur bei Quelle `image` sichtbar, bleibt aber sonst liegen. */
   image?: TimetableImage;
   /**
@@ -438,11 +469,152 @@ export function bringForDay(plan: TimetablePlan, weekday: number, week: Timetabl
   }
   const raus: string[] = [];
   for (const l of lessonsForDay(plan, weekday, week)) {
-    for (const b of l.bring ?? []) {
+    // Was mitmuss, steht beim FACH (4123); eine Stunde ohne angelegtes Fach
+    // trägt es noch selbst (Pläne von vorher).
+    const fach = subjectOf(plan, l.subject);
+    for (const b of fach && !fach.derived ? fach.bring : l.bring ?? []) {
       if (b && !raus.includes(b)) raus.push(b);
     }
   }
   return raus;
+}
+
+// ── Fächer (4123) ────────────────────────────────────────────────────────────
+
+/** Ein Fach, wie es die Ansicht liest — `derived`: noch nicht angelegt, aus den Stunden gelesen. */
+export interface TimetableSubjectView {
+  /** Leer, solange das Fach nur abgeleitet ist. */
+  id: string;
+  name: string;
+  symbol: string;
+  color: PaletteTone;
+  bring: string[];
+  derived: boolean;
+}
+
+/** Derselbe Name, egal wie geschrieben: „ Sport" ist „sport". */
+function subjectKey(name: string): string {
+  return name.trim().toLocaleLowerCase();
+}
+
+/**
+ * Bild und Farbe der gängigen Fächer — damit ein Plan von vorher (nur Namen)
+ * nicht in einer grauen Einheit erscheint. Keine Oberflächen-Texte: die
+ * Schlüssel sind die Namen, wie sie im Plan stehen.
+ */
+const KNOWN_SUBJECTS: [RegExp, string, PaletteTone][] = [
+  [/^deutsch/, "📖", "blue"],
+  [/^mathe/, "🔢", "amber"],
+  [/^(sport|turnen)/, "⚽", "green"],
+  [/^(kunst|bk|bildende)/, "🎨", "pink"],
+  [/^musik/, "🎵", "violet"],
+  [/^sach/, "🌱", "teal"],
+  [/^schwimm/, "🏊", "cyan"],
+  [/^englisch/, "💬", "indigo"],
+  [/^(franz|spanisch|latein|italienisch|russisch|türkisch)/, "💬", "cyan"],
+  [/^(religion|reli|ethik|philosophie)/, "🕊️", "violet"],
+  [/^bio/, "🌿", "teal"],
+  [/^(physik|nawi|naturwiss)/, "🧲", "cyan"],
+  [/^chemie/, "🧪", "green"],
+  [/^(geschichte|gesellschaft)/, "🏛️", "amber"],
+  [/^(erdkunde|geo)/, "🌍", "green"],
+  [/^(politik|sozial|wirtschaft)/, "⚖️", "indigo"],
+  [/^(informatik|computer|medien)/, "💻", "blue"],
+  [/^(werken|technik)/, "🔨", "amber"],
+  [/^(theater|darstellen)/, "🎭", "pink"],
+];
+
+/** Bild und Farbe für ein Fach ohne eigene Wahl. Unbekannte Namen bekommen ihre Farbe aus dem Namen. */
+export function subjectLook(name: string): { symbol: string; color: PaletteTone } {
+  const k = subjectKey(name);
+  for (const [re, symbol, color] of KNOWN_SUBJECTS) if (re.test(k)) return { symbol, color };
+  let h = 0;
+  for (const c of k) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+  return { symbol: "📘", color: PALETTE_TONES[h % PALETTE_TONES.length] };
+}
+
+/**
+ * Die Fächer eines Plans: die angelegten (bei gleichem Namen das zuletzt
+ * geänderte), dahinter die, die nur als Name an Stunden stehen — mit dem, was
+ * diese Stunden mitbringen hießen. So bleibt ein Plan von vorher lesbar, und
+ * sein „Was muss mit" wandert beim ersten Speichern aufs Fach.
+ */
+export function timetableSubjects(plan: TimetablePlan): TimetableSubjectView[] {
+  const byName = new Map<string, TimetableSubjectView>();
+  const stamps = new Map<string, string>();
+  for (const s of plan.subjects ?? []) {
+    if (s.removed || !s.name?.trim()) continue;
+    const k = subjectKey(s.name);
+    if ((stamps.get(k) ?? "") > (s.updatedAt ?? "")) continue;
+    const look = subjectLook(s.name);
+    stamps.set(k, s.updatedAt ?? "");
+    byName.set(k, {
+      id: s.id,
+      name: s.name.trim(),
+      symbol: s.symbol || look.symbol,
+      color: s.color && PALETTE_TONES.includes(s.color) ? s.color : look.color,
+      bring: (s.bring ?? []).filter(Boolean),
+      derived: false,
+    });
+  }
+  for (const l of plan.lessons) {
+    if (l.removed || !l.subject?.trim()) continue;
+    const k = subjectKey(l.subject);
+    const known = byName.get(k);
+    if (known && !known.derived) continue;
+    const view = known ?? { id: "", name: l.subject.trim(), ...subjectLook(l.subject), bring: [], derived: true };
+    for (const b of l.bring ?? []) if (b && !view.bring.includes(b)) view.bring.push(b);
+    byName.set(k, view);
+  }
+  return [...byName.values()];
+}
+
+/** Das Fach zu einem Stunden-Namen (angelegt oder abgeleitet). */
+export function subjectOf(plan: TimetablePlan, name: string): TimetableSubjectView | null {
+  const k = subjectKey(name);
+  return timetableSubjects(plan).find((s) => subjectKey(s.name) === k) ?? null;
+}
+
+/** Die Kennung eines neuen Fachs. */
+export function newSubjectId(): string {
+  return rid("tf");
+}
+
+/** Kurzform eines Fachs für die Wochen-Ansicht: „Deutsch" → „De". */
+export function subjectShort(name: string): string {
+  const chars = [...name.trim()];
+  const two = chars.slice(0, 2).join("");
+  return two.charAt(0).toLocaleUpperCase() + two.slice(1);
+}
+
+// ── Wechselwoche von selbst (4123) ──────────────────────────────────────────
+
+/** Der Montag der Woche, in der `day` (`YYYY-MM-DD`, Gerätezeit) liegt. */
+export function mondayOf(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  const back = (date.getDay() + 6) % 7;
+  date.setDate(date.getDate() - back);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Welche Woche gerade ist — aus dem Anker des Plans, jeden Montag die andere.
+ * `null` = der Plan hat keinen Anker (dann gilt die gemerkte Wahl des Geräts).
+ * Gezählt wird in ganzen Kalenderwochen (Mittag statt Mitternacht, damit eine
+ * Zeitumstellung keinen Tag verschluckt).
+ */
+export function anchoredWeek(plan: TimetablePlan, day: string): TimetableWeek | null {
+  const a = plan.weekAnchor;
+  if (!plan.alternating || !a) return null;
+  const noon = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d, 12).getTime();
+  };
+  const weeks = Math.round((noon(mondayOf(day)) - noon(a.monday)) / (7 * 24 * 3600 * 1000));
+  if (!Number.isFinite(weeks)) return null;
+  const flip = Math.abs(weeks) % 2 === 1;
+  return flip ? (a.week === "A" ? "B" : "A") : a.week;
 }
 
 // ── Lesen ────────────────────────────────────────────────────────────────────
@@ -471,7 +643,7 @@ export function createTimetablePlan(
   groupId: string,
   name: string,
   me: { deviceId: string },
-  opts?: { alternating?: boolean; slots?: TimetableSlot[] },
+  opts?: { alternating?: boolean; slots?: TimetableSlot[]; weekAnchor?: TimetableWeekAnchor },
 ): TimetablePlan | null {
   // The ids in the order the code drew them: the plan's, then the default
   // grid's. Über dem Deckel wird nichts still verdrängt (2950c) — the core
@@ -481,6 +653,8 @@ export function createTimetablePlan(
   return written(circleAct<string | null>("groupTimetable", {
     op: "create", groupId, name, deviceId: jsonOrNull(me.deviceId), alternating: opts?.alternating === true,
     slots: jsonOrNull(slots), id,
+    // 4123: welche Woche diese ist — nur mit Wechselwochen.
+    ...(opts?.weekAnchor && opts.alternating ? { weekAnchor: JSON.stringify(opts.weekAnchor) } : {}),
   }));
 }
 
@@ -489,10 +663,10 @@ export function renameTimetablePlan(planId: string, name: string): TimetablePlan
   return written(circleAct<string | null>("groupTimetable", { op: "rename", planId, name }));
 }
 
-/** Quelle und/oder Wechselwochen setzen (die Plan-Einstellungen, ein Stempel). */
+/** Quelle, Wechselwochen und/oder ihren Anker setzen (die Plan-Einstellungen, ein Stempel). */
 export function setTimetableSettings(
   planId: string,
-  patch: { source?: TimetableSource; alternating?: boolean },
+  patch: { source?: TimetableSource; alternating?: boolean; weekAnchor?: TimetableWeekAnchor },
 ): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", { op: "settings", planId, patch: jsonOrNull(patch) }));
 }
@@ -531,6 +705,22 @@ export function setTimetableLesson(
 ): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", {
     op: "lesson", planId, lesson: jsonOrNull(lesson), applyToSubject: !!opts?.applyToSubject,
+  }));
+}
+
+/**
+ * Ein Fach setzen — neu oder ändernd (4123). Die EIGENEN Stunden des Fachs
+ * (über seinen Namen; nach einer Umbenennung über `renameFrom`) übernehmen im
+ * Kern Namen und „Was muss mit", damit ein Gerät von vor 4123 dasselbe packt.
+ */
+export function setTimetableSubject(
+  planId: string,
+  subject: { id: string; name: string; symbol?: string; color?: PaletteTone; bring?: string[] },
+  renameFrom?: string,
+): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", {
+    op: "subject", planId, subject: JSON.stringify(subject),
+    ...(renameFrom !== undefined && renameFrom !== subject.name ? { renameFrom } : {}),
   }));
 }
 
@@ -860,6 +1050,61 @@ export function setChosenTimetableWeek(planId: string, week: TimetableWeek): boo
   return circleAct<boolean>("groupTimetable", { op: "setWeek", planId, week });
 }
 
+/** Wie der Plan auf diesem Gerät aussieht (4123). */
+export type TimetableView = "timeline" | "pictures" | "week";
+
+/**
+ * Die Ansicht je Plan — nur auf DIESEM Gerät (4123). Mia sieht auf ihrem
+ * Tablet den Bilderweg, Emma die Zeitleiste; was einer einstellt, ändert bei
+ * den anderen nichts. Abgelegt wird nur, was nicht die Zeitleiste ist (jeder
+ * Plan fängt mit ihr an, ein leerer Speicher heißt Zeitleiste).
+ */
+const VIEW_KEY = localKey("aregoland_timetable_view", {
+  stays: "device",
+  why: "Welche Stundenplan-Ansicht dieses Gerät je Plan zeigt (Bilderweg, Zeitleiste, Woche) — reine Ansicht, nie verschickt.",
+});
+
+export const VIEW_EVENT = "aregoland-timetable-view-changed";
+
+function readViews(): Record<string, TimetableView> {
+  try {
+    const raw = JSON.parse(readLocal(VIEW_KEY) ?? "{}") as unknown;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, TimetableView> = {};
+    for (const [k, v] of Object.entries(raw)) if (v === "pictures" || v === "week") out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Die Ansicht dieses Geräts für einen Plan (ohne Wahl: Zeitleiste). */
+export function timetableView(planId: string): TimetableView {
+  return Object.hasOwn(readViews(), planId) ? readViews()[planId] : "timeline";
+}
+
+/** Die Ansicht merken. `false` = nicht abgelegt (die Ansicht wechselt trotzdem). */
+export function setTimetableView(planId: string, view: TimetableView): boolean {
+  const all = readViews();
+  if (view === "timeline") delete all[planId];
+  else all[planId] = view;
+  const ok = writeLocal(VIEW_KEY, JSON.stringify(all));
+  if (typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(VIEW_EVENT)); } catch { /* noop */ }
+  }
+  return ok;
+}
+
+/** Die gemerkten Ansichten weggeräumter Pläne mitnehmen (**R6**). */
+function forgetViews(ids: string[]): void {
+  const all = readViews();
+  let changed = false;
+  for (const id of ids) {
+    if (Object.hasOwn(all, id)) { delete all[id]; changed = true; }
+  }
+  if (changed) writeLocal(VIEW_KEY, JSON.stringify(all));
+}
+
 /**
  * Alle Stundenpläne einer Gruppe LOKAL wegräumen — hart, ohne Fanout und ohne
  * `deleted`-Marke: Aufräumen beim eigenen Austritt (11.26), kein „für alle
@@ -886,6 +1131,7 @@ function removeGroupRecordsLocal(groupId: string): void {
   // core answers none gone then.
   const gone = JSON.parse(done.gone) as TimetablePlan[];
   if (gone.length === 0) return;
+  forgetViews(gone.map((p) => p.id));
   notify();
   // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
   // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
@@ -934,6 +1180,7 @@ function dropTimetablePlanLocal(id: string): boolean {
   const done = circleAct<{ ok: boolean; packed: boolean }>("groupTimetable", { op: "drop", id: jsonOrNull(id), day: heutigerTag() });
   if (done.packed) packedWritten();
   if (!done.ok) return false;
+  forgetViews([id]);
   notify();
   return true;
 }
@@ -948,6 +1195,7 @@ function timetableStamp(plan: TimetablePlan): string {
   for (const s2 of plan?.slots ?? []) if ((s2.updatedAt ?? "") > at) at = s2.updatedAt ?? "";
   for (const l of plan?.lessons ?? []) if ((l.updatedAt ?? "") > at) at = l.updatedAt ?? "";
   for (const d of plan?.days ?? []) if ((d.updatedAt ?? "") > at) at = d.updatedAt ?? "";
+  for (const f of plan?.subjects ?? []) if ((f?.updatedAt ?? "") > at) at = f.updatedAt ?? "";
   return at || plan?.createdAt || "";
 }
 
