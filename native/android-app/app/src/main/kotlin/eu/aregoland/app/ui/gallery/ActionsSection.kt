@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
@@ -60,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.theme.Aregoland
@@ -120,15 +123,7 @@ internal fun ActionsSection() {
     Block("0.1.15", "ChoicePills · SingleChoiceSegmentedButtonRow") {
         var selected by remember { mutableIntStateOf(2) }
         val options = listOf(R.string.settings__appearanceLight, R.string.settings__appearanceDark, R.string.settings__appearanceSystem)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = i == selected,
-                    onClick = { selected = i },
-                    shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                ) { Text(label(option)) }
-            }
-        }
+        EvenSegments(options, selected) { selected = it }
     }
     Block("0.1.16", "RadioCardGroup · rows with RadioButton and description", padded = false) {
         var selected by remember { mutableIntStateOf(0) }
@@ -155,7 +150,8 @@ internal fun ActionsSection() {
                 onValueChange = {},
                 readOnly = true,
                 label = { Text(label(R.string.settings__themeAppearance)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                // Our chevron, not Material's arrow (O2: every glyph ours).
+                trailingIcon = { Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .menuAnchor(MenuAnchorType.PrimaryNotEditable),
@@ -302,6 +298,29 @@ internal fun ActionsSection() {
                 )
                 IconButton(onClick = { count++ }) { Glyph(R.drawable.ic_plus, label(R.string.cooking__personsMore)) }
             }
+        }
+    }
+}
+
+/**
+ * ChoicePills (0.1.15) as Material's segmented row. At large text a label wraps
+ * to two lines inside its segment — never cut (Native-Bausteine §4) — and every
+ * segment takes the tallest one's height, so the row stays one pill (4075j).
+ */
+@Composable
+internal fun EvenSegments(options: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(
+        Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+    ) {
+        options.forEachIndexed { i, option ->
+            SegmentedButton(
+                selected = i == selected,
+                onClick = { onSelect(i) },
+                shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                modifier = Modifier.fillMaxHeight(),
+            ) { Text(label(option), textAlign = TextAlign.Center) }
         }
     }
 }

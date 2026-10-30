@@ -25,6 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.Locale
 
 /**
  * The building-block gallery, photographed headless on the JVM (Native-Umbau.md
@@ -74,6 +75,10 @@ class GalleryScreenshotTest(private val variant: Variant, private val section: G
             ).joinToString("-"),
         )
         RuntimeEnvironment.setFontScale(variant.fontScale)
+        // A phone's default locale carries its region (de-DE, ar-EG); Robolectric's is bare.
+        // Material formats the DatePicker's day numbers with the default locale, so the
+        // pictures need the phone's, or Arabic shows Latin days under an Arabic-Indic header.
+        Locale.setDefault(Locale.forLanguageTag(if (variant.lang == "ar") "ar-EG" else "de-DE"))
 
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -81,7 +86,7 @@ class GalleryScreenshotTest(private val variant: Variant, private val section: G
             }
             compose.waitForIdle()
 
-            val file = File(galleryDir, "${variant.folder}/${"%02d".format(section.ordinal + 1)}-${section.name.lowercase()}.png")
+            val file = File(galleryDir, "${variant.folder}/${"%02d".format(Locale.ROOT, section.ordinal + 1)}-${section.name.lowercase()}.png")
             if (section.isOverlay) {
                 captureScreenRoboImage(file.path)
             } else {

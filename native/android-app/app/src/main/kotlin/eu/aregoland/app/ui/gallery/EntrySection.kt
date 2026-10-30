@@ -11,6 +11,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.DockedSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -18,13 +21,9 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.WithAppFormatLocale
+import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.theme.Aregoland
 
 /** A fixed day, so every run draws the same month (14.10.2026, 12:00 UTC). */
@@ -124,34 +125,50 @@ internal fun EntrySection() {
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            DatePicker(state = rememberDatePickerState(initialSelectedDateMillis = GALLERY_DAY_MILLIS, initialDisplayedMonthMillis = GALLERY_DAY_MILLIS))
+            // The app language's week start and digits (0.1.84); no mode toggle — it is
+            // Material's pencil glyph (O2: every glyph ours), and typing is the field above.
+            WithAppFormatLocale {
+                val locale = appFormatLocale()
+                val state = remember(locale) {
+                    DatePickerState(
+                        locale = locale,
+                        initialSelectedDateMillis = GALLERY_DAY_MILLIS,
+                        initialDisplayedMonthMillis = GALLERY_DAY_MILLIS,
+                        yearRange = DatePickerDefaults.YearRange,
+                        initialDisplayMode = DisplayMode.Picker,
+                        selectableDates = DatePickerDefaults.AllDates,
+                    )
+                }
+                DatePicker(state = state, showModeToggle = false)
+            }
             TimeInput(state = rememberTimePickerState(initialHour = 8, initialMinute = 30, is24Hour = true))
         }
     }
-    Block("0.1.31 / 0.1.18", "NumberField / DurationInput · number field with unit, segmented unit") {
+    Block("0.1.31 / 0.1.18", "NumberField / DurationInput · number field with unit; field plus segmented unit") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var minutes by remember { mutableStateOf("15") }
-            val unit = label(R.string.common__minutes)
             OutlinedTextField(
                 value = minutes,
                 onValueChange = { minutes = it },
                 label = { Text(label(R.string.calendar__duration)) },
-                suffix = { Text(unit) },
+                suffix = { Text(label(R.string.common__minutes)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // DurationInput: the number, its unit chosen beside it — „2 Stunden".
+            var amount by remember { mutableStateOf("2") }
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = { Text(label(R.string.calendar__proposal__fieldDuration)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
             var chosen by remember { mutableIntStateOf(1) }
             val units = listOf(R.string.common__durationUnitMinutes, R.string.common__durationUnitHours, R.string.common__durationUnitDays)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                units.forEachIndexed { i, u ->
-                    SegmentedButton(
-                        selected = i == chosen,
-                        onClick = { chosen = i },
-                        shape = SegmentedButtonDefaults.itemShape(index = i, count = units.size),
-                    ) { Text(label(u)) }
-                }
-            }
+            EvenSegments(units, chosen) { chosen = it }
         }
     }
     Block("0.1.25 / 0.1.28", "FormatToolbar · own toolbar, each tool named, state on/off") {

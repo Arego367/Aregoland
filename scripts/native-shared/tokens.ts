@@ -889,6 +889,10 @@ function kotlin(d: TokenData): string {
     return `    ${f}(
         primary = c.accent, onPrimary = c.accentFg, primaryContainer = c.accentSoft, onPrimaryContainer = c.accent,
         secondary = c.accent, onSecondary = c.accentFg, tertiary = c.accent, onTertiary = c.accentFg,
+        secondaryContainer = c.accentSoft, onSecondaryContainer = c.accent,
+        tertiaryContainer = c.accentSoft, onTertiaryContainer = c.accent,
+        inverseSurface = o.surface, inverseOnSurface = o.text, inversePrimary = o.accent,
+        surfaceTint = c.accent, surfaceBright = c.surface, surfaceDim = c.surface2, scrim = Color.Black,
         background = c.background, onBackground = c.text,
         surface = c.surface, onSurface = c.text, surfaceVariant = c.surface2, onSurfaceVariant = c.textMuted,
         surfaceContainer = c.surface, surfaceContainerHigh = c.surface2, surfaceContainerHighest = c.surface2,
@@ -908,7 +912,8 @@ function kotlin(d: TokenData): string {
       .map(([k, v]) => `        "${k}" to listOf(${c(v[theme].text)}, ${c(v[theme].textMuted)}, ${c(v[theme].line)}, ${c(v[theme].lineStrong)}),`)
       .join('\n');
   return `// ${HEAD}
-// Card: 0 App Module.md 0.1.2. Our roles replace Material's; the Material slots are mapped onto them.
+// Card: 0 App Module.md 0.1.2. Our roles replace Material's; every Material slot a component reads is mapped onto them
+// (containers = accentSoft, inverse = the other appearance, 4075j) — none keeps Material's baseline lilac.
 package eu.aregoland.tokens
 
 import androidx.compose.material3.ColorScheme
@@ -934,6 +939,8 @@ val LocalAregolandColors = staticCompositionLocalOf { LightAregolandColors }
 
 fun aregolandColorScheme(dark: Boolean): ColorScheme {
     val c = if (dark) DarkAregolandColors else LightAregolandColors
+    // The inverse slots (Snackbar, 0.1.20) take the other appearance's roles, as Material's do.
+    val o = if (dark) LightAregolandColors else DarkAregolandColors
     return if (dark) {
 ${scheme('dark').replace(/^/gm, '    ')}
     } else {
