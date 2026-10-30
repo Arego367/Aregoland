@@ -2787,6 +2787,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // notification and the toast's way in all point there.
       const momentGroupId = applied ? loadMoments().find((m) => m.id === moment.id)?.groupId : undefined;
       if (momentGroupId) void noteAndAnnounceKreisNews(momentGroupId, 'moments');
+      // 4120: a member who posts into the group holds it — like a chat word (3911).
+      if (momentGroupId && peerId) settleGroupInviteHeardFrom(momentGroupId, peerId);
       if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
         setToast({
           text: i18n.t('settings.notifToastNewMoment'),
@@ -2877,7 +2879,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (applyMomentComment(msg, peerId)) return FILED;
+      if (applyMomentComment(msg, peerId)) {
+        // 4120: a comment in the group's feed is a word in the group (3911).
+        const commentGroupId = loadMoments().find((m) => m.id === msg.momentId)?.groupId;
+        if (commentGroupId && peerId) settleGroupInviteHeardFrom(commentGroupId, peerId);
+        return FILED;
+      }
       // 2950d: not in the warm feed — maybe in the cold archive (1493).
       if (loadMoments().some((m) => m.id === msg.momentId)) return notYetFiled(CIRCLE_NOT_PLACED_WHY);
       return applyArchivedMomentComment(msg, peerId).then((ok) => (ok ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY)));
@@ -3143,6 +3150,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 3454: a stand new on this device (not a resend, not a removal) is news.
       const placed = storesChangedBy(['aregoland_pinboard'], () => applyReceivedPinboardEntry(msg.entry, peerId));
       if (placed.result && placed.changed && !msg.entry.deleted) void noteAndAnnounceKreisNews(msg.entry.groupId, 'pinboard');
+      if (placed.result) settleGroupInviteHeardFrom(msg.entry.groupId, msg.senderDeviceId); // 4120
       return placed.result || isPinboardEntryCovered(msg.entry) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3168,6 +3176,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2950c: the proven sender goes into the lib — creator and claim rules are checked there.
       const placed = storesChangedBy(['aregoland_bring_lists'], () => applyReceivedBringList(msg.list, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.list.deleted) void noteAndAnnounceKreisNews(msg.list.groupId, 'bring');
+      if (placed.result) settleGroupInviteHeardFrom(msg.list.groupId, msg.senderDeviceId); // 4120
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3188,6 +3197,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate !== 'apply') return shareGateVerdict(gate);
       const placed = storesChangedBy(['aregoland_food_offers'], () => applyReceivedFoodOffer(msg.offer, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.offer.deleted) void noteAndAnnounceKreisNews(msg.offer.groupId, 'food');
+      if (placed.result) settleGroupInviteHeardFrom(msg.offer.groupId, msg.senderDeviceId); // 4120
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3276,6 +3286,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2950c: the proven sender goes into the lib — creator and voter rules are checked there.
       const placed = storesChangedBy(['aregoland_polls'], () => applyReceivedPoll(msg.poll, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.poll.deleted) void noteAndAnnounceKreisNews(msg.poll.groupId, 'polls');
+      if (placed.result) settleGroupInviteHeardFrom(msg.poll.groupId, msg.senderDeviceId); // 4120
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3304,6 +3315,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2950c: the proven sender goes into the lib — the delete right is checked there.
       const placed = storesChangedBy(['aregoland_group_timetable'], () => applyReceivedTimetablePlan(msg.plan, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.plan.deleted) void noteAndAnnounceKreisNews(msg.plan.groupId, 'timetable');
+      if (placed.result) settleGroupInviteHeardFrom(msg.plan.groupId, msg.senderDeviceId); // 4120
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3330,6 +3342,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate !== 'apply') return shareGateVerdict(gate);
       const placed = storesChangedBy(['aregoland_cost_expenses', 'aregoland_cost_settlements'], () => applyReceivedCostItem(msg.kind, msg.item, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.item.deleted) void noteAndAnnounceKreisNews(msg.item.groupId, 'costs');
+      if (placed.result) settleGroupInviteHeardFrom(msg.item.groupId, msg.senderDeviceId); // 4120
       return placed.result || isCostItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
@@ -3353,6 +3366,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate !== 'apply') return shareGateVerdict(gate);
       const placed = storesChangedBy(['aregoland_budget_config', 'aregoland_budget_ledger'], () => applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId));
       if (placed.result && placed.changed && !('deleted' in msg.item && msg.item.deleted)) void noteAndAnnounceKreisNews(msg.item.groupId, 'budget');
+      if (placed.result) settleGroupInviteHeardFrom(msg.item.groupId, msg.senderDeviceId); // 4120
       return placed.result || isBudgetItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 

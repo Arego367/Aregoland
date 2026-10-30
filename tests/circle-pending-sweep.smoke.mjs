@@ -21,6 +21,12 @@
 //      else that waits for the member who wrote.
 //   H. 3911: the receiver says „got it" to an invitation into a circle it
 //      already holds with itself in it, instead of keeping quiet for good.
+//   I. 4120 (Aras): it came back — his children post moments and files in the
+//      group, they do not write. A moment, a comment under one or a Pinnwand
+//      entry of the member AFTER the invitation counts like a chat word; one
+//      from before does not. Live, every circle packet of the member that is
+//      filed settles it (moment, comment, Pinnwand, lists, poll, timetable,
+//      costs, budget).
 //
 // Runs as:  npx tsx tests/circle-pending-sweep.smoke.mjs
 
@@ -223,6 +229,70 @@ const frist = (r, id) => pinnwand.loadPinboardPending(r).find((x) => x.id === id
   ok(zeitleiste.loadGroupEventPending(rKind).some((q) => q.evt.groupId === G), "G6: die Einladung in eine ANDERE Gruppe bleibt");
   ok(ankuendigungen(rMama) === 1, "G7: die an Mama bleibt");
   ok(lesen.readCircleGroupStates(jetzt).states.get(G2) === "in-delivery", "G8: die Zeile spricht nur noch von Mama");
+}
+
+// ── I) 4120: Momente und Pinnwand zaehlen wie ein Wort ─────────────────────
+{
+  await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+  const G3 = "group-4120";
+  const gruppe3 = () => {
+    gruppen.saveGroupMeta({ id: G3, name: "Mit Mama und Papa.", createdAt: iso(jetzt - 60 * TAG) });
+    gruppen.saveGroupMembers(G3, [
+      { deviceId: ICH, displayName: "Ich", role: "owner" },
+      { deviceId: MAMA, displayName: "Mama", role: "member" },
+      { deviceId: KIND, displayName: "Kind", role: "member" },
+    ]);
+  };
+  const einladung = (ts) => ({ _t: "group_event", groupId: G3, action: "group_announce", senderDeviceId: ICH, ts: iso(ts), members: [] });
+  const anhaengen = (key, item) => {
+    const all = JSON.parse(store.get(key) ?? "[]");
+    all.push(item);
+    store.set(key, JSON.stringify(all));
+  };
+  const moment = (id, von, at, comments) => ({
+    id, authorDeviceId: von, authorName: "Kind", text: "Bild", createdAt: iso(at), updatedAt: iso(at),
+    recipients: [{ deviceId: ICH, name: "Ich" }], groupId: G3, groupIdVetted: true, ...(comments ? { comments } : {}),
+  });
+  const ankuendigungen = (r) => zeitleiste.loadGroupEventPending(r).filter((q) => q.evt.action === "group_announce").length;
+
+  frisch(); gruppe3();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 20 * TAG), "ob-k");
+  zeitleiste.addGroupEventPending(rMama, MAMA, einladung(jetzt - 20 * TAG), "ob-m");
+  anhaengen("aregoland_moments", moment("mom-k", KIND, jetzt - 2 * TAG));
+  ok(fegen.groupWordsAtStart(G3).some((w) => w.senderDeviceId === KIND), "I0: der Moment des Kindes steht unter den Worten der Gruppe");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(ankuendigungen(rKind) === 0, "I1: das Kind postet nur Momente — die Einladung an es geht beim Start");
+  ok(ankuendigungen(rMama) === 1, "I2: die an Mama, von der nichts kam, bleibt");
+
+  frisch(); gruppe3();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 1 * TAG), "ob-k");
+  anhaengen("aregoland_moments", moment("mom-alt", KIND, jetzt - 2 * TAG));
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(ankuendigungen(rKind) === 1, "I3: ein Moment von VOR der Einladung beweist nichts — sie bleibt");
+
+  frisch(); gruppe3();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 20 * TAG), "ob-k");
+  anhaengen("aregoland_moments", moment("mom-ich", ICH, jetzt - 30 * TAG, [
+    { id: "c1", authorDeviceId: KIND, authorName: "Kind", text: "schoen", createdAt: iso(jetzt - 3 * TAG) },
+  ]));
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(ankuendigungen(rKind) === 0, "I4: ein Kommentar des Kindes unter meinem Moment zaehlt ebenso");
+
+  frisch(); gruppe3();
+  zeitleiste.addGroupEventPending(rKind, KIND, einladung(jetzt - 20 * TAG), "ob-k");
+  anhaengen("aregoland_pinboard", {
+    id: "pin-k", groupId: G3, authorDeviceId: KIND, authorName: "Kind", text: "Zettel", order: 1,
+    createdAt: iso(jetzt - 4 * TAG), updatedAt: iso(jetzt - 4 * TAG),
+  });
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(ankuendigungen(rKind) === 0, "I5: ein Pinnwand-Zettel des Kindes zaehlt ebenso");
+
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  ok(/settleGroupInviteHeardFrom\(momentGroupId, peerId\)/.test(src), "I6: ein abgelegter Moment raeumt live die Einladung an den, der ihn schickte");
+  ok(/settleGroupInviteHeardFrom\(commentGroupId, peerId\)/.test(src), "I7: ebenso ein Kommentar");
+  const bereiche = ["msg.entry.groupId", "msg.list.groupId", "msg.offer.groupId", "msg.poll.groupId", "msg.plan.groupId", "msg.item.groupId"];
+  ok(bereiche.every((g) => src.includes(`if (placed.result) settleGroupInviteHeardFrom(${g}, msg.senderDeviceId)`)), "I8: ebenso Pinnwand, Listen, Essen, Umfrage, Stundenplan, Kosten und Budget");
 }
 
 // ── H) Empfaenger: schon drin heisst quittieren ─────────────────────────────
