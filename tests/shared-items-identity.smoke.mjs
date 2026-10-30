@@ -108,6 +108,7 @@ function handler(name) {
     addCalendarPending: () => {}, removeCalendarPending: () => {}, addTaskPending: () => {}, removeTaskPending: () => {},
     recordContactSend: () => {}, markPacketSent: () => {}, packetKey: () => "k", makeAckId: () => "ack",
     wartetAufQuittung: () => true, sendDeliveryWake: () => {},
+    sendFirst: (_kind, _room, _ack, send) => send(), // 4023 (3642au item 2): the first send, noted at the door
     console: { log() {}, warn() {}, error() {} },
   };
   return { fn: drive(cut(HOOK, byName(name)).text, scope).value, sent, doors };

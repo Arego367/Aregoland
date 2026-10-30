@@ -45,6 +45,8 @@ const CI = await import("../src/app/lib/calendar-invitations.ts");
 const G = await import("../src/app/lib/day-wire-guard.ts");
 const { decideCalendarInviteGate } = await import("../src/app/lib/calendar-invite-gate.ts");
 const { readFileSync } = await import("node:fs");
+// 4023: the invitation packet is read by the core's cards module (part `wire`).
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function ok(cond, label) {

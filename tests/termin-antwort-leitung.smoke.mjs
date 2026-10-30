@@ -256,6 +256,8 @@ console.log("\n── Z8 ──");
     addCalendarPending: spy("addCalendarPending", () => {}, log),
     manager: { sendCalendarRsvp: spy("manager.sendCalendarRsvp", async () => sendResult, log) },
     wakePeer: spy("wakePeer", () => {}, log),
+    // 4023 (3642au item 2): the first send goes through the hook's door note.
+    sendFirst: spy("sendFirst", (_kind, _room, _ack, send) => send(), log),
     // 3301 (H5c): the answer goes as the identity the invitation came to — here the page.
     invitationReceiverOf: () => null,
   };
@@ -269,6 +271,7 @@ console.log("\n── Z8 ──");
   const sent = calls("manager.sendCalendarRsvp")[0]?.args;
   ok(!!sent && sent[1]?.eventId === "ev-1" && sent[1]?.status === "accepted",
      "counter-probe: the answer is really sent (the drive runs the send path)");
+  ok(calls("sendFirst")[0]?.args[0] === "calendar-rsvp", "the first send of the answer is noted at the door as calendar-rsvp (3642au item 2)");
   const ackId = sent?.[1]?._ob;
   ok(typeof ackId === "string" && ackId.length > 0, `the sent answer carries a receipt id (${ackId})`);
   ok(!!parked && parked[1]?.ackId === ackId && parked[1]?.rsvp?._ob === ackId && parked[0] === sent?.[0],
@@ -276,7 +279,8 @@ console.log("\n── Z8 ──");
   ok(log.findIndex((e) => e.name === "addCalendarPending" && e.call) < log.findIndex((e) => e.name === "manager.sendCalendarRsvp" && e.call),
      "…parked BEFORE it is sent");
   // 3005e: `ownNameTo` gates my name for the organizer — it clears nothing.
-  const allowed = new Set(["deriveRoomId", "makeAckId", "ownNameTo", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf"]);
+  // 4023: `sendFirst` notes the first send at the door (spacing), it clears nothing.
+  const allowed = new Set(["deriveRoomId", "makeAckId", "ownNameTo", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf", "sendFirst"]);
   const extra = run ? run.touched().filter((n) => !allowed.has(n)) : ["no run"];
   ok(extra.length === 0, `the own send success clears nothing (touched besides park/send: ${extra.join(", ") || "none"})`);
   sendResult = false;

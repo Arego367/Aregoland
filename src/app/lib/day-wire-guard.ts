@@ -24,10 +24,21 @@
  *
  * Reine Funktionen ohne Speicher-Zugriff — darum auch aus dem Smoke prüfbar
  * (`tests/day-wire-guard.smoke.mjs`).
+ *
+ * N2 (cover 4023, card 5 5.78): the packet readers run in the core's cards
+ * module (`core/src/cards/day/wire.rs`, part `wire`) — this file asks it; a
+ * foreign packet crosses through {@link foreign}. Before the cards module
+ * stands a packet reader throws `CoreNotReady` (card 0.134.5); the receive
+ * handlers wait for `whenCards()` first. The small field checks (`isYmd` …
+ * `parseRecurrenceFields`) stay here as the web's twin of the core's
+ * `wire::is_*` — `loadInvitations` reads stored invitations with them and
+ * must not lose the list before the core stands; the vectors
+ * (`day-wire.json`) pin both to one answer.
  */
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { MAX_SPAN_DAYS } from "@/app/lib/event-span";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { askDay } from "@/app/lib/day-core";
 import type {
   CalendarInviteMessage,
   CalendarProposalMessage,
@@ -78,8 +89,31 @@ const RRULE_RE = /^[A-Z0-9=;,:+\-]+$/i;
 const DURATIONS = ["15min", "30min", "1h", "2h", "allday", "custom"] as const;
 export type WireDuration = (typeof DURATIONS)[number];
 
-function obj(raw: unknown): Record<string, unknown> | null {
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+const ESC = "\u0000";
+
+/**
+ * A foreign value as it crosses to the core: keys starting with U+0000 get
+ * one more in front — a sender's `{"\u0000u":1}` is never read as the
+ * border's `undefined` mark (`day-core.ts`) — and `levels` = how deep the
+ * rules look (1 = only the value's own type): a container at the last level
+ * crosses empty, so a huge nested packet is not copied for nothing. An own
+ * `__proto__` member stays a member.
+ */
+export function foreign(v: unknown, levels: number): unknown {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return levels <= 1 ? [] : v.map((x) => foreign(x, levels - 1));
+  const out: Record<string, unknown> = {};
+  if (levels <= 1) return out;
+  for (const k of Object.keys(v)) {
+    const key = k.startsWith(ESC) ? ESC + k : k;
+    Object.defineProperty(out, key, { value: foreign((v as Record<string, unknown>)[k], levels - 1), enumerable: true, writable: true, configurable: true });
+  }
+  return out;
+}
+
+/** A packet read by the core (part `wire`): a fresh record, or `null`. */
+function packet<T>(q: string, raw: unknown): T | null {
+  return askDay<T | null>("wire", q, { raw: foreign(raw, 3) });
 }
 
 /** `YYYY-MM-DD` mit gültigem Monat und Tag (auch 31.02. fällt durch). */
@@ -102,11 +136,6 @@ export function isWireId(v: unknown): v is string {
 
 export function isWireDuration(v: unknown): v is WireDuration {
   return typeof v === "string" && (DURATIONS as readonly string[]).includes(v);
-}
-
-/** Freitext auf seine Obergrenze gekürzt; kein Text → `undefined`. */
-function text(v: unknown, max: number): string | undefined {
-  return typeof v === "string" && v ? v.slice(0, max) : undefined;
 }
 
 /** Ein empfangener Name — Marke über {@link wireName}, gekürzt. */
@@ -190,102 +219,23 @@ export function parseRecurrenceFields(o: Record<string, unknown>, date: string):
 // ── Termin-Einladung ─────────────────────────────────────────────────────────
 
 export function parseCalendarInvite(raw: unknown): CalendarInviteMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.eventId) || !isWireId(o.organizerDeviceId)) return null;
-  if (!isYmd(o.date) || !isHm(o.startTime) || !isWireDuration(o.duration)) return null;
-  if (o.blocked !== undefined && typeof o.blocked !== "boolean") return null;
-  if (o.title !== undefined && o.title !== null && typeof o.title !== "string") return null;
-  if (o.splitFrom !== undefined && o.splitFrom !== null && !isWireId(o.splitFrom)) return null;
-  const rec = parseRecurrenceFields(o, o.date);
-  if (!rec) return null;
-  const blocked = o.blocked === true;
-  return {
-    _t: "calendar_invite",
-    eventId: o.eventId,
-    title: blocked ? "" : (text(o.title, TITLE_MAX) ?? ""),
-    date: o.date,
-    startTime: o.startTime,
-    duration: o.duration,
-    organizerDeviceId: o.organizerDeviceId,
-    organizerName: wireNameCapped(o.organizerName),
-    ...(blocked ? {} : {
-      ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
-      ...(text(o.address, ADDRESS_MAX) ? { address: text(o.address, ADDRESS_MAX) } : {}),
-    }),
-    ...(blocked ? { blocked: true } : {}),
-    ...rec,
-    ...(isWireId(o.splitFrom) ? { splitFrom: o.splitFrom } : {}),
-  };
+  return packet("invite", raw);
 }
 
 // ── Kind-Wunsch und Verwalter-Antwort (1083) ─────────────────────────────────
 
 export function parseCalendarProposal(raw: unknown): CalendarProposalMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.proposalId) || !isWireId(o.childDeviceId)) return null;
-  if (!isYmd(o.date) || !isHm(o.startTime) || !isWireDuration(o.duration)) return null;
-  if (typeof o.title !== "string") return null;
-  const cm = customMinutes(o.customDurationMinutes);
-  if (cm === null) return null;
-  return {
-    _t: "calendar_proposal",
-    proposalId: o.proposalId,
-    childDeviceId: o.childDeviceId,
-    childName: wireNameCapped(o.childName),
-    title: o.title.slice(0, TITLE_MAX),
-    date: o.date,
-    startTime: o.startTime,
-    duration: o.duration,
-    ...(cm !== undefined ? { customDurationMinutes: cm } : {}),
-    ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
-  };
+  return packet("proposal", raw);
 }
 
 export function parseCalendarProposalResponse(raw: unknown): CalendarProposalResponseMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.proposalId) || !isWireId(o.parentDeviceId)) return null;
-  if (typeof o.approved !== "boolean") return null;
-  if (o.eventId !== undefined && o.eventId !== null && !isWireId(o.eventId)) return null;
-  return {
-    _t: "calendar_proposal_response",
-    proposalId: o.proposalId,
-    parentDeviceId: o.parentDeviceId,
-    parentName: wireNameCapped(o.parentName),
-    approved: o.approved,
-    ...(text(o.declineNote, NOTE_MAX) ? { declineNote: text(o.declineNote, NOTE_MAX) } : {}),
-    ...(isWireId(o.eventId) ? { eventId: o.eventId } : {}),
-  };
+  return packet("proposalResponse", raw);
 }
 
 // ── Konflikt-Gegenvorschlag (1080b) ──────────────────────────────────────────
 
 export function parseEventAlternativeProposal(raw: unknown): EventAlternativeProposalMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.eventId) || !isWireId(o.proposalId) || !isWireId(o.fromDeviceId)) return null;
-  if (o.kind !== "counter" && o.kind !== "decline") return null;
-  if (o.kind === "counter" && (!isYmd(o.counterDate) || !isHm(o.counterStartTime))) return null;
-  if (o.counterDate !== undefined && o.counterDate !== null && !isYmd(o.counterDate)) return null;
-  if (o.counterStartTime !== undefined && o.counterStartTime !== null && !isHm(o.counterStartTime)) return null;
-  if (o.occurrenceDate !== undefined && o.occurrenceDate !== null && !isYmd(o.occurrenceDate)) return null;
-  const minutes = customMinutes(o.counterDurationMinutes);
-  if (minutes === null) return null;
-  return {
-    _t: "event_alternative_proposal",
-    eventId: o.eventId,
-    proposalId: o.proposalId,
-    fromDeviceId: o.fromDeviceId,
-    fromName: wireNameCapped(o.fromName),
-    kind: o.kind,
-    ...(isYmd(o.counterDate) ? { counterDate: o.counterDate } : {}),
-    ...(isHm(o.counterStartTime) ? { counterStartTime: o.counterStartTime } : {}),
-    ...(minutes !== undefined ? { counterDurationMinutes: minutes } : {}),
-    ...(isYmd(o.occurrenceDate) ? { occurrenceDate: o.occurrenceDate } : {}),
-    ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
-  };
+  return packet("alternative", raw);
 }
 
 // ── Rückholung: eigener Termin aus der Einladungs-Kopie des Kontakts (901c) ──
@@ -301,23 +251,11 @@ export function parseResyncOwnEvent(raw: unknown): {
   rrule?: string; exdates?: string[]; skipDays?: string[]; endDate?: string;
   spanMode?: "daily" | "continuous"; customDurationMinutes?: number;
 } | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.eventId) || !isYmd(o.date) || !isHm(o.startTime) || !isWireDuration(o.duration)) return null;
-  if (o.title !== undefined && o.title !== null && typeof o.title !== "string") return null;
-  const rec = parseRecurrenceFields(o, o.date);
-  if (!rec) return null;
-  return {
-    eventId: o.eventId,
-    title: text(o.title, TITLE_MAX) ?? "",
-    date: o.date,
-    startTime: o.startTime,
-    duration: o.duration,
-    ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
-    ...(text(o.address, ADDRESS_MAX) ? { address: text(o.address, ADDRESS_MAX) } : {}),
-    myStatus: o.myStatus,
-    ...rec,
-  };
+  const item = packet<NonNullable<ReturnType<typeof parseResyncOwnEvent>>>("resyncOwn", raw);
+  // `myStatus` is carried, not read: the core answers its place, the value
+  // is the sender's own (it crossed cut to the depth the rules look at).
+  if (item) item.myStatus = (raw as { myStatus?: unknown }).myStatus;
+  return item;
 }
 
 // ── Anhang-Kopf (11.20) ──────────────────────────────────────────────────────

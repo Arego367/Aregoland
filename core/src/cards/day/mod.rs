@@ -56,6 +56,7 @@ pub mod shopping;
 pub mod household;
 pub mod store;
 pub mod tasks;
+pub mod wire;
 
 use js::{decode, mark, or_undef, R};
 
@@ -77,6 +78,7 @@ pub enum Part {
     Tasks,
     Reminders,
     Ics,
+    Wire,
 }
 
 impl Part {
@@ -95,6 +97,7 @@ impl Part {
             "tasks" => Part::Tasks,
             "reminders" => Part::Reminders,
             "ics" => Part::Ics,
+            "wire" => Part::Wire,
             _ => return None,
         })
     }
@@ -114,6 +117,7 @@ impl Part {
             Part::Tasks => "tasks",
             Part::Reminders => "reminders",
             Part::Ics => "ics",
+            Part::Wire => "wire",
         }
     }
 }
@@ -262,6 +266,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Ics {
         return ics::query(q, a);
+    }
+    if part == Part::Wire {
+        return wire::query(q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
