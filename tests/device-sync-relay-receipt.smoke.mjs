@@ -36,9 +36,23 @@ const ok = (cond, label) => {
 const names = ["handleLinkSignal", "markRelay", "setPresent", "emitFrame", "receiveFrame", "linkReachable"];
 const cuts = Object.fromEntries(names.map((n) => [n, cut(MESH, n)]));
 ok(names.every((n) => !!cuts[n].node), `stage: ${names.join(", ")} are cut out`);
+// 3996k: the pieces are held in the core's account card (part `sync`); it
+// runs in this process on the web's own `Date.now`.
+globalThis.window ??= globalThis;
+const mem = new Map();
+globalThis.localStorage ??= {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)),
+  removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: (i) => Array.from(mem.keys())[i] ?? null,
+  get length() { return mem.size; },
+};
+globalThis.dispatchEvent ??= () => true;
+const { queryCard, actCard, CoreCard } = await import("../src/app/lib/core/app-core.ts");
+const syncAct = (a) => actCard(CoreCard.Account, { sync: a });
+const syncAsk = (q) => queryCard(CoreCard.Account, { sync: q });
 const scope = {
-  CHUNK_SIZE: 48_000, MAX_CHUNKS: 4_000, MAX_INFLIGHT_FRAMES: 32, CHUNK_STALE_MS: 60_000,
+  CHUNK_SIZE: 48_000,
   logDiag() {}, diagShortId: (s) => s, Date,
+  syncAct, syncAsk,
 };
 const fn = Object.fromEntries(names.map((n) => [n, drive(cuts[n].text, scope, { name: MESH }).value]));
 

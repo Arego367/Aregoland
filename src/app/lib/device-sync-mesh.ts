@@ -42,6 +42,7 @@
  */
 
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/lib/signaling-mux";
 
 // 740: Signaling-URL, Heartbeat, Backoff-Reconnect, Auftau-Staffelung und Jitter
@@ -68,29 +69,25 @@ const HANDSHAKE_STALL_MS = 2 * DIRECT_RETRY_INTERVAL_MS;
 // ~64–256 KB). Snapshots (Kalender/Wolke-Index/Chat-Backfill/Profil mit Avatar)
 // können größer werden — darum große Frames stückeln und beim Empfänger wieder
 // zusammensetzen (transparent für device-sync). Sicher unter dem kleinsten Limit.
+// 3996k: the split into pieces `{__dsc, i, n, d}` and the reassembly with its
+// guards (1..4,000 pieces, whole numbers, another total refused, 32 unfinished
+// frames per link, 60 s without a piece) are the core's (card 2, part `sync`,
+// over `transport::sync::mesh`); the size decides here which frame goes whole.
 const CHUNK_SIZE = 48_000;
-// Reassembly-Deckel: weit über jedem realen Snapshot, reiner Speicher-Schutz.
-const MAX_CHUNKS = 4_000;
-// Höchstens so viele unfertige Frames gleichzeitig pro Leitung zwischenpuffern —
-// bricht ein Transfer ab, wird der älteste verworfen (Speicher-Schutz).
-const MAX_INFLIGHT_FRAMES = 32;
 // 2943: pause between two pieces of a split frame on the relay path (no
 // DataChannel buffer to wait on there).
 const RELAY_CHUNK_GAP_MS = 25;
 // 2943: a frame of more pieces than this (≈ 3 MB) is paced slower on the relay.
 const RELAY_LONG_FRAME_CHUNKS = 64;
 const RELAY_CHUNK_GAP_LONG_MS = 60;
-// 2943: an unfinished frame that got no new piece for this long is dropped (a
-// transfer cut off mid-way — e.g. by teardownPeer while relay pieces still
-// trickle in — would otherwise hold its pieces until 32 newer frames push it out).
-const CHUNK_STALE_MS = 60_000;
 
-/** Stück eines gestückelten Frames. `__dsc` = Frame-ID, `i` = Index, `n` = Anzahl. */
-interface ChunkFrame {
-  __dsc: string;
-  i: number;
-  n: number;
-  d: string;
+/** 3996k: the core's account card, part `sync` (the pieces of a link). */
+function syncAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { sync: question });
+}
+
+function syncAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { sync: action });
 }
 
 export type MeshPeerState = "offline" | "connecting" | "connected" | "relay";
@@ -122,8 +119,6 @@ interface PeerLink {
   handshakeAt?: number;
   /** Trickle-ICE-Puffer (vor setRemoteDescription eingetroffene Kandidaten). */
   pendingIce?: RTCIceCandidateInit[];
-  /** Reassembly-Puffer für gestückelte Frames (Frame-ID → Teile). */
-  chunkBuf?: Map<string, { parts: (string | undefined)[]; got: number; n: number; at: number }>;
 }
 
 export interface DeviceSyncMeshCallbacks {
@@ -350,12 +345,14 @@ export class DeviceSyncMesh {
     // Großer Frame (Snapshot): stückeln und mit Backpressure rausschieben, damit
     // der DataChannel-Sendepuffer nicht überläuft (fire-and-forget wie der Aufrufer).
     const id = crypto.randomUUID();
-    const total = Math.ceil(raw.length / CHUNK_SIZE);
-    void this.sendChunks(link, id, raw, total);
+    // 3996k: the core cuts the pieces `{__dsc: id, i, n, d}`.
+    const pieces = syncAsk<string[] | null>({ q: "pieces", raw, id }) ?? [raw];
+    void this.sendChunks(link, pieces);
     return true;
   }
 
-  private async sendChunks(link: PeerLink, id: string, raw: string, total: number): Promise<void> {
+  private async sendChunks(link: PeerLink, pieces: string[]): Promise<void> {
+    const total = pieces.length;
     for (let i = 0; i < total; i++) {
       if (link.destroyed) return;
       await this.waitForChannelDrain(link);
@@ -363,12 +360,10 @@ export class DeviceSyncMesh {
       // emitFrame anyway; the receiver discards the half frame, the sender's
       // next meeting resends.
       if (!this.hasDirectChannel(link.peerId) && !this.linkReachable(link)) return;
-      const d = raw.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-      const frame: ChunkFrame = { __dsc: id, i, n: total, d };
       // 2943: a piece that did not leave ends the transfer — the receiver would
       // drop the half frame anyway, and pushing the rest into a line that
       // refuses only piles up work. The sender's next meeting resends.
-      if (!this.emitFrame(link, JSON.stringify(frame))) return;
+      if (!this.emitFrame(link, pieces[i])) return;
       // 2943: the relay path has no send-buffer reading of its own (the shared
       // signaling line does not expose its socket's `bufferedAmount`) — pace
       // the pieces instead of pushing up to MAX_CHUNKS × CHUNK_SIZE into the
@@ -426,54 +421,11 @@ export class DeviceSyncMesh {
    * (+ kleiner Overhead), das Parsen zur Erkennung ist damit beschränkt.
    */
   private receiveFrame(link: PeerLink, data: string): void {
-    let chunk: ChunkFrame | null = null;
-    if (data.length <= CHUNK_SIZE + 256 && data.indexOf('"__dsc"') !== -1) {
-      try {
-        const p = JSON.parse(data);
-        if (p && typeof p.__dsc === "string" && typeof p.i === "number" &&
-            typeof p.n === "number" && typeof p.d === "string") {
-          chunk = p as ChunkFrame;
-        }
-      } catch { /* kein Stück → ganzer Frame */ }
-    }
-    if (!chunk) {
-      this.cb.onFrame(data, link.peerId);
-      return;
-    }
-    // 3642at: index and count are whole numbers — a piece numbered 0.5 could
-    // finish a frame with garbled text, and a fractional count made
-    // `new Array(n)` throw inside the handler (the core's rule, too).
-    if (!Number.isInteger(chunk.n) || !Number.isInteger(chunk.i)) return;
-    if (chunk.n <= 0 || chunk.n > MAX_CHUNKS || chunk.i < 0 || chunk.i >= chunk.n) return;
-    const buf = (link.chunkBuf ??= new Map());
-    const now = Date.now();
-    for (const [fid, e] of buf) if (now - e.at > CHUNK_STALE_MS) buf.delete(fid);
-    let entry = buf.get(chunk.__dsc);
-    if (!entry) {
-      // Deckel auf gleichzeitig offene (unfertige) Frames — ein abgebrochener
-      // Transfer (Sender weg / Transport-Wechsel mitten in der Sequenz) darf nicht
-      // unbegrenzt liegen bleiben. Ältesten (zuerst eingefügten) verwerfen.
-      while (buf.size >= MAX_INFLIGHT_FRAMES) {
-        const oldest = buf.keys().next().value;
-        if (oldest === undefined) break;
-        buf.delete(oldest);
-      }
-      entry = { parts: new Array(chunk.n), got: 0, n: chunk.n, at: now };
-      buf.set(chunk.__dsc, entry);
-    } else if (entry.n !== chunk.n) {
-      // 2943: a piece claiming a different total for the same frame id is not
-      // part of this frame — mixing it in could finish the frame early or never.
-      return;
-    }
-    if (entry.parts[chunk.i] === undefined) {
-      entry.parts[chunk.i] = chunk.d;
-      entry.got++;
-      entry.at = now;
-    }
-    if (entry.got === entry.n) {
-      buf.delete(chunk.__dsc);
-      this.cb.onFrame(entry.parts.join(""), link.peerId);
-    }
+    // 3996k: the core reads it (a piece only when short, see CHUNK_SIZE) and
+    // holds the pieces per pair room; `null` = no piece, it goes up as it came.
+    const got = syncAct<{ frame?: string } | null>({ op: "piece", room: link.roomId, data });
+    if (got === null) this.cb.onFrame(data, link.peerId);
+    else if (typeof got.frame === "string") this.cb.onFrame(got.frame, link.peerId);
   }
 
   // ── Paar-Raum-Signaling ─────────────────────────────────────────────────────
@@ -851,7 +803,7 @@ export class DeviceSyncMesh {
     if (link.pc) { try { link.pc.close(); } catch {} link.pc = null; }
     link.pendingIce = undefined;
     // Halbfertige Stücke verwerfen — der Sender schickt nach Reconnect erneut.
-    link.chunkBuf = undefined;
+    syncAct({ op: "dropPieces", room: link.roomId });
   }
 
   /** Kompletten Link abbauen (Peer weggefallen / stop). 740: den Paar-Room von der

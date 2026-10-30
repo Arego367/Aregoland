@@ -28,12 +28,27 @@ const names = ["linkHandlers", "markRelay", "linkReachable", "receiveFrame", "on
 const cuts = Object.fromEntries(names.map((n) => [n, cut(MESH, n)]));
 ok(names.every((n) => !!cuts[n].node), `stage: ${names.join(", ")} are cut out`);
 
+// 3996k: the pieces are held in the core's account card (part `sync`); it
+// runs in this process on the web's own `Date.now`.
+globalThis.window ??= globalThis;
+const mem = new Map();
+globalThis.localStorage ??= {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)),
+  removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: (i) => Array.from(mem.keys())[i] ?? null,
+  get length() { return mem.size; },
+};
+globalThis.dispatchEvent ??= () => true;
+const { queryCard, actCard, CoreCard } = await import("../src/app/lib/core/app-core.ts");
+const syncAct = (a) => actCard(CoreCard.Account, { sync: a });
+const syncAsk = (q) => queryCard(CoreCard.Account, { sync: q });
 let clock = 1_000_000;
 const RealDate = Date;
+Date.now = () => clock;
 const scope = {
-  CHUNK_SIZE: 48_000, MAX_CHUNKS: 4_000, MAX_INFLIGHT_FRAMES: 32, CHUNK_STALE_MS: 60_000,
+  CHUNK_SIZE: 48_000,
   logDiag() {}, diagShortId: (s) => s,
   Date: { now: () => clock, parse: RealDate.parse },
+  syncAct, syncAsk,
 };
 const fn = Object.fromEntries(names.map((n) => [n, drive(cuts[n].text, scope, { name: MESH }).value]));
 
@@ -43,7 +58,7 @@ function mesh() {
   const self = {
     reach, frames,
     cb: { onPeerReachable: (id) => reach.push(id), onFrame: (d, id) => frames.push([d, id]) },
-    teardownPeer(link) { link.chunkBuf = undefined; },
+    teardownPeer(link) { syncAct({ op: "dropPieces", room: link.roomId }); },
     clearRetry() {},
     attemptDirect(link) { this.markRelay(link); },
   };
@@ -54,7 +69,7 @@ function mesh() {
 // ── 1) relay → line drop → offline → next meeting reachable again ───────────
 {
   const m = mesh();
-  const link = { peerId: "AC-P", state: "relay", peerPresent: true, attempts: 5 };
+  const link = { peerId: "AC-P", roomId: "room-1", state: "relay", peerPresent: true, attempts: 5 };
   const h = m.linkHandlers(link);
   h.onLineDown();
   ok(link.state === "offline" && link.peerPresent === false, "MED 1: line drop puts a relay link on 'offline'");
@@ -75,7 +90,7 @@ function mesh() {
 const piece = (id, i, n, d) => JSON.stringify({ __dsc: id, i, n, d });
 {
   const m = mesh();
-  const link = { peerId: "AC-P" };
+  const link = { peerId: "AC-P", roomId: "room-3" };
   m.receiveFrame(link, piece("f1", 0, 3, "a"));
   m.receiveFrame(link, piece("f1", 1, 2, "X")); // other total → not this frame
   ok(m.frames.length === 0, "LOW 4: a piece with another n does not finish the frame early");
@@ -87,7 +102,7 @@ const piece = (id, i, n, d) => JSON.stringify({ __dsc: id, i, n, d });
 // ── 3b) 3642at: index and count must be whole numbers ─────────────────────
 {
   const m = mesh();
-  const link = { peerId: "AC-P" };
+  const link = { peerId: "AC-P", roomId: "room-3b" };
   m.receiveFrame(link, piece("g1", 0, 2, "a"));
   m.receiveFrame(link, piece("g1", 0.5, 2, "X")); // not a whole piece number
   ok(m.frames.length === 0, "3642at: a fractional piece number does not finish a frame");
@@ -101,16 +116,20 @@ const piece = (id, i, n, d) => JSON.stringify({ __dsc: id, i, n, d });
 // ── 4) stale unfinished frames are swept ────────────────────────────────────
 {
   const m = mesh();
-  const link = { peerId: "AC-P" };
+  const link = { peerId: "AC-P", roomId: "room-4" };
+  const got = (f) => m.frames.some(([d]) => d === f);
   m.receiveFrame(link, piece("old", 0, 2, "x"));
-  ok(link.chunkBuf.has("old"), "stage: an unfinished frame is buffered");
+  ok(m.frames.length === 0, "stage: an unfinished frame is buffered");
   clock += 30_000;
   m.receiveFrame(link, piece("new", 0, 2, "y"));
-  ok(link.chunkBuf.has("old"), "… still kept within CHUNK_STALE_MS (counter-probe)");
+  m.receiveFrame(link, piece("old", 1, 2, "X"));
+  ok(got("xX"), "… still kept within CHUNK_STALE_MS (counter-probe)");
   clock += 61_000;
   m.receiveFrame(link, piece("newer", 0, 2, "z"));
-  ok(!link.chunkBuf.has("old") && !link.chunkBuf.has("new"), "LOW 4: unfinished frames without a piece for CHUNK_STALE_MS are dropped");
-  ok(link.chunkBuf.has("newer"), "… the fresh one stays");
+  m.receiveFrame(link, piece("new", 1, 2, "Y"));
+  ok(!got("yY"), "LOW 4: unfinished frames without a piece for CHUNK_STALE_MS are dropped");
+  m.receiveFrame(link, piece("newer", 1, 2, "Z"));
+  ok(got("zZ"), "… the fresh one stays");
 }
 
 // ── 5) MED 2: wake-ups spread over siblings, none starved ───────────────────

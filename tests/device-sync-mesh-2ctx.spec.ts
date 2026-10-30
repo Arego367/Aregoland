@@ -253,6 +253,16 @@ test.describe('DeviceSyncMesh über die gemeinsame Leitung (740)', () => {
     await B.page.evaluate((id) => (window as any).__mesh.sendTo(id, 'pong-from-B-740'), A.deviceId);
     expect(await waitFor(A.page, "(window).__frames.some(f => f.raw === 'pong-from-B-740')")).toBe(true);
 
+    // 3996k: a frame over CHUNK_SIZE goes in pieces (cut by the core) and is
+    // put back together on the other side (held by the core per pair room).
+    await A.page.evaluate(() => (window as any).__mesh.broadcast('big-3996k:' + 'Jörg-Ünal-0123456789'.repeat(7_500)));
+    expect(await waitFor(B.page, "(window).__frames.some(f => f.raw.startsWith('big-3996k:'))")).toBe(true);
+    const big = await B.page.evaluate(() => {
+      const f = (window as any).__frames.find((x: any) => x.raw.startsWith('big-3996k:'));
+      return { len: f.raw.length, whole: f.raw === 'big-3996k:' + 'Jörg-Ünal-0123456789'.repeat(7_500), pieces: (window as any).__frames.filter((x: any) => x.raw.includes('"__dsc"')).length };
+    });
+    expect(big).toEqual({ len: 10 + 20 * 7_500, whole: true, pieces: 0 });
+
     /**
      * Reconnect-Selbstheilung: `weg` verliert die gemeinsame Leitung hart → der Mux
      * baut sie neu auf, re-joint den Paar-Room, das folgende joined/peer_joined
