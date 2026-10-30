@@ -2449,6 +2449,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // decline note and the child lock, which it skipped before. 3005u: one
       // function, so the smoke drives exactly this decision.
       const { gate, seriesInvite } = decideCalendarInviteGate({ invite, peerId, existingInvite, inviteRecord });
+      // 4113: the gate's answer, content-free — before, none of the three left
+      // a trace, and a parked invitation read like a lost one in the report.
+      logDiag('day', 'calendar invite ←', `room=${shortId(roomId)} gate=${gate === 'apply' ? 'applied' : gate}`);
       if (gate === 'held') return FILED;
       if (gate === 'dropped') return neverFiled(
         'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',

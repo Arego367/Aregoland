@@ -30,7 +30,7 @@ import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked, isChildAccount } from "@/app/lib/child-lock";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
-import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { listGroupIds, loadGroupMembers, loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 
 /** Feature-Kennung des Geteilten. */
@@ -352,7 +352,8 @@ export function isClaimedGuardianDevice(deviceId: string): boolean {
 /**
  * 3212j (CEO, 3212f b): the six group areas. Being in the group already was the
  * consent — as for moments — so what a fellow member puts there does not ask.
- * Shares between people (task, task_list, shopping_list, calendar) stay gated.
+ * Shares between people (task, task_list, shopping_list) stay gated; a calendar
+ * invitation from a fellow member goes in since 4113 ({@link isCalendarFromGroupMember}).
  */
 const GROUP_AREA_KINDS: ReadonlySet<ShareKind> = new Set<ShareKind>(["pinboard", "poll", "bring_list", "food_offer", "timetable", "cost", "budget"]);
 
@@ -371,6 +372,40 @@ function groupIdOfPayload(kind: ShareKind, payload: unknown): string | null {
     : kind === "timetable" ? p.plan?.groupId
     : undefined;
   return typeof gid === "string" && gid ? gid : null;
+}
+
+/**
+ * 4113 (CEO 4113d): a calendar invitation from a fellow member of one of my
+ * groups goes straight in as an open invitation — joining the group was the
+ * yes, and the invitation still asks Zusage/Absage. The invitation names no
+ * group, so every group on this device counts whose membership of mine has not
+ * ended and whose member list (this device's mirror) holds the sender — the
+ * same member check as {@link isGroupAreaFromMember}. Before 4113 it parked
+ * under „Mit dir geteilt" while the wake notice said „Neuer Termin", and the
+ * member never found it (Aras, 4113a).
+ */
+function isCalendarFromGroupMember(kind: ShareKind, fromDeviceId: string): boolean {
+  if (kind !== "calendar") return false;
+  return isSenderInMyGroups(fromDeviceId, listGroupIds().map((gid) => ({
+    ended: !!loadGroupMeta(gid)?.membershipEndedAt,
+    memberIds: loadGroupMembers(gid).map((m) => m.deviceId),
+  })));
+}
+
+/**
+ * The rule of {@link isCalendarFromGroupMember} over given groups — the test
+ * mode's `calendar.group-invite` drives it with example rosters, so nothing is
+ * written into the device's groups. A member counts exactly or as a proven
+ * device of the same account; a group whose membership of mine ended counts
+ * for nothing.
+ */
+export function isSenderInMyGroups(
+  fromDeviceId: string,
+  groups: readonly { ended: boolean; memberIds: readonly string[] }[],
+): boolean {
+  if (!fromDeviceId) return false;
+  return groups.some((g) => !g.ended
+    && g.memberIds.some((id) => id === fromDeviceId || isSenderAccountProven(id, fromDeviceId)));
 }
 
 /**
@@ -401,7 +436,8 @@ const MAX_PENDING_TOTAL = 100;
  * geparkt (`held`) oder still verworfen (`dropped`) wird.
  *
  * - `apply` — schon bekannt (Update auf Angenommenes) ODER vom eigenen Verwalter
- *   ODER (3212j) ein Gruppen-Bereich von einem Mitglied dieser Gruppe.
+ *   ODER (3212j) ein Gruppen-Bereich von einem Mitglied dieser Gruppe
+ *   ODER (4113) eine Termin-Einladung von einem Mitglied einer meiner Gruppen.
  * - `dropped` — schon einmal abgelehnt (Ablehn-Notiz) ODER gesperrtes Kind
  *   (FSK unter 12) von einem Nicht-Verwalter: ein gesperrtes Kind kann keine
  *   Abfrage beantworten und bekommt Geteiltes nur vom Verwalter (wie bei
@@ -452,6 +488,8 @@ export function gateIncomingShare(input: {
   // decline note (a no stays a no) and the child lock (a child under 12 gets
   // shared things from its guardian only), and only for a proven sender.
   if (senderProven && isGroupAreaFromMember(input.kind, input.payload, input.fromDeviceId)) return "apply";
+  if (senderProven && isCalendarFromGroupMember(input.kind, input.fromDeviceId)) return "apply";
+
   if (senderProven && input.seriesPiece && input.kind === "calendar") return "apply";
 
   const list = loadPendingShares();
@@ -569,7 +607,10 @@ export function reconcilePendingShares(): void {
     // 3212j: a group area parked before the group exception, from a sender who is
     // a member of that group now, is taken over like a known one — no toast, the
     // question just goes. Its sender was line-checked when it was parked.
-    if (handler && (handler.isKnown(s.payload) || (!locked && isGroupAreaFromMember(s.kind, s.payload, s.fromDeviceId)))) {
+    // 4113: likewise a calendar invitation parked from someone who is (now) a
+    // fellow group member — it goes in as an open invitation, nobody answers it.
+    if (handler && (handler.isKnown(s.payload) || (!locked && (isGroupAreaFromMember(s.kind, s.payload, s.fromDeviceId)
+      || isCalendarFromGroupMember(s.kind, s.fromDeviceId))))) {
       handler.apply(s.payload, s);
       changed = true;
     } else {

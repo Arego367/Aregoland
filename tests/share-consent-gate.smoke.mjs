@@ -21,6 +21,9 @@
 //     a recorded decline and a locked child keep their old answer. A group area
 //     parked before is taken over by `reconcilePendingShares` once its sender
 //     is a member, without a notice.
+//  5. (4113) A calendar invitation from a fellow member of any of my groups
+//     (membership not ended) goes straight in; non-member, unproven sender,
+//     decline and locked child keep their answer; reconcile files a parked one.
 //
 // Run:  npx tsx tests/share-consent-gate.smoke.mjs
 
@@ -224,6 +227,51 @@ ok(!getPendingShare(shareIdOf("poll", "G1-r")), "its question is gone");
 ok(!!getPendingShare(shareIdOf("poll", "G1-s")), "E1's question stays");
 ok(notices().length === 0, "reconcile shows no notice");
 localStorage.removeItem(MEMBERS);
+
+// ── 5. calendar invitations from a fellow group member (4113) ───────────────
+console.log("\n── 5. a Termin invitation from a fellow group member needs no consent (4113) ──");
+const META = "aregoland_group_meta";
+const setMeta = (map) => localStorage.setItem(META, JSON.stringify(map));
+const calApplied = [];
+registerShareHandler("calendar", {
+  apply: (p) => { calApplied.push(p); },
+  isKnown: () => false,
+});
+const calIn = (eventId, from, peer) =>
+  gateIncomingShare({ kind: "calendar", objectId: eventId, fromDeviceId: from, peerId: peer, title: "T", payload: { invite: { eventId, organizerDeviceId: from } } });
+resetPending();
+setMeta({ G1: { id: "G1", name: "Gruppe", createdAt: "2026-10-30T00:00:00.000Z" }, G2: { id: "G2", name: "Andere", createdAt: "2026-10-30T00:00:00.000Z" } });
+setMembers({
+  G1: [{ deviceId: "M1", role: "owner" }, { deviceId: A1, role: "member" }],
+  G2: [{ deviceId: "M1", role: "owner" }],
+});
+ok(calIn("C1", A1, A1) === "apply", "invitation from member A1 of my group G1 -> apply");
+ok(calIn("C2", A2, A2) === "apply", "invitation from A2, proven same account as member A1 -> apply");
+ok(calIn("C3", "E1", "E1") === "held", "invitation from E1, in none of my groups -> held as before");
+ok(calIn("C4", A1, "E1") === "held", "member id A1 claimed over unproven peer E1 -> held as before");
+setMeta({ G1: { id: "G1", name: "Gruppe", createdAt: "2026-10-30T00:00:00.000Z", membershipEndedAt: "2026-10-30T01:00:00.000Z" }, G2: { id: "G2", name: "Andere", createdAt: "2026-10-30T00:00:00.000Z" } });
+ok(calIn("C5", A1, A1) === "held", "a group my membership ended in vouches nothing -> held");
+setMeta({ G1: { id: "G1", name: "Gruppe", createdAt: "2026-10-30T00:00:00.000Z" }, G2: { id: "G2", name: "Andere", createdAt: "2026-10-30T00:00:00.000Z" } });
+declinePendingShare(shareIdOf("calendar", "C3"));
+setMembers({ G1: [{ deviceId: "M1", role: "owner" }, { deviceId: A1, role: "member" }, { deviceId: "E1", role: "member" }] });
+ok(calIn("C3", "E1", "E1") === "dropped", "a declined invitation stays declined, also from a member");
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Me", is_child: true }));
+ok(calIn("C6", A1, A1) === "dropped", "locked child (level 0): invitation from a member, not its guardian -> dropped as before");
+localStorage.setItem("aregoland_identity", ident);
+resetPending();
+setMembers({ G1: [{ deviceId: "M1", role: "owner" }] });
+ok(calIn("C7", A1, A1) === "held", "A1 not yet a member -> invitation C7 parked");
+ok(calIn("C8", "E1", "E1") === "held", "E1 (no member) parks invitation C8");
+setMembers({ G1: [{ deviceId: "M1", role: "owner" }, { deviceId: A1, role: "member" }] });
+calApplied.length = 0;
+events.length = 0;
+reconcilePendingShares();
+ok(calApplied.length === 1 && calApplied[0]?.invite?.eventId === "C7", "reconcile files A1's parked invitation once A1 is a member");
+ok(!getPendingShare(shareIdOf("calendar", "C7")), "its question is gone");
+ok(!!getPendingShare(shareIdOf("calendar", "C8")), "E1's question stays");
+ok(notices().length === 0, "reconcile shows no notice");
+localStorage.removeItem(MEMBERS);
+localStorage.removeItem(META);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
