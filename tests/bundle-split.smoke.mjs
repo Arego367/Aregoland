@@ -523,5 +523,50 @@ const setzeOnline = (wert) =>
   warnPoint(fehlend.length === 0, `Diese Texte fehlen in de.json unter screenLoad: ${fehlend.join(", ")}`);
 }
 
+// ===== 7. A piece that hangs (4156) =========================================
+// elternteil's iPhone asked for the chat in a network stall; the import stayed
+// pending 857 s, after the network was back too. Driven: the real stallWatch
+// with short times, a stubbed fetch for „the server answers" and the hold.
+// Measured mutants (each red): `!stallReloadHeld() &&` dropped -> 7 (held);
+// the `serverAnswers()` check dropped -> 7 (silent); brake gap 0 -> 7 (second).
+{
+  const { stallWatch, holdStallReload, isScreenLoadError } = await import("../src/app/screen-chunks.ts");
+  const nie = new Promise(() => {});
+  const ergebnis = (p, ms = 120) => Promise.race([p.then(() => "fertig", (e) => (isScreenLoadError(e) ? "ladefehler" : "anders")),
+    new Promise((r) => setTimeout(() => r("haengt"), ms))]);
+  let neuladungen = 0;
+  let antwortet = true;
+  Object.defineProperty(globalThis, "location", { value: { reload: () => { neuladungen++; }, href: "https://dev.example/#x" }, configurable: true });
+  globalThis.fetch = async () => { if (!antwortet) throw new TypeError("network"); return { ok: true }; };
+  setzeOnline(true);
+
+  speicherSitzung.clear();
+  ok(await ergebnis(stallWatch(nie, 10, 10)) === "haengt" && neuladungen === 1,
+    `7 a hung piece reloads the page once the server answers (reloads ${neuladungen})`);
+  ok(await ergebnis(stallWatch(nie, 10, 10)) === "ladefehler" && neuladungen === 1,
+    "7 a second hang inside the brake gap gets the load error, no second reload");
+
+  speicherSitzung.clear();
+  neuladungen = 0;
+  holdStallReload(() => true);
+  ok(await ergebnis(stallWatch(nie, 10, 10)) === "ladefehler" && neuladungen === 0,
+    "7 held (a call rings or runs): no reload, the load error instead");
+  holdStallReload(() => false);
+
+  speicherSitzung.clear();
+  ok(await ergebnis(stallWatch(Promise.resolve("da"), 10, 10)) === "haengt" && neuladungen === 0,
+    "7 a piece that came is never reloaded for");
+
+  // Last: its watch keeps probing — the server stays silent to the end.
+  antwortet = false;
+  ok(await ergebnis(stallWatch(nie, 10, 10)) === "haengt" && neuladungen === 0,
+    "7 while the server is silent the hung piece waits — a reload would bring nothing");
+  const app = lies("src/app/App.tsx");
+  ok(/holdStallReload\(\(\) => activeCallRoomsRef\.current\.size > 0 \|\| incomingCallRef\.current !== null/.test(app),
+    "7 App holds the stall reload while a call rings or runs");
+  ok(/Promise\.race\(\[loading, stallWatch<T>\(loading\)\]\)/.test(lies("src/app/screen-chunks.ts")),
+    "7 every lazy screen piece runs under the stall watch");
+}
+
 console.log(`\nbundle-split: ${pass} gruen, ${fail} rot`);
 process.exit(fail === 0 ? 0 : 1);

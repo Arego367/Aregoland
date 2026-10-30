@@ -27,7 +27,7 @@ import { notificationStartState } from '@/app/lib/notification-start';
 import { readSpot } from '@/app/lib/ui-restore';
 import { storedStartScreen } from '@/app/lib/start-screen';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
-import { mayReloadForMissingChunk } from '@/app/lib/chunk-reload-guard';
+import { mayReloadForMissingChunk, mayReloadForStalledChunk } from '@/app/lib/chunk-reload-guard';
 import { whenCards } from '@/app/lib/core/app-core';
 import { trackChunk } from '@/app/lib/chunk-phase';
 
@@ -82,12 +82,72 @@ export const SCREEN_CHUNKS = {
  * schlimmer als das eine ungenutzte Stück.
  */
 export function withChunkRecovery<T>(load: () => Promise<T>): () => Promise<T> {
-  return () => load().catch((err) => {
-    if (mayReloadForMissingChunk()) {
-      location.reload();
-      return new Promise<T>(() => { /* absichtlich offen — der Neustart kommt */ });
-    }
-    throw markScreenLoadError(err);
+  return () => {
+    const loading = load().catch((err) => {
+      if (mayReloadForMissingChunk()) {
+        location.reload();
+        return new Promise<T>(() => { /* absichtlich offen — der Neustart kommt */ });
+      }
+      throw markScreenLoadError(err);
+    });
+    return Promise.race([loading, stallWatch<T>(loading)]);
+  };
+}
+
+/** 4156: a piece still pending after this long counts as hung. */
+export const PIECE_STALL_MS = 45_000;
+/** 4156: how often a hung piece asks whether the server answers again. */
+const STALL_PROBE_EVERY_MS = 5_000;
+const STALL_PROBE_TIMEOUT_MS = 4_000;
+
+/**
+ * 4156: what may hold back a reload for a hung piece — App sets „a call is
+ * running": a reload would end it.
+ */
+let stallReloadHeld: () => boolean = () => false;
+export function holdStallReload(held: () => boolean): void { stallReloadHeld = held; }
+
+/** Does the page's own address answer? No data goes out — a HEAD on the page. */
+async function serverAnswers(): Promise<boolean> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), STALL_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store', signal: ctl.signal });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 4156: a piece whose fetch neither comes nor fails. elternteil's iPhone
+ * (30.10) asked for the chat in a network stall; the import stayed pending
+ * 857 s — after the network was back, too: the browser keeps the hung fetch
+ * for that module and every later ask gets the same promise, so the chat (and
+ * every call into it) stood dead until the page was started fresh.
+ *
+ * Settles only for a hung piece: once the server answers again, the page
+ * reloads (braked, `mayReloadForStalledChunk`; never in a call); where it may
+ * not, the screen gets the load error — the „nicht geladen" box with its
+ * reload button — instead of a loading state forever. Stays open otherwise.
+ */
+export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, probeEveryMs = STALL_PROBE_EVERY_MS): Promise<T> {
+  return new Promise<T>((_resolve, reject) => {
+    let settled = false;
+    loading.then(() => { settled = true; }, () => { settled = true; });
+    const probe = async () => {
+      if (settled) return;
+      if (!(await serverAnswers())) { if (!settled) setTimeout(probe, probeEveryMs); return; }
+      if (settled) return;
+      if (!stallReloadHeld() && mayReloadForStalledChunk()) {
+        location.reload();
+        return; // absichtlich offen — der Neustart kommt
+      }
+      reject(markScreenLoadError(new Error(`piece hung ${Math.round(stallMs / 1000)}+ s with the server answering`)));
+    };
+    setTimeout(probe, stallMs);
   });
 }
 

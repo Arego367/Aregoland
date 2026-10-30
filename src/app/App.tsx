@@ -11,7 +11,7 @@ import "@/app/lib/legacy-storage-migration";
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToastHost from "@/app/components/AppToast";
 import { showAppToast } from "@/app/lib/app-toast";
-import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen } from "@/app/screen-chunks";
+import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen, holdStallReload } from "@/app/screen-chunks";
 import { ScreenLoadBoundary, lastScreenError } from "@/app/components/ScreenLoadBoundary";
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase, chunkPhaseText } from "@/app/lib/chunk-phase";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
@@ -2749,6 +2749,13 @@ export default function App() {
   // P2P (`group_call_key`), die Beitritts-Allowlist gibt der Ersteller dem
   // Signaling mit (RAM-only). Immer Mesh, Cap 8 — kein Haus, kein SFU-Knoten.
   const [groupCallState, setGroupCallState] = useState<SpaceCallState>("idle");
+  // 4156: a hung screen piece reloads the page — never while a call rings or runs.
+  const groupCallStateRef = useRef<SpaceCallState>("idle");
+  groupCallStateRef.current = groupCallState;
+  useEffect(() => {
+    holdStallReload(() => activeCallRoomsRef.current.size > 0 || incomingCallRef.current !== null || groupCallStateRef.current !== "idle");
+    return () => holdStallReload(() => false);
+  }, []);
   const [groupCallParticipants, setGroupCallParticipants] = useState<SpaceCallParticipant[]>([]);
   const [groupCallLocalStream, setGroupCallLocalStream] = useState<MediaStream | null>(null);
   const [groupCallLocalScreenStream, setGroupCallLocalScreenStream] = useState<MediaStream | null>(null);

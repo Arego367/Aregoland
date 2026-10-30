@@ -36,3 +36,25 @@ export function mayReloadForMissingChunk(): boolean {
     return false;
   }
 }
+
+/** 4156: when the last reload for a HUNG piece happened (ms, session storage). */
+const STALL_RELOAD_MARKER = 'aregoland_chunk_stall_reload';
+/** 4156: at most one reload for a hung piece in this span. */
+export const STALL_RELOAD_GAP_MS = 10 * 60_000;
+
+/**
+ * May the page reload because a piece hangs — its fetch neither came nor
+ * failed? A hang can come back after any network stall, so the brake is a
+ * time gap rather than once per build. Sets the marker when it says yes.
+ */
+export function mayReloadForStalledChunk(now: number = Date.now()): boolean {
+  try {
+    if (navigator.onLine === false) return false;
+    const last = Number(sessionStorage.getItem(STALL_RELOAD_MARKER) ?? '0');
+    if (Number.isFinite(last) && now - last < STALL_RELOAD_GAP_MS) return false;
+    sessionStorage.setItem(STALL_RELOAD_MARKER, String(now));
+    return true;
+  } catch {
+    return false;
+  }
+}
